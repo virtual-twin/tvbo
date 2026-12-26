@@ -19,7 +19,7 @@ def features(experiment) -> dict[str, list[str]]:
     from tvbo.specify.elaboration.nodes import dynamics_library, nodes_stating_values
     from tvbo.specify.elaboration.starts import StartKind, parameter_starts
     from tvbo.specify.elaboration.stimuli import is_equation_of_time
-    from tvbo.specify.methods.network import realised_per_trial
+    from tvbo.specify.methods.network.trials import realised_per_trial
     from tvbo.specify.records import keyed_items
 
     needed: dict[str, list[str]] = {}
@@ -186,3 +186,11 @@ def refuse_unoffered_method(experiment, backend: str) -> None:
         f"the {declared.key} backend integrates by {', '.join([*sorted(declared.integrates_by), *sorted(declared.solvers)])}, and not by {method}, {stated}. "
         f"Declare a method it offers under `integration`{f', or run the experiment on a backend that integrates by {method} ({others})' if others else ''}."
     )
+
+
+def effective_backend(experiment, requested: str | None = None) -> str:
+    """The backend that runs *experiment*: *requested* when given, else its declared ``execution.backend``, else ``tvboptim``.
+
+    An explicit ``--backend`` wins for the whole run; otherwise each experiment self-selects (a spiking network declares ``brian2``), so one study can mix a mean-field sweep and a spiking column and run each on the right engine.
+    """
+    return requested or getattr(getattr(experiment, "execution", None), "backend", None) or "tvboptim"

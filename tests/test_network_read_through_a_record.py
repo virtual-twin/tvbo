@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from tvbo import Network
-from tvbo.specify.methods.network import NETWORK_DIR
+from tvbo.explore.database.networks import NETWORK_DIR
 
 VOLUME = "tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat"
 SURFACE = "tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat"

@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 from tvbo.cli import run as run_cli
+from tvbo.report.figures import render as figure_render
+from tvbo.report.figures.render import render_study_figures
 from tvbo.run import study as study_run
 
 
@@ -394,13 +396,13 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
         seen["out"] = Path(out_dir)
         return [Path(out_dir) / "f.png"]
 
-    monkeypatch.setattr(study_run, "render_figures", _fake_render)
+    monkeypatch.setattr(figure_render, "render_figures", _fake_render)
 
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
     study = SimpleNamespace(figures=[SimpleNamespace(name="Fig1")])
 
-    study_run.render_study_figures(study, str(spec))
+    render_study_figures(study, str(spec))
 
     from tvbo.specify.sources.study_layout import study_path
 
@@ -417,12 +419,12 @@ def test_render_study_figures_no_figures_is_a_no_op(monkeypatch, tmp_path: Path)
         nonlocal called
         called = True
 
-    monkeypatch.setattr(study_run, "render_figures", _fake_render)
+    monkeypatch.setattr(figure_render, "render_figures", _fake_render)
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
 
-    study_run.render_study_figures(SimpleNamespace(figures=None), str(spec))
-    study_run.render_study_figures(SimpleNamespace(figures=[]), str(spec))
+    render_study_figures(SimpleNamespace(figures=None), str(spec))
+    render_study_figures(SimpleNamespace(figures=[]), str(spec))
     assert called is False
 
 
@@ -432,12 +434,12 @@ def test_render_study_figures_swallows_render_error(monkeypatch, tmp_path: Path)
     def _boom(*a, **k):
         raise RuntimeError("no container")
 
-    monkeypatch.setattr(study_run, "render_figures", _boom)
+    monkeypatch.setattr(figure_render, "render_figures", _boom)
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
 
     # Must not raise.
-    study_run.render_study_figures(SimpleNamespace(figures=[SimpleNamespace(name="Fig1")]), str(spec))
+    render_study_figures(SimpleNamespace(figures=[SimpleNamespace(name="Fig1")]), str(spec))
 
 
 def _die_raises(monkeypatch):

@@ -35,7 +35,7 @@ capabilities:
   - {level: initial, stage: explore, practice: Browse existing models, tools: [ModelDB, papers], tvbo: "tvbo info", status: ships, evidence: [{cli: info}]}
   - {level: initial, stage: specify, practice: Build an experiment interactively, tools: [Jupyter], tvbo: "SimulationExperiment in Python", status: ships, evidence: [{python: tvbo.SimulationExperiment}]}
   - {level: initial, stage: run, practice: Run where you think, tools: [Jupyter, scripts], tvbo: "exp.run()", status: ships, evidence: [{python: tvbo.SimulationExperiment.run}]}
-  - {level: initial, stage: report, practice: Look at the result, tools: [matplotlib], tvbo: "result.plot()", status: ships, evidence: [{python: tvbo.run.results.types.SimulationResult.plot}]}
+  - {level: initial, stage: report, practice: Look at the result, tools: [matplotlib], tvbo: "result.plot()", status: ships, evidence: [{python: tvbo.run.results.simulation.SimulationResult.plot}]}
 
   - {level: managed, stage: explore, practice: Curated, versioned components, tools: [lab model repositories], tvbo: "Dynamics.list_db()", status: ships, evidence: [{python: tvbo.Dynamics.list_db}]}
   - {level: managed, stage: specify, practice: One versioned protocol, tools: [git, standard operating procedures], tvbo: "one YAML specification", status: ships, evidence: [{python: tvbo.SimulationStudy.from_file}]}

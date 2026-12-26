@@ -13,7 +13,7 @@ pytest.importorskip("jax")
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.run.results.types import stimulus_signals, stimulus_waveforms  # noqa: E402
+from tvbo.run.results.stimuli import stimulus_signals, stimulus_waveforms  # noqa: E402
 
 SPEC = """
 label: Pulse into a leak

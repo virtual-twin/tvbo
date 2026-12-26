@@ -226,7 +226,8 @@ def observation_values():
 def hidden_atlases(tmp_path, monkeypatch):
     """No atlas file and no curated network can be found: the registry reads a database whose ``atlases`` and ``networks`` folders are empty and whose other folders are the packaged ones."""
     from tvbo.explore import database as registry
-    from tvbo.specify.methods import network as network_module
+    from tvbo.explore.database import networks
+    from tvbo.specify.methods.network import catalogue, drawn, sources
 
     database = tmp_path / "database"
     database.mkdir()
@@ -236,4 +237,5 @@ def hidden_atlases(tmp_path, monkeypatch):
         else:
             (database / folder.name).symlink_to(folder)
     monkeypatch.setattr(registry, "DATABASE_ROOT", database)
-    monkeypatch.setattr(network_module, "NETWORK_DIR", database / "networks")
+    for module in (networks, catalogue, drawn, sources):
+        monkeypatch.setattr(module, "NETWORK_DIR", database / "networks")

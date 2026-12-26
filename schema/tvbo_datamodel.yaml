@@ -1174,7 +1174,7 @@ classes:
         description: >-
             One persisted result container, described. The ``prov:Entity`` of BEP028's ``prov-<label>_ent`` record: what the file is, what produced it, and what it holds. Every field is either a pointer or read off the artifact when it is written — nothing here restates a value the frozen spec beside the container already carries, which is what made the earlier curated JSON sidecar drift from the YAML next to it.
 
-            Named for the entity rather than for the experiment because an analysis container (``ana-<name>_result.h5``) gets one too, and because the in-memory ``tvbo.run.results.types.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.
+            Named for the entity rather than for the experiment because an analysis container (``ana-<name>_result.h5``) gets one too, and because the in-memory ``tvbo.run.results.experiment.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.
         slots:
             - name
             - description
@@ -1657,7 +1657,7 @@ classes:
             realisation:
                 range: NetworkRealisation
                 description: >-
-                    How often the network's random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.specify.methods.network.trial_seed` derives from the declared seed and k alone, so a trial's network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node's label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0's realisation, and that realisation is the network a result or a kit freezes beside its spec, the result's sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.
+                    How often the network's random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.specify.methods.network.trials.trial_seed` derives from the declared seed and k alone, so a trial's network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node's label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0's realisation, and that realisation is the network a result or a kit freezes beside its spec, the result's sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.
             realised_trial:
                 range: TrialRealisation
                 inlined: true

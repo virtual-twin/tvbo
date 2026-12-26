@@ -37,8 +37,8 @@ if TYPE_CHECKING:
 
 #: The weight of a connection, as the coupling equation of a network prints it.
 WEIGHT = "w_i,j"
-#: The printed name of the coupling within a region, as the dependency tree prints it.
-PRINTED = {"local_coupling": "c_loc"}
+#: The printed names of the coupling within a region and between regions.
+PRINTED = {"local_coupling": "c_loc", "c_pop0": "c_glob"}
 
 
 def equation_graph(dynamics: Dynamics, coupling: Mapping | None = None, alone: bool = False) -> nx.DiGraph:
@@ -299,5 +299,57 @@ def plot_equation_graph(
     names = {node: sympy.latex(sympy.Symbol(PRINTED.get(node, node))) for node in graph} | dict(names or {})
     draw_context(ax, graph, focus, draw_variables(ax, focus.edges, places, colors, names, filled), colors, names)
     if figure is not None:
+        plt.close(figure)
+    return figure
+
+
+def plot_equation_tree(
+    dynamics: Dynamics,
+    ax: Axes | None = None,
+    edgecolor: str = "#426665",
+    pos: str = "graphviz",
+    edgekwargs: Mapping | None = None,
+    **kwargs,
+) -> Figure | None:
+    """What a model's equations read as a tree: every symbol above the derivatives it enters, the derivatives in one row at the foot.
+
+    Args:
+        dynamics: The model.
+        ax: The axes, by default those of a new figure.
+        edgecolor: The colour of the frames around the symbols.
+        pos: ``"graphviz"`` for the tree, any other name for a Kamada-Kawai layout.
+        edgekwargs: What `networkx.draw_networkx_edges` takes.
+        **kwargs: What `tvbo.report.plot.ontology.draw_custom_nodes` takes.
+
+    Returns:
+        The figure when `ax` was not given, otherwise `None`.
+    """
+    from tvbo.report.plot.ontology import draw_custom_nodes
+
+    figure = None
+    if ax is None:
+        figure, ax = plt.subplots(figsize=(12, 2))
+    graph = dynamics.get_dependency_tree(include_state_equations=True, through_functions=True)
+    printed = {sympy.Symbol(name): sympy.Symbol(short) for name, short in PRINTED.items()}
+    graph = nx.relabel_nodes(graph, printed)
+    if pos == "graphviz":
+        places = nx.nx_pydot.graphviz_layout(graph, prog="dot")
+        derivatives = [node for node in places if isinstance(node, sympy.Derivative)]
+        foot = min((places[node][1] for node in derivatives), default=None)
+        places |= {node: (places[node][0], foot) for node in derivatives}
+    else:
+        places = nx.kamada_kawai_layout(graph)
+
+    labels = {node: f"${sympy.latex(node)}$" for node in graph.nodes}
+    draw_custom_nodes(
+        graph, places, **{"labels": labels, "alpha": 1, "facecolor": "white", **kwargs}, ax=ax, edgecolor=edgecolor
+    )
+    lines = edgekwargs or {"connectionstyle": "arc3,rad=0", "edge_color": "grey"}
+    for edge in nx.draw_networkx_edges(graph, places, ax=ax, width=0.5, **lines):
+        edge.set_zorder(0)
+    ax.axis("off")
+    ax.set_xlim([1.01 * limit for limit in ax.get_xlim()])
+    if figure is not None:
+        figure.tight_layout()
         plt.close(figure)
     return figure

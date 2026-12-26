@@ -586,3 +586,24 @@ def is_network_companion(path) -> bool:
     The companion is named by its trailing ``_network`` entity, so that is what this tests. Matching the bare substring instead — which three call sites did — hides every container whose own name happens to contain the word: an analysis called ``network_scaling`` writes ``ana-networkscaling_result.h5``, and a figure binding it silently found no container at all.
     """
     return Path(path).name.split(".")[0].endswith("_network")
+
+
+def spec_file(spec: str) -> Path | None:
+    """The file a spec names, resolved, or ``None`` when the spec is not a file.
+
+    A spec may also be a CURIE (``study:Deco2014``), a bare database name or a ``file://`` URL; ``Path(spec)`` on any of those names no file, and its ``parent`` silently yields the cwd, which would resolve relative paths against whatever directory the run happened to start in.
+    """
+    raw = spec[len("file://") :] if spec.startswith("file://") else spec
+    path = Path(raw).expanduser()
+    return path.resolve() if path.is_file() else None
+
+
+def spec_dir(spec: str) -> Path | None:
+    """The directory a spec's relative paths mean (:func:`spec_file`), or ``None`` when the spec is not a file."""
+    found = spec_file(spec)
+    return found.parent if found is not None else None
+
+
+def spec_base(spec: str) -> Path:
+    """The study file's own directory — the root ``used:`` references resolve against — or the cwd for a spec that is not a file."""
+    return spec_dir(spec) or Path.cwd()

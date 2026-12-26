@@ -11,8 +11,8 @@ import pytest
 import yaml
 
 from tvbo import Network
+from tvbo.explore.database.networks import NETWORK_DIR
 from tvbo.specify import datamodel as dm
-from tvbo.specify.methods.network import NETWORK_DIR
 
 SCHAEFER = "tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-100_desc-SC_relmat"
 SAVED_BEFORE = Path(__file__).parent / "reference_data" / "saved_networks" / "network_saved_with_a_node_template_id.yaml"

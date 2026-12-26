@@ -940,7 +940,7 @@ import numpy as np
 from types import SimpleNamespace
 from tvboptim.experimental.network_dynamics.result import NativeSolution
 from tvboptim.observations.tvb_monitors.downsampling import AbstractMonitor
-from tvbo.run.results.types import ObservationResult
+from tvbo.run.results.observations import ObservationResult
 
 
 def _load_constant(path, key):

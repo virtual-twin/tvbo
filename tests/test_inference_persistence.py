@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.run.results.types import ExperimentResult, InferenceResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import InferenceResult
 
 
 @pytest.fixture

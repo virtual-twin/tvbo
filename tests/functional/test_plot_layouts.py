@@ -4,7 +4,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tvbo.report.plot.experiment_layout import _auto_experiment_panels
-from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.simulation import SimulationResult
 from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 from tvbo.specify.pytree import Bunch
 

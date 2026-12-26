@@ -160,7 +160,7 @@ def test_declaring_the_network_again_gives_the_same_realisations(load):
 
 
 def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builders):
-    from tvbo.specify.methods.network import trial_seed
+    from tvbo.specify.methods.network.trials import trial_seed
 
     experiment = load(_spec())
     realised = experiment.network_realisations()
@@ -172,7 +172,7 @@ def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builder
 
 
 def test_a_seeded_shuffle_per_trial_permutes_the_base_network(load, builders):
-    from tvbo.specify.methods.network import trial_seed
+    from tvbo.specify.methods.network.trials import trial_seed
 
     base = builders.fixed()["weights"]
     realised = load(_spec("fixed", seed=None, transforms=SHUFFLE)).network_realisations()["weights"]
@@ -300,7 +300,7 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
 
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):
     """Written as a result's provenance writes it (``freeze_yaml`` under ``get_network_stem``) and read as a reference to the run's network reads it (``network_companion_path``, ``load_network``)."""
-    from tvbo.specify.methods.network import realised_per_trial, trial_seed
+    from tvbo.specify.methods.network.trials import realised_per_trial, trial_seed
     from tvbo.specify.sources.dataref import network_companion_path
     from tvbo.specify.sources.network_io import load_network
 

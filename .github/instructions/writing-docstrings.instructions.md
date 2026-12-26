@@ -13,7 +13,7 @@ def render_code(experiment: SimulationExperiment, format: str = "jax") -> str:
     """Render the simulator code for *experiment* without executing it.
 
     Useful for debugging or for running the kernel outside TVBO. Supported
-    formats are listed in [`tvbo.generate.printing.registry`](../codegen/registry.qmd).
+    formats are listed in [`tvbo.generate.formats`](../generate/formats/index.qmd).
 
     Args:
         experiment: The `SimulationExperiment` to render.

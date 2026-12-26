@@ -16,7 +16,7 @@ from tvbo.generate.backends.tvboptim.streaming_reducers import StreamingReducerS
 from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.reducers import resolve_streaming_reducer
-from tvbo.run.results.types import stimulus_signals
+from tvbo.run.results.stimuli import stimulus_signals
 from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Function, Observation, StateVariable
 from tvbo.specify.equations.expression import parse_eq
 

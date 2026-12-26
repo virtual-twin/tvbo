@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 from tvbo.cli import app
 from tvbo.run.analysis import analysis_io
 from tvbo.run.provenance import _shared_command
-from tvbo.run.results.types import _recorded_pins, reassemble_experiment_results
+from tvbo.run.results.shards import _recorded_pins, reassemble_experiment_results
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
 
@@ -250,7 +250,7 @@ def test_parts_without_a_record_leave_the_gathered_container_without_one(sweep, 
     [([0.1 + 0.2, 0.3], 1), ([1.0, np.inf], 2), ([1.0, np.nan], 2), ([0.0, 1e-300], 2), ([1, 2], 2)],
 )
 def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
-    from tvbo.run.results.types import _one_value_per_point
+    from tvbo.run.results.shards import _one_value_per_point
 
     assert len(np.unique(_one_value_per_point(values))) == rows
     single = _one_value_per_point(np.array([np.float32(0.1), np.nextafter(np.float32(0.1), np.float32(1))]))
@@ -259,7 +259,7 @@ def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
 
 def test_a_point_near_zero_and_the_declared_ones_of_a_log_axis_keep_their_rows():
     """Zero computed as 1e-17 on an axis reaching 0.6 is the declared zero, and declared points closer together than that stay apart."""
-    from tvbo.run.results.types import _one_value_per_point
+    from tvbo.run.results.shards import _one_value_per_point
 
     np.testing.assert_array_equal(_one_value_per_point([-0.3, 0.0, -1.4e-17, 0.6], (-0.3, 0.0, 0.6)), [-0.3, 0, 0, 0.6])
     log = [1e-20, 1e-18, 1.0]
@@ -666,10 +666,10 @@ def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
     from tvbo.report.figures import bsplot
     from tvbo.run import study_manifest
-    from tvbo.run.analysis import targets
+    from tvbo.specify.sources import quantities
 
     if reader == "target":
-        return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
+        return quantities.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
     if reader == "binding":
         binding = types.SimpleNamespace(
             used=_wall_time(sel={"evaluation": 0}), value=None, count=None, format=None, description=None
@@ -1402,7 +1402,7 @@ def test_the_kit_targets_one_gathered_result(tmp_path, recipe_text):
 )
 def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, pins):
     """A pin matches its declared value as a number wherever both read as one, a value YAML kept as the text ``1e-3`` and a bool pin included, and by its text otherwise."""
-    from tvbo.run.results.types import place_pinned_cells
+    from tvbo.run.results.shards import place_pinned_cells
 
     cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
     assert cells == {(0,): 0, (1,): 1}

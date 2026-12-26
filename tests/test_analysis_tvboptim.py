@@ -226,7 +226,7 @@ def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
         out = render_tvboptim(analysis, {"a": a, "scale_swept_once": np.asarray(scale)})
         np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
     dims = (("a", ("node",)), ("scale_swept_once", ()))
-    fn = analysis_io._lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
+    fn = analysis_io.lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
     assert analysis_io._jitted(fn, ())._cache_size() == 1
 
 

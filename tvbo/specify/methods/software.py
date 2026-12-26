@@ -9,7 +9,7 @@
 
 A tool's unit vocabulary is a fact about the tool. LEMS calls ``Hz`` a ``per_time`` quantity and writes it ``per_s``; nothing else need agree, and the same unit means the same thing regardless. Keeping the vocabulary on the tool's own database entry is what lets a second backend declare its own without touching a shared table — and what retired ``PhysicalDimension``, which was LEMS's dimension names restated in TVBO's schema as though they were universal.
 
-A tool's record also declares the backends TVBO runs or emits through it (`backends`), each with the tasks it performs and the capabilities it provides. `Backend.of` selects one by key or alias, and that list is what an experiment's needs are held against (`tvbo.specify.elaboration.refuse_unsupported`).
+A tool's record also declares the backends TVBO runs or emits through it (`backends`), each with the tasks it performs and the capabilities it provides. `Backend.of` selects one by key or alias, and that list is what an experiment's needs are held against (`tvbo.specify.elaboration.features.refuse_unsupported`).
 """
 
 from __future__ import annotations

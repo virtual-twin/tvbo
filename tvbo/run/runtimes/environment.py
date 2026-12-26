@@ -77,14 +77,13 @@ def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:
     import subprocess
 
     from tvbo.run.analysis.analysis_io import (
-        _arg_items,
         _procedure_steps,
-        analysis_name,
         environment_folders,
         environment_location,
         interpreter_environment,
     )
     from tvbo.run.runtimes.command import named_study_file, study_file
+    from tvbo.specify.elaboration.analyses import analysis_name, arg_items
     from tvbo.specify.sources.arguments import _plain, _slot
 
     if interpreter_environment(analysis) is None:
@@ -94,7 +93,7 @@ def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:
     calls = [_slot(step, "callable") for step in steps] if steps else [_slot(analysis, "callable")]
     modules = sorted({str(_slot(call, "module")) for call in calls if _slot(call, "module")})
     found = []
-    for text in (_plain(_slot(arg, "value")) for step in steps for _, arg in _arg_items(_slot(step, "arguments"))):
+    for text in (_plain(_slot(arg, "value")) for step in steps for _, arg in arg_items(_slot(step, "arguments"))):
         own = named_study_file(text, root) if isinstance(text, str) and text else None
         if own is not None:
             found.append(f"passes the study file {own}")

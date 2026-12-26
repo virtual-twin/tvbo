@@ -162,7 +162,7 @@ for func in observation.pipeline:
 %>
 import jax
 import jax.numpy as jnp
-from tvbo.run.results.types import TimeSeries
+from tvbo.run.results.timeseries import TimeSeries
 % for module, name in sorted(pipeline_imports):
 <%
     jax_module = get_jax_module(module, name)

@@ -254,7 +254,7 @@ def _declared_names(model, slots=_DECLARING_SLOTS):
 def get_func_name(model, override=None, fallback="dfun"):
     """The identifier generated code binds *model* to.
 
-    A function for the dfun backends and a class for TVB and tvboptim, but one name either way, so the name a template emits and the name [`Dynamics.execute`](#tvbo.specify.methods.dynamics_runtime.DynamicsRuntime.execute) looks up in the executed namespace cannot drift apart.
+    A function for the dfun backends and a class for TVB and tvboptim, but one name either way, so the name a template emits and the name [`Dynamics.execute`](#tvbo.specify.methods.dynamics.DynamicsMethods.execute) looks up in the executed namespace cannot drift apart.
 
     Sanitizing is [`safe_name`](#tvbo.specify.records.safe_name)'s per-character rule rather than deletion of the two separators that happen to be common: a model named after a paper carries whatever its author wrote, and deleting separators collides (``AB-C`` and ``A-BC`` both become ``ABC``) where substituting them does not.
     """

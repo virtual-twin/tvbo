@@ -19,7 +19,9 @@ from tvbo.cli import _common
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
 from tvbo.specify.datamodel import Backend
+from tvbo.specify.elaboration.references import experiment_ids, of_another_study, reference_experiment
 from tvbo.specify.records import as_list, coerce_value
+from tvbo.specify.sources.study_layout import spec_base, spec_file
 
 app = typer.Typer(name="workflow", no_args_is_help=True)
 
@@ -755,20 +757,18 @@ def _kit_analyses(
 
     A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.report.figures.workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.run.analysis.analysis_io.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.run.analysis.analysis_io.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.run.analysis.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
 
-    *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`), its Snakemake resources under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
+    *key_of* maps each spelling an experiment answers to (:func:`tvbo.specify.elaboration.references.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`), its Snakemake resources under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
     """
     from tvbo.report.figures.workflow import analyses_read
     from tvbo.run.analysis.analysis_io import (
         analysis_closure,
-        analysis_name,
         container_path,
         dependencies,
         foreign_files,
-        is_persisted,
         reads_outside_study,
         schedule,
-        study_analyses,
     )
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources.arguments import _slot
 
     analyses, targets = study_analyses(study), study.targets
@@ -878,20 +878,13 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
     """
     import yaml
 
-    from tvbo.run.analysis.analysis_io import (
-        analysis_name,
-        container_path,
-        is_persisted,
-        source_digests,
-        study_analyses,
-        table_path,
-        used_cohorts,
-    )
+    from tvbo.run.analysis.analysis_io import container_path, source_digests, table_path, used_cohorts
     from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources.arguments import _slot
     from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
 
-    source_dir = _study_run.spec_base(spec)
+    source_dir = spec_base(spec)
     by_name = {analysis_name(a): a for a in study_analyses(study)}
     containers = {name: container_path(name, results_dir) for name in names}
     staged = {name: (container, sidecar_path(container)) for name, container in containers.items()}
@@ -1387,7 +1380,7 @@ def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
 def _binds_a_kit_result(experiment, in_kit) -> bool:
     """Whether an argument of *experiment* is bound to the result of an experiment the kit runs (:meth:`SimulationExperiment.bound_arguments`), whose value exists only once that rule has run, so the code is rendered on the node after it and no script is frozen."""
     source_file = getattr(experiment, "_source_file", None)
-    return any(_wf.reference_experiment(argument.used, source_file) in in_kit for _, argument in experiment.bound_arguments())
+    return any(reference_experiment(argument.used, source_file) in in_kit for _, argument in experiment.bound_arguments())
 
 
 def _binds_per_subject(experiment) -> list[str]:
@@ -1399,7 +1392,7 @@ def _binds_per_subject(experiment) -> list[str]:
     root = reference_results_root(source_dir=Path(source_file).parent if source_file else None)
     sources = []
     for _, argument in experiment.bound_arguments():
-        source = _wf.reference_experiment(argument.used, source_file)
+        source = reference_experiment(argument.used, source_file)
         if follows_run(argument.used):
             sources.append(f"cohort {argument.used.cohort!r}")
         elif root is not None and saved_per_subject(root, source):
@@ -1417,9 +1410,9 @@ def _refuse_per_subject_values_without_subjects(experiment) -> None:
 
 
 def _refuse_results_of_another_study(experiment) -> None:
-    """Raise, naming them, for the ``used:`` references of *experiment* to another study's results (:func:`tvbo.run.workflow.of_another_study`): a kit stages only its own study's results, so on the node such a reference would find none, or this study's result of the same name."""
+    """Raise, naming them, for the ``used:`` references of *experiment* to another study's results (:func:`tvbo.specify.elaboration.references.of_another_study`): a kit stages only its own study's results, so on the node such a reference would find none, or this study's result of the same name."""
     source_file = getattr(experiment, "_source_file", None)
-    foreign = [str(ref.iri) for ref in experiment.declared_references() if _wf.of_another_study(ref, source_file)]
+    foreign = [str(ref.iri) for ref in experiment.declared_references() if of_another_study(ref, source_file)]
     if foreign:
         raise ValueError(
             f"Experiment {experiment.id} reads a result of another study ({', '.join(foreign)}), which a kit does not stage. Copy that result into this study's results and reference it there, or run the experiment outside a kit."
@@ -1556,7 +1549,7 @@ def _emit_snakemake_study(
         return "".join(c if (c.isalnum() or c in ".-") else "_" for c in str(s))
 
     # Every spelling an experiment answers to (experiment_ids) -> its sanitized workflow key, so a from_experiment dependency or an analysis's `used:` edge resolves to that experiment's rule and output dir however the recipe names it.
-    _key_of = {ref: _san(_wf.experiment_key(_e)) for _e in experiments for ref in _study_run.experiment_ids(_e)}
+    _key_of = {ref: _san(_wf.experiment_key(_e)) for _e in experiments for ref in experiment_ids(_e)}
 
     exp_plans, block, plans, bundled_code = [], {}, [], False
     written: set[Path] = set()
@@ -1669,7 +1662,7 @@ def _emit_snakemake_study(
 
     # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.
     one_root = all(ep["reference_root"] == exp_plans[0]["out_dir"] for ep in exp_plans)
-    study_dir = _study_run.spec_base(spec)
+    study_dir = spec_base(spec)
     referenced = [list(getattr(exp, "referenced_analyses", list)()) for exp in experiments]
     kit_analyses, conversions = (
         ({}, {})
@@ -1875,9 +1868,9 @@ def _warn_machine_specific_bids_root(out_dir: Path) -> None:
     if not spec_dir.is_dir():
         return
     seen: set[str] = set()
-    for spec_file in sorted(spec_dir.glob("*.yaml")):
+    for spec in sorted(spec_dir.glob("*.yaml")):
         try:
-            text = spec_file.read_text(encoding="utf-8")
+            text = spec.read_text(encoding="utf-8")
         except OSError:
             continue
         for m in re.finditer(r"^\s*bids_root:\s*(\S.*?)\s*$", text, re.MULTILINE):
@@ -1992,7 +1985,7 @@ def _kits_root(spec: str) -> Path:
     """
     from tvbo.specify.sources.study_layout import study_path
 
-    return study_path("kits", root=_study_run.spec_base(spec))
+    return study_path("kits", root=spec_base(spec))
 
 
 def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
@@ -2053,7 +2046,7 @@ def _emit(
         )
         if out_dir is None:
             return None
-        return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(_common.followed_document(spec)))
+        return _finalize_kit(out_dir, pack=pack, source=spec_file(_common.followed_document(spec)))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
         _read_from_the_study(plan)
@@ -2067,7 +2060,7 @@ def _emit(
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
         out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
     _emit_kit(engine=engine, plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
-    return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(plan.source_spec))
+    return _finalize_kit(out_dir, pack=pack, source=spec_file(plan.source_spec))
 
 
 _LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
@@ -2428,7 +2421,8 @@ def finalize(
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
     from tvbo.run.cells import axis_names
-    from tvbo.run.results.types import part_files, reassemble_experiment_results, write_dataset_description
+    from tvbo.run.results.io import write_dataset_description
+    from tvbo.run.results.shards import part_files, reassemble_experiment_results
 
     sidecar = spec
     if sidecar is None:

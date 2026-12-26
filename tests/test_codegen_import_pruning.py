@@ -44,13 +44,13 @@ def test_dotted_import_binds_its_root():
 
 def test_a_name_used_only_inside_a_string_is_kept():
     """A class reached by name must survive; the pass errs toward keeping."""
-    src = 'from tvbo.run.results.types import TimeSeries\n\ncls = registry["TimeSeries"]\n'
+    src = 'from tvbo.run.results.timeseries import TimeSeries\n\ncls = registry["TimeSeries"]\n'
     assert prune_unused_imports(src) == src
 
 
 def test_a_name_mentioned_only_in_a_docstring_is_dropped():
     """Prose naming a class is not a use of it — the distinction from the test above."""
-    src = '"""Builds a TimeSeries."""\n\nfrom tvbo.run.results.types import TimeSeries\n\nx = 1\n'
+    src = '"""Builds a TimeSeries."""\n\nfrom tvbo.run.results.timeseries import TimeSeries\n\nx = 1\n'
     assert "TimeSeries" not in prune_unused_imports(src).split('"""')[2]
 
 

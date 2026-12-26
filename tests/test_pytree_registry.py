@@ -27,7 +27,7 @@ def test_no_class_in_tvbo_flattens_itself():
 
 
 def test_a_timeseries_is_traced_by_its_arrays_and_cached_by_its_metadata():
-    from tvbo.run.results.types import TimeSeries
+    from tvbo.run.results.timeseries import TimeSeries
 
     def make(title="TimeSeries", scale=1.0):
         return TimeSeries(
@@ -56,7 +56,7 @@ def test_a_timeseries_is_traced_by_its_arrays_and_cached_by_its_metadata():
 
 
 def test_a_simulation_state_carries_its_noise_sigma_as_a_leaf_and_nt_as_static():
-    from tvbo.run.results.types import SimulationState
+    from tvbo.run.results.state import SimulationState
     from tvbo.specify.datamodel import Network, Noise
 
     noise = Noise(noise_type="gaussian", parameters={"sigma": {"value": 0.1}})

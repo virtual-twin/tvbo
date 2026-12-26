@@ -18,7 +18,8 @@ from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.types.parameter import Parameter
 
 from tvbo.generate.backends.tvboptim.callbacks import WallTimeCallback
-from tvbo.run.results.types import ExperimentResult, OptimizationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import OptimizationResult
 
 
 def _loss(state):

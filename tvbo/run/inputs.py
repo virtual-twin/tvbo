@@ -13,7 +13,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
-from tvbo.specify.methods.experiment import _axis_points, _axis_references
+from tvbo.specify.elaboration.exploration import _axis_points, _axis_references
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -64,7 +64,7 @@ def _simulation_state(experiment, _, initial_conditions):
 
 def _opening_field(experiment, _, initial_conditions):
     """The state a field system opens on: *initial_conditions*, or the last sample of the course given."""
-    from tvbo.run.results.types import TimeSeries
+    from tvbo.run.results.timeseries import TimeSeries
 
     course = isinstance(initial_conditions, TimeSeries)
     return np.asarray(initial_conditions.data)[-1].ravel() if course else initial_conditions
@@ -334,7 +334,7 @@ def sourced_parameters(experiment, results_root=None):
             return arr.reshape(expected)
         raise ValueError(
             f"Parameter {pname!r} declares shape {want}, {expected}, but its `used:` reference "
-            f"{_dref.describe(spec) if hasattr(_dref, 'describe') else spec} resolves to an array of shape {arr.shape}. "
+            f"{spec} resolves to an array of shape {arr.shape}. "
             f"An algorithm records a tuned parameter twice: as the observation it measured, which keeps a leading "
             f"monitor axis, and as `estimate__<param>`, which is the operating point on a labelled node axis. "
             f"Bind `output: estimate__{pname}` rather than the observation."

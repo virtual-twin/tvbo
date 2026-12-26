@@ -122,7 +122,7 @@ def test_a_restatement_is_refused_when_the_fit_is_rendered():
 
 def test_a_held_parameter_is_held_to_the_target_of_its_algorithms_objective():
     experiment = _experiment()
-    assert BifurcationKitAdapter(experiment)._derive_constraints(_continuation(experiment)) == [
+    assert BifurcationKitAdapter(experiment)._held(_continuation(experiment)) == [
         {"parameter": "g", "target_variable": "x", "target_value": 0.5}
     ]
 
@@ -151,7 +151,7 @@ def test_a_held_parameter_is_held_to_the_target_of_its_algorithms_objective():
 def test_a_held_parameter_its_algorithm_does_not_hold_is_refused(held, spec, message):
     experiment = _experiment(held=held, spec=spec)
     with pytest.raises(ValueError, match=message):
-        BifurcationKitAdapter(experiment)._derive_constraints(_continuation(experiment))
+        BifurcationKitAdapter(experiment)._held(_continuation(experiment))
 
 
 @pytest.mark.parametrize("adapter", [NumContAdapter, PyRatesBifurcationAdapter], ids=["numcont", "pyrates-bifurcation"])

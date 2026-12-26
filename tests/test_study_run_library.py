@@ -116,7 +116,7 @@ def test_a_run_without_analyses_runs_only_what_its_experiments_read(tmp_path, mo
     ran = []
     monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: ran.append("experiment"))
     monkeypatch.setattr(study_run, "_run_study_analyses", lambda *args, stage, **kwargs: ran.append(stage) or True)
-    monkeypatch.setattr(study_run, "render_study_figures", lambda *args, **kwargs: ran.append("figures"))
+    monkeypatch.setattr("tvbo.report.figures.render.render_study_figures", lambda *args, **kwargs: ran.append("figures"))
     monkeypatch.setattr(study_run, "warn_stale_analyses", lambda *args, **kwargs: ran.append("stale"))
     spec = _write_demo(tmp_path / "demo")
     study_run.run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), analyses=analyses)
@@ -133,7 +133,9 @@ def test_a_limited_study_run_keeps_its_analyses_and_figures_in_the_sample(tmp_pa
 
     monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: None)
     monkeypatch.setattr(study_run, "_run_study_analyses", analyses)
-    monkeypatch.setattr(study_run, "render_study_figures", lambda *args, sample=None, **kwargs: seen.update(figures=sample))
+    monkeypatch.setattr(
+        "tvbo.report.figures.render.render_study_figures", lambda *args, sample=None, **kwargs: seen.update(figures=sample)
+    )
     spec = _write_demo(tmp_path / "demo")
     study_run.run_study(tvbo.SimulationStudy.from_file(str(spec)), str(spec), options=study_run.RunOptions(limit=2))
     sample = study_run.results_root(str(spec), None, sample=2)

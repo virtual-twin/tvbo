@@ -315,7 +315,7 @@ def test_a_rerun_figure_replaces_the_one_before_and_reuse_names_it_alike(tmp_pat
 @pytest.mark.parametrize("still, shown", [("still: 2", "png"), ("frames: 4", "gif")])
 def test_an_animated_figure_shows_the_still_it_declares(tmp_path, still, shown):
     """A figure block shows the still an animation declares, which `figure_still` names as the render loop does, and the movie otherwise."""
-    from tvbo.run.study import figure_still
+    from tvbo.report.figures.render import figure_still
 
     _study(tmp_path, _blocks("{kind: figure, study: Inner}"))
     root = tmp_path / "inner"

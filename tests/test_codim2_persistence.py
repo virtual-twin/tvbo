@@ -12,7 +12,7 @@ import pytest
 
 from tvbo.generate.backends.continuation import ContinuationAdapter
 from tvbo.run.results.continuation import BifurcationResult
-from tvbo.run.results.types import ExperimentResult
+from tvbo.run.results.experiment import ExperimentResult
 
 xr = pytest.importorskip("xarray")
 

@@ -895,10 +895,10 @@ def select_labeled(
 
 
 WHOLE_RUN_AXIS = "each_cell"
-"""Attribute, set to ``run``, of each axis of a container gathered from the cells of an exploration whose every cell is a whole run (:func:`tvbo.run.results.types.reassemble_experiment_results`), whose cells a selection matches by exact value."""
+"""Attribute, set to ``run``, of each axis of a container gathered from the cells of an exploration whose every cell is a whole run (:func:`tvbo.run.results.shards.reassemble_experiment_results`), whose cells a selection matches by exact value."""
 
 HOLDS = "cell_holds__"
-"""Prefix of the coordinate a container whose cells were padded onto one grid, a gather of whole-run cells or an analysis sweep (:func:`tvbo.run.results.types.recorded_extents`), keeps for an axis its cells hold at different extents: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
+"""Prefix of the coordinate a container whose cells were padded onto one grid, a gather of whole-run cells or an analysis sweep (:func:`tvbo.run.results.padding.recorded_extents`), keeps for an axis its cells hold at different extents: ``cell_holds__<axis>``, over the gathered axes and that axis, true where the cell holds the label."""
 
 CELL_DTYPE = "cell_dtype"
 """Attribute naming the integer or boolean type the cells stored a variable in, which the NaN padding of a container whose cells were padded onto one grid widened to float."""
@@ -907,7 +907,7 @@ CELLS_WITHOUT = "cells_without"
 """Attribute of a variable some cells of a container padded onto one grid never wrote: the labels of each of those cells on the axes they were joined along, as a JSON list of ``{coordinate: label}``."""
 
 CELL_MACHINE = "cell_machine__"
-"""Prefix of the coordinates that name, over the axes some cells were joined along, the machine each cell's timing record names where the cells name more than one class (:func:`machines_apart`), as a gather of pinned cells (:func:`tvbo.run.results.types.reassemble_experiment_results`) and a read of a per-subject cohort (:func:`resolve_dataref`) keep them: ``cell_machine__<field>`` for each field of the machine (:func:`tvbo.run.timing.machine`), empty where a cell names none. Each variable of that record carries :data:`MACHINE_PER_CELL` in place of a machine of its own; :func:`trim_to_cell` reads them."""
+"""Prefix of the coordinates that name, over the axes some cells were joined along, the machine each cell's timing record names where the cells name more than one class (:func:`machines_apart`), as a gather of pinned cells (:func:`tvbo.run.results.shards.reassemble_experiment_results`) and a read of a per-subject cohort (:func:`resolve_dataref`) keep them: ``cell_machine__<field>`` for each field of the machine (:func:`tvbo.run.timing.machine`), empty where a cell names none. Each variable of that record carries :data:`MACHINE_PER_CELL` in place of a machine of its own; :func:`trim_to_cell` reads them."""
 
 MACHINE_PER_CELL = "machine_per_cell"
 """Attribute, set to 1, of each variable of a timing record whose cells name their machines in the ``cell_machine__`` coordinates (:data:`CELL_MACHINE`), which also lie along the variables of those cells that are no timing record."""
@@ -927,7 +927,7 @@ def carries_padding(da) -> bool:
 
 
 def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = (), values: bool = True):
-    """*da*, read from a container whose cells were padded onto one grid (:func:`tvbo.run.results.types.recorded_extents`), with the padding taken off, or a refusal where the read would reach that padding.
+    """*da*, read from a container whose cells were padded onto one grid (:func:`tvbo.run.results.padding.recorded_extents`), with the padding taken off, or a refusal where the read would reach that padding.
 
     Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. A timing record whose cells name their machines (:data:`CELL_MACHINE`) is read as the record of the one machine class the cells it reads were timed on, and refused across two (:func:`_on_one_machine`); those coordinates are dropped from every other variable. The ``cell_holds__`` and ``cell_machine__`` coordinates and the ``cell_dtype``, ``cells_without`` and ``machine_per_cell`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
 
@@ -1051,7 +1051,7 @@ def cell_labels(grid, where: Mapping[str, int]) -> dict:
 
 
 def joined_attrs(attrs: Sequence[Mapping], context=None) -> dict:
-    """The attributes of cells joined into one array, in a gather of pinned cells (:func:`tvbo.run.results.types.reassemble_experiment_results`), a read of a per-subject cohort (:func:`resolve_dataref`) and the grid of an analysis computed cell by cell (:func:`tvbo.run.analysis.analysis_io._product_grid`): those every cell gives with the same value, compared as xarray's ``drop_conflicts`` compares them, so the array names a machine class only where every cell names that one and a host only where every cell names the same one. It is the ``combine_attrs`` xarray joins them with, which hands it the *attrs* of each cell and a *context* it does not read."""
+    """The attributes of cells joined into one array, in a gather of pinned cells (:func:`tvbo.run.results.shards.reassemble_experiment_results`), a read of a per-subject cohort (:func:`resolve_dataref`) and the grid of an analysis computed cell by cell (:func:`tvbo.run.analysis.analysis_io._product_grid`): those every cell gives with the same value, compared as xarray's ``drop_conflicts`` compares them, so the array names a machine class only where every cell names that one and a host only where every cell names the same one. It is the ``combine_attrs`` xarray joins them with, which hands it the *attrs* of each cell and a *context* it does not read."""
     from xarray.core.utils import equivalent
 
     first, *rest = attrs or [{}]
@@ -1323,11 +1323,11 @@ def on_node_order(da, mode: str | None, node_order: Callable[[], tuple] | None, 
 
 
 def source_aliases(ref, *, results_root=None, datasets=None, source_dir=None, **context) -> dict[str, str]:
-    """The region aliases of the network that names the nodes of what *ref* reads (:meth:`tvbo.specify.methods.network.Network.region_alias_map`), and none where no network does.
+    """The region aliases of the network that names the nodes of what *ref* reads (:meth:`tvbo.specify.datamodel.Network.region_alias_map`), and none where no network does.
 
     That network is a cohort's member file, the network an ``iri`` names, or the one the run of a result froze beside it. Where it declares no ``parcellation``, the atlas its ``bids:`` block states is the one its regions are named in. The arguments are what :func:`resolve_dataref` read *ref* against, the rest of them in *context*.
     """
-    from tvbo.specify.methods.network import _name_atlas
+    from tvbo.specify.methods.network.bids import _name_atlas
 
     read_against = dict(results_root=results_root, datasets=datasets, source_dir=source_dir, **context)
     ref = with_referenced_labels(ref, lambda used: resolve_dataref(used, **read_against))
@@ -1522,7 +1522,7 @@ def resolve_dataref(
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
-    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`on_node_order`, by name unless the reference asks for ``none``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). *node_order* is the consuming network's (:meth:`tvbo.specify.methods.network.Network.node_order`), injected so this stays network-agnostic. Without one the array is returned in its source's order, and a ``by_label`` reference raises, naming it, since that would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its arguments (:mod:`tvbo.run.analysis.analysis_io`). The reference a ``sel`` label is read from is given no node order, since it holds labels and no nodes.
+    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`on_node_order`, by name unless the reference asks for ``none``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). *node_order* is the consuming network's (:meth:`tvbo.specify.datamodel.Network.node_order`), injected so this stays network-agnostic. Without one the array is returned in its source's order, and a ``by_label`` reference raises, naming it, since that would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its arguments (:mod:`tvbo.run.analysis.analysis_io`). The reference a ``sel`` label is read from is given no node order, since it holds labels and no nodes.
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
@@ -1538,14 +1538,14 @@ def resolve_dataref(
 
     *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *labels* reads the array for its labels alone, as a sheet's index does (:func:`tvbo.run.analysis.analysis_io._index_labels`), every mark kept, since no value is read. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
 
-    A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.run.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
+    A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.specify.sources.quantities.published`), and is refused by name where *targets* is None, a reader not handed them.
 
     A *local* reference (no WHERE) raises, as it does in :func:`locate_container`; callers test :func:`is_local_ref` first and route those to the in-run resolver.
     """
     import xarray as xr
 
     if getattr(ref, "quantity", None) is not None:
-        from tvbo.run.analysis.targets import published
+        from tvbo.specify.sources.quantities import published
 
         return published(ref, targets, results_root, source_dir)
 

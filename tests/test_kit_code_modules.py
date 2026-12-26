@@ -257,7 +257,7 @@ def test_the_gather_of_a_fanned_experiment_that_reads_a_transform_imports_the_fi
 
 def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers(tmp_path, monkeypatch):
     """A hand-run re-gather names the module by its bare name; it resolves from the ``code/`` beside the spec, which only loading the spec puts on the path."""
-    import tvbo.run.results.types as types
+    from tvbo.run.results import io, shards
 
     marker = tmp_path / "imported"
     (tmp_path / "code").mkdir()
@@ -271,8 +271,8 @@ def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers
         axes()  # the gather reads the declared axes, which loads the spec
         return [str(tmp_path / "out" / "result.h5")]
 
-    monkeypatch.setattr(types, "reassemble_experiment_results", gather)
-    monkeypatch.setattr(types, "write_dataset_description", lambda *a, **k: [])
+    monkeypatch.setattr(shards, "reassemble_experiment_results", gather)
+    monkeypatch.setattr(io, "write_dataset_description", lambda *a, **k: [])
 
     made = CliRunner().invoke(
         app,

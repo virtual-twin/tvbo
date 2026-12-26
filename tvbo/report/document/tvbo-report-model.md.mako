@@ -20,6 +20,7 @@ Order (mirrors a typical "Model" methods sub-section):
 <%
 import re
 from sympy import latex, Symbol
+from tvbo.explore.bibliography import get_citation
 from tvbo.report.document import report
 
 derivative_notation = context.get('derivative_notation', 'd')
@@ -207,5 +208,5 @@ ${report.equation_block([latex_equation(eq) for eq in derived_parameters])}
 % if ref_names and citeformat != 'quarto':
 **References**
 
-${"\n".join(f"- {citation}" for citation in sorted(report.get_citation(n) for n in ref_names))}
+${"\n".join(f"- {citation}" for citation in sorted(get_citation(n) for n in ref_names))}
 % endif

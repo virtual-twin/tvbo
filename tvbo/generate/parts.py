@@ -191,7 +191,7 @@ def alone(part, continuation=None, **slots):
 
 
 def render(part, format: str, **options) -> str:
-    """*part* in *format*: as YAML, as a report, or as the code `PARTS` declares, refused where its text could act in that code (`tvbo.generate.formats.refuse_code_in_record`).
+    """*part* in *format*: written out as it is by a format that integrates nothing, such as YAML or a report, or as the code `PARTS` declares, refused where its text could act in that code (`tvbo.generate.formats.refuse_code_in_record`).
 
     Raises:
         ValueError: *part* is not written in *format*, is a model without a state variable, or declares a name the language reserves.
@@ -202,10 +202,8 @@ def render(part, format: str, **options) -> str:
 
     kind = kind_of(part)
     key, spec = part_format(kind, format)
-    if key == "yaml":
-        return part.to_yaml(**options)
-    if key in ("markdown", "pdf"):
-        return part.report(format=key, **options)
+    if spec is None and formats.has(key) and not formats.resolve(key).integrates:
+        return formats.resolve(key).renderer(part, **options)
     if spec is None:
         if kind in ("Dynamics", "Network"):
             return formats.render(alone(part, options.pop("continuation", None)), format, **options)

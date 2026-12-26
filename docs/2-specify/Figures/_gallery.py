@@ -18,10 +18,11 @@ from PIL import Image
 from tvbo import Figure, SimulationStudy, log_level
 from tvbo.generate.printing.python_source import python_source
 from tvbo.report.figures.bsplot import adopt_theme
-from tvbo.run.study import figure_image, figure_still, study_path_for
+from tvbo.report.figures.render import figure_image, figure_still
 from tvbo.specify.datamodel import Theme
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources import yaml_loader
+from tvbo.specify.sources.study_layout import study_path
 
 HERE = Path(__file__).resolve().parent
 TABS = Template(filename=str(HERE / "_tabs.md.mako"))
@@ -72,7 +73,7 @@ def _spec(name: str, root: Path) -> Path:
 def _draw(figure: Figure, root: Path):
     """*figure* drawn from the run in *root*: the image a page or the hub drew from this run already, else one drawn now, with the log of the drawing and the script's report of the file it wrote kept off the page."""
     with log_level("OFF"), contextlib.redirect_stdout(io.StringIO()):
-        return figure_image(figure, study_path_for("figures", root), root) or figure.render(base_dir=root)
+        return figure_image(figure, study_path("figures", root), root) or figure.render(base_dir=root)
 
 
 def show(name: str, root: Path):

@@ -40,6 +40,7 @@ from tvbo.specify.records import as_list
 from tvbo.specify.elaboration.noise import noise_targets
 from tvbo.specify.elaboration.values import parameters_acted_on
 from tvbo.specify.elaboration.connections import transform_target
+from tvbo.explore.bibliography import get_citation
 from tvbo.report.document import report
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.run.cells import axis_labels
@@ -369,7 +370,7 @@ out_names = [n for n in out_names if n not in dvars]
 **Events**
 
 <%
-    from tvbo.run.results.types import stimulus_waveforms
+    from tvbo.run.results.stimuli import stimulus_waveforms
 
     stimuli = list(stimulus_waveforms(exp))
 %>\
@@ -1423,7 +1424,7 @@ ref_names = sorted(getattr(r, 'name', None) for r in all_refs if getattr(r, 'nam
 **References**
 
 % if ref_names:
-${"\n\n".join([report.get_citation(n) for n in ref_names])}
+${"\n\n".join([get_citation(n) for n in ref_names])}
 % endif
 % if references:
 % for ref in (references if isinstance(references, list) else [references]):

@@ -23,7 +23,6 @@ from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.explore import bibliography
 from tvbo.specify.elaboration.connections import delay_declaration
 from tvbo.specify.elaboration.dims import shape_terms
 from tvbo.specify.records import as_list, keyed_items, normalize_params
@@ -744,7 +743,8 @@ class Scorecard:
 
         A row's `Status` is the scored status as :data:`SCORED_VERDICTS` reads it, its `Kind` the target's kind, and its reason the scored detail, followed by the target's own ``description`` where it states one.
         """
-        from tvbo.run.analysis.targets import _text, score
+        from tvbo.run.analysis.targets import score
+        from tvbo.specify.sources.quantities import _text
 
         scored = {r["target"]: r for r in score(study, results_root, source_dir)}
         rows, reasons = [], {}
@@ -943,12 +943,13 @@ def require_attempted(scorecard: Scorecard) -> list[dict]:
 
 
 def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
-    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.run.analysis.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.run.analysis.targets.pairs`).
+    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.specify.sources.quantities.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.run.analysis.targets.pairs`).
 
     One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.run.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
     """
     from tvbo.run.analysis.replication import pairs_payload
-    from tvbo.run.analysis.targets import _text, pairs, quantities
+    from tvbo.run.analysis.targets import pairs
+    from tvbo.specify.sources.quantities import _text, quantities
 
     rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
     deviations = pairs_payload(rows)["deviation"] if rows else []
@@ -1579,7 +1580,7 @@ def _targets(event) -> str:
 def event_equations(events, stimuli, derivative_notation="dot", scope=None, reorder=False) -> str:
     """The events named in *stimuli* as display equations, one ``name(t) = ...`` per event, as written unless *reorder* (:func:`equation_latex`).
 
-    *stimuli* are the stimulus waveforms the run's container holds (`tvbo.run.results.types.stimulus_waveforms`), so the report states a drive exactly when the container records it. A stimulus is a function of time added to the port it is named after; written as a display equation it reads like the state equations beside it, where the row of `event_table` can only hold it inline.
+    *stimuli* are the stimulus waveforms the run's container holds (`tvbo.run.results.stimuli.stimulus_waveforms`), so the report states a drive exactly when the container records it. A stimulus is a function of time added to the port it is named after; written as a display equation it reads like the state equations beside it, where the row of `event_table` can only hold it inline.
     """
     by_name = dict(name_items(events))
     return "\n".join(
@@ -2571,115 +2572,6 @@ def variant_parameter_table(family):
 
 
 # References #
-
-
-_ET_AL_MARKERS = frozenset({"others", "et al.", "al."})
-
-
-def _format_person(person) -> str:
-    """One author as APA 7 writes it, `Last, F. M.`, with an initial for every given and middle name and `J.-P.` for a hyphenated one, using only the name parts the entry actually carries.
-
-    BibTeX truncates an author list by ending it with `and others`, which pybtex parses as a person whose sole name is `others` and who has no first name; the same idiom appears in the wild as `et al.`. Taking a first initial unconditionally raised `IndexError` on every entry written that way.
-
-    A surname particle is a name part in its own right: pybtex files `van der` under `prelast_names` and only `Pol` under `last_names`, so reading the latter alone cites a different person entirely.
-    """
-    last = " ".join([*person.prelast_names, *person.last_names]).strip()
-    if last.strip("{}").lower() in _ET_AL_MARKERS:
-        return "et al."
-    initials = " ".join(filter(None, map(_initial, [*person.first_names, *person.middle_names])))
-    return f"{last}, {initials}" if initials else last
-
-
-def _initial(name: str) -> str:
-    """A given name as its initial, `J.` for Jean and `J.-P.` for Jean-Paul; empty for a name that is only braces."""
-    return "-".join(f"{part[0]}." for part in (piece.strip("{}") for piece in name.split("-")) if part)
-
-
-def _format_authors(persons) -> str:
-    """An APA 7 author list: `A`, `A, & B`, `A, B, & C`, with a trailing `et al.` absorbed."""
-    names = [_format_person(p) for p in persons]
-    if not names:
-        return ""
-    if names[-1] == "et al.":
-        others = names[:-1]
-        return f"{', '.join(others)} et al." if others else "et al."
-    if len(names) == 1:
-        return names[0]
-    return f"{', '.join(names[:-1])}, & {names[-1]}"
-
-
-def _parse_authors(author_fields: Sequence[str]) -> list:
-    """BibTeX author strings — `Wilson, Hugh R. and Cowan, Jack D.` — as pybtex `Person`s.
-
-    A BibTeX name is written either `First Last` or `Last, First`, and the ontology's citations carry both. Splitting on whitespace and calling the last word the surname therefore garbled every comma-ordered entry — `Wilson, Hugh R. and Cowan, Jack D.` rendered as `R., W. H., D., C. J.` — besides dropping particles and treating the `and others` truncation idiom as a person. Parsing is pybtex's job.
-    """
-    if bibliography.Person is None:
-        raise ImportError(bibliography.PYBTEX_MISSING)
-    return [bibliography.Person(name) for field in author_fields for name in field.split(" and ")]
-
-
-def render_citation(citation: Any, style: str = "apa") -> str:
-    """Render an ontology citation instance as formatted text.
-
-    Args:
-        citation: An owlready2 instance with author, year, title, journal, volume, pages, label.
-        style: 'bibtex' or 'apa'.
-
-    Returns:
-        str: The formatted citation.
-    """
-    persons = _parse_authors(citation.author)
-
-    year = citation.year[0] if citation.year else "Unknown Year"
-    title = citation.title[0] if citation.title else "Unknown Title"
-    journal = citation.journal[0] if citation.journal else "Unknown Journal"
-    volume = citation.volume[0] if citation.volume else "Unknown Volume"
-    pages = citation.pages[0] if citation.pages else "Unknown Pages"
-    label = citation.label[0] if citation.label else "UnknownLabel"
-
-    if style.lower() == "bibtex":
-        authors = " and ".join(_format_person(person) for person in persons)
-        return (
-            f"@article{{{label},\n    author = {{{authors}}},\n    title = {{{title}}},\n    "
-            f"journal = {{{journal}}},\n    year = {{{year}}},\n    volume = {{{volume}}},\n    "
-            f"pages = {{{pages}}}\n}}"
-        )
-    elif style.lower() == "apa":
-        return f"{_format_authors(persons)} ({year}). {title}. *{journal}*, {volume}, {pages}."
-    else:
-        return "Unsupported citation style."
-
-
-def get_citation(citation_key) -> str:
-    """The bibliography entry *citation_key* as an APA 7 reference in Markdown: authors, year, title, the journal and volume in italics, issue, pages and the DOI as a link.
-
-    Args:
-        citation_key (str): The citation key to retrieve.
-
-    Returns:
-        str: The reference, or a message naming the key when the bibliography lacks it.
-    """
-    from pybtex.richtext import Text
-
-    entry = bibliography.load_bibliography().entries.get(citation_key)
-    if entry is None:
-        return f"Citation key '{citation_key}' not found."
-    # plain text, without BibTeX's braces and accent commands
-    fields = {name: str(Text.from_latex(value)) for name, value in entry.fields.items()}
-    citation = f"{_format_authors(entry.persons.get('author', []))} ({fields.get('year', 'n.d.')}). {fields.get('title', '').rstrip('.')}."
-    source = fields.get("journal") or fields.get("booktitle")
-    if source:
-        citation += f" *{source}*"
-        if fields.get("volume"):
-            citation += f", *{fields['volume']}*" + (f"({fields['number']})" if fields.get("number") else "")
-        if fields.get("pages"):
-            citation += f", {re.sub(r'-+', '–', fields['pages'])}"
-        citation += "."
-    elif fields.get("publisher"):
-        citation += f" {fields['publisher']}."
-    if fields.get("doi"):
-        citation += f" <https://doi.org/{fields['doi']}>"
-    return citation
 
 
 class RecordReport(NamedTuple):

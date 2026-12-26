@@ -78,7 +78,7 @@ def resolve_spec(spec: str) -> tuple[str, Any]:
 
 def followed_document(spec: str, obj: Any = None) -> str:
     """The recipe a run or a kit of *spec* follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so paths and records are those of the document; else *spec*. *obj* is what *spec* resolves to, resolved here when it is not given."""
-    from tvbo.run.study import spec_file
+    from tvbo.specify.sources.study_layout import spec_file
 
     path = spec_file(spec)
     if path is None or path.suffix.lower() in {".yaml", ".yml"}:

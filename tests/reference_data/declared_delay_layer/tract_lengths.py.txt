@@ -24,7 +24,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseLengthGraph
 from tvboptim.experimental.network_dynamics.solvers import Euler
 
 # Result classes from tvbo
-from tvbo.run.results.types import SimulationResult
+from tvbo.run.results.simulation import SimulationResult
 
 
 def get_solver(block_size=None, solver_kwargs=None, solver_class=Euler):

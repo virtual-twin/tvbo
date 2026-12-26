@@ -109,14 +109,14 @@ def test_a_float_that_selects_the_formula_is_bound_as_its_value(alpha):
 
 def test_a_sweep_compiles_a_kernel_per_fixed_value_and_one_for_every_traced_gain():
     x = xr.DataArray(np.arange(3.0), dims=["i"])
-    analysis_io._lowered.cache_clear()
+    analysis_io.lowered.cache_clear()
     for gain in (1.0, 2.0, 3.0):
         render_tvboptim(_Analysis("a * s"), {"a": x, "s": gain})
-    assert analysis_io._lowered.cache_info().currsize == 1
-    analysis_io._lowered.cache_clear()
+    assert analysis_io.lowered.cache_info().currsize == 1
+    analysis_io.lowered.cache_clear()
     for alpha in (0.25, 1.0, 0.0):
         render_tvboptim(_Analysis("tukey(n, alpha)", dims=["sample"]), {"n": 16, "alpha": alpha})
-    assert analysis_io._lowered.cache_info().currsize == 3
+    assert analysis_io.lowered.cache_info().currsize == 3
 
 
 def test_an_analysis_sweeps_the_value_that_selects_the_formula():

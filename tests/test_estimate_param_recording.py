@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.run.results.types import ExperimentResult, ObservationResult, _algo_tuned_params
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.observations import ObservationResult
+from tvbo.run.results.tuning import _algo_tuned_params
 
 
 def _param(name):

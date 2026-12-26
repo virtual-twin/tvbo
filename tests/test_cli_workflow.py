@@ -11,8 +11,8 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.run.backends import axis_kind_of
 from tvbo.specify.datamodel import Backend
+from tvbo.specify.elaboration.exploration import axis_kind_of
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"

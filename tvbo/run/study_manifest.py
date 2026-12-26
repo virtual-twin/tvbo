@@ -255,15 +255,9 @@ def container_problems(
     """
     import yaml
 
-    from tvbo.run.analysis.analysis_io import (
-        analysis_name,
-        container_path,
-        is_persisted,
-        source_digests,
-        study_analyses,
-        used_cohorts,
-    )
+    from tvbo.run.analysis.analysis_io import container_path, source_digests, used_cohorts
     from tvbo.run.cells import cell_name
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources import dataref as _dataref
 
     datasets = getattr(inv, "datasets", None)

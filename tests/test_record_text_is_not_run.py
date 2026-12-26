@@ -16,6 +16,7 @@ from tvbo.generate import formats as registry
 from tvbo.generate.backends.tvboptim.utils import kernel_sample_count, resolve_step_expression
 from tvbo.run.study import apply_axis_pins
 from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
+from tvbo.specify.sources.ontology import get_range, read_number
 
 
 @pytest.fixture
@@ -38,18 +39,18 @@ def _variable(state_range):
 
 @pytest.mark.parametrize(("text", "number"), [("3", 3), ("-1.", -1.0), ("pi * 2.0", 2 * np.pi), ("1/4", 0.25)])
 def test_a_number_is_read_as_written_or_from_constant_arithmetic(text, number):
-    read = owl.read_number(text)
+    read = read_number(text)
     assert read == pytest.approx(number) and type(read) is type(number)
 
 
 def test_a_state_range_is_read_as_numbers():
-    assert owl.get_range(_variable("lo=0.0, hi=pi * 2.0")) == pytest.approx((0.0, 2 * np.pi))
+    assert get_range(_variable("lo=0.0, hi=pi * 2.0")) == pytest.approx((0.0, 2 * np.pi))
 
 
 def test_a_state_range_is_never_run(acting):
     text, trace = acting
     with pytest.raises(ValueError, match="not a mathematical expression"):
-        owl.get_range(_variable(text))
+        get_range(_variable(text))
     assert not trace.exists()
 
 
@@ -343,7 +344,7 @@ def test_a_functions_arguments_and_input_never_act_in_its_code(place):
 
 
 def test_an_argument_that_is_a_word_is_quoted():
-    assert "mode='same'" in _function_record().render("jax")
+    assert 'mode="same"' in _function_record().render("jax")
 
 
 @pytest.mark.parametrize("name", ["nodes", "edges"])

@@ -170,3 +170,23 @@ def result_tree(dataset):
             f"be renamed, because a group and a variable cannot share a name and choosing for you would hide "
             f"the collision rather than report it."
         ) from None
+
+
+def write_dataset_description(out_dir, experiment) -> list:
+    """Mark *out_dir* as a BIDS derivative dataset of *experiment*, if nothing has already; returns the path written, or nothing.
+
+    ``tvbo study init`` writes this for a scaffolded study; a run or a gather given ``-o`` somewhere else still needs its results directory to declare what it is, so a reader of the bare directory knows what they have.
+    """
+    from tvbo.specify.sources.bids import DatasetDescription
+
+    dd = os.path.join(out_dir, "dataset_description.json")
+    if os.path.exists(dd):
+        return []
+    desc = DatasetDescription(
+        Name=str(getattr(experiment, "label", None) or getattr(experiment, "id", None) or "tvbo results"),
+        DatasetType="derivative",
+        GeneratedBy=[{"Name": "tvbo", "Description": "TVB-Ontology simulation result"}],
+    )
+    with open(dd, "w", encoding="utf-8") as fh:
+        fh.write(desc.to_json())
+    return [dd]

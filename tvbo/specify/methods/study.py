@@ -155,7 +155,7 @@ class SimulationStudyMethods(Catalogued):
 
         The document is read once, through `yaml_loader.load_as_dict`, which resolves anchors and `!include` fragments and normalises exactly as every other load path does, and it serves three readers. The study is constructed from a copy of it. Its raw experiment dicts are kept, so an experiment can be materialised through `SimulationExperiment.from_dict`, the path that iri-sources dynamics and coupling from the registry, which constructing the record does not, and that keeps every mapping in its declared order. And the nested studies are wired from it rather than by reloading each recipe: `!include` has already read every one of them, and a tree of twenty-odd studies parsed twice costs seconds on every command that only wants to know what it contains.
 
-        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.run.workflow.refuse_circular_bindings`), and so is a reference to a target quantity that cannot be read (:func:`tvbo.run.analysis.targets.check_quantity_references`).
+        The resolved absolute path is stored on the returned instance so that experiments materialised later can locate sibling data files, and the recipe's callable code is made importable — an explicit `code_source` when declared, else the `code/` directory beside the YAML — so custom builders and callables resolve by bare module name. A value an experiment of the tree takes through `used:` from its own result, through any chain of analyses and experiments, is refused here (:func:`tvbo.specify.elaboration.references.refuse_circular_bindings`), and so is a reference to a target quantity that cannot be read (:func:`tvbo.specify.sources.quantities.check_quantity_references`).
 
         Args:
             filepath: Path to the study YAML file.
@@ -165,10 +165,10 @@ class SimulationStudyMethods(Catalogued):
         """
         import copy
 
-        from tvbo.run.analysis.targets import check_quantity_references
-        from tvbo.run.workflow import refuse_circular_bindings
+        from tvbo.specify.elaboration.references import refuse_circular_bindings
         from tvbo.specify.sources import yaml_loader
         from tvbo.specify.sources.code_source import register_recipe_code_paths
+        from tvbo.specify.sources.quantities import check_quantity_references
 
         raw = yaml_loader.load_as_dict(filepath) or {}
         # a copy, so the record shares nothing with the raw dicts kept beside it; built as a document is, so its experiments stay records until one is materialised
@@ -190,9 +190,9 @@ class SimulationStudyMethods(Catalogued):
         Returns:
             The citation string resolved from the study's `key`.
         """
-        from tvbo.report.document import report
+        from tvbo.explore.bibliography import get_citation
 
-        return report.get_citation(self.key)
+        return get_citation(self.key)
 
     def experiment_ids(self) -> list:
         """The declared experiment ids, in recipe order."""
@@ -253,16 +253,17 @@ class SimulationStudyMethods(Catalogued):
 
         Reading the outcome is separated from causing it so that a nested study, whose run this object did not drive, is described by exactly the same code as the study that owns it.
         """
+        from tvbo.report.figures.render import figure_image
         from tvbo.run.results.study import StudyResult
-        from tvbo.run.study import figure_image, study_path_for
         from tvbo.specify.records import as_list
+        from tvbo.specify.sources.study_layout import study_path
 
-        fig_dir = study_path_for("figures", base)
+        fig_dir = study_path("figures", base)
         drawn = [image for fig in as_list(getattr(self, "figures", None)) if (image := figure_image(fig, fig_dir, base))]
         return StudyResult(
             self,
             base,
-            study_path_for("results", base),
+            study_path("results", base),
             getattr(self, "experiments", None) or [],
             drawn,
             studies=studies,

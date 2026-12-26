@@ -1,5 +1,6 @@
 <%
 from sympy import latex, Symbol
+from tvbo.explore.bibliography import get_citation
 from tvbo.report.document import report
 
 derivative_notation = context.get('derivative_notation', 'd')
@@ -63,4 +64,4 @@ ${"### Parameters"}
 ${table_latex}
 
 ${"### References"}
-${"\n\n".join([report.get_citation(r.name) for r in model.ontology.has_reference])}
+${"\n\n".join([get_citation(r.name) for r in model.ontology.has_reference])}

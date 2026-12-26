@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from tvbo.specify.elaboration.references import declared_sources, undeclared_source
 from tvbo.specify.records import as_list
 from tvbo.specify.sources.code_source import _composed_nodes, is_authored, referenced_files
 from tvbo.specify.sources.study_layout import study_path
@@ -43,26 +44,6 @@ def unreferenced_fragments(recipe: Path, root: Path) -> list[str]:
         for p in sorted(spec_dir.rglob("*.yaml"))
         if p.resolve() not in reached
     ]
-
-
-def declared_sources(study) -> tuple[set, set]:
-    """The analysis names and experiment ids the study declares, which a reference reading a run must name one of (:func:`undeclared_source`)."""
-    from tvbo.run.analysis.analysis_io import analysis_name, study_analyses
-    from tvbo.specify.sources.dataref import experiment_id
-
-    return {analysis_name(a) for a in study_analyses(study)}, {experiment_id(e.id) for e in as_list(study.experiments)}
-
-
-def undeclared_source(study, used, declared: tuple[set, set] | None = None) -> str | None:
-    """Why the reference *used* names nothing the study declares: an analysis or an experiment it does not declare; None where it names a declared one, an ``iri`` or a cohort. *declared* is the study's :func:`declared_sources`, where the caller holds them already."""
-    from tvbo.specify.sources.dataref import experiment_id
-
-    analyses, experiments = declared_sources(study) if declared is None else declared
-    if used.analysis is not None and str(used.analysis) not in analyses:
-        return f"reads analysis {str(used.analysis)!r}, which the study does not declare"
-    if used.experiment is not None and experiment_id(used.experiment) not in experiments:
-        return f"reads experiment {used.experiment!r}, which the study does not declare"
-    return None
 
 
 def names_a_run(ref) -> bool:
@@ -128,18 +109,12 @@ def _read_present(held: set, readers: dict) -> dict:
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.run.analysis.analysis_io.prepare_calls`, which states what is not checked).
 
-    The references of an argument are its own (:func:`tvbo.run.analysis.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.run.analysis.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
+    The references of an argument are its own (:func:`tvbo.specify.elaboration.analyses.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.specify.sources.quantities.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
-    from tvbo.run.analysis.analysis_io import (
-        _arg_items,
-        analysis_name,
-        argument_refs,
-        prepare_calls,
-        reference_context,
-        study_analyses,
-    )
-    from tvbo.run.analysis.targets import quantity_readings
+    from tvbo.run.analysis.analysis_io import prepare_calls, reference_context
+    from tvbo.specify.elaboration.analyses import analysis_name, arg_items, argument_refs, study_analyses
     from tvbo.specify.sources.dataref import with_label_references
+    from tvbo.specify.sources.quantities import quantity_readings
 
     source = getattr(study, "_source_file", None)
     context = reference_context(
@@ -162,7 +137,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     for analysis in study_analyses(study):
         name = analysis_name(analysis)
         held = set()
-        for argument, value in _arg_items(analysis.arguments):
+        for argument, value in arg_items(analysis.arguments):
             label = f"analysis {name}, argument {argument}"
             for used in filter(None, argument_refs(value)):
                 refs = with_label_references(quantity_readings([used], context["targets"]))
@@ -266,8 +241,9 @@ def pairs_problems(study, results_root: Path) -> list[str]:
     """What the replication-pairs container lacks to keep the portfolio contract (:func:`tvbo.run.analysis.replication.conforms`), where the study declares ``targets:`` or that analysis and the container has been written."""
     import h5py
 
-    from tvbo.run.analysis.analysis_io import analysis_name, container_path, study_analyses
+    from tvbo.run.analysis.analysis_io import container_path
     from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms
+    from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
 
     declared = as_list(getattr(study, "targets", None)) or ANALYSIS_NAME in {analysis_name(a) for a in study_analyses(study)}
     if not declared:

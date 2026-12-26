@@ -555,7 +555,7 @@ def test_every_other_spelling_the_registry_reads_names_the_same_function_and_a_r
 
 
 def test_migrate_iris_writes_an_analysis_that_names_a_function_in_the_folder_form():
-    from tvbo.explore.database.iri_migration import migrate_text
+    from tvbo.specify.sources.iri_migration import migrate_text
 
     recipe = (
         "analyses:\n  - {name: a, iri: tvbo:GroupedCorrelation}\n  - {name: b, iri: tvbo:function/Histogram}\n"

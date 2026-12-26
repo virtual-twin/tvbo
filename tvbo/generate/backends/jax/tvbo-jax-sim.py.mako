@@ -88,7 +88,7 @@
 import logging
 
 import jax
-from tvbo.run.results.types import TimeSeries
+from tvbo.run.results.timeseries import TimeSeries
 from tvbo.specify.pytree import Bunch
 ## Usefull shorthands
 import jax.numpy as jnp

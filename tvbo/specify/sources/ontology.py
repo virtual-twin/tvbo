@@ -11,6 +11,7 @@ from os.path import isfile
 from types import FunctionType
 from typing import Any, Union
 
+import numpy as np
 import owlready2
 import sympy as sp
 from sympy import IndexedBase, Symbol
@@ -471,7 +472,7 @@ def get_parameters(CF):
             param_props["domain"]["lo"],
             param_props["domain"]["hi"],
             param_props["domain"]["step"],
-        ) = ontology.get_range(p) if ontology.get_range(p) else ("-inf", "inf", "0.001")
+        ) = get_range(p) if get_range(p) else ("-inf", "inf", "0.001")
         param_props["value"] = (
             float(p.defaultValue.first()) if len(p.defaultValue) > 0 and p.defaultValue.first() != "None" else 0
         )
@@ -636,7 +637,7 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
             if not any(syn in used_symbols for syn in (k.synonym + k.symbol)):
                 continue
 
-        if range := ontology.get_range(k):
+        if range := get_range(k):
             lo, hi, step = range
             domain = tvbo_datamodel.Range(lo=lo, hi=hi, step=step)
         else:
@@ -716,10 +717,10 @@ def dynamics_class2metadata(ontoclass: Any, metadata: Any):
     functions = order_by_equations(ontology.get_model_functions(ontoclass), dependent_equations)
 
     for k, v in state_variables.items():
-        range = ontology.get_range(v)
+        range = get_range(v)
 
         if v.stateVariableBoundaries:
-            boundary = ontology.get_range(v.stateVariableBoundaries.first())
+            boundary = get_range(v.stateVariableBoundaries.first())
             boundaries = tvbo_datamodel.Range(lo=boundary[0], hi=boundary[1])
         else:
             boundaries = None
@@ -1155,3 +1156,74 @@ Everything else an ontology equation names is declared per equation by
 [`sympify_value`](#tvbo.specify.sources.ontology.sympify_value) from that equation's own
 parameters, functions and state variables.
 """
+
+
+def read_number(text: str) -> int | float:
+    """The number *text* states: a literal as written, else the value of an arithmetic of constants such as `pi * 2.0`, read as mathematics and never run as Python.
+
+    Raises:
+        TypeError: If the expression holds a symbol, so it states no number.
+        ValueError: If *text* is not mathematics.
+    """
+    from tvbo.specify.equations.text import sympify
+
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return float(sympify(text))
+
+
+def get_range(variable, return_array=False) -> tuple | np.ndarray:
+    """Retrieves the range for a given ontology variable.
+
+    Parameters:
+        variable (owlready2.ThingClass or str): The ontology variable to retrieve the range for.
+        return_array (bool, optional): If True, returns the range as an array. Default is False.
+
+    Returns:
+        tuple or numpy.ndarray: The range for the given ontology variable.
+    """
+    if isinstance(variable, str):
+        vrange = variable
+        return tuple(val.strip() for val in vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(","))
+    else:
+        vrange = variable.range.first()
+
+    if onto.Constant in variable.is_a:
+        value = variable.value.first()
+        return value, value, 0
+
+    if isinstance(vrange, type(None)):
+        vrange = variable.stateVariableRange.first()
+        if not isinstance(vrange, type(None)) and vrange != "":
+            # Clean the format before splitting
+            vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "")
+            vrange = vrange.split(",")
+            if vrange:
+                return tuple(read_number(v.strip()) for v in vrange)
+        else:
+            lo = (
+                variable.defaultValue.first()
+                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
+                else 1e-100
+            )
+            hi = (
+                variable.defaultValue.first()
+                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
+                else 1e100
+            )
+            return lo, hi, 0.0001
+    vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(",")
+
+    vrange = [r.strip() for r in vrange]
+    if vrange == ["None"] or vrange == [""]:
+        return None
+
+    vrange[0] = float(vrange[0].replace("=", "").replace("lo", "").strip()) if vrange[0] != "None" else -1e100
+    vrange[1] = float(vrange[1].replace("=", "").replace("hi", "").strip()) if vrange[1] != "None" else 1e100
+    step = vrange[2].replace("=", "").replace("step", "").strip()
+    step = float(step) if step != "None" else 1
+    if return_array:
+        return np.arange(vrange[0], vrange[1], step)
+    else:
+        return vrange[0], vrange[1], step

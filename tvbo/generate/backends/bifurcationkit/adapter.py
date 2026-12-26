@@ -396,7 +396,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
             codim2_kw.append(codim2_alg)
         if BifurcationKitAdapter.bothside(br):
             codim2_kw.append("bothside = true")
-        codim2_kwargs_str = ",\n            ".join(codim2_kw)
+        codim2_kwargs_str = ",\n                ".join(codim2_kw)
 
         return {
             "name": str(br.name),

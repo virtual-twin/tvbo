@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.run.results.types import AlgorithmResult, ExperimentResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.tuning import AlgorithmResult
 from tvbo.specify.datamodel import Algorithm, AlgorithmStage, Parameter, SimulationExperiment, StateSelection
 from tvbo.specify.pytree import Bunch
 

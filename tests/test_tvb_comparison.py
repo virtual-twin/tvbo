@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from tvb.datatypes import connectivity, equations
 from tvb.simulator import coupling, integrators, models, monitors, simulator
 
-from tvbo.run.results.types import TimeSeries
+from tvbo.run.results.timeseries import TimeSeries
 from tvbo.specify.datamodel import Observation
 
 

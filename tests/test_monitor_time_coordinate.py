@@ -10,7 +10,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.run.results.types import ExperimentResult, ExplorationResult, ObservationResult, SimulationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.observations import ObservationResult
+from tvbo.run.results.simulation import SimulationResult
 from tvbo.specify.sources.dataref import output_array, resolve_dim
 
 xr = pytest.importorskip("xarray")

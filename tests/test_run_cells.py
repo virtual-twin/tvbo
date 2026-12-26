@@ -13,7 +13,7 @@ from tvbo.cli import app
 from tvbo.run import inputs
 from tvbo.run import study as study_run
 from tvbo.run.cells import cell_pins, run_cell_axes
-from tvbo.run.results.types import reassemble_experiment_results
+from tvbo.run.results.shards import reassemble_experiment_results
 from tvbo.run.workflow import gathered_axes, plan
 from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, SimulationExperiment, Timing
 from tvbo.specify.records import coerce_value

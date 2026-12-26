@@ -12,7 +12,7 @@ import yaml
 
 from tvbo import Network
 from tvbo.explore.database import renamed_stems, resolve, stem_entities
-from tvbo.specify.methods.network import NETWORK_DIR
+from tvbo.explore.database.networks import NETWORK_DIR
 from tvbo.specify.sources.cohort import BIDS_ENTITY_SHORT_KEYS
 
 BASE_URL = "https://platform.invalid"

@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.run.results.types import ExplorationResult, _is_partial_shard, cells_to_grid, label_cells
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.grid import _is_partial_shard, cells_to_grid, label_cells
 from tvbo.specify.pytree import Bunch
 
 C_VALS = np.array([0.1, 0.2, 0.3])
@@ -369,7 +370,7 @@ def _matrix_sweep_result(cells, is_shard):
     """An ExperimentResult holding *cells* of a 2-point matrix-valued sweep."""
     from types import SimpleNamespace
 
-    from tvbo.run.results.types import ExperimentResult
+    from tvbo.run.results.experiment import ExperimentResult
 
     expl = ExplorationResult(
         name="sweep",
@@ -405,7 +406,7 @@ def test_shards_carry_the_sidecar_through_the_gather_pass(tmp_path):
 
     The gather pass lifts the table past its point-concat (tiling it per shard would be nonsense) and re-attaches it to the pivoted grid, so the gathered artifact recovers WHICH matrix a cell used exactly like a local run's.
     """
-    from tvbo.run.results.types import reassemble_experiment_results
+    from tvbo.run.results.shards import reassemble_experiment_results
 
     for i, cell in enumerate([0, 1]):
         _matrix_sweep_result([cell], is_shard=True).save(str(tmp_path / f"shard{i}"), compress=False, record_only=False)
@@ -442,7 +443,7 @@ def test_array_valued_points_are_refused_and_name_the_upstream_conversion(cells,
 
     An axis of whole matrices coordinates on the point INDEX, and only the generated script holds the materialised points to convert against — so the container refuses and names that conversion. Matching the matrices here instead would place the cells against a coordinate they do not share, and the surface would come out keyed on something no reader can select by.
     """
-    from tvbo.run.results.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     with pytest.raises(ValueError, match="different currencies"):
         _axis_positions(cells, grid, "network.edges.length", "theta")
@@ -453,7 +454,7 @@ def test_a_value_far_from_every_grid_point_refuses_to_snap():
 
     A value no storage round-trip could produce means the column is mispaired with its axis (or the grid changed under the cells); snapping it would relabel the surface silently. A genuine float32 round-trip of a declared float64 value stays inside the tolerance and places normally.
     """
-    from tvbo.run.results.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     with pytest.raises(ValueError, match="round-trip"):
         _axis_positions(np.array([0.1, 0.25]), np.array([0.1, 0.2]), "model.c", "obs")
@@ -467,7 +468,7 @@ def test_point_indices_are_placed_through_the_ordinary_numeric_path():
 
     Fed a scrambled cell order, the placement recovers the declared order rather than the arrival order — the property the whole by-value rule exists for.
     """
-    from tvbo.run.results.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     order = [2, 0, 4, 1, 3]
     assert list(_axis_positions(np.asarray(order), np.arange(5), "network.edges.length", "theta")) == order
@@ -475,7 +476,7 @@ def test_point_indices_are_placed_through_the_ordinary_numeric_path():
 
 def test_axis_positions_matches_nearest_without_a_dense_distance_matrix():
     """Nearest-value matching must agree with the brute-force argmin on an unsorted grid, and must scale to a sweep whose cells-by-points distance matrix would not fit in memory."""
-    from tvbo.run.results.types import _axis_positions
+    from tvbo.run.results.grid import _axis_positions
 
     grid = np.array([0.3, -1.0, 2.5, 0.0, 7.0])
     cells = np.array([0.3, 7.0, -1.0, 0.0, 2.5, 0.0])

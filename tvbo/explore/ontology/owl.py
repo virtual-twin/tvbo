@@ -318,7 +318,7 @@ def get_info(cls) -> str:
     Raises:
         KeyError: If a string names no class in the ontology.
     """
-    from tvbo.report.document.report import render_citation
+    from tvbo.explore.bibliography import render_citation
 
     if isinstance(cls, str):
         cls = resolve_class(cls)
@@ -884,7 +884,7 @@ def get_class_properties(cls):
         `annotation_properties`, and `object_properties`.
     """
     if isinstance(cls, str):
-        cls = _query_mod.search_by_label(str(cls))[0]
+        cls = resolve_class(cls)
 
     prop = dict()
     prop["label"] = cls.label.first()
@@ -904,77 +904,6 @@ def get_class_properties(cls):
 
     prop["object_properties"] = get_object_properties(cls)
     return prop
-
-
-def read_number(text: str) -> int | float:
-    """The number *text* states: a literal as written, else the value of an arithmetic of constants such as `pi * 2.0`, read as mathematics and never run as Python.
-
-    Raises:
-        TypeError: If the expression holds a symbol, so it states no number.
-        ValueError: If *text* is not mathematics.
-    """
-    from tvbo.specify.equations.text import sympify
-
-    try:
-        return ast.literal_eval(text)
-    except (ValueError, SyntaxError):
-        return float(sympify(text))
-
-
-def get_range(variable, return_array=False) -> tuple | np.ndarray:
-    """Retrieves the range for a given ontology variable.
-
-    Parameters:
-        variable (owlready2.ThingClass or str): The ontology variable to retrieve the range for.
-        return_array (bool, optional): If True, returns the range as an array. Default is False.
-
-    Returns:
-        tuple or numpy.ndarray: The range for the given ontology variable.
-    """
-    if isinstance(variable, str):
-        vrange = variable
-        return tuple(val.strip() for val in vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(","))
-    else:
-        vrange = variable.range.first()
-
-    if onto.Constant in variable.is_a:
-        value = variable.value.first()
-        return value, value, 0
-
-    if isinstance(vrange, type(None)):
-        vrange = variable.stateVariableRange.first()
-        if not isinstance(vrange, type(None)) and vrange != "":
-            # Clean the format before splitting
-            vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "")
-            vrange = vrange.split(",")
-            if vrange:
-                return tuple(read_number(v.strip()) for v in vrange)
-        else:
-            lo = (
-                variable.defaultValue.first()
-                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
-                else 1e-100
-            )
-            hi = (
-                variable.defaultValue.first()
-                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
-                else 1e100
-            )
-            return lo, hi, 0.0001
-    vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(",")
-
-    vrange = [r.strip() for r in vrange]
-    if vrange == ["None"] or vrange == [""]:
-        return None
-
-    vrange[0] = float(vrange[0].replace("=", "").replace("lo", "").strip()) if vrange[0] != "None" else -1e100
-    vrange[1] = float(vrange[1].replace("=", "").replace("hi", "").strip()) if vrange[1] != "None" else 1e100
-    step = vrange[2].replace("=", "").replace("step", "").strip()
-    step = float(step) if step != "None" else 1
-    if return_array:
-        return np.arange(vrange[0], vrange[1], step)
-    else:
-        return vrange[0], vrange[1], step
 
 
 def find_variables(var, model, type="all", include_synonyms=False) -> owlready2.ThingClass | None:

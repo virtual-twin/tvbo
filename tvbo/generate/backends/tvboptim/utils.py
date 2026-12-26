@@ -973,7 +973,7 @@ def length_clock_factor(experiment) -> float:
 
     The graph's ``lengths`` leaf holds lengths on that clock and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Every writer of the ``lengths`` leaf scales by this factor: `create_network`, a grid exploration axis on the tract lengths, and each trial's realisation of a network built anew per trial; a writer that does not (`_unscaled_writers`) is refused where the factor is not 1. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
-    from tvbo.specify.methods.network import realised_per_trial
+    from tvbo.specify.methods.network.trials import realised_per_trial
 
     network = get_attr(experiment, "network", None)
     if not (realised_per_trial(network) or network_writers(experiment, ("length",))):
@@ -1044,7 +1044,7 @@ def refuse_unrenderable_declared_delays(experiment) -> None:
     The emitted graph of such a network holds the stated delays themselves, computed once before it is built. A declared delay (`Network.declares_delays`) is read here once as the experiment integrates it (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network that declares its delays and is built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed or tract length, would write a graph leaf that does not exist and move nothing, whether the delays are declared or stated on the edges. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that states no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
     """
     from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.methods.network import realised_per_trial
+    from tvbo.specify.methods.network.trials import realised_per_trial
 
     network = get_attr(experiment, "network", None)
     states_delays = get_attr(network, "states_delays", None)
@@ -1320,7 +1320,7 @@ def _callable_wants(ref, argument: str, source_dir=None) -> bool:
     """
     import importlib
 
-    from tvbo.specify.methods.network import _source_dir_on_path
+    from tvbo.specify.methods.network.sources import _source_dir_on_path
 
     try:
         with _source_dir_on_path(source_dir):
@@ -4135,7 +4135,7 @@ def render_recorded_observable(
 ) -> str:
     """Render the body of an exploration ``observable_fn`` that records a `record:` list.
 
-    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.run.results.types.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
+    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.run.results.observations.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
     """
     analysis_set = set(analysis_names)
     channel = {n: i for i, n in enumerate(recorded_var_names or [])}
@@ -5164,7 +5164,7 @@ def normalize_n_parallel(expl: Any):
 def refuse_untimed_parts(explorations: list[dict[str, Any]], forward_run: bool) -> None:
     """Raise where a declared timing record (``execution.timing``) has a part the generated script cannot time, or no part at all.
 
-    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no exploration can take, since it names a slot of the experiment (`tvbo.specify.methods.experiment.SimulationExperiment.settle`).
+    *explorations* are the experiment's resolved explorations and *forward_run* whether its run integrates the base simulation, which a run with algorithms does not. An exploration is timed at its one mapped execution. A search (``strategy: nsga2``), a warm-started sweep (``sweep_seeding: from_previous``, which an adiabatic scan is) and a branch restart have none: each is a host loop over many compiled calls, compiled anew when repeated. The forward run is recorded as the part ``integration``, a name no exploration can take, since it names a slot of the experiment (`tvbo.specify.datamodel.SimulationExperiment.settle`).
     """
     untimed = [
         x["name"]

@@ -23,7 +23,7 @@ _SEGMENT_SLOTS = {**RESULT_SECTIONS, "observation": "observations"}
 
 
 PART_NAMES = frozenset({*_SEGMENT_SLOTS, "estimate", "timing", "spikes", "synapse", "event", "population", "axis_points"})
-"""The first segment of each name :meth:`ExperimentResult.save` writes a part's outputs under: the result sections and ``observation``, and ``estimate``, ``timing``, ``spikes``, ``synapse``, ``event``, ``population`` and an exploration's ``axis_points``. An exploration's name is the first segment of its outputs (``<exploration>__results``), so it may take none of these (`tvbo.specify.methods.experiment.SimulationExperiment.settle`)."""
+"""The first segment of each name :meth:`ExperimentResult.save` writes a part's outputs under: the result sections and ``observation``, and ``estimate``, ``timing``, ``spikes``, ``synapse``, ``event``, ``population`` and an exploration's ``axis_points``. An exploration's name is the first segment of its outputs (``<exploration>__results``), so it may take none of these (`tvbo.specify.datamodel.SimulationExperiment.settle`)."""
 
 
 AXIS_NAMES = frozenset(
@@ -43,7 +43,7 @@ WRITTEN_NAMES = (
         *("history", "last_window", "selected_iteration", "selected_value", "stopped_at"),
     }
 )
-"""Every name :meth:`ExperimentResult.save` writes on its own account where an observation's key also lands: the first segments (:data:`PART_NAMES`) and the bare variables (an exploration's ``results`` and a search's ``hypervolume``) at the top of the container, where a sweep stores each observation under its bare key; ``trajectory`` beside the observations under ``integration``; ``results`` and ``axis_points`` beside them under an exploration; ``history``, ``last_window``, ``selected_iteration``, ``selected_value`` and ``stopped_at`` beside an algorithm's post-tuning observations; and every axis the outputs lie on (:data:`AXIS_NAMES`). An observation may not be keyed by one of them (`tvbo.specify.methods.experiment.SimulationExperiment.settle`)."""
+"""Every name :meth:`ExperimentResult.save` writes on its own account where an observation's key also lands: the first segments (:data:`PART_NAMES`) and the bare variables (an exploration's ``results`` and a search's ``hypervolume``) at the top of the container, where a sweep stores each observation under its bare key; ``trajectory`` beside the observations under ``integration``; ``results`` and ``axis_points`` beside them under an exploration; ``history``, ``last_window``, ``selected_iteration``, ``selected_value`` and ``stopped_at`` beside an algorithm's post-tuning observations; and every axis the outputs lie on (:data:`AXIS_NAMES`). An observation may not be keyed by one of them (`tvbo.specify.datamodel.SimulationExperiment.settle`)."""
 
 
 def container_name(name) -> str:

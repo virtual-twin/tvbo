@@ -123,8 +123,8 @@ _LAZY_IMPORTS = {
     "SimulationExperiment": (".specify.datamodel", "SimulationExperiment"),
     "SimulationStudy": (".specify.datamodel", "SimulationStudy"),
     "SimulationTool": (".specify.datamodel", "SimulationTool"),
-    "ExperimentResult": (".run.results.types", "ExperimentResult"),
-    "TimeSeries": (".run.results.types", "TimeSeries"),
+    "ExperimentResult": (".run.results.experiment", "ExperimentResult"),
+    "TimeSeries": (".run.results.timeseries", "TimeSeries"),
 }
 """The short names: each is the module that defines it and its name there, imported on first use."""
 

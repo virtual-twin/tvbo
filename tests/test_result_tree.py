@@ -112,7 +112,8 @@ def test_a_name_cannot_sanitise_into_the_path_separator(tmp_path):
 
     import numpy as np
 
-    from tvbo.run.results.types import ExperimentResult, SimulationResult
+    from tvbo.run.results.experiment import ExperimentResult
+    from tvbo.run.results.simulation import SimulationResult
 
     labels = ["L.LOG", "L.SFG"]
     source = SimpleNamespace(network=SimpleNamespace(node_labels=labels), dynamics=None, coupling=None)

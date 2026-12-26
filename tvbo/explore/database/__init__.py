@@ -122,7 +122,7 @@ def local_name(iri: str) -> str:
 def record_iri(folder: str, path: Path) -> str:
     """The canonical IRI of the record *path* files in the database *folder*: ``tvbo:<folder>/<file stem>``.
 
-    The stem is unique in its folder however deep the file sits, where a ``name:`` need not be (twenty atlases are all ``Schaefer2018``), so it is the one local name every record has exactly once. The ontology mints each record at this IRI, and :mod:`tvbo.explore.database.iri_migration` rewrites every other spelling of it into this one.
+    The stem is unique in its folder however deep the file sits, where a ``name:`` need not be (twenty atlases are all ``Schaefer2018``), so it is the one local name every record has exactly once. The ontology mints each record at this IRI, and :mod:`tvbo.specify.sources.iri_migration` rewrites every other spelling of it into this one.
     """
     return f"tvbo:{folder}/{path.stem}"
 
@@ -249,7 +249,7 @@ def refuse_archived(cls_name: str, category: str, matches: Callable[[str], bool]
 def resolve(cls_name: str, name: str, **entities: str) -> Path:
     """Resolve a short name to a database YAML file path.
 
-    A top-level file of exactly this stem is taken first; otherwise every record whose ``name:`` or file stem is *name* in any case, kept to those whose stem spells each of the BIDS *entities* (``seg="7Networks", scale="100"``). A Network no record answers to is read as an atlas: the curated networks of that atlas and *entities*, of the ``rec-dTOR`` tractogram unless *entities* name another (:func:`tvbo.specify.methods.network._find_network_sidecar`, imported in the call because that module imports this one). The old stem of a record the BIDS rename renamed, in any case, resolves to that record with a ``FutureWarning`` naming its IRI, and the stem of a record it archived is refused (:data:`RENAMED_STEMS`).
+    A top-level file of exactly this stem is taken first; otherwise every record whose ``name:`` or file stem is *name* in any case, kept to those whose stem spells each of the BIDS *entities* (``seg="7Networks", scale="100"``). A Network no record answers to is read as an atlas: the curated networks of that atlas and *entities*, of the ``rec-dTOR`` tractogram unless *entities* name another (:func:`tvbo.explore.database.networks.find_network_sidecar`, imported in the call because that module imports this one). The old stem of a record the BIDS rename renamed, in any case, resolves to that record with a ``FutureWarning`` naming its IRI, and the stem of a record it archived is refused (:data:`RENAMED_STEMS`).
 
     Raises:
         FileNotFoundError: when no record answers to *name*, the one error that means "no such record".
@@ -290,9 +290,9 @@ def resolve(cls_name: str, name: str, **entities: str) -> Path:
         )
 
     if cls_name == "Network":
-        from tvbo.specify.methods.network import _find_network_sidecar
+        from tvbo.explore.database.networks import find_network_sidecar
 
-        sidecar = _find_network_sidecar({"atlas": name, "rec": "dTOR", **entities})
+        sidecar = find_network_sidecar({"atlas": name, "rec": "dTOR", **entities})
         if sidecar is not None:
             return sidecar
 

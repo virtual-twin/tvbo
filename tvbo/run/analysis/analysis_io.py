@@ -24,6 +24,23 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from tvbo.generate.printing.expressions import (
+    _EXPRESSION_NAMESPACES,
+    declared_coordinates,
+    dims_and_values,
+    lowered,
+    names_read,
+    parsed,
+)
+from tvbo.specify.elaboration.analyses import (
+    analysis_name,
+    analysis_refs,
+    arg_items,
+    argument_refs,
+    is_persisted,
+    study_analyses,
+    table_indexes,
+)
 from tvbo.specify.records import as_list, is_int, keyed_items
 from tvbo.specify.sources import dataref as _dref
 from tvbo.specify.sources.arguments import _padded, _plain, _resolved, _slot, argument_value
@@ -54,39 +71,6 @@ __all__ = [
     "study_analyses",
     "used_cohorts",
 ]
-
-
-def analysis_name(analysis) -> str:
-    """The analysis's declared name — its container key and its identity in a ``used:``."""
-    name = _slot(analysis, "name")
-    if not name:
-        raise ValueError(
-            "A study `analyses:` entry needs a `name:` — it keys the analysis's result "
-            "container and is how a figure or another analysis references it."
-        )
-    return str(name)
-
-
-def _arg_items(arguments, kind: str = "arguments") -> list[tuple[str, Any]]:
-    """``(name, Argument)`` pairs of an argument collection in either spelling (:func:`tvbo.specify.records.keyed_items`), each name a plain ``str`` so it can key a call and a YAML record alike."""
-    return [(str(key), arg) for key, arg in keyed_items(arguments, kind)]
-
-
-def argument_refs(arg) -> list:
-    """Every DataRef one argument reads: its ``used``, or the ``used`` of each entry of its ``stack``."""
-    used = _slot(arg, "used")
-    return ([used] if used is not None else []) + [
-        _slot(item, "used") for item in as_list(_slot(_slot(arg, "stack"), "entries"))
-    ]
-
-
-def analysis_refs(analysis, targets=None) -> list:
-    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.run.analysis.targets.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
-    from tvbo.run.analysis.targets import quantity_readings
-
-    labels = [ref for _, _, by in _table_indexes(_slot(analysis, "table")) if (ref := _slot(by, "labels")) is not None]
-    refs = [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)]
-    return _dref.with_label_references(quantity_readings(refs, targets) + labels)
 
 
 # --------------------------------------------------------------------------- WHERE
@@ -335,7 +319,7 @@ def command_paths(analysis, source_dir=None) -> dict:
     name = analysis_name(analysis)
     return {
         key: _command_path(arg, f"analysis {name!r}, argument {key!r}", source_dir)
-        for key, arg in _arg_items(_slot(analysis, "arguments"))
+        for key, arg in arg_items(_slot(analysis, "arguments"))
         if _taken_as_path(analysis, arg)
     }
 
@@ -346,18 +330,18 @@ def foreign_files(analysis) -> list[str]:
 
     named = [
         v
-        for _, arg in _arg_items(_slot(analysis, "arguments"))
+        for _, arg in arg_items(_slot(analysis, "arguments"))
         for v in [*as_list(_slot(arg, "value")), *(_slot(ref, "iri") for ref in argument_refs(arg))]
     ]
     return [v for v in named if isinstance(v, str) and is_foreign(v)]
 
 
 def source_digests(analysis, source_dir=None, sha256: str | None = None, targets=None) -> dict:
-    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.run.analysis.targets.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
+    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.specify.sources.quantities.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
-    from tvbo.run.analysis.targets import published_quantity
     from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.specify.sources.quantities import published_quantity
 
     table = _slot(analysis, "table")
     out = network_digests(analysis, source_dir, targets)
@@ -366,7 +350,7 @@ def source_digests(analysis, source_dir=None, sha256: str | None = None, targets
             out[f"quantity {ref.quantity}"] = _analysis_fingerprint(published_quantity(ref, targets).published)
     if table is not None:
         out[str(_slot(table, "source"))] = (sha256 or table_digest(table, source_dir))[:16]
-    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(_slot(analysis, "arguments")))
     for key, path in command_paths(analysis, source_dir).items():
         prefix = environment_prefix(path)
         digest = _update_with_prefix(hashlib.sha256(), prefix) if prefix else _update_with_path(hashlib.sha256(), path)
@@ -382,13 +366,6 @@ TABLE_VARIABLE_SLOTS = ("name", "sheet", "range", "column", "dims", "dtype", "un
 
 TABLE_INDEX_SLOTS = ("column", "sheet", "range", "positional", "unit")
 """The slots of a ``TableIndex`` the importer reads."""
-
-
-def _table_indexes(table):
-    """``(variable, dim, entry)`` for each ``index`` entry of each variable of *table*, in declaration order."""
-    for _, var in keyed_items(_slot(table, "variables"), "variables"):
-        for dim, by in _arg_items(_slot(var, "index"), "index"):
-            yield var, str(dim), by
 
 
 def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: dict | None = None):
@@ -414,7 +391,7 @@ def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: di
     refs = reference_context(source_dir=source_dir) if refs is None else refs
     read: dict[str, Any] = {}
     index: dict[int, dict] = defaultdict(dict)
-    for var, dim, by in _table_indexes(table):
+    for var, dim, by in table_indexes(table):
         index[id(var)][dim] = {
             **{slot: _slot(by, slot) for slot in TABLE_INDEX_SLOTS},
             "labels": _index_labels(_slot(by, "labels"), dim, f"analysis {name!r}, `index` of {dim!r}", refs, read),
@@ -683,7 +660,7 @@ def render_inprocess(analysis, kwargs):
     if is_class:
         ctor = {
             key: _slot(a, "value")
-            for key, a in _arg_items(_slot(_slot(analysis, "class_call"), "constructor_args"), "constructor_args")
+            for key, a in arg_items(_slot(_slot(analysis, "class_call"), "constructor_args"), "constructor_args")
         }
 
         def invoke(**call_kwargs):
@@ -754,8 +731,8 @@ def _skipped_axes(analysis) -> list[str]:
     declared = [str(entry) for entry in as_list(_slot(analysis, "skips_padding_along"))]
     if not declared:
         return []
-    curated = _arg_items((_own_curated_entry(analysis) or {}).get("arguments"))
-    arguments = {**dict(curated), **dict(_arg_items(_slot(analysis, "arguments")))}
+    curated = arg_items((_own_curated_entry(analysis) or {}).get("arguments"))
+    arguments = {**dict(curated), **dict(arg_items(_slot(analysis, "arguments")))}
     swept = {axis.parameter for axis in extract_axes(analysis)}
     mapped = _mapped_axes(analysis)
     axes = []
@@ -777,12 +754,12 @@ def _carriers(analysis, kwargs: dict, dims: list) -> dict:
     from tvbo.specify.elaboration.dims import labels_agree
 
     name = analysis_name(analysis)
-    out = {dim: {k: v for k, v in kwargs.items() if dim in _labelled(v)[0]} for dim in dims}
+    out = {dim: {k: v for k, v in kwargs.items() if dim in dims_and_values(v)[0]} for dim in dims}
     missing = [dim for dim in dims if not out[dim]]
     if missing:
         raise ValueError(
             f"analysis {name!r}: `apply_on_dimension: {', '.join(missing)}` names {'an axis' if len(missing) == 1 else 'axes'} no argument carries "
-            f"(they carry {sorted({d for v in kwargs.values() for d in _labelled(v)[0]})}). A mapped axis must exist on at least one input."
+            f"(they carry {sorted({d for v in kwargs.values() for d in dims_and_values(v)[0]})}). A mapped axis must exist on at least one input."
         )
     for dim, carriers in out.items():
         if not labels_agree(carriers.values(), dim):
@@ -814,13 +791,13 @@ def _stacked_results(analysis, results: list, axes: Mapping):
 
 
 def _product_grid(cells: list, axes: Mapping, where: str):
-    """*cells*, datasets that are the results of one computation at each cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as one grid that leads with *axes*, each labelled by its labels in the order given: padded (:func:`_padded_cells`), joined by label along any axis they label, keeping the attributes every cell gives alike (:func:`tvbo.specify.sources.dataref.joined_attrs`), a coordinate they give different values kept along the axes of *axes* it differs along, and recording what each cell held (:func:`tvbo.run.results.types.recorded_extents`).
+    """*cells*, datasets that are the results of one computation at each cell of the product of *axes* (``{dim: labels}``, the last axis varying fastest), as one grid that leads with *axes*, each labelled by its labels in the order given: padded (:func:`_padded_cells`), joined by label along any axis they label, keeping the attributes every cell gives alike (:func:`tvbo.specify.sources.dataref.joined_attrs`), a coordinate they give different values kept along the axes of *axes* it differs along, and recording what each cell held (:func:`tvbo.run.results.padding.recorded_extents`).
 
     *cells* is emptied once they are padded, so the grid holds each cell only until it is joined, at its peak about twice the grid.
     """
     import xarray as xr
 
-    from tvbo.run.results.types import recorded_extents
+    from tvbo.run.results.padding import recorded_extents
 
     padded, extents, machines = _padded_cells(cells, list(axes), list(itertools.product(*axes.values())), where)
     cells.clear()
@@ -845,13 +822,13 @@ BY_POSITION = "by_position_on"
 
 
 def _padded_cells(cells: list, dims: list, points: list[tuple], where: str) -> tuple:
-    """``(padded, extents, machines)``: *cells*, datasets that are the results of one computation at different settings, padded as :func:`_padded` pads them once the records of their own padding are taken off, what each held before, those records included (:func:`tvbo.run.results.types.cell_extents`), and the machine each one's timing record names where they name more than one class, taken off the record (:func:`tvbo.specify.sources.dataref.machines_apart`), for the grid they are joined into to record (:func:`tvbo.run.results.types.recorded_extents`, :func:`tvbo.specify.sources.dataref.with_cell_machines`), so a result computed per cell from timings of different machines is not attributed to the first cell's.
+    """``(padded, extents, machines)``: *cells*, datasets that are the results of one computation at different settings, padded as :func:`_padded` pads them once the records of their own padding are taken off, what each held before, those records included (:func:`tvbo.run.results.padding.cell_extents`), and the machine each one's timing record names where they name more than one class, taken off the record (:func:`tvbo.specify.sources.dataref.machines_apart`), for the grid they are joined into to record (:func:`tvbo.run.results.padding.recorded_extents`, :func:`tvbo.specify.sources.dataref.with_cell_machines`), so a result computed per cell from timings of different machines is not attributed to the first cell's.
 
     An axis they all label with floating-point numbers that differ as sets from cell to cell is a grid each cell samples at its own setting, such as the frequencies of spectra swept over their sampling rate. It is laid out by position on the axis ``<axis>_index``, padded the same way, and its labels stay the coordinate ``<axis>`` along it, marked :data:`BY_POSITION`, so the cells take the room of their own values and never of the union of their labels, and a selection on ``<axis>`` reads the labels of the cell it is made in.
     """
     import numpy as np
 
-    from tvbo.run.results.types import cell_extents
+    from tvbo.run.results.padding import cell_extents
 
     axes = list(dict.fromkeys(d for o in cells for d in o.dims))
     grids = [d for d in axes if all(o[d].dtype.kind == "f" for o in cells if d in o.coords)]
@@ -887,26 +864,10 @@ def _on_own_labels(cell):
     return cell
 
 
-def _labelled(value):
-    """``(dims, array)`` for a labelled input, or ``((), value)`` for a scalar/bare array."""
-    dims = tuple(getattr(value, "dims", ()) or ())
-    return dims, (value.values if dims else value)
-
-
-_EXPRESSION_NAMESPACES = {
-    "jax": lambda: {"jnp": __import__("jax.numpy", fromlist=["numpy"])},
-    "numpy": lambda: {"np": __import__("numpy"), "numpy": __import__("numpy")},
-}
-"""Backend name -> the module bindings its printer's output expects at call time.
-
-A printer and the namespace its code runs in are one choice, not two: printing ``numpy.tanh`` into a scope holding only ``jnp`` compiles fine and raises ``NameError`` on the first call, so the pair is registered together and an unknown *fmt* is refused here rather than at the call site.
-"""
-
-
 def _expression_fn(analysis, names, constants, fmt="jax", dims=None):
     """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*, with each ``(name, value)`` of *constants* bound in as its number: ``(function, printed source, parsed expression)``.
 
-    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`_lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``), and operands are combined by those names (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`); an argument it does not name is a scalar.
+    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``), and operands are combined by those names (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`); an argument it does not name is a scalar.
     """
     name = analysis_name(analysis)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
@@ -920,56 +881,9 @@ def _expression_fn(analysis, names, constants, fmt="jax", dims=None):
         )
     axes = tuple((key, tuple(value)) for key, value in (dims or {}).items())
     try:
-        return _lowered(str(rhs), tuple(names), str(fmt), tuple(constants), axes)
+        return lowered(str(rhs), tuple(names), str(fmt), tuple(constants), axes)
     except ValueError as error:
         raise ValueError(f"analysis {name!r}: {error}") from None
-
-
-@functools.lru_cache(maxsize=256)
-def _lowered(
-    rhs: str,
-    names: tuple[str, ...],
-    fmt: str,
-    constants: tuple[tuple[str, int | float | str], ...],
-    dims: tuple[tuple[str, tuple[str, ...]], ...] = (),
-):
-    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, as its float, printed to the 17 digits that give it back exactly, or as its text where it stands in an axis or a name position (:func:`tvbo.specify.elaboration.dims.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
-
-    One function object per expression, constants and axes, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it with new values of its traced arguments (:func:`_jitted`); a new value of a constant is a new program.
-    """
-    import sympy as sp
-
-    from tvbo.generate.printing.code import get_printer
-    from tvbo.specify.elaboration.dims import broadcast_by_name, text_arguments
-
-    axis_names = {a for _, axes in dims for a in axes}
-    texts = {n: v for n, v in constants if isinstance(v, str)}
-    literals = {n: sp.Integer(v) if isinstance(v, int) else sp.Float(v, 17) for n, v in constants if n not in texts}
-    expr = _parse(rhs, (*axis_names, *names, *texts), literals)
-    bound, elsewhere = text_arguments(expr, texts)
-    if elsewhere:
-        n = sorted(elsewhere)[0]
-        raise ValueError(
-            f"argument {n!r} is the text {texts[n]!r}, which an equation reads only where it stands in an axis or a name position, as `median(x, axis)` or the `scaling` of `welch`; give a number or an array here."
-        )
-    expr = broadcast_by_name(
-        expr.xreplace({sp.Symbol(n): b for n, b in bound.items()}), {**dict.fromkeys(names, ()), **dict(dims)}
-    )
-    printer = get_printer(fmt)
-    printer.dims_env = dict(dims)
-    src = printer.doprint(expr)
-    ns: dict = {}
-    exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[fmt](), ns)
-    return ns["_analysis"], src, expr
-
-
-def _parse(rhs: str, symbols, literals=None):
-    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value."""
-    import sympy as sp
-
-    from tvbo.specify.equations.expression import parse_eq
-
-    return parse_eq(rhs, local_dict={"pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})})
 
 
 @functools.lru_cache(maxsize=256)
@@ -977,7 +891,7 @@ def _fixed_positions(rhs: str, symbols: tuple[str, ...], floats: frozenset[str])
     """Each of the arguments *floats* that stands where the generated code of *rhs* needs a fixed value, to the type it takes there and the primitive it stands in (:func:`tvbo.specify.elaboration.dims.fixed_arguments`), *rhs* parsed over *symbols*."""
     from tvbo.specify.elaboration.dims import fixed_arguments
 
-    return fixed_arguments(_parse(rhs, symbols), floats)
+    return fixed_arguments(parsed(rhs, symbols), floats)
 
 
 def _fixed_floats(analysis, kwargs, floats: dict) -> dict:
@@ -988,7 +902,7 @@ def _fixed_floats(analysis, kwargs, floats: dict) -> dict:
     """
     if not floats:
         return {}
-    symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in _labelled(v)[0])}))
+    symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in dims_and_values(v)[0])}))
     fixed = _fixed_positions(str(_slot(_slot(analysis, "equation"), "rhs")), symbols, frozenset(floats))
     bound = {}
     for key, (kind, primitive) in fixed.items():
@@ -1020,7 +934,7 @@ def _vmapped(fn, in_axes: tuple):
 
 def _held(value, inner) -> tuple:
     """The axes of the *inner* axes the argument *value* carries, in their order: the axes it holds as the expression reads it (:func:`_aligned`)."""
-    return tuple(d for d in inner if d in _labelled(value)[0])
+    return tuple(d for d in inner if d in dims_and_values(value)[0])
 
 
 def _labelled_axes(kwargs, names, inner) -> dict:
@@ -1033,7 +947,7 @@ def _labelled_axes(kwargs, names, inner) -> dict:
         return value.coords[d].values if d in value.coords else Unlabelled(value.sizes[d])
 
     def axes(value):
-        if _labelled(value)[0]:
+        if dims_and_values(value)[0]:
             return tuple((d, labels(value, d)) for d in _held(value, inner))
         return () if np.ndim(value) == 0 else None
 
@@ -1066,7 +980,7 @@ def _elementwise_dims(kwargs, mapped: list) -> tuple:
 
     Order is first-mention across the labelled inputs, which is what makes the derivation reproducible from the recipe rather than from any one input's storage layout.
     """
-    order = dict.fromkeys(d for value in kwargs.values() for d in _labelled(value)[0])
+    order = dict.fromkeys(d for value in kwargs.values() for d in dims_and_values(value)[0])
     return (*mapped, *(d for d in order if d not in mapped))
 
 
@@ -1325,9 +1239,9 @@ def _render_equation(analysis, kwargs) -> tuple:
     precision, at_precision = _declared_precision(_slot(analysis, "execution"))
     args = []
     for key in names:
-        arg_dims, array = _labelled(kwargs[key])
+        arg_dims, array = dims_and_values(kwargs[key])
         args.append(_floats_as(_aligned(kwargs[key], arg_dims, frame) if arg_dims else np.asarray(array), precision))
-    in_axes = tuple(tuple(0 if d in _labelled(kwargs[key])[0] else None for key in names) for d in mapped)
+    in_axes = tuple(tuple(0 if d in dims_and_values(kwargs[key])[0] else None for key in names) for d in mapped)
 
     with at_precision:
         produced = _map_over(analysis, fn, names, args, in_axes, mapped)
@@ -1361,7 +1275,9 @@ def _render_equation(analysis, kwargs) -> tuple:
 
 def _first_coordinate(kwargs, names, d):
     """The coordinate values of axis *d* on the first argument that labels it, or ``None``."""
-    return next((kwargs[k].coords[d].values for k in names if d in _labelled(kwargs[k])[0] and d in kwargs[k].coords), None)
+    return next(
+        (kwargs[k].coords[d].values for k in names if d in dims_and_values(kwargs[k])[0] and d in kwargs[k].coords), None
+    )
 
 
 def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
@@ -1428,7 +1344,7 @@ def _procedure_steps(analysis):
     """``(kind, key, step)`` for each step and then each output of the analysis's ``procedure``, in order."""
     procedure = _slot(analysis, "procedure")
     for kind in ("steps", "output"):
-        for key, step in _arg_items(_slot(procedure, kind), kind):
+        for key, step in arg_items(_slot(procedure, kind), kind):
             yield kind, key, step
 
 
@@ -1439,7 +1355,7 @@ def _named_like_a_call(analysis, names: list) -> list[tuple[str, str]]:
     rhs = [
         _slot(_slot(holder, "equation"), "rhs")
         for _, _, step in _procedure_steps(analysis)
-        for holder in (step, *(c for _, c in _arg_items(_slot(step, "coords"), "coords")))
+        for holder in (step, *(c for _, c in arg_items(_slot(step, "coords"), "coords")))
     ]
     called = set().union(*(called_names(str(r)) for r in rhs if r is not None))
     named = [("argument", key) for key in names] + [(f"procedure {k}", key) for k, key, _ in _procedure_steps(analysis)]
@@ -1492,7 +1408,7 @@ def _procedure_plan(analysis, names: list) -> list[tuple]:
         taken.add(key)
         if kind == "steps":
             env.append(key)
-    unread = [key for key, _ in _arg_items(_slot(procedure, "steps"), "steps") if key not in read]
+    unread = [key for key, _ in arg_items(_slot(procedure, "steps"), "steps") if key not in read]
     if unread:
         raise ValueError(
             f"analysis {name!r}: declares the procedure step {', '.join(f'`{k}`' for k in unread)}, which no later step or output reads."
@@ -1509,7 +1425,7 @@ def _step_call(where: str, step, names: list) -> dict:
     if not _slot(call, "module"):
         raise ValueError(f"{where}: its `callable` names no `module`; a step calls a function of an installed package.")
     arguments = {}
-    for key, arg in _arg_items(_slot(step, "arguments")):
+    for key, arg in arg_items(_slot(step, "arguments")):
         at, reads, value = f"{where}, argument {key!r}", _slot(arg, "of"), _plain(_slot(arg, "value"))
         if _slot(arg, "used") is not None:
             raise ValueError(
@@ -1538,61 +1454,19 @@ def _step_reads(step, env: list) -> set:
     if _slot(step, "callable") is not None:
         named = (
             _slot(a, "of") if _slot(a, "of") is not None else _plain(_slot(a, "value"))
-            for _, a in _arg_items(_slot(step, "arguments"))
+            for _, a in arg_items(_slot(step, "arguments"))
         )
         return {str(n) for n in named if isinstance(n, str)} & set(env)
-    return set(_names_read(_slot(_slot(step, "equation"), "rhs"), tuple(env)))
+    return set(names_read(_slot(_slot(step, "equation"), "rhs"), tuple(env)))
 
 
 def _coordinate_reads(holder, names: list) -> set:
     """The entries of *names* the expressions of *holder*'s ``coords`` read."""
     return {
         n
-        for _, c in _arg_items(_slot(holder, "coords"), "coords")
-        for n in _names_read(_slot(_slot(c, "equation"), "rhs"), tuple(names))
+        for _, c in arg_items(_slot(holder, "coords"), "coords")
+        for n in names_read(_slot(_slot(c, "equation"), "rhs"), tuple(names))
     }
-
-
-def declared_coordinates(where: str, coords, values: Mapping) -> dict:
-    """``{name: (dim, labels, value)}`` for each coordinate *coords* declares, its ``equation`` evaluated once over the entries of *values* it reads, printed for numpy as an analysis's expression is (:func:`_lowered`): an analysis's arguments, a procedure's earlier steps, none for an observation's. *dim* is the axis it lies along, its own name unless it declares one, and *labels* the labels along *dim* of the entries it reads that carry them, by which a coordinate that is no dimension is joined (:func:`with_coordinates`), or ``None``.
-
-    Refused, naming *where* and the coordinate: an expression reading a name *values* does not hold, a value that is not one-dimensional, entries it reads that label *dim* differently, and a coordinate that is no dimension whose expression reads nothing labelled along its axis or whose value holds another number of entries than those labels.
-    """
-    import numpy as np
-
-    from tvbo.specify.elaboration.dims import axis_symbols, labels_agree
-
-    out = {}
-    for name, coordinate in _arg_items(coords, "coords"):
-        at, rhs = f"{where}, coordinate {name!r}", str(_slot(_slot(coordinate, "equation"), "rhs"))
-        dim = str(_slot(coordinate, "dim") or name)
-        names = _names_read(rhs, tuple(values))
-        dims = tuple((n, _labelled(values[n])[0]) for n in names)
-        fn, _, expr = _lowered(rhs, names, "numpy", (), dims)
-        unknown = sorted({str(s) for s in expr.free_symbols} - set(names) - axis_symbols(expr, dict(dims)))
-        if unknown:
-            raise ValueError(f"{at}: reads {unknown}, which name no argument it can read (have {sorted(values)}).")
-        value = np.asarray(fn(*(_labelled(values[n])[1] for n in names)))
-        if value.ndim != 1:
-            raise ValueError(f"{at}: is {value.ndim}-dimensional; a coordinate is one label per entry of its axis.")
-        labelled = {n: values[n] for n in names if dim in getattr(values[n], "coords", {})}
-        if not labels_agree(labelled.values(), dim):
-            raise ValueError(
-                f"{at}: reads {sorted(labelled)}, which label `{dim}` differently, so its value would pair their entries by position; lay them out on one set of labels with `join` first."
-            )
-        first = next(iter(labelled), None)
-        labels = None if first is None else np.asarray(labelled[first][dim])
-        if dim != name:
-            if first is None:
-                raise ValueError(
-                    f"{at}: lies along `{dim}` and reads nothing labelled along it, so it has no labels to be joined on."
-                )
-            if len(value) != len(labels):
-                raise ValueError(
-                    f"{at}: holds {len(value)} values where `{dim}` has the {len(labels)} labels of `{first}`; a coordinate that is no dimension is joined one value per label."
-                )
-        out[name] = (dim, labels, value)
-    return out
 
 
 def with_coordinates(where: str, value, coords: Mapping):
@@ -1666,7 +1540,7 @@ def _own_curated_entry(analysis) -> dict | None:
 def _curated_arguments(analysis) -> set[str] | None:
     """The arguments the curated function whose own call the analysis makes declares (:func:`_own_curated_entry`), ``None`` where it makes none or the function declares none."""
     arguments = (_own_curated_entry(analysis) or {}).get("arguments")
-    return {name for name, _ in _arg_items(arguments)} if arguments else None
+    return {name for name, _ in arg_items(arguments)} if arguments else None
 
 
 def _invocation_reads(analysis, names: list):
@@ -1685,7 +1559,7 @@ def _invocation_reads(analysis, names: list):
             if not calls and _slot(_slot(step, "equation"), "rhs") is None:
                 return None
             if calls and any(
-                str(_slot(a, "of")) not in env for _, a in _arg_items(_slot(step, "arguments")) if _slot(a, "of") is not None
+                str(_slot(a, "of")) not in env for _, a in arg_items(_slot(step, "arguments")) if _slot(a, "of") is not None
             ):
                 return None
             read |= _step_reads(step, env) | _coordinate_reads(step, env)
@@ -1693,7 +1567,7 @@ def _invocation_reads(analysis, names: list):
         return read & set(names)
     rhs = _slot(_slot(analysis, "equation"), "rhs")
     if rhs is not None:
-        return set(_names_read(rhs, tuple(names)))
+        return set(names_read(rhs, tuple(names)))
     declared = _curated_arguments(analysis)
     if declared is not None:
         return declared & set(names)
@@ -1755,13 +1629,6 @@ def _refuse_unread(analysis, views: list, names: list) -> None:
         raise ValueError(
             f"analysis {analysis_name(analysis)!r}: reads no argument named {', '.join(f'`{k}`' for k in unread)}; every declared argument and swept axis is read by its equation, by a step or output of its procedure, by a placeholder of its command, by the curated function its `iri` names, which declares the arguments it takes, by a keyword parameter of its own `callable` or `class_call`, by one of the functions its `iri` sweep invokes, or by one of its `coords`.{_taken_by_position(views, unread)}"
         )
-
-
-@functools.lru_cache(maxsize=1024)
-def _names_read(rhs, names: tuple) -> tuple:
-    """The entries of *names* the expression *rhs* reads, in the order of *names*, *rhs* parsed over them as an equation is parsed to be lowered (:func:`_parse`), once per expression and names."""
-    free = {str(symbol) for symbol in _parse(str(rhs), names).free_symbols}
-    return tuple(n for n in names if n in free)
 
 
 def render_command(analysis, kwargs):
@@ -1951,7 +1818,7 @@ def _joined(analysis, kwargs: dict) -> dict:
     import xarray as xr
 
     out = dict(kwargs)
-    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(_slot(analysis, "arguments")))
     for key, arg in arguments.items():
         join = _slot(arg, "join")
         if join is None:
@@ -2020,7 +1887,7 @@ def _kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]
     """
     name, mapped, skipped = analysis_name(analysis), _mapped_axes(analysis), _skipped_axes(analysis)
     readers = {}
-    for key, arg in _arg_items(_slot(analysis, "arguments")):
+    for key, arg in arg_items(_slot(analysis, "arguments")):
         where = f"analysis {name!r}, argument {key!r}"
         readers[key] = (
             functools.partial(_command_path, arg, where, refs["source_dir"])
@@ -2060,7 +1927,7 @@ def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
 
     where = f"analysis {analysis_name(analysis)!r}"
     modes = {
-        key: {_dref.reconcile_mode(ref) for ref in argument_refs(arg)} for key, arg in _arg_items(_slot(analysis, "arguments"))
+        key: {_dref.reconcile_mode(ref) for ref in argument_refs(arg)} for key, arg in arg_items(_slot(analysis, "arguments"))
     }
     stored = {key for key, stated in modes.items() if "none" in stated}
     insisting = [key for key, stated in modes.items() if "by_label" in stated and key not in stored]
@@ -2118,7 +1985,7 @@ def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
     asked = {key for spelled in sets.values() if len(spelled) > 1 for keys in spelled.values() for key in keys}
     if len(asked) < 2:
         return {}
-    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(_slot(analysis, "arguments")))
     sources = {
         tuple(str(_slot(ref, where)) for where in ("cohort", "query", "iri", "experiment", "analysis")): ref
         for key in asked
@@ -2320,7 +2187,7 @@ def _step_record(step):
         return str(_slot(_slot(step, "equation"), "rhs"))
     arguments = {
         key: {"of": str(_slot(a, "of"))} if _slot(a, "of") is not None else _plain(_slot(a, "value"))
-        for key, a in _arg_items(_slot(step, "arguments"))
+        for key, a in arg_items(_slot(step, "arguments"))
     }
     return {"callable": f"{_slot(call, 'module')}.{_slot(call, 'name')}", "arguments": arguments}
 
@@ -2333,7 +2200,7 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
     if procedure is not None:
         return {
             "procedure": {
-                kind: {key: _step_record(step) for key, step in _arg_items(_slot(procedure, kind), kind)}
+                kind: {key: _step_record(step) for key, step in arg_items(_slot(procedure, kind), kind)}
                 for kind in ("steps", "output")
             }
         }
@@ -2356,7 +2223,7 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
             "name": _slot(call, "name"),
             **{k: _plain(_slot(command, k)) for k in ("argv", "container", "binds") if _slot(command, k)},
         }
-        outputs = _arg_items(_slot(command, "outputs"), "outputs")
+        outputs = arg_items(_slot(command, "outputs"), "outputs")
         record["outputs"] = {
             key: {k: _plain(_slot(o, k)) for k in ("file", "stdout", "key", "dims") if _slot(o, k)} for key, o in outputs
         }
@@ -2381,7 +2248,7 @@ def _provenance(analysis, produced_keys: Iterable[str], cohorts: Mapping | None 
     """The sidecar record: what was called, with what, producing which arrays, over which *cohorts* (:func:`used_cohorts`), and the values of each swept axis of *axes* (:func:`swept_axes`) by parameter; a sweep over curated functions records them there in place of an invocation of its own."""
     call = _slot(analysis, "callable")
     args = {}
-    for key, arg in _arg_items(_slot(analysis, "arguments")):
+    for key, arg in arg_items(_slot(analysis, "arguments")):
         used, stack, join = _slot(arg, "used"), _slot(arg, "stack"), _slot(arg, "join")
         if stack is not None:
             entries = [
@@ -2435,7 +2302,7 @@ def swept_axes(analysis) -> list:
         raise ValueError(
             f"analysis {name!r} declares more than one exploration; it writes one container, so its axes belong in one exploration's `space`."
         )
-    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(_slot(analysis, "arguments")))
     axes = extract_axes(analysis)
     for axis in axes:
         scope, _, argument = axis.parameter.partition(".")
@@ -2489,7 +2356,7 @@ def _curated_cells(analysis, axes) -> dict:
         )
     if curated:
         _refuse_unread(
-            analysis, [view for view, _ in curated.values()], [key for key, _ in _arg_items(_slot(analysis, "arguments"))]
+            analysis, [view for view, _ in curated.values()], [key for key, _ in arg_items(_slot(analysis, "arguments"))]
         )
     return curated
 
@@ -2535,7 +2402,7 @@ def prepare_calls(analysis, refs: Mapping, read) -> None:
 def _sweep(analysis, axes, read):
     """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes, ``(kwargs, node_coords)`` as :func:`_kwargs_of` gives them, before any cell is evaluated (:func:`_invocations`).
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`_product_grid`), as an experiment lays out its grid (:func:`tvbo.run.results.types.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.specify.elaboration.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`_product_grid`), as an experiment lays out its grid (:func:`tvbo.run.results.grid.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.specify.elaboration.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
     invocations = _invocations(analysis, axes, read)
     points = _points(analysis, axes)
@@ -2580,7 +2447,7 @@ def _laid_out(analysis, axes, points, cells):
     """
     import xarray as xr
 
-    from tvbo.run.results.types import recorded_extents
+    from tvbo.run.results.padding import recorded_extents
 
     name = analysis_name(analysis)
     dims = [axis.name for axis in axes]
@@ -2606,12 +2473,12 @@ def _laid_out(analysis, axes, points, cells):
 def _gathered(analysis, axes, parts):
     """The sweep *axes* of *analysis* laid out from the containers *parts* its fanned cells wrote (``tvbo run --analysis <name> --pin …``), as a run of the whole sweep lays it out (:func:`_laid_out`).
 
-    A part is placed by the pins it holds, each a scalar coordinate named by the axis's parameter (:func:`run_analysis`), never by where its file sits (:func:`tvbo.run.results.types.place_pinned_cells`). Where the part still sweeps the axes it was not pinned on, each of its cells is read back out of its grid as it was computed (:func:`_as_written`), so the cells are laid out together as if every one had been computed in this process. The parts are read lazily, so each is held in memory only while it is joined.
+    A part is placed by the pins it holds, each a scalar coordinate named by the axis's parameter (:func:`run_analysis`), never by where its file sits (:func:`tvbo.run.results.shards.place_pinned_cells`). Where the part still sweeps the axes it was not pinned on, each of its cells is read back out of its grid as it was computed (:func:`_as_written`), so the cells are laid out together as if every one had been computed in this process. The parts are read lazily, so each is held in memory only while it is joined.
 
     Raises:
-        ValueError: An analysis that sweeps nothing, or a ``zip`` exploration, whose pinned cells are no grid; or a part that is not placed (:func:`tvbo.run.results.types.place_pinned_cells`).
+        ValueError: An analysis that sweeps nothing, or a ``zip`` exploration, whose pinned cells are no grid; or a part that is not placed (:func:`tvbo.run.results.shards.place_pinned_cells`).
     """
-    from tvbo.run.results.types import open_pinned_cells, place_pinned_cells
+    from tvbo.run.results.shards import open_pinned_cells, place_pinned_cells
 
     name = analysis_name(analysis)
     if not axes:
@@ -2646,11 +2513,6 @@ def _as_written(cell, mapped: list):
         if all(_dref.deferred(axes, mapped) for _, axes in _dref.never_written(value))
     }
     return _on_own_labels(xr.Dataset(written, attrs=cell.attrs))
-
-
-def is_persisted(analysis) -> bool:
-    """Whether the analysis keeps its container under the study (``persist``, true unless declared false)."""
-    return bool(_slot(analysis, "persist", True))
 
 
 def run_analysis(
@@ -2789,8 +2651,3 @@ def _reject_colliding_names(names) -> None:
             f"analyses whose names reach the same container: {detail}. A BIDS entity value keeps only the "
             f"alphanumeric characters, so rename one of them."
         )
-
-
-def study_analyses(study) -> list:
-    """A study's declared analyses as a list, whatever spelling the loader produced."""
-    return as_list(_slot(study, "analyses"))

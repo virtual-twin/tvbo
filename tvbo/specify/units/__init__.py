@@ -14,7 +14,6 @@ import json
 import re
 from fractions import Fraction
 from functools import cache, lru_cache
-from pathlib import Path
 
 from tvbo.explore.ontology import ONTO_DIR
 

@@ -6,7 +6,7 @@
 from lems import api as lems
 
 from tvbo.explore.ontology import owl as ontology
-from tvbo.specify.sources.ontology import update_mathematical_relationships
+from tvbo.specify.sources.ontology import get_range, read_number, update_mathematical_relationships
 
 
 def lems_model_info(model):
@@ -30,8 +30,8 @@ def lems_model_info(model):
         k: dict(
             description=v.symbol,  # v.description,  # TODO: fix hack
             symbol=k,
-            value=ontology.read_number(v.value) if v.value else v.numeric_value,
-            range=ontology.get_range(v.dimension),
+            value=read_number(v.value) if v.value else v.numeric_value,
+            range=get_range(v.dimension),
         )
         for k, v in derivatives.constants.items()
     }
@@ -40,8 +40,8 @@ def lems_model_info(model):
         k: dict(
             label=k,
             symbol=k,
-            range=ontology.get_range(v.dimension),
-            boundaries=ontology.get_range(v.exposure) if v.exposure else None,
+            range=get_range(v.dimension),
+            boundaries=get_range(v.exposure) if v.exposure else None,
         )
         for k, v in derivatives.dynamics.state_variables.items()
     }

@@ -394,7 +394,7 @@ def _saved(ctx, kind: str, pattern: str) -> Path:
 
 
 def _figure(ctx, block, level) -> str:
-    from tvbo.run.study import figure_still
+    from tvbo.report.figures.render import figure_still
     from tvbo.specify.records import as_list
 
     study, result, label = _target(ctx, block)

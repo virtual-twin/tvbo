@@ -134,6 +134,6 @@ def argument_literal(value: Any) -> Any:
 
 
 def sample_expression(dist):
-    """Julia drawing one value of a per-node parameter uniform on its *dist*'s `domain` from the NetworkDynamics.jl module's `rng`, the one parameter draw that backend makes: another family is refused (`refuse_undrawn_starts`), and so is a draw over time (`tvbo.specify.elaboration.refuse_unsupported`)."""
+    """Julia drawing one value of a per-node parameter uniform on its *dist*'s `domain` from the NetworkDynamics.jl module's `rng`, the one parameter draw that backend makes: another family is refused (`refuse_undrawn_starts`), and so is a draw over time (`tvbo.specify.elaboration.features.refuse_unsupported`)."""
     lo, hi = dist.domain.lo, dist.domain.hi
     return f"{lo} .+ ({hi} - {lo}) .* rand(rng)"

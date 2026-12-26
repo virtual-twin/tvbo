@@ -13,7 +13,7 @@ pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
 from tvbo.generate.backends.tvboptim.callbacks import WallClock
-from tvbo.run.results.types import AlgorithmResult
+from tvbo.run.results.tuning import AlgorithmResult
 from tvbo.specify.datamodel import (
     AlgorithmStage,
     Argument,

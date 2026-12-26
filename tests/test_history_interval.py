@@ -18,7 +18,8 @@ from tvboptim.types.parameter import Parameter as FitParameter
 
 from tvbo import SimulationExperiment, database_path
 from tvbo.generate.backends.tvboptim.callbacks import WallTimeCallback
-from tvbo.run.results.types import ExperimentResult, OptimizationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import OptimizationResult
 from tvbo.specify.datamodel import AlgorithmStage, Exploration, OptimizationStarts, Parameter
 
 _RWW = database_path / "experiments" / "RWW_BOLD_FC_Optimization.yaml"

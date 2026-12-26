@@ -48,7 +48,7 @@ class FigureImage:
 
 
 class StudyResult(Mapping):
-    """What one :meth:`SimulationStudy.run` produced — the study-level counterpart of the :class:`~tvbo.run.results.types.ExperimentResult` a single experiment's ``run()`` returns.
+    """What one :meth:`SimulationStudy.run` produced — the study-level counterpart of the :class:`~tvbo.run.results.experiment.ExperimentResult` a single experiment's ``run()`` returns.
 
     A mapping from experiment to that experiment's outputs, read back from the same container the study's figures read, so a page and the figure it shows cannot report different numbers. Keys are the ``exp-<id>`` spelling the recipe's ``id:`` gives each experiment, which is also the name of the container on disk; the experiment's ``label`` reaches it too, and so does the bare id a figure layer writes (``used: {experiment: 2}``). A bare integer is accepted for that last reason and no other: it is the id, never a position in the list.
 

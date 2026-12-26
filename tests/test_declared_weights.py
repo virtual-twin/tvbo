@@ -14,7 +14,7 @@ import scipy.sparse as sp
 
 from tvbo import Network
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.methods.network import get_normative_connectome_data
+from tvbo.specify.methods.network.catalogue import get_normative_connectome_data
 
 SMILEY = "tvbo:networks/SmileyNetwork"
 HANSEN = (

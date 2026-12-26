@@ -32,9 +32,10 @@ class FigureMethods(YamlDocument):
         Returns:
             A [`FigureImage`](#tvbo.run.results.study.FigureImage): the image's path, its script's and its caption, shown inline by a notebook or a Quarto cell, as a study run returns it.
         """
-        from tvbo.run.study import figure_image, render_figures, study_path_for
+        from tvbo.report.figures.render import figure_image, render_figures
+        from tvbo.specify.sources.study_layout import study_path
 
         base_dir = Path(base_dir)
-        out_dir = Path(out_dir) if out_dir is not None else study_path_for("figures", base_dir)
+        out_dir = Path(out_dir) if out_dir is not None else study_path("figures", base_dir)
         render_figures([self], base_dir, out_dir)
         return figure_image(self, out_dir, base_dir)

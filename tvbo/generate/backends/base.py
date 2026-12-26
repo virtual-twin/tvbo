@@ -35,7 +35,7 @@ from tvbo.specify.records import keyed_items
 def require_observations(experiment, result, backend: str) -> None:
     """Raise where the experiment declares observations and *backend* returned a trajectory carrying no observation at all.
 
-    The dispatcher's check on every backend's result, beside the one on what its record lists (`tvbo.specify.elaboration.refuse_unsupported`). It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes, and so does a result whose exploration carries observations, which a streamed grid reduces without a base trajectory's copy. A result without a trajectory (a continuation) is not checked.
+    The dispatcher's check on every backend's result, beside the one on what its record lists (`tvbo.specify.elaboration.features.refuse_unsupported`). It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes, and so does a result whose exploration carries observations, which a streamed grid reduces without a base trajectory's copy. A result without a trajectory (a continuation) is not checked.
     """
     integration = getattr(result, "integration", None)
     explored = any(getattr(e, "observations", None) for e in (getattr(result, "explorations", None) or {}).values())
@@ -308,7 +308,7 @@ class BaseAdapter:
     def refuse_unrenderable(self) -> None:
         """Raise where this backend's templates would drop part of the declaration and emit well-formed code for the rest.
 
-        Here this is what the backend's record does not list (`tvbo.specify.elaboration.refuse_unsupported`), so an adapter called directly is held to it as one the registry calls, and `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
+        Here this is what the backend's record does not list (`tvbo.specify.elaboration.features.refuse_unsupported`), so an adapter called directly is held to it as one the registry calls, and `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
         """
         from tvbo.specify.elaboration.features import refuse_unsupported
 

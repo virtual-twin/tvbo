@@ -60,20 +60,18 @@ u0 = [Dt(sys.x) => 2.0]
 
 ## Step 3: Symbolic Round-Trip — Get Lowered Equations
 
-Here is the key feature: we send the higher-order system to Julia, let MTK's `mtkcompile` do the structural transformation, and extract the lowered first-order equations back as SymPy.
+Here is the key feature: we send the higher-order system to Julia, let MTK's `mtkcompile` do the structural transformation, and read the lowered first-order equations back into a model.
 
 ```{python}
-from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
+from tvbo.run.analysis.first_order import first_order
 
-adapter = ModelingToolkitAdapter()
-firstorder_ODE = adapter.lower(exp.dynamics)
-Markdown(firstorder_ODE.report())
+Markdown(first_order(exp.dynamics).report())
 ```
 
 To run the lowered system with backends that only support first-order ODEs:
 
 ```{python}
-lowered_exp = adapter.lower(exp)
+lowered_exp = first_order(exp)
 lowered_exp.integration.method='Heun'
 result = lowered_exp.run("tvboptim")
 result.integration.to_timeseries().get_state(["x", "y"]).plot(type="statespace")
@@ -81,7 +79,7 @@ result.integration.to_timeseries().get_state(["x", "y"]).plot(type="statespace")
 
 MTK introduced `x_t` (written as `xˍt` in Julia) and produced four first-order equations:
 
-The returned SymPy equations are standard `sympy.Eq` objects — they can be used for further symbolic analysis, code generation to other backends, or substitution.
+What returns is an ordinary model, so it can be analysed, reported or run on any other backend.
 
 ## Step 4: Run the Simulation
 
@@ -99,5 +97,5 @@ This matches the original MTK tutorial’s $x$-$y$ state-space plot.
 | YAML | Define `equation_order: 2` on the state variable |
 | tvbo → MTK | Generates `Dt(Dt(x)) ~ sigma * (y - x)` |
 | MTK compiles | Introduces $x_t$, produces first-order system |
-| MTK → tvbo | Extracts lowered equations as SymPy |
+| MTK → tvbo | Reads the lowered equations back into the model |
 | Run anywhere | Lowered system works with `tvboptim`, `JAX`, `TVB`, ... |

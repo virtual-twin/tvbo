@@ -142,7 +142,7 @@ def test_every_group_is_keyed_by_the_name_it_defines(name: str):
     Keyed by, not ordered by: the two groups the layer settles an order for are compared as sets, since which names they hold is this test's claim and where they sit is `test_a_group_is_ordered_so_each_equation_follows_what_it_reads`'s.
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
-    form = model._symbolic_form()
+    form = model.symbolic_system.form()
 
     assert list(form["state-equations"]) == [key for key in model.state_variables if model.state_variables[key].equation]
     assert list(form["functions"]) == list(model.functions)
@@ -158,7 +158,7 @@ def test_a_group_is_ordered_so_each_equation_follows_what_it_reads(name: str):
     JAX and NumPy emit these groups as consecutive assignments, so a name used before its own line is an unbound name in the generated module. Nothing rewrites the model to achieve it — this asserts the property the emitters actually depend on, rather than that some collection was left in a particular state.
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
-    form = model._symbolic_form()
+    form = model.symbolic_system.form()
 
     for group in ("derived-parameters", "derived-variables"):
         defined = set()
@@ -193,7 +193,7 @@ def test_a_name_the_model_never_declared_is_still_the_model_s():
         derived_variables={"BETA": {"equation": {"rhs": "beta * TIME_SCALE"}}},
         state_variables={"x": {"equation": {"rhs": "-x + BETA"}}},
     )
-    for view in (model._symbolic_form(), model._symbolic_form(evaluate=False)):
+    for view in (model.symbolic_system.form(), model.symbolic_system.form(evaluate=False)):
         rhs = view["derived-variables"]["BETA"].rhs
         assert {str(s) for s in rhs.free_symbols} == {"beta", "TIME_SCALE"}, rhs
 
@@ -253,7 +253,7 @@ def test_every_left_hand_side_is_the_symbol_the_equations_use(name: str):
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
     scope = model.get_symbolic_elements(time_dependent=True)
-    form = model._symbolic_form(notation="function")
+    form = model.symbolic_system.form(notation="function")
 
     for equation in form["derived-parameters"].values():
         assert equation.lhs is scope[str(equation.lhs)]
@@ -284,7 +284,7 @@ def test_a_function_formal_does_not_shadow_a_variable(name: str):
 
     model = Dynamics.from_db(name)
     scope = model.get_symbolic_elements(time_dependent=True)
-    form = model._symbolic_form(notation="function")
+    form = model.symbolic_system.form(notation="function")
 
     assert scope["x"] == form["derived-variables"]["x"].lhs, "the variable lost its own name"
     assert scope["x"].func.__name__ == "x", "the derived variable is not time-dependent"
@@ -349,8 +349,8 @@ def test_the_layer_is_on_a_dynamics_however_it_was_built():
     runtime = Dynamics(**_RECIPE)
     validated = Dynamics.model_validate(dict(_RECIPE))
 
-    for group, equations in runtime._symbolic_form().items():
-        assert {k: str(v) for k, v in validated._symbolic_form()[group].items()} == {
+    for group, equations in runtime.symbolic_system.form().items():
+        assert {k: str(v) for k, v in validated.symbolic_system.form()[group].items()} == {
             k: str(v) for k, v in equations.items()
         }, group
 
@@ -360,7 +360,7 @@ def test_an_unfilled_model_answers_rather_than_raising():
     """A model that declares nothing yet still answers, with empty collections."""
     bare = Dynamics(name="empty")
     assert sorted(bare.get_symbolic_elements()) == ["e", "t"]
-    assert all(group == {} for group in bare._symbolic_form().values())
+    assert all(group == {} for group in bare.symbolic_system.form().values())
     assert bare.symbol_map() == {} and bare.keyed_parameters == {}
 
 
@@ -378,7 +378,7 @@ def test_a_copy_gets_its_own_layer(model: Dynamics):
     clones = [copy.copy(model)]
 
     original = Dynamics.model_validate(copy.deepcopy(_RECIPE))
-    original._symbolic_form()
+    original.symbolic_system.form()
     clones.append(original.model_copy())
 
     for clone in clones:

@@ -1791,11 +1791,11 @@ def test_an_image_source_is_rendered_by_the_script_not_by_writing_it(tmp_path):
 
 def test_a_figure_drawn_on_its_own_lands_where_a_study_run_puts_it(tmp_path):
     """``Figure.render`` with only a study root writes the image and its script into that study's figures directory, as ``tvbo figure render`` does."""
-    from tvbo.run.study import study_path_for
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "draw.py").write_text("import sys\nimport matplotlib.pyplot as plt\nplt.imsave(sys.argv[1], [[0.0, 1.0]])\n")
     image = _drawn_image_figure().render(base_dir=tmp_path)
-    assert image.path.parent == study_path_for("figures", tmp_path)
+    assert image.path.parent == study_path("figures", tmp_path)
     assert image.path.is_file() and image.script.is_file()
 
 

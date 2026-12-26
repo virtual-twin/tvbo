@@ -258,7 +258,7 @@ def _with_analyses(root: Path, analyses: str):
 
 
 def test_a_binding_inside_a_stacked_argument_is_checked(toy):
-    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.run.analysis.analysis_io.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
+    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.specify.elaboration.analyses.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
     study = _with_analyses(
         toy,
         """\

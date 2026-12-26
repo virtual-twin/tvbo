@@ -94,10 +94,11 @@ def test_a_report_reads_the_composed_caption_without_its_bold_title(tmp_path):
 
 def test_a_study_result_keeps_a_figure_whose_caption_number_has_no_container(tmp_path):
     """The figure was drawn, so a run's result holds it; only the caption that cannot state its number is left out."""
-    from tvbo.run.study import figure_outputs, study_path_for
+    from tvbo.report.figures.render import figure_outputs
+    from tvbo.specify.sources.study_layout import study_path
 
     figure = _figure(tmp_path)
-    _, image, _ = figure_outputs(figure, study_path_for("figures", tmp_path))
+    _, image, _ = figure_outputs(figure, study_path("figures", tmp_path))
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(b"")
     result = tvbo.SimulationStudy.from_file(str(tmp_path / "study.yaml"))._collect(tmp_path)
@@ -106,10 +107,11 @@ def test_a_study_result_keeps_a_figure_whose_caption_number_has_no_container(tmp
 
 def test_a_study_result_refuses_a_caption_number_bound_to_several_values(tmp_path):
     """A binding that names several values is an error of the spec, which rendering the figure raises; collecting the run raises it as well, where a missing container only leaves the caption out."""
-    from tvbo.run.study import figure_outputs, study_path_for
+    from tvbo.report.figures.render import figure_outputs
+    from tvbo.specify.sources.study_layout import study_path
 
     figure = _figure(tmp_path)
-    _, image, _ = figure_outputs(figure, study_path_for("figures", tmp_path))
+    _, image, _ = figure_outputs(figure, study_path("figures", tmp_path))
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(b"")
     _write_groups(tmp_path, [663.0, 640.0])

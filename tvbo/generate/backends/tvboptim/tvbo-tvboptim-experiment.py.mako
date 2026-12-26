@@ -635,7 +635,7 @@ for expl in exploration_list:
     # Schema: space is keyed by parameter (optional for trial-only explorations)
     axes_list = as_list(expl.space)
     from tvbo.specify.elaboration.values import range_point_count as _resolve_n
-    from tvbo.specify.methods.experiment import axis_values as _axis_values
+    from tvbo.specify.elaboration.exploration import axis_values as _axis_values
     for axis in axes_list:
         domain = axis.domain
         explored_values = axis.explored_values
@@ -1136,7 +1136,7 @@ for expl in exploration_list:
     explorations.append(exp_info)
 
 # A network built anew for each trial gives every trial of an ensemble its own weights, and its own tract lengths where they vary, which the run stacks on the host (SimulationExperiment.network_realisations).
-from tvbo.specify.methods.network import realised_per_trial as _realised_per_trial
+from tvbo.specify.methods.network.trials import realised_per_trial as _realised_per_trial
 trial_network = _realised_per_trial(network) and any(_x['n_trials'] > 1 for _x in explorations)
 if trial_network and use_sparse:
     raise ValueError(
@@ -1362,17 +1362,21 @@ import ${mod}
 % endfor
 
 # Result classes from tvbo
-from tvbo.run.results.types import SimulationResult, AlgorithmResult, OptimizationResult, ExplorationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.run.results.tuning import AlgorithmResult
+from tvbo.run.results.optimization import OptimizationResult
+from tvbo.run.results.exploration import ExplorationResult
 % if timing:
 from tvbo.run.timing import RunTiming
 % endif
 % if has_inference:
-from tvbo.run.results.types import InferenceResult
+from tvbo.run.results.optimization import InferenceResult
 import numpyro
 import numpyro.distributions as dist
 % endif
 % if has_explorations:
-from tvbo.run.results.types import cells_to_grid, label_cells, sampled
+from tvbo.run.results.grid import cells_to_grid, label_cells
+from tvbo.run.results.observations import sampled
 % endif
 <% _staged_arrays = getattr(experiment, 'staged_arrays', list)() %>\
 % if _staged_arrays:
@@ -4043,8 +4047,8 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
             f"{expl.get('n_trials', 1)})."
         )
 %>\
-    # The pipeline runs host-side on the trial-stacked source, the wrapping living in tvbo.run.results.types.
-    from tvbo.run.results.types import _host_reduced_to_observations
+    # The pipeline runs host-side on the trial-stacked source, the wrapping living in tvbo.run.results.observations.
+    from tvbo.run.results.observations import _host_reduced_to_observations
 % for _trn, _tro in trial_reduced_dict.items():
 <%
     _tr_src_obj = as_list(_tro.source)[0]

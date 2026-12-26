@@ -56,14 +56,14 @@ def test_every_continuation_raises_at_a_non_finite_jacobian(spec):
     code = _render(BIFURCATION / spec)
     checked = "re_make(prob; J = (x, p) -> _finite_jacobian(BifurcationKit.jacobian(vf, x, p)))"
     assert "all(isfinite, J) || error(" in code
-    assert code.index(checked) < code.index("br = continuation(prob, ")
+    assert code.index(checked) < code.index("continuation(prob, PALC(")
 
 
 @pytest.mark.parametrize("method", ["collocation", "trapezoid"])
 def test_an_orbit_whose_period_reaches_zero_is_a_failed_continuation(tmp_path, method):
     """The check follows the orbit's continuation and precedes keeping it, inside the `try` whose `catch` warns that the continuation from that Hopf point failed."""
     code = _jansenrit_with_orbits_by(tmp_path, method)
-    order = ["br_po = continuation(", PERIOD_CHECK, "push!(po_branches, br_po)", '@warn "PO continuation from Hopf']
+    order = ["br_po = continuation(", PERIOD_CHECK, '"branch" => _columns(br_po)', '@warn "PO continuation from Hopf']
     assert _in_order(code, order)
 
 
@@ -86,7 +86,9 @@ def test_a_codim2_point_whose_bisection_did_not_converge_is_not_reported():
     unconverged = "unlocated = findall(sp -> sp.status != :converged, br.specialpoint)"
     assert _in_order(report, [unconverged, "whose bisection did not converge", "deleteat!(br.specialpoint, unlocated)"])
     for block in _codim2_blocks(_render(JANSENRIT)).values():
-        assert _in_order(block, ["local _br_c2 = continuation(", "branch = _report_codim2_points!(_br_c2, :p, "])
+        assert _in_order(
+            block, ["local _br_c2 = continuation(", "_report_codim2_points!(_br_c2, :p, ", '"branch" => _columns(_br_c2)']
+        )
 
 
 def test_on_a_curve_that_records_the_hopf_frequency_a_bogdanov_takens_point_is_read_from_that_frequency():
@@ -125,13 +127,13 @@ def test_the_jansenrit_curves_bisect_to_the_tenth_sign_inversion():
 
 
 def test_each_codim2_curve_is_kept_with_the_name_of_its_branch(tmp_path):
-    """A failed source point is skipped, so a curve's place in `codim2_results` says nothing about its branch; each is kept beside its name, the branch's own where it continues one point, else suffixed with the ordinal of the point among its kind."""
+    """A failed source point is skipped, so a curve's place among the branches says nothing about its branch; each is kept beside its name, the branch's own where it continues one point, else suffixed with the ordinal of the point among its kind."""
     blocks = _codim2_blocks(_render(JANSENRIT))
-    assert 'push!(codim2_results, (name = "fold_p_C", branch = _report_codim2_points!(' in blocks["fold_p_C"]
-    assert 'push!(codim2_results, (name = "hopf_p_C", branch = _report_codim2_points!(' in blocks["hopf_p_C"]
+    assert 'push!(branches, Dict{String, Any}("name" => "fold_p_C", ' in blocks["fold_p_C"]
+    assert 'push!(branches, Dict{String, Any}("name" => "hopf_p_C", ' in blocks["hopf_p_C"]
     spec = yaml.safe_load(JANSENRIT.read_text())
     spec["continuations"]["eq_in_p"]["branches"]["fold_p_C"]["source_point"] = "fold:all"
     path = tmp_path / "variant.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
     fold = _codim2_blocks(_render(path))["fold_p_C"]
-    assert _in_order(fold, ["for (_k, _bif_idx) in enumerate(_bif_indices)", '(name = "fold_p_C_LP$_k", branch = '])
+    assert _in_order(fold, ["for (_k, _bif_idx) in enumerate(_bif_indices)", '"name" => "fold_p_C_LP$_k", '])

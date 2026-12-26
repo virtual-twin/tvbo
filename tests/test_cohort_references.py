@@ -951,7 +951,7 @@ def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it
 
 
 def test_a_producer_argument_read_from_another_experiment_orders_the_plan_after_it(root, tmp_path):
-    from tvbo.run.workflow import result_dependencies
+    from tvbo.specify.elaboration.references import result_dependencies
 
     ref = {"experiment": 3, "output": "weight"}
     experiment = _reading_outside_its_network(root, tmp_path, _on_an_observer_producer_argument, ref=ref)

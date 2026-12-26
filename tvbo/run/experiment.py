@@ -17,7 +17,8 @@ from tvbo.generate.formats import refuse_code_in_record, resolve
 from tvbo.generate.parts import alone
 from tvbo.run import inputs, integrate
 from tvbo.run.results.build import experiment_result
-from tvbo.run.results.types import ExperimentResult, TimeSeries
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.timeseries import TimeSeries
 from tvbo.run.runtimes import julia, lems, python
 from tvbo.specify.elaboration.features import refuse_unoffered_method
 from tvbo.specify.elaboration.integration import as_integrated, declared_integration

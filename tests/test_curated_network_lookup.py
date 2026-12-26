@@ -14,8 +14,9 @@ import yaml
 
 from tvbo import Network
 from tvbo.explore.database import resolve, retired_stems, stem_entities
-from tvbo.specify.methods import network as network_module
-from tvbo.specify.methods.network import NETWORK_DIR, _find_network_sidecar, get_normative_connectome_data
+from tvbo.explore.database.networks import LEGACY_ATLAS_NAMES, NETWORK_DIR, find_network_sidecar
+from tvbo.specify.methods.network import catalogue
+from tvbo.specify.methods.network.catalogue import get_normative_connectome_data
 from tvbo.specify.sources.cohort import BIDS_ENTITY_SHORT_KEYS
 
 from .refusals import said
@@ -83,7 +84,7 @@ def test_an_atlas_is_never_another_whose_name_begins_with_it():
 
 @pytest.mark.parametrize("desc", ["SC", "surf"])
 def test_a_further_entity_tells_apart_two_networks_of_one_atlas_and_tractogram(desc):
-    found = _find_network_sidecar({"atlas": "Lobar", "rec": "dTOR", "desc": desc})
+    found = find_network_sidecar({"atlas": "Lobar", "rec": "dTOR", "desc": desc})
     assert stem_entities(found.stem)["desc"] == desc
 
 
@@ -132,7 +133,7 @@ ARCHIVED = {"Schaefer1000", "hcpmmp1ordered"}
 
 
 def test_every_older_spelling_of_an_atlas_is_checked():
-    assert set(OLDER) == set(network_module._LEGACY_ATLAS_NAMES)
+    assert set(OLDER) == set(LEGACY_ATLAS_NAMES)
 
 
 @pytest.mark.parametrize("rec", sorted(COHORTS))
@@ -142,7 +143,7 @@ def test_an_older_spelling_of_an_atlas_reaches_the_network_it_named(older, rec):
     named = OLDER[older].format(cohort=COHORTS[rec], rec=rec)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        found = _find_network_sidecar({"atlas": older, "rec": rec})
+        found = find_network_sidecar({"atlas": older, "rec": rec})
     assert found.stem == retired_stems("networks").get(named, named)
     assert not [w for w in caught if w.category is FutureWarning]
 
@@ -157,7 +158,7 @@ def test_an_older_spelling_of_an_archived_network_is_refused_as_its_stem_is(olde
     assert str(by_stem.value).startswith(f"Network {named!r} was archived")
     for lookup in (
         lambda: resolve("Network", older, rec=rec),
-        lambda: _find_network_sidecar({"atlas": older, "rec": rec}),
+        lambda: find_network_sidecar({"atlas": older, "rec": rec}),
         lambda: Network.from_db(atlas=older, rec=rec),
         lambda: Network(parcellation={"atlas": {"name": older}}, tractogram={"name": rec}),
     ):
@@ -174,7 +175,7 @@ def test_an_older_spelling_several_archived_networks_carry_is_refused_naming_eac
         with pytest.raises(ValueError) as by_stem:
             resolve("Network", named)
         refusals.append(str(by_stem.value))
-    for lookup in (lambda: _find_network_sidecar({"atlas": older}), lambda: Network.from_db(atlas=older)):
+    for lookup in (lambda: find_network_sidecar({"atlas": older}), lambda: Network.from_db(atlas=older)):
         with pytest.raises(ValueError) as by_spelling:
             lookup()
         assert str(by_spelling.value) == " ".join(refusals)
@@ -259,10 +260,10 @@ def test_every_curated_network_is_found_by_its_own_entities(sidecar, form):
     if form == "one-line":
         entities = {key: value for key, value in entities.items() if key in ("atlas", "rec", "seg", "scale")}
     if _carrying(entities) == [sidecar]:
-        assert _find_network_sidecar(entities) == sidecar
+        assert find_network_sidecar(entities) == sidecar
     else:
         with pytest.raises(ValueError, match=_named_among(sidecar.stem)):
-            _find_network_sidecar(entities)
+            find_network_sidecar(entities)
 
 
 DESIKAN = "tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat"
@@ -384,7 +385,7 @@ OWN = pytest.mark.parametrize("declared", [{"nodes": THREE_NODES}], ids=["nodes"
 @OWN
 def test_a_network_declaring_its_own_nodes_looks_nothing_up_for_its_parcellation(monkeypatch, atlas, bids, declared):
     """Its parcellation and its bids entities are metadata: nothing is looked up, so neither an atlas nor an entity no curated network carries is an error, and the network is the nodes it declares."""
-    monkeypatch.setattr(network_module, "_find_network_sidecar", lambda entities: pytest.fail(f"looked up {entities}"))
+    monkeypatch.setattr(catalogue, "find_network_sidecar", lambda entities: pytest.fail(f"looked up {entities}"))
     net = Network(parcellation={"atlas": {"name": atlas}}, **({"bids": bids} if bids else {}), **declared)
     assert net.number_of_nodes == 3 and net.array("edges/weight") is None
     assert str(net.parcellation.atlas.name) == atlas

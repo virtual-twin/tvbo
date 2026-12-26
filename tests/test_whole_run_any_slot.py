@@ -23,7 +23,7 @@ from tvbo.run.cells import (
     refuse_run_cell_slots,
     run_cell_axes,
 )
-from tvbo.run.results.types import reassemble_experiment_results
+from tvbo.run.results.shards import reassemble_experiment_results
 from tvbo.run.workflow import _read_cells, extract_axes, plan, rule_resources
 from tvbo.specify.datamodel import DataRef, ExplorationAxis, Network, SimulationExperiment
 from tvbo.specify.records import coerce_value

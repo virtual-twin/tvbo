@@ -374,14 +374,14 @@ def test_a_declaration_whose_rank_contradicts_what_is_computed_is_refused():
 
 def test_a_value_without_a_sweep_keeps_its_declared_axes():
     """Without swept axes the value is one cell's own, whatever length its first axis has."""
-    from tvbo.run.results.types import label_cells
+    from tvbo.run.results.grid import label_cells
 
     assert label_cells(np.zeros((1, 3)), name="row", dims=("row", "node")).dims == ("row", "node")
 
 
 def _saved(root, **result):
     xr = pytest.importorskip("xarray")
-    from tvbo.run.results.types import ExperimentResult
+    from tvbo.run.results.experiment import ExperimentResult
 
     paths = ExperimentResult(source=NODES, **result).save(str(root), compress=False, record_only=False)
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
@@ -400,7 +400,7 @@ def test_a_single_fit_stores_its_free_parameters_on_their_own_axes(tmp_path):
 
 def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
     """A start drawn as one value per start, which the fit broadcasts over the parameter, lies on the start axis alone."""
-    from tvbo.run.results.types import OptimizationResult
+    from tvbo.run.results.optimization import OptimizationResult
     from tvbo.specify.pytree import Bunch
 
     starts = Bunch(
@@ -425,7 +425,7 @@ def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
 
 def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path, caplog):
     """An edge parameter started from one value per node is stored on placeholder axes with a warning, rather than losing the finished fit."""
-    from tvbo.run.results.types import OptimizationResult
+    from tvbo.run.results.optimization import OptimizationResult
     from tvbo.specify.pytree import Bunch
 
     starts = Bunch(
@@ -436,7 +436,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
         start={"coupling.C.w": np.ones((2, 3))},
     )
     fit = OptimizationResult(name="fit", state=None, starts=starts, parameter_dims={"coupling.C.w": EDGE_DIMS})
-    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         ds = _saved(tmp_path, optimizations={"fit": fit})
     assert ds["optimization__fit__fitted__coupling__C__w"].dims == ("start", "repetition", *EDGE_DIMS)
     assert ds["optimization__fit__start__coupling.C.w"].dims == ("start", "coupling.C.w_d0")
@@ -447,7 +447,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
 
 
 def test_a_placeholder_axis_is_reported_when_saved(tmp_path, caplog):
-    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         _saved(tmp_path, observations={"m": np.zeros((2, 3))})
     assert "1 variable(s) on placeholder axes" in caplog.text and "observation__m ('m_d0', 'm_d1')" in caplog.text
 
@@ -457,7 +457,7 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
     pytest.importorskip("tvboptim")
     xr = pytest.importorskip("xarray")
 
-    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.observations"):
         paths = _experiment(extra=BINDINGS).run("tvboptim").save(str(tmp_path), compress=False, record_only=False)
     assert "placeholder axes" not in caplog.text
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:

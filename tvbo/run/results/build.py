@@ -24,14 +24,11 @@ import numpy as np
 import xarray as xr
 
 from tvbo.run.results.continuation import continuation_result
-from tvbo.run.results.types import (
-    ExperimentResult,
-    ExplorationResult,
-    SimulationResult,
-    _known_observation_dims,
-    _observation_dataarray,
-    trajectory,
-)
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.observations import _known_observation_dims, _observation_dataarray
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.run.results.timeseries import trajectory
 from tvbo.specify.elaboration.continuations import continued_dynamics
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.observations import on_the_measurement_clock

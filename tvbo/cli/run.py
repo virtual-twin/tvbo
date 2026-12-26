@@ -22,6 +22,7 @@ import typer
 from tvbo.cli import _common
 from tvbo.run import study as _study_run
 from tvbo.specify.records import coerce_value
+from tvbo.specify.sources.study_layout import spec_base
 
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None:
@@ -29,7 +30,7 @@ def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None
     from tvbo.cli.workflow import datalad_launcher
 
     datalad = datalad_launcher()
-    root = _study_run.spec_base(spec)
+    root = spec_base(spec)
     outputs = _study_run.results_root(spec, out_dir)
     in_root = os.path.relpath(Path(spec).resolve(), root) if Path(spec).is_file() else spec
     command = ["tvbo", *(in_root if a == spec else a for a in argv if a != "--datalad")]

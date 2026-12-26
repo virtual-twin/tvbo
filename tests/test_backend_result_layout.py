@@ -9,7 +9,10 @@ import xarray as xr
 
 import tvbo
 from tvbo import SimulationExperiment
-from tvbo.run.results.types import AlgorithmResult, ExperimentResult, InferenceResult, OptimizationResult, SimulationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import InferenceResult, OptimizationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.run.results.tuning import AlgorithmResult
 from tvbo.specify.elaboration.outputs import WRITTEN_NAMES
 
 pytest.importorskip("tvb")

@@ -9,7 +9,7 @@ import pytest
 from pybtex.database import Person
 
 from tvbo.explore import bibliography
-from tvbo.report.document.report import _format_authors, get_citation, render_citation
+from tvbo.explore.bibliography import _format_authors, get_citation, render_citation
 
 
 def _people(*names: str) -> list[Person]:
@@ -108,8 +108,8 @@ def test_every_ontology_citation_renders():
 
     `DPA_2014` separated its authors with commas instead of `and`, which the old whitespace split turned into initials rather than rejecting. Now that names are parsed, an author list that is not BibTeX raises — so it has to be caught in CI.
     """
+    from tvbo.explore.bibliography import render_citation
     from tvbo.explore.ontology.owl import onto
-    from tvbo.report.document.report import render_citation
 
     citations = {ref for cls in onto.classes() for ref in getattr(cls, "has_reference", None) or []}
 

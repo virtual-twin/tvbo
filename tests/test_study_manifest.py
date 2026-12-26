@@ -12,6 +12,7 @@ import xarray as xr
 
 import tvbo
 from tvbo.report.figures import bsplot
+from tvbo.report.figures.render import render_figures
 from tvbo.run import study_manifest as I
 
 
@@ -619,14 +620,13 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
     An exception composing figure 1's caption stopped the loop, so every later figure went unrendered even though the images written so far were fine.
     """
     from tvbo.report.figures import bsplot
-    from tvbo.run import study as study_run
 
     rendered: list = []
     monkeypatch.setattr(bsplot, "render", lambda fig, **kw: rendered.append(getattr(fig, "name", None)))
     monkeypatch.setattr(bsplot, "compose_caption", lambda fig: (_ for _ in ()).throw(AttributeError("bad panel shape")))
 
     figs = [SimpleNamespace(name="fig-a", format="png"), SimpleNamespace(name="fig-b", format="png")]
-    written = study_run.render_figures(figs, tmp_path, tmp_path / "figures")
+    written = render_figures(figs, tmp_path, tmp_path / "figures")
     assert rendered == ["fig-a", "fig-b"]
     assert len(written) == 2
 
@@ -634,14 +634,13 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 def test_a_figure_that_fails_to_render_leaves_no_earlier_image(tmp_path, monkeypatch):
     """A failed render kept the previous run's image, and `StudyResult.figure` then returned it as this run's."""
     from tvbo.report.figures import bsplot
-    from tvbo.run import study as study_run
 
     monkeypatch.setattr(bsplot, "render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords")))
     figures = tmp_path / "figures"
     figures.mkdir()
     (figures / "fig-a.png").write_bytes(b"last run")
     with pytest.raises(RuntimeError, match="1 of 1 figures did not render"):
-        study_run.render_figures([SimpleNamespace(name="fig-a", format="png")], tmp_path, figures)
+        render_figures([SimpleNamespace(name="fig-a", format="png")], tmp_path, figures)
     assert not (figures / "fig-a.png").exists()
 
 

@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from tvbo import Network
-from tvbo.run.results.types import AlgorithmResult, ExperimentResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.tuning import AlgorithmResult
 from tvbo.specify.datamodel import SimulationExperiment
 from tvbo.specify.pytree import Bunch
 

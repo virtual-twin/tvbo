@@ -5,7 +5,7 @@ import pytest
 from tvboptim.types.parameter import Parameter
 from tvboptim.types.stateutils import collect_parameters, partition_state
 
-from tvbo.run.results.types import OptimizationResult
+from tvbo.run.results.optimization import OptimizationResult
 from tvbo.specify.pytree import Bunch
 
 

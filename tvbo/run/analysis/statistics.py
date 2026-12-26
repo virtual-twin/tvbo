@@ -392,11 +392,11 @@ def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
 
 
 def reduce_along(values, dim: str, statistic: str):
-    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.run.analysis.targets._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
+    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.specify.sources.quantities._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
 
     *dim* stays, as one unlabelled axis of one entry for a reduction and of every entry for ``none``, so the results of all statistics have the same dimensions and coordinates and a ``space`` over *statistic* stacks them, padding the shorter with NaN as it pads every axis that carries no labels: every coordinate along *dim*, its labels and any other, is dropped. Every other dimension keeps its labels; a bare 1-D *values* runs along *dim*.
     """
-    from tvbo.run.analysis.targets import _REDUCTIONS
+    from tvbo.specify.sources.quantities import _REDUCTIONS
 
     if statistic not in REDUCE_STATISTICS:
         raise ValueError(f"statistic must be one of {REDUCE_STATISTICS}, got {statistic!r}.")
@@ -552,13 +552,13 @@ def _paired(values, where) -> tuple:
     return xr.broadcast(values, where.reindex_like(values))
 
 
-def histogram(values, n_bins: int, lower: float, upper: float, where=None) -> dict:
-    """How many of *values* fall in each of *n_bins* equal-width bins from *lower* to *upper*.
+def histogram(values, n_bins: int, lower: float | None = None, upper: float | None = None, where=None) -> dict:
+    """How many of *values* fall in each of *n_bins* equal-width bins from *lower* to *upper*, by default the least and the greatest value counted.
 
     Every finite entry of *values* is counted, whatever its dimensions; with *where*, only the entries whose *where* is true or non-zero. Two labelled arrays are paired by label: along a dimension both label they carry the same labels, in any order, and a label only one of them has is refused; *where* may lack a dimension of *values*, and then marks every entry along it. Two bare arrays, or a labelled and a bare one, are paired by position. A bin is closed below and open above and the last is closed on both sides, as :func:`numpy.histogram` cuts them; a value outside the range is not counted.
 
     Returns:
-        ``count`` and ``center`` on ``bin``, the bins' ``edge`` on ``bin_edge``, their common ``width``, and ``n``, the number of values counted.
+        ``count`` on ``bin``, labelled by the centre of each bin, ``center`` on ``bin``, the bins' ``edge`` on ``bin_edge``, their common ``width``, and ``n``, the number of values counted.
     """
     import xarray as xr
 
@@ -568,11 +568,14 @@ def histogram(values, n_bins: int, lower: float, upper: float, where=None) -> di
     keep = np.isfinite(entries)
     if where is not None:
         keep &= np.nan_to_num(np.broadcast_to(np.asarray(where, dtype=float), entries.shape)) != 0
-    edges = np.linspace(float(lower), float(upper), int(n_bins) + 1)
-    count = np.histogram(entries[keep], bins=edges)[0]
+    entries = entries[keep]
+    edges = np.linspace(
+        float(entries.min() if lower is None else lower), float(entries.max() if upper is None else upper), int(n_bins) + 1
+    )
+    count, center = np.histogram(entries, bins=edges)[0], 0.5 * (edges[1:] + edges[:-1])
     return {
-        "count": xr.DataArray(count, dims=["bin"]),
-        "center": xr.DataArray(0.5 * (edges[1:] + edges[:-1]), dims=["bin"]),
+        "count": xr.DataArray(count, dims=["bin"], coords={"bin": center}),
+        "center": xr.DataArray(center, dims=["bin"]),
         "edge": xr.DataArray(edges, dims=["bin_edge"]),
         "width": float(edges[1] - edges[0]),
         "n": int(count.sum()),

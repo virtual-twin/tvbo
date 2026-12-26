@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
-from tvbo.specify.records import get_func_name
+from tvbo.specify.records import as_list, get_func_name, keyed_items
 
 _NETWORK_SCOPE = "network."
 
@@ -274,3 +274,77 @@ def domain_values(axis) -> tuple[float, ...]:
     if getattr(domain, "log_scale", False):
         return tuple(np.logspace(np.log10(lo), np.log10(hi), n).tolist())
     return tuple(np.linspace(lo, hi, n).tolist())
+
+
+def axis_kind_of(parameter_path: str) -> str:
+    """Classify an exploration axis by its dotted parameter path.
+
+    Examples:
+        >>> axis_kind_of("ReducedWongWang.G")
+        'parameters'
+        >>> axis_kind_of("integrator.noise_seed")
+        'noise_seed'
+        >>> axis_kind_of("initial_conditions.x")
+        'initial_conditions'
+        >>> axis_kind_of("sample.subject_id")
+        'subjects'
+    """
+    p = parameter_path.lower()
+    if "noise_seed" in p or p.endswith(".seed"):
+        return "noise_seed"
+    if "initial_condition" in p or p.startswith("initial_conditions"):
+        return "initial_conditions"
+    if "subject" in p or "sample" in p:
+        return "subjects"
+    return "parameters"
+
+
+def axis_values(axis):
+    """The reference an exploration *axis* reads its points from, its ``values``, else ``None``.
+
+    Refused, naming the axis: ``values`` on the seed axis (``execution.random_seed``), whose seeds are fixed when the code is generated, and ``values`` beside another source of points, ``explored_values``, ``domain``, ``element_domains`` or a ``builder``, one of which would otherwise be dropped.
+    """
+    values = getattr(axis, "values", None)
+    if values is None:
+        return None
+    where = f"exploration axis {str(axis.parameter)!r}"
+    if str(axis.parameter) == "execution.random_seed":
+        raise ValueError(
+            f"{where} reads its `values` when the experiment runs, but the seeds are fixed when the code is generated. State the seeds with `explored_values` or `domain`."
+        )
+    beside = [slot for slot in ("explored_values", "domain", "element_domains", "builder") if getattr(axis, slot, None)]
+    if beside:
+        raise ValueError(
+            f"{where} declares `values` beside `{'`, `'.join(beside)}`, and an axis takes its points from one of them. Keep the one meant."
+        )
+    return values
+
+
+def _axis_references(explorations) -> tuple[list, list]:
+    """The ``used:`` references the axes of *explorations* read when the experiment runs, each as ``(key, ref)`` under the key the generated run looks its array up by: the axes' own ``values`` (:func:`axis_values`) under the axis's name, and the builders' arguments under ``<axis>::<argument>``."""
+    axes = [axis for expl in as_list(explorations) for axis in as_list(getattr(expl, "space", None))]
+    values = [(str(axis.parameter), ref) for axis in axes if (ref := axis_values(axis)) is not None]
+    arguments = [
+        (f"{axis.parameter}::{key}", item.used)
+        for axis in axes
+        for key, item in keyed_items(getattr(getattr(axis, "builder", None), "arguments", None), "arguments")
+        if getattr(item, "used", None) is not None
+    ]
+    return values, arguments
+
+
+def _axis_points(name: str, da) -> np.ndarray:
+    """The points of the exploration axis *name* in *da*, the array its ``values`` reference reads: one per entry along the leading axis, or one point where the array holds one value.
+
+    Refused: an array whose leading axis carries node labels (:func:`tvbo.specify.sources.dataref.node_axes`) while other axes follow it, which would sweep the nodes.
+    """
+    from tvbo.specify.sources.dataref import node_axes
+
+    where = f"exploration axis {name!r}: its `values` reference"
+    if da.ndim == 0:
+        return np.asarray(da.values).reshape(1)
+    if da.ndim > 1 and da.dims[0] in node_axes(da):
+        raise ValueError(
+            f"{where} reads an array on {list(da.dims)} whose leading axis {da.dims[0]!r} is labelled by node, and the leading axis gives the points, so the sweep would run over the nodes. Store the points on the leading axis."
+        )
+    return np.asarray(da.values)

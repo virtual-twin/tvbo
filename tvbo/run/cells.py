@@ -1,6 +1,6 @@
 """Explorations whose every cell is a whole run (`Exploration.each_cell: run`).
 
-Such an exploration is not a sweep a backend evaluates in one program: each cell is the experiment run at the cell's point, exactly as a run pinned there (`tvbo run --pin <axis>=<value>`) computes it, so a fit or a tuning keeps its own wall-time budget, histories, timing record and stopping records in every cell. `tvbo run` runs the cells one after another and a Snakemake kit fans them out as jobs; both gather the cells' containers into the experiment's one container through :func:`tvbo.run.results.types.reassemble_experiment_results`, every output stacked on the swept axes, each axis named by its `name`, else by its parameter.
+Such an exploration is not a sweep a backend evaluates in one program: each cell is the experiment run at the cell's point, exactly as a run pinned there (`tvbo run --pin <axis>=<value>`) computes it, so a fit or a tuning keeps its own wall-time budget, histories, timing record and stopping records in every cell. `tvbo run` runs the cells one after another and a Snakemake kit fans them out as jobs; both gather the cells' containers into the experiment's one container through :func:`tvbo.run.results.shards.reassemble_experiment_results`, every output stacked on the swept axes, each axis named by its `name`, else by its parameter.
 """
 
 import copy
@@ -119,13 +119,13 @@ def built_cells(experiment, read=None, shared=()):
 
 
 def referenced_pins(experiment, results_root, pinned=()) -> list[tuple[str, Any]]:
-    """``(parameter, value)`` for each axis of *experiment*'s run explorations that reads its point from a reference (``values``, :func:`tvbo.specify.methods.experiment.axis_values`) and is not among *pinned*, the parameters a run pins already, the value the reference holds when read against *results_root*, in the type of its slot (:func:`slot_type`): such an axis is one point, counted before the run, which every cell runs at.
+    """``(parameter, value)`` for each axis of *experiment*'s run explorations that reads its point from a reference (``values``, :func:`tvbo.specify.elaboration.exploration.axis_values`) and is not among *pinned*, the parameters a run pins already, the value the reference holds when read against *results_root*, in the type of its slot (:func:`slot_type`): such an axis is one point, counted before the run, which every cell runs at.
 
     Raises:
         ValueError: A reference holds more than one value, or one its slot cannot take (:func:`_unpinnable`), naming the axis.
     """
     from tvbo.run import inputs
-    from tvbo.specify.methods.experiment import _axis_points, _axis_references
+    from tvbo.specify.elaboration.exploration import _axis_points, _axis_references
 
     pins = []
     for name, expl in run_explorations(experiment):
@@ -185,8 +185,8 @@ def axis_labels(axis) -> list:
 
 
 def _unlabelled(parameter: str, axis) -> str | None:
-    """Why the labels of the whole-run *axis* over *parameter* (:func:`axis_labels`) cannot name its cells; ``None`` where they can: a value is any other mapping and the axis declares no labels, the labels do not match the values one for one, repeat, or one is not a word of letters, digits and ``_.:/+-``, has a ``..`` segment or starts with ``/``, which would place its cell's results outside the experiment's folder (:func:`tvbo.run.workflow.cell_out_relpath`), or one, as a command line reads it back where it is text (:func:`tvbo.specify.records.coerce_value`), names another label or none (:func:`tvbo.run.results.types.label_hits`), such as ``true`` or a number within a relative 1e-9 of another, so a kit's ``--pin`` would not name its cell alone, or the axis declares labels and lists no mapping."""
-    from tvbo.run.results.types import label_hits
+    """Why the labels of the whole-run *axis* over *parameter* (:func:`axis_labels`) cannot name its cells; ``None`` where they can: a value is any other mapping and the axis declares no labels, the labels do not match the values one for one, repeat, or one is not a word of letters, digits and ``_.:/+-``, has a ``..`` segment or starts with ``/``, which would place its cell's results outside the experiment's folder (:func:`tvbo.run.workflow.cell_out_relpath`), or one, as a command line reads it back where it is text (:func:`tvbo.specify.records.coerce_value`), names another label or none (:func:`tvbo.run.results.shards.label_hits`), such as ``true`` or a number within a relative 1e-9 of another, so a kit's ``--pin`` would not name its cell alone, or the axis declares labels and lists no mapping."""
+    from tvbo.run.results.shards import label_hits
     from tvbo.specify.records import coerce_value
 
     values = list(getattr(axis, "explored_values", None) or [])
@@ -217,12 +217,12 @@ def _unlabelled(parameter: str, axis) -> str | None:
 
 
 def pinned_value(axis, label):
-    """The point of the whole-run *axis* whose label (:func:`axis_labels`) is *label*, as :func:`tvbo.run.results.types.label_hits` matches them: a value the axis lists, or a number its ``domain`` spans (:func:`cell_values`); *label* itself on an axis that lists no point, whose one point a ``values`` reference holds (:func:`referenced_pins`).
+    """The point of the whole-run *axis* whose label (:func:`axis_labels`) is *label*, as :func:`tvbo.run.results.shards.label_hits` matches them: a value the axis lists, or a number its ``domain`` spans (:func:`cell_values`); *label* itself on an axis that lists no point, whose one point a ``values`` reference holds (:func:`referenced_pins`).
 
     Raises:
         ValueError: *label* names none of the points the axis lists, or more than one.
     """
-    from tvbo.run.results.types import label_hits
+    from tvbo.run.results.shards import label_hits
 
     values = cell_values(axis)
     if not values:
@@ -386,9 +386,9 @@ def refuse_run_cell_slots(experiment) -> None:
 
     Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, whose values cannot be labelled (:func:`_unlabelled`) or set (:func:`_unpinnable`), or which has no ``domain``, ``explored_values`` or ``values`` reference, an exploration with no axis, an optimization that starts from the exploration, two axes the gathered container would name alike (:func:`axis_names`), a name it would store otherwise (:func:`tvbo.specify.elaboration.outputs.container_name`), and an axis whose coordinate would meet a name the result container writes bare (an observation's, an axis an exploration sweeps in one program, or one of :data:`tvbo.specify.elaboration.outputs.WRITTEN_NAMES` that is no part's first segment, :data:`tvbo.specify.elaboration.outputs.PART_NAMES`). Each is read off the declaration alone, so the gather of a kit checks it too; whether every cell can be built, its pins and axes set together and no two cells alike, is :func:`built_cells`'s.
     """
+    from tvbo.specify.elaboration.exploration import axis_values
     from tvbo.specify.elaboration.optimization import seed_name
     from tvbo.specify.elaboration.outputs import PART_NAMES, WRITTEN_NAMES, container_name
-    from tvbo.specify.methods.experiment import axis_values
     from tvbo.specify.records import keyed_items
 
     explorations = run_explorations(experiment)

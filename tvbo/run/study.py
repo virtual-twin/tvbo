@@ -20,11 +20,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tvbo.run.backends import effective_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.datamodel.dialect import slot_record, state_nulls
+from tvbo.specify.elaboration.features import effective_backend
+from tvbo.specify.elaboration.references import experiment_ids, experiment_owner
 from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.study_layout import spec_base, spec_file, study_path
 
 logger = logging.getLogger(__name__)
 
@@ -107,34 +109,6 @@ class RunOptions:
 # Where a run reads and writes
 
 
-def spec_file(spec: str) -> Path | None:
-    """The file a spec names, resolved, or ``None`` when the spec is not a file.
-
-    A spec may also be a CURIE (``study:Deco2014``), a bare database name or a ``file://`` URL; ``Path(spec)`` on any of those names no file, and its ``parent`` silently yields the cwd, which would resolve relative paths against whatever directory the run happened to start in.
-    """
-    raw = spec[len("file://") :] if spec.startswith("file://") else spec
-    path = Path(raw).expanduser()
-    return path.resolve() if path.is_file() else None
-
-
-def spec_dir(spec: str) -> Path | None:
-    """The directory a spec's relative paths mean (:func:`spec_file`), or ``None`` when the spec is not a file."""
-    found = spec_file(spec)
-    return found.parent if found is not None else None
-
-
-def spec_base(spec: str) -> Path:
-    """The study file's own directory — the root ``used:`` references resolve against — or the cwd for a spec that is not a file."""
-    return spec_dir(spec) or Path.cwd()
-
-
-def study_path_for(role: str, base: Path) -> Path:
-    """The directory *base* gives *role*, per the study-layout record."""
-    from tvbo.specify.sources.study_layout import study_path
-
-    return study_path(role, root=base)
-
-
 def results_root(spec: str, out_dir: Path | None, *, base: Path | None = None, sample: int | None = None) -> Path:
     """The directory holding THIS run's result containers.
 
@@ -145,7 +119,7 @@ def results_root(spec: str, out_dir: Path | None, *, base: Path | None = None, s
     root = (
         Path(out_dir).resolve()
         if out_dir is not None
-        else study_path_for("results", Path(base).resolve() if base is not None else spec_base(spec))
+        else study_path("results", Path(base).resolve() if base is not None else spec_base(spec))
     )
     return root.with_name(f"{root.name}-limit-{sample}") if sample is not None else root
 
@@ -156,25 +130,6 @@ def sampled_roots(results: Path) -> list[Path]:
 
 
 # Which experiments a run covers
-
-
-def experiment_ids(exp: Any) -> set[str]:
-    """The identifiers an experiment can be selected by.
-
-    Its ``key``, ``name``, ``label``, and stringified ``id`` (dropping the empty ones), plus the bare numeric id those spell — ``exp-3``, ``exp3`` and ``3`` name one experiment, and an experiment carrying only ``key: exp-3`` must still answer to ``3``.
-    Normalising HERE and in ``analysis_io.dependencies`` is what lets the two sides of the staleness walk intersect; normalising one side only makes every dotted spelling match nothing, and an empty stale set reads exactly like a clean one.
-
-    Shared by ``tvbo run`` and ``tvbo workflow`` so ``--experiment`` matches the same way in both.
-    """
-    from tvbo.specify.sources.dataref import experiment_id
-
-    spellings = {
-        getattr(exp, "key", None),
-        getattr(exp, "name", None),
-        getattr(exp, "label", None),
-        str(getattr(exp, "id", "")),
-    } - {None, ""}
-    return spellings | {experiment_id(s) for s in spellings} - {None}
 
 
 def select_experiments(study: Any, ids: str | None = None) -> list:
@@ -194,22 +149,8 @@ def select_experiments(study: Any, ids: str | None = None) -> list:
     return records
 
 
-def experiment_owner(records: list):
-    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``)."""
-    from tvbo.specify.sources.dataref import experiment_id
-
-    owners: dict[str, int] = {}
-    ids = [{str(getattr(record, "id", ""))} - {""} for record in records]
-    ids = [own | {experiment_id(s) for s in own} - {None} for own in ids]
-    for index, record in enumerate(records):
-        owners.update(dict.fromkeys(experiment_ids(record) - ids[index], index))
-    for index, own in enumerate(ids):
-        owners.update(dict.fromkeys(own, index))
-    return lambda spelling: owners.get(str(spelling), owners.get(experiment_id(spelling)))
-
-
 def in_dependency_order(records: list, source_file=None) -> list:
-    """*records* with each after every other one among them whose result it reads (:func:`tvbo.run.workflow.result_dependencies`, the study being the one *source_file* belongs to), and otherwise in declared order: of the experiments free to run next, the one declared first runs.
+    """*records* with each after every other one among them whose result it reads (:func:`tvbo.specify.elaboration.references.result_dependencies`, the study being the one *source_file* belongs to), and otherwise in declared order: of the experiments free to run next, the one declared first runs.
 
     Raises:
         StudyRunError: The records read each other's results in a ring, so none can run first.
@@ -217,7 +158,7 @@ def in_dependency_order(records: list, source_file=None) -> list:
     import heapq
     from graphlib import CycleError, TopologicalSorter
 
-    from tvbo.run.workflow import result_dependencies
+    from tvbo.specify.elaboration.references import result_dependencies
 
     owner = experiment_owner(records)
     sorter = TopologicalSorter()
@@ -241,7 +182,7 @@ def in_dependency_order(records: list, source_file=None) -> list:
 
 def _refuse_reads_of_later_analyses(records: list, after: list) -> None:
     """Raise before a whole run where an experiment of *records* reads an analysis that runs after the experiments, one that reads an experiment's result itself: the experiment would read that analysis's container from an earlier run, or none."""
-    from tvbo.run.analysis.analysis_io import analysis_name
+    from tvbo.specify.elaboration.analyses import analysis_name
 
     later = {analysis_name(a) for a in after}
     for record in records:
@@ -288,7 +229,7 @@ def has_nested(obj: Any) -> bool:
 
 
 def _spec_kit(spec: str) -> Path | None:
-    """The workflow kit *spec* is a document of (:func:`tvbo.data.provenance.kit_of`), or ``None`` for one in no kit or that is no file."""
+    """The workflow kit *spec* is a document of (:func:`tvbo.run.provenance.kit_of`), or ``None`` for one in no kit or that is no file."""
     from tvbo.run.provenance import kit_of
 
     document = spec_file(spec)
@@ -298,7 +239,7 @@ def _spec_kit(spec: str) -> Path | None:
 def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None) -> Path:
     """The root a recorded ``used:`` edge names its containers relative to.
 
-    The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), the one its files were staged from where a job runs a copy of them (:data:`tvbo.data.provenance.KIT_ROOT`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
+    The kit a spec of a workflow kit is in (:func:`tvbo.run.provenance.kit_of`), the one its files were staged from where a job runs a copy of them (:data:`tvbo.run.provenance.KIT_ROOT`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
     """
     from tvbo.run.provenance import KIT_ROOT
     from tvbo.specify.sources.study_layout import study_root
@@ -315,7 +256,7 @@ def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None
 
 
 def study_id(owner: Any, spec: str) -> str:
-    """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: for an experiment taken from a study, that study's (:meth:`SimulationStudy.get_experiment`), else its ``citekey``, else its ``key``, else the name the kit it is in states (:data:`tvbo.data.provenance.STUDY_FILE`), else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
+    """The name *owner*, the study (or lone experiment) at *spec*, records its containers under: for an experiment taken from a study, that study's (:meth:`SimulationStudy.get_experiment`), else its ``citekey``, else its ``key``, else the name the kit it is in states (:data:`tvbo.run.provenance.STUDY_FILE`), else the spec's stem; the ``<study>`` of ``tvbo:ana/<study>/<name>``."""
     from tvbo.run.provenance import STUDY_FILE
 
     own = getattr(owner, "_study_id", None) or getattr(owner, "citekey", None) or getattr(owner, "key", None)
@@ -399,7 +340,7 @@ def provenance_ctx(
 
 
 def _plan_name(document: Path, root: Path) -> str:
-    """The recipe *document* as the records of a run framed by *root* name it (:func:`tvbo.data.provenance.entity_name`): one in a workflow kit by its place there, which a job's copy of the kit shares."""
+    """The recipe *document* as the records of a run framed by *root* name it (:func:`tvbo.run.provenance.entity_name`): one in a workflow kit by its place there, which a job's copy of the kit shares."""
     from tvbo.run.provenance import entity_name, kit_of
 
     kit = kit_of(document)
@@ -474,23 +415,23 @@ def _emit_provenance(ctx: dict | None, container: Path, produced_by: str, output
 
 
 def _analysis_inputs(analysis, root, ctx: dict | None, targets=None):
-    """The containers an analysis's ``used:`` arguments read, a quantity's reading among *targets*, the study's, included (:func:`tvbo.run.analysis.analysis_io.analysis_refs`), so its activity records what it consumed and not only what it produced.
+    """The containers an analysis's ``used:`` arguments read, a quantity's reading among *targets*, the study's, included (:func:`tvbo.specify.elaboration.analyses.analysis_refs`), so its activity records what it consumed and not only what it produced.
 
     Without these the records describe each run in isolation; with them a study's provenance is the derivation graph its analyses actually form.
     """
     if analysis is None or ctx is None:
         return ()
-    from tvbo.run.analysis.analysis_io import analysis_refs
     from tvbo.run.provenance import input_containers
+    from tvbo.specify.elaboration.analyses import analysis_refs
 
     return input_containers(analysis_refs(analysis, targets), results_root=root, study_root=ctx["study_root"])
 
 
 def _experiment_inputs(experiment, spec: str, root, ctx: dict, options: RunOptions) -> list[str]:
-    """The containers *experiment*, a run of *spec* under *options*, reads from *root* for the subject the run is of, else its dataset's own, and the session of that subject, as its record names them: those its ``used:`` references name (:meth:`SimulationExperiment.declared_references`), a network's file left out, and the results of the experiments it starts from or sources (:func:`tvbo.run.workflow.result_dependencies`); none, with a warning, when they cannot be told, since bookkeeping never stops a run."""
+    """The containers *experiment*, a run of *spec* under *options*, reads from *root* for the subject the run is of, else its dataset's own, and the session of that subject, as its record names them: those its ``used:`` references name (:meth:`SimulationExperiment.declared_references`), a network's file left out, and the results of the experiments it starts from or sources (:func:`tvbo.specify.elaboration.references.result_dependencies`); none, with a warning, when they cannot be told, since bookkeeping never stops a run."""
     from tvbo.run.provenance import input_containers
-    from tvbo.run.workflow import result_dependencies
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.elaboration.references import result_dependencies
     from tvbo.specify.sources.dataref import names_a_network
 
     try:
@@ -700,8 +641,8 @@ def _invalidate_drawn_network(experiment, segs: list[str]):
 
 def rebuild_invalidated(objects, experiment=None) -> None:
     """Resolve again each object an override invalidated (:func:`apply_overrides`), from the directory of the recipe it was loaded from, so the run receives what the overridden declaration builds. A network that keeps a random subset of its source's nodes draws it from the ``execution.random_seed`` of *experiment*, as its build did."""
-    from tvbo.specify.methods.experiment import _stated_seed
-    from tvbo.specify.methods.network import drawing_from
+    from tvbo.specify.methods.experiment.written import _stated_seed
+    from tvbo.specify.methods.network.trials import drawing_from
 
     with drawing_from(_stated_seed(experiment)):
         for obj in objects:
@@ -811,7 +752,8 @@ def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
     Raises:
         StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.run.analysis.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
     """
-    from tvbo.run.analysis.analysis_io import CURATED_AXIS, analysis_name, cell_value, swept_axes
+    from tvbo.run.analysis.analysis_io import CURATED_AXIS, cell_value, swept_axes
+    from tvbo.specify.elaboration.analyses import analysis_name
 
     swept = {axis.parameter: axis for axis in swept_axes(analysis) if axis.parameter != CURATED_AXIS}
     arguments = dict(keyed_items(analysis.arguments))
@@ -1080,7 +1022,7 @@ def pin_run(experiment, pins, results_root) -> list[tuple[str, Any]]:
 
 
 def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None) -> None:
-    """Run *experiment* pinned at ``options.pins`` (:func:`pin_run`), whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects, on the backend it resolves once pinned (:func:`tvbo.run.backends.effective_backend`), each run capped at ``options.max_iterations`` iterations once pinned (:func:`_exec_one`).
+    """Run *experiment* pinned at ``options.pins`` (:func:`pin_run`), whole, or the slice of its sweep that ``options.shard`` or ``options.limit`` selects, on the backend it resolves once pinned (:func:`tvbo.specify.elaboration.features.effective_backend`), each run capped at ``options.max_iterations`` iterations once pinned (:func:`_exec_one`).
 
     The backend that builds the sweep slices it (:func:`tvbo.generate.backends.tvboptim.callbacks.sweep_slice`) and counts its cells, so an axis expanded per element or sized by a builder at run time is counted as what it runs; the counts are logged from the result. A shard past the last cell of a sweep sized at run time runs none of it and writes no container, so every array task of a kit succeeds whatever the sweep's size and the gather job reassembles the shards that hold cells. A backend that does not vectorise a swept axis refuses the slice by name: it runs a sweep only through a workflow kit, whose tasks run one cell each. An experiment with an exploration whose every cell is a whole run, still once pinned, runs its cells through :func:`_run_cells`.
 
@@ -1129,11 +1071,11 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
 
 
 def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None, shared) -> None:
-    """Run each cell of *experiment*'s explorations whose every cell is a whole run as its own run of the experiment pinned at the cell and at the *shared* pins every cell takes (:func:`tvbo.run.cells.built_cells`, :func:`pin_run`), one after another, every cell built once before the first runs and again as it runs, so no two are held at once, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.run.results.types.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
+    """Run each cell of *experiment*'s explorations whose every cell is a whole run as its own run of the experiment pinned at the cell and at the *shared* pins every cell takes (:func:`tvbo.run.cells.built_cells`, :func:`pin_run`), one after another, every cell built once before the first runs and again as it runs, so no two are held at once, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.run.results.shards.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
 
     The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
 
-    Each cell runs on the backend it resolves once pinned (:func:`tvbo.run.backends.effective_backend`), so an ``execution.backend`` axis runs each of its cells on its own backend.
+    Each cell runs on the backend it resolves once pinned (:func:`tvbo.specify.elaboration.features.effective_backend`), so an ``execution.backend`` axis runs each of its cells on its own backend.
 
     Raises:
         StudyRunError: ``--shard`` or ``--limit`` asks for a slice of a sweep a backend vectorises, ``--rendered`` for one script, which every cell would run in place of its own, ``--backend`` for every cell of an axis that sets ``execution.backend``, or an axis sets ``execution.accelerator``, which one process does not change between cells, each whole ``execution`` record included (:func:`tvbo.run.cells.axis_setting`).
@@ -1142,7 +1084,8 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
     import tempfile
 
     from tvbo.run.cells import axis_names, axis_setting, built_cells, cell_name, pinned_cell
-    from tvbo.run.results.types import reassemble_experiment_results, write_dataset_description
+    from tvbo.run.results.io import write_dataset_description
+    from tvbo.run.results.shards import reassemble_experiment_results
     from tvbo.run.workflow import gathered_axes
 
     pinned = {str(parameter) for parameter, _ in shared}
@@ -1256,7 +1199,8 @@ def _study_analysis_stages(study, source_dir=None) -> tuple[list, list]:
 
     Returns two empty lists when the study declares none, so callers need no guard. A malformed schedule (duplicate name, unknown or circular ``used:``) raises here, before any experiment runs, rather than half way through a long study.
     """
-    from tvbo.run.analysis.analysis_io import schedule, study_analyses
+    from tvbo.run.analysis.analysis_io import schedule
+    from tvbo.specify.elaboration.analyses import study_analyses
 
     analyses = study_analyses(study)
     return schedule(analyses, source_dir, getattr(study, "targets", None)) if analyses else ([], [])
@@ -1295,8 +1239,9 @@ def warn_stale_analyses(
 
     ``recomputed`` names what this run actually produced, which both seeds the walk and drops out of its result. A transient analysis (``persist: false``) among them is recomputed by every run that reads it and seeds nothing: its other consumers go stale only through a persisted change upstream of it, which the walk reaches on its own. It is the CLOSURE, not what was asked for on the command line: a named analysis pulls a never-produced upstream in with it, and seeding on the request would miss every dependent of that upstream. The replication pairs and the scorecard *study* writes from its ``targets:`` are named too when they read anything this run produced or left stale, and so are the experiments of *records* that did not run whose saved result read a result this run re-computed or one of those analyses through a ``used:`` they declare (:meth:`SimulationExperiment.declared_references`), a bound argument or a parameter's value alike.
     """
-    from tvbo.run.analysis.analysis_io import analysis_name, container_path, dependents_of, is_persisted
+    from tvbo.run.analysis.analysis_io import container_path, dependents_of
     from tvbo.run.analysis.targets import CONTAINERS, reads_any
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
     root = results_root(spec, out_dir)
     produced = set(recomputed)
@@ -1336,7 +1281,7 @@ def warn_stale_analyses(
 
 def _warn_stale_experiments(records, spec: str, root: Path, ran: set[str], analyses: set[str]) -> None:
     """Name the experiments of *records* that did not run, whose saved result under *root* read the result of an experiment that ran (*ran*, in any spelling) or one of *analyses*."""
-    from tvbo.run.workflow import result_dependencies
+    from tvbo.specify.elaboration.references import result_dependencies
     from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container
 
     def has_result(record) -> bool:
@@ -1377,7 +1322,8 @@ def _run_study_analyses(
 
     A failure is only ever SWALLOWED when there are completed experiments to protect. The ``before`` stage raises — nothing has run yet, and an experiment may source the missing analysis. A ``named`` stage (``--analysis``) raises too: it ran no experiments, the analysis is the whole of what was asked for, and a warning there would exit zero on a job that produced nothing. Only the ``after`` stage reports and returns False, because the experiments already succeeded and must not be lost to a reduction; the figures that would read the missing container are then skipped rather than drawn from absent data.
     """
-    from tvbo.run.analysis.analysis_io import is_persisted, run_analyses
+    from tvbo.run.analysis.analysis_io import run_analyses
+    from tvbo.specify.elaboration.analyses import is_persisted
 
     if not analyses:
         return True
@@ -1429,7 +1375,8 @@ def _transient_reads(study, before, records, source_dir) -> list:
 
     No earlier run keeps a transient analysis, so a run of some of a study's experiments (``--experiment``, a fan-out cell, a shard) computes these itself before them.
     """
-    from tvbo.run.analysis.analysis_io import analysis_closure, analysis_name, is_persisted
+    from tvbo.run.analysis.analysis_io import analysis_closure
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
     transient = {analysis_name(a) for a in before if not is_persisted(a)}
     if not transient:
@@ -1459,7 +1406,8 @@ def run_named_analyses(
     Raises:
         StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned or given parts while naming more than one, is both pinned and given parts, reads a persisted upstream *reads* does not hold, with *reads* apart from where it writes names an analysis together with one it reads, or an analysis it runs declares a package this environment lacks (:func:`require_declared`).
     """
-    from tvbo.run.analysis.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
+    from tvbo.run.analysis.analysis_io import analysis_closure, container_path
+    from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
     _import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, spec_base(spec))
@@ -1580,128 +1528,6 @@ def _rescore(study, spec: str, out_dir: Path | None = None, *, base: Path | None
 # A study's figures
 
 
-def figure_outputs(figure, out_dir: Path) -> tuple[str, Path, Path]:
-    """``(name, image, script)`` for *figure* under *out_dir* — where the render writes, named once.
-
-    The renderer and every consumer that has to find a rendered figure afterwards ask this, so a figure's file name is derived in one place rather than re-spelled wherever it is looked up; :func:`figure_still` names the still an animation writes beside its image.
-    """
-    from tvbo.report.figures import bsplot
-    from tvbo.specify.records import sanitize_name
-
-    name = getattr(figure, "name", None) or "figure"
-    return name, out_dir / f"{name}.{bsplot.output_format(figure)}", out_dir / "scripts" / f"plot_{sanitize_name(name)}.py"
-
-
-def figure_image(figure, out_dir: Path, base_dir: Path):
-    """The drawn *figure* under *out_dir* as a :class:`~tvbo.run.results.study.FigureImage` with its caption, or ``None`` when its image is not there.
-
-    The one place a rendered figure becomes the object a notebook shows, for a study run and for a figure drawn on its own alike; *base_dir* is the study root the caption's numbers are read from.
-    """
-    from tvbo.report.figures.bsplot import compose_caption
-    from tvbo.run.results.study import FigureImage
-
-    name, image, script = figure_outputs(figure, out_dir)
-    if not image.is_file():
-        return None
-    try:
-        caption = compose_caption(figure, base_dir) or None
-    except (OSError, LookupError):  # a caption number whose container or output is absent drops the caption only
-        caption = None
-    return FigureImage(name=name, path=image, script=script if script.is_file() else None, caption=caption)
-
-
-def figure_still(figure, image: Path) -> Path | None:
-    """The PNG an animated *figure* that declares a ``still`` frame writes beside its movie *image*, or ``None`` when it writes none."""
-    from tvbo.report.figures import bsplot
-
-    animation = bsplot._animation(figure)
-    return image.with_suffix(".png") if animation and animation["still"] is not None else None
-
-
-def register_figure_code(base: Path) -> None:
-    """Put a root's ``code/`` on ``sys.path``, so a figure rendering against it can import the modules its ``code_modules`` names.
-
-    Called for whichever root a figure actually renders against: its own, or — for a record ``!include``d from another study — that study's, which the including spec knows nothing about. Without it a figure resolves against the right root and still cannot find its panels.
-    """
-    from tvbo.specify.sources.code_source import register_recipe_code_paths
-
-    code_dir = study_path_for("code_source", Path(base))
-    if code_dir.is_dir():
-        register_recipe_code_paths(None, {"path": str(code_dir)})
-
-
-def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Path] | None = None) -> list[Path]:
-    """Emit + run each figure's render script and return the written images.
-
-    The single home for the per-figure render loop, shared by the ``tvbo figure render`` command and by a study run (which renders a study's figures after its experiments, so one command closes the replication loop). ``base_dir`` is the study root each layer's ``used`` IRI resolves against, whose results directory holds the containers; ``origins`` overrides it per figure, for a record ``!include``d from another study (see :func:`tvbo.cli.figures.figure_origins`).
-
-    Every figure is attempted before anything is raised, so one broken declaration reports itself alongside the others rather than hiding the thirteen behind it; the run still fails, naming all of them. A figure's previous image (and an animation's still) is removed before it renders, so a figure that fails has no image at all rather than the last run's.
-
-    The image lands directly in ``out_dir`` — the one place the report and every other consumer reads a figure from — while its self-contained, editable ``plot_<name>.py`` goes to ``out_dir/scripts/``. Both are regenerable and gitignored together; separating them just keeps a study with many figures from interleaving twice as many files in the directory people actually browse. The subdirectory is deliberately NOT called ``code``: in a study that name means the authored, tracked, importable code the recipe references by bare module name, which this is not.
-    """
-    import matplotlib.pyplot as plt
-
-    from tvbo.report.figures import bsplot
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    script_dir = out_dir / "scripts"
-    script_dir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    failed: list[str] = []
-    attempted = 0
-    for figure in figures:
-        attempted += 1  # counted here, not re-derived: `figures` may be an iterator the loop has consumed
-        name, outfile, script_path = figure_outputs(figure, out_dir)
-        base = (origins or {}).get(name, base_dir)
-        register_figure_code(Path(base))
-        for stale in filter(None, (outfile, figure_still(figure, outfile))):
-            stale.unlink(missing_ok=True)  # a render that fails must leave no earlier image to be read as this run's
-        try:
-            drawn = bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
-        except Exception as e:  # noqa: BLE001 — every figure is attempted, then the whole set of failures is raised at once
-            failed.append(f"{name}: {type(e).__name__}: {e}")
-            logger.info(f"{name} FAILED ({type(e).__name__}: {e})")
-            continue
-        plt.close(drawn)  # written, so a long-lived kernel holds no drawn figure
-        logger.info(f"wrote {outfile}")
-        logger.info(f"wrote {script_path}")
-        written.append(outfile)
-    if failed:
-        raise RuntimeError("{} of {} figures did not render:\n  {}".format(len(failed), attempted, "\n  ".join(failed)))
-    return written
-
-
-def render_study_figures(study, spec: str, *, base: Path | None = None, sample: Path | None = None) -> None:
-    """Render a study's declarative ``figures:`` after its experiments have run.
-
-    Reuses the exact ``tvbo figure render`` path (:func:`render_figures`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
-    """
-    from tvbo.specify.records import as_list
-
-    figs = as_list(getattr(study, "figures", None))
-    if not figs:
-        return
-    if any(not hasattr(fig, "_study_theme") for fig in figs):
-        from tvbo.specify.methods.study import hand_down_theme
-
-        hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
-
-    from tvbo.report.figures.bsplot import reading_results
-
-    base = Path(base).resolve() if base is not None else spec_base(spec)
-    out_figs = sample / "figures" if sample is not None else study_path_for("figures", base)
-    logger.info(f"rendering {len(figs)} figure(s) -> {out_figs}")
-    try:
-        with reading_results(sample):
-            render_figures(figs, base, out_figs)
-    except Exception as e:  # noqa: BLE001 - never lose a completed run over a plotting error
-        # At WARNING because the default level suppresses INFO: a failure reported below the threshold is one the run never mentions, and what follows is a reader failing on a figure that was never drawn.
-        logger.warning(
-            f"figure rendering failed ({type(e).__name__}: {e}); the experiment "
-            f"results are saved. Re-run `tvbo figure render {spec}` to retry."
-        )
-
-
 # A whole study, and a study of studies
 
 
@@ -1738,7 +1564,7 @@ def run_study(
     Raises:
         StudyRunError: *experiment* matches nothing, a pre-rendered script is given for several experiments, an experiment of a whole run reads an after-analysis, what the run runs declares a package this environment lacks (:func:`require_declared`), or an experiment cannot be materialised, overridden or sharded as asked.
     """
-    from tvbo.run.analysis.analysis_io import analysis_name
+    from tvbo.specify.elaboration.analyses import analysis_name
     from tvbo.specify.records import as_list
 
     options = options or RunOptions()
@@ -1784,6 +1610,8 @@ def run_study(
         ok = _run_study_analyses(study, after, spec, root, stage="after", out_dir=out_dir, base=base)
         scored = _rescore(study, spec, out_dir, base=base) if ok and options.sample is None else True
         if figures and ok:
+            from tvbo.report.figures.render import render_study_figures
+
             render_study_figures(study, spec, base=base, sample=root if options.sample is not None else None)
     return ok and scored
 
@@ -1863,8 +1691,8 @@ def run_tree(
     Raises:
         StudyRunError: A study the tree runs declares a package this environment lacks (:func:`require_declared`), checked before the first study starts; a study's analysis stage failed, or a result key does not resolve, and the manifest is not written.
     """
-    from tvbo.run.analysis.analysis_io import analysis_name, study_analyses
     from tvbo.run.study_manifest import MANIFEST_NAME, emit_manifest
+    from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
     from tvbo.specify.records import as_list
 
     recipe_dir = Path(getattr(inv, "_source_file", spec)).resolve().parent

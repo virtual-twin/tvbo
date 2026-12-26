@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
 from tvbo.run import study as study_run
-from tvbo.run.workflow import result_dependencies
+from tvbo.specify.elaboration.references import result_dependencies
 from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 from tvbo.specify.sources.study_layout import study_path
 
@@ -260,7 +260,7 @@ def test_a_result_of_another_study_is_not_checked_against_this_studys_shards(tmp
     """This study's Exp 7 is saved per subject; a reference to Exp 7 of the study `Other` reads none of it, so it is not refused as per subject."""
     from types import SimpleNamespace
 
-    from tvbo.specify.methods.experiment import _refuse_unanchored
+    from tvbo.specify.methods.experiment.references import _refuse_unanchored
 
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_LITERAL))
     _shard_per_subject(tmp_path)
@@ -446,7 +446,7 @@ def test_a_value_produced_from_the_experiments_own_result_is_refused_at_load(tmp
 def test_the_ring_check_reads_no_network(tmp_path, monkeypatch):
     """An analysis's edges are its arguments' references; the networks it reads are not loaded to find them."""
     from tvbo.run.analysis import analysis_io
-    from tvbo.run.workflow import refuse_circular_bindings
+    from tvbo.specify.elaboration.references import refuse_circular_bindings
 
     spec = _study(
         tmp_path, _EXPERIMENT.format(id=2, **_BOUND) + _EXPERIMENT.format(id=1, **_LITERAL), _READS_ONE, containers=False
@@ -514,10 +514,10 @@ def test_the_run_order_keeps_the_declared_order_where_nothing_forces_it(monkeypa
     """Exp 0 reads Exp 4 and nothing else is read; Exp 3 reads `2`, which is Exp 2's id and Exp 1's name, and an id names its own experiment."""
     from types import SimpleNamespace
 
-    import tvbo.run.workflow as workflow
+    from tvbo.specify.elaboration import references
 
     reads = {0: ["4"], 3: ["2"]}
-    monkeypatch.setattr(workflow, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
+    monkeypatch.setattr(references, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
     records = [SimpleNamespace(id=i) for i in range(5)]
     assert [r.id for r in study_run.in_dependency_order(records)] == [1, 2, 3, 4, 0]
     named = [SimpleNamespace(id=3), SimpleNamespace(id=2), SimpleNamespace(id=1, name="2")]
@@ -528,7 +528,7 @@ def test_an_experiment_of_another_study_is_not_one_of_this_studys(tmp_path):
     """An `iri` scoped to another study names that study's Exp 3, never this study's."""
     from types import SimpleNamespace
 
-    from tvbo.run.workflow import reference_experiment
+    from tvbo.specify.elaboration.references import reference_experiment
 
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_LITERAL), containers=False)
     assert reference_experiment(SimpleNamespace(iri="tvbo:exp/Other/exp-3"), spec) is None

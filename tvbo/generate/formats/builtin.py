@@ -14,8 +14,8 @@ from tvbo.generate.formats import ExportFormat, Renderer, register
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
 
-def _render_yaml(exp, **kw) -> str:
-    return exp.to_yaml(filepath=kw.get("filepath"))
+def _render_yaml(record, **options) -> str:
+    return record.to_yaml(**options)
 
 
 def _render_pyrates_yaml(exp) -> str:

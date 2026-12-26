@@ -473,7 +473,7 @@ def to_pyrates_yaml_string(
     from tvbo.generate import templates
     from tvbo.generate.backends.base import refuse_declared_delays
     from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
-    from tvbo.specify.methods.network import _holds_tract
+    from tvbo.specify.methods.network.edges import _holds_tract
 
     refuse_shared_circuit_labels(network)
     delayed = connections_delayed(network)

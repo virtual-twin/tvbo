@@ -29,7 +29,7 @@ def connections_delayed(network) -> bool:
 
 
 def coupling_parameters_path(network, coupling) -> str:
-    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.methods.experiment._hoist_coupling_parameters` keys them."""
+    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.methods.experiment.written._hoist_coupling_parameters` keys them."""
     couplings = network_couplings(network)
     if len(couplings) <= 1:
         return "coupling"

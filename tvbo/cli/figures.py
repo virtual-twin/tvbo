@@ -12,7 +12,8 @@ from pathlib import Path
 import typer
 
 from tvbo.cli import _common
-from tvbo.run import study as _study_run
+from tvbo.report.figures.render import figure_outputs, figure_still, render_figures
+from tvbo.specify.sources.study_layout import spec_dir
 
 app = typer.Typer(name="figure", no_args_is_help=True)
 
@@ -104,7 +105,7 @@ def render(
 
     from tvbo.specify.sources.study_layout import study_path
 
-    base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
+    base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
     out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)
 
@@ -115,7 +116,7 @@ def render(
         return
 
     figures = _select(figures, name, spec_path)
-    _study_run.render_figures(figures, base, out_dir, None if base_dir else figure_origins(spec_path))
+    render_figures(figures, base, out_dir, None if base_dir else figure_origins(spec_path))
 
 
 def _select(figures, name: str | None, spec_path: Path) -> list:
@@ -152,7 +153,7 @@ def caption(
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
     figures, _ = _load_figures(spec_path)
-    base, origins = _study_run.spec_dir(spec), figure_origins(spec_path)
+    base, origins = spec_dir(spec), figure_origins(spec_path)
     captions = {f.name: bsplot.compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
     typer.echo(json.dumps(captions, ensure_ascii=False, indent=1))
 
@@ -192,7 +193,7 @@ def compare(
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
-    base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
+    base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     fig_dir = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
     # The audit lands in the study's local notes, which nothing tracks or publishes.
     out_dir = out.expanduser().resolve() if out else study_path("notes", root=base) / "figure-compare"
@@ -205,7 +206,7 @@ def compare(
 
     sections, summary_rows = [], []
     for figure in figures:
-        fname, ours, _ = _study_run.figure_outputs(figure, fig_dir)
+        fname, ours, _ = figure_outputs(figure, fig_dir)
         theirs = ref if (ref and ref.is_file()) else reference_image_for(figure, ref or base)
         if not ours.exists():
             _common.info(f"skip {fname}: not rendered ({ours})")
@@ -291,7 +292,7 @@ def ab(
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
     study = tvbo.SimulationStudy.from_file(str(spec_path))
-    base = _study_run.spec_dir(spec)
+    base = spec_dir(spec)
     figures = _select(list(study.figures or []), figure, spec_path)
     origins = figure_origins(spec_path)
     rendered = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
@@ -304,8 +305,8 @@ def ab(
             own.append(fig)
             continue
         try:
-            image = _study_run.figure_outputs(fig, rendered)[1]
-            pairs.append((fig, theirs, _study_run.figure_still(fig, image) or image))
+            image = figure_outputs(fig, rendered)[1]
+            pairs.append((fig, theirs, figure_still(fig, image) or image))
         except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
             failed.append(f"{fig.name}: {type(error).__name__}: {error}")
     if figure and own:

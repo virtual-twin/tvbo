@@ -28,7 +28,7 @@ import spec_gaps  # noqa: E402
         ("tvbo/generate/backends/neuroml/smallscale/lowering.py", "neuroml"),
         ("tvbo/generate/printing/dfun.mako", "core"),
         ("tvbo/specify/sources/bids.py", "core"),
-        ("tvbo/specify/methods/dynamics.py", "core"),
+        ("tvbo/specify/methods/dynamics/__init__.py", "core"),
         ("scripts/ontology/gen_abox.py", "core"),
         ("tvbo/specify/datamodel/pydantic.py", None),
     ],

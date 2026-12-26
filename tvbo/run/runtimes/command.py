@@ -18,7 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.run.analysis.analysis_io import _arg_items, analysis_name, cell_value, swept_axes
+from tvbo.run.analysis.analysis_io import cell_value, swept_axes
+from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list
 from tvbo.specify.sources.arguments import _slot
 from tvbo.specify.sources.dataref import file_iri
@@ -113,7 +114,7 @@ def study_code(analysis, root: Path) -> list[str]:
     if command is None:
         return []
     root = Path(os.path.abspath(root))
-    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(_slot(analysis, "arguments")))
     choices = {}
     for key, arg in arguments.items():
         iri, value = file_iri(_slot(arg, "used")), _slot(arg, "value")
@@ -207,7 +208,7 @@ def _filled(template: str, values: Mapping[str, str]) -> str:
 def _templates(command, whole: bool = False) -> list[str]:
     """The command's templates that start a process: each ``argv`` and ``null_argv`` entry, the ``container`` and the host side of each of ``binds``; with *whole*, each of ``binds`` whole and each output's ``file`` besides."""
     binds = [str(b) if whole else str(b).partition(":")[0] for b in as_list(_slot(command, "binds"))]
-    files = [_slot(output, "file") for _, output in _arg_items(_slot(command, "outputs"), "outputs")] if whole else []
+    files = [_slot(output, "file") for _, output in arg_items(_slot(command, "outputs"), "outputs")] if whole else []
     argvs = [*as_list(_slot(command, "argv")), *as_list(_slot(command, "null_argv"))]
     return [str(t) for t in [*argvs, _slot(command, "container"), *binds, *files] if t]
 
@@ -319,7 +320,7 @@ def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | N
 
 def _refuse_unreadable_outputs(where: str, command) -> None:
     """Refuse, before the command runs and naming *where* and the output, a declared output that cannot be read: one declaring both or neither of ``file`` and ``stdout``, and one read from ``stdout``, which is one number, that declares ``dims`` or whose pattern has several groups."""
-    for key, output in _arg_items(_slot(command, "outputs"), "outputs"):
+    for key, output in arg_items(_slot(command, "outputs"), "outputs"):
         at, file, pattern = f"{where}, output {key!r}", _slot(output, "file"), _slot(output, "stdout")
         if (file is None) == (pattern is None):
             said = (
@@ -341,7 +342,7 @@ def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dic
     """Each declared output read from the file the last evaluation wrote in *workdir*, under its declared dims, or from its standard output *log*, read once where an output declares ``stdout`` (:func:`_printed`), the declarations checked before the command ran (:func:`_refuse_unreadable_outputs`)."""
     from tvbo.specify.sources.array_formats import read_array
 
-    outputs = _arg_items(_slot(command, "outputs"), "outputs")
+    outputs = arg_items(_slot(command, "outputs"), "outputs")
     printed = log.read_text(errors="replace") if any(_slot(o, "stdout") is not None for _, o in outputs) else ""
     out = {}
     for key, output in outputs:
