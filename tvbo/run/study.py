@@ -1454,7 +1454,7 @@ def run_named_analyses(
     """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
-    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run that reads from a *reads* apart from where it writes or runs one pinned cell, whose directory holds neither everything the targets read nor the whole sweep.
+    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run given *reads* or *pins*, a step of a workflow, whose directory need not hold everything the targets read.
 
     *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep; *parts* (``--parts-from``) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:`tvbo.data.analysis_io.run_analysis`), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.
 
@@ -1539,7 +1539,7 @@ def run_named_analyses(
             write_root=write,
             parts={names[0]: parts} if parts else None,
         )
-    if read == write and not pins:
+    if reads is None and not pins:
         _rescore(study, spec, out_dir)
     warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))
     logger.info(
@@ -1676,7 +1676,7 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
 def render_study_figures(study, spec: str, *, base: Path | None = None, sample: Path | None = None) -> None:
     """Render a study's declarative ``figures:`` after its experiments have run.
 
-    Reuses the exact ``tvbo figure render`` path (:func:`render_figures`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
+    Reuses the exact ``tvbo figure render`` path (:func:`tvbo.cli.figures.render_with_comparisons`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
     """
     from tvbo.utils import as_list
 
@@ -1689,13 +1689,16 @@ def render_study_figures(study, spec: str, *, base: Path | None = None, sample: 
         hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
 
     from tvbo.adapters.bsplot import reading_results
+    from tvbo.cli.figures import figure_origins, render_with_comparisons
 
     base = Path(base).resolve() if base is not None else spec_base(spec)
     out_figs = sample / "figures" if sample is not None else study_path_for("figures", base)
+    file = spec_file(spec)
+    origins = figure_origins(file) if file else {}
     logger.info(f"rendering {len(figs)} figure(s) -> {out_figs}")
     try:
         with reading_results(sample):
-            render_figures(figs, base, out_figs)
+            render_with_comparisons(study, figs, base, out_figs, origins)
     except Exception as e:  # noqa: BLE001 - never lose a completed run over a plotting error
         # At WARNING because the default level suppresses INFO: a failure reported below the threshold is one the run never mentions, and what follows is a reader failing on a figure that was never drawn.
         logger.warning(
