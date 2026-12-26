@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -108,7 +106,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="Hopfield_inst" type="Hopfield" tauT="5.0" taux="1.0" dynamic="0.0" c_x="0" c_theta="0" theta_0="0.1" x_0="0.1"/>
-
 
 
 </Lems>

@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -117,7 +115,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="MorrisLecar_inst" type="MorrisLecar" I="0.15" V3="0.1" V1="-0.0" V2="0.15" V4="0.1" VCa="1.0" VL="-0.5" VK="-0.7" gCa="1.2" gK="2.0" gL="0.5" tau="3.0" V_0="0.1" N_0="0.1"/>
-
 
 
 </Lems>

@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -120,7 +118,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="DoublePendulum_inst" type="DoublePendulum" G="10.0" L1="1.0" L2="1.0" M1="1.0" M2="1.0" theta1_0="1.5707963267948966" omega1_0="0.0" theta2_0="0.0" omega2_0="0.5"/>
-
 
 
 </Lems>

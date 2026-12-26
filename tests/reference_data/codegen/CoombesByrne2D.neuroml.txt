@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -108,7 +106,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="CoombesByrne2D_inst" type="CoombesByrne2D" Delta="1.0" eta="2.0" k="1.0" v_syn="-4.0" c_glob="0" V_0="0.1" r_0="1.2739233746429086"/>
-
 
 
 </Lems>

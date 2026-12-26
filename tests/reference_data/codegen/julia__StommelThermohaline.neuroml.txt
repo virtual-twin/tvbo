@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -106,7 +104,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="StommelThermohaline_inst" type="StommelThermohaline" eta1="3.0" eta2="1.0" eta3="0.3" T_0="0.3" S_0="0.2"/>
-
 
 
 </Lems>

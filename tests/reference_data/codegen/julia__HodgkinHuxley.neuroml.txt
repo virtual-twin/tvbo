@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -130,7 +128,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="HodgkinHuxley_inst" type="HodgkinHuxley" Cm="1.0" gNa="120.0" gK="36.0" gL="0.3" ENa="50.0" EK="-77.0" EL="-54.387" Iext="10.0" V_0="-65.0" m_0="0.0529" h_0="0.5961" n_0="0.3177"/>
-
 
 
 </Lems>

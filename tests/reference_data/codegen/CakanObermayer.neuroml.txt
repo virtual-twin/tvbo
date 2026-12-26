@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -131,7 +129,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="CakanObermayer_inst" type="CakanObermayer" C="200.0" E_L="-65.0" E_A="-80.0" I_A="0.0" J_EE="2.43" J_EI="-3.3" J_IE="2.6" J_II="-1.64" mu_E="0.4" mu_I="0.3" s_EE="1.5" s_EI="1.5" s_IE="1.5" s_II="1.5" tau_se="2.0" tau_si="5.0" tau_A="200.0" r_max="0.2" mu_th="1.0" k_phi="1.0" c_glob="0" mu_se_0="0.0" mu_si_0="0.0" I_A_var_0="0.0"/>
-
 
 
 </Lems>

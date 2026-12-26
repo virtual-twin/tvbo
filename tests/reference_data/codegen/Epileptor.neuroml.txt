@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -158,7 +156,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="Epileptor_inst" type="Epileptor" a="1.0" b="3.0" c="1.0" d="5.0" r="0.00035" s="4.0" x0="-1.6" Iext="3.1" slope="0.0" Iext2="0.45" tau="10.0" aa="6.0" bb="2.0" Kvf="0.0" Kf="0.0" Ks="0.0" tt="1.0" modification="0.0" c_x1="0" c_x2="0" local_coupling="0" x1_0="0.1" y1_0="0.1" z_0="3.0" x2_0="-1.0" y2_0="0.1" g_0="0.0"/>
-
 
 
 </Lems>

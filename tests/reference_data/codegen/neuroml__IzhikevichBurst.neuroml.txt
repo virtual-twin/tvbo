@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -119,7 +117,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="IzhikevichBurst_inst" type="IzhikevichBurst" a="0.02" b="0.2" c="-50.0" d="2.0" thresh="30.0" I_amp="15.0" pulse_delay="22.0" pulse_duration="2000.0" v_0="-70.0" U_0="-14.0"/>
-
 
 
 </Lems>

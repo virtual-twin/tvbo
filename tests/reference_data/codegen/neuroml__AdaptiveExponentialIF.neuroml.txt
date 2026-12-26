@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -118,7 +116,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="AdaptiveExponentialIF_inst" type="AdaptiveExponentialIF" C="281.0" gL="30.0" EL="-70.6" VT="-50.4" thresh="-40.4" reset="-48.5" delT="2.0" tauw="40.0" a="4.0" b="0.08" I_ext="0.8" v_0="-70.6" w_0="0.0"/>
-
 
 
 </Lems>

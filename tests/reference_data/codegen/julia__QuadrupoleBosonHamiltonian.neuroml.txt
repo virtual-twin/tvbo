@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -116,7 +114,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="QuadrupoleBosonHamiltonian_inst" type="QuadrupoleBosonHamiltonian" A="1.0" B="0.55" D="0.4" q0_0="0.0" p0_0="-2.5830294658973876" q2_0="1.3873470962626937" p2_0="-4.743416490252585"/>
-
 
 
 </Lems>

@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -117,7 +115,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="TsodyksMarkram_inst" type="TsodyksMarkram" J="3.07" alpha="1.5" E0="-2.0" tau="0.013" tauD="0.2" tauF="1.5" U0="0.3" E_0="0.238616" x_0="0.982747" u_0="0.367876"/>
-
 
 
 </Lems>

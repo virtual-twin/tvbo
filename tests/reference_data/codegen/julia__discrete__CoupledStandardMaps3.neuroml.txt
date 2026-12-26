@@ -1,4 +1,3 @@
-
 <Lems>
 
   <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
@@ -44,7 +43,6 @@
   <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
-
 
 
   <!-- ════════════════════════════════════════════════════════════════
@@ -127,7 +125,6 @@
        Component instances (default parameter values)
        ════════════════════════════════════════════════════════════════ -->
   <Component id="CoupledStandardMaps3_inst" type="CoupledStandardMaps3" k0="1.0" k1="1.0" k2="1.0" Gamma="1.0" theta0_0="0.001" p0_0="0.001" theta1_0="0.002" p1_0="0.002" theta2_0="0.003" p2_0="0.003"/>
-
 
 
 </Lems>
