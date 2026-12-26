@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from pathlib import Path
 
 from tvbo.run.study.analyses import run_named_analyses
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 def stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> None:
     """Copy the file each parameter of *experiment* reads through a relative ``source`` into the kit's ``constants/``, under its own name, and leave that ``source`` as declared.
 
-    The file is the one the authoring run reads (:func:`tvbo.specify.sources.param_io.resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.specify.sources.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`bundle_script_artifacts`), and one that names no file is left to the run.
+    The file is the one the authoring run reads (:func:`tvbo.specify.sources.param_io.resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.specify.sources.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`bundle_script_artifacts`), and one that names no file is left to the run.
     """
     from tvbo.specify.pytree import traverse_metadata
     from tvbo.specify.sources.param_io import resolve_path
@@ -31,7 +32,7 @@ def stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> N
         source = str(param.source or "")
         file = resolve_path(source, source_dir) if source and not Path(source).is_absolute() else None
         if file is not None and file.is_file():
-            _copy_into_bundle(file, out_dir / "constants" / file.name, written)
+            copy_into_bundle(file, out_dir / "constants" / file.name, written)
 
     traverse_metadata(experiment, callback=stage)
 
@@ -68,22 +69,23 @@ def fan_out_subjects(listed, fan_out: list[str]) -> dict:
     return {sid: entries.get(sid) or Subject(subject_id=sid) for sid in fan_out}
 
 
-def _copy_into_bundle(src: Path, dst: Path, written: set[Path]) -> tuple[int, int, int]:
+def copy_into_bundle(src: Path, dst: Path, written: set[Path] | None = None) -> tuple[int, int, int]:
     """Copy *src* (a file or a directory) to *dst*, keeping what is already there when identical; return ``(files, bytes, refreshed)``, the files copied, their size, and how many of them replaced a stale file.
 
-    *written* holds every file this emission has placed or found identical, and is added to. A file at *dst* whose content differs is told apart by it: one this emission wrote is a hard error, since two experiments of one kit would otherwise read different data under one name, and one an earlier emission left is stale and is overwritten.
+    *written* holds every file this emission has placed or found identical, and is added to. A file at *dst* whose content differs is told apart by it: one this emission wrote is a hard error, since two experiments of one kit would otherwise read different data under one name, and one an earlier emission left is stale and is overwritten; a call given none refuses nothing.
 
-    The copy gets a current modification time rather than the source's, so a cluster's scratch cleaner, which deletes by age, does not treat a dataset frozen today as expired.
+    The copy gets a current modification time rather than the source's, so Snakemake sees a changed file as newer than the results made from the one before, however old the source is, and a cluster's scratch cleaner, which deletes by age, does not treat a dataset frozen today as expired.
     """
     import filecmp
     import shutil
 
     pairs = [(f, dst / f.relative_to(src)) for f in sorted(src.rglob("*")) if f.is_file()] if src.is_dir() else [(src, dst)]
+    written = set() if written is None else written
     n_files = n_bytes = n_refreshed = 0
     for source, target in pairs:
         claimed = target.resolve()
         if target.exists():
-            if filecmp.cmp(source, target, shallow=False):
+            if target.samefile(source) or filecmp.cmp(source, target, shallow=False):
                 written.add(claimed)
                 continue
             if claimed in written:
@@ -97,6 +99,21 @@ def _copy_into_bundle(src: Path, dst: Path, written: set[Path]) -> tuple[int, in
     return n_files, n_bytes, n_refreshed
 
 
+def file_stamps(paths) -> dict[Path, tuple[str, int]]:
+    """Each of *paths* that is a file, with its content digest and modification time in nanoseconds."""
+    from tvbo.run.provenance import digest_of
+
+    return {f: (digest_of(f).value, f.stat().st_mtime_ns) for f in paths if f.is_file()}
+
+
+def keep_unchanged_times(before: dict[Path, tuple[str, int]]) -> None:
+    """Give every file of *before* (:func:`file_stamps`) that was written again with the same content its earlier modification time back, and one whose content changed the current time, so Snakemake reruns exactly the rules that read a changed file."""
+    for f, (digest, _) in file_stamps(before).items():
+        old_digest, old_time = before[f]
+        when = old_time if digest == old_digest else time.time_ns()
+        os.utime(f, ns=(when, when))
+
+
 def _refreshed_note(n_refreshed: int) -> str:
     """How an emission reports the stale files it overwrote, empty when it overwrote none."""
     return f", {n_refreshed} of them refreshing a stale file from an earlier emission" if n_refreshed else ""
@@ -107,7 +124,7 @@ def bundle_dataset(
 ) -> str | None:
     """Copy the dataset files *experiment* reads into the kit; return the root its frozen spec records, relative to *spec_dir*.
 
-    *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own.
+    *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own.
 
     A kit carries its data: each fan-out subject's empirical targets and the file of every cohort member a reference of the experiment reads (:meth:`SimulationExperiment.dataset_bundle_files`, with *select* pinning the variant), so it runs on a host that has never seen the author's data tree. They land in ``<kit>/data/<dataset_id>/sub-<id>/`` (:func:`kit_dataset_id`), one tree per dataset that every experiment of the kit reading that dataset shares, and the frozen spec's ``dataset.bids_root`` points there. Returns None for an experiment that reads no dataset file.
 
@@ -125,7 +142,7 @@ def bundle_dataset(
     n_files = n_bytes = n_held = n_refreshed = 0
     for subject, files in manifest.items():
         for f in files:
-            copied, size, refreshed = _copy_into_bundle(f, dest_dir / f"sub-{subject}" / f.name, written)
+            copied, size, refreshed = copy_into_bundle(f, dest_dir / f"sub-{subject}" / f.name, written)
             n_files, n_bytes, n_held, n_refreshed = (
                 n_files + copied,
                 n_bytes + size,
@@ -144,7 +161,7 @@ def bundle_dataset(
 def stage_table_conversions(study, spec: str, names, results_dir: Path, written: set[Path]) -> None:
     """Convert each ``table:`` analysis of *names* on this machine into the kit's *results_dir*, whose rules read its container and sidecar there under the name an analysis writes, so no rule converts it and no node opens its file.
 
-    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.analyses.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`_kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`).
+    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.analyses.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`tvbo.run.workflow.kit.analyses.kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`).
     """
     import yaml
 
@@ -183,7 +200,7 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
         for name in (n for n in stale if not is_persisted(by_name[n])):
             converted = locate_analysis_container(reads, name, transient=True)
             for source, target in zip((converted, sidecar_path(converted)), staged[name], strict=True):
-                _copy_into_bundle(source, target, written)
+                copy_into_bundle(source, target, written)
     written.update(f.resolve() for files in staged.values() for f in files)
     logger.info(
         f"staged {len(names)} table conversion(s) into {results_dir}, {len(stale)} converted now and the rest unchanged: {', '.join(names)}"
@@ -201,7 +218,7 @@ def stage_reference_containers(
 ) -> list[str]:
     """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged, and add the files it placed there to *placed*, which a rule takes as inputs so that a re-emission refreshing one reruns it.
 
-    *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules or stages as the container of a conversion it ran when it was built (:func:`_kit_analyses`), which are not staged here.
+    *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules or stages as the container of a conversion it ran when it was built (:func:`tvbo.run.workflow.kit.analyses.kit_analyses`), which are not staged here.
 
     A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.specify.sources.containers.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
     """
@@ -257,7 +274,7 @@ def stage_reference_containers(
             files += [(f, results_dir / f.name) for f in sorted(container.parent.glob(f"{stem}_*"))]
     results_dir.mkdir(parents=True, exist_ok=True)
     written = set() if written is None else written
-    copied = [_copy_into_bundle(src, dst, written) for src, dst in files]
+    copied = [copy_into_bundle(src, dst, written) for src, dst in files]
     n_files, n_bytes, n_refreshed = (sum(c[i] for c in copied) for i in range(3))
     staged = [*names, *(f"exp-{s}" for s in sources)]
     logger.info(
@@ -268,10 +285,8 @@ def stage_reference_containers(
     return staged
 
 
-def bundle_script_artifacts(code: str, out_dir: Path) -> int:
-    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers every emitted reader — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, ``_load_covariance`` for a sourced noise covariance and ``read_staged`` for an array bound with ``used:`` — because every baked path is an author-machine path that resolves nowhere else. All of them go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``. Returns the number staged."""
-    import shutil
-
+def bundle_script_artifacts(code: str, out_dir: Path, written: set[Path] | None = None) -> int:
+    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers every emitted reader — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, ``_load_covariance`` for a sourced noise covariance and ``read_staged`` for an array bound with ``used:`` — because every baked path is an author-machine path that resolves nowhere else. All of them go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``, so two different arrays under one name are refused, within the script and among the files the emission has placed (*written*, :func:`copy_into_bundle`). Returns the number staged."""
     dest = out_dir / "constants"
     staged: dict[str, Path] = {}
     missing: list[str] = []
@@ -289,9 +304,7 @@ def bundle_script_artifacts(code: str, out_dir: Path) -> int:
                 "The kit resolves them by basename, so one would silently stand in for "
                 "the other. Rename one, or point both at the same file."
             )
-        dest.mkdir(parents=True, exist_ok=True)
-        if (dest / src.name).resolve() != src.resolve():  # not one the freeze already staged in the kit's constants/
-            shutil.copy2(src, dest / src.name)
+        copy_into_bundle(src, dest / src.name, written)
         staged[src.name] = src.resolve()
     if missing:
         logger.warning(

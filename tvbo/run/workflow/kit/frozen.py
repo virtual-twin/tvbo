@@ -283,12 +283,14 @@ def authoring_results(experiment):
     return reference_results_root(source_dir=experiment._reference_context()["source_dir"])
 
 
-def freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_name: str, key: str) -> str | None:
-    """Freeze the backend script of *spec_path*, a spec the kit froze, under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/``.
+def freeze_backend_script(
+    spec_path: Path, results_root, out_dir: Path, backend_name: str, key: str, written: set[Path] | None = None
+) -> str | None:
+    """Freeze the backend script of *spec_path*, a spec the kit froze, under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/`` (:func:`bundle_script_artifacts`, with *written* the emission's record of the files it has placed).
 
-    The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry. A refusal (`StudyRunError`), such as two staged arrays under one name, stops the emission.
+    The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry. A deliberate abort (`StudyRunError`), such as two staged arrays under one name, stops the emission.
 
-    The script is the code spec mode renders on the node: the frozen spec, loaded from *spec_path*, rendered through :meth:`SimulationExperiment.render` inside :meth:`SimulationExperiment.references_bound`, which binds its references as a run binds them, against *results_root*, the results of the authoring study, which hold what the kit stages. It renders with the kit's ``constants/`` as ``$TVBO_CONSTANTS_DIR``, as a kit rule does, so it reads the files the kit staged there and stages what its bound arguments hold there. So it reads the network and the files the kit carries, never the author's files a network loaded from a BIDS folder names, and, since ``render`` renders the elaborated experiment, it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare. The script is frozen before any subject runs, so an experiment that reads the running subject's own member of a cohort is left unbound (*subject_pending*), and each subject's run binds its own member on the node.
+    The script is the code spec mode renders on the node: the frozen spec, loaded from *spec_path*, rendered through :meth:`SimulationExperiment.render` inside :meth:`SimulationExperiment.references_bound`, which binds its references as a run binds them, against *results_root*, the results of the authoring study, which hold what the kit stages. It renders with the kit's ``constants/`` as ``$TVBO_CONSTANTS_DIR``, as a kit rule does, so it reads the files the kit staged there and stages what its bound arguments hold there. So it reads the network and the files the kit carries, never the author's files a network loaded from a BIDS folder names, and, since ``render_code`` configures the experiment first, it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare. The script is frozen before any subject runs, so an experiment that reads the running subject's own member of a cohort is left unbound (*subject_pending*), and each subject's run binds its own member on the node.
     """
     from unittest import mock
 
@@ -311,7 +313,7 @@ def freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_
         path.write_text(code, encoding="utf-8")
         rel = str(path.relative_to(out_dir))
         logger.info(f"wrote {rel}")
-        staged = bundle_script_artifacts(code, out_dir)
+        staged = bundle_script_artifacts(code, out_dir, written)
         if staged:
             logger.info(f"staged {staged} producer constant(s) → constants/")
         return rel
@@ -324,21 +326,6 @@ def freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_
         return None
 
 
-def spec_stamps(out_dir: Path) -> dict[Path, tuple[str, int]]:
-    """Every file under the kit's ``spec/`` and its frozen figure declarations with its content digest and modification time in nanoseconds."""
-    from tvbo.run.provenance import digest_of
-
-    return {
-        f: (digest_of(f).value, f.stat().st_mtime_ns)
-        for root in (out_dir / "spec", out_dir / FIGURE_SPECS)
-        for f in root.rglob("*")
-        if f.is_file()
-    }
-
-
-def keep_unchanged_spec_times(out_dir: Path, before: dict[Path, tuple[str, int]]) -> None:
-    """Give every spec file a re-emission rewrote with the same content its earlier modification time back, so Snakemake reruns only the rules whose spec changed."""
-    for f, (digest, _) in spec_stamps(out_dir).items():
-        old_digest, old_time = before.get(f, (None, 0))
-        if digest == old_digest:
-            os.utime(f, ns=(old_time, old_time))
+def frozen_files(out_dir: Path) -> list[Path]:
+    """Every file an emission freezes again in the kit at *out_dir*: those under ``spec/`` and ``scripts/`` and the figure declarations."""
+    return [f for top in ("spec", "scripts", FIGURE_SPECS) for f in (out_dir / top).rglob("*")]

@@ -22,7 +22,7 @@ from sympy.parsing.sympy_parser import (
 )
 
 from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS, Mean
-from tvbo.specify.equations.python_syntax import CHOICES, array_syntax, piecewise_of
+from tvbo.specify.equations.python_syntax import array_syntax, piecewise_of
 
 # Implicit multiplication WITHOUT split_symbols: multi-letter identifiers (e.g. "perturbation") stay as a single Symbol instead of being expanded into the product of their letters. Digit-prefix splitting like "2x" -> "2*x" is unaffected because that lives in `implicit_multiplication`.
 _no_split_symbols = split_symbols_custom(lambda _name: False)
@@ -177,8 +177,7 @@ def parse_eq(
     local_dict.setdefault("IndexedBase", IndexedBase)
     local_dict.setdefault("Mean", Mean)  # Custom Mean function for indexed averaging
     local_dict.setdefault("sqrt", sqrt)
-    for name in CHOICES:
-        local_dict.setdefault(name, piecewise_of)
+    local_dict.setdefault("ifelse", piecewise_of)
 
     # Merge array functions (user-provided local_dict takes precedence)
     for name, fn in ARRAY_FUNCTIONS.items():
@@ -257,14 +256,15 @@ def parse_eq(
     if "\n" in expression.strip():
         expression = f"({expression})"  # a line goes on in the next inside a bracket
 
-    expression = array_syntax(expression, defined=applied)
-    if displaced:
-        calls = called_names(expression)
-        local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
+    expression = array_syntax(expression, defined={n for n in applied if local_dict[n] is not ARRAY_FUNCTIONS.get(n)})
+    calls = called_names(expression)
+    local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
 
     for name in _quantity_names(expression):
-        local_dict.setdefault(name, Symbol(name))
-    for name in called_names(expression) - local_dict.keys() - namespace().keys():
+        only_read = name in ARRAY_FUNCTIONS and name not in calls and isinstance(local_dict[name], type)
+        if only_read or name not in local_dict:
+            local_dict[name] = Symbol(name)
+    for name in calls - local_dict.keys() - namespace().keys():
         local_dict[name] = Function(name)
 
     indexed_pattern = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\[")

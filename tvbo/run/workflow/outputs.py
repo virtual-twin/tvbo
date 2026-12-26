@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tvbo.run.axes import SUBJECT_AXIS
 
 
@@ -135,6 +137,22 @@ def producing_rule(ep: dict) -> str | None:
 
 BINDING_CHECK = 'if ! python -c \'from tvbo.specify.methods.experiment import SimulationExperimentMethods as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
 """The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
+
+
+KIT_FILES = ".kit_files"
+"""The file of a Snakemake kit that is written again whenever a file the kit carries (:func:`carried_files`) changed, which every rule reading them takes as input."""
+
+
+def carried_files(root: Path) -> list[str]:
+    """The files the kit at *root* carries under ``code/``, ``data/`` and ``constants/``, relative to it and sorted: the modules, the dataset and the arrays a frozen spec names without their content, so a rule reads them unlisted.
+
+    An array a job may itself have staged there (:data:`tvbo.specify.sources.param_io.STAGED_ARRAY`) is left out: its name holds its digest.
+    """
+    from tvbo.run.analysis.digests import tree_files
+    from tvbo.specify.sources.param_io import STAGED_ARRAY
+
+    held = (f for top in ("code", "data", "constants") for f in tree_files(root / top) if not f.match(STAGED_ARRAY))
+    return sorted(f.relative_to(root).as_posix() for f in held)
 
 
 def code_source_lines(script: str, default: str) -> list[str]:

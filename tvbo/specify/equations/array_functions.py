@@ -9,8 +9,10 @@ The registry covers array manipulation with Python-specific semantics (`window_m
 A sampler takes its PRNG state as the **first** argument, because JAX is functionally pure and a key cannot be threaded implicitly through a rendered expression; the trailing arguments are the sample shape. Draws are *not* bit-identical across backends — numpy's PCG64 is not jax's Threefry.
 """
 
-from sympy import Function
+from sympy import Function, Piecewise
+from sympy.core.function import UndefinedFunction
 from sympy.logic.boolalg import Boolean
+from sympy.printing.precedence import PRECEDENCE
 
 
 class Mean(Function):
@@ -38,6 +40,38 @@ class Mean(Function):
         return None
 
 
+def _latex_base(text, exp):
+    """*text* as LaTeX, in brackets under the exponent *exp* SymPy hands a function it raises to a power."""
+    return text if exp is None else rf"\left({text}\right)^{{{exp}}}"
+
+
+def _typeset(name, write):
+    """The array function *name* with the notation of linear algebra in LaTeX: ``write(p, *args)`` gives it for the printer *p*, where SymPy would write a call."""
+    latex = lambda self, p, exp=None: _latex_base(write(p, *self.args), exp)  # noqa: E731
+    return UndefinedFunction(name, __dict__={"_latex": latex, "is_commutative": True})
+
+
+def _bracketed(p, arg, level, product=None):
+    """*arg* printed by *p* in brackets where it binds looser than *level* or is a matrix or outer product other than *product*, which SymPy takes for an atom."""
+    if getattr(arg.func, "__name__", None) in {"matmul", "outer"} - {product}:
+        return rf"\left({p._print(arg)}\right)"
+    return p.parenthesize(arg, PRECEDENCE[level])
+
+
+def _subscripted(p, x, index):
+    """*x* printed by *p* with the subscript *index*, in brackets unless it is a single term."""
+    return rf"{{{p.parenthesize(x, PRECEDENCE['Atom'], strict=True)}}}_{{{index}}}"
+
+
+def _slice(p, x, axis, start, stop=None, step=None):
+    """A slice as the subscript it is written as, ``x_{:, 1:3}``, its axis counted by the colons before it or, where it is a name, given by it."""
+    bounds = ":".join(
+        "" if bound is None else p._print(bound) for bound in ((start, stop) if step is None else (start, stop, step))
+    )
+    before = ":, " * int(axis) if axis.is_Integer and axis >= 0 else f"{p._print(axis)}="
+    return _subscripted(p, x, before + bounds)
+
+
 def _predicate(name):
     """An array function whose value is a truth value, so it can stand as a ``Piecewise`` condition and combine with ``&``, ``|`` and ``~``: ``Piecewise((0, isclose(a, b, rtol)), (1, True))``."""
     return type(name, (Function, Boolean), {})
@@ -60,23 +94,41 @@ ARRAY_FUNCTIONS = {
     ),  # complete_window_mean(X, w) → the mean of each complete window of w samples from the first, a trailing partial window dropped
     "subsample": Function("subsample"),  # subsample(X, step[, start]) → X[start::step]
     # Structural slice/shape ops.
-    "slice_axis": Function("slice_axis"),  # slice_axis(X, axis, start, stop[, step]) → bounded slice of one axis (keeps ndim)
-    "slice_from": Function(
-        "slice_from"
+    "slice_axis": _typeset(
+        "slice_axis", _slice
+    ),  # slice_axis(X, axis, start, stop[, step]) → bounded slice of one axis (keeps ndim)
+    "slice_from": _typeset(
+        "slice_from", _slice
     ),  # slice_from(X, axis, start)               → open-ended slice of one axis (to the end)
     "shape": Function("shape"),  # shape(X, axis)                           → length of X along axis
     "global_mean": Function("global_mean"),  # global_mean(X) → jnp.mean(X, axis=-2, keepdims=True)
     "node_mean": Function("node_mean"),  # node_mean(X) → mean over the node axis (2) of X, keepdims
-    "transpose": Function("transpose"),  # transpose(X) → X.T
+    "transpose": _typeset(
+        "transpose", lambda p, x: rf"{_bracketed(p, x, 'Pow')}^{{\top}}"
+    ),  # transpose(X) → X.T, as which it may be written
     "mode_dot": Function("mode_dot"),  # mode_dot(X, M) → X·M contracted over the mode axis ({np,jnp}.dot)
     "mode_sum": Function(
         "mode_sum"
     ),  # mode_sum(X) → sum over the mode axis, keepdims ({np,jnp}.sum(X, axis=-1, keepdims=True))
     # Linear-algebra ops (e.g. streaming co-moment reducers, projections).
-    "outer": Function("outer"),  # outer(a, b) → rank-1 outer product a_i b_j
+    "outer": _typeset(
+        "outer", lambda p, a, b: rf"{_bracketed(p, a, 'Mul', 'outer')} \otimes {_bracketed(p, b, 'Mul', 'outer')}"
+    ),  # outer(a, b) → rank-1 outer product a_i b_j
     "diag": Function("diag"),  # diag(M) → the main diagonal of the trailing two axes of M, its leading axes kept
     "zero_diagonal": Function("zero_diagonal"),  # zero_diagonal(M) → M with its main diagonal set to 0
-    "matmul": Function("matmul"),  # matmul(A, B) → ordinary matrix product A @ B
+    "matmul": _typeset(
+        "matmul", lambda p, a, b: rf"{_bracketed(p, a, 'Mul', 'matmul')} \cdot {_bracketed(p, b, 'Mul', 'matmul')}"
+    ),  # matmul(A, B) → ordinary matrix product A @ B, as which it may be written
+    "norm": _typeset(
+        "norm", lambda p, x, *axis: rf"\left\lVert {p._print(x)}\right\rVert" + "".join(f"_{{{p._print(a)}}}" for a in axis)
+    ),  # norm(x[, axis]) → Euclidean length of x, sqrt(sum(abs(x)**2))
+    # A choice by a condition, entry by entry, and the entries a condition keeps.
+    "where": _typeset(
+        "where", lambda p, c, a, b: p._print(Piecewise((a, c), (b, True)))
+    ),  # where(c, a, b) → a where c holds, else b
+    "take_where": _typeset(
+        "take_where", lambda p, x, mask: _subscripted(p, x, p._print(mask))
+    ),  # take_where(x, mask) → x[mask], as which it is written; only a reduction in SELECTING reads it
     "strided_convolve": Function(
         "strided_convolve"
     ),  # strided_convolve(X, k, s) → 'valid' conv of X⊛k evaluated only at the [s::s] output indices (fuses convolve+subsample; no full FFT)

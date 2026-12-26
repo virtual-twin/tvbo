@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import re
+from dataclasses import replace
 from typing import Any
+
+from tvbo.specify.records import as_list
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +96,46 @@ def resolve_container_ref(raw: Any) -> str | None:
     if val.startswith("docker://") and val.removeprefix("docker://") in _tvbo_images():
         return f"{val}:{default_container_tag()}"
     return val
+
+
+def container_settings(spec: dict[str, Any], block: dict[str, Any]) -> dict[str, Any]:
+    """The image a job runs in under the workflow *spec* and its engine *block* (:func:`run_container`), and the binds and flags *spec* declares for it."""
+    return {
+        "container": run_container(spec, block),
+        "container_binds": [str(b) for b in as_list(spec.get("container_binds") or [])],
+        "container_args": spec.get("container_args") or None,
+    }
+
+
+def setup_image(rules: list[dict], default: str | None) -> str | None:
+    """The image ``setup.sh`` builds the kit's one requirements venv in: the one the *rules* that import it run in, or *default*, with a warning, where they run in several, since a venv holds packages compiled for one interpreter."""
+    images = {r["container"] for r in rules if r["needs_env_layer"]}
+    if len(images) == 1:
+        return images.pop()
+    if images:
+        host = "the surrounding environment"
+        logger.warning(
+            f"the rules of this kit that need its declared requirements run in different environments ({', '.join(sorted(c or host for c in images))}), but setup.sh builds one venv, on {default or host}, whose compiled packages may not load in the others. Declare one container for all of them, or install the requirements in the images."
+        )
+    return default
+
+
+def shared_container(head, declared: list[tuple[str, dict]], carrier: str):
+    """*head* with the image, binds and flags the kit's engine runs its containers with: its own, or without an image those of the first of *declared*, each rule's name and its :func:`tvbo.run.workflow.containers.container_settings`, that names one.
+
+    Binds and flags reach the container through one call for the whole run, *carrier*, so a warning names the rules that declare others.
+    """
+    contained = {what: own for what, own in declared if own["container"]}
+    if contained and not head.container:
+        first = next(iter(contained.values()))
+        head = replace(head, **{k: first[k] for k in ("container", "container_binds", "container_args")})
+    passed = (head.container_binds, head.container_args)
+    divergent = [what for what, own in contained.items() if (own["container_binds"], own["container_args"]) != passed]
+    if divergent:
+        logger.warning(
+            f"{', '.join(divergent)} declare container_binds/container_args other than the kit passes; {carrier} per run, so {head.container_exec_flags or 'no flags'} is used for all rules. Declare the binds every rule needs in the study's workflow block, or emit them as their own kit."
+        )
+    return head
 
 
 def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:

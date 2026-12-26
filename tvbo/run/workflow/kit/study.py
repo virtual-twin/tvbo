@@ -10,19 +10,25 @@ from tvbo.run.requirements import kit_requirements
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import study_id
 from tvbo.run.study.selection import figure_code_modules
-from tvbo.run.workflow.config import as_plain_dict
+from tvbo.run.workflow.config import as_plain_dict, merge_workflow_spec
+from tvbo.run.workflow.containers import setup_image, shared_container
 from tvbo.run.workflow.kit.analyses import kit_analyses
 from tvbo.run.workflow.kit.code import bundle_modules, kit_imports
 from tvbo.run.workflow.kit.figures import figure_contexts, figure_records
-from tvbo.run.workflow.kit.files import bundle_dataset, stage_reference_containers, stage_table_conversions
+from tvbo.run.workflow.kit.files import (
+    bundle_dataset,
+    file_stamps,
+    keep_unchanged_times,
+    stage_reference_containers,
+    stage_table_conversions,
+)
 from tvbo.run.workflow.kit.frozen import (
     authoring_results,
     freeze_backend_script,
     freeze_experiment_spec,
     freeze_study_analyses,
-    keep_unchanged_spec_times,
+    frozen_files,
     spec_reads_transform,
-    spec_stamps,
 )
 from tvbo.run.workflow.kit.names import STUDY_SPEC, file_safe, result_stem_of, rule_key, shard_axes, shard_stem, unsplittable
 from tvbo.run.workflow.kit.refusals import (
@@ -40,7 +46,7 @@ from tvbo.run.workflow.kit.written import (
     write_study_name,
 )
 from tvbo.run.workflow.outputs import gathers
-from tvbo.run.workflow.planner import plan_under
+from tvbo.run.workflow.planner import plan_under, study_plan
 from tvbo.specify.elaboration.references import experiment_ids, experiment_key
 from tvbo.specify.records import as_list, deep_merge
 from tvbo.specify.sources.study_layout import spec_base
@@ -49,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 
 class StudyKit:
-    """One pipeline that gives each experiment of a study a job of its own, per subject and sweep cell where it fans them out, each analysis the kit can run (`kit_analyses`) a rule after the containers it reads, and each figure a rule after all of them.
+    """One pipeline that gives each experiment of a study a job of its own, per subject and sweep cell where it fans them out, each analysis the kit can run (`kit_analyses`) a rule after the containers it reads, and each figure a rule after all of them. A study that declares no experiment gives the kit of its analyses and figures.
 
     A class of an engine (`tvbo.run.workflow.kit.snakemake.SnakemakeKit`, `tvbo.run.workflow.kit.nextflow.NextflowKit`) names itself in `engine` and writes the engine's own files from the plan: `_text` and `_write_engine_files`.
 
@@ -105,15 +111,13 @@ class StudyKit:
         return self._text()
 
     def write(self, out_dir: Path, bundle_select: dict | None = None) -> Path:
-        """Write the kit into *out_dir*, its dataset files picked by *bundle_select*. A spec that has not changed keeps the time it was written, so Snakemake reruns nothing for it."""
+        """Write the kit into *out_dir*, its dataset files picked by *bundle_select*. A frozen file that has not changed keeps the time it was written, so Snakemake reruns nothing for it."""
         out_dir.mkdir(parents=True, exist_ok=True)
-        write_study_name(out_dir, self.experiments[0], self.spec)
-        stamps = spec_stamps(out_dir)
+        write_study_name(out_dir, self.study or self.experiments[0], self.spec)
+        stamps = file_stamps(frozen_files(out_dir))
         self._plan(out_dir, bundle_select)
         self._write_engine_files(out_dir)
-        layout = "spec/<experiment>/experiment.yaml"
-        write_readme(out_dir, engine=self.engine, plans=self.plans, script_relpath=None, spec_layout=layout)
-        keep_unchanged_spec_times(out_dir, stamps)
+        keep_unchanged_times(stamps)
         return out_dir
 
     def _text(self) -> str:
@@ -130,13 +134,38 @@ class StudyKit:
     def _plan(self, out_dir: Path | None, bundle_select: dict | None) -> None:
         """Every rule of the kit, what the rules read frozen into *out_dir* where one is given."""
         self._plan_experiments(out_dir, bundle_select)
+        self.head = self.plans[0] if self.plans else self._study_plan()
+        self.block = self.block or self.head.engine_block
         if out_dir is not None:
             self._carry_what_is_read(out_dir)
         self._plan_figures(out_dir)
+        self._refuse_empty(out_dir is not None)
         self._settle_environment()
         refuse_clashing_rules(self.rules, self.analyses, self.figure_contexts)
         for rule in [*self.analyses.values(), *self.figure_contexts]:
             self._check_block(rule["block"])
+
+    def _study_plan(self):
+        """What the kit's own files and its analysis rules take their settings from where the study declares no experiment."""
+        return study_plan(
+            self.study,
+            study_key=self.study_key,
+            workflow_spec=deep_merge(merge_workflow_spec(self.study), self.overrides.values),
+            overrides=self.overrides.records,
+            source_spec=self.spec,
+            engine=self.engine,
+        )
+
+    def _refuse_empty(self, written: bool) -> None:
+        """Refuse a kit that would run nothing, one that is not *written* freezing no analysis."""
+        if self.rules or self.analyses or self.kit_figures:
+            return
+        why = (
+            "it declares no experiment, and none of its analyses or figures can run in a kit, which holds only what the study itself computes or converts. Run it with `tvbo run`."
+            if written or not getattr(self.study, "analyses", None)
+            else "--stdout writes no kit, which a study's analyses run from. Leave out --stdout."
+        )
+        raise StudyRunError(f"study {self.study_key!r} gives a kit nothing to run: {why}")
 
     # ── the experiments ──────────────────────────────────────────────────
 
@@ -177,7 +206,7 @@ class StudyKit:
             self._refuse_ungatherable(experiment, plan, self.rules[-1])
 
     def _freeze(self, experiment, plan, key: str, out_dir: Path, bundle_select, *, renders_per_job: bool) -> dict:
-        """Freeze *experiment* into ``spec/<key>/`` with the dataset files and the modules it reads and, unless each job renders its own run, the script the spec renders. A rule declares every file of ``spec/<key>/`` as its input, so Snakemake reruns it when one changes."""
+        """Freeze *experiment* into ``spec/<key>/`` with the dataset files and the modules it reads and, unless each job renders its own run, the script the spec renders. A rule declares every file of ``spec/<key>/`` and the script as its input, so Snakemake reruns it when one changes."""
         place = out_dir / "spec" / key
         place.mkdir(parents=True, exist_ok=True)
         spec = place / "experiment.yaml"
@@ -193,12 +222,16 @@ class StudyKit:
             refuse_per_subject_values_without_subjects(experiment)
             logger.info(f"experiment {key}: each job renders its own run, so no script is frozen")
         else:
-            script = freeze_backend_script(spec, authoring_results(experiment), out_dir, plan.backend.key, key)
+            results = authoring_results(experiment)
+            script = freeze_backend_script(spec, results, out_dir, plan.backend.key, key, self.written)
             logger.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
         return {
             "spec_relpath": f"spec/{key}/experiment.yaml",
             "select": None,
-            "inputs": sorted(str(f.relative_to(out_dir)) for f in place.rglob("*") if f.is_file()),
+            "inputs": [
+                *sorted(str(f.relative_to(out_dir)) for f in place.rglob("*") if f.is_file()),
+                *([script] if script else []),
+            ],
             "scripts_relpath": script,
             "reads_transform": spec_reads_transform(place),
         }
@@ -248,7 +281,7 @@ class StudyKit:
     def _carry_what_is_read(self, out_dir: Path) -> None:
         """The analyses as rules, and the containers the kit reads and does not write staged into *out_dir*. An analysis writes into the results of the kit, so it is a rule only where every experiment reads from there and the study is a file its analyses can be frozen from."""
         referenced = [list(getattr(e, "referenced_analyses", list)()) for e in self.experiments]
-        one_root = all(rule["reference_root"] == self.rules[0]["out_dir"] for rule in self.rules)
+        one_root = all(rule["reference_root"] == self.head.out_dir for rule in self.rules)
         if not one_root and getattr(self.study, "analyses", None):
             logger.warning(
                 "the kit leaves out every analysis: its experiments write into different directories, and an analysis rule reads one. Give them one `workflow.out_dir`."
@@ -267,7 +300,7 @@ class StudyKit:
                 engine=self.engine,
             )
         if self.tables:
-            results = out_dir / self.rules[0]["out_dir"]
+            results = out_dir / self.head.out_dir
             stage_table_conversions(self.study, self.spec, list(self.tables), results, self.written)
         for rule, experiment, plan, names in zip(self.rules, self.experiments, self.plans, referenced, strict=True):
             rule["analyses"] = [self.made[name]["output"] for name in names if name in self.made]
@@ -314,7 +347,12 @@ class StudyKit:
         self.figure_records = figure_records(source) if source and out_dir is not None else None
         slots = self._figure_slots(out_dir)
         self.figure_contexts = figure_contexts(
-            self.figures, **slots, kit_analyses=self.made, profile=self.block, engine=self.engine
+            self.figures,
+            **slots,
+            kit_analyses=self.made,
+            profile=self.block,
+            engine=self.engine,
+            results_dir=self.head.out_dir,
         )
         stranded = [context["name"] for context in self.figure_contexts if not context["kit_satisfiable"]]
         if stranded:
@@ -325,9 +363,9 @@ class StudyKit:
     # ── the environment ──────────────────────────────────────────────────
 
     def _settle_environment(self) -> None:
-        """The plan the kit's one environment and container are written from, the first experiment's with what every rule needs, and whether each analysis rule runs in that environment, which it does unless its own block names another."""
+        """The plan the kit's one environment and container are written from, with what every rule needs, and whether each analysis rule runs in that environment, which it does unless its own block names another."""
         needed = [package for rule in self.analyses.values() for package in rule["requirements"]]
-        self.head = replace(self.plans[0], requirements=kit_requirements(self.plans, needed))
+        self.head = replace(self.head, requirements=kit_requirements(self.plans or [self.head], needed))
         for rule in self.analyses.values():
             rule["needs_env_layer"] = replace(self.head, engine_block=rule["block"]).needs_env_layer
             rule["extras_venv"] = self.head.container_extras_venv
@@ -338,15 +376,27 @@ class StudyKit:
         transforms = any(rule["reads_transform"] for rule in [*self.rules, *self.analyses.values()])
         return kit_imports(self.figure_modules, self.bundled_modules) if transforms else []
 
-    def _write_environment(self, out_dir: Path):
-        """Write the environment files and return the plan every container call is made from, which holds a GPU when any rule uses one. A run has one set of container arguments, so experiments that bind other paths than the first are named in a warning."""
-        head = self.head
-        layered = any(rule["needs_env_layer"] for rule in [*self.rules, *self.analyses.values()])
-        write_env_files(out_dir, head, setup=layered)
-        declared = (head.container_binds, head.container_args)
-        apart = sorted({p.experiment_key for p in self.plans[1:] if (p.container_binds, p.container_args) != declared})
-        if apart:
-            logger.warning(
-                f"experiments {', '.join(apart)} declare container_binds/container_args differing from {head.experiment_key}'s; {self.container_call} per run, so {head.experiment_key}'s are used for all rules. Emit those experiments as their own kit if they need different binds."
-            )
-        return replace(head, gpu=any(p.gpu for p in self.plans))
+    def _write_shared_files(self, out_dir: Path):
+        """Write the environment files and the README, and return the plan every container call is made from (`shared_container`), which holds a GPU when any rule uses one. ``setup.sh`` is written where a rule prepends the environment it builds."""
+        rules = [*self.rules, *self.analyses.values()]
+        declared = [
+            *((f"experiment {plan.experiment_key}", vars(plan)) for plan in self.plans),
+            *((f"analysis {name}", rule) for name, rule in self.analyses.items()),
+            *((f"figure {context['name']}", context) for context in self.figure_contexts),
+        ]
+        head = replace(
+            shared_container(self.head, declared, self.container_call),
+            gpu=any(plan.gpu for plan in self.plans) or any(rule["gpu"] for rule in self.analyses.values()),
+        )
+        built_on = replace(head, container=setup_image(rules, self.head.container))
+        write_env_files(out_dir, built_on, setup=any(rule["needs_env_layer"] for rule in rules))
+        write_readme(
+            out_dir,
+            engine=self.engine,
+            plans=self.plans,
+            script_relpath=None,
+            spec_layout="spec/<experiment>/experiment.yaml" if self.plans else STUDY_SPEC,
+            head=head,
+            analyses=self.analyses,
+        )
+        return head

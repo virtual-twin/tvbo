@@ -16,13 +16,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 from tvbo.common.ordering import CyclicReads, in_reading_order
-from tvbo.run.analysis.digests import tree_files
 from tvbo.run.cells import label_text
 from tvbo.run.provenance import digest_of
 from tvbo.run.workflow.outputs import (
     BINDING_CHECK,
     SHARD_AXIS,
     analysis_cell_relpath,
+    carried_files,
     cell_out_relpath,
     cell_run_flag,
     code_source_lines,
@@ -32,7 +32,6 @@ from tvbo.run.workflow.outputs import (
     result_relpath,
 )
 from tvbo.run.workflow.resources import gather_block
-from tvbo.specify.sources.param_io import STAGED_ARRAY
 
 PROJECT_DIR = "projectDir"
 """The Groovy variable a task's script names the kit's root by: the directory of ``main.nf``."""
@@ -98,13 +97,12 @@ def _prelude(rule: dict, block: dict, bundled_code: bool) -> list[str]:
 def _reader(root: Path | None) -> Callable[[list[str]], list[str]]:
     """What spells the shell line naming the digest of the content of the kit's files a task reads, given the paths it reads by name, so that its script, and with it the task's hash, changes when one of them does and ``-resume`` runs it again.
 
-    The digest covers every file the kit at *root* carries under ``code/``, ``data/`` and ``constants/`` besides, since a frozen spec names the modules, the dataset and the arrays it reads and not their content. An array a task may itself have staged there (:data:`tvbo.specify.sources.param_io.STAGED_ARRAY`) is left out: its name holds its digest. It is no line where the kit is not written (*root* None).
+    The digest covers every file the kit at *root* carries besides (:func:`tvbo.run.workflow.outputs.carried_files`). It is no line where the kit is not written (*root* None).
     """
     if root is None:
         return lambda paths: []
     digest = functools.cache(lambda path: digest_of(root / path).value)
-    held = (f for top in ("code", "data", "constants") for f in tree_files(root / top) if not f.match(STAGED_ARRAY))
-    carried = {f.relative_to(root).as_posix() for f in held}
+    carried = set(carried_files(root))
 
     def reads(paths: list[str]) -> list[str]:
         found = sorted(carried.union(p for p in paths if (root / p).is_file()))
@@ -187,7 +185,7 @@ def _experiment(
     select = [f"--experiment={shlex.quote(ep['select'])}"] if ep.get("select") else []
     results = f"--results-root {shlex.quote(ep['reference_root'])}"
     prelude = _prelude(ep, block, bundled_code)
-    lines: list = [*reads([*(ep.get("inputs") or []), *filter(None, [ep.get("scripts_relpath")]), *staged]), *prelude]
+    lines: list = [*reads([*(ep.get("inputs") or []), *staged]), *prelude]
     if ep.get("scripts_relpath"):
         lines += code_source_lines(ep["scripts_relpath"], ep["code_source"])
     if ep.get("binds_arguments"):
@@ -259,8 +257,10 @@ def processes(
     code_modules: list[str],
     bundled_code: bool,
     root: Path | None = None,
+    *,
+    results_dir: str,
 ) -> list[dict]:
-    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.outputs.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose files each task's hash holds (:func:`_reader`), None where no kit is written.
+    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.outputs.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose files each task's hash holds (:func:`_reader`), None where no kit is written; *results_dir* is the directory under it the processes write their results to.
 
     An experiment that reads the result of another waits for every task of that one, a per-subject run included, where a Snakemake kit starts a subject's run once that subject's source has run.
 
@@ -269,23 +269,22 @@ def processes(
     """
     by_key = {ep["key"]: ep for ep in exp_plans}
     by_output = {rule["output"]: rule for rule in made.values()}
-    kit_out = exp_plans[0]["out_dir"] if exp_plans else "results"
 
     def producers(keys, outputs) -> list[str]:
         rules = [by_key[k] for k in keys if k in by_key] + [by_output[o] for o in outputs if o in by_output]
         return [p for p in map(producing_rule, rules) if p]
 
     def staged(outputs) -> list[str]:
-        return [f"{kit_out}/{o}" for o in outputs if o in by_output and not producing_rule(by_output[o])]
+        return [f"{results_dir}/{o}" for o in outputs if o in by_output and not producing_rule(by_output[o])]
 
     reads = _reader(root)
     found = []
     for ep in exp_plans:
         after = producers(ep.get("depends_on") or [], ep.get("analyses") or [])
-        found += _experiment(ep, kit_out, after, staged(ep.get("analyses") or []), code_modules, bundled_code, reads)
+        found += _experiment(ep, results_dir, after, staged(ep.get("analyses") or []), code_modules, bundled_code, reads)
     for name, ap in kit_analyses.items():
         after = producers(ap["experiments"], ap["analyses"])
-        found += _analysis(name, ap, study_spec, kit_out, after, staged(ap["analyses"]), code_modules, bundled_code, reads)
+        found += _analysis(name, ap, study_spec, results_dir, after, staged(ap["analyses"]), code_modules, bundled_code, reads)
     found += [_figure(ctx, staged(ctx["analyses"]), reads) for ctx in figures]
     named = {p["name"]: p for p in found}
     try:

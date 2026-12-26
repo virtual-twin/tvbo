@@ -33,7 +33,7 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "squeeze": 1,
     "diff": 2,
     "positions": 1,
-    **dict.fromkeys(MODULE_REDUCTIONS, 1),
+    **dict.fromkeys((*MODULE_REDUCTIONS, "norm"), 1),
 }
 """For each primitive that takes an axis, the position of that argument. The axis is an integer literal or the name of one of its operand's axes."""
 

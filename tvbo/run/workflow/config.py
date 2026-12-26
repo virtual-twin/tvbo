@@ -100,6 +100,11 @@ def accelerator(owner) -> str:
     return str(getattr(getattr(owner, "execution", None), "accelerator", "") or "").lower()
 
 
+def holds_gpu(owner, *blocks: dict[str, Any]) -> bool:
+    """Whether a job of *owner*, an experiment or an analysis, runs on a GPU: it declares the ``gpu`` accelerator, or one of its engine *blocks* asks for one (``gres``)."""
+    return accelerator(owner) == "gpu" or any(requests_gpu(b.get("gres")) for b in blocks)
+
+
 def engine_resources(spec: dict[str, Any], engine: str, owner) -> dict[str, Any]:
     """The block of *engine* under the merged workflow *spec*: its own, filled with what maps across engines from the Slurm block, ``env``, ``options`` and ``setup`` normalised, and a GPU (``gres``) where *owner*, an experiment or an analysis, declares a ``gpu`` accelerator and the block pins none.
 

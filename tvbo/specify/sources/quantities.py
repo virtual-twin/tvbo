@@ -142,11 +142,11 @@ def check_quantity_references(study) -> None:
 
 
 def references(study) -> list:
-    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides alike, in declaration order."""
+    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides and spreads alike, in declaration order."""
     return [
         side.used
         for _, q in quantities(scored(study.targets)).values()
-        for side in (q.published, q.reproduced)
+        for side in (q.published, q.reproduced, q.spread)
         if side is not None and side.used is not None
     ]
 

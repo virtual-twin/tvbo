@@ -67,7 +67,7 @@ def run_in_environment(where: str, environment, steps: list[dict], outputs: list
                 with np.load(path.with_suffix(".npz")) as bundle:
                     produced[name] = {key: bundle[key] for key in bundle.files}
         timing = json.loads((workdir / "timing.json").read_text())
-    return produced, timing, max(peak, timing["peak_memory"])
+    return produced, timing, max(peak or 0, timing["peak_memory"])
 
 
 def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:

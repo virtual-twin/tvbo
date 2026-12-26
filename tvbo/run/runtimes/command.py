@@ -55,7 +55,7 @@ def placeholders(command) -> set[str]:
 def render_command(analysis, kwargs: dict) -> dict:
     """The arrays the analysis's command writes, keyed by output name, and under ``execution.timing`` its timing record as ``timing__<name>``.
 
-    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each evaluation, inside its ``container`` when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak of one evaluation's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
+    The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each evaluation, inside its ``container`` when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak read of one evaluation's process (:class:`~tvbo.run.timing.ProcessPeak`), start-up included, and not a number when every evaluation exited before its memory was read. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak read is the record's ``baseline_memory``; without one the record has no baseline.
     """
     call = slot_of(analysis, "callable")
     command = slot_of(call, "command")
@@ -100,9 +100,8 @@ def render_command(analysis, kwargs: dict) -> dict:
         if slot_of(command, "null_argv"):
             time_part(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
         time_part(PART, argv, read)
-    return produced | {
-        f"timing__{key}": value for key, value in timing.record(max(peaks[PART]), max(peaks[NULL_PART], default=None)).items()
-    }
+    record = timing.record(max(filter(None, peaks[PART]), default=np.nan), max(filter(None, peaks[NULL_PART]), default=None))
+    return produced | {f"timing__{key}": value for key, value in record.items()}
 
 
 def study_code(analysis, root: Path) -> list[str]:
@@ -291,8 +290,8 @@ def found_program(where: str, program: str) -> str:
     return found
 
 
-def run_command(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
-    """One evaluation: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
+def run_command(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int | None:
+    """One evaluation: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes, ``None`` when it exited before it was read (:meth:`tvbo.run.timing.ProcessPeak.bytes`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
     with open(log, "w+b") as out, open(log.with_suffix(".err"), "w+b") as err:
         from tvbo.run.timing import ProcessPeak
 

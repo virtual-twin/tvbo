@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 <%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
-<%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
+<%page args="stream_plan=None, stream_stamps=False, own_settle=False, memory_monitors=()"/>\
 <%
 from types import SimpleNamespace
 
@@ -30,13 +30,7 @@ if hasattr(_exp_functions, 'items'):
 else:
     _user_functions = {str(f.name): str(f.name) for f in _exp_functions}
 
-# jaxcode with broadcasting inference for proper array dimension handling
-# When expressions use indexed notation (e.g., a[i,k], rmse[i]), the code generator
-# automatically adds broadcasting dimensions (e.g., rmse[:, None]) as needed.
-jaxcode = lambda expr, params=None: render_expression(
-    expr, format='jax', user_functions=_user_functions,
-    parameters=params, infer_broadcasting=True
-)
+jaxcode = lambda expr, params=None: render_expression(expr, format='jax', user_functions=_user_functions, parameters=params)
 
 _algos_raw = experiment.algorithms or {}
 algorithms_list = list(_algos_raw.values()) if hasattr(_algos_raw, 'values') else list(_algos_raw)
@@ -1106,6 +1100,9 @@ def run_${algo_name}(
         n_iterations=n_iterations,
         hyperparameters=_hyperparams,
         state_names=${state_names},
+% if stream_stamps:
+        observation_times=_stream_axes(post_tuning_observations),
+% endif
         # Additional fields for algorithm chaining
         monitors=_monitors_out,
 % if keeps_iterations:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tvbo.cli import run as run_cli
-from tvbo.report.figures import render as figure_render
+from tvbo.report.figures import comparisons as figure_comparisons
 from tvbo.report.figures.render import render_study_figures
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.experiment import run_experiment
@@ -394,13 +394,14 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
     """A study run renders its declarative `figures:` via the same path as `tvbo figure render`: base = the spec file's dir, output = the figures directory the layout record names — so the one-command result is interchangeable with a follow-up `tvbo figure render`."""
     seen = {}
 
-    def _fake_render(figures, base_dir, out_dir):
+    def _fake_render(figures, base_dir, out_dir, origins):
         seen["figures"] = list(figures)
         seen["base"] = Path(base_dir)
         seen["out"] = Path(out_dir)
+        seen["origins"] = origins
         return [Path(out_dir) / "f.png"]
 
-    monkeypatch.setattr(figure_render, "render_figures", _fake_render)
+    monkeypatch.setattr(figure_comparisons, "render_figures", _fake_render)
 
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
@@ -413,6 +414,7 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
     assert seen["figures"] == list(study.figures)
     assert seen["base"] == tmp_path  # spec dir, not the results out-dir
     assert seen["out"] == study_path("figures", root=tmp_path)
+    assert seen["origins"] == {}  # every figure is written in the spec itself
 
 
 def test_render_study_figures_no_figures_is_a_no_op(monkeypatch, tmp_path: Path):
@@ -423,7 +425,7 @@ def test_render_study_figures_no_figures_is_a_no_op(monkeypatch, tmp_path: Path)
         nonlocal called
         called = True
 
-    monkeypatch.setattr(figure_render, "render_figures", _fake_render)
+    monkeypatch.setattr(figure_comparisons, "render_figures", _fake_render)
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
 
@@ -438,7 +440,7 @@ def test_render_study_figures_swallows_render_error(monkeypatch, tmp_path: Path)
     def _boom(*a, **k):
         raise RuntimeError("no container")
 
-    monkeypatch.setattr(figure_render, "render_figures", _boom)
+    monkeypatch.setattr(figure_comparisons, "render_figures", _boom)
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
 

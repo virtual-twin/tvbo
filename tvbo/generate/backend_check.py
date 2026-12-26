@@ -23,6 +23,7 @@ from tvbo.generate.readers.expressions import (
     PRECISION,
     TOLERANCE,
     Unreadable,
+    piecewise_of,
 )
 from tvbo.generate.readers.julia import read_julia
 from tvbo.generate.readers.lems import read_lems
@@ -82,8 +83,10 @@ def _definitions(model) -> dict:
 def _stand_in(application):
     """A concrete expression for a call SymPy cannot evaluate, the same for the same call on either side.
 
-    `abs` is the one such head with a meaning of its own: the parser keeps it as an array function, and it states the absolute value.
+    `abs` and `where` have a meaning of their own: the parser keeps them as array functions, and they state the absolute value and the choice between two values.
     """
+    if application.func.__name__ == "where":
+        return piecewise_of(*application.args)
     if application.func.__name__ == "abs":
         return sp.Abs(*application.args)
     seed = sum(ord(character) for character in application.func.__name__)

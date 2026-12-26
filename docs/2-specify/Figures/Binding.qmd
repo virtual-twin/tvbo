@@ -92,6 +92,7 @@ Each drive's spectrum peaks at the column's rhythm, which rises with the drive a
 |---|---|
 | `x`, `y`, `z` | The positions. A line or a bar names `x` and draws the layer's values on `y`; a scatter names both where neither is the layer's values; `z` is for `line3d` panels |
 | `color` | A dimension to fan over (one artist per entry), or a quantity to shade by (a scatter's third variable) |
+| `size` | A quantity the diameter of each mark of a scatter layer is proportional to, the largest value drawn at the area `s` of the layer's style |
 | `detail` | A dimension a line layer draws one line per entry of, each in the layer's style and keyed once; not beside `color` |
 | `display` | The unit or the factor each channel is printed in, and the value printed as zero, such as a time stored in ms and read in s from the onset of a pulse |
 

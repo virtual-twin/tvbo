@@ -1,0 +1,2 @@
+- **A scatter layer sizes its markers by a quantity.** `encoding: {size: degree}` makes the diameter of a marker proportional to the value, the largest drawn at the area `s` of the layer's style. The nodes of a graph can so carry their degree.
+- **A layer draws a parametric surface.** `mark: sheet` draws the surface that arrays over two dimensions span, in depth on a `line3d` panel and from above on a `cartesian` one, so a folded surface such as a sheet of equilibria is drawn whole; where a position is missing the sheet has a gap.
