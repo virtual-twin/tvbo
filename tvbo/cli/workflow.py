@@ -1021,22 +1021,19 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
           data/<dataset_id>/    # the dataset files the experiment reads (see _bundle_dataset)
           README.md             # provenance + how-to-run
 
-    The slurm array shards a sweep and lets the backend vectorize each shard (``--shard``); it has NO per-cell ``--pin`` fan-out. An experiment that EXPLICITLY declares ``distribute.workflow`` over model/coupling parameters asked for per-cell fan-out (e.g. a non-jittable host observation computed once per cell) — slurm would silently vectorize it, tracing that host observation inside the vmap (TracerArrayConversionError). Such an experiment is rejected here with a pointer to ``tvbo workflow snakemake``, which fans one ``--pin`` per cell (see :func:`_study_kit`'s fan-out note).
+    The slurm array shards a sweep and lets the backend vectorize each shard (``--shard``); it has NO per-cell ``--pin`` fan-out. It therefore refuses an axis the backend does not vectorize, which every task of the array would refuse, and a model or coupling parameter that ``distribute.workflow`` names: that asks for per-cell fan-out (e.g. a non-jittable host observation computed once per cell), and the shards would trace the host observation inside the vmap (TracerArrayConversionError). Both point to ``tvbo workflow snakemake`` and ``nextflow``, which fan one ``--pin`` per cell (see :func:`_study_kit`'s fan-out note).
     """
-    # Explicit per-cell distribute.workflow fan-out is the study kits' alone (see docstring).
-    _explicit_wf = set((plan.workflow_spec.get("distribute") or {}).get("workflow") or [])
-    _fanned_params = [
-        ax
+    explicit = set((plan.workflow_spec.get("distribute") or {}).get("workflow") or [])
+    per_cell = [
+        ax.parameter
         for ax in plan.workflow_axes
-        if ax.kind == "parameters" and (ax.parameter in _explicit_wf or ax.name in _explicit_wf)
+        if ax.parameter != _wf.SUBJECT_AXIS
+        and (not plan.backend.can_vectorize(ax.kind) or (ax.kind == "parameters" and explicit & {ax.parameter, ax.name}))
     ]
-    if _fanned_params:
-        _axes = ", ".join(ax.parameter for ax in _fanned_params)
+    if per_cell:
         _common.die(
-            f"Experiment {plan.experiment_key!r} declares distribute.workflow over parameter "
-            f"axis(es) [{_axes}]: a per-cell fan-out the slurm emitter cannot serve — it shards + "
-            f"vectorizes, so a non-jittable per-cell observation (e.g. a host wave metric) traces "
-            f"inside the vmap and crashes. Emit with `tvbo workflow snakemake` or `tvbo workflow nextflow` (one --pin per cell)."
+            f"Experiment {plan.experiment_key!r} runs one job per cell of {', '.join(per_cell)}, because the {plan.backend.name} backend does not vectorize it or distribute.workflow names it, and a slurm array only shards a sweep the backend vectorizes. "
+            "Emit with `tvbo workflow snakemake` or `tvbo workflow nextflow` (one --pin per cell)."
         )
 
     parameter_networks = _networks_parameters_read(experiment)
@@ -1679,10 +1676,11 @@ def _study_kit(
             }
         )
         # A whole-run cell is the experiment pinned at its point, every other exploration intact, as a local run runs it.
-        unsplittable = _unsplittable(exp) if _wf.gathers(exp_plans[-1]) and not _whole_run else None
+        every_axis_fanned = not plan.vectorize_axes and any(ax.parameter != _wf.SUBJECT_AXIS for ax in plan.workflow_axes)
+        unsplittable = _unsplittable(exp) if not _whole_run and (every_axis_fanned or _wf.gathers(exp_plans[-1])) else None
         if unsplittable:
             _common.die(
-                f"experiment {key}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} while the rest of the sweep runs inside each job, but {unsplittable}, so the jobs cannot be gathered into what a run of the whole sweep writes. Vectorise every axis, or split the experiment."
+                f"experiment {key}: the kit fans {', '.join(ax.parameter for ax in plan.workflow_axes)} into jobs of their own, but {unsplittable}, so the jobs would not write what a run of the whole sweep writes. Vectorise every axis on a backend that can, such as tvboptim, or split the experiment."
             )
 
     # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.

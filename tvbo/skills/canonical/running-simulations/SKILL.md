@@ -57,14 +57,14 @@ If an experiment already exists, loading it is one call — no reconstruction:
 from tvbo import SimulationExperiment
 
 exp = SimulationExperiment.from_db("RWW_BOLD_FC_Optimization")
-result = exp.run("jax")
+result = exp.run("tvboptim")
 result.plot()
 ```
 
 Or run it end-to-end from the shell:
 
 ```bash
-tvbo run experiment:RWW_BOLD_FC_Optimization --backend jax
+tvbo run experiment:RWW_BOLD_FC_Optimization --backend tvboptim
 ```
 
 ## 3. Build a whole-brain experiment from curated parts
@@ -149,7 +149,7 @@ Discover installed backends with `from tvbo.run.backends import list_backends`.
 Everything above has a shell equivalent — often the cheapest way to run one thing:
 
 ```bash
-tvbo run experiment:JansenRit-bifurcation --backend jax   # run a curated spec
+tvbo run experiment:ThreeNode_JansenRit1995_Parity --backend jax   # run a curated spec
 tvbo run ./my_experiment.yaml                             # run a local YAML
 tvbo info <SPEC>                                          # inspect without running
 tvbo export jax <SPEC>                                    # render code, no execution

@@ -38,7 +38,7 @@ def test_dispatch_to_engine_uses_kit_dir_not_file(monkeypatch, tmp_path: Path, e
     run_cli._dispatch_to_engine(
         engine,
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=None,
         out_dir=kit_dir,
@@ -71,7 +71,7 @@ def test_dispatch_to_engine_slurm_single_task_no_gather(monkeypatch, tmp_path: P
     run_cli._dispatch_to_engine(
         "slurm",
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=None,
         out_dir=kit_dir,
@@ -103,7 +103,7 @@ def test_dispatch_to_engine_carries_the_container_and_the_results_root_into_the_
     run_cli._dispatch_to_engine(
         "slurm",
         spec="experiment:JR_MEG_FrequencyGradient_Optimization",
-        backend="jax",
+        backend="tvboptim",
         experiment=None,
         container=image,
         out_dir=Path("run-001"),

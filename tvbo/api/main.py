@@ -29,7 +29,7 @@ class RunExperimentRequest(BaseModel):
     experiment: dict = Field(..., description="Experiment configuration dictionary")
     duration: float | None = Field(None, description="Simulation duration in ms; the experiment's own when omitted")
     step_size: float | None = Field(None, description="Integration step size in ms; the experiment's own when omitted")
-    backend: str | None = Field("jax", description="Simulation backend: 'jax' or 'tvb'")
+    backend: str | None = Field(None, description="Simulation backend; the experiment's own when omitted, else tvboptim")
 
 
 class RunExperimentResponse(BaseModel):
@@ -171,7 +171,7 @@ def run_experiment(request: RunExperimentRequest = Body(...)):
         if request.step_size is not None:
             experiment.integration.step_size = request.step_size
         run_options = {} if request.duration is None else {"duration": request.duration}
-        ts = experiment.run(request.backend or "jax", **run_options).integration.to_timeseries()
+        ts = experiment.run(request.backend, **run_options).integration.to_timeseries()
         return RunExperimentResponse(
             success=True,
             data=ts.data.tolist(),

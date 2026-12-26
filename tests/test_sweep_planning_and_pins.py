@@ -127,7 +127,7 @@ def test_tvb_refuses_a_limited_sweep(tmp_path, monkeypatch, spec, limit):
 
 def test_tvb_refuses_an_experiment_whose_sweep_it_would_skip():
     """A TVB run of an experiment that declares an exploration names it and the workflow kit that runs it, rather than running the base simulation alone."""
-    with pytest.raises(ValueError, match=r"runs no exploration in-process, and 'Decay rate per node' declares rates"):
+    with pytest.raises(NotImplementedError, match=r"runs no exploration in-process, and 'Decay rate per node' declares rates"):
         SimulationExperiment.from_string(SCALAR).run(format="tvb")
 
 

@@ -15,7 +15,7 @@ For standalone mathematical functions, use base/function-def.mako directly.
 from tvbo.codegen import render_expression
 from tvbo.templates.base.utils import argument_literal, docstring_text, get_source_code, retime, time_series_inputs
 %>
-<%def name="generate_function(func, func_name, supplied=())" filter="trim">
+<%def name="generate_function(func, func_name, supplied=(), tvb_stock=False)" filter="trim">
 <%
     # Collect parameters - split into required (no default) and optional (with default)
     params_required = []  # argument names with no default value
@@ -71,10 +71,12 @@ def ${func_name}(${func_signature}):
     """${docstring_text(func.description)}"""
 % endif
 % if callable_ts_args:
-    # Secondary inputs (e.g., kernels) - extract 1D data
-    kernel_data = ${callable_ts_args[0]}.data.squeeze()  # Assume 1D kernel
-    # Causal convolution: 'full' then keep the leading len(x) samples (matches
-    # TVB's stock-buffer BOLD; 'same' would sample the kernel's decayed tail).
+% if tvb_stock:
+    kernel_data = jnp.roll(${callable_ts_args[0]}.data.squeeze(), 1)  # TVB's stock buffer weights the sample d steps back with tap d - 1
+% else:
+    kernel_data = ${callable_ts_args[0]}.data.squeeze()
+% endif
+    # Causal: the leading len(x) samples of 'full', where 'same' would sample the kernel's decayed tail.
     _apply_1d = lambda x: ${callable_ref}(x, kernel_data, mode='full')[:x.shape[0]]
     _apply_nodes = lambda x: jax.vmap(_apply_1d, in_axes=1, out_axes=1)(x)
     _apply_svars = lambda x: jax.vmap(_apply_nodes, in_axes=1, out_axes=1)(x)

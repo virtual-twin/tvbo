@@ -22,7 +22,7 @@ KIT_ROOT = "derivatives/tvbo"
 
 def test_a_plan_reads_from_its_own_results_tree_unless_an_emitter_states_another():
     exp = SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization")
-    planned = _workflow.plan(study_key="s", experiment=exp, backend="jax")
+    planned = _workflow.plan(study_key="s", experiment=exp, backend="tvboptim")
     assert planned.reference_root == planned.out_dir == KIT_ROOT
 
 
@@ -37,7 +37,7 @@ def test_a_plan_reads_from_its_own_results_tree_unless_an_emitter_states_another
 def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, artefact, passed):
     """An experiment that reads nothing from another run is told too: the rule is the launcher's, not a guess about what a run will read."""
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "-o", str(out)])
+    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "tvboptim", "-o", str(out)])
     assert r.exit_code == 0, r.stdout
     text = (out / artefact).read_text()
     for line in passed:
@@ -51,7 +51,7 @@ def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, ar
 def test_an_artefact_printed_to_stdout_reads_the_studys_results(tmp_path: Path, monkeypatch, engine, passed):
     """No kit is written, so nothing is staged: the runs read where the study keeps its results."""
     monkeypatch.chdir(tmp_path)
-    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "--stdout"])
+    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "tvboptim", "--stdout"])
     assert r.exit_code == 0, r.stdout
     root = _study_run.results_root(EXP, None)
     assert root.is_absolute()
