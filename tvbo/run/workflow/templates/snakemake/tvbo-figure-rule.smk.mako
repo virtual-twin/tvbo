@@ -55,6 +55,10 @@ rule ${f["rule_name"]}:
 % if f.get("container"):
     container:
         ${_q(f["container"])}
+% elif (f.get("block") or {}).get("venv"):
+    # This figure renders in its declared venv, so it opts out of the study's global container.
+    container:
+        None
 % endif
     threads: ${f["threads"]}
 % if f.get("resources"):

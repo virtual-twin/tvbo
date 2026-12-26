@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from tvbo.generate.backends.tvboptim.analyses import analysis_settings, render_adiabatic_signal
+from tvbo.generate.backends.tvboptim.analyses import analysis_settings, render_adiabatic_signal, settled_rollout_call
 from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel, parse_observable_args, refuse_untimed_parts
 from tvbo.generate.backends.tvboptim.program.observed import called_modules, output_key
 from tvbo.generate.backends.tvboptim.program.sweep_axes import builder_modules, sweep_axes
@@ -209,7 +209,15 @@ def _reduction(name: str, where: str, known) -> dict[str, Any]:
             f"warm-start record '{name}' must be a single-source, single-callable trajectory reduction with a module, or an analysis observation "
             "(analysis rides the scan as a post-scan pass; multi-source pipeline observations are not supported on the scan)"
         )
-    return {"name": name, "call": f"{call.module}.{call.name}", "var_idx": known.var_names.index(sources[0])}
+    called = settled_rollout_call(
+        f"{where} records '{name}'",
+        f"{call.module}.{call.name}",
+        pipeline[0].arguments,
+        sources[0],
+        known.var_names,
+        known.all_observations,
+    )
+    return {"name": name, "call": called}
 
 
 def _over_a_branch(sweep: dict, known) -> dict[str, Any]:

@@ -40,6 +40,7 @@ class ExplorationResult(Bunch):
         times=None,
         nodes=None,
         n_trials=1,
+        observation_dims=None,
         **kwargs,
     ):
         """A sweep's results, labelled against the axes that produced them.
@@ -53,6 +54,8 @@ class ExplorationResult(Bunch):
         ``cell_count`` (``(run, total)``) is how many cells this result holds and how many the whole sweep has, counted by the producer on the sweep it built, so a run that took a shard or a ``--limit`` sample can say what it took; ``None`` where the producer does not count.
 
         ``axis_points`` (``{axis: (n_point, ...) array}``) is the materialised points of each ARRAY-valued axis — only the producer holds them, and the point-index coordinate such an axis sweeps on is meaningless without them. Kept as keyed ``DataArray`` sidecars (see :func:`axis_points_dataarray`); scalar axes carry nothing extra and are dropped here, so the producer may hand over its whole axis table.
+
+        ``observation_dims`` (``{observation: axis names}``) names the axes one cell's value of each observation has, for a producer that hands over plain arrays.
         """
         super().__init__(**kwargs)
         self.name = name
@@ -87,7 +90,7 @@ class ExplorationResult(Bunch):
         self.observations = {
             k: v
             if v is None or hasattr(v, "dims")
-            else cells_to_grid(label_cells(v, self.axes, cell_coords, name=k), self.axes)
+            else cells_to_grid(label_cells(v, self.axes, cell_coords, name=k, dims=(observation_dims or {}).get(k)), self.axes)
             for k, v in (observations or {}).items()
         }
         self._apply_axis_reductions()

@@ -70,7 +70,9 @@ def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
     stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
     if frozen["spec_relpath"]:
         results = authoring_results(experiment)
-        frozen["script_relpath"] = freeze_backend_script(spec, results, out_dir, plan.backend.key, plan.experiment_key)
+        frozen["script_relpath"] = freeze_backend_script(
+            spec, results, out_dir, plan.backend.key, plan.experiment_key, written
+        )
     return frozen
 
 

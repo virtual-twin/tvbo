@@ -4,7 +4,7 @@ import jax.numpy as jnp
 import jax.scipy as jsp
 
 from tvbo.specify.elaboration.connections import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name, transform_target
-from tvbo.specify.elaboration.transforms import edge_symbols, prepare, runtime_env, sourced_arguments
+from tvbo.specify.elaboration.transforms import edge_symbols, plain, runtime_env, sourced_arguments
 from tvbo.specify.elaboration.trials import realised_trial, trial_seed
 from tvbo.specify.equations.text import mathematical_values
 from tvbo.specify.methods._runtime import datamodel_module
@@ -73,11 +73,11 @@ class Transforms:
             func: The `Function` transform.
 
         Returns:
-            A `(expression, mask_bindings)` pair; the expression is `None` when *func* declares no equation (a callable-based transform) or it does not parse. Each mask binding is evaluated once, before the expression that reads it.
+            The expression, or `None` when *func* declares no equation (a callable-based transform) or it does not parse.
         """
         eq = getattr(func, "equation", None)
         if eq is None:
-            return None, {}
+            return None
         from tvbo.specify.equations.expression import parse_eq
 
         arg_values: dict = {}
@@ -89,11 +89,11 @@ class Transforms:
 
         exp = parse_eq(eq)
         if exp is None:
-            return None, {}
+            return None
         subs_map = {s: arg_values[str(s)] for s in exp.free_symbols if arg_values.get(str(s)) is not None}
         exp = exp.subs(mathematical_values(subs_map)) if subs_map else exp
 
-        return prepare(exp, what=f"transform {transform_target(func) or '?'!r}")
+        return plain(exp)
 
     def _transform_operand(self, func, M, dt: float | None = None):
         """A resolver from a transform symbol to the live array it names.
@@ -196,15 +196,13 @@ class Transforms:
                     return fn(M, **kwargs)
 
         # Equation-based transform
-        exp, masks = self.transform_expression(func)
+        exp = self.transform_expression(func)
         if exp is None:
             return M
         from tvbo.generate.printing.code import render_expression
 
         with precision_of(M):
-            env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp, masks), jnp, jsp)
-            for symbol, mask in masks.items():
-                env[str(symbol)] = eval(render_expression(mask, format="jax"), env)
+            env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp), jnp, jsp)
             code_str = render_expression(exp, format="jax")
             if isinstance(code_str, str):
                 M = eval(code_str, env)

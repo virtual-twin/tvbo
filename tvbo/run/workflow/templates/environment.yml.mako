@@ -1,9 +1,6 @@
 ## Conda environment.yml from the plan's declared requirements (`declared_requirements`). Inputs: plan (WorkflowPlan), now (str).
-<%
-    env_name = "{}-{}".format(plan.study_key, plan.experiment_key).replace(" ", "_")
-%>\
-# Conda environment for the ${plan.backend.key} kit — generated ${now}
-name: ${env_name}
+# Conda environment for the ${plan.label} kit — generated ${now}
+name: ${plan.env_name}
 channels:
   - conda-forge
   - defaults

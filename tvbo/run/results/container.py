@@ -227,7 +227,12 @@ class ResultContainer:
             for var, da in self._leaves(
                 prefix_for(obs_name), unwrap_observation(obs), dims=self._known_dims.get(str(obs_name))
             ):
-                da = self._observed(obs_name, da) if var == prefix_for(obs_name) else da
+                if var == prefix_for(obs_name):
+                    da = self._observed(obs_name, da)
+                    # A labelled array states its own times, and its `.time` counts samples where it has none.
+                    stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", None)
+                    if stamps is not None and "time" not in da.coords and np.shape(stamps) == (da.sizes.get("time"),):
+                        da = da.assign_coords(time=np.asarray(stamps))
                 self.variables[var] = da.assign_attrs(attrs) if attrs else da
 
     def _tracked_dims(self, shape, declared):
@@ -404,6 +409,11 @@ class ResultContainer:
                 lambda n, _a=algo_name: f"algorithm__{container_name(_a)}__last_window__{container_name(n)}",
                 attrs=last_window_attrs(container_name(algo_name), algo),
             )
+            for key, da in list(self.variables.items()):
+                own = key.startswith(f"algorithm__{container_name(algo_name)}__last_window__")
+                if own and "time" in da.dims and "time" not in da.coords:
+                    # Its samples were taken while the parameters moved, and one Dataset would lend them the evaluation's times.
+                    self.variables.relabel(key, da.rename(time=f"{key}__time"))
             # A best-iterate selection (Algorithm.selection) records which iteration the tuned state came from and the criterion value that chose it, a scalar for the run or one per stage under scope: stage; `stopped_at` is the iteration a wall-time budget (Algorithm.wall_time_budget) stopped the loop at, a scalar written only when it did.
             for field in ("selected_iteration", "selected_value", "stopped_at"):
                 da = self._numeric(field, getattr(algo, "_extras", {}).get(field), dims=("stage",))
@@ -442,14 +452,13 @@ class ResultContainer:
                 self.variables.update(stimulus_signals(self._source, data.coords["time"].values))
 
     def _stamp_sweeps(self):
-        """Give a sweep's or ensemble's copy of an observation, sampled on the base run's clock, the ``time`` stamps of the base copy where the two have as many samples."""
+        """Give a sweep's or ensemble's copy of an observation, sampled on the clock of the base run or of the evaluation after tuning, the ``time`` stamps of that copy where the two have as many samples."""
+        tuned = (f"algorithm__{container_name(algorithm)}__" for algorithm in self._result.algorithms or {})
+        bases = ("integration__", "observation__", *tuned)
         for name, da in list(self.variables.items()):
             if "time" not in da.dims or "time" in da.coords:
                 continue
-            base = next(
-                (self.variables[key] for key in (f"integration__{name}", f"observation__{name}") if key in self.variables),
-                None,
-            )
+            base = next((self.variables[prefix + name] for prefix in bases if prefix + name in self.variables), None)
             if base is not None and "time" in base.coords and base.sizes["time"] == da.sizes["time"]:
                 self.variables.relabel(name, da.assign_coords(time=base.coords["time"].values))
 
@@ -489,15 +498,28 @@ class ResultContainer:
         )
 
 
+def _one_clock(a, b) -> bool:
+    """Whether the ``time`` stamps *a* and *b* are the same but for the rounding of the arithmetic that produced them, two units in the last place of the largest at the coarser of their two precisions."""
+    if len(a) != len(b) or not a.dtype.kind == b.dtype.kind == "f":
+        return False
+    largest = max(np.abs(a).max(), np.abs(b).max())
+    return bool(np.abs(a - b).max() <= 2 * max(np.finfo(a.dtype).eps, np.finfo(b.dtype).eps) * largest)
+
+
 def _one_axis_per_name(variables: dict) -> dict:
-    """*variables* with every axis that means two things renamed to ``<variable>__<axis>``: two axes of one name differ where their lengths or their coordinates do, and a dataset would refuse the first kind and pad the second with NaN."""
-    sizes, stamps, conflicting = defaultdict(set), {}, set()
-    for da in variables.values():
+    """*variables* with every axis that means two things renamed to ``<variable>__<axis>``: two axes of one name differ where their lengths or their coordinates do, clocks by more than rounding, and a dataset would refuse the first kind and pad the second with NaN. Clocks that differ by rounding alone become the first of them."""
+    variables, sizes, stamps, conflicting = dict(variables), defaultdict(set), {}, set()
+    for name, da in list(variables.items()):
         for dim, size in da.sizes.items():
             sizes[dim].add(int(size))
             if dim in da.coords:
                 index = pd.Index(da.coords[dim].values)
-                if not stamps.setdefault(dim, index).equals(index):
+                first = stamps.setdefault(dim, index)
+                if first.equals(index):
+                    continue
+                if dim == "time" and _one_clock(first, index):
+                    variables[name] = da.assign_coords(time=first)
+                else:
                     conflicting.add(dim)
     conflicting |= {dim for dim, lengths in sizes.items() if len(lengths) > 1}
     return {

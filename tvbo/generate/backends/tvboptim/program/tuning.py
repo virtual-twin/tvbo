@@ -195,9 +195,7 @@ def _rule(rule, source, given: dict, algorithm, observations, settings, held, wa
         ],
         rate=rate,
         warms_up=warms_up,
-        code=render_expression(
-            equation, format="jax", user_functions=known.user_functions, parameters=names, infer_broadcasting=True
-        ),
+        code=render_expression(equation, format="jax", user_functions=known.user_functions, parameters=names),
         bounds=None if rule.bounds is None else (rule.bounds.lo, rule.bounds.hi),
         gate=" & ".join(filter(None, gates)) or None,
     )

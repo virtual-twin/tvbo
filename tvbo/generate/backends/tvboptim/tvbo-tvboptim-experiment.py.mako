@@ -893,8 +893,13 @@ def run_simulation(
         _st = _apply_node_overrides(_st)
     % if from_working_point:
         # Ramps the parameter quasi-statically to its target and seeds the IC from the settled endpoint rather than the cold one above.
+        _wp_network = _opened_at(network, _apply_seed_params(_apply_seed_dynamics(_st)))
+    % if has_noise:
+        if _wp_network.noise is not None:
+            _wp_network.noise.key = _noise_key   # the run's key, which the prepared state takes only once its window is open
+    % endif
         _wp_scan = _adiabatic_scan(
-            network, solver,
+            _wp_network, solver,
             accessor=lambda _c: _c.${from_working_point['path']},
             low=${from_working_point['lo']}, high=${from_working_point['hi']}, n=${from_working_point['n']},
             t=${from_working_point['settle']}, skip=0, dt=dt, bothways=False,
@@ -1029,6 +1034,30 @@ def _rebuilt_on(network, graph, history=_OWN_HISTORY):
         history=getattr(network, "_history", None) if history is _OWN_HISTORY else history,
         external_input=network.externals,
     )
+% if has_warmstart or from_working_point or from_experiment_branch:
+
+
+def _opened_at(network, state):
+    """The same network holding what *state* holds, for a solve that prepares its network itself: the parameters, the noise key and, before any settle, the start."""
+    def _holding(part, values):
+        _part = copy.copy(part)
+        _part.params = type(part.params)({_name: values[_name] for _name in part.params})
+        return _part
+
+    _start = jnp.asarray(state.initial_state.dynamics)
+    _opened = type(network)(
+        _holding(network.dynamics, state.dynamics),
+        {_name: _holding(_part, state.coupling[_name]) for _name, _part in network.coupling.items()},
+        network.graph,
+        noise=copy.copy(network.noise),
+        history=network._history or NativeSolution(
+            ts=jnp.asarray([-network.max_delay, 0.0]), ys=jnp.stack([_start, _start]), variable_names=network.dynamics.STATE_NAMES),
+        external_input=network.externals,
+    )
+    if _opened.noise is not None:
+        _opened.noise.key = state.noise.key
+    return _opened
+% endif
 % if (has_explorations or has_algorithms) and has_transient:
 
 
@@ -1995,12 +2024,10 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
         if algo_result is not None and getattr(algo_result, 'state', None) is not None:
             if main_result is None:
                 # With no base result, a shell carries the tuned diagnostics so they persist like any other observation.
-                main_result = SimulationResult(result=None, state_names=${recorded_variable_names}, nodes=region_labels, observation_dims=_OBSERVATION_DIMS)
+                main_result = SimulationResult(state_names=${recorded_variable_names})
                 results.integration = main_result
-            if getattr(main_result, 'observations', None) is None:
-                main_result.observations = Bunch()
-            for _an_name, _an_val in compute_analysis_observations(algo_result.state, network, settle=result_transient).items():
-                main_result.observations[_an_name] = _an_val
+            _tuned_diagnostics = compute_analysis_observations(algo_result.state, network, settle=result_transient)
+            main_result.observations.update(SimulationResult(observations=_tuned_diagnostics, nodes=region_labels, observation_dims=_OBSERVATION_DIMS).observations)
 % endif
     % endif
 

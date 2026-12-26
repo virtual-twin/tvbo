@@ -43,10 +43,12 @@ def write_env_files(out_dir: Path, plan, *, setup: bool) -> None:
         logger.info("wrote setup.sh (provisions declared requirements into a venv)")
 
 
-def write_readme(out_dir: Path, *, engine: str, plans, script_relpath: str | None, spec_layout: str) -> None:
-    """Write the kit's README covering every experiment frozen into it.
+def write_readme(
+    out_dir: Path, *, engine: str, plans, script_relpath: str | None, spec_layout: str, head=None, analyses=()
+) -> None:
+    """Write the kit's README covering every experiment frozen into it, or, for a study that declares none, the *analyses* it runs under *head*, the study's own plan.
 
-    *plans* holds one plan per frozen experiment, and *spec_layout* is where the emitter actually put the frozen specs — ``spec/<key>.yaml`` for a one-file kit, ``spec/<experiment>/experiment.yaml`` for the per-experiment directories the snakemake emitter writes (it uses those for a single experiment too, so the layout follows the emitter, not the plan count). Provenance is summed over the whole list, so a study kit reports its real totals rather than whichever experiment happened to be frozen last.
+    *plans* holds one plan per frozen experiment, and *spec_layout* is where the emitter actually put the frozen specs — ``spec/<key>.yaml`` for a one-file kit, ``spec/<experiment>/experiment.yaml`` for the per-experiment directories of a study kit (which it uses for a single experiment too, so the layout follows the emitter, not the plan count). Provenance is summed over the whole list, so a study kit reports its real totals rather than whichever experiment happened to be frozen last.
     """
     plans = list(plans)
     text = render_kit_template(
@@ -54,8 +56,9 @@ def write_readme(out_dir: Path, *, engine: str, plans, script_relpath: str | Non
         engine=engine,
         artefact=ENGINES[engine].artefact,
         plans=plans,
-        head=plans[0],
-        study=len(plans) > 1,
+        head=head or plans[0],
+        study=len(plans) != 1,
+        analyses=list(analyses),
         script_relpath=script_relpath,
         spec_layout=spec_layout,
     )
@@ -144,7 +147,7 @@ _PATH_HINT = re.compile(r"""["'\s:]((?:/|\./|\.\./|[A-Za-z0-9_.-]+/)[^"'\s,\]}]*
 def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> int:
     """List every file outside the kit that the kit's own files name in ``external_inputs.tsv``; returns the count.
 
-    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.generate.formats.is_foreign`) the kit's frozen study names, which no rule opens: each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`_kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
+    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.generate.formats.is_foreign`) the kit's frozen study names, which no rule opens: each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`tvbo.run.workflow.kit.analyses.kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
 
     A relative path is read kit-relative first, since the emitted rules name ``results/…`` and ``figures/…`` targets the kit makes itself. One the kit carries beside the file that names it, where a frozen spec resolves it (a network :func:`_freeze_referenced_networks` freezes), is the kit's too, as long as it stays inside the kit. Any other relative path is resolved against the authoring study's directory, *source_dir*, which is what it meant when it was written.
     """
@@ -203,11 +206,11 @@ def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
     (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
 
 
-def write_study_name(out_dir: Path, experiment, spec: str) -> None:
-    """Write the name *experiment*, one the kit at *out_dir* was written for from *spec*, is recorded under into the kit, for its runs to be recorded under it too (:func:`tvbo.run.study.recording.study_id`)."""
+def write_study_name(out_dir: Path, owner, spec: str) -> None:
+    """Write the name *owner*, the study or experiment at *spec* the kit at *out_dir* was written for, is recorded under into the kit, for its runs to be recorded under it too (:func:`tvbo.run.study.recording.study_id`)."""
     from tvbo.run.provenance import STUDY_FILE
 
-    (out_dir / STUDY_FILE).write_text(f"{study_id(experiment, spec)}\n", encoding="utf-8")
+    (out_dir / STUDY_FILE).write_text(f"{study_id(owner, spec)}\n", encoding="utf-8")
 
 
 def finalize_kit(out_dir: Path, *, pack: bool, source: Path | None = None) -> Path:

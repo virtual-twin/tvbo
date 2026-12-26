@@ -102,6 +102,8 @@ def _resolve_study_and_experiment(spec: str, experiment_arg: str | None):
     Returns ``(study_obj_or_none, experiment_obj, study_key)``. A study with several experiments must be narrowed to exactly one with ``--experiment``: the engine never silently picks the first.
     """
     study, experiments, study_key = _study_experiments(spec, experiment_arg)
+    if not experiments:
+        _common.die(f"Study {spec!r} has no experiments.")
     if len(experiments) > 1:
         ids = ", ".join(sorted(experiment_key(e) for e in experiments))
         _common.die(
@@ -118,10 +120,7 @@ def _study_experiments(spec: str, experiment: str | None):
     study, obj, study_key = _load_spec(spec)
     if study is None:
         return None, [obj], study_key
-    records = select_experiments(study, experiment)
-    if not records:
-        _common.die(f"Study {spec!r} has no experiments.")
-    return study, [runtime_experiment(study, record) for record in records], study_key
+    return study, [runtime_experiment(study, record) for record in select_experiments(study, experiment)], study_key
 
 
 def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
@@ -147,6 +146,8 @@ def _build_plans(spec: str, *, engine: str, backend: str, experiment: str | None
     A study SPEC with no ``--experiment`` plans EVERY experiment (the whole study) — mirroring how the snakemake kit emits one rule per experiment, never silently collapsing to the first. An explicit ``--experiment`` (comma list) subsets; a bare experiment SPEC yields a single plan.
     """
     study, experiments, study_key = _study_experiments(spec, experiment)
+    if not experiments:
+        _common.die(f"Study {spec!r} has no experiments.")
     spec = _common.followed_document(spec, study or experiments[0])
     asked = _parse_overrides(overrides)
     slots = {

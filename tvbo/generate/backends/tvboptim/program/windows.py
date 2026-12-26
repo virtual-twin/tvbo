@@ -84,9 +84,7 @@ def _read(algorithm, name: str, sources: list[str], known) -> SimpleNamespace:
         user_functions=known.user_functions,
     )
     refuse_unbound_equation_names(expression, {source, *bound, *constants})
-    code = render_expression(
-        equation, format="jax", user_functions=known.user_functions, parameters=constants, infer_broadcasting=True
-    )
+    code = render_expression(equation, format="jax", user_functions=known.user_functions, parameters=constants)
     if bound:
         code = f"(lambda {', '.join(bound)}: {code})({', '.join(bound.values())})"
     return SimpleNamespace(source=source, call=f"(lambda {source}: {code})", settings="")

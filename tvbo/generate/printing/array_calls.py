@@ -3,7 +3,8 @@
 Array-manipulation primitives are the ones SymPy cannot represent natively. Each is a handler `(printer, expr) -> code string` in `ARRAY_FUNCTION_PRINTERS`, shared by the NumPy and JAX printers so a new primitive is one dict entry rather than one per backend. A handler stays backend-agnostic by calling the printer's own rendering primitives — `_cat`, `_render_index`, `_slice_axis`, `_transpose`, `_reduce_axis`, `_shape` — which each printer implements for its own conventions: numpy and jax use Python's 0-based slicing, Julia 1-based and `end`-relative. Adding an operation is therefore one handler, plus one primitive override wherever a backend's syntax genuinely differs, and never the same string-building duplicated across printers.
 """
 
-from sympy import Symbol
+from sympy import Abs, Function, Indexed, S, Symbol, false, oo, sqrt, true
+from sympy.logic.boolalg import Boolean
 from sympy.printing.precedence import PRECEDENCE
 
 from tvbo.specify.elaboration.axis_calls import MODULE_REDUCTIONS, NAME_ARGUMENTS, named_axis
@@ -18,8 +19,13 @@ def _afp_concatenate(p, expr):
     return p._cat([p._print(a) for a in arrays], axis)
 
 
+def operand(p, x):
+    """The array *x* as *p* prints it, in brackets where it binds looser than a call: a ``.shape`` or an index written after it would else belong to its last factor alone."""
+    return p.parenthesize(x, PRECEDENCE["Func"], strict=True)
+
+
 def _afp_window_mean(p, expr):
-    return p._window_mean(p._print(expr.args[0]), p._print(expr.args[1]))
+    return p._window_mean(operand(p, expr.args[0]), p._print(expr.args[1]))
 
 
 def _afp_subsample(p, expr):
@@ -38,19 +44,19 @@ def _afp_slice_axis(p, expr):
     a = expr.args
     step = a[4] if len(a) > 4 else None
     return p._slice_axis(
-        p._print(a[0]), _literal_axis(p, a[0], a[1], "slice_axis(x, axis, start, stop[, step])"), a[2], a[3], step
+        operand(p, a[0]), _literal_axis(p, a[0], a[1], "slice_axis(x, axis, start, stop[, step])"), a[2], a[3], step
     )
 
 
 def _afp_slice_from(p, expr):
     """``slice_from(x, axis, start)`` -> open-ended slice of one axis (to the end)."""
     a = expr.args
-    return p._slice_from(p._print(a[0]), _literal_axis(p, a[0], a[1], "slice_from(x, axis, start)"), a[2])
+    return p._slice_from(operand(p, a[0]), _literal_axis(p, a[0], a[1], "slice_from(x, axis, start)"), a[2])
 
 
 def _shape_of(p, x, axis, signature):
-    """The length of *x* along *axis* as *p* prints it; an operand that binds looser than a call is parenthesised, since ``.shape`` would bind to its last factor alone."""
-    return p._shape(p.parenthesize(x, PRECEDENCE["Func"], strict=True), _literal_axis(p, x, axis, signature))
+    """The length of *x* along *axis* as *p* prints it."""
+    return p._shape(operand(p, x), _literal_axis(p, x, axis, signature))
 
 
 def _afp_shape(p, expr):
@@ -71,10 +77,58 @@ def _afp_ravel(p, expr):
 
 def _afp_reduction(p, expr):
     """``name(x[, axis])``, a module reduction (:data:`tvbo.specify.elaboration.axis_calls.MODULE_REDUCTIONS`): an axis given by the name of one of the operand's axes is printed as its position, as :func:`_afp_axis` prints it (:func:`tvbo.specify.elaboration.axis_calls.named_axis`), and every other call as the printer's own function table prints it, any other name in the axis's place being a variable."""
+    if (selection := _selection(expr.args[0])) is not None:
+        return _of_selection(p, expr, *selection)
     if named_axis(expr, p._operand_dims) is None:
         return p._named_call(expr)
     name = expr.func.__name__
     return _afp_axis(name, 1, f"{name}(x[, axis])")(p, expr)
+
+
+_NEUTRAL = {"sum": S.Zero, "prod": S.One, "min": oo, "max": -oo, "any": false, "all": true}
+"""What an entry a mask leaves out counts as in each reduction but the mean, whose count of entries the mask changes too. The extremum of nothing is thereby infinite, which no reader takes for a value."""
+
+
+def _selection(x):
+    """``(x, mask)`` of a selection, ``take_where(x, mask)`` or the ``x[mask]`` SymPy's own parser reads where the text is no Python expression; ``None`` where *x* is none."""
+    if getattr(x.func, "__name__", None) == "take_where":
+        return x.args
+    if isinstance(x, Indexed) and len(x.indices) == 1 and _is_condition(x.indices[0]):
+        return x.base.label, x.indices[0]
+    return None
+
+
+def _is_condition(x) -> bool:
+    """Whether *x* is a truth value by its form; a bare symbol, which SymPy counts as one too, is not."""
+    return isinstance(x, Boolean) and not x.is_Symbol
+
+
+def _of_selection(p, expr, x, mask):
+    """A reduction of the entries of *x* that *mask* keeps, over every entry of *x*, those *mask* leaves out standing as :data:`_NEUTRAL`, and a mean by the module's own ``where=``."""
+    name, rest = expr.func.__name__, expr.args[1:]
+    if name == "mean":
+        return f"{p._print(expr.func(x, *rest)).removesuffix(')')}, where={p._print(mask)})"
+    return p._print(expr.func(Function("where")(mask, x, _NEUTRAL[name]), *rest))
+
+
+def _afp_norm(p, expr):
+    """``norm(x[, axis])`` -> ``sqrt(sum(abs(x)**2[, axis]))``, over the entries a selection keeps."""
+    x, *rest = _afp_arity(expr, range(1, 3), "norm(x[, axis])")
+    x, *mask = _selection(x) or (x,)
+    squares = Function("take_where")(Abs(x) ** 2, *mask) if mask else Abs(x) ** 2
+    return p._print(sqrt(Function("sum")(squares, *rest)))
+
+
+def _afp_where(p, expr):
+    """``where(c, a, b)`` -> ``_where3``."""
+    return p._where3(*map(p._print, _afp_arity(expr, 3, "where(condition, a, b)")))
+
+
+def _afp_selected(p, expr):
+    """A selection no reduction reads, which has no shape to write."""
+    raise ValueError(
+        f"`{expr.args[0]}` is selected by `{expr.args[1]}` outside a reduction, and how many entries that keeps depends on the data."
+    )
 
 
 def _afp_diag(p, expr):
@@ -99,7 +153,7 @@ def _afp_node_mean(p, expr):
 
 def _afp_transpose(p, expr):
     """``transpose(X)`` -> *X* with its axes reversed; an operand that binds looser than a call (a product, a power) is parenthesised, since ``.T`` would bind to its last factor alone."""
-    return p._transpose(p.parenthesize(expr.args[0], PRECEDENCE["Func"], strict=True))
+    return p._transpose(operand(p, expr.args[0]))
 
 
 def _afp_broadcast_axes(p, expr):
@@ -149,14 +203,15 @@ def _literal_axis(p, operand, axis, signature, name="axis"):
     return resolve_axis(axis, known, signature, name)
 
 
-def _afp_forward(primitive, arity, signature):
+def _afp_forward(primitive, arity, signature, attached=False):
     """Build the handler for a primitive that prints its *arity* arguments and hands them to the printer method *primitive*.
 
-    What the operation means is documented on that method, which is also what a backend overrides; *signature* names the call in the arity error.
+    What the operation means is documented on that method, which is also what a backend overrides; *signature* names the call in the arity error. A method that writes a ``.shape`` or an index after an argument has them *attached* (:func:`_operand`).
     """
 
     def handler(p, expr):
-        return getattr(p, primitive)(*map(p._print, _afp_arity(expr, arity, signature)))
+        args = _afp_arity(expr, arity, signature)
+        return getattr(p, primitive)(*(operand(p, arg) if attached else p._print(arg) for arg in args))
 
     handler.__name__ = f"_afp_{signature.split('(')[0]}"
     handler.__doc__ = f"``{signature}`` -> ``{primitive}``."
@@ -315,6 +370,9 @@ ARRAY_FUNCTION_PRINTERS = {
     "positions": _afp_positions,
     "ravel": _afp_ravel,
     **dict.fromkeys(MODULE_REDUCTIONS, _afp_reduction),
+    "norm": _afp_norm,
+    "where": _afp_where,
+    "take_where": _afp_selected,
     "global_mean": _afp_global_mean,
     "node_mean": _afp_node_mean,
     "transpose": _afp_transpose,
@@ -325,8 +383,8 @@ ARRAY_FUNCTION_PRINTERS = {
     "diag": _afp_diag,
     "zero_diagonal": _afp_forward("_zero_diagonal", 1, "zero_diagonal(M)"),
     "matmul": _afp_forward("_matmul", 2, "matmul(A, B)"),
-    "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)"),
-    "sampled_convolve": _afp_forward("_sampled_convolve", 3, "sampled_convolve(X, k, s)"),
+    "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)", attached=True),
+    "sampled_convolve": _afp_forward("_sampled_convolve", 3, "sampled_convolve(X, k, s)", attached=True),
     "convolve": _afp_forward("_convolve", 2, "convolve(x, k)"),
     "take": _afp_forward("_gather", 2, "take(x, idx)"),
     "scatter_sum": _afp_forward("_scatter_sum", 3, "scatter_sum(values, index, size)"),

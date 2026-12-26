@@ -9,15 +9,16 @@ from typing import Any
 from tvbo.run.axes import SweepAxis, dataset_subject_axis, extract_axes, narrowed_subjects
 from tvbo.run.requirements import pip_spec, required
 from tvbo.run.study.selection import per_subject_in_study
-from tvbo.run.workflow.config import Overrides, accelerator, engine_resources, merge_workflow_spec, requests_gpu
-from tvbo.run.workflow.containers import run_container
+from tvbo.run.workflow.config import Overrides, engine_resources, holds_gpu, merge_workflow_spec
+from tvbo.run.workflow.containers import container_settings
 from tvbo.run.workflow.outputs import cohort_file_names
 from tvbo.run.workflow.placement import place_axes, read_cells, refuse_whole_run_placement
 from tvbo.run.workflow.resources import gpu_where_asked
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.elaboration.features import effective_backend, refuse_unoffered_method
 from tvbo.specify.elaboration.references import experiment_key, refuse_per_subject_reads_on_device, result_dependencies
-from tvbo.specify.records import as_list, deep_merge
+from tvbo.specify.records import deep_merge
+from tvbo.specify.sources.study_layout import relpath
 
 
 @dataclass
@@ -25,8 +26,8 @@ class WorkflowPlan:
     """Result of planning. Drives all emitters."""
 
     study_key: str
-    experiment_key: str
-    backend: Backend
+    experiment_key: str | None  # None in the plan of a study that declares no experiment (study_plan)
+    backend: Backend | None  # None there too, since no analysis runs on a backend
     engine: str  # local | slurm | snakemake | nextflow
     out_dir: str  # template; may contain ``{wildcard}``
     container: str | None
@@ -128,6 +129,16 @@ class WorkflowPlan:
             return max(1, self.chunk)
         # Fully backend-vectorized sweep (no fanned axes): ``chunk`` is the number of SLURM array shards. Each task runs ``tvbo run --slurm-chunk=$i/N`` over 1/N of the sweep cells (the backend vmap/pmap-s its own share). Capped at the cell count so we never emit more tasks than there are cells.
         return max(1, min(self.chunk, self.n_vectorize_cells))
+
+    @property
+    def label(self) -> str:
+        """What the headers of the kit's environment files name it by: its backend, or its study in a kit without one."""
+        return self.backend.key if self.backend else self.study_key
+
+    @property
+    def env_name(self) -> str:
+        """The name of the kit's conda environment: its study, and its experiment where it has one."""
+        return "-".join(filter(None, (self.study_key, self.experiment_key))).replace(" ", "_")
 
     @property
     def pip_specs(self) -> list[str]:
@@ -301,40 +312,61 @@ def plan(
 
     _reqs = required(study if study is not None else experiment, spec)
 
-    exp_key = experiment_key(experiment)
-    # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.
-    out_dir = str(spec.get("out_dir") or "derivatives/tvbo")
-    out_dir = out_dir.replace("{study}", study_key).replace("{experiment}", exp_key)
-
     return WorkflowPlan(
-        study_key=study_key,
-        experiment_key=exp_key,
+        **_spec_settings(spec, engine_block, study_key, experiment_key(experiment)),
         backend=bk,
         engine=engine,
-        out_dir=out_dir,
-        container=run_container(spec, engine_block),
-        container_binds=[str(b) for b in as_list(spec.get("container_binds") or [])],
-        container_args=(spec.get("container_args") or None),
-        retries=int(spec.get("retries") or 0),
-        rng=str(spec.get("rng") or "deterministic"),
         vectorize_axes=vectorize,
         workflow_axes=workflow,
         cohort_subjects=cohort_subjects,
         cohort_result_files=cohort_result_files,
         subject_selection=subject_selection,
         chunk=max(1, chunk),
-        engine_block=engine_block,
-        gpu=accelerator(experiment) == "gpu"
-        or any(requests_gpu(b.get("gres")) for b in [engine_block, *(cell_blocks[1].values() if cell_blocks else ())]),
+        gpu=holds_gpu(experiment, engine_block, *(cell_blocks[1].values() if cell_blocks else ())),
         cell_blocks=cell_blocks,
         cell_networks=cell_networks,
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
         experiment_selector=experiment_selector,
-        workflow_spec=spec,
         depends_on=depends_on,
     )
+
+
+def study_plan(
+    study, *, study_key: str, workflow_spec: dict[str, Any], overrides: list[dict[str, Any]], source_spec: str, engine: str
+) -> WorkflowPlan:
+    """The plan of the *engine* kit of a *study* that declares no experiment, which holds what the kit's files take from its first experiment's plan otherwise: the results directory, the container and its flags, the requirements and the cluster block of *workflow_spec*, the study's ``workflow`` block with the ``--set`` *overrides* merged in. It runs nothing itself, so it names no experiment and no backend."""
+    return WorkflowPlan(
+        **_spec_settings(workflow_spec, engine_resources(workflow_spec, engine, study), study_key, None),
+        backend=None,
+        engine=engine,
+        overrides=overrides,
+        requirements=required(study, workflow_spec),
+        source_spec=source_spec,
+    )
+
+
+def _spec_settings(spec: dict[str, Any], block: dict[str, Any], study_key: str, exp_key: str | None) -> dict[str, Any]:
+    """The fields of a :class:`WorkflowPlan` the merged workflow *spec* and its engine *block* decide, whatever the plan runs.
+
+    Results land in the kit's own results directory of the study layout unless ``out_dir`` names another, so a kit that travels comes back holding a derivative dataset; ``{study}`` and ``{experiment}`` in ``out_dir`` stand for the two keys, and without an *exp_key* the folders of ``out_dir`` named for the experiment are left out.
+    """
+    default = relpath("results")
+    out_dir = str(spec.get("out_dir") or default).replace("{study}", study_key)
+    if exp_key is None:
+        out_dir = "/".join(part for part in out_dir.split("/") if "{experiment}" not in part) or default
+
+    return {
+        "study_key": study_key,
+        "experiment_key": exp_key,
+        "out_dir": out_dir.replace("{experiment}", exp_key or ""),
+        **container_settings(spec, block),
+        "retries": int(spec.get("retries") or 0),
+        "rng": str(spec.get("rng") or "deterministic"),
+        "engine_block": block,
+        "workflow_spec": spec,
+    }
 
 
 def plan_under(study, experiment, overrides: Overrides, *, experiment_selector: str | None, **slots) -> WorkflowPlan:

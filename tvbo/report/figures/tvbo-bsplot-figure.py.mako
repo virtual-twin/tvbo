@@ -25,7 +25,7 @@ from tvbo.report.figures.blocks import label_colorbar as _label_colorbar, refuse
 from tvbo.report.figures.surfaces import atlas_strip as _atlas_strip
 from tvbo.report.figures.limits import spanned_limits as _spanned_limits
 from tvbo.specify.sources.labelled import HOLDS as _HOLDS, resolve_dim as _resolve_dim
-from tvbo.specify.sources.result_records import match_output as _match_output, output_array as _output_array
+from tvbo.specify.sources.result_records import declared_axes as _declared_axes, match_output as _match_output, output_array as _output_array
 from tvbo.specify.sources.cells import refuse_padding as _refuse_padding
 from tvbo.specify.sources.selection import select_labeled as _select
 from tvbo.report.plot import axis_rule as _axis_rule, field as _field, palette as _palette
@@ -663,38 +663,82 @@ def _scatter_points(ds, da, x, y):
     Each coordinate is spread over the whole array before it is flattened, so two coordinates along different axes, the rows and columns of a heatmap, pair up element by element rather than position by position.
     """
     if y and (y in da.coords or y in da.dims):
-        return tuple(np.asarray(da[n].broadcast_like(da).values).ravel() for n in (x, y))
+        return tuple(_spread(da[n], da).ravel() for n in (x, y))
     return _channel(ds, da, x, 0), np.asarray(da.values).squeeze()
 
 
-def _channel(ds, da, name, axis=0):
-    """One 1-D channel of a panel, by NAME: a data_var, a value along a component coord (e.g. select ``E`` along a ``var=[E,x,u]`` dim), or the index if the name is a plain dim.
+def _quantity(ds, da, name):
+    """The quantity a channel names, as a labelled array at the place of *da* in its container: a coordinate of *da*, a value along a component coord (e.g. select ``E`` along a ``var=[E,x,u]`` dim), a data_var, or the index along a plain dim.
 
-    Serves the depth axis of a line3d panel and the colour of a shaded scatter — both ask the same question (give me this named quantity, one value per point) and must answer it the same way, so a panel's z and its c cannot resolve a name differently.
-
-    A coord of the plotted array wins over a same-named sibling variable: it is aligned to the points by construction, where a sibling is only aligned if its shape happens to agree. Both the coord and the index fallback are read through :func:`_coord`, so a name resolves to a coordinate in exactly one place."""
+    Every channel resolves its name here, so a panel's z, its c and its mark sizes cannot read one name differently. A coord of the plotted array wins over a same-named sibling variable: it is aligned to the points by construction, where a sibling is only aligned if its shape happens to agree."""
     coords = getattr(da, "coords", {})
-    if not name or name in coords:
-        return _coord(da, name, axis)
+    if name in coords:
+        return da.coords[name]
     dim = _component_dim(da, name)
     if dim is not None:
-        return np.asarray(da.sel({dim: name}).values).squeeze()
+        return da.sel({dim: name})
     try:                              # a sibling variable, under whatever prefix it is stored
         sibling = _var(ds, name)
     except KeyError:
         pass
     else:
-        return np.asarray(_cut_to(sibling, coords).values).squeeze()
+        return _cut_to(_declared_axes(sibling, sibling.name), coords)
+    refused = None
     for sibling in ds.data_vars.values():   # a component of a sibling's coord: the x of a phase plane whose y was selected out of the same array
         dim = _component_dim(sibling, name)
         if dim is None:
             continue
-        component = _cut_to(sibling.sel({dim: name}), coords)
+        try:
+            component = _cut_to(_declared_axes(sibling.sel({dim: name}), sibling.name), coords)
+        except ValueError as padding:   # the plotted cell never wrote this sibling; another may hold the component
+            refused = refused or padding
+            continue
         if component.shape == da.shape:   # a sibling of another shape (a sweep's results beside the run) was not recorded with this line
-            return np.asarray(component.values).squeeze()
+            return component
+    if refused is not None:
+        raise refused
     if str(name) not in [str(d) for d in getattr(da, "dims", ())]:
         raise KeyError(f"encoding {name!r} names neither a coordinate, a dimension, a component of a coordinate, nor a variable of this container. Falling back to a positional index here would draw a plausible line against the wrong abscissa: available variables are {sorted(getattr(ds, 'data_vars', {}))}, dims {list(getattr(da, 'dims', ()))}.")
-    return _coord(da, name, axis)
+    return da[name]
+
+
+def _channel(ds, da, name, axis=0):
+    """One 1-D channel of a panel, by name (:func:`_quantity`), or the values along *axis* where it names none."""
+    if not name or name in getattr(da, "coords", {}):
+        return _coord(da, name, axis)
+    return np.asarray(_quantity(ds, da, name).values).squeeze()
+
+
+def _spread(quantity, da):
+    """*quantity* over every element of *da*, on its axes and in their order, without the length-1 axes only *quantity* has."""
+    return np.asarray(_without_single(quantity, da.dims).broadcast_like(da).transpose(*da.dims).values)
+
+
+def _with_size(ds, da, name, whole):
+    """The array *da* a scatter draws with the coordinate ``mark_size``: the quantity *name* at each element, with its largest value in the stored array *whole* as the attribute ``largest``, so every layer that shows a part of it draws one value at one size."""
+    size = _without_single(_quantity(ds, da, name), da.dims).assign_attrs(largest=float(_quantity(ds, whole, name).max()))
+    return da.assign_coords(mark_size=size.variable)
+
+
+def _sized(ax, da, *points, **style):
+    """A scatter of *da* with each mark at its ``mark_size`` (:func:`_with_size`), read as the *points* are: over every element of *da* in the plane, and along its own axis in depth, where the points may be components of *da*."""
+    size = da["mark_size"]
+    values = size.values if len(points) == 3 else _spread(size, da)
+    return bsplot.plot_sized(*points, size=values, largest=size.attrs["largest"], ax=ax, **style)
+
+
+def _with_channels(ds, da, output, names):
+    """The array *da* of a sheet with each quantity its channels name as a coordinate, its own values under *output* among them, so that one conversion reaches them all."""
+    named = {n: da if n == output else _without_single(_quantity(ds, da, n), da.dims) for n in names if n not in da.coords}
+    return da.assign_coords({n: quantity.variable for n, quantity in named.items()})
+
+
+def _sheet(ax, da, channels, style):
+    """The surface *da* spans over its two dimensions, its *channels* each named by a coordinate (:func:`_with_channels`), the colour last."""
+    da = _without_single(da, ())
+    *place, shade = (_spread(da.coords[name], da) for name in channels)
+    drawn = np.where(np.isfinite(place).all(axis=0), shade, np.nan)
+    return bsplot.plot_sheet(*place, c=drawn, ax=ax, **_mesh_style(style, drawn))
 
 
 def _without_single(da, keep):
@@ -930,6 +974,9 @@ ${ind}    fig.set_layout_engine("tight")
 <% from tvbo.specify.sources.result_records import network_trial; _trial, _sel = network_trial(L['output'], L['sel']) %>\
     _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % endif
+% if L.get('size'):
+    _whole = _da
+% endif
 % if L['transform']:
     _refuse_padding(_da, ${repr(_sel)})   # the transform reads the array whole, before `sel`, so padding or mixed machine classes anywhere in it are refused
     _da = _registered(_TF, ${repr(L['transform'])}, "transform")(_da)
@@ -938,12 +985,26 @@ ${ind}    fig.set_layout_engine("tight")
 % if L['ref_transform']:
     _da = _registered(_TF, ${repr(L['ref_transform'])}, "transform")(_da)
 % endif
+% if L.get('size'):
+    _da = _with_size(_ds, _da, ${repr(L['size'])}, _whole)   # before `display`, which converts what an axis shows and no size
+% endif
+% if L['mark'] == 'sheet':
+    _da = _with_channels(_ds, _da, ${repr(L['output'])}, ${repr(L['channels'])})
+% endif
 % if L['display']:
     _da = _display(_da, ${repr(L['display'])}, _ds)   # the values the axes show; `sel` above read the stored ones
 % endif
 % if animation and L['frame'] not in ('static', 'cursor'):
     _da = _at(_da, ${repr(animation['over'])}, _pos, ${repr(L['frame'] == 'trail')})
 % endif
+</%def>\
+<%!
+def scatter(layer, da="_da"):
+    """The opening of a scatter call: the axes' own, or the one that reads the mark sizes of *da* where the layer names a ``size``."""
+    return f"_sized(ax, {da}, " if layer.get("size") else "ax.scatter("
+%>
+<%def name="draw_sheet(L)">\
+    _im = _sheet(ax, _da, ${repr(L['channels'])}, ${repr({"cmap": L["cmap"], **L["style"]})})
 </%def>\
 <%def name="ctx_expr(p)">\
 <% _ctx = repr(p['ctx']) if p.get('colour_group') is None else "_on_scale(%r, %d)" % (p['ctx'], p['colour_group']) %>\
@@ -987,14 +1048,18 @@ ${'_rows' if not _which else '_rows[:len(_labels)]' if _which == 'upper' else '_
     ax = fig.add_subplot(_spec, projection="3d")
 % for L in p['layers']:
 ${load_layer(L)}\
+% if L['mark'] == 'sheet':
+${draw_sheet(L)}\
+<% continue %>\
+% endif
     _x = _channel(_ds, _da, ${repr(L['x'])}, 0)
     _y = _channel(_ds, _da, ${repr(L['y'])}, 1)
     _z = _channel(_ds, _da, ${repr(L['z'])}, 2)
 % if L['mark'] == 'scatter' and L['color']:
-    _im = ax.scatter(_x, _y, _z, c=_channel(_ds, _da, ${repr(L['color'])}),
+    _im = ${scatter(L)}_x, _y, _z, c=_channel(_ds, _da, ${repr(L['color'])}),
                      cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % elif L['mark'] == 'scatter':
-    ax.scatter(_x, _y, _z, **${repr(L['style'])})
+    ${scatter(L)}_x, _y, _z, **${repr(L['style'])})
 % else:
     ax.plot(_x, _y, _z, **${repr(L['style'])})
 % endif
@@ -1053,14 +1118,16 @@ ${load_layer(L)}\
         _dim, _labels, _colours = _fan_entries(_ds, _da, ${repr(L['color'])}, ${repr(L['cmap'])}, ${repr(bool(L.get('cmap_declared')))})
         for _i in range(len(_labels)):
             _pts = _da.isel({_dim: _i})
-            ax.scatter(*_scatter_points(_ds, _pts, ${repr(L['x'])}, ${repr(L['y'])}), color=_colours[_i], **${repr(L['style'])})
+            ${scatter(L, '_pts')}*_scatter_points(_ds, _pts, ${repr(L['x'])}, ${repr(L['y'])}), color=_colours[_i], **${repr(L['style'])})
     else:   # a THIRD QUANTITY per point, not a fan of artists: one cloud shaded by the variable it is not plotted against
-        _im = ax.scatter(_x, _y,
+        _im = ${scatter(L)}_x, _y,
                          c=_channel(_ds, _da, ${repr(L['color'])}),
                          cmap=_scale_cmap(${repr(L['cmap'])}), **${repr(L['style'])})
 % else:
-    ax.scatter(_x, _y, **${repr(L['style'])})
+    ${scatter(L)}_x, _y, **${repr(L['style'])})
 % endif
+% elif L['mark'] == 'sheet':
+${draw_sheet(L)}\
 % elif L['mark'] == 'bar':
 % if L['y'] and not L['x']:
     ax.barh(_channel(_ds, _da, ${repr(L['y'])}, 0), np.asarray(_da.values).squeeze(), **${repr(L['style'])})   # categories named on y: one horizontal bar each

@@ -49,12 +49,12 @@ class ${dfun.name}(AbstractDynamics):
         % endif
         % endfor
 
-        % for name, value in [*dfun.derived_parameters, *dfun.states, *dfun.inputs, *dfun.events]:
-        ${name} = ${value}
-        % endfor
-
         % for function in dfun.functions:
 ${function}
+        % endfor
+
+        % for name, value in [*dfun.derived_parameters, *dfun.states, *dfun.inputs, *dfun.events]:
+        ${name} = ${value}
         % endfor
 
         % for name, value in dfun.auxiliaries:

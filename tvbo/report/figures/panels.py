@@ -16,7 +16,7 @@ from tvbo.report.figures.containers import (
     refuse_repeated,
 )
 from tvbo.report.figures.keys import key_entries, legend_kwargs
-from tvbo.report.figures.layers import UsedOnly, default_label, groups_entry, resolve_layer
+from tvbo.report.figures.layers import UsedOnly, default_label, groups_entry, is_shaded, resolve_layer
 from tvbo.report.figures.plain import as_plain, enum_value, resolve_path
 from tvbo.report.figures.rows import group_marks, group_runs, groups_by_label
 from tvbo.report.figures.slots import (
@@ -526,7 +526,7 @@ def resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False) 
         else None
     )
     # One colourbar per panel (not per layer — a split matrix is two layers, one scale), suppressed with `colorbar: false` where the paper prints none. It is slim by default: matplotlib's own default steals ~20% of a small panel's width. A heatmap is unreadable without its scale, so it carries one by default; a scatter shaded by a third quantity still reads as a scatter, and a row of them conventionally shares ONE bar, so that case opts in with `colorbar: true`.
-    _mappable = any(layer["mark"] == "heatmap" or (layer["mark"] == "scatter" and layer["color"]) for layer in layers)
+    _mappable = any(is_shaded(layer) for layer in layers)
     _default_on = any(layer["mark"] == "heatmap" for layer in layers)
     colorbar = _mappable and bool(opts.get("colorbar", _default_on))
     colorbar_kwargs = {"fraction": opts.get("colorbar_fraction", 0.046), "pad": opts.get("colorbar_pad", 0.04)}

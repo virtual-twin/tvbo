@@ -3,7 +3,8 @@
 Each printer subclasses a SymPy code printer and layers on TVBO's array-function vocabulary (defined in `tvbo.specify.equations.expression`), the backend-abstracted array primitives of `tvbo.generate.printing.arrays` (slicing, reductions, broadcasting), and per-backend syntax fixes. `get_printer` selects a printer by target format (`numpy`, `jax`, `julia`, `mtk`, `fortran`, `python`, `lems`, `sympy`), and `render_expression` is the high-level entry point that parses a string or SymPy expression and prints it for the chosen backend.
 """
 
-from sympy import S, Symbol, latex
+from sympy import Basic, S, Symbol, latex
+from sympy.core.function import AppliedUndef
 from sympy.printing import StrPrinter
 
 from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS
@@ -15,6 +16,7 @@ from tvbo.specify.datamodel import Equation
 from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.inlining import inline_functions
+from tvbo.specify.equations.python_syntax import piecewise_of
 
 _PRINTERS = {
     "numpy": NumPyPrinter,
@@ -55,12 +57,41 @@ def get_printer(format, parameters=None, order=None):
     return printer(settings=extra or None)
 
 
+_NOT_REDECLARED = frozenset({"norm", "where", "take_where"})
+"""The names of the notation a record may not give to a function of its own, which would silently stand for tvbo's."""
+
+_SINGLE_VALUED = frozenset({"python", "brian2", "fortran", "lems", "pyrates"})
+"""The formats whose equations compute with single values and hold no array."""
+
+_OF_ARRAYS = {
+    "take_where": "selects entries of an array",
+    "slice_axis": "slices an array",
+    "slice_from": "slices an array",
+    "norm": "is the length of an array",
+}
+"""The calls of the notation that only an array has a value for, each with what it does."""
+
+
+def _of_single_values(expr):
+    """*expr* for a backend that computes with single values: a ``where`` is the ``Piecewise`` it means, and what only an array has (:data:`_OF_ARRAYS`) is refused, in each entry where *expr* is a list."""
+    if isinstance(expr, list | tuple):
+        return type(expr)(map(_of_single_values, expr))
+    if not isinstance(expr, Basic):
+        return expr
+    for call in expr.atoms(AppliedUndef):
+        if says := _OF_ARRAYS.get(call.func.__name__):
+            raise ValueError(f"{call} {says}, and this backend's equations have none.")
+    return expr.replace(
+        lambda node: getattr(node.func, "__name__", None) == "where",
+        lambda node: piecewise_of(*node.args),
+    )
+
+
 def render_expression(
     expression,
     format="jax",
     user_functions=None,
     parameters=None,
-    infer_broadcasting=False,
     preserve_order=False,
     dims=None,
     laid_axes=None,
@@ -80,8 +111,6 @@ def render_expression(
         Custom function name mappings for the printer. These are also passed to parse_eq so they're recognized as functions (not implicit multiplication).
     parameters : list of str, optional
         Parameter names to define as Symbols. These OVERRIDE SymPy built-in functions (e.g., 'gamma' becomes Symbol('gamma'), not the gamma function).
-    infer_broadcasting : bool
-        If True, analyze indexed expressions and automatically add broadcasting dimensions (e.g., rmse[i] -> rmse[:, None] when used with a[i,j]). This enables mathematically correct notation to generate correct array code.
     preserve_order : bool
         If True, keep the source term order (no SymPy Add/Mul canonicalization) so generated code matches reference code operation-for-operation.
     dims : dict, optional
@@ -104,16 +133,18 @@ def render_expression(
         expression, dims = broadcast_by_name(expression, laid_axes, calls), laid_axes
 
     printer = get_printer(format, parameters=parameters, order="none" if preserve_order else None)
+    if format in _SINGLE_VALUED:
+        expression = _of_single_values(expression)
     printer.dims_env, printer.dims_calls = dict(dims or {}), dict(calls or {})
     # User functions extend built-in mappings (don't override if already mapped)
     if user_functions:
         for name, target in user_functions.items():
+            if name in _NOT_REDECLARED:
+                raise ValueError(
+                    f"The record declares a function {name!r}, which every equation reads as tvbo's own {name!r}; name it otherwise."
+                )
             if name not in printer.known_functions:
                 printer.known_functions[name] = target
-
-    # Use broadcasting-aware printing if requested and printer supports it
-    if infer_broadcasting and hasattr(printer, "_print_with_broadcasting"):
-        return printer._print_with_broadcasting(expression)
 
     return printer.doprint(expression)
 

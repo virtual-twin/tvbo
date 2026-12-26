@@ -6,6 +6,8 @@ import logging
 import re
 from pathlib import Path
 
+from tvbo.run.workflow.kit.files import copy_into_bundle
+
 logger = logging.getLogger(__name__)
 
 
@@ -59,15 +61,13 @@ def bundle_modules(names, out_dir: Path, *, seen: set[str] | None = None) -> lis
     A local module (:func:`_local_module`) is a study helper that must travel with the kit. Each is located by :func:`_module_file`, without importing it, so a module whose import fails at emit time (a dependency the emitting environment lacks) is still carried. It is still imported first, since a module may reach a helper of its own through a ``sys.path`` insert it runs on import; a failed import is reported with its error and with the warning that such helpers could not be followed; a name no module answers to is reported too, since the kit's run would fail on it. *seen* threads across calls so a study bundles its experiment callables and its figure ``code_modules`` into one ``code/`` without copying a shared helper twice.
     """
     import importlib
-    import shutil
 
     seen = seen if seen is not None else set()
     bundled: list[str] = []
     code_dir = out_dir / "code"
 
     def _copy(name: str, f: str) -> None:
-        code_dir.mkdir(exist_ok=True)
-        shutil.copy2(f, code_dir / Path(f).name)
+        copy_into_bundle(Path(f), code_dir / Path(f).name)
         bundled.append(Path(f).name)
         seen.add(name)
 

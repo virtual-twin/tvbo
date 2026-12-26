@@ -147,8 +147,10 @@ def ${expl['name']}(state, model_fn, settle=None${', opening=None' if has_transi
 % if expl['strategy'] == 'nsga2':
 ${search.nsga2_body(expl)}\
 % elif expl['branch_seed']:
+    _network = _opened_at(_network, state)
 ${sweep.branch_analysis_body(expl, dt, warmstart_solver_kwargs)}\
 % elif expl['sweep_seeding'] == 'from_previous':
+    _network = _opened_at(_network, state)
 ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
 % else:
 % if expl['axes']:

@@ -46,6 +46,21 @@ def test_two_artifacts_sharing_a_basename_are_refused(tmp_path):
         bundle_script_artifacts(code, tmp_path / "kit")
 
 
+def test_two_experiments_artifacts_sharing_a_basename_are_refused(tmp_path):
+    """The experiments of a kit share its staging dir, so one's array would stand in for the other's; the same array read by both is staged once."""
+    written = set()
+    for d, refused in (("a", False), ("a", False), ("b", True)):
+        store = tmp_path / d / "same.h5"
+        store.parent.mkdir(exist_ok=True)
+        store.write_bytes(d.encode())
+        code = f'x = _load_param("{store}", "w")\n'
+        if refused:
+            with pytest.raises(StudyRunError):
+                bundle_script_artifacts(code, tmp_path / "kit", written)
+        else:
+            assert bundle_script_artifacts(code, tmp_path / "kit", written) == 1
+
+
 def test_resolve_staged_path_finds_a_staged_artifact_by_basename(tmp_path, monkeypatch, store):
     """On the node the author's path is gone; the kit's staging dir answers for it."""
     kit = tmp_path / "kit"
