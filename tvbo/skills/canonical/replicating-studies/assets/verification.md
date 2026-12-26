@@ -224,3 +224,15 @@ Three checks pay for themselves:
 - **Every panel is bound or held.** Walk the recipe's `figures:` block: a panel with `layers:` must have every layer's `used:` resolve to a container under `derivatives/`, and a panel without must carry a `placeholder:`. Then grep every emitted render script for a path into `sourcedata/`. That last one is the integrity rule of this skill made mechanical: a script that can reach the paper's own arrays is a script that can replot them, and no amount of care in review catches it as reliably as a substring search.
 
 The counts these produce are worth binding into the report -- "N layers bound to our own containers, M panels held by a labelled placeholder" is a claim a reader can check, and it is computed rather than asserted.
+
+## When the main result is a prediction, a classification or a test
+
+Reproducing such a number shows that the procedure was followed, not that it supports the claim. Beside the usual check of what training and test data share, five things decide it. The numbers come from one replication, in which a reported gain returned under the split of the released code and not with whole participants held out.
+
+- **Run data without information through the authors' unchanged procedure, before the full replication.** Replace the signal once with random numbers and once with the signals of other units, and leave outcomes and splits as they are. Random numbers scored above 0.9 under a split that shared rows and zero under one that did not, and the signals of other units returned a gain as large as the reported one. No argument about the code says as much for as little.
+- **Show that the published figure was made that way.** A fault in a released notebook may never have reached the figure. Look in the published source data for a trace that only the faulty path leaves, and give the share expected without the fault beside it. Without a trace, the report says that the figure could not be checked.
+- **Look for the answer inside the processing.** Points chosen where the processed signal does best favour the processed signal, and a scan cleaned with the model of its own class carries the class. Choose in other participants than those tested, and repeat with a common, a random and a wrong class.
+- **Plant an effect of known size before reporting that there is none.** Where a planted effect hardly moves the score, a gain of the reported size was out of reach for the method, and that is the finding. Readouts tried after the result is known are named as such.
+- **Close the supplement with every correction at once**, every choice made in other participants than its test, with intervals and a correction for the number of tests. Corrections shown one at a time do not say what the study would have found.
+
+The report states the procedure and its effect on the number and does not guess at intent. Whether and how the authors are told is the user's decision.
