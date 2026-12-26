@@ -14,11 +14,9 @@ This is the canonical example for compatibility with multi-simulator export (NEU
 
 ```{python}
 
-import urllib.request
+from tvbo.adapters.neuroml import read_neuroml_example
 
-url = "https://raw.githubusercontent.com/NeuroML/NeuroML2/master/examples/NML2_SingleCompHHCell.nml"
-with urllib.request.urlopen(url) as resp:
-    text = resp.read().decode()
+text = read_neuroml_example("NML2_SingleCompHHCell.nml")
 
 # Show key structure
 in_cell = False

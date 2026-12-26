@@ -73,7 +73,7 @@ def test_an_equation_defines_no_function_of_its_own():
         ("numpy", "sum(x, 1)", {}, "sum(x, 1)"),
         ("numpy", "sum(x, node)", {"x": ("model", "node")}, "sum(x, 1)"),
         ("jax", "nanmean(x, node)", {"x": ("model", "node")}, "nanmean(x, 1)"),
-        ("julia", "slice_axis(x, end, 0, 2)", {"x": ("model", "end")}, "selectdim(x, 2, 0 + 1:2)"),
+        ("julia", "slice_axis(x, end, 0, 2)", {"x": ("model", "end")}, "selectdim(x, 2, 0 + 1:min(2, size(x, 2)))"),
     ],
 )
 def test_a_printer_writes_an_axis_by_its_position(fmt, expression, dims, written):

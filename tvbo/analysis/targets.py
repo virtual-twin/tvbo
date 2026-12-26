@@ -19,9 +19,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from pydantic import BaseModel
 
 from tvbo.analysis.replication import ANALYSIS_NAME, conforms, pairs_payload
-from tvbo.utils import as_list
+from tvbo.datamodel import Argument, DataRef, Distribution, Equation, Noise
+from tvbo.parse.expression import ARRAY_FUNCTIONS, called_names
+from tvbo.utils import as_list, noise_sigma
 
 SCORECARD_NAME = "target_scores"
 """The name the scorecard container is written under (``ana-targetscores_result.h5``)."""
@@ -203,11 +206,11 @@ def check_quantity_references(study) -> None:
 
 
 def references(study) -> list:
-    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides alike, in declaration order."""
+    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides and spreads alike, in declaration order."""
     return [
         side.used
         for _, q in quantities(scored(study.targets)).values()
-        for side in (q.published, q.reproduced)
+        for side in (q.published, q.reproduced, q.spread)
         if side is not None and side.used is not None
     ]
 
@@ -326,7 +329,7 @@ def _reference_problems(study, quantity) -> list[str]:
 
     analyses = {analysis_name(a): a for a in study_analyses(study)}
     problems = []
-    for side in (quantity.published, quantity.reproduced):
+    for side in (quantity.published, quantity.reproduced, quantity.spread):
         used = getattr(side, "used", None)
         if used is None:
             continue
@@ -369,6 +372,8 @@ def check(study) -> None:
                 problems.append(f"quantity {q.name}: `published` states either a `value` or a `used` reading")
             if q.reproduced is not None and q.reproduced.used is None:
                 problems.append(f"quantity {q.name}: `reproduced` needs `used`")
+            if q.spread is not None and (q.spread.used is None or q.reproduced is None):
+                problems.append(f"quantity {q.name}: `spread` needs `used`, and a `reproduced` side it is the spread of")
             if is_scored:
                 problems += _reference_problems(study, q)
         for c in as_list(target.criteria):
@@ -454,6 +459,7 @@ class _Readings:
     """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None. ``paired`` are the quantities of the scored targets (:func:`scored`), which the replication pairs read."""
 
     def __init__(self, study, results_root, source_dir=None):
+        self.study = study
         self.quantities = quantities(study.targets)
         self.paired = quantities(scored(study.targets))
         self.results_root, self.source_dir = results_root, source_dir
@@ -583,6 +589,68 @@ def score(study, results_root, source_dir=None) -> list[dict]:
     return _score(study, _Readings(study, results_root, source_dir))
 
 
+_SWEPT_DRAWS = re.compile(r"random_seed$|(^|\.)noise\.|(^|\.)nsig$")
+"""The parameter of an exploration axis whose sweep makes the runs random, whatever the base declares."""
+
+_SAMPLERS = frozenset(name for name in ARRAY_FUNCTIONS if name.startswith("sample_"))
+"""The functions of an equation that draw random numbers."""
+
+
+def _draws(node) -> bool:
+    """Whether the declaration *node* draws random numbers: a noise with an amplitude, stated or read from elsewhere, a distribution, a seed it sets or passes as an argument, an equation that calls a sampler (:data:`_SAMPLERS`), a sweep over the seed or over the amplitude of a noise, or a part of it that does. A reference only names draws made elsewhere."""
+    if isinstance(node, Noise):
+        amplitudes = (node.parameters or {}).values()
+        return bool(noise_sigma(node)) or any(getattr(amplitude, "used", None) is not None for amplitude in amplitudes)
+    if isinstance(node, BaseModel) and not isinstance(node, DataRef):
+        written = {slot: getattr(node, slot) for slot in node.model_fields_set}
+        seeded = any(written.get(slot) is not None for slot in ("random_seed", "seed"))
+        return (
+            isinstance(node, Distribution)
+            or seeded
+            or (isinstance(node, Equation) and not _SAMPLERS.isdisjoint(called_names(str(node.rhs or ""))))
+            or _SWEPT_DRAWS.search(str(written.get("parameter"))) is not None
+            or any(map(_draws, written.values()))
+        )
+    if isinstance(node, dict):
+        return isinstance(node.get("seed"), Argument) or any(map(_draws, node.values()))
+    return isinstance(node, list) and any(map(_draws, node))
+
+
+def varies_with(study, ref) -> str:
+    """What a second run of the study's recipe changes in the number *ref* reads (:data:`tvbo.analysis.replication.VARIES_WITH`), followed through the analyses and experiments it comes from, whose declared parameters (``dynamics.<name>``) are settings: ``machine`` where a recorded computing time is among them, else ``draws`` where one of them draws random numbers, else ``nothing``; empty where that cannot be told, because a source is of another study."""
+    from tvbo.data.analysis_io import analysis_name, output_sources, study_analyses
+    from tvbo.data.dataref import iri_scope, with_label_references
+    from tvbo.run.workflow import of_another_study, reference_experiment
+
+    analyses = {analysis_name(a): a for a in study_analyses(study)}
+    experiments = {str(e.id): e for e in as_list(study.experiments)}
+    source_file = getattr(study, "_source_file", None)
+    pending, read, drawn, untold = with_label_references([ref]), set(), False, False
+    while pending:
+        ref = pending.pop()
+        if of_another_study(ref, source_file):
+            untold = True
+            continue
+        kind, _, scoped = iri_scope(ref.iri)
+        name = str(ref.analysis or (scoped if kind == "ana" else ""))
+        output, experiment = str(ref.output or ""), reference_experiment(ref, source_file)
+        if output.startswith("timing__") or output.endswith("__wall_time"):
+            return "machine"
+        if output.startswith("dynamics.") or (name, output, experiment) in read:
+            continue
+        read.add((name, output, experiment))
+        if name in analyses:
+            parts, refs = output_sources(analyses[name], output, study.targets)
+        elif experiment in experiments:
+            parts = [experiments[experiment]]
+            refs = parts[0].declared_references()
+        else:
+            continue
+        pending += refs
+        drawn = drawn or _draws(parts)
+    return "draws" if drawn else "" if untold else "nothing"
+
+
 def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
     rows, pending, unsourced, unreadable = [], [], [], {}
     for name, (target, q) in readings.paired.items():
@@ -593,10 +661,13 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
             continue
         try:
             published, reproduced = readings.get(name, PUBLISHED), readings.get(name, "reproduced")
+            spread = readings.get(name, "spread") if q.spread is not None else None
+            if spread is not None and not np.isfinite(spread):
+                raise ValueError(f"its `spread` is {spread}, which a single run or runs without a value give")
         except ValueError as error:
             unreadable[name] = str(error)
             continue
-        if published is None or reproduced is None:
+        if published is None or reproduced is None or (spread is None and q.spread is not None):
             pending.append(name)
             continue
         rows.append(
@@ -610,6 +681,8 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
                 "units": q.unit or "",
                 "published_source": q.published.locus or "",
                 "reproduced_from": f"{readings.source(name, 'reproduced')}:{q.reproduced.used.output}",
+                "spread": np.nan if spread is None else spread,
+                "varies_with": varies_with(readings.study, q.reproduced.used),
             }
         )
     return rows, pending, unsourced, unreadable

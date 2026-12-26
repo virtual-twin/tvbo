@@ -1,0 +1,1 @@
+- A model with correlated noise or model events runs with tvboptim after 0.5.2, whose solvers carry a `gradient` setting: a solver wrapper passes on every setting of the solver it wraps.
