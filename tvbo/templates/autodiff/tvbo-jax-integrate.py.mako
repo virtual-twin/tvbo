@@ -131,7 +131,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     max_bounds = jnp.array(${[[[get_upper_bound(sv)]] for sv in model.state_variables.values()]})
     % endif
 
-    cX = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, current_state, params_cfun, delay_indices, step)
+    cX = jax.vmap(cfun, in_axes=(None, -1, -1, None, None), out_axes=-1)(weights, history, current_state, params_cfun, delay_indices)
 
     dX0 = dfun(current_state, t, cX, params_dfun)
 % if referenced(['X'], _scheme):
@@ -159,7 +159,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
 
     # Calculate derivative ${k}
     % if per_stage_coupling:
-    c${k} = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, ${k}, params_cfun, delay_indices, step)
+    c${k} = jax.vmap(cfun, in_axes=(None, -1, -1, None, None), out_axes=-1)(weights, history, ${k}, params_cfun, delay_indices)
     d${k} = dfun(${k}, ${at}, c${k}, params_dfun)
     % else:
     d${k} = dfun(${k}, ${at}, cX, params_dfun)
@@ -223,20 +223,12 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     %>
     %if len(cvar_list) > 0:
     cvar = ${array_input(np.array(cvar_list))}
-    % if small_dt:
-    history = history.at[:, step, :].set(next_state[cvar, :])
-    % else:
     _h = jnp.roll(history, -1, axis=1)
     history = _h.at[:, -1, :].set(next_state[cvar, :])
-    % endif
     %else:
     ## When no coupling variables are defined, store all state variables in history
-    % if small_dt:
-    history = history.at[:, step, :].set(next_state)
-    % else:
     _h = jnp.roll(history, -1, axis=1)
     history = _h.at[:, -1, :].set(next_state)
-    % endif
     %endif
 % endif
 ## Return for scan: (carry, output) - output may include derived vars
