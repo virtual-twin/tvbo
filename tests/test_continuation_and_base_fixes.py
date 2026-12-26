@@ -124,7 +124,9 @@ class _Recorder(ContinuationAdapter):
 
 def _dynamics(name):
     """A dynamics stand-in declaring the one parameter ``x`` a `_continuation` frees."""
-    return SimpleNamespace(name=name, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))})
+    return SimpleNamespace(
+        name=name, state_variables={}, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))}
+    )
 
 
 def _continuation(dynamics=None):
@@ -294,11 +296,22 @@ def test_bifurcationkit_renders_both_spellings_of_a_codim2_branch_alike():
     assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render_code()
 
 
+class AutoSolution(str):
+    """An AUTO solution stand-in: its label, which takes the numbers a run started from it is given."""
+
+    def __setitem__(self, key, value):
+        pass
+
+
 class _Bundle(list):
-    """An AUTO result bundle stand-in: its branches' special-point labels, and a label lookup that returns the label."""
+    """An AUTO result bundle stand-in: its branches' special-point labels, and a label lookup that returns the solution."""
 
     def __call__(self, label):
-        return label
+        return AutoSolution(label)
+
+
+HOPF_RUN = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
+"""An AUTO run that labels one Hopf point."""
 
 
 @pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
@@ -311,28 +324,16 @@ def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
 
     started = []
     auto = SimpleNamespace(run=lambda **kw: started.append(kw) or ["R"], sv=lambda *a: None, merge=lambda r: r)
-    bundle = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
-    kwargs_eq = {
-        "EPSL": 1e-7,
-        "EPSU": 1e-7,
-        "ITNW": 5,
-        "ITMX": 9,
-        "EPSS": 1e-5,
-        "RL0": -10.0,
-        "RL1": 20.0,
-        "DSMAX": 0.1,
-        "DSMIN": 1e-6,
-        "IADS": 1,
-    }
+    kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
     out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=bundle, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
+        auto=auto, R_eq=HOPF_RUN, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
     )
     # AUTO bounds the principal parameter by RL0/RL1 and the second by UZSTOP; the branch's `bothside` runs both directions.
     assert [(kw["data"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"], kw["DS"]) for kw in started] == [
         ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, 0.01),
         ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, -0.01),
     ]
-    assert [entry[:4] for entry in out] == [("hopf_curve_in_b_HB1", "hopf", "I", "b")]
+    assert [entry[:3] for entry in out] == [("hopf_curve_in_b_HB1", "hopf", "b")]
 
 
 @pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
@@ -343,10 +344,9 @@ def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
     experiment = _codim2_experiment(["b"], source_point)
     cont = experiment.continuations["eq_in_I"]
     auto = SimpleNamespace(run=lambda **kw: ["R"], sv=lambda *a: None, merge=lambda r: r)
-    bundle = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
     kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
     out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=bundle, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
+        auto=auto, R_eq=HOPF_RUN, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
     )
     assert [entry[0] for entry in out] == [stored]
 
@@ -373,21 +373,10 @@ def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
     assert not PyRatesBifurcationAdapter.is_codim2(cont.branches["po_from_hopf"], cont)
 
     started = []
-    adapter = PyRatesBifurcationAdapter(experiment)
-    adapter._find_special_points = lambda ode, name, kind: [f"{kind}1"]
-    ode = SimpleNamespace(run=lambda **kw: started.append(kw) or (None, None))
+    ode = SimpleNamespace(run=lambda **kw: started.append(kw) or (None, "R"))
     names = pyrates_names(experiment.dynamics, fortran=True)
-    adapter._run_codim2_branch(
-        ode,
-        "param",
-        branch,
-        cont,
-        names["I"],
-        -10.0,
-        20.0,
-        names=names,
-        model=experiment.dynamics,
-        param_idx={names["b"]: 3},
+    PyRatesBifurcationAdapter(experiment)._run_codim2_branch(
+        ode, HOPF_RUN, branch, cont, (names["I"], -10.0, 20.0), experiment.dynamics, names
     )
     assert [(kw["starting_point"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"]) for kw in started] == [
         ("HB1", [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]})
@@ -395,31 +384,24 @@ def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
 
 
 @pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
-def test_pyrates_names_a_codim2_curve_after_its_branch(monkeypatch, source_point, stored):
+def test_pyrates_names_a_codim2_curve_after_its_branch(source_point, stored):
     """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
     from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-    from tvbo.analysis.bifurcation import BifurcationResult
     from tvbo.codegen.pyrates import pyrates_names
 
     experiment = _codim2_experiment(["b"], source_point)
     cont = experiment.continuations["eq_in_I"]
-    monkeypatch.setattr(BifurcationResult, "from_pycobi", classmethod(lambda cls, **kw: cls(branch=None)))
-    adapter = PyRatesBifurcationAdapter(experiment)
-    adapter._find_special_points = lambda ode, name, kind: [f"{kind}1"]
     names = pyrates_names(experiment.dynamics, fortran=True)
-    curves = adapter._run_codim2_branch(
-        SimpleNamespace(run=lambda **kw: (None, None)),
-        "param",
+    curves = PyRatesBifurcationAdapter(experiment)._run_codim2_branch(
+        SimpleNamespace(run=lambda **kw: (None, "R")),
+        HOPF_RUN,
         cont.branches["hopf_curve_in_b"],
         cont,
-        names["I"],
-        -10.0,
-        20.0,
-        names=names,
-        model=experiment.dynamics,
-        param_idx={names["b"]: 3},
+        (names["I"], -10.0, 20.0),
+        experiment.dynamics,
+        names,
     )
-    assert [curve.name for curve in curves] == [stored]
+    assert curves == [(stored, "hopf", "b", "R")]
 
 
 @pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation"])

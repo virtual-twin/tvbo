@@ -93,17 +93,13 @@ plt.gca().set_xlim(-2, 2); plt.gca().set_ylim(-2, 2); plt.show()
 
 ## PyRates / PyCoBi
 
-PyRates itself can represent the 1-D system fine, and AUTO-07p continues it without trouble — but PyCoBi's summary builder requires `NDIM >= 2` and raises `KeyError('U(1)')` on scalar ODEs. The adapter detects this and raises a clear `NotImplementedError`:
+PyRates writes the model as Fortran, which AUTO-07p continues through PyCoBi.
 
 ```{python}
-try:
-    result_py = exp.run("pyrates-bifurcation")
-    result_py.continuations["sn_in_a"].plot(VOI="x")
-except NotImplementedError as e:
-    print(e)
+result_py = exp.run("pyrates-bifurcation")
+result_py.continuations["sn_in_a"].plot(VOI="x")
+plt.gca().set_xlim(-2, 2); plt.gca().set_ylim(-2, 2); plt.show()
 ```
-
-For 1-D toy systems use `auto-07p` (below) or `bifurcationkit.jl`.
 
 ## AUTO-07p (NumCont)
 

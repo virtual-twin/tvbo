@@ -1062,6 +1062,9 @@ class ContinuationAdapter(BaseAdapter):
     CONTINUES_FROM_CYCLES = False
     """Whether the backend runs the branches of a periodic-orbit branch (`cycle_branches`): its folds continued in two parameters, and its cycles continued in a second parameter."""
 
+    BRANCH_COLUMNS = frozenset({"step", "param", "param2", "period", "stable", "specialpoint", "branch_id"})
+    """What a result states of each step beside the states and the freed parameters."""
+
     RENDERS_A_CONTINUATION = True
     """Whether the backend's source is a continuation's workflow, which `render_code` refuses to render for an experiment that declares none; `False` where the source is the model alone."""
 
@@ -1112,7 +1115,7 @@ class ContinuationAdapter(BaseAdapter):
         """Refuse a *continuation* of *model* that no continuation backend runs, or runs only by guessing what it asks for, naming it by *name*, else by its own.
 
         Raises:
-            ValueError: If the continuation holds a parameter on a backend that holds none (`HOLDS_PARAMETERS`); if it, or the nested continuation of one of its branches, frees a parameter *model* does not declare; if it starts by an ``initial_state.method`` other than the `START_METHODS`, ``from_branch`` among them; if it frees no parameter, or more than one, since a two-parameter continuation is a branch of a one-parameter one (`is_codim2`); if a parameter it or a branch continues in has a bound neither it nor *model* declares (`parameter_bounds`); if a branch starts from no point a backend can read (`source_point`); if a branch and its nested continuation disagree on `bothside`; or if *model* has more than one mode, an axis no continuation backend lowers into the continued system.
+            ValueError: If the continuation holds a parameter on a backend that holds none (`HOLDS_PARAMETERS`); if it, or the nested continuation of one of its branches, frees a parameter *model* does not declare; if it starts by an ``initial_state.method`` other than the `START_METHODS`, ``from_branch`` among them; if it frees no parameter, or more than one, since a two-parameter continuation is a branch of a one-parameter one (`is_codim2`); if a parameter it or a branch continues in has a bound neither it nor *model* declares (`parameter_bounds`); if a branch starts from no point a backend can read (`source_point`); if a branch and its nested continuation disagree on `bothside`; if a state or a freed parameter is named like a column of the result (`BRANCH_COLUMNS`); or if *model* has more than one mode, an axis no continuation backend lowers into the continued system.
         """
         from tvbo.utils import as_list
 
@@ -1124,6 +1127,11 @@ class ContinuationAdapter(BaseAdapter):
         if continuation is None:
             return
         label = name or getattr(continuation, "name", None) or "?"
+        freed = [str(p.name) for p in as_list(getattr(continuation, "free_parameters", None))]
+        if taken := sorted(cls.BRANCH_COLUMNS & {*map(str, model.state_variables), *freed}):
+            raise ValueError(
+                f"continuation {label!r}: {taken} names a state or a freed parameter of {model.name!r} and a column of every continuation result; rename it in the model."
+            )
         held = [str(h.parameter) for h in as_list(getattr(continuation, "held_parameters", None))]
         if held and not cls.HOLDS_PARAMETERS:
             raise ValueError(
@@ -1202,31 +1210,69 @@ class ContinuationAdapter(BaseAdapter):
         return own + [below for branch in own for below in cls.branches_of(getattr(branch, "continuation", None)).values()]
 
     @staticmethod
-    def setting(slot: str, continuation, parent=None, read=None):
+    def setting(slot: str, continuation, parent=None):
         """*slot* of *continuation*, or of *parent* where *continuation* leaves it unset: how a branch's nested continuation inherits every setting it leaves unset from its parent on every backend (`BranchSwitch.continuation`).
 
-        *read* reads a slot off one continuation, `getattr` by default; an AUTO-07p backend passes its constant reader, which reads an AUTO constant through the slot it corresponds to. ``None`` where neither declares it, so the caller names its backend's default for the run.
+        ``None`` where neither declares it, so the caller names its backend's default for the run.
         """
-        read = read or (lambda declaring, name: getattr(declaring, name, None))
-        value = read(continuation, slot) if continuation is not None else None
-        return read(parent, slot) if value is None and parent is not None else value
+        value = getattr(continuation, slot, None)
+        return getattr(parent, slot, None) if value is None else value
 
-    AUTO_NEWTON_CONSTANTS = {
+    AUTO_CONSTANTS = {
+        "NMX": ("max_steps", int, 1000),
+        "DS": ("ds", float, 0.01),
+        "DSMIN": ("ds_min", float, 1e-6),
+        "DSMAX": ("ds_max", float, 0.1),
         "EPSL": ("newton_tol", float, 1e-7),
         "EPSU": ("newton_tol", float, 1e-7),
         "ITNW": ("newton_max_iterations", int, 5),
         "ITMX": ("newton_max_iterations", int, 9),
     }
-    """The AUTO-07p constants the Newton settings set on both AUTO-07p backends, each with the slot it is read from, its type and AUTO-07p's own default. AUTO tests the Newton correction rather than the residual, so ``newton_tol`` sets both of its relative criteria, EPSL on the parameter and EPSU on the state."""
+    """The AUTO-07p constants a continuation declares, each with its slot, its type and its value where the slot is unset. AUTO tests the Newton correction rather than the residual, so ``newton_tol`` sets both of its relative criteria, EPSL on the parameter and EPSU on the state."""
+
+    AUTO_FIXED_CONSTANTS = {"EPSS": 1e-6, "NWTN": 3, "IADS": 1, "IAD": 3, "ISP": 2, "MXBF": 50}
+    """The AUTO-07p constants of every run on both AUTO backends: how precisely it locates a special point and how it adapts."""
+
+    AUTO_LABELS = 9000
+    """How many solutions a run saves at most. AUTO-07p writes a solution's number in four digits, and a run of more than 9999 cannot be read back."""
 
     @classmethod
-    def auto_newton_constants(cls, continuation, parent=None) -> dict:
-        """The `AUTO_NEWTON_CONSTANTS` of *continuation*, each slot it leaves unset taken from *parent* (`setting`), else AUTO-07p's default."""
-        constants = {}
-        for key, (slot, cast, default) in cls.AUTO_NEWTON_CONSTANTS.items():
+    def auto_constants(cls, continuation, parent=None) -> dict:
+        """The constants of a run of *continuation* on both AUTO backends: `AUTO_FIXED_CONSTANTS`, and those it declares (`AUTO_CONSTANTS`), each slot it leaves unset taken from *parent* (`setting`). A result is read from the solutions a run saves, so it saves every step, or every n-th where its steps are more than `AUTO_LABELS`."""
+        constants = dict(cls.AUTO_FIXED_CONSTANTS)
+        for key, (slot, cast, default) in cls.AUTO_CONSTANTS.items():
             value = cls.setting(slot, continuation, parent)
             constants[key] = cast(default if value is None else value)
+        constants["NPR"] = 1 + constants["NMX"] // cls.AUTO_LABELS
         return constants
+
+    @classmethod
+    def auto_mesh(cls, branch, parent=None) -> dict:
+        """The mesh AUTO-07p solves the cycles of *branch* on: the ``mesh_intervals`` and ``degree`` of its discretization, else of the one of *parent*, the branch of cycles it starts from, else of the schema's default one."""
+        from tvbo.datamodel import Discretization
+
+        discretization = cls.setting("discretization", branch, parent) or Discretization()
+        return {"NTST": cls.mesh_setting(discretization, "mesh_intervals"), "NCOL": cls.mesh_setting(discretization, "degree")}
+
+    @staticmethod
+    def mesh_setting(discretization, name: str) -> int:
+        """The integer *name* (``mesh_intervals`` or ``degree``) of *discretization*: its parameter of that name where declared, the slot ``mesh_adaptation`` also uses, else its attribute, which carries the schema's default."""
+        declared = getattr((discretization.parameters or {}).get(name), "value", None)
+        return int(getattr(discretization, name) if declared is None else declared)
+
+    @classmethod
+    def auto_points(cls, run, kind: str, index: int | None = None) -> list[str]:
+        """AUTO's labels, ``HB1`` the first, of the special points of the code *kind* on the branches of *run* that *index* selects (`select_points`)."""
+        found = sum(len(branch.labels.by_label.get(kind) or {}) for branch in run)
+        return cls.select_points([f"{kind}{ordinal}" for ordinal in range(1, found + 1)], index)
+
+    @classmethod
+    def free_parameter(cls, cont, model) -> tuple[str, float, float]:
+        """The name of the primary free parameter of *cont* and its bounds, as `parameter_bounds` resolves them."""
+        from tvbo.utils import as_list
+
+        first = as_list(cont.free_parameters)[0]
+        return (str(first.name), *cls.parameter_bounds(first, model, f"continuation {getattr(cont, 'name', None)!r}"))
 
     @staticmethod
     def parameter_bounds(free_parameter, model, owner: str) -> tuple[float, float]:

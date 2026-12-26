@@ -112,12 +112,6 @@ def _refuse_unread_branch_options(br):
     _refuse_unread_options(br.continuation, "continuation", f"the continuation of branch {name!r}")
 
 
-def _mesh_setting(disc, name):
-    """The integer *name* (``mesh_intervals`` or ``degree``) of the discretization *disc*: its parameter of that name where declared, the slot ``mesh_adaptation`` also uses, else its attribute, which carries the schema's default."""
-    value = _get_param(disc, name)
-    return int(value if value is not None else _get(disc, name))
-
-
 def _julia_solver(method):
     """The DifferentialEquations.jl solver a declared `Solver.method` names (`julia_solver`), or ``None`` where none is declared."""
     method = _str(method)
@@ -300,8 +294,8 @@ class BifurcationKitAdapter(ContinuationAdapter):
         method = _str(_get(disc, "method"))
 
         # Collocation/trapezoid params, each a declared parameter or else the attribute with its schema default
-        mesh_intervals = _mesh_setting(disc, "mesh_intervals")
-        degree = _mesh_setting(disc, "degree")
+        mesh_intervals = ContinuationAdapter.mesh_setting(disc, "mesh_intervals")
+        degree = ContinuationAdapter.mesh_setting(disc, "degree")
         meshadapt = _get_param(disc, "mesh_adaptation")
         jacobian = _str(_get_option(disc, "jacobian"))
 
@@ -473,7 +467,6 @@ class BifurcationKitAdapter(ContinuationAdapter):
         for kept in eval_with_auto_install("codim2_results"):
             br_obj = kept.branch
             res = BifurcationResult(br=br_obj, model=model, ICS=ICS, name=str(kept.name), **kwargs)
-            res._is_codim2 = True
             res._source_type = kinds.get(continuation_kind(br_obj), "fold")
             if res.n_steps:
                 recorded = [c for c in res.branch.data_vars if c in model.parameters]
