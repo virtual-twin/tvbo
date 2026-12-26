@@ -68,8 +68,8 @@ def test_a_study_frames_its_records_wherever_the_run_writes(tmp_path):
 
 def test_an_analysis_records_in_the_frame_its_experiments_do(tmp_path, monkeypatch):
     """With no `-o`, an analysis container is named in the same frame as the experiment containers it reads, not in the results directory it was written to."""
-    import tvbo.run.analysis.analysis_io as analysis_io
     import tvbo.run.study as study_run
+    from tvbo.run.analysis import execute
 
     database = tmp_path / "database" / "experiments"
     database.mkdir(parents=True)
@@ -82,7 +82,7 @@ def test_an_analysis_records_in_the_frame_its_experiments_do(tmp_path, monkeypat
         on_done("probe", Path(results_root) / "ana-probe_result.h5")
         return []
 
-    monkeypatch.setattr(analysis_io, "run_analyses", _written)
+    monkeypatch.setattr(execute, "run_analyses", _written)
     monkeypatch.setattr(study_run, "_emit_provenance", lambda ctx, *a, **k: frames.append(ctx["study_root"]))
     study_run._run_study_analyses(None, [object()], str(spec), root, stage="after")
 

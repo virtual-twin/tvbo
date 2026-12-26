@@ -171,9 +171,9 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         >>> print(exp.dynamics.name)  # 'tsodyks'
         >>> print(list(exp.network.dynamics.keys()))  # ['tsodyks', 'depression', 'facilitation']
         """
-        from tvbo.generate.backends.pyrates.circuit import from_pyrates_yaml_all
+        from tvbo.generate.backends.pyrates.reader import read_operators
 
-        dynamics_dicts = from_pyrates_yaml_all(filepath)
+        dynamics_dicts = read_operators(filepath)
 
         # Convert dicts to _dm().Dynamics instances using lightweight construction
         dynamics = {}

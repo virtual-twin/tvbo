@@ -19,7 +19,9 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network  # noqa: E402
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analyses, run_analysis
+from tvbo.run.analysis.order import used_cohorts
 from tvbo.run.study_manifest import _analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
 from tvbo.specify.sources import cohort, dataref  # noqa: E402
@@ -197,7 +199,7 @@ def test_a_pinned_member_is_read_the_same_whichever_session_runs(two_sessions):
 
 def test_a_member_named_by_another_result_is_read_as_a_written_one(root, tmp_path):
     """`sel: {subject: {used: ...}}` reads the one member that result names, whichever subject runs."""
-    xr.Dataset({"observation__member": ((), "02")}).to_netcdf(analysis_io.container_path("drawn", tmp_path), engine="h5netcdf")
+    xr.Dataset({"observation__member": ((), "02")}).to_netcdf(container_path("drawn", tmp_path), engine="h5netcdf")
     referenced = DataRef(**_member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}}))
     read = dataref.resolve_dataref(referenced, datasets=[_dataset(root)], results_root=tmp_path, subject="sub-03")
     np.testing.assert_array_equal(read.values, _raw("02")[1])
@@ -211,9 +213,7 @@ def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, t
     from tvbo.report.checks import study as study_checks
 
     if drawn:
-        xr.Dataset({"observation__member": ((), "02")}).to_netcdf(
-            analysis_io.container_path("drawn", tmp_path), engine="h5netcdf"
-        )
+        xr.Dataset({"observation__member": ((), "02")}).to_netcdf(container_path("drawn", tmp_path), engine="h5netcdf")
     picked = _member("length", sel={"subject": {"used": {"analysis": "drawn", "output": "member"}}})
     analyses = [
         Analysis(name="drawn", callable={"module": "numpy", "name": "mean"}, arguments={"a": {"value": 1}}),
@@ -222,7 +222,7 @@ def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, t
     study = SimpleNamespace(experiments=[], analyses=analyses, datasets=[_dataset(root)])
     assert study_checks.binding_problems(study, tmp_path) == ([], 0, 0 if drawn else 1)
     if drawn:
-        analysis_io.run_analysis(analyses[1], tmp_path, datasets=[_dataset(root)])
+        run_analysis(analyses[1], tmp_path, datasets=[_dataset(root)])
 
 
 def _analyses():
@@ -238,7 +238,7 @@ def _analyses():
 
 
 def test_cohort_aggregates_are_equation_analyses_at_the_declared_precision(root, tmp_path):
-    mean_path, presence_path = analysis_io.run_analyses(_analyses(), tmp_path / "results", datasets=[_dataset(root)])
+    mean_path, presence_path = run_analyses(_analyses(), tmp_path / "results", datasets=[_dataset(root)])
     mean = xr.open_dataset(mean_path, engine="h5netcdf")["observation__toy_mean"].load()
     presence = xr.open_dataset(presence_path, engine="h5netcdf")["observation__toy_presence"].load()
     assert mean.dims == ("node_i", "node_j") and list(mean["node_i"].values) == LABELS
@@ -249,7 +249,7 @@ def test_cohort_aggregates_are_equation_analyses_at_the_declared_precision(root,
 
 
 def test_the_container_states_its_equation_and_its_cohort(root, tmp_path):
-    (path, _) = analysis_io.run_analyses(_analyses(), tmp_path / "results", datasets=[_dataset(root)])
+    (path, _) = run_analyses(_analyses(), tmp_path / "results", datasets=[_dataset(root)])
     record = yaml.safe_load(dataref.sidecar_path(path).read_text())
     assert record["equation"] == {"rhs": "weight"} and record["aggregate"] == {"over": "subject", "type": "mean"}
     assert "callable" not in record
@@ -263,8 +263,8 @@ def test_the_container_states_its_equation_and_its_cohort(root, tmp_path):
 
 def test_changing_a_cohorts_members_changes_the_analysis_digest(root):
     analysis = _analyses()[0]
-    four = analysis_io.used_cohorts(analysis, [_dataset(root)])
-    three = analysis_io.used_cohorts(analysis, [_dataset(root, MEMBERS[:3])])
+    four = used_cohorts(analysis, [_dataset(root)])
+    three = used_cohorts(analysis, [_dataset(root, MEMBERS[:3])])
     assert _analysis_fingerprint(analysis, four) != _analysis_fingerprint(analysis, three)
     assert _analysis_fingerprint(analysis, {}) == _analysis_fingerprint(analysis)
 
@@ -277,7 +277,7 @@ def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root,
 
     results = tmp_path / "results"
     analyses = _analyses()[:1]
-    analysis_io.run_analyses(analyses, results, datasets=[_dataset(root)])
+    run_analyses(analyses, results, datasets=[_dataset(root)])
     renamed = Dataset(dataset_id="toy_sc", bids_root=str(root), cohorts=[{"cohort_id": "renamed", "members": MEMBERS}])
 
     problems = stale_or_missing_analyses(
@@ -328,7 +328,7 @@ def _expected(subject: str, min_presence: float = 0.75):
 @pytest.fixture
 def results(root, tmp_path):
     out = tmp_path / "results"
-    analysis_io.run_analyses(_analyses(), out, datasets=[_dataset(root)])
+    run_analyses(_analyses(), out, datasets=[_dataset(root)])
     return out
 
 
@@ -707,7 +707,7 @@ def _kit_study_experiment(root, tmp_path):
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
-    analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
+    run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
     fc_root = tmp_path / "functional_connectomes"
     for subject in LISTED:
         _write_fc(fc_root, subject)
@@ -787,7 +787,7 @@ def test_a_kit_stages_the_results_its_experiment_reads_from_experiments_it_does_
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
     results = study_path("results", root=tmp_path)
-    analysis_io.run_analyses(_analyses(), results, datasets=[_dataset(root)])
+    run_analyses(_analyses(), results, datasets=[_dataset(root)])
     group = [f"exp-9_model-Toy_{part}" for part in ("result.h5", "result.yaml", "network.h5", "network.yaml")]
     shards = [f"sub-{s}_exp-8_model-Toy_result.h5" for s in LISTED]
     for name in [*group, *shards, "exp-90_model-Toy_result.h5"]:
@@ -916,7 +916,7 @@ def test_a_kit_stages_an_analysis_a_parameter_reads(root, tmp_path):
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
-    analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
+    run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
     ref = {"analysis": "toy_mean", "output": "toy_mean"}
     experiment = _reading_outside_its_network(root, tmp_path, _on_a_dynamics_parameter, ref=ref)
     assert experiment.network.referenced_analyses() == []
@@ -938,7 +938,7 @@ def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
-    analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
+    run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
     ref = {"analysis": "toy_mean", "output": "toy_mean"}
     experiment = _reading_outside_its_network(root, tmp_path, _on_an_observer_producer_argument, ref=ref)
     assert experiment.referenced_analyses() == ["toy_mean"]

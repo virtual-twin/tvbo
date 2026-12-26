@@ -17,7 +17,8 @@ from matplotlib.image import BboxImage  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import tvbo.specify.datamodel.pydantic as P  # noqa: E402
-from tvbo.report.figures import bsplot  # noqa: E402
+from tvbo.report.figures.script import render, render_code
+from tvbo.report.figures.theme import resolve_color  # noqa: E402
 
 TINT = "#808080"
 BOUNDS = [0.5, 0.1, 0.9, 0.4]
@@ -48,7 +49,7 @@ def _figure(trim=False, **backdrop):
 
 def _render(tmp_path, figure):
     """The rendered figure and the pixels it saved, the bottom row first."""
-    fig = bsplot.render(figure, str(tmp_path), str(tmp_path / "b.png"))
+    fig = render(figure, str(tmp_path), str(tmp_path / "b.png"))
     with Image.open(tmp_path / "b.png") as saved:
         return fig, np.asarray(saved.convert("RGB"), dtype=float)[::-1] / 255.0
 
@@ -103,7 +104,7 @@ def test_a_backdrop_without_a_fade_is_flat(tmp_path):
 
 def test_a_backdrop_without_a_colour_takes_the_palette_surface(tmp_path):
     _, pixels = _render(tmp_path, _figure())
-    assert _at(pixels, 0.7, 0.25) == pytest.approx(to_rgb(bsplot.resolve_color("surface")), abs=0.02)
+    assert _at(pixels, 0.7, 0.25) == pytest.approx(to_rgb(resolve_color("surface")), abs=0.02)
 
 
 def test_a_trimmed_save_keeps_the_whole_backdrop(tmp_path):
@@ -128,9 +129,9 @@ def test_a_trimmed_save_keeps_the_whole_backdrop(tmp_path):
 )
 def test_bounds_that_are_no_rectangle_on_the_page_are_refused(tmp_path, bounds):
     with pytest.raises(ValueError, match="backdrop 0: `bounds`"):
-        bsplot.render_code(_figure(bounds=bounds), str(tmp_path), "b.png")
+        render_code(_figure(bounds=bounds), str(tmp_path), "b.png")
 
 
 def test_a_colour_matplotlib_does_not_read_is_refused(tmp_path):
     with pytest.raises(ValueError, match="backdrop 0: `color` 'not-a-colour'"):
-        bsplot.render_code(_figure(color="not-a-colour"), str(tmp_path), "b.png")
+        render_code(_figure(color="not-a-colour"), str(tmp_path), "b.png")

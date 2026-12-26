@@ -13,7 +13,7 @@ import pytest
 import sympy as sp
 import yaml
 
-from tvbo.generate.printing.code import FortranPrinter
+from tvbo.generate.printing.fortran import FortranPrinter
 
 MODELS = Path(__file__).resolve().parents[1] / "tvbo" / "explore" / "database" / "models"
 

@@ -19,7 +19,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 COUPLING = [0.1, 1.0, 10.0]
 SPEED = [1.0, 2.0, 3.0, 4.0]
@@ -67,7 +67,7 @@ def _points(study, sel=None):
             )
         },
     )
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     (dots,) = [c for c in fig.axes[0].collections if type(c).__name__ == "PathCollection"]
     return np.asarray(dots.get_offsets())
 

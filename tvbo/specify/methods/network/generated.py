@@ -34,7 +34,7 @@ class Generated:
             return True
         if self._db_procedure_for(gg) is not None:
             return True
-        return self._db_python_binding_for(gg) is not None or self._db_networkx_binding_for(gg) is not None
+        return self._db_binding_for(gg, "python") is not None or self._db_binding_for(gg, "networkx") is not None
 
     # Cache the curated GraphGenerator YAML entry by type so `_is_materialized` / `_resolve` don't re-read+parse the same generator from disk on every network (a reservoir net resolves one per subnetwork). A missing entry is cached as None to avoid repeat lookups.
     _GG_ENTRY_CACHE: ClassVar[dict[str, dict[str, Any] | None]] = {}
@@ -66,19 +66,10 @@ class Generated:
         return entry
 
     @classmethod
-    def _db_python_binding_for(cls, gg) -> dict[str, Any] | None:
-        """The `bindings.python` block of `gg`'s curated entry, if any.
-
-        The legacy / escape-hatch path: most generators are now interpreted from their symbolic ``procedure:`` block (see ``_db_procedure_for`` and the generic engine), and only genuine library wrappers keep a python binding.
-        """
+    def _db_binding_for(cls, gg, library: str) -> dict[str, Any] | None:
+        """The binding of `gg`'s curated entry to *library*, if any: ``networkx``, which makes it a library generator (`tvbo.specify.methods.network.generators.catalog.library_weights`), or ``python``, for a generator its symbolic ``procedure:`` block (`_db_procedure_for`) cannot state."""
         entry = cls._db_generator_entry(gg) or {}
-        return ((entry.get("bindings") or {}).get("python")) or None
-
-    @classmethod
-    def _db_networkx_binding_for(cls, gg) -> dict[str, Any] | None:
-        """The `bindings.networkx` block of `gg`'s curated entry, which makes it a library generator (`tvbo.specify.methods.network.generators.catalog.library_weights`), if any."""
-        entry = cls._db_generator_entry(gg) or {}
-        return ((entry.get("bindings") or {}).get("networkx")) or None
+        return (entry.get("bindings") or {}).get(library) or None
 
     @staticmethod
     def _callable_kwargs(fn, kwargs, defaults):
@@ -152,8 +143,8 @@ class Generated:
         library = (
             cb is None
             and procedure is None
-            and self._db_python_binding_for(gg) is None
-            and self._db_networkx_binding_for(gg) is not None
+            and self._db_binding_for(gg, "python") is None
+            and self._db_binding_for(gg, "networkx") is not None
         )
         trial = _realised_trial(self)
         if trial is not None and kwargs.get("seed") is not None:
@@ -187,7 +178,7 @@ class Generated:
                 module_name = getattr(cb, "module", None)
                 func_name = getattr(cb, "name", None)
             else:
-                binding = self._db_python_binding_for(gg) or {}
+                binding = self._db_binding_for(gg, "python") or {}
                 lib = binding.get("library") or ""
                 callable_name = binding.get("callable")
                 if not callable_name:

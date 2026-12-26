@@ -19,7 +19,7 @@ Every solve here takes the experiment's `get_solver(solver_kwargs=...)`, the run
 Resolution (axis→state-path, envelope signal → observe code, record → callable + source var index, segment/transient times, up/down/bidirectional → bothways) is done in the experiment template's context blocks; these defs only lay out code from that clean metadata. `_adiabatic_scan` is imported once at module top, gated by `has_warmstart`; `ExplorationResult`/`Bunch`/`jnp` are already in scope.
 </%doc>\
 <%!
-from tvbo.generate.backends.tvboptim.utils import axis_keypath
+from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
 %>
 ##
 <%def name="warmstart_sweep_body(expl, dt, solver_kwargs='')">\

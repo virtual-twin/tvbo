@@ -14,7 +14,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.digests import source_digests
+from tvbo.run.analysis.execute import _dref, run_analysis
 from tvbo.specify.datamodel import Analysis, ProcedureStep
 
 TOY = """\
@@ -71,7 +73,7 @@ def study(tmp_path, bare_venv):
     shutil.copytree(bare_venv, root / "sourcedata" / "toy-env", symlinks=True)
     _install(root / "sourcedata" / "toy-env")
     (tmp_path / "log.txt").write_text("")
-    path = analysis_io.container_path("source", root / "derivatives" / "tvbo")
+    path = container_path("source", root / "derivatives" / "tvbo")
     path.parent.mkdir(parents=True)
     w = xr.DataArray(np.arange(4.0).reshape(2, 2), dims=["target", "source"])
     xr.Dataset({"observation__w": w}).to_netcdf(path, engine="h5netcdf")
@@ -116,7 +118,7 @@ def _analysis(root, timing=None, steps=None, output=None, arguments=None, enviro
 
 
 def _run(analysis, root):
-    path = analysis_io.run_analysis(analysis, root / "derivatives" / "tvbo", source_dir=root)
+    path = run_analysis(analysis, root / "derivatives" / "tvbo", source_dir=root)
     return xr.load_dataset(path, engine="h5netcdf"), path
 
 
@@ -127,7 +129,7 @@ def test_chained_library_calls_run_in_the_declared_environment(study):
     assert ds["observation__total"].dims == ("node",)
     assert sorted(v for v in ds.data_vars) == ["observation__total"]
     assert _log(study).read_text() == "params\nrun\n"
-    record = yaml.safe_load(analysis_io._dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
     assert record["environment"] == {"environment_type": "venv", "dataLocation": str(study / "sourcedata" / "toy-env")}
     assert record["procedure"]["steps"]["activity"]["callable"] == "toycomp.run"
 
@@ -235,11 +237,11 @@ def test_an_image_named_by_a_tag_alone_cannot_be_told_unchanged(study):
         name="pinned", environment={"name": "d", "environment_type": "docker", "container_image": "python@sha256:abc"}
     )
     tagged = Analysis(name="tagged", environment={"name": "d", "environment_type": "docker", "container_image": "python:3.12"})
-    assert analysis_io.source_digests(pinned, study)["environment"]
-    assert analysis_io.source_digests(tagged, study) == {"environment": None}
-    path = analysis_io.container_path("tagged", study / "derivatives" / "tvbo")
+    assert source_digests(pinned, study)["environment"]
+    assert source_digests(tagged, study) == {"environment": None}
+    path = container_path("tagged", study / "derivatives" / "tvbo")
     xr.Dataset({"observation__x": xr.DataArray(1.0)}).to_netcdf(path, engine="h5netcdf")
-    analysis_io._dref.sidecar_path(path).write_text("declaration_digest: abc\n")
+    _dref.sidecar_path(path).write_text("declaration_digest: abc\n")
     assert _stale(tagged, study) == [
         "tagged: its source environment is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
     ]

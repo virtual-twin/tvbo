@@ -1,4 +1,4 @@
-"""Run a study analysis's library calls inside the environment it declares (``Analysis.environment``), the renderer :func:`tvbo.run.analysis.analysis_io.render_environment` hands it to.
+"""Run a study analysis's library calls inside the environment it declares (``Analysis.environment``), the renderer :func:`tvbo.run.analysis.renderers.render_environment` hands it to.
 
 A comparator is often a released package built for an interpreter of its own, a compiled extension say, which tvbo's process cannot import. The analysis states the calls, a ``procedure`` of ``call`` steps or one ``callable``, and the environment they run in, and tvbo's driver (:mod:`tvbo.run.runtimes.driver`) makes them there: the interpreter of a venv or conda environment, or ``python3`` inside a docker or singularity image through the container path a command takes (:func:`tvbo.run.runtimes.command.container_argv`). Arrays go in and out as ``.npy`` files in a working directory; what a call returns that is no array passes from call to call inside the driver and is never stored.
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.run.runtimes.command import _run, container_argv
+from tvbo.specify.records import slot_of
 
 DRIVER = Path(__file__).with_name("driver.py")
 """tvbo's driver, run by path in the environment's interpreter."""
@@ -29,7 +30,7 @@ LOCATE_SECONDS = 60
 
 
 def interpreter_argv(where: str, environment, *argv: str, paths=()) -> list[str]:
-    """The argument list that runs *argv* with the interpreter of *environment*, a located one (:func:`tvbo.run.analysis.analysis_io.environment_location`): the prefix's own interpreter for a venv or conda environment, isolated from the caller's paths (``-I``), or ``python3`` inside its image, with *paths* mounted at their own path."""
+    """The argument list that runs *argv* with the interpreter of *environment*, a located one (:func:`tvbo.run.analysis.digests.environment_location`): the prefix's own interpreter for a venv or conda environment, isolated from the caller's paths (``-I``), or ``python3`` inside its image, with *paths* mounted at their own path."""
     kind = environment["environment_type"]
     if kind in INTERPRETERS:
         return [str(Path(environment["dataLocation"]) / INTERPRETERS[kind]), "-I", *argv]
@@ -70,30 +71,26 @@ def run_in_environment(where: str, environment, steps: list[dict], outputs: list
 
 
 def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:
-    """``(findings, released)`` for an analysis whose ``environment`` names an interpreter (:func:`tvbo.run.analysis.analysis_io.interpreter_environment`), both empty for any other: what of it is the study's own code or cannot be judged, one line each, and the modules its calls import that the environment has installed, whose calls are its comparator's rather than library callables of the study.
+    """``(findings, released)`` for an analysis whose ``environment`` names an interpreter (:func:`tvbo.run.analysis.digests.interpreter_environment`), both empty for any other: what of it is the study's own code or cannot be judged, one line each, and the modules its calls import that the environment has installed, whose calls are its comparator's rather than library callables of the study.
 
-    A finding is: a string a call step passes that names a file inside the study but outside its ``sourcedata/`` (:func:`tvbo.run.runtimes.command.study_file`); an environment that is not on this machine, or an image, whose modules are not judged; a venv or conda prefix or an image file inside the study but outside ``sourcedata/``, which makes everything in it the study's; a module a call imports that the environment's interpreter finds there; a module lookup that fails or does not finish within :data:`LOCATE_SECONDS`; and a path file (``*.pth``) whose ``import`` line does more than import modules the environment has installed and call them without arguments, since what it runs is code no module lookup sees. A module is released when the environment's interpreter finds it in a folder the environment imports installed code from (:func:`tvbo.run.analysis.analysis_io.environment_folders`), never the interpreter's own library; it is looked up by the driver in that interpreter (:func:`tvbo.run.runtimes.driver.locate`), which imports the parent packages of a dotted module.
+    A finding is: a string a call step passes that names a file inside the study but outside its ``sourcedata/`` (:func:`tvbo.run.runtimes.command.study_file`); an environment that is not on this machine, or an image, whose modules are not judged; a venv or conda prefix or an image file inside the study but outside ``sourcedata/``, which makes everything in it the study's; a module a call imports that the environment's interpreter finds there; a module lookup that fails or does not finish within :data:`LOCATE_SECONDS`; and a path file (``*.pth``) whose ``import`` line does more than import modules the environment has installed and call them without arguments, since what it runs is code no module lookup sees. A module is released when the environment's interpreter finds it in a folder the environment imports installed code from (:func:`tvbo.run.analysis.digests.environment_folders`), never the interpreter's own library; it is looked up by the driver in that interpreter (:func:`tvbo.run.runtimes.driver.locate`), which imports the parent packages of a dotted module.
     """
     import subprocess
 
-    from tvbo.run.analysis.analysis_io import (
-        _procedure_steps,
-        environment_folders,
-        environment_location,
-        interpreter_environment,
-    )
+    from tvbo.run.analysis.declared import _procedure_steps
+    from tvbo.run.analysis.digests import environment_folders, environment_location, interpreter_environment
     from tvbo.run.runtimes.command import named_study_file, study_file
     from tvbo.specify.elaboration.analyses import analysis_name, arg_items
-    from tvbo.specify.sources.arguments import _plain, _slot
+    from tvbo.specify.sources.arguments import _plain
 
     if interpreter_environment(analysis) is None:
         return [], set()
     root = Path(os.path.abspath(root))
     steps = [step for _, _, step in _procedure_steps(analysis)]
-    calls = [_slot(step, "callable") for step in steps] if steps else [_slot(analysis, "callable")]
-    modules = sorted({str(_slot(call, "module")) for call in calls if _slot(call, "module")})
+    calls = [slot_of(step, "callable") for step in steps] if steps else [slot_of(analysis, "callable")]
+    modules = sorted({str(slot_of(call, "module")) for call in calls if slot_of(call, "module")})
     found = []
-    for text in (_plain(_slot(arg, "value")) for step in steps for _, arg in arg_items(_slot(step, "arguments"))):
+    for text in (_plain(slot_of(arg, "value")) for step in steps for _, arg in arg_items(slot_of(step, "arguments"))):
         own = named_study_file(text, root) if isinstance(text, str) and text else None
         if own is not None:
             found.append(f"passes the study file {own}")

@@ -11,6 +11,7 @@ from tvbo.specify.elaboration.coupling import is_list_expression, sent_states
 from tvbo.specify.elaboration.integration import declared_integration
 from tvbo.specify.elaboration.nodes import parse_node_parameters
 from tvbo.specify.elaboration.starts import StartKind, parameter_starts, refuse_second_definition, start_draw
+from tvbo.specify.records import slot_of, value_of
 from tvbo.specify.sources.array_formats import sender_row
 
 LISTED_EDGE_LIMIT = 50
@@ -48,7 +49,8 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
     """
     import sympy as sp
 
-    from tvbo.generate.printing.code import ARRAY_FUNCTION_MAPPINGS, render_expression
+    from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS
+    from tvbo.generate.printing.code import render_expression
     from tvbo.specify.elaboration.coupling import bind
     from tvbo.specify.equations.expression import parse_eq
 
@@ -242,8 +244,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         entries = declared.items() if isinstance(declared, dict) else ((None, entry) for entry in declared)
         values = {}
         for key, entry in entries:
-            name = entry.get("name", key) if isinstance(entry, dict) else getattr(entry, "name", key)
-            value = entry.get("value") if isinstance(entry, dict) else getattr(entry, "value", entry)
+            name, value = slot_of(entry, "name", key), value_of(entry)
             if name is not None and value is not None:
                 values[str(name)] = value
         if not values:
@@ -268,7 +269,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         library = (
             generator is not None
             and getattr(generator, "builder", None) is None
-            and network._db_networkx_binding_for(generator) is not None
+            and network._db_binding_for(generator, "networkx") is not None
         )
         return dense_matrix(network, "weight"), library and not getattr(generator, "directed", False)
 

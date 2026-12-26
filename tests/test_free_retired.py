@@ -12,7 +12,7 @@ from tvbo import SimulationExperiment
 from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-from tvbo.report.document import report
+from tvbo.report.document.recorded import result_sidecar, sidecar_value
 from tvbo.run import provenance
 from tvbo.specify import datamodel
 from tvbo.specify.elaboration.optimization import fitted_parameters
@@ -214,7 +214,7 @@ def test_a_stored_sidecar_that_carries_free_is_read_as_data(tmp_path, monkeypatc
     )
     assert dataref.source_producers(container) == ["tune"]
     monkeypatch.setattr(dataref, "locate_exp_container", lambda out_dir, experiment: container)
-    assert report.sidecar_value(report.result_sidecar(tmp_path, 1), "dynamics", "parameters", "k", "free") is True
+    assert sidecar_value(result_sidecar(tmp_path, 1), "dynamics", "parameters", "k", "free") is True
     provenance.emit(container=container, produced_by="tvbo:experiment/1")
     written = yaml.safe_load(sidecar.read_text())
     assert written["dynamics"]["parameters"]["k"]["free"] is True and "provenance" in written

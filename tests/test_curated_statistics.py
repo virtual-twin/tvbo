@@ -12,7 +12,8 @@ import scipy.stats
 import xarray as xr
 
 from tvbo import Function
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
 
 GROUPINGS = ["equal_width", "equal_count"]
@@ -476,7 +477,7 @@ def test_a_mask_marks_every_entry_along_a_dimension_it_lacks_and_has_none_of_its
 
 def _seed(root, name, array):
     """Persist *array* as analysis *name*'s container, so a ``used:`` reference resolves it."""
-    path = analysis_io.container_path(name, root)
+    path = container_path(name, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     xr.Dataset({f"observation__{name}": array}).to_netcdf(path, engine="h5netcdf")
 
@@ -604,8 +605,8 @@ def test_an_unscoped_iri_naming_no_function_beside_a_form_of_ones_own_merges_not
     )
     assert (own.name, own.iri, own.label, own.callable.name) == ("counted", "tvbo:NoSuchStatistic", None, "histogram")
     assert own.arguments["n_bins"].value == 4 and own.arguments["n_bins"].description is None
-    analysis_io.run_analysis(own, tmp_path)
-    with xr.open_dataset(analysis_io.container_path("counted", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(own, tmp_path)
+    with xr.open_dataset(container_path("counted", tmp_path), engine="h5netcdf") as stored:
         np.testing.assert_array_equal(
             stored["observation__count"].values, np.histogram(values.values, bins=4, range=(-1.0, 1.0))[0]
         )
@@ -650,8 +651,8 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
         "n_groups": 8,
         "dim": "subject",
     }
-    analysis_io.run_analysis(Analysis(name="grouped", iri="tvbo:functions/GroupedCorrelation", arguments=arguments), tmp_path)
-    analysis_io.run_analysis(
+    run_analysis(Analysis(name="grouped", iri="tvbo:functions/GroupedCorrelation", arguments=arguments), tmp_path)
+    run_analysis(
         Analysis(
             name="kept",
             iri="tvbo:functions/FalseDiscoveryControl",
@@ -659,7 +660,7 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
         ),
         tmp_path,
     )
-    analysis_io.run_analysis(
+    run_analysis(
         Analysis(
             name="counted",
             iri="tvbo:functions/Histogram",
@@ -675,12 +676,12 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
     )
 
     want = _curated("GroupedCorrelation")(score, table, n_groups=8, dim="subject")
-    with xr.open_dataset(analysis_io.container_path("grouped", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("grouped", tmp_path), engine="h5netcdf") as stored:
         assert stored["observation__r"].dims == ("item",) and stored["observation__y_mean"].dims == ("item", "group")
         np.testing.assert_array_equal(stored["observation__r"].values, want["r"].values)
         np.testing.assert_array_equal(stored["observation__x_mean"].values, want["x_mean"].values)
         assert int(stored["observation__n_units_total"]) == 80
-    with xr.open_dataset(analysis_io.container_path("counted", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("counted", tmp_path), engine="h5netcdf") as stored:
         selected = _step_up(want["p"].values, 0.1)
         np.testing.assert_array_equal(
             stored["observation__count"].values, np.histogram(want["r"].values[selected], bins=4, range=(-1.0, 1.0))[0]
@@ -703,10 +704,10 @@ def test_an_equation_based_function_runs_as_a_study_analysis(tmp_path, rng):
         execution={"backend": "tvboptim", "precision": "float64"},
         arguments=arguments,
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
 
     upper = np.triu_indices(9, 1)
-    with xr.open_dataset(analysis_io.container_path("fit", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("fit", tmp_path), engine="h5netcdf") as stored:
         assert abs(float(stored["observation__fit"]) - scipy.stats.pearsonr(fc1[upper], fc2[upper]).statistic) < 1e-12
 
 

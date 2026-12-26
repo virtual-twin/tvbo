@@ -5,6 +5,7 @@ import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
 
+from tvbo.run.results.extras import Extras
 from tvbo.run.results.observations import _unwrap_observation
 from tvbo.run.results.simulation import SimulationResult
 from tvbo.specify.pytree import Bunch
@@ -31,7 +32,7 @@ def _loss_series(saved):
     return a if a.ndim else a.reshape(1)
 
 
-class OptimizationResult:
+class OptimizationResult(Extras):
     """Result of gradient-based optimization.
 
     Provides structured access to optimization outputs including loss trajectory, parameter evolution, and final simulation.
@@ -133,14 +134,6 @@ class OptimizationResult:
                 self.state_trajectory = params_data
         else:
             self.state_trajectory = None
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        try:
-            return self._extras[name]
-        except KeyError:
-            raise AttributeError(f"OptimizationResult has no attribute '{name}'") from None
 
     def __repr__(self):
         loss_str = f", final_loss={self.final_loss:.4f}" if self.final_loss is not None else ""
@@ -406,7 +399,7 @@ class OptimizationResult:
         return fig
 
 
-class InferenceResult:
+class InferenceResult(Extras):
     """Result of Bayesian inference (MCMC posterior over parameters).
 
     Attributes:
@@ -427,15 +420,11 @@ class InferenceResult:
 
     def mean(self):
         """Posterior mean per parameter."""
-        import numpy as _np
-
-        return {k: float(_np.asarray(v).mean()) for k, v in self.posterior.items()}
+        return {k: float(np.asarray(v).mean()) for k, v in self.posterior.items()}
 
     def std(self):
         """Posterior standard deviation per parameter."""
-        import numpy as _np
-
-        return {k: float(_np.asarray(v).std()) for k, v in self.posterior.items()}
+        return {k: float(np.asarray(v).std()) for k, v in self.posterior.items()}
 
     def __repr__(self):
         return f"InferenceResult(name={self.name!r}, params={list(self.posterior)})"

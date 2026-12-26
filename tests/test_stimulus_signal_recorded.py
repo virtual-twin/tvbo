@@ -68,7 +68,7 @@ def _stimulus(name):
 
 def test_a_fisher_target_is_neither_written_nor_reported_as_a_drive():
     """The event a `fisher` analysis names as its target is never integrated, so the container holds no signal for it and the report keeps its effect in the event table instead of stating it as a drive."""
-    from tvbo.report.document.report import event_table
+    from tvbo.report.document.models import event_table
 
     events = {"I": _stimulus("I"), "probe": _stimulus("probe")}
     exp = SimpleNamespace(

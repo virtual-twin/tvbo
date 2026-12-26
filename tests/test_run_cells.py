@@ -492,7 +492,7 @@ _HISTORY = {"experiment": 2, "output": "algorithm__tune__history__count"}
 
 def _seen(tmp_path, sel=None, arguments=None, **slots):
     """What :func:`received` is handed of the gathered integer history, read with *sel*, or of *arguments*, by an analysis with *slots* that declares it skips the padding along the seeds unless they declare otherwise."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.execute import run_analysis
     from tvbo.specify.datamodel import Analysis
 
     SEEN.clear()
@@ -502,7 +502,7 @@ def _seen(tmp_path, sel=None, arguments=None, **slots):
         arguments=arguments or {"values": {"used": {**_HISTORY, "sel": sel}}},
         **{"skips_padding_along": [_SEED], **slots},
     )
-    analysis_io.run_analysis(analysis, tmp_path / "out")
+    run_analysis(analysis, tmp_path / "out")
     return list(SEEN)
 
 
@@ -514,10 +514,10 @@ def _unmarked(da) -> bool:
 
 def test_a_function_that_skips_padding_takes_each_series_of_the_cells_at_its_own_length(tmp_path):
     """`SharedGridMedian` declares that it skips the padding of the cells along `across`, so its read of two seeds that stopped after 4 and 2 steps is not refused: it gives the median of each seed's own loss, interpolated onto the stretch of time both cover."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.execute import run_analysis
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
-    path = analysis_io.run_analysis(_median_of_seeds(iri="tvbo:functions/SharedGridMedian"), tmp_path / "out")
+    path = run_analysis(_median_of_seeds(iri="tvbo:functions/SharedGridMedian"), tmp_path / "out")
     series = []
     for i in range(2):
         with xr.open_dataset(tmp_path / str(i) / f"{_STEM}.h5", engine="h5netcdf") as cell:
@@ -532,12 +532,12 @@ def test_a_function_that_skips_padding_takes_each_series_of_the_cells_at_its_own
 
 def test_a_function_that_declares_no_skipping_is_still_refused_the_padding_of_the_cells(tmp_path):
     """The callable of `SharedGridMedian` stated without its record declares nothing, so its read across the two seeds reaches the padding of the shorter one and is refused."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.execute import run_analysis
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     analysis = _median_of_seeds(callable={"module": "tvbo.run.analysis.statistics", "name": "shared_grid_median"})
     with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
-        analysis_io.run_analysis(analysis, tmp_path / "out")
+        run_analysis(analysis, tmp_path / "out")
 
 
 def test_an_integer_history_reaches_a_function_that_skips_padding_as_nan_across_cells_and_in_its_type_from_one(tmp_path):
@@ -610,7 +610,8 @@ def _curated_sweep(*functions, **slots):
 
 def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_own_function_declares(tmp_path, monkeypatch):
     """Over two seeds that stopped after 4 and 2 steps, the cell of `SharedGridMedian`, which skips the padding along `across`, takes the loss with NaN behind the shorter seed, and the cell of `Reduce`, which declares nothing, is refused it, before any cell is computed. An analysis that declares the skipping for every function of its sweep is refused, since the declaration is each function's."""
-    from tvbo.run.analysis import analysis_io, statistics
+    from tvbo.run.analysis import statistics
+    from tvbo.run.analysis.execute import run_analysis
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     handed = []
@@ -620,18 +621,18 @@ def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_ow
     )
     monkeypatch.setattr(statistics, "reduce_along", lambda **kw: handed.append(("reduce", kw["values"])) or reduce(**kw))
     with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
-        analysis_io.run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian", "tvbo:functions/Reduce"), tmp_path / "out")
+        run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian", "tvbo:functions/Reduce"), tmp_path / "out")
     assert handed == []
-    analysis_io.run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian"), tmp_path / "out")
+    run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian"), tmp_path / "out")
     ((called, values),) = handed
     assert called == "median" and _unmarked(values)
     np.testing.assert_array_equal(np.isnan(values.values), [[False] * 4, [False, False, True, True]])
     with pytest.raises(ValueError, match=r"declares `skips_padding_along` of its own"):
-        analysis_io.run_analysis(_curated_sweep("tvbo:functions/Reduce", skips_padding_along=["across"]), tmp_path / "out")
+        run_analysis(_curated_sweep("tvbo:functions/Reduce", skips_padding_along=["across"]), tmp_path / "out")
 
 
 def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_functions_read(tmp_path):
-    """`tvbo validate study` reads the arguments of a sweep over curated functions as its run does, in the reading of each function (:func:`tvbo.run.analysis.analysis_io.prepare_calls`): over the two seeds that stopped after 4 and 2 steps, a sweep over `SharedGridMedian`, which skips the padding along `across`, passes, and one with `Reduce` beside it, which declares nothing, is listed for each argument that reaches the padding, `values` and `times`, as its run is refused at the first."""
+    """`tvbo validate study` reads the arguments of a sweep over curated functions as its run does, in the reading of each function (:func:`tvbo.run.analysis.sweeps.prepare_calls`): over the two seeds that stopped after 4 and 2 steps, a sweep over `SharedGridMedian`, which skips the padding along `across`, passes, and one with `Reduce` beside it, which declares nothing, is listed for each argument that reaches the padding, `values` and `times`, as its run is refused at the first."""
     from types import SimpleNamespace
 
     from tvbo.report.checks import study as study_checks
@@ -652,7 +653,8 @@ def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_fun
 
 def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
     """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
-    from tvbo.run.analysis import analysis_io, statistics
+    from tvbo.run.analysis import statistics
+    from tvbo.run.analysis.execute import run_analysis
     from tvbo.specify.datamodel import Analysis, dialect
 
     curated = dialect.curated_entry
@@ -670,7 +672,7 @@ def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone
     arguments = {k: v for k, v in _MEDIAN_ARGUMENTS.items() if k != "across"}
     over = {"over": {"space": {"iri": {"parameter": "iri", "explored_values": ["tvbo:functions/SharedGridMedian"]}}}}
     for invocation in ({"iri": "tvbo:functions/SharedGridMedian"}, {"explorations": over}):
-        analysis_io.run_analysis(Analysis(name="median", arguments=arguments, **invocation), tmp_path / "out")
+        run_analysis(Analysis(name="median", arguments=arguments, **invocation), tmp_path / "out")
     alone, swept = handed
     assert _unmarked(alone) and _unmarked(swept)
     xr.testing.assert_identical(alone, swept)
@@ -679,11 +681,12 @@ def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone
 
 def _registered(name: str, transform):
     """*transform* registered under *name* for the duration of a test, which is handed the name."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.registry import register_transform
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    bsplot.register_transform(name)(transform)
+    register_transform(name)(transform)
     yield name
-    bsplot.TRANSFORMS.pop(name, None)
+    TRANSFORMS.pop(name, None)
 
 
 @pytest.fixture
@@ -986,10 +989,10 @@ def _drawn(tmp_path, figure):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.script import render_code
 
     namespace: dict = {}
-    exec(compile(bsplot.render_code(figure, base_dir=tmp_path), "<emitted>", "exec"), namespace)
+    exec(compile(render_code(figure, base_dir=tmp_path), "<emitted>", "exec"), namespace)
     fig, ax = plt.subplots()
     try:
         namespace["_panel_a"](fig, ax)
@@ -1005,35 +1008,35 @@ def _drawn(tmp_path, figure):
 )
 def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
     """A layer's transform reads the array whole, before the layer's selection, so it is refused wherever the array reaches padding, even where the selection made after it keeps to the extent every cell holds."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import _container_path, load_layer
 
     figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
     with pytest.raises(ValueError, match=r"'step'"):
         _drawn(tmp_path, figure)
     layer = {
-        "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
+        "container": _container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": sel,
         "transform": _seed_mean if transform else None,
     }
     with pytest.raises(ValueError, match=r"'step'"):
-        bsplot.load_layer(layer)
+        load_layer(layer)
 
 
 def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
     """A reference's transform reads what its selection selected, so one within the extent every cell holds is drawn."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import _container_path, load_layer
 
     figure = _figure_on_cells(tmp_path, sel={"step": 1}, ref_transform=_seed_mean)
     drawn, namespace = _drawn(tmp_path, figure)
     assert drawn == [[pytest.approx(0.6)]] or np.allclose(np.ravel(drawn), [0.6])
     layer = {
-        "container": bsplot._container_path("tvbo:exp/S/exp-7", tmp_path),
+        "container": _container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": {"step": 1},
         "ref_transform": _seed_mean,
     }
-    assert float(bsplot.load_layer(layer)) == pytest.approx(0.6)
+    assert float(load_layer(layer)) == pytest.approx(0.6)
     assert namespace["_frame_positions"]([[layer["container"], "loss"]], "step", None) == [0, 1]
 
 

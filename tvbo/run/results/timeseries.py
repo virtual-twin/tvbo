@@ -90,38 +90,21 @@ class TimeSeries(Pytree):
         """Unit of the sample period (e.g. `"ms"`)."""
         return self.sample_period_unit
 
+    def _labels_along(self, *axes: str) -> np.ndarray:
+        """The labels held for the first of *axes* that has any, a bare label as an array of one."""
+        held = self.labels_dimensions if isinstance(self.labels_dimensions, dict) else {}
+        labels = next((held[axis] for axis in axes if held.get(axis) is not None), [])
+        return np.array([labels] if isinstance(labels, (str, bytes)) else list(labels))
+
     @property
     def space_labels(self):
-        """Labels for the spatial (region) axis as a NumPy array.
-
-        Reads the canonical `"Space"` entry of `labels_dimensions`, falling back to a legacy `"Region"` key, and returns an empty array when neither is present. Scalar or string values are coerced to a one-element array.
-        """
-        # Robustly handle legacy keys and bad types
-        ld = self.labels_dimensions if isinstance(self.labels_dimensions, dict) else {}
-        # Prefer canonical "Space" key; fall back to "Region" if present
-        vals = ld.get(self.labels_ordering[2])
-        if vals is None:
-            vals = ld.get("Region", [])
-        # Coerce single strings or scalars to a list
-        if isinstance(vals, (str, bytes)):
-            vals = [vals]
-        elif vals is None:
-            vals = []
-        return np.array(list(vals))
+        """The labels of the regions, empty where none are held; ``Region`` is read as another name of the ``Space`` axis."""
+        return self._labels_along(self.labels_ordering[2], "Region")
 
     @property
     def variables_labels(self):
-        """Labels for the state-variable axis as a NumPy array.
-
-        Returns an empty array when no state-variable labels are stored; scalar or string values are coerced to a one-element array.
-        """
-        ld = self.labels_dimensions if isinstance(self.labels_dimensions, dict) else {}
-        vals = ld.get(self.labels_ordering[1], [])
-        if isinstance(vals, (str, bytes)):
-            vals = [vals]
-        elif vals is None:
-            vals = []
-        return np.array(list(vals))
+        """The labels of the state variables, empty where none are held."""
+        return self._labels_along(self.labels_ordering[1])
 
     @property
     def sample_rate(self):
@@ -146,14 +129,6 @@ class TimeSeries(Pytree):
             return self.sample_period / 1000.0
         else:
             raise ValueError(f"{self.sample_period_unit} is not a recognized time unit")
-
-    def get_dt(self):
-        """Return the sampling interval.
-
-        Returns:
-            The stored `dt` when available, otherwise the mean spacing between successive time points.
-        """
-        return np.mean(np.diff(self.time)) if self.dt is None else self.dt
 
     def summary_info(self):
         """Gather scientifically interesting summary information from an instance of this datatype."""
@@ -231,18 +206,6 @@ class TimeSeries(Pytree):
         if subspace_data.ndim == 3:
             subspace_data = np.expand_dims(subspace_data, 2)
         return self.duplicate(data=subspace_data, labels_dimensions=subspace_labels_dimensions, **kwargs)
-
-    def get_subspace_by_labels(self, list_of_labels):
-        """Extract a spatial subset by region label.
-
-        Args:
-            list_of_labels: Region labels to keep.
-
-        Returns:
-            A new `TimeSeries` containing only the regions matching the given labels.
-        """
-        list_of_indices_for_labels = self._get_indices_for_labels(list_of_labels)
-        return self.get_subspace_by_index(list_of_indices_for_labels)
 
     def copy(self):
         """Return a deep copy of the current instance."""
@@ -886,17 +849,6 @@ class TimeSeries(Pytree):
 
         return frequency, power
 
-    def compute_dt(self):
-        """Recompute `sample_period` from the mean spacing of the time axis.
-
-        Prints a warning and updates `sample_period` in place when it disagrees with the mean of `diff(time)`.
-        """
-        dt = np.diff(self.time)
-        mean_dt = np.mean(dt)
-        if self.sample_period != mean_dt:
-            logger.warning("Sample period does not match mean dt; setting sample period to mean dt.")
-            self.sample_period = mean_dt
-
     def plot_power_spectrum(
         self,
         VOI=None,
@@ -990,31 +942,6 @@ class TimeSeries(Pytree):
         if return_fig:
             plt.close()
             return fig
-
-    def check_identity(self, other, select_state_variable=None):
-        """Test whether this series' data matches another array or time series.
-
-        Args:
-            other: A NumPy array or another `TimeSeries` to compare against.
-            select_state_variable: Optional state-variable label (or expression) to compare instead of the full data array.
-
-        Returns:
-            `True` if the flattened values are element-wise close (`atol=1e-8`), else `False`.
-        """
-        if isinstance(other, np.ndarray):
-            data = other
-        elif isinstance(other, TimeSeries):
-            data = other.data
-
-        return np.allclose(
-            data.ravel(),
-            (
-                self.data.ravel()
-                if select_state_variable is None
-                else self.get_state_variable(select_state_variable).data.ravel()
-            ),
-            atol=1e-8,
-        )
 
     def get_region_index(self, region_label):
         """Return the spatial-axis index of a region given its label.

@@ -11,7 +11,7 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.captions import compose_caption
 from tvbo.report.figures.render import render_figures
 from tvbo.run import study_manifest as I
 
@@ -257,14 +257,14 @@ def figure(tmp_path):
 
 
 def test_caption_walks_layout_order_not_declaration_order(figure):
-    caption = bsplot.compose_caption(figure)
+    caption = compose_caption(figure)
     assert caption.index("(a)") < caption.index("(b)")  # layout ab, though b declared first
     assert caption.startswith("Overview.")  # authored lead first
 
 
 def test_a_caption_states_what_a_panel_draws_only_where_nobody_described_it(figure):
     """The layers' own account beside an authored sentence says one thing twice."""
-    assert bsplot.compose_caption(figure) == (
+    assert compose_caption(figure) == (
         "Overview. **(a)** Time series. line of rate vs time from experiment sweep. **(b)** FC. reproduces the gradient."
     )
 
@@ -277,7 +277,7 @@ def test_a_caption_lists_its_panels_by_letter(tmp_path):
         f"title: T\ncitekey: t\nfigures:\n  - name: fig-1\n    layout: ac/bc\n    panels:\n{panels}", encoding="utf-8"
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "**(a)** Panel a. **(b)** Panel b. **(c)** Panel c."
+    assert compose_caption(figure) == "**(a)** Panel a. **(b)** Panel b. **(c)** Panel c."
 
 
 def test_a_figure_described_as_a_whole_gets_no_derived_panel_clauses(tmp_path):
@@ -288,7 +288,7 @@ def test_a_figure_described_as_a_whole_gets_no_derived_panel_clauses(tmp_path):
         encoding="utf-8",
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "Rates of both models (a, b)."
+    assert compose_caption(figure) == "Rates of both models (a, b)."
 
 
 def test_a_cell_without_a_description_adds_nothing_to_a_described_letter(tmp_path):
@@ -299,7 +299,7 @@ def test_a_cell_without_a_description_adds_nothing_to_a_described_letter(tmp_pat
         encoding="utf-8",
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    assert bsplot.compose_caption(figure) == "**(a)** Both rates."
+    assert compose_caption(figure) == "**(a)** Both rates."
 
 
 @pytest.fixture
@@ -332,7 +332,7 @@ def test_a_grid_names_each_source_once_not_once_per_cell(grid_figure):
 
     The same map drawn laterally and medially is ONE binding seen twice, and a caption that repeats it per cell buries the authored sentence behind identical phrases.
     """
-    caption = bsplot.compose_caption(grid_figure)
+    caption = compose_caption(grid_figure)
     assert caption.count("analysis lag_data") == 1
     assert caption.count("analysis lag_wave") == 1
     assert "surface from analysis lag_data; surface from analysis lag_wave" in caption
@@ -340,7 +340,7 @@ def test_a_grid_names_each_source_once_not_once_per_cell(grid_figure):
 
 def test_an_output_that_repeats_its_analysis_name_is_not_printed_twice(grid_figure):
     """``analysis lag_data (lag_data)`` says one thing twice."""
-    assert "(lag_data)" not in bsplot.compose_caption(grid_figure)
+    assert "(lag_data)" not in compose_caption(grid_figure)
 
 
 @pytest.fixture
@@ -375,7 +375,7 @@ def test_a_sibling_cell_keeps_its_prose_even_though_it_draws_no_letter(sibling_f
 
     `f1` and `f2` are one panel (f) seen twice, so the figure letters it once — but the caption skipped every cell that drew no letter, and each one's authored label and description went with it. What a human wrote about the right hemisphere never reached the page.
     """
-    caption = bsplot.compose_caption(sibling_figure)
+    caption = compose_caption(sibling_figure)
     assert caption.count("**(") == 1, caption
     for phrase in ("Left hemisphere", "gradient runs anterior", "Right hemisphere", "mirror gradient is weaker"):
         assert phrase in caption, f"{phrase!r} missing from {caption!r}"
@@ -411,14 +411,14 @@ def test_layers_sharing_one_analysis_name_it_once(multi_output_figure):
 
     Naming it per layer pushed the authored caption behind the same phrase repeated, and a reader cannot tell from it that the three lines describe a single result.
     """
-    caption = bsplot.compose_caption(multi_output_figure)
+    caption = compose_caption(multi_output_figure)
     assert caption.count("analysis dist") == 1
     assert "area of density vs value, rule at mean, rule at reference from analysis dist" in caption
 
 
 def test_a_rule_is_described_by_the_value_it_stands_at(multi_output_figure):
     """``rule of value`` names the axis; what a reader needs is WHICH value."""
-    assert "rule of value" not in bsplot.compose_caption(multi_output_figure)
+    assert "rule of value" not in compose_caption(multi_output_figure)
 
 
 # ------------------------------------------------- gaps the code review surfaced
@@ -518,7 +518,7 @@ def test_a_missing_container_is_still_reported(tmp_path):
 
 def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_path):
     """The write and the read must agree, or the gate never fires (or always does)."""
-    from tvbo.run.analysis.analysis_io import run_analysis
+    from tvbo.run.analysis.execute import run_analysis
 
     analysis = SimpleNamespace(
         name="tally",
@@ -619,11 +619,11 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 
     An exception composing figure 1's caption stopped the loop, so every later figure went unrendered even though the images written so far were fine.
     """
-    from tvbo.report.figures import bsplot
-
     rendered: list = []
-    monkeypatch.setattr(bsplot, "render", lambda fig, **kw: rendered.append(getattr(fig, "name", None)))
-    monkeypatch.setattr(bsplot, "compose_caption", lambda fig: (_ for _ in ()).throw(AttributeError("bad panel shape")))
+    monkeypatch.setattr("tvbo.report.figures.script.render", lambda fig, **kw: rendered.append(getattr(fig, "name", None)))
+    monkeypatch.setattr(
+        "tvbo.report.figures.captions.compose_caption", lambda fig: (_ for _ in ()).throw(AttributeError("bad panel shape"))
+    )
 
     figs = [SimpleNamespace(name="fig-a", format="png"), SimpleNamespace(name="fig-b", format="png")]
     written = render_figures(figs, tmp_path, tmp_path / "figures")
@@ -633,9 +633,9 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 
 def test_a_figure_that_fails_to_render_leaves_no_earlier_image(tmp_path, monkeypatch):
     """A failed render kept the previous run's image, and `StudyResult.figure` then returned it as this run's."""
-    from tvbo.report.figures import bsplot
-
-    monkeypatch.setattr(bsplot, "render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords")))
+    monkeypatch.setattr(
+        "tvbo.report.figures.script.render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords"))
+    )
     figures = tmp_path / "figures"
     figures.mkdir()
     (figures / "fig-a.png").write_bytes(b"last run")

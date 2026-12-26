@@ -135,23 +135,14 @@ class Opening:
         return node_parameter_arrays(self.network, self.dynamics)
 
     def _arrayify_parameter_values(self, parameters: Bunch) -> None:
-        """Convert list/tuple-valued parameters in the collection to ``np.array``.
-
-        Array-valued constants (e.g. the Stefanescu-Jirsa per-mode coupling vectors/matrices) arrive as nested Python lists from the metadata. The JAX backend evaluates the dfun with these values as ``_p`` leaves, and ``scalar * list`` raises ``TypeError`` under JAX. Wrapping them as ndarrays makes ``SimulationState.convert_dtype`` emit real ``jnp`` arrays (an ndarray is a single pytree leaf, whereas a list is traversed element-wise). Recurses through the nested ``dynamics``/``coupling`` Bunches; scalars and existing arrays are left untouched.
-        """
+        """Every list among *parameters*, the nested ones of the dynamics and the couplings too, as an ``np.ndarray``: a per-mode vector or matrix arrives as nested lists, ``scalar * list`` raises in JAX, and an array is one leaf of the pytree where a list is one leaf per element."""
         from tvbo.specify.elaboration.values import is_array_valued
 
-        def _walk(container):
-            for key, value in list(container.items()):
-                if isinstance(value, dict):
-                    _walk(value)
-                elif is_array_valued(value) and not isinstance(value, np.ndarray):
-                    try:
-                        container[key] = np.asarray(value)
-                    except (TypeError, ValueError):
-                        pass
-
-        _walk(parameters)
+        for key, value in parameters.items():
+            if isinstance(value, dict):
+                self._arrayify_parameter_values(value)
+            elif is_array_valued(value):
+                parameters[key] = np.asarray(value)
 
     def _largest_n_trials(self) -> int:
         """The largest ``n_trials`` any exploration of this experiment runs, 1 when none runs more than one trial."""

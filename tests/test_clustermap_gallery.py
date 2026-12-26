@@ -20,7 +20,9 @@ from matplotlib.colors import to_rgba
 from scipy.cluster.hierarchy import dendrogram, linkage
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.containers import reading_containers
+from tvbo.report.figures.panels import _resolve_drawable
+from tvbo.report.figures.script import render, render_code
 from tvbo.report.figures.workflow import _panel_bindings
 
 POINTS = np.array([[0.0, 0.0], [10.0, 0.0], [0.1, 0.0], [10.0, 0.5], [5.0, 5.0]])
@@ -112,7 +114,7 @@ def _gallery(groups=None, placeholder=None, layers=None, **grid):
 def _render(study, *panels):
     """Render *panels* side by side and return the figure's mosaic axes by key."""
     figure = P.Figure(name="cluster", layout="".join(p.panel_key for p in panels), panel_numbers=False, panels=list(panels))
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     return dict(zip((p.panel_key for p in panels), fig.axes, strict=False))
 
 
@@ -167,7 +169,7 @@ def test_a_matrix_drawn_in_another_order_than_the_leaves_is_refused_naming_the_p
 def test_a_tree_above_the_rows_is_refused(study):
     """A tree on the `top` side would stand across the columns rather than beside the rows."""
     with pytest.raises(ValueError, match=r"panel f: .*`left` or `right`"):
-        bsplot.render_code(P.Figure(name="x", layout="f", panels=[_matrix(row_tree=_tree(side="top"))]), str(study))
+        render_code(P.Figure(name="x", layout="f", panels=[_matrix(row_tree=_tree(side="top"))]), str(study))
 
 
 def test_a_tree_beside_a_panel_that_is_no_heatmap_is_refused(study):
@@ -179,7 +181,7 @@ def test_a_tree_beside_a_panel_that_is_no_heatmap_is_refused(study):
         layers=[P.Layer(used=P.DataRef(analysis="maps", output="v"), encoding=P.Encoding(x="t"))],
     )
     with pytest.raises(ValueError, match=r"panel d: `row_tree`.*heatmap"):
-        bsplot.render_code(P.Figure(name="x", layout="d", panels=[panel]), str(study))
+        render_code(P.Figure(name="x", layout="d", panels=[panel]), str(study))
 
 
 # ------------------------------------------------------------------ the brackets
@@ -246,14 +248,14 @@ def test_a_row_the_groups_hold_no_group_for_is_refused(study):
 
 def test_a_faceted_grid_draws_one_cell_per_label_each_selecting_and_titled_by_it(study):
     """Without groups the cells follow the bare axis's positions, each selecting one and titled by it."""
-    cells = bsplot._resolve_drawable(_gallery(), "g", study)["insets"]
+    cells = _resolve_drawable(_gallery(), "g", study)["insets"]
     assert [c["layers"][0]["sel"] for c in cells] == [{"unit": u} for u in range(5)]
     assert [c["axopts"]["title"] for c in cells] == ["0", "1", "2", "3", "4"]
 
 
 def test_the_cells_follow_the_groups_and_each_group_starts_a_row(study):
     """Groups of 2 and 3 cells at two to a row: the first group fills row 0, the second wraps from row 1 into row 2."""
-    cells = bsplot._resolve_drawable(_gallery(_gallery_groups()), "g", study)["insets"]
+    cells = _resolve_drawable(_gallery(_gallery_groups()), "g", study)["insets"]
     assert [c["layers"][0]["sel"]["unit"] for c in cells] == LEAVES
     tops = sorted({round(c["bounds"][1], 9) for c in cells}, reverse=True)
     rows = [tops.index(round(c["bounds"][1], 9)) for c in cells]
@@ -289,21 +291,21 @@ def test_the_bands_of_two_groups_stand_the_declared_gap_apart(study):
 def test_a_gallery_whose_groups_miss_a_label_of_the_layer_is_refused(study):
     """Groups for three of five units would drop two cells."""
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`groups`"):
-        bsplot._resolve_drawable(_gallery(_groups("partial")), "g", study)
+        _resolve_drawable(_gallery(_groups("partial")), "g", study)
 
 
 def test_a_facet_beside_two_layers_is_refused(study):
     """A facet splits one layer; with two, which one it splits is not said."""
     layer = P.Layer(used=P.DataRef(analysis="maps", output="v"), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`facet`.*one layer"):
-        bsplot._resolve_drawable(_gallery(layers=[layer, layer]), "g", study)
+        _resolve_drawable(_gallery(layers=[layer, layer]), "g", study)
 
 
 def test_a_layer_selecting_along_the_facet_already_is_refused(study):
     """A layer that already picks one unit has no units left to split into cells."""
     layer = P.Layer(used=P.DataRef(analysis="maps", output="v", sel={"unit": 1}), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*selects"):
-        bsplot._resolve_drawable(_gallery(layers=[layer]), "g", study)
+        _resolve_drawable(_gallery(layers=[layer]), "g", study)
 
 
 def test_a_title_on_the_cell_template_of_a_faceted_grid_is_refused(study):
@@ -311,7 +313,7 @@ def test_a_title_on_the_cell_template_of_a_faceted_grid_is_refused(study):
     panel = _gallery()
     panel.cell.title = "unit"
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`title`"):
-        bsplot._resolve_drawable(panel, "g", study)
+        _resolve_drawable(panel, "g", study)
 
 
 def test_groups_without_a_facet_are_refused(study):
@@ -319,7 +321,7 @@ def test_groups_without_a_facet_are_refused(study):
     panel = _gallery(_gallery_groups())
     panel.grid.facet = None
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`groups`.*`facet`"):
-        bsplot._resolve_drawable(panel, "g", study)
+        _resolve_drawable(panel, "g", study)
 
 
 def test_a_gallery_whose_container_is_missing_draws_its_placeholder(study):
@@ -334,7 +336,7 @@ def test_a_gallery_whose_container_is_missing_without_a_placeholder_says_so(stud
     """Without a placeholder the missing container is named in the refusal."""
     layer = P.Layer(used=P.DataRef(analysis="not_run", output="v"), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*not on disk"):
-        bsplot._resolve_drawable(_gallery(layers=[layer]), "g", study)
+        _resolve_drawable(_gallery(layers=[layer]), "g", study)
 
 
 # ------------------------------------------------------------------ the workflow
@@ -397,7 +399,7 @@ def test_a_label_that_names_two_entries_is_refused(study):
 def test_a_kit_reads_the_facet_labels_from_the_study_and_draws_from_its_own_container(study):
     """A kit's script is generated before the kit's rules have written anything, so the cells are counted on the study's result and each reads the kit's."""
     figure = P.Figure(name="kit", layout="g", panels=[_gallery()])
-    with bsplot.reading_containers({"ana-maps": "results/ana-maps_result.h5", "maps": "results/ana-maps_result.h5"}):
-        code = bsplot.render_code(figure, str(study))
+    with reading_containers({"ana-maps": "results/ana-maps_result.h5", "maps": "results/ana-maps_result.h5"}):
+        code = render_code(figure, str(study))
     assert code.count("ax.inset_axes(") == 5
     assert "'results/ana-maps_result.h5'" in code and str(study / "derivatives") not in code

@@ -17,8 +17,8 @@ from PIL import Image
 
 from tvbo import Figure, SimulationStudy, log_level
 from tvbo.generate.printing.python_source import python_source
-from tvbo.report.figures.bsplot import adopt_theme
 from tvbo.report.figures.render import figure_image, figure_still
+from tvbo.report.figures.theme import adopt_theme
 from tvbo.specify.datamodel import Theme
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources import yaml_loader

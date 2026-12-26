@@ -15,11 +15,11 @@ def figure_outputs(figure, out_dir: Path) -> tuple[str, Path, Path]:
 
     The renderer and every consumer that has to find a rendered figure afterwards ask this, so a figure's file name is derived in one place rather than re-spelled wherever it is looked up; :func:`figure_still` names the still an animation writes beside its image.
     """
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.script import output_format
     from tvbo.specify.records import sanitize_name
 
     name = getattr(figure, "name", None) or "figure"
-    return name, out_dir / f"{name}.{bsplot.output_format(figure)}", out_dir / "scripts" / f"plot_{sanitize_name(name)}.py"
+    return name, out_dir / f"{name}.{output_format(figure)}", out_dir / "scripts" / f"plot_{sanitize_name(name)}.py"
 
 
 def figure_image(figure, out_dir: Path, base_dir: Path):
@@ -27,7 +27,7 @@ def figure_image(figure, out_dir: Path, base_dir: Path):
 
     The one place a rendered figure becomes the object a notebook shows, for a study run and for a figure drawn on its own alike; *base_dir* is the study root the caption's numbers are read from.
     """
-    from tvbo.report.figures.bsplot import compose_caption
+    from tvbo.report.figures.captions import compose_caption
     from tvbo.run.results.study import FigureImage
 
     name, image, script = figure_outputs(figure, out_dir)
@@ -42,9 +42,9 @@ def figure_image(figure, out_dir: Path, base_dir: Path):
 
 def figure_still(figure, image: Path) -> Path | None:
     """The PNG an animated *figure* that declares a ``still`` frame writes beside its movie *image*, or ``None`` when it writes none."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.script import _animation
 
-    animation = bsplot._animation(figure)
+    animation = _animation(figure)
     return image.with_suffix(".png") if animation and animation["still"] is not None else None
 
 
@@ -71,7 +71,7 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
     """
     import matplotlib.pyplot as plt
 
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.script import render
 
     out_dir.mkdir(parents=True, exist_ok=True)
     script_dir = out_dir / "scripts"
@@ -87,7 +87,7 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
         for stale in filter(None, (outfile, figure_still(figure, outfile))):
             stale.unlink(missing_ok=True)  # a render that fails must leave no earlier image to be read as this run's
         try:
-            drawn = bsplot.render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
+            drawn = render(figure, base_dir=str(base), outfile=str(outfile), script_path=str(script_path))
         except Exception as e:  # noqa: BLE001 — every figure is attempted, then the whole set of failures is raised at once
             failed.append(f"{name}: {type(e).__name__}: {e}")
             logger.info(f"{name} FAILED ({type(e).__name__}: {e})")
@@ -116,7 +116,7 @@ def render_study_figures(study, spec: str, *, base: Path | None = None, sample: 
 
         hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
 
-    from tvbo.report.figures.bsplot import reading_results
+    from tvbo.report.figures.containers import reading_results
 
     base = Path(base).resolve() if base is not None else spec_base(spec)
     out_figs = sample / "figures" if sample is not None else study_path("figures", base)

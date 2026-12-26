@@ -168,7 +168,7 @@ def test_lems_takes_one_branch_where_the_operands_are_equal(relation, holds_at_e
 def test_no_second_lowering_path_survives():
     """Nothing may re-enter the string-rewriting path a `Piecewise` used to take.
 
-    A `Piecewise` is now built in exactly one place (`parse_eq`), printed in exactly one place (`print_Piecewise`, through each printer's `_where3`), and rendered for humans in exactly one place (`sympy.latex`). Each of these names was the second of one of those, reachable by importing it — which is how the two spellings drifted apart in the first place. Asserting their absence is what keeps the count at one.
+    A `Piecewise` is now built in exactly one place (`parse_eq`), printed in exactly one place (`_print_Piecewise`, through each printer's `_where3`), and rendered for humans in exactly one place (`sympy.latex`). Each of these names was the second of one of those, reachable by importing it — which is how the two spellings drifted apart in the first place. Asserting their absence is what keeps the count at one.
     """
     from tvbo.specify.equations import dependencies
 

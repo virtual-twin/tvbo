@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from tvbo.run.results.extras import Extras
 from tvbo.run.results.simulation import SimulationResult
 from tvbo.specify.elaboration.optimization import HISTORY_TRACKS
 from tvbo.specify.pytree import Bunch
@@ -18,7 +19,7 @@ def _first_finite_record(records) -> int:
     return int(np.argmax(finite)) if int(finite.sum()) >= 2 else 0
 
 
-class AlgorithmResult:
+class AlgorithmResult(Extras):
     """Result of an iterative algorithm (FIC, EIB, etc.).
 
     Provides structured access to algorithm outputs with consistent naming regardless of which algorithm was run.
@@ -116,14 +117,6 @@ class AlgorithmResult:
             self._extras["iterations"] = np.concatenate([np.asarray(stage.iterations) for stage in stages])
         self.n_iterations = sum(int(stage.n_iterations) for stage in stages)
         self.convergence = self._compute_convergence()
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        try:
-            return self._extras[name]
-        except KeyError:
-            raise AttributeError(f"AlgorithmResult has no attribute '{name}'") from None
 
     def get(self, key, default=None):
         """Dict-like get for backward compat with Bunch-based code."""

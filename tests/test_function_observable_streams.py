@@ -129,7 +129,7 @@ def test_the_function_sees_the_same_value_either_way(observation, function):
 
 
 def test_a_scoring_argument_is_a_literal_an_output_or_a_runtime_input():
-    from tvbo.generate.backends.tvboptim.utils import parse_observable_args
+    from tvbo.generate.backends.tvboptim.explorations import parse_observable_args
 
     extra = "".join(
         f"\n        {name}: {spec}"

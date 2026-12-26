@@ -7,7 +7,7 @@ The canonical form is `network.edges.<label>`; `network.weight` and `network.len
 
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import network_axis_leaf
+from tvbo.generate.backends.tvboptim.keypaths import network_axis_leaf
 
 from .tvboptim_capabilities import needs_axis_wrap
 

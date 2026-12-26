@@ -14,6 +14,7 @@ import pytest
 
 from tvbo import SimulationExperiment
 from tvbo.specify.datamodel import Noise
+from tvbo.specify.elaboration.noise import noise_targets
 
 SIGMA = 0.002
 DT = 0.1
@@ -131,7 +132,7 @@ def test_a_state_variable_s_own_amplitude_wins_and_tvboptim_refuses_two():
 def test_a_noise_rendered_without_its_model_refuses_a_target():
     """A noise rendered on its own has no state variables to resolve a target against, so it refuses rather than drive them all."""
     with pytest.raises(ValueError, match=r"\['y4'\].*render its experiment"):
-        Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render("tvb")
+        noise_targets(Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]), ())
 
 
 @pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates", "python"])

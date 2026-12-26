@@ -39,9 +39,10 @@ solver_import, solver_class = solver_source(method, integration)
 dt = float(integration.step_size) if integration and integration.step_size else 0.1
 
 # Extract state variable bounds for BoundedSolver
-from tvbo.generate.backends.tvboptim.utils import (
-    get_state_bounds, format_bounds_array, resolve_solver_kwargs, get_noise_covariance,
-)
+from tvbo.specify.elaboration.values import get_state_bounds
+from tvbo.generate.backends.tvboptim.literals import format_bounds_array
+from tvbo.generate.backends.tvboptim.analyses import resolve_solver_kwargs
+from tvbo.generate.backends.tvboptim.noise import get_noise_covariance
 state_bounds_lo, state_bounds_hi, has_state_bounds = get_state_bounds(model)
 
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, so every scan shape reaches it through `solver.step`.

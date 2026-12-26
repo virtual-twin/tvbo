@@ -37,17 +37,13 @@ class Observations:
 
         Resolves the declarative ``source: [network.observations.<measure>]`` (or ``network.edges.<measure>``) pointer once, in Python, so neither the codegen template nor the runtime re-parse the string. Returns e.g. ``{'fc_target': 'BoldCorrelation'}``; empty when no observation is network-sourced.
         """
-        out: dict = {}
-        for name, obs in keyed_items(self.observations, "observations"):
-            src = getattr(obs, "source", None)
-            if isinstance(src, (list, tuple)):
-                src = src[0] if src else None
-            if src is not None and hasattr(src, "name"):
-                src = src.name
-            s = str(src) if src is not None else ""
-            if s.startswith("network.observations.") or s.startswith("network.edges."):
-                out[name] = s.split(".")[-1]
-        return out
+        return self._observations_from("network.observations.", "network.edges.")
+
+    def _observations_from(self, *prefixes: str) -> dict:
+        """The last part of the first ``source`` of each observation whose source starts with one of *prefixes*, by observation."""
+        firsts = {name: next(iter(as_list(obs.source)), None) for name, obs in keyed_items(self.observations, "observations")}
+        sources = {name: str(getattr(source, "name", source)) for name, source in firsts.items() if source is not None}
+        return {name: source.rpartition(".")[2] for name, source in sources.items() if source.startswith(prefixes)}
 
     def _validate_network_observations(self) -> None:
         """Hold every ``network.observations.<measure>`` an observation references to the network's ``observational_measures``, where it declares any: names only, no data load, so a measure the network lacks is refused by name instead of failing as a ``NameError`` in generated JAX."""
@@ -172,7 +168,7 @@ class Observations:
     def connectome_observations(self) -> dict:
         """The dense connectome matrix each pipeline-less observation of ``network.weight`` or ``network.length`` names, by observation name.
 
-        It is the matrix tvboptim embeds for the observation (:func:`tvbo.generate.backends.tvboptim.utils.collect_network_edge_arrays`). A ``network.edges.<label>`` source is one of the network's measures (:attr:`network_observation_measures`), which :meth:`bound_observations` binds as tvboptim's run binds it.
+        It is the matrix tvboptim embeds for the observation (:func:`tvbo.generate.backends.tvboptim.graph.collect_network_edge_arrays`). A ``network.edges.<label>`` source is one of the network's measures (:attr:`network_observation_measures`), which :meth:`bound_observations` binds as tvboptim's run binds it.
 
         Raises:
             ValueError: If the network has no matrix by the label an observation names.

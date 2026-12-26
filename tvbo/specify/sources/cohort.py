@@ -14,8 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.explore.database import stem_entities
-from tvbo.specify.records import as_list, keyed_items, normalize_params
-from tvbo.specify.sources.arguments import _slot
+from tvbo.specify.records import as_list, keyed_items, normalize_params, slot_of
 from tvbo.specify.sources.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.specify.sources.participants_table import TABLE_SUFFIXES, read_table, table_column
 
@@ -39,14 +38,14 @@ BIDS_ENTITY_SHORT_KEYS = {
 
 def short_entities(obj) -> dict:
     """A ``BidsEntities`` object as ``{short_key: value}`` for the entities it sets."""
-    return {short: str(_slot(obj, attr)) for attr, short in BIDS_ENTITY_SHORT_KEYS.items() if _slot(obj, attr) is not None}
+    return {short: str(slot_of(obj, attr)) for attr, short in BIDS_ENTITY_SHORT_KEYS.items() if slot_of(obj, attr) is not None}
 
 
 def query_entities(query) -> tuple[dict, str | None]:
     """Split a ``BidsEntities`` query into its key-value entities and its ``suffix``."""
     if query is None:
         return {}, None
-    suffix = _slot(query, "suffix")
+    suffix = slot_of(query, "suffix")
     return short_entities(query), (str(suffix) if suffix is not None else None)
 
 
@@ -99,10 +98,10 @@ def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, sessi
 
 def dataset_root(dataset, source_dir=None) -> Path:
     """``dataset.bids_root`` as a path, a relative one resolved against the directory of the declaring spec."""
-    root = _slot(dataset, "bids_root")
+    root = slot_of(dataset, "bids_root")
     if not root:
         raise ValueError(
-            f"dataset {_slot(dataset, 'dataset_id')!r} declares no `bids_root`, so its subjects' files cannot be found."
+            f"dataset {slot_of(dataset, 'dataset_id')!r} declares no `bids_root`, so its subjects' files cannot be found."
         )
     root = Path(str(root))
     if not root.is_absolute() and source_dir is not None:
@@ -117,9 +116,9 @@ def find_cohort(datasets, cohort_id: str):
     """
     hits, known, owners = [], set(), set()
     for dataset in as_list(datasets):
-        dataset_id = _slot(dataset, "dataset_id")
-        for key, cohort in keyed_items(_slot(dataset, "cohorts"), "cohorts"):
-            cid = str(_slot(cohort, "cohort_id", key))
+        dataset_id = slot_of(dataset, "dataset_id")
+        for key, cohort in keyed_items(slot_of(dataset, "cohorts"), "cohorts"):
+            cid = str(slot_of(cohort, "cohort_id", key))
             known.add(cid)
             if cid != str(cohort_id) or (dataset_id is not None and str(dataset_id) in owners):
                 continue
@@ -132,7 +131,7 @@ def find_cohort(datasets, cohort_id: str):
             f"cohort {cohort_id!r} is not declared by any dataset of this study (declared: {sorted(known) or 'none'}). "
             "A cohort is a named subset under `datasets: [{cohorts: [...]}]`."
         )
-    owners = [str(_slot(dataset, "dataset_id")) for dataset, _ in hits]
+    owners = [str(slot_of(dataset, "dataset_id")) for dataset, _ in hits]
     raise LookupError(
         f"cohort {cohort_id!r} is declared by {len(hits)} datasets ({owners}); a cohort identifier must be unique within a study."
     )
@@ -141,7 +140,7 @@ def find_cohort(datasets, cohort_id: str):
 def subject_entries(subjects) -> dict:
     """A ``subjects`` slot as ``{subject id: entry}`` in declared order, each id without its ``sub-`` prefix. The slot holds bare ids, ``Subject`` records or a mapping keyed by id, and this is the one place the three are read, so the fan-out, a cohort's member check and a kit's frozen subject list name every subject the same way."""
     return {
-        str(s if isinstance(s, str) else _slot(s, "subject_id", key)).removeprefix("sub-"): s
+        str(s if isinstance(s, str) else slot_of(s, "subject_id", key)).removeprefix("sub-"): s
         for key, s in keyed_items(subjects, "subjects")
     }
 
@@ -211,7 +210,7 @@ def _read_listing(path: Path) -> dict:
         raise ValueError(f"{path.name} holds no list of subjects.")
     if isinstance(content, list):
         names = [
-            str(_slot(entry, "subject_id") if isinstance(entry, dict) else entry).removeprefix("sub-") for entry in content
+            str(slot_of(entry, "subject_id") if isinstance(entry, dict) else entry).removeprefix("sub-") for entry in content
         ]
         repeated = sum(1 for n in Counter(names).values() if n > 1)
         if repeated:
@@ -234,11 +233,11 @@ def _listed(path, source_dir, what: str) -> dict:
 
 def dataset_subjects(dataset, source_dir=None) -> dict:
     """The subjects *dataset* lists, as ``{subject id: entry}`` in declared order: its ``subjects``, or the content of its ``subjects_file`` (:func:`declared_file`, read against *source_dir*). Empty for a dataset that lists none; one that states both raises, and so does a file that lists nobody."""
-    typed = subject_entries(_slot(dataset, "subjects"))
-    path = _slot(dataset, "subjects_file")
+    typed = subject_entries(slot_of(dataset, "subjects"))
+    path = slot_of(dataset, "subjects_file")
     if not path:
         return typed
-    name = _slot(dataset, "dataset_id")
+    name = slot_of(dataset, "dataset_id")
     if typed:
         raise ValueError(
             f"dataset {name!r} states both `subjects` and `subjects_file`; a dataset lists its subjects in one of the two."
@@ -301,16 +300,16 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
 
     from tvbo.specify.sources.cohort import GROUPINGS, group_index
 
-    cid, rule, owner = str(_slot(cohort, "cohort_id")), _slot(cohort, "rule"), _slot(dataset, "dataset_id")
-    measure, grouping = str(_slot(rule, "measure")), str(_slot(rule, "grouping"))
-    n_groups, group = int(_slot(rule, "n_groups")), int(_slot(rule, "group"))
+    cid, rule, owner = str(slot_of(cohort, "cohort_id")), slot_of(cohort, "rule"), slot_of(dataset, "dataset_id")
+    measure, grouping = str(slot_of(rule, "measure")), str(slot_of(rule, "grouping"))
+    n_groups, group = int(slot_of(rule, "n_groups")), int(slot_of(rule, "group"))
     if grouping not in GROUPINGS:
         raise ValueError(f"cohort {cid!r}: its rule's grouping must be one of {GROUPINGS}, got {grouping!r}.")
     if n_groups < 1 or not 1 <= group <= n_groups:
         raise ValueError(
             f"cohort {cid!r}: its rule asks for group {group} of {n_groups}; groups are counted from 1 to `n_groups`."
         )
-    table = _slot(rule, "phenotype_file") or _slot(dataset, "phenotype_file")
+    table = slot_of(rule, "phenotype_file") or slot_of(dataset, "phenotype_file")
     if not table:
         raise ValueError(
             f"cohort {cid!r} is admitted by a rule on {measure!r}, and neither the rule nor the dataset {owner!r} names a `phenotype_file` to read it from."
@@ -320,13 +319,13 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
         subjects, values = phenotype_measure(path, measure)
     except ValueError as exc:
         raise ValueError(f"cohort {cid!r}: {exc}") from None
-    of = _slot(rule, "of")
+    of = slot_of(rule, "of")
     if of is not None:
         if str(of) in (*chain, cid):
             raise ValueError(
                 f"cohort {cid!r}: its rule splits the cohort {str(of)!r}, whose own rule leads back to it ({' -> '.join((*chain, cid, str(of)))})."
             )
-        declared = {str(_slot(c, "cohort_id", key)): c for key, c in keyed_items(_slot(dataset, "cohorts"), "cohorts")}
+        declared = {str(slot_of(c, "cohort_id", key)): c for key, c in keyed_items(slot_of(dataset, "cohorts"), "cohorts")}
         if str(of) not in declared:
             raise LookupError(
                 f"cohort {cid!r}: its rule splits the cohort {str(of)!r}, which the dataset {owner!r} does not declare (declared: {sorted(declared)})."
@@ -337,7 +336,7 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     value_of = dict(zip(subjects, values, strict=True))
     scores = np.array([value_of.get(candidate, np.nan) for candidate in candidates], dtype=float)
     finite = np.isfinite(scores)
-    if not finite.all() and str(_slot(rule, "missing", "refuse")) != "exclude":
+    if not finite.all() and str(slot_of(rule, "missing", "refuse")) != "exclude":
         raise ValueError(
             f"cohort {cid!r}: {int((~finite).sum())} of its {len(candidates)} candidates have no finite value of {measure!r} in {path.name}. `missing: exclude` on the rule leaves them out of every group."
         )
@@ -361,9 +360,9 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
 
 def _members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     """:func:`cohort_members`, with the cohorts whose rules led to this one in *chain*."""
-    cid = _slot(cohort, "cohort_id")
-    typed = [str(m).removeprefix("sub-") for m in as_list(_slot(cohort, "members"))]
-    path, rule = _slot(cohort, "members_file"), _slot(cohort, "rule")
+    cid = slot_of(cohort, "cohort_id")
+    typed = [str(m).removeprefix("sub-") for m in as_list(slot_of(cohort, "members"))]
+    path, rule = slot_of(cohort, "members_file"), slot_of(cohort, "rule")
     stated = [
         slot for slot, given in (("members", bool(typed)), ("members_file", bool(path)), ("rule", rule is not None)) if given
     ]
@@ -388,21 +387,21 @@ def _members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     strangers = [m for m in members if m not in listed] if listed else []
     if strangers:
         raise ValueError(
-            f"cohort {cid!r} names {len(strangers)} member(s) the dataset {_slot(dataset, 'dataset_id')!r} does not list as subjects{f', e.g. {strangers[:5]}' if typed else ''}."
+            f"cohort {cid!r} names {len(strangers)} member(s) the dataset {slot_of(dataset, 'dataset_id')!r} does not list as subjects{f', e.g. {strangers[:5]}' if typed else ''}."
         )
     return members
 
 
 def admission(dataset, cohort) -> str | None:
     """How *cohort* of *dataset* admits its members, in words a frozen record keeps in place of the list: the file that lists them, or the rule and the table it reads, each by file name. ``None`` for a cohort that types its members."""
-    rule = _slot(cohort, "rule")
+    rule = slot_of(cohort, "rule")
     if rule is None:
-        path = _slot(cohort, "members_file")
+        path = slot_of(cohort, "members_file")
         return f"listed in {Path(str(path)).name}" if path else None
-    table = _slot(rule, "phenotype_file") or _slot(dataset, "phenotype_file")
-    of, missing = _slot(rule, "of"), str(_slot(rule, "missing", "refuse"))
+    table = slot_of(rule, "phenotype_file") or slot_of(dataset, "phenotype_file")
+    of, missing = slot_of(rule, "of"), str(slot_of(rule, "missing", "refuse"))
     return (
-        f"group {_slot(rule, 'group')} of the {_slot(rule, 'n_groups')} {_slot(rule, 'grouping')} groups of {str(_slot(rule, 'measure'))!r}"
+        f"group {slot_of(rule, 'group')} of the {slot_of(rule, 'n_groups')} {slot_of(rule, 'grouping')} groups of {str(slot_of(rule, 'measure'))!r}"
         f" in {Path(str(table)).name if table else 'the dataset table'}"
         f"{f' among the members of cohort {str(of)!r}' if of is not None else ''}"
         f"{', candidates without a value left out' if missing == 'exclude' else ''}"
@@ -411,7 +410,7 @@ def admission(dataset, cohort) -> str | None:
 
 def lists_from_file(cohort) -> bool:
     """Whether *cohort* keeps its members out of the recipe: read from ``members_file`` or admitted by ``rule``. Whatever freezes such a cohort writes its members to a file again and never into a specification."""
-    return bool(_slot(cohort, "members_file")) or _slot(cohort, "rule") is not None
+    return bool(slot_of(cohort, "members_file")) or slot_of(cohort, "rule") is not None
 
 
 def cohort_members(dataset, cohort, source_dir=None) -> list[str]:
@@ -436,7 +435,7 @@ def pinned_members(ref) -> tuple[list[str] | None, bool] | None:
 
 def follows_run(ref) -> bool:
     """Whether *ref* reads the running subject's own member of a cohort: it names a cohort and pins no member. Such a reference needs a run with a subject that belongs to the cohort, so it narrows a per-subject fan-out; a pinned one reads the same members whichever subject runs and narrows nothing."""
-    return _slot(ref, "cohort") is not None and pinned_members(ref) is None
+    return slot_of(ref, "cohort") is not None and pinned_members(ref) is None
 
 
 def members_read(ref, datasets, subject=None, source_dir=None) -> tuple[list[str], bool]:
@@ -444,7 +443,7 @@ def members_read(ref, datasets, subject=None, source_dir=None) -> tuple[list[str
 
     The one rule the reader, the per-subject fan-out, a kit's bundle and the on-device refusal share. A ``sel`` on ``subject`` pins the reference to the member or members it names, whichever subject runs (:func:`pinned_members`); a member read from another result is read only once the reference is resolved, so before that it is refused, naming the way out. A reference that pins none follows the run: the run's own member, and in a run with no subject the whole cohort, stacked in declared order. A member the cohort does not declare raises rather than being read anyway.
     """
-    cohort_id = _slot(ref, "cohort")
+    cohort_id = slot_of(ref, "cohort")
     declared = cohort_members(*find_cohort(datasets, cohort_id), source_dir)
     used = getattr(sel_entry(ref, SUBJECT_DIM), "used", None)
     if used is not None:
@@ -483,9 +482,9 @@ def describe_selection(selection: dict) -> str:
 
 def cohort_network(ref, datasets, source_dir=None):
     """The network the first member's file of the cohort *ref* reads holds, whose nodes every member it reads is laid out on (:func:`read_cohort`)."""
-    dataset, _ = find_cohort(datasets, _slot(ref, "cohort"))
+    dataset, _ = find_cohort(datasets, slot_of(ref, "cohort"))
     members, _ = members_read(ref, datasets, source_dir=source_dir)
-    return _member_network(dataset_root(dataset, source_dir), members[0], _slot(ref, "query"))[0]
+    return _member_network(dataset_root(dataset, source_dir), members[0], slot_of(ref, "query"))[0]
 
 
 def _member_network(root: Path, subject: str, query, session=None) -> tuple:
@@ -603,7 +602,7 @@ def read_network(ref, path, *, subject=None, session=None, datasets=None, result
 
     from tvbo.specify.sources.network_io import load_declared_network
 
-    output = _slot(ref, "output")
+    output = slot_of(ref, "output")
     if not output:
         raise ValueError(
             f"a reference to the network {path.name} needs `output:`, the edge layer, per-node quantity or network array to take from it."
@@ -667,14 +666,14 @@ def read_cohort(ref, datasets, *, subject=None, session=None, source_dir=None):
     """
     import xarray as xr
 
-    cohort_id = _slot(ref, "cohort")
-    output = _slot(ref, "output")
+    cohort_id = slot_of(ref, "cohort")
+    output = slot_of(ref, "output")
     if not output:
         raise ValueError(f"a reference to cohort {cohort_id!r} needs `output:`, the array to take from each member's file.")
     dataset, _ = find_cohort(datasets, cohort_id)
     members, stacked = members_read(ref, datasets, subject, source_dir)
     root = dataset_root(dataset, source_dir)
-    query = _slot(ref, "query")
+    query = slot_of(ref, "query")
 
     if not stacked:
         return read_member(root, members[0], query, str(output), session=session if follows_run(ref) else None)

@@ -82,12 +82,9 @@ def test_the_check_still_reaches_the_rows_it_used_to():
 def test_millimolar_is_mole_per_cubic_metre():
     """`mM` is `mol/m³`, not `mmol/m³`.
 
-    One mM is one mmol per litre and a litre is 10⁻³ m³, so the two prefixes cancel. NeuroML says the same in `NeuroMLCoreDimensions.xml`, giving `mM` and `mol_per_m3` the same power — cited as a second, independent source, since the table under test is not evidence for itself.
+    One mM is one mmol per litre and a litre is 10⁻³ m³, so the two prefixes cancel. NeuroML says the same in `NeuroMLCoreDimensions.xml`, giving `mM` and `mol_per_m3` the same power.
     """
-    from tvbo.generate.backends.neuroml.adapter import UNITS
-
     assert normalize_unit("mM") == "mol_per_m3"
-    assert UNITS["mM"] == UNITS["mol_per_m3"]
 
 
 def test_every_class_declaring_the_open_slot_canonicalizes_it():

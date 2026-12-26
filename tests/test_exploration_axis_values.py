@@ -12,7 +12,7 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment, SimulationStudy
-from tvbo.report.document import report
+from tvbo.report.document.experiments import _axis_range
 from tvbo.run import study as study_run
 from tvbo.specify.datamodel import ExplorationAxis
 from tvbo.specify.sources.study_layout import study_path
@@ -204,4 +204,4 @@ def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():
 )
 def test_the_report_names_the_reference_an_axis_reads(reference, extent):
     """The methods sentence gives a referenced axis's extent as the output it reads and where that is stored, also for a reference that names no `output`."""
-    assert report._axis_range(ExplorationAxis(parameter="k", values=reference)) == extent
+    assert _axis_range(ExplorationAxis(parameter="k", values=reference)) == extent

@@ -46,7 +46,7 @@ Adapters wrap *external* simulators (TVB, Julia, NeuroML, PyRates, BifurcationKi
 Two separate concerns, two separate homes — don't merge them:
 
 **1. Resolution / parsing → the Python adapter layer** (`tvbo/generate/backends/<backend>.py`
-`prepare_context()`, or a helper it owns such as `tvbo/generate/backends/tvboptim/utils.py`).
+`prepare_context()`, or a helper it owns such as `tvbo/generate/backends/tvboptim/keypaths.py`).
 Turn stringly-typed metadata into clean, typed context ONCE: resolve dotted refs to state paths, decode transforms, compute bounds, look up observation names. `source:
 [network.observations.X]` is resolved at load into typed data, not re-parsed in template + utils + runtime. Pure functions returning small strings/dicts (e.g.
 `resolve_solver_kwargs`, `resolve_optimizer_mode`) are ideal — testable in isolation.

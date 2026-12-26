@@ -19,7 +19,7 @@ import tvbo.specify.datamodel.pydantic as P
 from tvbo.cli import app
 from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
 from tvbo.report.figures import workflow as fw
-from tvbo.run.analysis.analysis_io import container_path
+from tvbo.run.analysis.container import container_path
 from tvbo.run.study import results_root
 
 pytestmark = pytest.mark.backend_jax

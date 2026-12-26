@@ -6,8 +6,9 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.edges import _edge_slot, _is_listed_edge, _is_route
+from tvbo.specify.methods.network.edges import _is_listed_edge, _is_route
 from tvbo.specify.methods.network.trials import _random_seed
+from tvbo.specify.records import slot_of
 from tvbo.specify.sources.matrix_io import declared_arrays
 
 
@@ -163,7 +164,7 @@ class NodeSelection:
             raise ValueError("`node_selection` is declared on a network that carries no node to select from.")
         positions = self._selected_positions(selection, carried)
         resident, store = self._resident(), getattr(self, "_store", None)
-        routed = [str(_edge_slot(edge, "label")) for edge in self.edges or [] if _is_route(edge)]
+        routed = [str(slot_of(edge, "label")) for edge in self.edges or [] if _is_route(edge)]
         if routed:
             raise ValueError(
                 f"`node_selection` cannot restrict a network with a route to another network ({routed[0]!r}): its matrix runs over that network's nodes as well."

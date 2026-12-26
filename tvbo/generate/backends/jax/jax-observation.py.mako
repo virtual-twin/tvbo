@@ -2,7 +2,7 @@
 from tvbo.specify.elaboration.observations import sampling_kind
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import argument_literal
-from tvbo.generate.backends.tvboptim.utils import obs_equation, obs_sources
+from tvbo.specify.elaboration.pipeline import obs_equation, obs_sources
 
 def get_callable_info(func):
     return func.callable.module, func.callable.name

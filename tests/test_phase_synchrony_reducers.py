@@ -15,8 +15,8 @@ from tvbo.generate.templates import lookup
 jax.config.update("jax_enable_x64", True)
 
 from tvbo import Function
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.generate.backends.tvboptim.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 from tvbo.specify.datamodel import Observation
 
 pytestmark = pytest.mark.skipif(

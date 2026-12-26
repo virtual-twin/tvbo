@@ -185,7 +185,7 @@ def test_settle_step_never_exceeds_the_recipes_own_integration_step(dt, expected
 
     0.1 is a tenth of a millisecond for a millisecond model and a hundred milliseconds for a second-based one — past the stability boundary of a 10 ms inhibitory time constant, which makes the operating point diverge rather than settle. Capping at the recipe's own step leaves every millisecond-unit recipe exactly where it was.
     """
-    from tvbo.generate.backends.tvboptim.utils import _lr_analysis_spec
+    from tvbo.generate.backends.tvboptim.analyses import _lr_analysis_spec
 
     spec = _lr_analysis_spec({}, _model(), {}, None, 1.0, dt)
     assert spec["settle_dt"] == expected

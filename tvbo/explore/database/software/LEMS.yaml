@@ -79,15 +79,11 @@ units:
     dimension: current
     symbol: pA
   uA:
+    dimension: current
     symbol: uA
-  pF:
-    dimension: capacitance
-    symbol: pF
-  nF:
-    dimension: capacitance
-    symbol: nF
-  uF:
-    symbol: uF
+  mA:
+    dimension: current
+    symbol: mA
   nS:
     dimension: conductance
     symbol: nS
@@ -95,24 +91,69 @@ units:
     dimension: conductance
     symbol: uS
   mS:
+    dimension: conductance
     symbol: mS
   pS:
+    dimension: conductance
     symbol: pS
+  S:
+    dimension: conductance
+    symbol: S
+  S_per_cm2:
+    dimension: conductanceDensity
+    symbol: S_per_cm2
+  mS_per_cm2:
+    dimension: conductanceDensity
+    symbol: mS_per_cm2
+  S_per_m2:
+    dimension: conductanceDensity
+    symbol: S_per_m2
+  pF:
+    dimension: capacitance
+    symbol: pF
+  nF:
+    dimension: capacitance
+    symbol: nF
+  uF:
+    dimension: capacitance
+    symbol: uF
+  F:
+    dimension: capacitance
+    symbol: F
+  uF_per_cm2:
+    dimension: specificCapacitance
+    symbol: uF_per_cm2
+  F_per_m2:
+    dimension: specificCapacitance
+    symbol: F_per_m2
   kohm:
+    dimension: resistance
     symbol: kohm
   Mohm:
+    dimension: resistance
     symbol: Mohm
+  ohm:
+    dimension: resistance
+    symbol: ohm
   mol_per_m3:
     dimension: concentration
+    symbol: mol_per_m3
   mmol_per_m3:
     dimension: concentration
   mM:
+    dimension: concentration
     symbol: mM
   M:
+    dimension: concentration
     symbol: M
+  mol_per_cm3:
+    dimension: concentration
+    symbol: mol_per_cm3
   degC:
+    dimension: temperature
     symbol: degC
   K:
+    dimension: temperature
     symbol: K
 backends:
   neuroml:

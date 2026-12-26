@@ -16,7 +16,9 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.arguments import reference_context
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.table_import import _index_labels
 from tvbo.run.provenance import _shared_command
 from tvbo.run.results.shards import _recorded_pins, reassemble_experiment_results
 from tvbo.specify.datamodel import Analysis, DataRef
@@ -291,7 +293,7 @@ def test_an_analysis_of_the_fanned_experiment_reads_the_gathered_grid(sweep, tmp
             callable={"name": "final", "module": "_test_gather_calls"},
             arguments={"x": {"used": {"experiment": 200, "output": "results"}}},
         )
-        with xr.open_dataset(analysis_io.run_analysis(analysis, root, write_root=out), engine="h5netcdf") as ds:
+        with xr.open_dataset(run_analysis(analysis, root, write_root=out), engine="h5netcdf") as ds:
             return ds["observation__final"].load()
 
     gathered = final(cells, tmp_path / "of-gathered")
@@ -593,7 +595,7 @@ def test_an_analysis_reducing_a_record_across_cells_of_two_machine_classes_is_re
 ):
     out = _timed_cells(sweep, tmp_path, MIXED)
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
+        run_analysis(mean_wall_time[0](), out, write_root=tmp_path / "analyses")
 
 
 def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, tmp_path, mean_wall_time):
@@ -615,9 +617,9 @@ def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, t
     (problem,) = study_checks.binding_problems(study, out)[0]
     assert problem.startswith("analysis across, argument x: cannot be read as its run reads it (ValueError: ")
     assert re.search(REFUSED, problem)
-    analysis_io.run_analysis(study.analyses[1], out, write_root=tmp_path / "analyses")
+    run_analysis(study.analyses[1], out, write_root=tmp_path / "analyses")
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(study.analyses[2], out, write_root=tmp_path / "analyses")
+        run_analysis(study.analyses[2], out, write_root=tmp_path / "analyses")
 
 
 @pytest.mark.parametrize(
@@ -634,20 +636,19 @@ def test_an_analysis_reading_the_cells_of_one_machine_class_reads_a_record_of_th
     """The cells of one class are read as a gather of cells of that one class stores them: the class as the record's attributes, with the host where the cells share one."""
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
-    with xr.open_dataset(
-        analysis_io.run_analysis(analysis(sel=sel), out, write_root=tmp_path / "analyses"), engine="h5netcdf"
-    ) as ds:
+    with xr.open_dataset(run_analysis(analysis(sel=sel), out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert float(ds["observation__mean"]) == 1.0
     assert handed == [{"x": machine}]
 
 
 @pytest.fixture
 def _mean():
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.registry import register_transform
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
+    register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
     yield "_test_gather_mean"
-    bsplot.TRANSFORMS.pop("_test_gather_mean", None)
+    TRANSFORMS.pop("_test_gather_mean", None)
 
 
 def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(sweep, tmp_path, mean_wall_time, _mean):
@@ -655,16 +656,14 @@ def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(swee
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
     with pytest.raises(ValueError, match=REFUSED):
-        analysis_io.run_analysis(analysis(transform=_mean), out, write_root=tmp_path / "analyses")
-    analysis_io.run_analysis(
-        analysis(transform=_mean, sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses"
-    )
+        run_analysis(analysis(transform=_mean), out, write_root=tmp_path / "analyses")
+    run_analysis(analysis(transform=_mean, sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
     assert len(handed) == 1
 
 
 def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import load_layer
     from tvbo.run import study_manifest
     from tvbo.specify.sources import quantities
 
@@ -676,7 +675,7 @@ def _read_by(reader: str, out: Path):
         )
         return study_manifest.resolve_binding(binding, out)
     layer = {"container": str(out / f"{STEM}.h5"), "output": "timing__wall_time", "frame": "static"}
-    return bsplot.load_layer(layer | ({"transform": "_test_gather_mean"} if reader == "layer-transform" else {}))
+    return load_layer(layer | ({"transform": "_test_gather_mean"} if reader == "layer-transform" else {}))
 
 
 @pytest.mark.parametrize("reader", ["target", "binding", "layer", "layer-transform"])
@@ -706,9 +705,7 @@ def test_a_cohort_whose_subjects_were_timed_on_two_machine_classes_is_read_on_th
         resolve_dataref(_wall_time(), results_root=root)
     assert resolve_dataref(_wall_time(coordinate="cell_machine__cpu_model"), results_root=root).values.tolist() == MIXED
     analysis, handed = mean_wall_time
-    analysis_io.run_analysis(
-        analysis().model_copy(update={"apply_on_dimension": ["subject"]}), root, write_root=tmp_path / "analyses"
-    )
+    run_analysis(analysis().model_copy(update={"apply_on_dimension": ["subject"]}), root, write_root=tmp_path / "analyses")
     assert handed == [{"x": {"host": f"node-{at}", "cpu_model": cpu}} for at, cpu in enumerate(MIXED)]
 
 
@@ -817,7 +814,7 @@ def test_an_analysis_mapped_over_the_cells_reads_each_on_the_machine_it_was_time
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis, handed = mean_wall_time
     mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+    run_analysis(mapped, out, write_root=tmp_path / "analyses")
     assert handed == [{"x": {"host": host, "cpu_model": cpu}} for host, cpu in zip(NODES, MIXED, strict=True)]
     beside = {"y": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": {"Kuramoto.omega": 0.06}}}}
     mapped = analysis(arguments=beside).model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
@@ -825,14 +822,14 @@ def test_an_analysis_mapped_over_the_cells_reads_each_on_the_machine_it_was_time
         ValueError,
         match=r"analysis 'mean' at Kuramoto.omega = 0.05: sets side by side timing records of different machines, argument 'x' from Xeon and argument 'y' from EPYC",
     ):
-        analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses")
+        run_analysis(mapped, out, write_root=tmp_path / "analyses")
 
 
 def test_what_an_analysis_mapped_over_the_cells_derives_from_each_names_that_cell_s_machine(sweep, tmp_path, mean_wall_time):
     """A result computed cell by cell from timing records of different machine classes names each cell's machine over the mapped axis, as a gather does, so a later read across the cells is refused rather than stamped with the first cell's."""
     out = _timed_cells(sweep, tmp_path, MIXED)
     mapped = mean_wall_time[0]().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    with xr.open_dataset(analysis_io.run_analysis(mapped, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(mapped, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert ds["observation__mean"]["cell_machine__cpu_model"].values.tolist() == MIXED
     with pytest.raises(
         ValueError, match=r"the cell at Kuramoto.omega = 0.05 from Xeon and the cell at Kuramoto.omega = 0.06 from EPYC"
@@ -869,7 +866,7 @@ def test_what_an_analysis_computes_cell_by_cell_on_one_machine_class_names_a_hos
         analysis = analysis.model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
     else:
         analysis = _stamped(monkeypatch, laid_out, hosts)
-    with xr.open_dataset(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(analysis, out, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         assert ds["observation__mean"].attrs == {"cpu_model": "Xeon"}
 
 
@@ -890,9 +887,9 @@ def test_an_equation_aggregating_over_the_axis_it_maps_reduces_cells_of_one_mach
             ValueError,
             match=r"analysis 'total', argument 'x', aggregated over 'subject': sets side by side timing records of different machines, the cell at subject = 01 from Xeon and the cell at subject = 02 from EPYC; aggregate over 'subject' only cells timed on one machine class",
         ):
-            analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses")
+            run_analysis(total, root, write_root=tmp_path / "analyses")
         return
-    with xr.open_dataset(analysis_io.run_analysis(total, root, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
+    with xr.open_dataset(run_analysis(total, root, write_root=tmp_path / "analyses"), engine="h5netcdf") as ds:
         np.testing.assert_allclose(ds["observation__total"].values, [2.0, 2.0])
 
 
@@ -910,7 +907,7 @@ def test_an_analysis_mapped_over_one_of_two_axes_reads_cells_whose_class_follows
     )
     analysis, handed = mean_wall_time
     mapped = analysis().model_copy(update={"apply_on_dimension": ["Kuramoto.omega"]})
-    analysis_io.run_analysis(mapped, tmp_path / "out", write_root=tmp_path / "analyses")
+    run_analysis(mapped, tmp_path / "out", write_root=tmp_path / "analyses")
     assert handed == [{"x": {"cpu_model": cpu}} for cpu in MIXED]
 
 
@@ -925,7 +922,7 @@ def test_a_coordinate_of_a_record_across_two_machine_classes_is_read(sweep, tmp_
 
 def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects(sweep, tmp_path, _mean):
     """A layer's transform runs before the reference's selection, so the cells of one class that selection keeps do not keep the transform to that class; the reference's own transform reads what it selected."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import load_layer
 
     out = _timed_cells(sweep, tmp_path, MIXED)
     layer = {
@@ -935,8 +932,8 @@ def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects
         "sel": {"Kuramoto.omega": [0.05, 0.07]},
     }
     with pytest.raises(ValueError, match=REFUSED + r".*declare it as the reference's own `transform`"):
-        bsplot.load_layer(layer | {"transform": _mean})
-    assert bsplot.load_layer(layer | {"ref_transform": _mean}).values.tolist() == [1.0, 1.0]
+        load_layer(layer | {"transform": _mean})
+    assert load_layer(layer | {"ref_transform": _mean}).values.tolist() == [1.0, 1.0]
 
 
 def _spectrum(da):
@@ -948,9 +945,10 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
     sweep, tmp_path, monkeypatch
 ):
     """The reference's own transform reads after its `sel`, which cannot pick an axis the transform makes, so the refusal names the route that can: an analysis reading the cells of one class computes the transform, and the layer picks from its output."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import load_layer
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    monkeypatch.setitem(bsplot.TRANSFORMS, "_test_gather_spectrum", _spectrum)
+    monkeypatch.setitem(TRANSFORMS, "_test_gather_spectrum", _spectrum)
     out = _timed_cells(sweep, tmp_path, MIXED)
     cells = {"Kuramoto.omega": [0.05, 0.07]}
     layer = {
@@ -960,7 +958,7 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
         "sel": cells | {"frequency": 10.0},
     }
     with pytest.raises(ValueError, match=REFUSED + r".*`sel` on 'frequency'.*an analysis") as refused:
-        bsplot.load_layer(layer | {"transform": "_test_gather_spectrum"})
+        load_layer(layer | {"transform": "_test_gather_spectrum"})
     assert "reference's own `transform`, which reads" not in str(refused.value)
     calls = types.ModuleType("_test_gather_spectra")
     calls.spectrum = lambda x: {"spectrum": _spectrum(x)}
@@ -970,9 +968,9 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
         callable={"name": "spectrum", "module": "_test_gather_spectra"},
         arguments={"x": {"used": {"experiment": 200, "output": "timing__wall_time", "sel": cells}}},
     )
-    drawn = bsplot.load_layer(
+    drawn = load_layer(
         {
-            "container": str(analysis_io.run_analysis(analysis, out, write_root=tmp_path / "analyses")),
+            "container": str(run_analysis(analysis, out, write_root=tmp_path / "analyses")),
             "output": "spectrum",
             "frame": "static",
             "sel": {"frequency": 10.0},
@@ -984,7 +982,7 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
 def test_a_sheet_is_indexed_by_the_labels_of_a_record_across_two_machine_classes(sweep, tmp_path):
     """A read of a record's labels alone reads none of its timings, so no machine class is held to."""
     out = _timed_cells(sweep, tmp_path, MIXED)
-    labels = analysis_io._index_labels(_wall_time(), "Kuramoto.omega", "sheet", analysis_io.reference_context(out), {})
+    labels = _index_labels(_wall_time(), "Kuramoto.omega", "sheet", reference_context(out), {})
     assert labels.tolist() == list(OMEGAS)
 
 
@@ -1015,7 +1013,7 @@ def test_a_cell_that_is_itself_a_gather_of_two_machine_classes_is_refused_rather
 def test_a_read_names_a_host_only_where_every_cell_it_reads_names_the_same(sweep, tmp_path, mean_wall_time, hosts, machine):
     out = _timed_cells(sweep, tmp_path, MIXED, hosts)
     analysis, handed = mean_wall_time
-    analysis_io.run_analysis(analysis(sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
+    run_analysis(analysis(sel={"Kuramoto.omega": [0.05, 0.07]}), out, write_root=tmp_path / "analyses")
     assert handed == [{"x": machine}]
 
 

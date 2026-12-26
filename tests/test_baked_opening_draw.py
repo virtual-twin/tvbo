@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
+from tvbo.generate.backends.pyrates.circuit import circuit_of
 
 from .test_initial_state_distribution import N_NODES, ONE_VARIABLE
 
@@ -102,4 +102,4 @@ def test_fitzhugh_nagumo_1969_writes_the_draw_into_v0():
 
 def test_a_pyrates_continuation_starts_from_the_initial_value():
     """The AUTO-07p continuation reads the PyRates operator's opening as its Newton start, which stays the declared initial value."""
-    assert "x: variable(0.0)" in to_pyrates_yaml_string(_recipe().dynamics, fortran=True, seed=None)
+    assert "x: variable(0.0)" in circuit_of({"model": _recipe().dynamics}, fortran=True, seed=None)

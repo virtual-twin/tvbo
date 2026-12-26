@@ -57,7 +57,7 @@ def hand_down_theme(study, inherited=None) -> None:
     theme = getattr(study, "theme", None) or inherited
     figures = as_list(getattr(study, "figures", None))
     if figures:
-        from tvbo.report.figures.bsplot import adopt_theme  # only a study that draws needs the figure adapter loaded
+        from tvbo.report.figures.theme import adopt_theme  # only a study that draws needs the figure adapter loaded
 
         for figure in figures:
             adopt_theme(figure, theme)
@@ -290,9 +290,10 @@ class SimulationStudyMethods(Catalogued):
             raise ValueError(
                 f"this study's report is its declared document, which takes no Methods options {sorted(options)}; a `methods` block renders the Methods inside it"
             )
-        from tvbo.report.document import document
 
-        return document.render(self, format, outputfile=outputfile, result=result, reuse_assets=reuse_assets)
+        from tvbo.report.document import study_document
+
+        return study_document.render(self, format, outputfile=outputfile, result=result, reuse_assets=reuse_assets)
 
     def methods(
         self,
@@ -321,7 +322,7 @@ class SimulationStudyMethods(Catalogued):
             outputfile: Write the render here; the extension (``.md`` / ``.qmd`` / ``.pdf``) overrides ``format``.
             derivative_notation: ``dot`` for :math:`\\dot x`, anything else for ``dx/dt``.
             mul_symbol: Passed to ``sympy.latex``.
-            reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.report.document.report.equation_latex`).
+            reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.report.document.equations.equation_latex`).
         """
         ext_format = {".md": "markdown", ".markdown": "markdown", ".qmd": "qmd", ".pdf": "pdf"}
         if outputfile:
@@ -336,14 +337,15 @@ class SimulationStudyMethods(Catalogued):
 
         ids = self.experiment_ids() if experiments is None else list(experiments)
         from tvbo.generate import templates
-        from tvbo.report.document import report
+        from tvbo.report import document as report
+        from tvbo.report.document.equations import Equations
 
         render = templates.lookup.get_template("tvbo-report-study.md.mako").render(
             experiments=[self.get_experiment(i) for i in ids],
             part=part,
             level=level,
             fmt="qmd" if format == "qmd" else "markdown",
-            eqs=report.Equations(equations, "qmd" if format == "qmd" else "markdown"),
+            eqs=Equations(equations, "qmd" if format == "qmd" else "markdown"),
             orient=orient,
             derivative_notation=derivative_notation,
             mul_symbol=mul_symbol,

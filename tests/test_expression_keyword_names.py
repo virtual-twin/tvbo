@@ -11,7 +11,7 @@ import xarray as xr
 
 from tvbo.generate.printing import functions as function_code
 from tvbo.generate.printing.code import get_printer, render_expression
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.renderers import _render
 from tvbo.specify.datamodel import Analysis, Dynamics, Function, SimulationExperiment
 from tvbo.specify.equations.expression import array_syntax, parse_eq
 
@@ -50,7 +50,7 @@ def test_the_parser_refuses_a_python_keyword_wherever_it_stands_as_a_name(expres
 def test_an_analysis_equation_reading_a_python_keyword_is_refused_by_name():
     analysis = Analysis(name="mean_time", execution={"backend": "tvboptim"}, equation={"rhs": "nanmean(time, pass)"})
     with _refused_by_python("pass"):
-        analysis_io._render(analysis, {"time": xr.DataArray([1.0, 2.0], dims=["evaluation"])})
+        _render(analysis, {"time": xr.DataArray([1.0, 2.0], dims=["evaluation"])})
 
 
 def test_the_keywords_a_python_expression_holds_are_read_as_syntax():

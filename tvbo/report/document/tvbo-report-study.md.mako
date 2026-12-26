@@ -17,10 +17,11 @@ Context Variables:
 - reorder: print each equation's terms in SymPy's canonical order rather than as written
 </%doc>
 <%
-from tvbo.report.document import report
+from tvbo.report import document as report
+from tvbo.specify.records import slot_of
 
 families = report.model_families(experiments)
-part_of = lambda e: str(report.slot(e, 'part', 'main'))
+part_of = lambda e: str(slot_of(e, 'part', 'main'))
 in_part = lambda e: part == 'all' or part_of(e) == part
 part_experiments = [e for e in experiments if in_part(e)]
 heading = '#' * max(1, int(level))
@@ -55,7 +56,7 @@ ${eqs.block(ltx, model, name)}
 % for family in families:
 <%
 members = [e for e in family.experiments if in_part(e)]
-name = report.slot(family.base.model, 'name', family.label)
+name = slot_of(family.base.model, 'name', family.label)
 section = 'sec-model-' + report.section_slug(name)
 %>\
 % if members:
@@ -70,16 +71,16 @@ The ${family.label} and its variants are described with the main experiments, in
 
 ${heading} ${family.label}${eqs.heading_anchor(section)}
 
-% if report.slot(family.base.model, 'description', None):
-${report.slot(family.base.model, 'description').strip()}
+% if slot_of(family.base.model, 'description', None):
+${slot_of(family.base.model, 'description').strip()}
 
 % endif
 ${equations(family.base.model)}\
 ${derived(family.base.model)}\
 ${functions(family.base.model)}\
-% if report.slot(family.base.model, 'events', None):
+% if slot_of(family.base.model, 'events', None):
 
-${report.captioned(report.event_table(report.slot(family.base.model, 'events'), derivative_notation, report.symbol_scope(family.base.model), reorder=reorder),
+${report.captioned(report.event_table(slot_of(family.base.model, 'events'), derivative_notation, report.symbol_scope(family.base.model), reorder=reorder),
                    f"Events of the {family.label}: stimuli, resets and the conditions that fire them.",
                    f"events-{name}", fmt, eqs)}\
 % endif
@@ -114,12 +115,12 @@ ${report.captioned(report.experiment_table(members, family.shared_parameters, or
 ## Each experiment's paragraph prints once, after all family cards — a heterogeneous experiment belongs to several families, and printing per family duplicated it per component card. Sibling depth of the family cards, not one below: an experiment is no longer filed under a single model.
 % for exp in part_experiments:
 
-${heading} Experiment ${report.slot(exp, 'id', '')}: ${report.experiment_title(exp)}${eqs.heading_anchor('sec-experiment-' + report.section_slug(report.slot(exp, 'id', '')))}
+${heading} Experiment ${slot_of(exp, 'id', '')}: ${report.experiment_title(exp)}${eqs.heading_anchor('sec-experiment-' + report.section_slug(slot_of(exp, 'id', '')))}
 
 ${report.settings_sentence(exp)}
-% if report.slot(exp, 'description', None):
+% if slot_of(exp, 'description', None):
 
-${report.slot(exp, 'description').strip()}
+${slot_of(exp, 'description').strip()}
 % endif
 % endfor
 <% obs = report.observation_table(part_experiments) %>\

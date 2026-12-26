@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pytest  # noqa: E402
 
 import tvbo.specify.datamodel.pydantic as P  # noqa: E402
-from tvbo.report.figures import bsplot  # noqa: E402
+from tvbo.report.figures.script import render_code  # noqa: E402
 
 OUTSIDE = {"option": "numbers", "fontsize": 12, "fontweight": "bold", "outside": True}
 
@@ -35,7 +35,7 @@ def _figure(**slots):
 def helpers():
     namespace: dict = {}
     exec(
-        compile(bsplot.render_code(_figure(panel_number_loc="outside upper left"), ".", "out.png"), "<figure>", "exec"),
+        compile(render_code(_figure(panel_number_loc="outside upper left"), ".", "out.png"), "<figure>", "exec"),
         namespace,
     )
     return namespace
@@ -117,12 +117,12 @@ def test_the_letter_stands_above_its_axes_and_inside_the_figure(drawn):
 
 
 def test_the_declared_corner_reaches_the_emitted_letter():
-    code = bsplot.render_code(_figure(panel_number_loc="outside upper left"), ".", "out.png")
+    code = render_code(_figure(panel_number_loc="outside upper left"), ".", "out.png")
     assert "'outside': True" in code
 
 
 def test_an_outside_letter_takes_no_offset():
-    code = bsplot.render_code(_figure(panel_number_loc="outside upper left", panel_number_offset=[-0.1, 0.0]), ".", "out.png")
+    code = render_code(_figure(panel_number_loc="outside upper left", panel_number_offset=[-0.1, 0.0]), ".", "out.png")
     assert "'outside': True" in code
     assert "'x_shift'" not in code
 

@@ -4,8 +4,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from tvbo.run.results.grid import _axis_field, _axis_points_dataarray, _axis_size, cells_to_grid, label_cells
+from tvbo.run.results.grid import _axis_points_dataarray, _axis_size, cells_to_grid, label_cells
 from tvbo.specify.pytree import Bunch
+from tvbo.specify.records import slot_of
 
 
 class ExplorationResult(Bunch):
@@ -119,12 +120,12 @@ class ExplorationResult(Bunch):
 
     def _apply_axis_reductions(self):
         """Collapse every axis marked ``reduce`` by its statistic, by name, in each observation that has it, and drop it from ``axes``; an observation without it is left as it is."""
-        reduced = {_axis_field(ax, "name"): _axis_field(ax, "reduce") for ax in self.axes if _axis_field(ax, "reduce")}
+        reduced = {slot_of(ax, "name"): slot_of(ax, "reduce") for ax in self.axes if slot_of(ax, "reduce")}
         for dim, stat in reduced.items():
             for k, da in self.observations.items():
                 if dim in getattr(da, "dims", ()):
                     self.observations[k] = self._reduce_dataarray(da, dim, stat)
-        self.axes = [ax for ax in self.axes if _axis_field(ax, "name") not in reduced]
+        self.axes = [ax for ax in self.axes if slot_of(ax, "name") not in reduced]
 
     def best_cells(self, criterion: str, mode: str = "min", count: int | None = None, fraction: float | None = None) -> dict:
         """The swept values of the best cells by *criterion*, best first, as ``{axis name: (k,) array}``, an axis whose points are arrays giving its ``(k, ...)`` points and not their indices.
@@ -174,7 +175,7 @@ class ExplorationResult(Bunch):
 
     def _swept(self) -> list:
         """The names of the swept axes."""
-        return [_axis_field(ax, "name") for ax in self.axes]
+        return [slot_of(ax, "name") for ax in self.axes]
 
     def _find_optimal(self):
         """The cell of the smallest value, for results of one number per cell."""

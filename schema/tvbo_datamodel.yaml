@@ -5131,7 +5131,7 @@ classes:
                 inlined: true
                 inlined_as_list: true
                 description: >-
-                    The paper's claims this study replicates, each with the numbers it publishes beside the readings that reproduce them and the pass criteria written before anything ran. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.run.analysis.replication`) and the scorecard (``ana-targetscores_result.h5``), and a report renders its target tables from them (:meth:`tvbo.report.document.report.Scorecard.from_study`). Quantity names are unique within the study, so a criterion may name a quantity of any target.
+                    The paper's claims this study replicates, each with the numbers it publishes beside the readings that reproduce them and the pass criteria written before anything ran. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.run.analysis.replication`) and the scorecard (``ana-targetscores_result.h5``), and a report renders its target tables from them (:meth:`tvbo.report.document.scorecard.Scorecard.from_study`). Quantity names are unique within the study, so a criterion may name a quantity of any target.
             results:
                 range: ResultBinding
                 multivalued: true

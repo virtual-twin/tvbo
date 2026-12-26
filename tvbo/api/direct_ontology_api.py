@@ -177,42 +177,29 @@ class DirectOntologyAPI:
     def get_children(self, storid: int) -> dict[str, Any]:
         """Get child classes/instances via direct RDF access."""
         entity = self.world._get_by_storid(storid)
-        nodes, links = [], []
-        seen = set()
-
-        for predicate, child in query.get_children(entity, onto=self.onto):
-            if child and child.storid not in seen:
-                seen.add(child.storid)
-                nodes.append(_serialize_entity(child))
-                links.append({"source": child.storid, "target": storid, "type": predicate.replace("rdfs:subClassOf", "is_a")})
-
-        for req in _requirements(entity)[0]:
-            if req.storid not in seen:
-                seen.add(req.storid)
-                nodes.append(_serialize_entity(req))
-                links.append({"source": storid, "target": req.storid, "type": "requires"})
-
-        return {"nodes": nodes, "links": links}
+        children = [(child, predicate) for predicate, child in query.get_children(entity, onto=self.onto) if child]
+        return self._linked(
+            [(child, child.storid, storid, predicate) for child, predicate in children]
+            + [(required, storid, required.storid, "requires") for required in _requirements(entity)[0]]
+        )
 
     def get_parents(self, storid: int) -> dict[str, Any]:
         """Get parent classes via direct RDF access."""
         entity = self.world._get_by_storid(storid)
-        nodes, links = [], []
-        seen = set()
+        parents = [(parent, predicate) for predicate, parent in query.get_parents(entity, onto=self.onto) if parent]
+        parents += [
+            (parent, "is_a") for parent in entity.is_a if isinstance(parent, owl.ThingClass) and parent.name != "Thing"
+        ]
+        return self._linked([(parent, storid, parent.storid, predicate) for parent, predicate in parents])
 
-        for predicate, parent in query.get_parents(entity, onto=self.onto):
-            if parent and parent.storid not in seen:
-                seen.add(parent.storid)
-                nodes.append(_serialize_entity(parent))
-                links.append({"source": storid, "target": parent.storid, "type": predicate.replace("rdfs:subClassOf", "is_a")})
-
-        for parent in entity.is_a:
-            if isinstance(parent, owl.ThingClass) and parent.name != "Thing" and parent.storid not in seen:
-                seen.add(parent.storid)
-                nodes.append(_serialize_entity(parent))
-                links.append({"source": storid, "target": parent.storid, "type": "is_a"})
-
-        return {"nodes": nodes, "links": links}
+    @staticmethod
+    def _linked(reached: list[tuple]) -> dict[str, Any]:
+        """The entities of *reached*, ``(entity, source, target, predicate)``, each once, with the link that reached it first."""
+        first = {}
+        for entity, source, target, predicate in reached:
+            link = {"source": source, "target": target, "type": predicate.replace("rdfs:subClassOf", "is_a")}
+            first.setdefault(entity.storid, (_serialize_entity(entity), link))
+        return {"nodes": [node for node, _ in first.values()], "links": [link for _, link in first.values()]}
 
     def get_relationships(self, storid: int) -> dict[str, Any]:
         """Get all relationships (both directions)."""

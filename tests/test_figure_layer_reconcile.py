@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render_code
 
 BY_LABEL = P.DataRef(analysis="sim", output="fc", reconcile="by_label")
 
@@ -18,7 +18,7 @@ BY_LABEL = P.DataRef(analysis="sim", output="fc", reconcile="by_label")
 def _render_code(tmp_path, **panel):
     """The script of a one-panel figure."""
     figure = P.Figure(name="fc", layout="a", panel_numbers=False, panels={"a": P.Panel(panel_key="a", **panel)})
-    return bsplot.render_code(figure, str(tmp_path))
+    return render_code(figure, str(tmp_path))
 
 
 @pytest.mark.parametrize(

@@ -17,6 +17,7 @@ import numpy as np
 import xarray as xr
 from scipy import sparse
 
+from tvbo.specify.records import slot_of
 from tvbo.specify.sources import matrix_io
 from tvbo.specify.sources.matrix_io import ArrayInfo
 
@@ -492,7 +493,7 @@ def _where(sheet: str | None, cell_range: str | None) -> str:
 def table_array(read, variable, what: str) -> xr.DataArray:
     """One array of a table file, as the mapping *variable* (`TableVariable`) declares it, never under dims taken from its shape; *read* gives the table a ``sheet`` and ``range`` pick (`SpreadsheetStore.table`), and *what* names the variable in a refusal.
 
-    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, ``positional``, by the integers 0 to n - 1, by ``labels`` given by position, the labels a reference carries (:func:`tvbo.run.analysis.analysis_io.convert_table`), or, where the entry names a ``sheet`` or ``range``, by position with the values of that table's ``column``, the variable's own sheet where it names a range alone, each value once (`_label_column`, `_refuse_repeats`), with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
+    Each dim is labelled as its ``index`` entry says: by the values of a ``column`` under another header, ``positional``, by the integers 0 to n - 1, by ``labels`` given by position, the labels a reference carries (:func:`tvbo.run.analysis.table_import.convert_table`), or, where the entry names a ``sheet`` or ``range``, by position with the values of that table's ``column``, the variable's own sheet where it names a range alone, each value once (`_label_column`, `_refuse_repeats`), with the ``unit`` of its labels; a dim without an entry is indexed by the column whose header it spells, where there is one, and unlabelled otherwise. A dim indexed by a column takes that column's distinct values, sorted (`_indexed`). With ``column``, that column is the array: indexed by the columns every dim is indexed by, laid out on the grid of their values with NaN where a combination is absent, or, with one dim indexed by no column, row by row. Without it the whole table is the array, two dims: the rows, indexed by a column when the first dim is, then the remaining columns, labelled by their headers or by position. A column whose header is blank is refused, except within a ``range`` whose columns are labelled by position, where only the first column needs a header and every column holds a cell, as a panel with one header over many columns has. Its cells are numbers, or text with ``dtype: str`` (`_cells`).
     """
     column, dtype = variable.get("column"), variable.get("dtype")
     frame = read(variable.get("sheet"), variable.get("range"))
@@ -665,10 +666,10 @@ class CsvCompanionStore(_Store):
         """The ``(n, 3)`` float32 positions of the sidecar's nodes, as every writer stores them, which a linked companion with no CSV of its own for ``nodes/coordinates`` holds there; ``None`` unless every node it lists has one."""
         if not self.files or "nodes/coordinates" in self.files:
             return None
-        places = [matrix_io._slot(node, "position") for node in self.meta.get("nodes") or []]
+        places = [slot_of(node, "position") for node in self.meta.get("nodes") or []]
         if not places or any(place is None for place in places):
             return None
-        return np.array([[matrix_io._slot(place, axis) for axis in "xyz"] for place in places], dtype="float32")
+        return np.array([[slot_of(place, axis) for axis in "xyz"] for place in places], dtype="float32")
 
     def _coordinates(self, key: str):
         return self.positions if key == "nodes/coordinates" else None
@@ -676,7 +677,7 @@ class CsvCompanionStore(_Store):
     @cached_property
     def labels(self) -> list | None:
         """The labels of the sidecar's nodes, which a file that names its rows is read onto; ``None`` unless every node it lists has one."""
-        found = [matrix_io._slot(node, "label") for node in self.meta.get("nodes") or []]
+        found = [slot_of(node, "label") for node in self.meta.get("nodes") or []]
         return found if found and all(label is not None for label in found) else None
 
     def _link(self, key: str) -> dict:

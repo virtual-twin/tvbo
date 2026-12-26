@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment, database_path
-from tvbo.generate.backends.tvboptim.utils import get_observation_refs
+from tvbo.generate.backends.tvboptim.losses import get_observation_refs
 from tvbo.specify.datamodel import Observation as SchemaObservation
 from tvbo.specify.sources import yaml_loader
 

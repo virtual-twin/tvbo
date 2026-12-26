@@ -122,18 +122,6 @@ class OntologyAPI:
 
         self.update_graph()
 
-    def print_triplets(self):
-        """Print each accumulated edge as a subject-predicate-object triplet.
-
-        Resolves the source and target storids of every edge in `self.edges` back to their ontology entities and prints them alongside the edge type. Intended for interactive debugging.
-        """
-        for e in self.edges:
-            print(
-                ontology.onto.world._get_by_storid(e["source"]),
-                e["type"],
-                ontology.onto.world._get_by_storid(e["target"]),
-            )
-
     def update_interrelationships(self):
         """Merge every ontology edge that runs between two nodes already held.
 
@@ -198,12 +186,7 @@ class OntologyAPI:
         node_id = int(node_id)
         self.add_children(node_id)
 
-        child_nodes = [self.nodes[s] for s in G.successors(node_id)]
-        child_links = [
-            {"source": src, "target": tgt, "type": type_val}
-            for src, tgt, type_val in {(node_id, s, G[node_id][s][0]["type"]) for s in G.successors(node_id)}
-        ]
-        return {"nodes": child_nodes, "links": child_links}
+        return self._reached([(node_id, child) for child in G.successors(node_id)], 1)
 
     def get_parent_connections(self, node_id):
         """A node's direct parents and the edges reaching them, adding both to the held graph.
@@ -217,13 +200,12 @@ class OntologyAPI:
         node_id = int(node_id)
         self.add_parents(node_id)
 
-        parent_nodes = [self.nodes[s] for s in G.predecessors(node_id)]
-        parent_links = [
-            {"source": src, "target": tgt, "type": type_val}
-            for src, tgt, type_val in {(s, node_id, G[s][node_id][0]["type"]) for s in G.predecessors(node_id)}
-        ]
+        return self._reached([(parent, node_id) for parent in G.predecessors(node_id)], 0)
 
-        return {"nodes": parent_nodes, "links": parent_links}
+    def _reached(self, edges: list[tuple], end: int) -> dict:
+        """The nodes at the *end* of each of *edges*, 0 its source and 1 its target, and the edges as links."""
+        links = [{"source": source, "target": target, "type": G[source][target][0]["type"]} for source, target in edges]
+        return {"nodes": [self.nodes[edge[end]] for edge in edges], "links": links}
 
     def configure_simulation_experiment(self, metadata):
         """Build `self.experiment` from a front-end metadata dictionary.

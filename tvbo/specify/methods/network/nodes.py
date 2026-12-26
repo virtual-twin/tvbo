@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.records import is_unset, normalize_params, to_dict
+from tvbo.specify.records import is_unset, normalize_params, slot_of, to_dict
 from tvbo.specify.sources.matrix_io import declared_arrays, named_entries
 
 
@@ -339,11 +339,7 @@ class NodeList:
         if sub is not None and sub._holds_arrays() and sub._named_source() is None:
             spec["subnetwork"] = sub  # built in Python: no record rebuilds the arrays it holds
         if spec.get("parameters"):
-            kept = [
-                (name, p)
-                for name, p in named_entries(spec["parameters"])
-                if not (p.get("measure") if isinstance(p, dict) else getattr(p, "measure", None))
-            ]
+            kept = [(name, p) for name, p in named_entries(spec["parameters"]) if not (slot_of(p, "measure"))]
             spec = {**spec, "parameters": dict(kept) if isinstance(spec["parameters"], dict) else [p for _, p in kept]}
         for node in self.nodes:
             _merge_partial_node(node, spec, override=False)

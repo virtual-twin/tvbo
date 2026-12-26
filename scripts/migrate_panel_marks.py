@@ -25,7 +25,7 @@ from textwrap import indent
 
 from ruamel.yaml import YAML
 
-from tvbo.report.figures.bsplot import HEMISPHERES, retired_options
+from tvbo.report.figures.slots import HEMISPHERES, retired_options
 
 _yaml = YAML()
 _yaml.preserve_quotes = True

@@ -21,7 +21,8 @@ Order (mirrors a typical "Model" methods sub-section):
 import re
 from sympy import latex, Symbol
 from tvbo.explore.bibliography import get_citation
-from tvbo.report.document import report
+from tvbo.report import document as report
+from tvbo.specify.records import slot_of
 
 derivative_notation = context.get('derivative_notation', 'd')
 mul_symbol = context.get('mul_symbol', None)
@@ -57,8 +58,8 @@ outputs = list(model.output or [])
 _scope = report.symbol_scope(model)
 events_lines = []
 for _en, _ev in (getattr(model, 'events', None) or {}).items():
-    _cond = report.slot(report.slot(_ev, 'condition', None), 'rhs', None)
-    _aff = report.slot(report.slot(_ev, 'affect', None), 'rhs', None)
+    _cond = slot_of(slot_of(_ev, 'condition', None), 'rhs', None)
+    _aff = slot_of(slot_of(_ev, 'affect', None), 'rhs', None)
     _parts = []
     if report.present(_cond):
         try:
@@ -183,9 +184,9 @@ ${report.parameter_table(_params_show)}
 % if coupling_inputs:
 <%
 # One md_table rather than a hand-rolled one, so empty columns drop and a scalar-only list collapses to text.
-ci_rows = [[nm, report.slot(o, "source", ""),
-            ("" if report.slot(o, "dimension", "") in (1, "1", None, "") else report.slot(o, "dimension", "")),
-            ", ".join(report.slot(o, "keys", []) or []), report.slot(o, "description", "") or ""]
+ci_rows = [[nm, slot_of(o, "source", ""),
+            ("" if slot_of(o, "dimension", "") in (1, "1", None, "") else slot_of(o, "dimension", "")),
+            ", ".join(slot_of(o, "keys", []) or []), slot_of(o, "description", "") or ""]
            for nm, o in coupling_inputs.items()]
 %>\
 **Coupling Inputs**

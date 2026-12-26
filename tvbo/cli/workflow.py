@@ -20,7 +20,7 @@ from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.elaboration.references import experiment_ids, of_another_study, reference_experiment
-from tvbo.specify.records import as_list, coerce_value
+from tvbo.specify.records import as_list, coerce_value, slot_of
 from tvbo.specify.sources.study_layout import spec_base, spec_file
 
 app = typer.Typer(name="workflow", no_args_is_help=True)
@@ -435,10 +435,9 @@ def _kit_dataset_id(experiment) -> str:
         return str(own)
     cohorts = getattr(experiment, "referenced_cohorts", list)()
     if cohorts:
-        from tvbo.specify.sources.arguments import _slot
         from tvbo.specify.sources.cohort import find_cohort
 
-        return str(_slot(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
+        return str(slot_of(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
     return "dataset"
 
 
@@ -753,23 +752,17 @@ def _kit_analyses(
     overrides: dict,
     profile: dict,
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.run.analysis.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.run.analysis.analysis_io.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject.
+    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.run.analysis.order.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.run.analysis.order.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject.
 
-    A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.report.figures.workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.run.analysis.analysis_io.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.run.analysis.analysis_io.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.run.analysis.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
+    A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.report.figures.workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.run.analysis.order.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.run.analysis.digests.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.run.analysis.order.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
 
     *key_of* maps each spelling an experiment answers to (:func:`tvbo.specify.elaboration.references.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`), its Snakemake resources under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
     """
     from tvbo.report.figures.workflow import analyses_read
-    from tvbo.run.analysis.analysis_io import (
-        analysis_closure,
-        container_path,
-        dependencies,
-        foreign_files,
-        reads_outside_study,
-        schedule,
-    )
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.digests import foreign_files
+    from tvbo.run.analysis.order import analysis_closure, dependencies, reads_outside_study, schedule
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
-    from tvbo.specify.sources.arguments import _slot
 
     analyses, targets = study_analyses(study), study.targets
     by_name = {analysis_name(a): a for a in analyses}
@@ -783,7 +776,7 @@ def _kit_analyses(
     def held(name: str) -> bool:
         return name in tables or is_persisted(by_name[name])
 
-    conversions = {name: entry(name) for name, a in by_name.items() if _slot(a, "table") is not None}
+    conversions = {name: entry(name) for name, a in by_name.items() if slot_of(a, "table") is not None}
     tables = conversions.keys()
     readable = {
         ep["key"] for ep in exp_plans if _wf.gathers(ep) or all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])
@@ -841,7 +834,7 @@ def _kit_analyses(
         ]
         if results:
             _common.die(
-                f"analysis {name!r} labels the axes of the table {_slot(_slot(by_name[name], 'table'), 'source')} from the result of {', '.join(results)}, which the kit computes or stages, so it could be converted only after that result, on a node, which would need the table there; converting it now would read whatever result this machine holds. Label its axes from the table itself."
+                f"analysis {name!r} labels the axes of the table {slot_of(slot_of(by_name[name], 'table'), 'source')} from the result of {', '.join(results)}, which the kit computes or stages, so it could be converted only after that result, on a node, which would need the table there; converting it now would read whatever result this machine holds. Label its axes from the table itself."
             )
     return rules, {name: conversions[name] for name in staged}
 
@@ -874,14 +867,15 @@ def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
 def _stage_table_conversions(study, spec: str, names, results_dir: Path, written: set[Path]) -> None:
     """Convert each ``table:`` analysis of *names* on this machine into the kit's *results_dir*, whose rules read its container and sidecar there under the name an analysis writes, so no rule converts it and no node opens its file.
 
-    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.analysis_io.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`_kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`).
+    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`_kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`).
     """
     import yaml
 
-    from tvbo.run.analysis.analysis_io import container_path, source_digests, table_path, used_cohorts
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.digests import source_digests, table_path
+    from tvbo.run.analysis.order import used_cohorts
     from tvbo.run.study_manifest import _analysis_fingerprint
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
-    from tvbo.specify.sources.arguments import _slot
     from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
 
     source_dir = spec_base(spec)
@@ -889,7 +883,7 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
     containers = {name: container_path(name, results_dir) for name in names}
     staged = {name: (container, sidecar_path(container)) for name, container in containers.items()}
     for name in names:
-        source = table_path(_slot(by_name[name], "table"), source_dir)
+        source = table_path(slot_of(by_name[name], "table"), source_dir)
         if not source.is_file():
             _common.die(
                 f"analysis {name!r} converts the table {source}, which is not on this machine, so the kit cannot convert it."
@@ -1545,17 +1539,14 @@ def _emit_snakemake_study(
         max_iterations = 1
     benchmark = bool(parsed["merged"].pop("benchmark", True))
 
-    def _san(s):
-        return "".join(c if (c.isalnum() or c in ".-") else "_" for c in str(s))
-
     # Every spelling an experiment answers to (experiment_ids) -> its sanitized workflow key, so a from_experiment dependency or an analysis's `used:` edge resolves to that experiment's rule and output dir however the recipe names it.
-    _key_of = {ref: _san(_wf.experiment_key(_e)) for _e in experiments for ref in experiment_ids(_e)}
+    _key_of = {ref: _file_safe(_wf.experiment_key(_e)) for _e in experiments for ref in experiment_ids(_e)}
 
     exp_plans, block, plans, bundled_code = [], {}, [], False
     written: set[Path] = set()
     study_rule = _rule_key(study_key)
     for exp in experiments:
-        key = _san(_wf.experiment_key(exp))
+        key = _file_safe(_wf.experiment_key(exp))
         plan = _plan_for(study, exp, parsed, spec=spec, study_key=study_key, backend=backend, engine="snakemake", selector=key)
         # Study-level block for the shipped profile: the cluster identity (partition/account) is a property of the run, not of one experiment, so take the first experiment that declares one — matching how the Snakefile's global `container:` keys off exp_plans[0]. Per-rule resources come from each plan's own block (see exp_plans below).
         block = block or (plan.engine_block or {})
@@ -1650,7 +1641,7 @@ def _emit_snakemake_study(
                 # on_device cohort: the subjects this single job produces one result each for.
                 "cohort_subjects": list(plan.cohort_subjects),
                 "cohort_result_files": list(plan.cohort_result_files),
-                "depends_on": [_key_of.get(str(d), _san(str(d))) for d in plan.depends_on],
+                "depends_on": [_key_of.get(str(d), _file_safe(str(d))) for d in plan.depends_on],
             }
         )
         # A whole-run cell is the experiment pinned at its point, every other exploration intact, as a local run runs it.

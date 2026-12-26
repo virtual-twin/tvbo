@@ -16,7 +16,9 @@ import xarray as xr
 import yaml
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.containers import _used_ref, reading_containers
+from tvbo.report.figures.registry import register_panel, register_transform
+from tvbo.report.figures.script import build_context, render
 from tvbo.run.results import units as result_units
 from tvbo.run.results.io import write_container
 
@@ -86,7 +88,7 @@ def _render(root, used, encoding, theme=None, kind="cartesian", **panel):
     drawn = P.Panel(panel_key="a", kind=kind, layers=[layer], **panel)
     theme = P.Theme(unit_format=" [{}]") if theme is None else theme
     figure = P.Figure(name="units", layout="a", panel_numbers=False, theme=theme, panels={"a": drawn})
-    return bsplot.render(figure, str(root), str(root / "out.png"))
+    return render(figure, str(root), str(root / "out.png"))
 
 
 def test_an_observation_takes_its_source_unit_only_where_it_keeps_it():
@@ -192,7 +194,7 @@ def test_a_quantity_without_a_unit_is_dimensionless(study):
 def test_a_transformed_layer_prints_a_unit_only_where_its_display_keeps_one(study):
     """A transform may turn a coordinate into a ratio, so neither axis keeps its declared unit unasked."""
 
-    @bsplot.register_transform("relative_time")
+    @register_transform("relative_time")
     def relative_time(array):
         return array.assign_coords(time=array.time / 1000.0)
 
@@ -203,18 +205,18 @@ def test_a_transformed_layer_prints_a_unit_only_where_its_display_keeps_one(stud
 
 def test_a_custom_panel_takes_the_unit_of_the_layer_that_encodes_the_channel(study):
     """Its first layer may only hand the drawer a list, such as the names of the studies on the axis."""
-    bsplot.register_panel("bare")(lambda fig, ax, ctx: None)
+    register_panel("bare")(lambda fig, ax, ctx: None)
     used = P.DataRef(experiment=1, output="trace")
     layers = [P.Layer(used=used), P.Layer(used=used, encoding=P.Encoding(y="trace"))]
     panel = P.Panel(panel_key="a", kind="custom", render="bare", layers=layers, ylabel="Potential")
     figure = P.Figure(name="c", layout="a", panel_numbers=False, theme=P.Theme(unit_format=" [{}]"), panels={"a": panel})
-    assert bsplot.render(figure, str(study), str(study / "out.png")).axes[0].get_ylabel() == "Potential [mV]"
+    assert render(figure, str(study), str(study / "out.png")).axes[0].get_ylabel() == "Potential [mV]"
 
 
 def test_a_custom_drawer_is_handed_the_unit_text_of_what_its_layers_encode(study):
     """The engine labels the panel's own axes; the axes a drawer makes itself are labelled by the drawer."""
     handed = []
-    bsplot.register_panel("own_axes")(lambda fig, ax, ctx: handed.extend(layer["unit_text"] for layer in ctx["layers"]))
+    register_panel("own_axes")(lambda fig, ax, ctx: handed.extend(layer["unit_text"] for layer in ctx["layers"]))
     seconds = P.Encoding(x="time", y="trace", display={"x": P.DisplayScale(channel="x", unit="s")})
     used = P.DataRef(experiment=1, output="trace")
     panel = P.Panel(
@@ -222,7 +224,7 @@ def test_a_custom_drawer_is_handed_the_unit_text_of_what_its_layers_encode(study
     )
     for theme, expected in ((P.Theme(unit_format=" [{}]"), {"x": " [s]", "y": " [mV]"}), (P.Theme(), {"x": "", "y": ""})):
         handed.clear()
-        bsplot.render(
+        render(
             P.Figure(name="c", layout="a", panel_numbers=False, theme=theme, panels={"a": panel}),
             str(study),
             str(study / "out.png"),
@@ -246,7 +248,7 @@ def _time_panel(experiment, **display):
 
 @pytest.mark.parametrize("display", [{"unit": "s"}, {"origin": "stim.onset"}])
 def test_a_run_not_on_disk_leaves_its_panel_the_placeholder(study, display):
-    fig = bsplot.render(_time_panel(9, **display), str(study), str(study / "out.png"))
+    fig = render(_time_panel(9, **display), str(study), str(study / "out.png"))
     assert "pending" in [text.get_text() for text in fig.axes[0].texts]
 
 
@@ -258,9 +260,9 @@ def test_the_script_of_a_kit_states_units_by_the_study_that_emits_it(study, ran,
         for path in (study / "derivatives" / "tvbo").glob("exp-1_*"):
             path.unlink()
     figure = _time_panel(1, unit="s", origin="stim.onset")
-    ref = str(bsplot._used_ref(figure.panels["a"].layers[0].used))
-    with bsplot.reading_containers({ref: f"{out_dir}/exp-1/exp-1_model-M_result.h5"}):
-        panel = bsplot.build_context(figure, study, "out.png")["panels"][0]
+    ref = str(_used_ref(figure.panels["a"].layers[0].used))
+    with reading_containers({ref: f"{out_dir}/exp-1/exp-1_model-M_result.h5"}):
+        panel = build_context(figure, study, "out.png")["panels"][0]
     shown = panel["layers"][0]["display"]["x"]
     assert (panel["axopts"]["xlabel"], shown["factor"], shown["origin"]) == ("Time [s]", 0.001, 2000.0)
 

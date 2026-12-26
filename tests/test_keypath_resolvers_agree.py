@@ -7,24 +7,25 @@ A row-by-row table cannot catch the way this actually decays, which is a seventh
 
 import pytest
 
-from tvbo.generate.backends.tvboptim import utils as U
+from tvbo.generate.backends.tvboptim import keypaths
+from tvbo.generate.backends.tvboptim.keypaths import _RANDOM_SEED_SCOPE, axis_keypath, parameter_keypath
 
 _CI_KEY = {"LinCoupling": "ci_lin"}.get
 
 # scope -> (raw reference, the axis dict the classifier builds for it, expected keypath).
 _SCOPES = {
-    U.NOISE_SCOPE: ("noise.sigma", {"name": "sigma", "is_noise": True}, "noise.sigma"),
-    U._NETWORK_SCOPE: (
+    keypaths.NOISE_SCOPE: ("noise.sigma", {"name": "sigma", "is_noise": True}, "noise.sigma"),
+    keypaths._NETWORK_SCOPE: (
         "network.conduction_speed",
         {"name": "conduction_speed", "is_network": True, "graph_leaf": "speed"},
         "graph.speed",
     ),
-    U._INITIAL_CONDITIONS_SCOPE: (
+    keypaths._INITIAL_CONDITIONS_SCOPE: (
         "initial_conditions.theta",
         {"name": "theta", "is_ic": True},
         "dynamics._ic_theta",
     ),
-    U._RANDOM_SEED_SCOPE: (
+    _RANDOM_SEED_SCOPE: (
         "execution.random_seed",
         {"name": "random_seed", "is_seed": True},
         "dynamics._noise_seed",
@@ -35,8 +36,8 @@ _SCOPES = {
 @pytest.mark.parametrize("scope", sorted(_SCOPES))
 def test_both_resolvers_agree_on_each_reserved_scope(scope):
     ref, ax, expected = _SCOPES[scope]
-    assert U.parameter_keypath(ref) == expected
-    assert U.axis_keypath(ax) == expected
+    assert parameter_keypath(ref) == expected
+    assert axis_keypath(ax) == expected
 
 
 def test_every_reserved_scope_is_wired_on_both_sides():
@@ -44,10 +45,10 @@ def test_every_reserved_scope_is_wired_on_both_sides():
 
     The module names its reserved scopes as constants, so the set is discoverable. Anything in it that this file does not exercise is a scope whose two spellings have never been compared.
     """
-    declared = {v for k, v in vars(U).items() if k.startswith("_") and k.endswith("_SCOPE") and isinstance(v, str)}
+    declared = {v for k, v in vars(keypaths).items() if k.startswith("_") and k.endswith("_SCOPE") and isinstance(v, str)}
     missing = declared - set(_SCOPES)
     assert not missing, (
-        f"reserved scope(s) {sorted(missing)} are declared in tvbo.generate.backends.tvboptim.utils but "
+        f"reserved scope(s) {sorted(missing)} are declared in tvbo.generate.backends.tvboptim.keypaths but "
         f"are not exercised against BOTH resolvers. Add them to _SCOPES — a scope wired into "
         f"only one of parameter_keypath/axis_keypath binds the wrong leaf silently."
     )
@@ -58,23 +59,23 @@ def test_the_coupling_scope_agrees_when_the_experiment_declares_it():
 
     `parameter_keypath` therefore needs the declared set, while `axis_keypath` reads a flag the classifier already set — the one place the two take genuinely different inputs.
     """
-    got = U.parameter_keypath("LinCoupling.G", couplings={"LinCoupling"}, coupling_key=_CI_KEY)
+    got = parameter_keypath("LinCoupling.G", couplings={"LinCoupling"}, coupling_key=_CI_KEY)
     assert got == "coupling.ci_lin.G"
-    assert U.axis_keypath({"name": "G", "is_coupling": True, "coupling_key": "ci_lin"}) == got
+    assert axis_keypath({"name": "G", "is_coupling": True, "coupling_key": "ci_lin"}) == got
 
 
 def test_the_external_scope_agrees():
     """An external input is addressable as a fitted parameter and as a swept axis alike."""
-    got = U.parameter_keypath("stimulus.amplitude", external={"stimulus"})
+    got = parameter_keypath("stimulus.amplitude", external={"stimulus"})
     assert got == "external.stimulus.amplitude"
     ax = {"name": "amplitude", "is_external": True, "external_key": "stimulus"}
-    assert U.axis_keypath(ax) == got
+    assert axis_keypath(ax) == got
 
 
 def test_a_bare_dynamics_reference_agrees():
-    assert U.parameter_keypath("w") == "dynamics.w"
-    assert U.parameter_keypath("ReducedWongWang.w") == "dynamics.w"
-    assert U.axis_keypath({"name": "w"}) == "dynamics.w"
+    assert parameter_keypath("w") == "dynamics.w"
+    assert parameter_keypath("ReducedWongWang.w") == "dynamics.w"
+    assert axis_keypath({"name": "w"}) == "dynamics.w"
 
 
 @pytest.mark.parametrize(
@@ -86,8 +87,8 @@ def test_every_sweepable_edge_attribute_agrees(ref, leaf):
 
     `delay` is the newest and the reason this is parametrised rather than written once: the raw path picks it up through `network_axis_leaf`, so a leaf added to that table reaches `parameter_keypath` for free while `axis_keypath` needs the classifier to set `graph_leaf`.
     """
-    assert U.parameter_keypath(ref) == f"graph.{leaf}"
-    assert U.axis_keypath({"name": ref, "is_network": True, "graph_leaf": leaf}) == f"graph.{leaf}"
+    assert parameter_keypath(ref) == f"graph.{leaf}"
+    assert axis_keypath({"name": ref, "is_network": True, "graph_leaf": leaf}) == f"graph.{leaf}"
 
 
 def test_a_flag_only_axis_resolves_without_any_declared_text():
@@ -95,5 +96,5 @@ def test_a_flag_only_axis_resolves_without_any_declared_text():
 
     Delegating it to `parameter_keypath` was tried and reverted for exactly this: an axis dict carrying only flags has no `label` to read, so the text-based path returned `dynamics.sigma` for a noise axis — re-deriving a scope that was already known, and getting it wrong when the text is absent, which is the failure the shared resolver exists to remove.
     """
-    assert U.axis_keypath({"name": "sigma", "is_noise": True}) == "noise.sigma"
-    assert U.axis_keypath({"name": "theta", "is_ic": True}) == "dynamics._ic_theta"
+    assert axis_keypath({"name": "sigma", "is_noise": True}) == "noise.sigma"
+    assert axis_keypath({"name": "theta", "is_ic": True}) == "dynamics._ic_theta"

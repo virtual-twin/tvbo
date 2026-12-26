@@ -481,7 +481,7 @@ def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
 
 def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
     """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
-    from tvbo.report.document.report import published_values_table
+    from tvbo.report.document.scorecard import published_values_table
     from tvbo.specify.sources.dataref import sidecar_path
 
     _, results = toy
@@ -556,7 +556,7 @@ def test_no_produced_pair_still_writes_a_conforming_container(tmp_path):
 
 
 def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy):
-    from tvbo.report.document.report import Scorecard, published_values_table
+    from tvbo.report.document.scorecard import Scorecard, published_values_table
 
     study, results = toy
     card = Scorecard.from_study(study, results)
@@ -576,7 +576,8 @@ def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy)
 
 def test_the_tally_keeps_the_register_in_a_row_of_its_own(toy):
     """The paper's claims are counted by tier; T3, of kind `configured`, is counted in the register row and in no tier."""
-    from tvbo.report.document.report import Scorecard, read_md_tables
+    from tvbo.report.document.scorecard import Scorecard
+    from tvbo.report.document.tables import read_md_tables
 
     study, results = toy
     rows = {r["Tier"]: r for r in read_md_tables(Scorecard.from_study(study, results).tally_table())[0].rows}
@@ -587,7 +588,8 @@ def test_the_tally_keeps_the_register_in_a_row_of_its_own(toy):
 
 def test_the_tally_counts_a_tier_it_does_not_know_in_a_row_naming_its_targets():
     """A legacy `targets.md` may hold any tier; the ones the scorecard does not know are counted, visibly, within the total."""
-    from tvbo.report.document.report import Scorecard, read_md_tables
+    from tvbo.report.document.scorecard import Scorecard
+    from tvbo.report.document.tables import read_md_tables
 
     card = Scorecard(
         "| ID | Target | Scope | Status |\n|--|--|--|--|\n"
@@ -599,7 +601,7 @@ def test_the_tally_counts_a_tier_it_does_not_know_in_a_row_naming_its_targets():
 
 
 def test_targets_are_ordered_by_letter_then_number():
-    from tvbo.report.document.report import Scorecard
+    from tvbo.report.document.scorecard import Scorecard
 
     card = Scorecard.__new__(Scorecard)
     card._adopt([{"ID": i, "Status": "met"} for i in ("V12", "T12", "T2", "V1")], {}, None, ("core",))
@@ -607,7 +609,7 @@ def test_targets_are_ordered_by_letter_then_number():
 
 
 def test_the_report_reflects_an_edited_bound_and_a_changed_input_without_a_rescore(toy):
-    from tvbo.report.document.report import Scorecard
+    from tvbo.report.document.scorecard import Scorecard
 
     study, results = toy
     T.write(study, results)

@@ -6,7 +6,7 @@
 import numpy as np
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation, Parameter, StateVariable
 from tvbo.specify.equations.expression import parse_eq

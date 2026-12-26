@@ -13,7 +13,8 @@ For standalone mathematical functions, use base/function-def.mako directly.
 <%namespace name="fn" file="/function-def.mako"/>
 <%!
 from tvbo.generate.printing.code import render_expression
-from tvbo.generate.printing.template_helpers import argument_literal, docstring_text, get_source_code, retime, time_series_inputs
+from tvbo.generate.printing.template_helpers import argument_literal, docstring_text, retime, time_series_inputs
+from tvbo.specify.elaboration.pipeline import get_source_code
 %>
 <%def name="generate_function(func, func_name, supplied=())" filter="trim">
 <%

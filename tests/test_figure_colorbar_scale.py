@@ -12,7 +12,8 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
+from tvbo.report.figures.theme import scale_colormap
 
 FIELD = np.linspace(-0.5, 0.3, 36).reshape(6, 6)
 """A field whose range straddles zero asymmetrically, so a centred map is visibly truncated."""
@@ -81,7 +82,7 @@ def _colormap(ax):
 
 def test_the_panel_letter_lands_on_the_slot_not_on_the_bar(study):
     """The bar occupies a fraction of its slot, so a letter placed on it sits inside the figure rather than at the panel's corner."""
-    fig = bsplot.render(_figure(), str(study), str(study / "out.png"))
+    fig = render(_figure(), str(study), str(study / "out.png"))
     slot, bar = _slot_and_bar(fig)
     assert [t.get_text() for t in slot.texts] == ["b"]
     assert [t.get_text() for t in bar.texts] == []
@@ -89,31 +90,31 @@ def test_the_panel_letter_lands_on_the_slot_not_on_the_bar(study):
 
 def test_a_declared_frame_lands_on_the_bar(study):
     """Ticks are a property of the scale; the slot behind it carries no axis at all."""
-    fig = bsplot.render(_figure(bar={"ticks": [-0.4, 0.0, 0.2]}), str(study), str(study / "out.png"))
-    _slot, bar = _slot_and_bar(fig)
+    fig = render(_figure(bar={"ticks": [-0.4, 0.0, 0.2]}), str(study), str(study / "out.png"))
+    slot_of, bar = _slot_and_bar(fig)
     np.testing.assert_allclose(bar.get_yticks(), [-0.4, 0.0, 0.2])
 
 
 def test_the_standalone_bar_is_the_scale_the_mesh_was_drawn_on(study):
     """``center`` truncates the map to the half-range the data reaches, and the bar has to be truncated the same way or it keys a mesh it does not describe."""
-    fig = bsplot.render(_figure(center=0.0), str(study), str(study / "out.png"))
-    _slot, bar = _slot_and_bar(fig)
+    fig = render(_figure(center=0.0), str(study), str(study / "out.png"))
+    slot_of, bar = _slot_and_bar(fig)
     sample = np.linspace(0.0, 1.0, 9)
     np.testing.assert_allclose(_colormap(bar)(sample), _colormap(fig.axes[0])(sample))
 
 
 def test_an_uncentred_scale_spans_the_whole_map(study):
     """Without ``center`` the map is untouched, so the neutral colour sits at the middle of the bar."""
-    fig = bsplot.render(_figure(), str(study), str(study / "out.png"))
-    _slot, bar = _slot_and_bar(fig)
-    centred = bsplot.scale_colormap("RdBu_r", FIELD.min(), FIELD.max(), 0.0)
+    fig = render(_figure(), str(study), str(study / "out.png"))
+    slot_of, bar = _slot_and_bar(fig)
+    centred = scale_colormap("RdBu_r", FIELD.min(), FIELD.max(), 0.0)
     assert not np.allclose(_colormap(bar)(0.5), centred(0.5))
 
 
 def test_tick_prune_stands_on_its_own(study):
     """``tick_prune`` is a declared panel slot, not a modifier of ``nbins``: stated alone it drops the end tick and raises nothing."""
-    plain = bsplot.render(_figure(), str(study), str(study / "plain.png")).axes[0]
-    pruned = bsplot.render(_figure(panel_slots={"tick_prune": "upper"}), str(study), str(study / "pruned.png")).axes[0]
+    plain = render(_figure(), str(study), str(study / "plain.png")).axes[0]
+    pruned = render(_figure(panel_slots={"tick_prune": "upper"}), str(study), str(study / "pruned.png")).axes[0]
     assert max(pruned.get_xticks()) < max(plain.get_xticks())
 
 
@@ -121,7 +122,7 @@ def test_a_declared_tick_outside_the_scale_is_dropped_not_drawn_off_the_bar(stud
     """A declared tick beyond the field's range must not stretch the bar's axis: it would print a number beside empty paper, labelling a colour the field never takes."""
     spec = _figure()
     spec.panels["a"].colorbar = P.Colorbar(ticks=[-0.8, 0.0, 0.2])
-    fig = bsplot.render(spec, str(study), str(study / "out.png"))
+    fig = render(spec, str(study), str(study / "out.png"))
     bar = next(ax for ax in fig.axes if ax.get_label() == "<colorbar>")
     np.testing.assert_allclose(bar.get_yticks(), [0.0, 0.2])
     np.testing.assert_allclose(sorted(bar.get_ylim()), [FIELD.min(), FIELD.max()])
@@ -132,7 +133,7 @@ def test_a_symbol_on_a_bar_reads_upright_and_a_phrase_runs_along_it(study, label
     """Turned along a vertical bar a one-letter symbol reads as another glyph, ``V`` as ``>``, so a label of one or two characters is set upright as journals set it; a longer label still runs along the bar."""
     spec = _figure()
     spec.panels["a"].colorbar = P.Colorbar(label=label)
-    fig = bsplot.render(spec, str(study), str(study / "out.png"))
+    fig = render(spec, str(study), str(study / "out.png"))
     bar = next(ax for ax in fig.axes if ax.get_label() == "<colorbar>")
     assert bar.yaxis.label.get_text() == label
     assert bar.yaxis.label.get_rotation() == rotation

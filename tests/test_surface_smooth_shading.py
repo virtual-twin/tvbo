@@ -16,7 +16,8 @@ import xarray as xr
 from scipy.spatial import ConvexHull
 
 import tvbo
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
+from tvbo.report.figures.surfaces import surface_panel
 from tvbo.specify.sources.dataref import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
@@ -57,7 +58,7 @@ def _values(path: Path, values: dict) -> str:
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """The keyword arguments of every bsplot.plot_surf call, captured instead of rendered."""
+    """The keyword arguments of every plot_surf call, captured instead of rendered."""
     import bsplot as backend
 
     calls = []
@@ -75,7 +76,7 @@ def _draw(tmp_path: Path, values: dict, vertices=_SQUARE, faces=_SQUARE_FACES, *
         "base_dir": str(tmp_path),
     }
     fig, ax = plt.subplots()
-    bsplot.surface_panel(fig, ax, ctx)
+    surface_panel(fig, ax, ctx)
 
 
 def _area(vertices, faces):
@@ -158,5 +159,5 @@ figures:
         encoding="utf-8",
     )
     figure = tvbo.SimulationStudy.from_file(str(spec)).figures[0]
-    bsplot.render(figure, str(tmp_path), str(tmp_path / "fig.png"))
+    render(figure, str(tmp_path), str(tmp_path / "fig.png"))
     assert len(drawn[0]["faces"]) == 16 * len(_SQUARE_FACES)

@@ -8,47 +8,21 @@ Endpoints:
 See §12.8 of the tvbo HDF5 format proposal v0.7.
 """
 
-import json
-
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 
+from tvbo.api.records import curated, found, written
 from tvbo.explore.database import carries
 from tvbo.explore.database.networks import NETWORK_DIR
-from tvbo.specify.records import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/networks", tags=["networks"])
 
-# Networks are loaded from tvbo/explore/database/networks/ YAML files
 
-
-def _index_networks() -> dict:
-    """Build {id: Network} index from tvbo/explore/database/networks/ directory.
-
-    Cached at startup. Metadata only — arrays are lazy.
-    """
+def _networks() -> dict:
+    """The curated networks by file stem. Metadata only, their arrays are read when asked for."""
     from tvbo.specify.sources.network_io import load_network
 
-    networks = {}
-    if not NETWORK_DIR.exists():
-        return networks
-    for yaml_path in sorted(NETWORK_DIR.glob("*.yaml")):
-        try:
-            net = load_network(yaml_path)
-            networks[yaml_path.stem] = net
-        except Exception:
-            continue  # skip malformed sidecars
-    return networks
-
-
-_NETWORKS: dict | None = None
-
-
-def _get_networks() -> dict:
-    global _NETWORKS
-    if _NETWORKS is None:
-        _NETWORKS = _index_networks()
-    return _NETWORKS
+    return curated(NETWORK_DIR, load_network)
 
 
 @router.get("")
@@ -59,7 +33,7 @@ def list_networks(
     """List the normative connectivity networks whose ids, their file stems, spell ``atlas-<atlas>`` and ``rec-<tractogram>`` exactly, for each filter given (:func:`~tvbo.explore.database.carries`, as :func:`tvbo.explore.database.networks.find_network_sidecar` matches), so a network whose stem spells no atlas answers no atlas filter and ``Lobar`` never matches ``Lobar8``."""
     asked = {key: value for key, value in (("atlas", atlas), ("rec", tractogram)) if value}
     result = []
-    for net_id, net in _get_networks().items():
+    for net_id, net in _networks().items():
         if not carries(net_id, asked):
             continue
         # Extract atlas name
@@ -88,24 +62,13 @@ def list_networks(
 @router.get("/{network_id}/sidecar")
 def get_sidecar(network_id: str, format: str = Query("yaml")):
     """Download the network sidecar (YAML or JSON)."""
-    net = _get_networks().get(network_id)
-    if not net:
-        raise HTTPException(404, f"Network '{network_id}' not found")
-
-    if format == "json":
-        content = json.dumps(to_dict(net), indent=2)
-        return Response(content, media_type="application/json")
-    else:
-        content = to_yaml(net)
-        return Response(content, media_type="application/yaml")
+    return written(found(_networks(), network_id, "Network"), format)
 
 
 @router.get("/{network_id}/data")
 def get_data(network_id: str, format: str = Query("h5")):
     """Download binary companion file (HDF5)."""
-    net = _get_networks().get(network_id)
-    if not net:
-        raise HTTPException(404, f"Network '{network_id}' not found")
+    net = found(_networks(), network_id, "Network")
 
     # Serve existing HDF5 companion from tvbo/explore/database/networks/
     data_file = getattr(net, "data_file", None)

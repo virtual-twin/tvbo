@@ -4,7 +4,7 @@ import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from tvbo.specify.methods.network.catalogue import _normative_layers, _normative
 from tvbo.specify.methods.network.delays import _default_conduction_speed, _ensure_conduction_speed
 from tvbo.specify.methods.network.edges import _is_listed_edge, _read_or_listed
 from tvbo.specify.methods.network.trials import _TRIAL, realised_per_trial
-from tvbo.specify.records import is_unset, to_dict
+from tvbo.specify.records import is_unset, slot_of, to_dict
 from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv
 from tvbo.specify.sources.origin import current_source_dir
 
@@ -120,7 +120,7 @@ def _backfill_name_from_iri(obj: Any, cls_name: str | None = None, nested_key: s
         return
     target = obj
     if nested_key is not None:
-        target = obj.get(nested_key) if isinstance(obj, dict) else getattr(obj, nested_key, None)
+        target = slot_of(obj, nested_key)
     if not isinstance(target, dict):
         return
     if target.get("name"):
@@ -378,8 +378,8 @@ class Sources:
         atlas = None
         if self.parcellation:
             parc = self.parcellation
-            atlas_obj = parc.get("atlas") if isinstance(parc, dict) else getattr(parc, "atlas", None)
-            atlas = atlas_obj.get("name") if isinstance(atlas_obj, dict) else getattr(atlas_obj, "name", None)
+            atlas_obj = slot_of(parc, "atlas")
+            atlas = slot_of(atlas_obj, "name")
         loaded = type(self).from_bids(
             bids_dir,
             atlas=atlas,
@@ -413,12 +413,12 @@ class Sources:
         The curated network the database holds for them and the network's other BIDS entities (:func:`_normative_network`) gives the weights, the lengths and the labelled, positioned nodes, and each array it declares as its own, with its declaration (:meth:`_take_declarations`), such as each Schaefer2018 parcel's functional network. Each node's hemisphere then comes from its atlas's terminology (:meth:`_declare_hemispheres`). So the network describes itself as the atlas does, and a save of it reads back without the atlas. A lookup that matches no curated network is refused, naming the entities and what the database holds nearest (:func:`no_curated_network_with`), and so is one that matches several, naming them and the entities that tell them apart (:func:`_several_curated_networks_with`), and a parcellation that names no atlas. It runs only on a network that lists no nodes of its own (:meth:`_resolve`), so the nodes it finds are at most the placeholders of a count, which the curated network's replace.
         """
         parc = self.parcellation
-        atlas = parc.get("atlas") if isinstance(parc, dict) else getattr(parc, "atlas", None)
+        atlas = slot_of(parc, "atlas")
         atlas_name = None
         if atlas is not None:
-            atlas_name = atlas.get("name") if isinstance(atlas, dict) else getattr(atlas, "name", None)
+            atlas_name = slot_of(atlas, "name")
             if not atlas_name:
-                iri = atlas.get("iri") if isinstance(atlas, dict) else getattr(atlas, "iri", None)
+                iri = slot_of(atlas, "iri")
                 if iri:
                     atlas_name = record_name(iri, "BrainAtlas")
         if not atlas_name:
@@ -429,9 +429,9 @@ class Sources:
         tractogram = self.tractogram
         trk_name = None
         if tractogram is not None:
-            trk_name = tractogram.get("name") if isinstance(tractogram, dict) else getattr(tractogram, "name", None)
+            trk_name = slot_of(tractogram, "name")
             if not trk_name:
-                iri = tractogram.get("iri") if isinstance(tractogram, dict) else getattr(tractogram, "iri", None)
+                iri = slot_of(tractogram, "iri")
                 if iri:
                     trk_name = local_name(iri)
         trk_name = trk_name or "dTOR"
@@ -583,14 +583,3 @@ class Sources:
         raise ValueError(
             f"{what} reads {len(values)} values of {measure!r} for a network of {len(own)} nodes, and the referenced network carries a label more than once, so the values cannot be aligned by label."
         )
-
-    @property
-    def parent_network_obj(self) -> Optional["Network"]:
-        """The parent Network object, if assigned via object reference.
-
-        Returns ``None`` when ``parent_network`` was set as a plain string path or was never set.
-        """
-        try:
-            return object.__getattribute__(self, "_parent_network_obj")
-        except AttributeError:
-            return None

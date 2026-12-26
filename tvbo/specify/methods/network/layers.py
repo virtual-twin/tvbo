@@ -4,13 +4,11 @@ import warnings
 from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
-import jax.numpy as jnp
 import numpy as np
 from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import edge_param
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.edges import _declares_its_matrix, _edge_name, _edge_slot, _is_route, _is_template_edge
+from tvbo.specify.methods.network.edges import _declares_its_matrix, _edge_name, _is_route, _is_template_edge
 from tvbo.specify.methods.network.names import (
     _FORMER_WEIGHT_NAMES,
     _alias_group,
@@ -21,6 +19,7 @@ from tvbo.specify.methods.network.names import (
     _is_weight_name,
 )
 from tvbo.specify.methods.network.sources import _reading
+from tvbo.specify.records import slot_of
 
 
 def _unheld_weight(name, store) -> KeyError:
@@ -66,7 +65,7 @@ def _warn_superseded_accessor(old: str, new: str) -> None:
 
 
 if TYPE_CHECKING:
-    from tvbo.specify.datamodel import Matrix, Network
+    from tvbo.specify.datamodel import Network
 
 
 class Layers:
@@ -77,7 +76,7 @@ class Layers:
         store = getattr(self, "_store", None)
         if store is None or not hasattr(store, "info"):
             return []
-        routes = {str(_edge_slot(edge, "label")).lower() for edge in self.edges or [] if _is_route(edge)}
+        routes = {str(slot_of(edge, "label")).lower() for edge in self.edges or [] if _is_route(edge)}
         try:
             names = [name for name in store.names if str(name).lower() not in routes]
         except (AttributeError, OSError, KeyError):
@@ -92,13 +91,6 @@ class Layers:
                 if len(shape) == 2 and shape[0] == shape[1]:
                     layers.append((name, shape[0]))
         return layers
-
-    def _matrix_from_array(self, arr: np.ndarray | JaxArray) -> "Matrix":
-        arr = jnp.array(arr)
-        N0, N1 = arr.shape
-        x = _dm().BrainRegionSeries(values=[str(i) for i in range(N0)])
-        y = _dm().BrainRegionSeries(values=[str(i) for i in range(N1)])
-        return _dm().Matrix(x=x, y=y, values=arr.reshape(-1).astype(jnp.float32).tolist())
 
     @property
     def weights_matrix(self) -> np.ndarray | JaxArray | None:

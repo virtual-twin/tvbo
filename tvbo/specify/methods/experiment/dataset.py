@@ -11,8 +11,8 @@ import numpy as np
 import xarray as xr
 
 from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.records import keyed_items
 from tvbo.specify.sources import cohort as _cohort
+from tvbo.specify.sources.dataref import reconcile_mode
 
 logger = logging.getLogger(__name__)
 
@@ -71,17 +71,7 @@ class Dataset:
 
         Recognises ``source: [dataset.subject.<measure>]`` pointers — the per-subject empirical target selected by the observation's ``query`` under ``dataset.bids_root``. Returns e.g. ``{'empirical_fc': 'fc'}``; empty when no observation is dataset-sourced.
         """
-        out: dict = {}
-        for name, obs in keyed_items(self.observations, "observations"):
-            src = getattr(obs, "source", None)
-            if isinstance(src, (list, tuple)):
-                src = src[0] if src else None
-            if src is not None and hasattr(src, "name"):
-                src = src.name
-            s = str(src) if src is not None else ""
-            if s.startswith("dataset.subject."):
-                out[name] = s.split(".")[-1]
-        return out
+        return self._observations_from("dataset.subject.")
 
     @staticmethod
     def _bids_query_dict(query) -> tuple[dict, str | None]:
@@ -106,12 +96,6 @@ class Dataset:
         The entity-level form of :meth:`_find_subject_file`, for a read that follows no running session: callers that need to tighten or override the query entities (a kit bundling one atlas variant out of several) build the ``(ents, suffix)`` pair themselves.
         """
         return _cohort.subject_file(root, subject, ents, suffix)
-
-    @staticmethod
-    def _reconcile_mode(obs) -> str:
-        """The ``reconcile`` mode of an observation as a plain string (default by_label)."""
-        m = getattr(obs, "reconcile", None)
-        return str(getattr(m, "value", m) or "by_label")
 
     def _dataset_bids_root(self) -> Path:
         """``dataset.bids_root`` as a Path, or a clear error if a dataset target needs it.
@@ -171,7 +155,7 @@ class Dataset:
             if mat.ndim != 2:
                 raise ValueError(f"Observation '{name}': measure '{measure}' is not a 2-D matrix in {path.name}.")
             tlabels = list(target_net.node_labels)
-            if self._reconcile_mode(obs) == "by_label" and model_labels:
+            if (reconcile_mode(obs) or "by_label") == "by_label" and model_labels:
                 tcanon = self._target_canonical_labels(target_net)
                 tcanon_set = set(tcanon)
                 model_set = set(model_labels)
@@ -282,7 +266,7 @@ class Dataset:
         out: dict = {}
         for name in targets:
             obs = self.observations[name]
-            if self._reconcile_mode(obs) != "by_label":
+            if (reconcile_mode(obs) or "by_label") != "by_label":
                 continue
             try:
                 target = _dm().Network.load(str(self._find_subject_file(root, subject, getattr(obs, "query", None), session)))

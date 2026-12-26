@@ -16,13 +16,20 @@ from matplotlib.animation import FuncAnimation as _FuncAnimation
 import bsplot
 from bsplot import panels as _bpanels
 from tvbo.specify.sources.array_transforms import TRANSFORMS as _TF, registered as _registered
-from tvbo.report.figures.bsplot import CUSTOM_PANELS as _CP, at_frame as _at, expand_bare_axes as _expand_bare_axes, fan_entries as _fan_entries, open_container as _open_container, load_scalar as _load_scalar, format_fields as _format_fields, significance_marks as _significance_marks, scale_colormap as _scale_cmap, heatmap_orientation as _orient, to_display as _display, cut_to as _cut_to, label_colorbar as _label_colorbar, atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, spanned_limits as _spanned_limits, averaged_image as _averaged_image, placed_by_index as _placed_by_index, draw_key as _draw_key
+from tvbo.report.figures.drawers import CUSTOM_PANELS as _CP
+from tvbo.report.figures.containers import at_frame as _at, open_container as _open_container, load_scalar as _load_scalar, heatmap_orientation as _orient, to_display as _display, cut_to as _cut_to, triangle as _triangle, spanned_values as _spanned_values, averaged_image as _averaged_image, placed_by_index as _placed_by_index
+from tvbo.report.figures.panels import expand_bare_axes as _expand_bare_axes
+from tvbo.report.figures.theme import fan_entries as _fan_entries, scale_colormap as _scale_cmap
+from tvbo.report.figures.captions import format_fields as _format_fields, significance_marks as _significance_marks
+from tvbo.report.figures.blocks import label_colorbar as _label_colorbar, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, draw_key as _draw_key
+from tvbo.report.figures.surfaces import atlas_strip as _atlas_strip
+from tvbo.report.figures.limits import spanned_limits as _spanned_limits
 from tvbo.specify.sources.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.report.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.report.plot.capture import capture as _capture
-% if helpers:
-from tvbo.report.figures.bsplot import ${", ".join(f"{h} as _{h}" for h in helpers)}
-% endif
+% for helper in helpers:
+from ${HELPERS[helper].__module__} import ${helper} as _${helper}
+% endfor
 
 _RULE = ${repr(rule)}   # the axis rule this figure's theme declares; empty moves no tick, limit or spine
 _COLORBAR_OUTLINE = ${repr(colorbar_outline)}   # whether the theme frames a colour bar; None leaves it as drawn
@@ -66,7 +73,7 @@ def _var(ds, output):
 def _mesh_style(style, values, spanned=None):
     """Mesh kwargs from a declared style, with the colormap resolved and any ``center`` folded in.
 
-    Both go through :func:`tvbo.report.figures.bsplot.scale_colormap`, the same call the standalone ``kind: colorbar`` panel makes, so a bar cannot key a mesh that was built from a different map. An undeclared colormap stays undeclared: the mesh then takes the stylesheet's own. Given the values a layer's ``color_range`` names (*spanned*: the whole matrix a triangle was cut from, the values off a matrix's diagonal, or those that are not zero), an end of the scale the style does not declare spans those rather than the painted values. A ``percentile`` or ``symmetric`` the style declares clips or centres the scale over the same values, by the rule a colour bar follows (:func:`tvbo.report.figures.bsplot.spanned_limits`).
+    Both go through :func:`tvbo.report.figures.theme.scale_colormap`, the same call the standalone ``kind: colorbar`` panel makes, so a bar cannot key a mesh that was built from a different map. An undeclared colormap stays undeclared: the mesh then takes the stylesheet's own. Given the values a layer's ``color_range`` names (*spanned*: the whole matrix a triangle was cut from, the values off a matrix's diagonal, or those that are not zero), an end of the scale the style does not declare spans those rather than the painted values. A ``percentile`` or ``symmetric`` the style declares clips or centres the scale over the same values, by the rule a colour bar follows (:func:`tvbo.report.figures.limits.spanned_limits`).
     """
     kw = dict(style)
     rule = {a: kw.pop(a) for a in ("percentile", "symmetric") if a in kw}
@@ -367,7 +374,7 @@ def _coord(da, name, axis):
 
 
 def _by_position(ax, axis, values):
-    """A heatmap axis's coordinate as ``pcolormesh`` can place it: one whose numbers are identities (:func:`tvbo.report.figures.bsplot.placed_by_index`) is placed by index and ticked with those numbers; any other coordinate is returned as it is."""
+    """A heatmap axis's coordinate as ``pcolormesh`` can place it: one whose numbers are identities (:func:`tvbo.report.figures.containers.placed_by_index`) is placed by index and ticked with those numbers; any other coordinate is returned as it is."""
     values = np.asarray(values)
     if not _placed_by_index(values):
         return values

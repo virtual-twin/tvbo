@@ -19,7 +19,7 @@ import sys
 from collections.abc import Callable
 
 import sympy
-from sympy import Eq, IndexedBase, Lambda, Symbol, lambdify
+from sympy import Eq, IndexedBase, Symbol, lambdify
 
 from tvbo.specify.equations.text import mathematical_values
 from tvbo.specify.methods._runtime import Catalogued
@@ -178,16 +178,6 @@ class FunctionMethods(Catalogued):
         function = sympy.Function(self.acronym or self.name)(*(Symbol(a) for a in self.argument_names))
         return Eq(function, expression)
 
-    def get_symbolic_function(self):
-        """Return the function as a callable SymPy `Lambda`.
-
-        Returns:
-            A SymPy `Lambda` mapping the function's arguments to its equation.
-        """
-        equation = self.get_equation()
-        self.get_parameters()
-        return Lambda(equation.lhs.args, equation)
-
     @property
     def sympy_expression(self):
         """Return the parsed SymPy expression for this function's equation."""
@@ -323,97 +313,6 @@ class FunctionMethods(Catalogued):
             plt.xlabel(argument.unit)
         else:
             plt.plot(function(**{**kwargs, **self.get_parameters()}), **plotting_kwargs)
-
-    def plot_metadata_graph(self, ax=None, node_kwargs=None, edge_kwargs=None, edge_labels=True):
-        """Draw a graph of the function's metadata.
-
-        Builds a directed graph linking the function node to its equation, software requirements and arguments, then renders it with a radial layout.
-
-        Args:
-            ax: Matplotlib axes to draw into; a new figure is created and returned when omitted.
-            node_kwargs: Keyword arguments forwarded to the node renderer.
-            edge_kwargs: Keyword arguments reserved for edge styling.
-            edge_labels: When `True`, annotate edges with their relation labels; otherwise fold the relation into the node labels.
-
-        Returns:
-            The created figure when `ax` is not provided, otherwise `None`.
-        """
-        import matplotlib.pyplot as plt
-
-        if edge_kwargs is None:
-            edge_kwargs = {}
-        if node_kwargs is None:
-            node_kwargs = {}
-        if ax is None:
-            fig, ax = plt.subplots()
-            return_fig = True
-        else:
-            return_fig = False
-        import matplotlib.pyplot as plt
-        import networkx as nx
-        from sympy import Float, Rational, latex
-
-        from tvbo.report.plot.ontology import draw_custom_nodes
-
-        G = nx.DiGraph()
-        func_name = self.acronym or self.name
-        G.add_node(func_name, label=f"{func_name}")
-        if self.equation and self.equation.rhs:
-            expression = self.symbol_scope().parse(self.equation.rhs)
-            rounded_expression = expression.xreplace({n: Float(round(float(n), 4)) for n in expression.atoms(Float)})
-            expression = rounded_expression.subs(0.3333, Rational(1, 3))
-
-            G.add_node(
-                "equation",
-                label=f"${latex(expression)}$",
-            )
-            G.add_edge(func_name, "equation", label="equation")
-
-        for req in self._requirements:
-            label = f"${req.name}$\n{','.join(req.modules or [])}\n{req.version or req.version_spec or ''}"
-            if not edge_labels:
-                label = f"requires:\n{label}"
-
-            G.add_node(
-                req.name,
-                label=label,
-            )
-            G.add_edge(func_name, req.name, label="requires")
-
-        for arg in self.argument_names:
-            label = f"${arg}$"
-            if not edge_labels:
-                label = f"argument:\n{label}"
-            G.add_node(arg, label=label)
-            G.add_edge(func_name, arg, label="arg")
-        pos = nx.nx_pydot.graphviz_layout(G, prog="twopi")  # , 'fdp', 'sfdp', 'circo'
-        draw_custom_nodes(
-            G,
-            pos,
-            ax=ax,
-            facecolor="white",
-            edgecolor="grey",
-            labels=G.nodes(data="label"),
-            **node_kwargs,
-        )
-
-        nx.draw_networkx_edges(
-            G,
-            pos,
-            ax=ax,
-        )
-        if edge_labels:
-            nx.draw_networkx_edge_labels(
-                G,
-                pos,
-                edge_labels=nx.get_edge_attributes(G, "label"),
-                ax=ax,
-                font_size=node_kwargs.get("font_size", "smaller"),
-            )
-        ax.axis("off")
-        if return_fig:
-            plt.close()
-            return fig
 
     def __repr__(self) -> str:
         rhs = self.equation.rhs if self.equation else None

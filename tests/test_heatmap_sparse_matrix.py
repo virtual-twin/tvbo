@@ -17,7 +17,7 @@ from matplotlib.collections import QuadMesh  # noqa: E402
 from matplotlib.image import AxesImage  # noqa: E402
 
 import tvbo.specify.datamodel.pydantic as P  # noqa: E402
-from tvbo.report.figures import bsplot  # noqa: E402
+from tvbo.report.figures.script import render, render_code  # noqa: E402
 
 N = 6
 BAND = np.where(np.abs(np.subtract.outer(np.arange(N), np.arange(N))) == 1, np.arange(N * N).reshape(N, N) + 1.0, 0.0)
@@ -71,7 +71,7 @@ def _figure(output="w", x="j", **slots):
 
 def _drawn(study, **slots):
     """The artist the heatmap layer painted, a mesh or an image."""
-    fig = bsplot.render(_figure(**slots), str(study), str(study / "out.png"))
+    fig = render(_figure(**slots), str(study), str(study / "out.png"))
     ax = fig.axes[0]
     (drawn,) = [a for a in (*ax.collections, *ax.images) if isinstance(a, (QuadMesh, AxesImage))]
     return ax, drawn
@@ -152,7 +152,7 @@ def test_averaged_leaves_the_limits_to_every_layer_of_the_panel(study, order):
         for o in order
     ]
     figure = P.Figure(name="c", layout="a", panels={"a": P.Panel(panel_key="a", kind="heatmap", layers=layers)})
-    ax = bsplot.render(figure, str(study), str(study / "out.png")).axes[0]
+    ax = render(figure, str(study), str(study / "out.png")).axes[0]
     assert ax.get_xlim() == pytest.approx((-0.5, N + 9.5))
 
 
@@ -163,7 +163,7 @@ def test_averaged_on_unevenly_spaced_cells_is_refused(study):
 
 def test_averaged_beside_an_outline_is_refused(study):
     with pytest.raises(ValueError, match="`shading: averaged`.*`outline`"):
-        bsplot.render_code(_figure(shading="averaged", outline={"color": "ink"}), str(study), "out.png")
+        render_code(_figure(shading="averaged", outline={"color": "ink"}), str(study), "out.png")
 
 
 def test_nonzero_scales_a_shared_colour_bar(study):
@@ -173,9 +173,7 @@ def test_nonzero_scales_a_shared_colour_bar(study):
         "a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]),
         "b": P.Panel(panel_key="b", kind="colorbar", colorbar={"colormap": "viridis"}),
     }
-    fig = bsplot.render(
-        P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png")
-    )
+    fig = render(P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     assert mesh.get_clim() == pytest.approx((HELD.min(), HELD.max()))
 
@@ -201,5 +199,5 @@ def test_a_centred_scale_over_no_values_draws_the_matrix(tmp_path):
         style={"opts": {"center": 0.0}},
     )
     figure = P.Figure(name="empty", layout="a", panels=[P.Panel(panel_key="a", kind="heatmap", layers=[layer])])
-    fig = bsplot.render(figure, str(tmp_path), str(tmp_path / "out.png"))
+    fig = render(figure, str(tmp_path), str(tmp_path / "out.png"))
     assert fig.axes[0].collections

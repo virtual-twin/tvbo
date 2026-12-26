@@ -134,40 +134,18 @@ exp.run("neuroml", backend="eden")     # EDEN
 
 ## Architecture
 
-The export pipeline is:
+`NeuroMLAdapter` (`tvbo/generate/backends/neuroml/adapter.py`) writes the experiment; `exp.render("lems")` and `exp.render("neuroml")` call it.
 
-```
-SimulationExperiment (TVBO YAML)
-      │
-      ├── exp.render("lems")             ← unified entry point
-      │        │
-      ▼        ▼
-NeuroMLAdapter
-      │
-      ├── render()        → monolithic self-contained LEMS file
-      ├── render_dynamics()    → ComponentType definitions only
-      ├── render_network()     → Network (optionally includes dynamics file)
-      ├── render_simulation()  → Simulation block (optionally includes network file)
-      └── export(dir, split=) → write 1 or 3 files to disk, return path dict
-             │
-             ├── Mako templates: tvbo-neuroml-lems.xml.mako  (monolithic)
-             │                   tvbo-neuroml-dynamics.xml.mako
-             │                   tvbo-neuroml-network.xml.mako
-             │                   tvbo-neuroml-simulation.xml.mako
-             │         │
-             │         ├── build_lems_context()  → all template vars computed in Python
-             │         ├── sympy_to_lems()       → LEMSPrinter (SymPy → LEMS math)
-             │         ├── inline_model_functions()  → user-defined fn inlining
-             │         ├── unit_to_dimension()   → unit → LEMS dimension
-             │         └── safe_id()             → XML-safe identifiers
-             │
-             ├── validate()  → PyLEMS validation
-             └── run()       → pyNeuroML jnml execution
-```
+| Module | Writes |
+|--------|--------|
+| `document.py` | everything one file holds: component types, components, network, simulation |
+| `component_type.py` | a model that states its equations, as a LEMS component type and its component |
+| `cells.py` | a model that names a standard NeuroML type, as that type |
+| `network.py` | populations, projections and inputs |
+| `expressions.py` | the equations, through the LEMS printer |
+| `contracts.py` | what a NeuroML base type declares and requires, read from the ontology |
 
-### Template Context
-
-All templates share a pre-computed context dictionary returned by `build_lems_context(experiment)`.  Templates contain no Python setup logic — all variables arrive ready-to-use via `template.render(**ctx)`.  This means the same model object is computed once and shared across all templates during a `split=True` export.
+Two templates print them: `tvbo-lems.xml.mako` a LEMS file, `tvbo-neuroml-document.xml.mako` a NeuroML document. `NeuroMLAdapter.export` writes one file or, with `split=True`, one each for the model, the network and the simulation. PyLEMS validates the result and pyNeuroML runs it.
 
 ---
 

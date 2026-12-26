@@ -10,7 +10,7 @@ The numeric contract, asserted below:
 import numpy as np
 import pytest
 
-from tvbo.generate.printing.code import JaxPrinter, NumPyPrinter
+from tvbo.generate.printing.python import JaxPrinter, NumPyPrinter
 from tvbo.specify.equations.expression import parse_eq
 
 

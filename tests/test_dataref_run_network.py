@@ -17,8 +17,10 @@ import yaml
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo import Network
-from tvbo.report.figures import bsplot
-from tvbo.run.analysis import analysis_io
+from tvbo.report.figures.containers import _container_path, load_layer
+from tvbo.report.figures.script import build_context
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.order import dependencies
 from tvbo.specify.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
 from tvbo.specify.sources import dataref
 from tvbo.specify.sources.param_io import resolve_network_node
@@ -174,11 +176,11 @@ def test_a_network_that_takes_a_layer_through_a_reference_is_not_read_again(tmp_
 def test_a_figure_layer_reads_the_network_its_run_used(tmp_path):
     """Planned by `build_context` and read by `load_layer`, which the emitted script's layer reader shares (`output_array`)."""
     _run(study_path("results", root=tmp_path))
-    bsplot._container_path.cache_clear()
+    _container_path.cache_clear()
     layer = P.Layer(used=P.DataRef(experiment="1", output="network.instrength"), encoding=P.Encoding(x="node"))
     figure = P.Figure(name="fig", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])})
-    (resolved,) = bsplot.build_context(figure, tmp_path, "out.png")["panels"][0]["layers"]
-    np.testing.assert_array_equal(bsplot.load_layer(resolved).values, resolve_network_node(_network(), "instrength"))
+    (resolved,) = build_context(figure, tmp_path, "out.png")["panels"][0]["layers"]
+    np.testing.assert_array_equal(load_layer(resolved).values, resolve_network_node(_network(), "instrength"))
 
 
 @pytest.fixture
@@ -205,8 +207,8 @@ def test_an_analysis_argument_reads_the_network_and_the_values_its_run_used(tmp_
             "mean_frequency": {"used": {"experiment": 1, "output": "dynamics.omega_mean_hz"}},
         },
     )
-    assert analysis_io.dependencies(analysis)["experiments"] == {"1"}
-    path = analysis_io.run_analysis(analysis, tmp_path)
+    assert dependencies(analysis)["experiments"] == {"1"}
+    path = run_analysis(analysis, tmp_path)
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         positions = ds["observation__positions"].load()
         assert float(ds["observation__mean_frequency"]) == 10.0

@@ -10,9 +10,9 @@ The LinkML datamodel already carries every piece of metadata a RateML template n
 
 import sympy.printing.c as spc
 from sympy import Derivative, Expr
-from sympy.printing.pycode import PythonCodePrinter
 
-from tvbo.generate.printing.code import _CKeywordsMixin
+from tvbo.generate.printing.python import PythonCodePrinter
+from tvbo.generate.printing.reserved import _CKeywordsMixin
 from tvbo.specify.equations.expression import function_bodies, inline_functions
 
 KERNEL_NAMES = frozenset(
@@ -106,56 +106,18 @@ class CUDACodePrinter(_CKeywordsMixin, spc.C99CodePrinter):
         return name
 
     def _print_Piecewise(self, expr):
-        """Convert Piecewise to ternary operators."""
-        args = expr.args
-        if len(args) == 2:
-            # Simple if-else
-            cond = self._print(args[0][1])
-            val_true = self._print(args[0][0])
-            val_false = self._print(args[1][0])
-            return f"(({cond}) ? ({val_true}) : ({val_false}))"
-
-        # Nested ternary for multiple conditions
-        result = self._print(args[-1][0])  # Default (else)
-        for val, cond in reversed(args[:-1]):
-            cond_str = self._print(cond)
-            val_str = self._print(val)
-            result = f"(({cond_str}) ? ({val_str}) : ({result}))"
-        return result
-
-
-# Numba Code Printer (for TVB Python models)
-
-
-class NumbaPrinter(PythonCodePrinter):
-    """Python printer compatible with Numba's nopython mode.
-
-    Uses numpy functions but avoids constructs Numba doesn't support.
-    """
-
-    def _print_Piecewise(self, expr):
-        """Numba-compatible piecewise using if/else."""
-        # For numba gufuncs, we need simple if/else, not np.where
-        args = expr.args
-        if len(args) == 2:
-            cond = self._print(args[0][1])
-            val_true = self._print(args[0][0])
-            val_false = self._print(args[1][0])
-            return f"({val_true} if {cond} else {val_false})"
-
-        # Nested for multiple conditions
-        result = self._print(args[-1][0])
-        for val, cond in reversed(args[:-1]):
-            cond_str = self._print(cond)
-            val_str = self._print(val)
-            result = f"({val_str} if {cond_str} else {result})"
+        """A ternary for each branch, the last branch the default."""
+        *branches, (default, _) = expr.args
+        result = self._print(default)
+        for value, condition in reversed(branches):
+            result = f"(({self._print(condition)}) ? ({self._print(value)}) : ({result}))"
         return result
 
 
 # Convenience Functions for Templates
 
 _cuda_printer = CUDACodePrinter()
-_numba_printer = NumbaPrinter({"fully_qualified_modules": False, "user_functions": {"abs": "abs"}})
+_numba_printer = PythonCodePrinter({"fully_qualified_modules": False, "user_functions": {"abs": "abs"}})
 
 
 def right_sides(model) -> dict[str, Expr]:

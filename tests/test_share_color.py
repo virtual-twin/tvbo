@@ -18,7 +18,7 @@ import xarray as xr
 from matplotlib.collections import QuadMesh
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 LEFT = np.linspace(-0.2, 0.1, 9).reshape(3, 3)
 RIGHT = np.linspace(-0.05, 0.4, 9).reshape(3, 3)
@@ -84,7 +84,7 @@ def _render(study, panels, share_color):
         panels=panels,
         **({"share_color": share_color} if share_color else {}),
     )
-    return bsplot.render(figure, str(study), str(study / "out.png")).axes
+    return render(figure, str(study), str(study / "out.png")).axes
 
 
 def _mesh_limits(cell) -> tuple[float, float]:
@@ -208,7 +208,7 @@ def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(st
         panels={"a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]), "b": _bar("b")},
         share_color=["a,b"],
     )
-    cell, slot = bsplot.render(figure, str(study), str(study / "course.png")).axes
+    cell, slot = render(figure, str(study), str(study / "course.png")).axes
     painted = drawn(course)[:, *np.triu_indices(3, 1)]
     np.testing.assert_allclose(_mesh_limits(cell), [painted.min(), painted.max()])
     np.testing.assert_allclose(_bar_limits(slot), [painted.min(), painted.max()])
@@ -235,7 +235,7 @@ def test_an_animated_matrix_scaled_off_its_diagonal_in_a_group_is_scaled_by_ever
         panels={"a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]), "b": _bar("b")},
         share_color=["a,b"],
     )
-    cell, slot = bsplot.render(figure, str(study), str(study / "course.png")).axes
+    cell, slot = render(figure, str(study), str(study / "course.png")).axes
     off = np.moveaxis(course, -1, 0)[:, ~np.eye(3, dtype=bool)]
     np.testing.assert_allclose(_mesh_limits(cell), [off.min(), off.max()])
     np.testing.assert_allclose(_bar_limits(slot), [off.min(), off.max()])

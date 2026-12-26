@@ -13,6 +13,7 @@ import os
 from dataclasses import dataclass
 
 from tvbo.explore.database import DATABASE_ROOT
+from tvbo.specify.elaboration.pipeline import by_identity
 
 
 @dataclass(frozen=True)
@@ -49,15 +50,10 @@ def register_streaming_reducer(backend: str, reducer: str, spec: StreamingReduce
 
     Args:
         backend: Codegen backend key (e.g. ``"tvboptim"``).
-        reducer: Identity of the pipeline step the spec replaces, as :func:`tvbo.generate.backends.tvboptim.utils.step_identity` gives it: a callable's ``module.name`` (e.g. ``"tvboptim.observations.observation.compute_fc"``) or a curated function's ``iri`` (e.g. ``"tvbo:functions/FCMatrix"``).
+        reducer: Identity of the pipeline step the spec replaces, as :func:`tvbo.specify.elaboration.pipeline.step_identity` gives it: a callable's ``module.name`` (e.g. ``"tvboptim.observations.observation.compute_fc"``) or a curated function's ``iri`` (e.g. ``"tvbo:functions/FCMatrix"``).
         spec: The streaming reducer descriptor.
     """
     _REGISTRY.setdefault(backend, {})[reducer] = spec
-
-
-def by_identity(table: dict, identity: str):
-    """The entry *table* keys under a pipeline step's *identity*, else under its bare name, the part after the last dot, else ``None``."""
-    return table.get(identity) or table.get(identity.rpartition(".")[2])
 
 
 def lookup_streaming_reducer(backend: str, reducer: str):

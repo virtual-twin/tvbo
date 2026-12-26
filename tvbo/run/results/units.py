@@ -9,8 +9,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from tvbo.specify.records import as_list
-from tvbo.specify.units import _field
+from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.units.declared import _members, _unit, analysis_units, experiment_units
 
 
@@ -123,8 +122,8 @@ def _inputs(container: Path) -> list[Path]:
     kind, declaration = _declared(container) or (None, {})
     found = []
     for argument in _members(declaration, "arguments").values() if kind == "analysis" else ():
-        used = _field(argument, "used")
-        experiment, analysis = _field(used, "experiment"), _field(used, "analysis")
+        used = slot_of(argument, "used")
+        experiment, analysis = slot_of(used, "experiment"), slot_of(used, "analysis")
         if analysis is not None:
             found.append(analysis_container_path(container.parent, analysis))
         elif experiment is not None:
@@ -175,6 +174,6 @@ def declared_value(container, name: str) -> tuple[float, str | None]:
         holders = [_members(recipe, "events").get(owner), _members(recipe.get("network"), "coupling").get(owner)]
     for holder in holders:
         declared = _members(holder, "parameters").get(parameter)
-        if declared is not None and isinstance(value := _field(declared, "value"), (int, float)):
+        if declared is not None and isinstance(value := slot_of(declared, "value"), (int, float)):
             return float(value), _unit(declared)
     raise ValueError(f"the recipe of {Path(container).name} declares no number for a parameter {name!r}")

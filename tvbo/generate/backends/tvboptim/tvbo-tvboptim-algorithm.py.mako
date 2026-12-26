@@ -3,7 +3,15 @@
 <%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
 <%
 from tvbo.generate.printing.code import render_expression
-from tvbo.generate.backends.tvboptim.utils import safe_name, get_attr, is_network_observation, is_external_observation, get_include_info, get_all_observations_from_algo, get_all_hyperparams, streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal, streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name, stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed, obs_source as first_source
+from tvbo.specify.records import safe_name
+from tvbo.generate.backends.tvboptim.literals import coupling_param_keys, set_literal
+from tvbo.specify.elaboration.pipeline import is_network_observation, is_external_observation, step_identity, pipeline_step_name, monitor_computed, obs_source as first_source
+from tvbo.generate.backends.tvboptim.stages import get_include_info, get_all_observations_from_algo, get_all_hyperparams, selection_settings, stage_clock_settings, periods_ending_before, stage_definitions, first_full_window
+from tvbo.generate.backends.tvboptim.reductions import streaming_post_eval_plan, streaming_recipe
+from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
+from tvbo.generate.backends.tvboptim.couplings import coupling_input_wiring
+from tvbo.generate.backends.tvboptim.equations import equation_stage_bindings, refuse_unbound_equation_names
+from tvbo.specify.records import slot_of
 from tvbo.specify.records import as_list
 from tvbo.specify.elaboration.observations import canonical_observation_ref as _canonical_observation_ref
 
@@ -173,7 +181,7 @@ state_names = state_var_names
 
 # Recorded variable layout (states + auxiliaries-in-VOI). Matches the dfun's
 # VARIABLES_OF_INTEREST and solution.variable_names from tvboptim >= 0.2.7.
-from tvbo.generate.backends.tvboptim.utils import get_recorded_variable_names
+from tvbo.specify.elaboration.outputs import get_recorded_variable_names
 _, _recorded_aux, var_names = get_recorded_variable_names(model, experiment) if model else ([], [], [])
 
 # Coupling parameter → the coupling-input key tvboptim's state holds it under, resolved as the experiment template resolves it.
@@ -198,7 +206,7 @@ def state_param_accessor(pname):
     _ck = coupling_param_to_key.get(pname)
     return ('state.coupling.%s.%s' % (_ck, pname)) if _ck is not None else ('state.dynamics.%s' % pname)
 
-from tvbo.generate.backends.tvboptim.utils import resolve_tail_samples as _resolve_tail
+from tvbo.generate.backends.tvboptim.equations import resolve_tail_samples as _resolve_tail
 _algo_step = float(experiment.integration.step_size)
 
 def obs_tail_start(obs_def):
@@ -273,7 +281,7 @@ def update_gate(src_algo, period, clock=False):
 from jax.experimental import io_callback
 from tvbo.generate.backends.tvboptim.callbacks import WallClock
 % if any(str(getattr(_a, 'window_fill', None)) == 'in_stage' for _a in algorithms_list):
-from tvbo.generate.backends.tvboptim.utils import first_full_window
+from tvbo.generate.backends.tvboptim.stages import first_full_window
 
 % endif
 

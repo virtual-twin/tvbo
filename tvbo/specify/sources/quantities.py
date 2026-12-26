@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from tvbo.specify.elaboration.analyses import analysis_refs
 from tvbo.specify.records import as_list
 
 _REDUCTIONS = {
@@ -122,7 +123,7 @@ def check_quantity_references(study) -> None:
     Raises:
         ValueError: Naming every such reference and what holds it.
     """
-    from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, study_analyses
+    from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
 
     declared = quantities(study.targets)
     problems = [

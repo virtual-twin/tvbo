@@ -13,7 +13,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render, render_code
+from tvbo.report.figures.theme import fan_colors
 
 METHODS = ["tuning", "gradient", "random"]
 LOSS = np.array(
@@ -63,7 +64,7 @@ def _boxes(fig):
 
 def test_one_box_per_category_at_its_label_with_matplotlibs_statistics(study):
     """Each category is one box at its own label, its median and quartiles those of the category's values, and its whiskers matplotlib's 1.5 interquartile-range rule."""
-    fig = bsplot.render(_figure(), str(study), str(study / "out.png"))
+    fig = render(_figure(), str(study), str(study / "out.png"))
     ax = fig.axes[0]
     assert [t.get_text() for t in ax.get_xticklabels()] == METHODS
     np.testing.assert_allclose(ax.get_xticks(), [0, 1, 2])
@@ -81,14 +82,14 @@ def test_one_box_per_category_at_its_label_with_matplotlibs_statistics(study):
 
 def test_the_colour_channel_fills_each_box_as_a_fan_colours_its_lines(study):
     """``color`` naming the categorical dimension fills each box in its entry's palette hue, the same hues a line fan over that dimension takes."""
-    fig = bsplot.render(_figure({"x": "method", "color": "method"}), str(study), str(study / "out.png"))
-    expected = [to_rgba(c) for c in bsplot.fan_colors(3)]
+    fig = render(_figure({"x": "method", "color": "method"}), str(study), str(study / "out.png"))
+    expected = [to_rgba(c) for c in fan_colors(3)]
     np.testing.assert_allclose([b.get_facecolor() for b in _boxes(fig)], expected)
 
 
 def test_a_layer_colour_fills_every_box(study):
     """``Style.color`` fills every box in the one colour, a palette role included."""
-    fig = bsplot.render(_figure(style=P.Style(color="highlight")), str(study), str(study / "out.png"))
+    fig = render(_figure(style=P.Style(color="highlight")), str(study), str(study / "out.png"))
     from tvbo.report.plot import palette
 
     assert {tuple(b.get_facecolor()) for b in _boxes(fig)} == {to_rgba(palette.highlight())}
@@ -96,7 +97,7 @@ def test_a_layer_colour_fills_every_box(study):
 
 def test_the_lines_take_the_themes_line_width(study):
     """Box, whiskers, caps and median are drawn at the theme's ``line_width``, not at matplotlib's own box-plot width."""
-    fig = bsplot.render(_figure(theme=P.Theme(line_width=2.5)), str(study), str(study / "out.png"))
+    fig = render(_figure(theme=P.Theme(line_width=2.5)), str(study), str(study / "out.png"))
     assert {b.get_linewidth() for b in _boxes(fig)} == {2.5}
     drawn = [line for line in fig.axes[0].lines if line.get_linestyle() != "None"]
     assert {line.get_linewidth() for line in drawn} == {2.5}
@@ -107,7 +108,7 @@ def test_the_lines_take_the_themes_line_width(study):
 def test_a_layer_linewidth_draws_its_box_lines(study):
     """A layer's ``linewidth`` option draws box, whiskers, caps, median and outlier edges at that width over the theme's, as a published box plot drawn thinner than its lines asks."""
     style = P.Style(opts={"linewidth": {"value": 0.75}})
-    fig = bsplot.render(_figure(style=style, theme=P.Theme(line_width=2.5)), str(study), str(study / "out.png"))
+    fig = render(_figure(style=style, theme=P.Theme(line_width=2.5)), str(study), str(study / "out.png"))
     assert {b.get_linewidth() for b in _boxes(fig)} == {0.75}
     assert {line.get_linewidth() for line in fig.axes[0].lines if line.get_linestyle() != "None"} == {0.75}
     assert {line.get_markeredgewidth() for line in fig.axes[0].lines if line.get_linestyle() == "None"} == {0.75}
@@ -116,10 +117,10 @@ def test_a_layer_linewidth_draws_its_box_lines(study):
 def test_a_box_layer_without_its_category_channel_is_refused(study):
     """A box is drawn per category along the dimension `x` names; without one there is nothing to draw it per."""
     with pytest.raises(ValueError, match="per category along"):
-        bsplot.render_code(_figure({"y": "loss"}), str(study), "out.png")
+        render_code(_figure({"y": "loss"}), str(study), "out.png")
 
 
 def test_a_colour_channel_on_another_dimension_is_refused(study):
     """A box summarises a category, so a colour that varies within it (one value per repetition) has no box to fill."""
     with pytest.raises(ValueError, match="repetition"):
-        bsplot.render(_figure({"x": "method", "color": "repetition"}), str(study), str(study / "out.png"))
+        render(_figure({"x": "method", "color": "repetition"}), str(study), str(study / "out.png"))

@@ -19,7 +19,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 FIELD = np.linspace(-0.5, 0.3, 36).reshape(6, 6)
 """The field the bar keys: off-centre, so a centred scale and the data's own range differ at the upper end."""
@@ -60,7 +60,7 @@ def _bar(study, **colorbar):
             )
         },
     )
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     (slot,) = [ax for ax in fig.axes if ax.child_axes]
     return slot.child_axes[0].yaxis
 

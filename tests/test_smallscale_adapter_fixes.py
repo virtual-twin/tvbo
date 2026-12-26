@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from tvbo import database_path
-from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context, build_std_lems_context
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 from tvbo.specify.datamodel import SimulationExperiment
 
 from .test_edge_requirements import _DELAYED, _experiment
@@ -241,7 +241,7 @@ class TestNeuroMLSettle:
 
 def test_every_input_is_placed_behind_a_settle_or_refused():
     """Each NeuroML input either declares the onset a settle moves, carries timed children, runs stationary, or is refused; the refused ones are exactly the sources timed from the run start."""
-    from tvbo.generate.backends.neuroml.smallscale.lowering import CURRENT_INPUT_TYPES, EVENT_SOURCE_TYPES, settle_refusal
+    from tvbo.specify.elaboration.populations import CURRENT_INPUT_TYPES, EVENT_SOURCE_TYPES, settle_refusal
 
     refused = {kind for kind in CURRENT_INPUT_TYPES | EVENT_SOURCE_TYPES if settle_refusal(kind)}
     assert refused == set(RUN_ANCHORED)
@@ -267,33 +267,20 @@ class TestOneTimeUnitReader:
 
 class TestOneWindowReader:
     @pytest.mark.parametrize(
-        "recipe, standard",
+        "recipe, written",
         [
-            pytest.param(None, "custom", id="custom-lems"),
-            pytest.param(None, "is_fhn", id="standard-fhn"),
-            pytest.param(f"dynamics:\n  name: IaF{IAF_CELL}", "cell", id="standard-cell"),
-            pytest.param(f"dynamics:{LIF_CELL}", "is_hier_custom", id="hierarchical-custom"),
-            pytest.param(IAF_NETWORK, "is_network", id="standard-network"),
+            pytest.param("Generic2dOscillator_LEMS", '<ComponentType name="Generic2dOscillator"', id="custom-lems"),
+            pytest.param("FitzHughNagumo_Ex9", "<fitzHughNagumoCell ", id="standard-fhn"),
+            pytest.param(f"dynamics:\n  name: IaF{IAF_CELL}", "<iafCell ", id="standard-cell"),
+            pytest.param(f"dynamics:{LIF_CELL}", 'extends="baseCellMembPot"', id="custom-cell"),
+            pytest.param(IAF_NETWORK, "<expOneSynapse ", id="standard-network"),
         ],
     )
-    def test_every_lems_builder(self, monkeypatch, recipe, standard):
-        if recipe is None:
-            exp = _database_experiment("Generic2dOscillator_LEMS" if standard == "custom" else "FitzHughNagumo_Ex9")
-        else:
-            exp = _inline(recipe)
-        _set_window(exp)
-        if standard == "custom":
-            ctx = build_lems_context(exp)
-        else:
-            ctx = build_std_lems_context(exp)
-            reached = {kind for kind in ("is_fhn", "is_hier_custom", "is_network") if ctx and ctx.get(kind)}
-            assert ctx is not None and reached == ({standard} - {"cell"}), "the recipe reaches the builder it names"
-        if standard == "is_hier_custom":
-            assert (ctx["sim_step"], ctx["sim_length"]) == ("0.25ms", "12.5ms")
-        else:
-            assert (ctx["dt"], ctx["length"]) == (0.25, 12.5)
-        xml = NeuroMLAdapter(exp).render(use_standard_types=standard != "custom")
-        clock = re.findall(r'<Simulation [^>]*length="([\d.]+)([a-z]+)" step="([\d.]+)([a-z]+)"', xml)
+    def test_every_kind_of_document(self, recipe, written):
+        """A model of its own, a standard cell, a custom cell and a network each simulate the declared window."""
+        xml = _set_window(_inline(recipe) if ":" in recipe else _database_experiment(recipe)).render("neuroml")
+        assert written in xml
+        clock = re.findall(r'<Simulation [^>]*length="([\d.]+) ?([a-z]+)" step="([\d.]+) ?([a-z]+)"', xml)
         assert len(clock) == 1 and clock[0][0::2] == ("12.5", "0.25") and clock[0][1] == clock[0][3], clock
 
     def test_brian2(self, monkeypatch):

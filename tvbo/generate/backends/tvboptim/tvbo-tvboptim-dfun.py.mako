@@ -20,7 +20,8 @@ from tvbo.generate.parts import entry
 from tvbo.specify.elaboration.dims import dynamics_sizes
 from tvbo.specify.equations.expression import referenced_parameters
 from tvbo.specify.elaboration.distributions import resolve_distribution, samples_over_time
-from tvbo.generate.backends.tvboptim.utils import get_param_info, get_recorded_variable_names, render_jax_default, get_mode_layout
+from tvbo.generate.backends.tvboptim.literals import get_param_info, render_jax_default
+from tvbo.specify.elaboration.outputs import get_recorded_variable_names, get_mode_layout
 from tvbo.specify.elaboration.values import initial_value as _initial_value
 
 # Get model from context
@@ -112,7 +113,7 @@ param_names = regular_param_names
 input_names = list(getattr(model, 'coupling_inputs', None) or {})
 if 'experiment' in context.keys():
     from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
-    from tvbo.generate.backends.tvboptim.utils import coupling_input_channels, coupling_input_reads
+    from tvbo.generate.backends.tvboptim.couplings import coupling_input_channels, coupling_input_reads
     _wired_couplings = context.get('all_couplings') or TvboptimAdapter(experiment).resolve_couplings()
     coupling_input_channels_dict = coupling_input_channels(model, _wired_couplings)
     coupling_input_reads_dict = coupling_input_reads(model, _wired_couplings)

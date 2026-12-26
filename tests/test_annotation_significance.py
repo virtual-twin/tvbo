@@ -10,8 +10,10 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.report.figures import bsplot
 from tvbo.report.figures import workflow as fw
+from tvbo.report.figures.captions import _annotations, _significance, significance_marks
+from tvbo.report.figures.plain import _items
+from tvbo.report.figures.script import build_context, render
 from tvbo.specify.sources.dataref import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
@@ -70,7 +72,7 @@ def _write(root: Path, p_value: float) -> None:
     ],
 )
 def test_a_p_value_earns_one_asterisk_per_threshold_it_is_below(p_value, levels, marks):
-    assert bsplot.significance_marks(p_value, *([levels] if levels else [])) == marks
+    assert significance_marks(p_value, *([levels] if levels else [])) == marks
 
 
 @pytest.mark.parametrize(
@@ -88,17 +90,17 @@ def test_the_saved_panel_prints_the_asterisks_its_p_value_earns(tmp_path, monkey
         return savefig(self, *args, **kwargs)
 
     monkeypatch.setattr(matplotlib.figure.Figure, "savefig", recording_savefig)
-    bsplot.render(figure, str(tmp_path), str(tmp_path / "fig.png"))
+    render(figure, str(tmp_path), str(tmp_path / "fig.png"))
     assert drawn and [text for text in drawn[-1] if text.startswith("r=")] == [label]
 
 
 def test_declared_thresholds_replace_the_default_ones(tmp_path):
     figure = _figure(tmp_path, "            significance: {used: {analysis: stats, output: p}, levels: [0.1, 0.01]}\n")
-    panel = dict(bsplot._items(figure.panels))["a"]
-    (resolved,) = bsplot._annotations(panel, tmp_path)
+    panel = dict(_items(figure.panels))["a"]
+    (resolved,) = _annotations(panel, tmp_path)
     assert resolved["significance"]["levels"] == [0.1, 0.01]
     assert resolved["significance"]["layer"]["output"] == "p"
-    assert bsplot._significance(panel.annotations[0].__class__(text="plain"), tmp_path) is None
+    assert _significance(panel.annotations[0].__class__(text="plain"), tmp_path) is None
 
 
 def test_the_render_rule_waits_for_the_container_the_p_value_is_read_from(tmp_path):
@@ -112,11 +114,11 @@ def test_the_render_rule_waits_for_the_container_the_p_value_is_read_from(tmp_pa
 def test_a_threshold_outside_the_unit_interval_is_refused(tmp_path):
     figure = _figure(tmp_path, "            significance: {used: {analysis: stats, output: p}, levels: [0.05, 5]}\n")
     with pytest.raises(ValueError, match="strictly between 0 and 1"):
-        bsplot.build_context(figure, tmp_path, "out.png")
+        build_context(figure, tmp_path, "out.png")
 
 
 def test_a_caption_annotation_that_declares_significance_is_refused(tmp_path):
     """A declaration the caption composer would otherwise accept and never write."""
     figure = _figure(tmp_path, _BOUND + "            placement: caption\n")
     with pytest.raises(ValueError, match="a caption states the test in words"):
-        bsplot.build_context(figure, tmp_path, "out.png")
+        build_context(figure, tmp_path, "out.png")

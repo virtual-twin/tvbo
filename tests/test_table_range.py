@@ -10,7 +10,7 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.table_import import convert_table
 from tvbo.run.study_manifest import _analysis_fingerprint
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources.array_formats import import_table
@@ -183,5 +183,5 @@ def test_the_range_is_part_of_the_declaration_and_reaches_the_importer(stacked, 
 
     assert analysis("C3:E6").table.variables[0].range == "C3:E6"
     assert _analysis_fingerprint(analysis("C3:E6")) != _analysis_fingerprint(analysis("C3:E5"))
-    ds = analysis_io.convert_table(analysis("C3:E5"), stacked.parent)
+    ds = convert_table(analysis("C3:E5"), stacked.parent)
     np.testing.assert_array_equal(ds["rho"].values, [-0.9, 0.1])

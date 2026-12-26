@@ -12,7 +12,7 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.run.analysis.analysis_io import render_tvboptim
+from tvbo.run.analysis.renderers import render_tvboptim
 
 MODELS = ["Generic2dOscillator", "JansenRit", "MontbrioPazoRoxin", "ReducedWongWang", "WilsonCowan"]
 STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0]

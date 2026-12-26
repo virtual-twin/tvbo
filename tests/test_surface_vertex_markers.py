@@ -13,9 +13,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import xarray as xr
-from bsplot.graph.network import create_sphere_mesh
+from graph.network import create_sphere_mesh
 
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.surfaces import surface_panel
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 
@@ -49,13 +49,13 @@ def _draw(tmp_path: Path, values: dict, vertices=_SQUARE, faces=((0, 1, 2), (1, 
         "base_dir": str(tmp_path),
     }
     fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
-    bsplot.surface_panel(fig, ax, ctx)
+    surface_panel(fig, ax, ctx)
     return fig, ax
 
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """The keyword arguments of every bsplot.plot_surf call, captured instead of rendered."""
+    """The keyword arguments of every plot_surf call, captured instead of rendered."""
     import bsplot as backend
 
     calls = []

@@ -60,7 +60,7 @@ def test_only_units_the_tool_names_are_recorded(lems):
     """
     assert "mm_per_ms" not in lems.units
     assert "dimensionless" not in lems.units
-    assert len(lems.units) == 30
+    assert len(lems.units) == 40
 
 
 def test_a_tool_may_name_units_outside_the_curated_vocabulary(lems):
@@ -72,7 +72,8 @@ def test_a_tool_may_name_units_outside_the_curated_vocabulary(lems):
 
     outside = {u for u in lems.units if unit_facts(u) is None}
 
-    assert outside == {"uA", "uF", "mS", "kohm", "M", "K"}
+    assert outside == {"mA", "uA", "S", "mS", "F", "uF", "F_per_m2", "kohm", "M", "K"}
+    assert all(lems.dimension_of(u) != "none" for u in outside)
     assert all(lems.symbol_of(u) == u for u in outside)
 
 

@@ -176,37 +176,37 @@ def _containers(results, *names):
 
 
 def test_a_report_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.report.document import report
+    from tvbo.report.document.recorded import open_result, result_sidecar
     from tvbo.specify.sources.dataref import AmbiguousContainerError
 
     _containers(tmp_path, "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
     with pytest.raises(AmbiguousContainerError, match="different runs"):
-        report.open_result(tmp_path, "3")
+        open_result(tmp_path, "3")
     with pytest.raises(AmbiguousContainerError, match="different runs"):
-        report.result_sidecar(tmp_path, "3")
+        result_sidecar(tmp_path, "3")
 
 
 def test_a_report_reads_a_missing_result_as_not_run(tmp_path):
-    from tvbo.report.document import report
+    from tvbo.report.document.recorded import open_result, result_sidecar
 
     _containers(tmp_path, "exp-30_desc-A_result.h5")
 
-    assert report.open_result(tmp_path, "3") is None
-    assert report.result_sidecar(tmp_path, "3") == {}
+    assert open_result(tmp_path, "3") is None
+    assert result_sidecar(tmp_path, "3") == {}
 
 
 def test_a_report_reads_the_sidecar_beside_the_one_container(tmp_path):
-    from tvbo.report.document import report
+    from tvbo.report.document.recorded import result_sidecar
 
     _containers(tmp_path, "exp-3_desc-A_result.h5")
     (tmp_path / "exp-3_desc-A_result.yaml").write_text("id: 3\n")
 
-    assert report.result_sidecar(tmp_path, "3") == {"id": 3}
+    assert result_sidecar(tmp_path, "3") == {"id": 3}
 
 
 def test_a_figure_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.report.figures.bsplot import _container_path
+    from tvbo.report.figures.containers import _container_path
     from tvbo.specify.sources.dataref import AmbiguousContainerError
     from tvbo.specify.sources.study_layout import study_path
 
@@ -217,7 +217,7 @@ def test_a_figure_refuses_two_runs_of_one_experiment(tmp_path):
 
 
 def test_a_figure_reads_a_missing_result_as_a_placeholder(tmp_path):
-    from tvbo.report.figures.bsplot import _container_path
+    from tvbo.report.figures.containers import _container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
@@ -275,7 +275,7 @@ def test_a_catalogued_class_keeps_its_lookup():
 
 def test_a_figure_reads_a_container_named_by_its_file(tmp_path, monkeypatch):
     """A layer whose `iri` is a container file reads that file, from the working directory or the study root, as `tvbo.specify.sources.dataref` already does; a run of another study tree is then drawn where it lies."""
-    from tvbo.report.figures.bsplot import _container_path
+    from tvbo.report.figures.containers import _container_path
 
     other = tmp_path / "other" / "derivatives" / "tvbo"
     _containers(other, "exp-6_desc-VEP_result.h5")

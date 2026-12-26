@@ -1,6 +1,6 @@
 """``tvbo figure`` — render declarative figures from a Figure or Study YAML.
 
-A :class:`~tvbo.specify.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.report.figures.bsplot` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
+A :class:`~tvbo.specify.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.report.figures.script` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
 
 The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``SimulationStudy`` carrying a ``figures:`` list — the latter closes the replication loop (a study is its experiments plus the figures that read them).
 """
@@ -147,14 +147,14 @@ def caption(
     """
     import json
 
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.captions import compose_caption
 
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
     figures, _ = _load_figures(spec_path)
     base, origins = spec_dir(spec), figure_origins(spec_path)
-    captions = {f.name: bsplot.compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
+    captions = {f.name: compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
     typer.echo(json.dumps(captions, ensure_ascii=False, indent=1))
 
 
@@ -235,7 +235,7 @@ def compare(
         _common.info("nothing compared.")
         return
 
-    from tvbo.report.document.report import md_table
+    from tvbo.report.document.tables import md_table
 
     out_dir.mkdir(parents=True, exist_ok=True)
     summary = md_table(
@@ -275,7 +275,7 @@ def ab(
 ) -> None:
     """Stage one A/B composite per figure whose ``reference_image:`` names the published figure it reproduces.
 
-    Each composite is :func:`tvbo.report.document.report.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
+    Each composite is :func:`tvbo.report.document.figures.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
 
     An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
     """
@@ -285,7 +285,7 @@ def ab(
     import matplotlib
 
     import tvbo
-    from tvbo.report.document.report import report_figure
+    from tvbo.report.document.figures import report_figure
     from tvbo.specify.sources.study_layout import study_path
 
     spec_path = Path(spec).expanduser()

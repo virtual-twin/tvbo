@@ -15,7 +15,10 @@ import scipy.signal
 import xarray as xr
 
 from tests.test_equation_step_dims import _bins
-from tvbo.run.analysis.analysis_io import RENDERERS, _as_dataset, _padded_cells, render_tvboptim, run_analysis
+from tvbo.run.analysis.container import _as_dataset
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.mapping import _padded_cells
+from tvbo.run.analysis.renderers import RENDERERS, render_tvboptim
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources.dataref import select_labeled
 
@@ -218,7 +221,8 @@ def test_equation_without_rhs_is_refused():
 
 def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
     """A sweep calls the renderer once per cell with a new value of a literal argument; the expression lowers to one function and one jitted kernel, so the cells share one compiled executable instead of tracing and compiling the analysis each."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.generate.printing.expressions import lowered
+    from tvbo.run.analysis.mapping import _jitted
 
     a = _da([1.0, 2.0, 3.0], ["node"], {"node": [0, 1, 2]})
     analysis = _Analysis(rhs="a * scale_swept_once")
@@ -226,8 +230,8 @@ def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
         out = render_tvboptim(analysis, {"a": a, "scale_swept_once": np.asarray(scale)})
         np.testing.assert_allclose(out.values, [scale, 2 * scale, 3 * scale])
     dims = (("a", ("node",)), ("scale_swept_once", ()))
-    fn = analysis_io.lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
-    assert analysis_io._jitted(fn, ())._cache_size() == 1
+    fn = lowered("a * scale_swept_once", ("a", "scale_swept_once"), "jax", (), dims)[0]
+    assert _jitted(fn, ())._cache_size() == 1
 
 
 # ------------------------------------------- an integer literal is a constant of the program
@@ -500,7 +504,7 @@ def _seed_container(tmp_path, name, array):
     """Persist *array* as an analysis container so a `used:` ref can resolve it."""
     import xarray as xr
 
-    from tvbo.run.analysis.analysis_io import container_path
+    from tvbo.run.analysis.container import container_path
 
     path = container_path(name, tmp_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -512,7 +516,8 @@ def test_execution_backend_routes_through_the_registry_and_writes_a_container(tm
     """`execution.backend: tvboptim` must reach this renderer and persist labelled axes."""
     import xarray as xr
 
-    from tvbo.run.analysis.analysis_io import container_path, run_analysis
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.execute import run_analysis
 
     _seed_container(tmp_path, "raw", _da([[1.0, 2.0], [3.0, 4.0]], ["subject", "mode"]))
 
@@ -533,7 +538,7 @@ def test_execution_backend_routes_through_the_registry_and_writes_a_container(tm
 
 
 def test_unknown_backend_still_raises_rather_than_falling_back(tmp_path):
-    from tvbo.run.analysis.analysis_io import run_analysis
+    from tvbo.run.analysis.execute import run_analysis
 
     _seed_container(tmp_path, "raw", _da([1.0], ["mode"]))
     analysis = _Analysis(name="x", rhs="a")
@@ -650,7 +655,7 @@ def test_parallelism_is_declared_never_inferred(monkeypatch):
 
 
 def test_device_plan_honours_declared_width_and_clamps_to_the_shard():
-    from tvbo.run.analysis.analysis_io import _device_plan
+    from tvbo.run.analysis.mapping import _device_plan
 
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(batch_size=3))
     assert _device_plan(analysis, 12, None) == (1, 3)
@@ -660,7 +665,7 @@ def test_device_plan_honours_declared_width_and_clamps_to_the_shard():
 
 
 def test_device_plan_shards_no_finer_than_the_item_count():
-    from tvbo.run.analysis.analysis_io import _device_plan
+    from tvbo.run.analysis.mapping import _device_plan
 
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(n_workers=4))
     n_pmap, _ = _device_plan(analysis, 2, None)
@@ -670,11 +675,11 @@ def test_device_plan_shards_no_finer_than_the_item_count():
 def test_auto_width_is_bounded_by_the_per_lane_memory_budget(monkeypatch):
     """`batch_size` unset resolves through the same budget an exploration's auto uses."""
     from tvbo.generate.backends.tvboptim import callbacks
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.mapping import _device_plan
 
     monkeypatch.setattr(callbacks, "auto_nvmap_budget_bytes", lambda: 1024)
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(n_workers=1))
-    _, n_vmap = analysis_io._device_plan(analysis, 64, 512)
+    _, n_vmap = _device_plan(analysis, 64, 512)
     assert n_vmap == max(1, 1024 // (512 * callbacks.shared_ram_device_count()))
 
 
@@ -761,7 +766,7 @@ def test_a_missing_device_list_still_resolves(monkeypatch):
     ],
 )
 def test_accelerator_maps_to_the_jax_platform_name(accelerator, expected):
-    from tvbo.generate.backends.tvboptim.utils import jax_platform
+    from tvbo.generate.backends.tvboptim.device import jax_platform
 
     assert jax_platform(accelerator) == expected
 

@@ -13,7 +13,11 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis import digests
+from tvbo.run.analysis.arguments import _kwargs_of, reference_context
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.digests import _file_sha256, _update_with_file, source_digests
+from tvbo.run.analysis.execute import _dref, run_analysis
 from tvbo.specify.datamodel import Analysis
 
 PROGRAM = """\
@@ -36,7 +40,7 @@ def study(tmp_path):
     (root / "sourcedata" / "program.py").write_text(PROGRAM)
     (root / "log.txt").write_text("")
     results = root / "derivatives" / "tvbo"
-    path = analysis_io.container_path("source", results)
+    path = container_path("source", results)
     path.parent.mkdir(parents=True)
     w = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=["node", "time"])
     xr.Dataset({"observation__w": w}).to_netcdf(path, engine="h5netcdf")
@@ -82,7 +86,7 @@ def _explorations(**axes) -> dict:
 
 
 def _run(analysis, root):
-    path = analysis_io.run_analysis(analysis, root / "derivatives" / "tvbo", source_dir=root)
+    path = run_analysis(analysis, root / "derivatives" / "tvbo", source_dir=root)
     return xr.load_dataset(path, engine="h5netcdf"), path
 
 
@@ -94,7 +98,7 @@ def test_a_command_reads_its_inputs_and_writes_arrays_the_container_holds(study)
     assert float(ds["observation__total"]) == 1.0
     assert not any(str(v).startswith("observation__timing__") for v in ds.data_vars)
     assert (study / "log.txt").read_text() == "evaluation\n"
-    record = yaml.safe_load(analysis_io._dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
     assert record["command"]["name"] == "toy"
     assert record["command"]["argv"] == ["{python}", "{program}", "{w}", "{offset}", "{log}"]
     assert record["command"]["outputs"]["y"] == {"file": "y.npy", "dims": ["node", "time"]}
@@ -105,7 +109,7 @@ def test_a_timed_command_runs_every_evaluation_from_an_empty_directory_and_store
     """Under `execution.timing` the process runs warmup + repeats times, each in an emptied working directory, and the record has a run's names, with part `command` and no device memory."""
     ds, _ = _run(_command(timing={"warmup": 2, "repeats": 3}), study)
     assert (study / "log.txt").read_text() == "evaluation\n" * 5
-    wall = analysis_io._dref.output_array(ds, None, "timing__wall_time")
+    wall = _dref.output_array(ds, None, "timing__wall_time")
     assert wall.dims == ("evaluation",) and wall.sizes["evaluation"] == 3 and (wall > 0).all()
     assert list(ds["observation__timing__part_wall_time"]["part"].values) == ["command"]
     assert float(ds["observation__timing__finite"]) == 1.0
@@ -640,14 +644,14 @@ def test_an_environment_is_digested_by_the_packages_and_modules_it_provides_alon
     site = next(environment.glob("lib/python*/site-packages"))
     (site / "devcmd-1.0.dist-info" / "top_level.txt").write_text("devcmd\n")
     read = []
-    original = analysis_io._file_sha256
-    monkeypatch.setattr(analysis_io, "_file_sha256", lambda path, *key: read.append(Path(path)) or original(path, *key))
+    original = _file_sha256
+    monkeypatch.setattr(digests, "_file_sha256", lambda path, *key: read.append(Path(path)) or original(path, *key))
     analysis = _command(
         argv=["{python}", "-m", "devcmd"],
         outputs={"total": {"file": "total.txt"}},
         arguments={"python": {"used": {"iri": "sourcedata/env/bin/python"}}},
     )
-    analysis_io.source_digests(analysis, study)
+    source_digests(analysis, study)
     assert not set(clutter) & set(read)
     assert {lib / "pathcmd" / "__init__.py", lib / "helper.py", project / "devcmd" / "__main__.py"} <= set(read)
 
@@ -655,17 +659,17 @@ def test_an_environment_is_digested_by_the_packages_and_modules_it_provides_alon
 def test_a_file_is_read_once_per_process_for_each_size_and_modification_time(study, monkeypatch):
     """The digest of a file a command takes is computed from its bytes once for each size and modification time it has, so an image every check names is read once, and read again once it changes."""
     reads = []
-    original = analysis_io._update_with_file
-    monkeypatch.setattr(analysis_io, "_update_with_file", lambda digest, path: reads.append(path) or original(digest, path))
-    analysis_io._file_sha256.cache_clear()
+    original = _update_with_file
+    monkeypatch.setattr(digests, "_update_with_file", lambda digest, path: reads.append(path) or original(digest, path))
+    _file_sha256.cache_clear()
     analysis = _command()
-    first = analysis_io.source_digests(analysis, study)
-    assert analysis_io.source_digests(analysis, study) == first
+    first = source_digests(analysis, study)
+    assert source_digests(analysis, study) == first
     count = len(reads)
     log = study / "log.txt"
     log.write_text("changed")
     os.utime(log, ns=(log.stat().st_atime_ns, log.stat().st_mtime_ns + 10**9))
-    assert analysis_io.source_digests(analysis, study) != first
+    assert source_digests(analysis, study) != first
     assert count == 2 and len(reads) == 3
 
 
@@ -723,7 +727,7 @@ XEON, EPYC = {"cpu_model": "Intel Xeon Gold 6140"}, {"cpu_model": "AMD EPYC 9334
 
 
 def _timing_source(root, name, host, machine=XEON):
-    path = analysis_io.container_path(name, root / "derivatives" / "tvbo")
+    path = container_path(name, root / "derivatives" / "tvbo")
     wall = xr.DataArray(np.ones(2), dims=["evaluation"], attrs={"host": host, **machine})
     xr.Dataset({"observation__timing__wall_time": wall}).to_netcdf(path, engine="h5netcdf")
 
@@ -766,8 +770,8 @@ def test_a_stack_compares_machines_along_its_declared_axis_and_labels_each_entry
     analysis = Analysis(
         name="speedup", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["device"], "entries": entries}}}
     )
-    refs = analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study)
-    x = analysis_io._kwargs_of(analysis, refs)[0]["x"]
+    refs = reference_context(study / "derivatives" / "tvbo", source_dir=study)
+    x = _kwargs_of(analysis, refs)[0]["x"]
     assert (
         x.sel(device="gpu")["cpu_model"].item() == "AMD EPYC 9334" and x.sel(device="gpu")["gpu_model"].item() == "NVIDIA H200"
     )
@@ -783,8 +787,8 @@ def test_a_stack_of_one_machine_keeps_it_as_attributes(study):
     analysis = Analysis(
         name="mean", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["run"], "entries": entries}}}
     )
-    refs = analysis_io.reference_context(study / "derivatives" / "tvbo", source_dir=study)
-    x = analysis_io._kwargs_of(analysis, refs)[0]["x"]
+    refs = reference_context(study / "derivatives" / "tvbo", source_dir=study)
+    x = _kwargs_of(analysis, refs)[0]["x"]
     assert x.attrs["cpu_model"] == "Intel Xeon Gold 6140" and "cpu_model" not in x.coords
 
 
@@ -800,7 +804,7 @@ def test_a_scalar_is_read_from_what_the_command_prints_by_its_declared_pattern(s
     ds, path = _run(_printing({"loss": {"stdout": r"loss (\S+) at step"}, "step": {"stdout": r"at step (\d+)"}}), study)
     assert float(ds["observation__loss"]) == 0.25 and ds["observation__loss"].dims == ()
     assert float(ds["observation__step"]) == 2.0
-    record = yaml.safe_load(analysis_io._dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
     assert record["command"]["outputs"]["loss"] == {"stdout": r"loss (\S+) at step"}
 
 

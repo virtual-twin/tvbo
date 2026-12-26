@@ -217,7 +217,7 @@ def _wall_time(*seconds):
 
 def test_an_analysis_reduces_timing_records_over_their_evaluations():
     """The ratio of Fig. 6a-c of Pille2026 as its analysis declares it: per model, the mean wall time of one backend over another's."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.renderers import _render
     from tvbo.specify.datamodel import Analysis
 
     def per_model(*records):
@@ -230,7 +230,7 @@ def test_an_analysis_reduces_timing_records_over_their_evaluations():
         execution={"backend": "tvboptim", "precision": "float64"},
         equation={"rhs": "nanmean(tvb, evaluation) / nanmean(jax, evaluation)"},
     )
-    out = analysis_io._render(analysis, {"tvb": tvb, "jax": jax})
+    out = _render(analysis, {"tvb": tvb, "jax": jax})
     assert out.dims == ("model",) and out["model"].values.tolist() == ["m0", "m1"]
     np.testing.assert_allclose(out.values, [2.5, 10.0 / 3.0])
 
@@ -317,7 +317,7 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
 @pytest.mark.backend_tvboptim
 def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
     pytest.importorskip("tvboptim")
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.renderers import _render
     from tvbo.specify.datamodel import Analysis
 
     time = _probe(timing={"repeats": 3}).run("tvboptim").timing["wall_time"]
@@ -326,7 +326,7 @@ def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
         execution={"backend": "tvboptim", "precision": "float64"},
         equation={"rhs": "nanmean(time, evaluation)"},
     )
-    np.testing.assert_allclose(float(analysis_io._render(analysis, {"time": time})), float(time.mean()))
+    np.testing.assert_allclose(float(_render(analysis, {"time": time})), float(time.mean()))
 
 
 @pytest.mark.backend_tvboptim
@@ -355,7 +355,7 @@ def test_an_exploration_without_one_mapped_execution_is_refused_by_name(explorat
 @pytest.mark.backend_tvboptim
 def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothing_is_refused():
     pytest.importorskip("tvboptim")
-    from tvbo.generate.backends.tvboptim.utils import refuse_untimed_parts
+    from tvbo.generate.backends.tvboptim.explorations import refuse_untimed_parts
 
     refuse_untimed_parts([], forward_run=True)
     refuse_untimed_parts([{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent"}], forward_run=False)
@@ -437,10 +437,10 @@ def test_a_format_that_writes_the_declaration_out_keeps_it():
 
 
 def test_an_analysis_that_declares_a_timing_record_is_refused():
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.renderers import _render
 
     analysis = SimpleNamespace(
         name="mean", execution=SimpleNamespace(timing=SimpleNamespace(warmup=1, repeats=2), backend=None)
     )
     with pytest.raises(NotImplementedError, match=r"analysis 'mean' declares `execution\.timing`"):
-        analysis_io._render(analysis, {})
+        _render(analysis, {})

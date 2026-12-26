@@ -5,6 +5,7 @@ import xarray as xr
 
 from tvbo.run.results.labels import _axis_labels, _node_array_dims
 from tvbo.specify.elaboration.outputs import placeholder_dims
+from tvbo.specify.records import slot_of
 
 
 def _axis_size(ax) -> int | None:
@@ -12,10 +13,10 @@ def _axis_size(ax) -> int | None:
 
     Handles both axis shapes the module accepts (dict or attribute) and falls back to ``len(explored_values)`` for an axis carrying values but no ``n``. Returns ``None`` when neither is available, which callers must distinguish from a real size: an unknown size makes grid completeness undecidable rather than zero.
     """
-    n = ax.get("n") if isinstance(ax, dict) else getattr(ax, "n", None)
+    n = slot_of(ax, "n")
     if n is not None:
         return int(n)
-    vals = ax.get("explored_values") if isinstance(ax, dict) else getattr(ax, "explored_values", None)
+    vals = slot_of(ax, "explored_values")
     return None if vals is None else int(np.asarray(vals).size)
 
 
@@ -115,11 +116,6 @@ def _axis_points_dataarray(name, points):
     return xr.DataArray(a, dims=[name, *inner], coords={name: np.arange(a.shape[0])}, name=name)
 
 
-def _axis_field(axis, field: str):
-    """*field* of an exploration axis, a ``Bunch`` or a plain dict, or None."""
-    return axis.get(field) if isinstance(axis, dict) else getattr(axis, field, None)
-
-
 def _spans_grid(n_cells: int, axes) -> bool:
     """Whether *n_cells* cells are the whole Cartesian product of *axes*."""
     sizes = [_axis_size(ax) for ax in axes]
@@ -149,7 +145,7 @@ def label_cells(
     what = f"observation {name or '<unnamed>'!r}"
     lead, coords, shape = [], {}, values.shape
     if axes or cell_coords:
-        points = {_axis_field(ax, "name"): _axis_field(ax, "explored_values") for ax in axes}
+        points = {slot_of(ax, "name"): slot_of(ax, "explored_values") for ax in axes}
         whole = _spans_grid(shape[0], axes) and all(p is not None for p in points.values())
         lead = ["point"] if cell_coords is not None or not whole or len(points) > 1 else [next(iter(points))]
         if whole and cell_coords is None:
@@ -183,7 +179,7 @@ def cells_to_grid(cells: xr.DataArray, axes) -> xr.DataArray:
     """*cells* of :func:`label_cells` with one dimension per swept axis, each cell placed by the values it carries. A subset of the grid, such as one array task's share, stays as it is."""
     if cells.dims[:1] != ("point",) or not _spans_grid(cells.sizes["point"], axes):
         return cells
-    points = {_axis_field(ax, "name"): _axis_field(ax, "explored_values") for ax in axes}
+    points = {slot_of(ax, "name"): slot_of(ax, "explored_values") for ax in axes}
     return point_grid(cells.copy(data=np.asarray(cells.data)), list(points), points, f"observation {cells.name!r}")
 
 

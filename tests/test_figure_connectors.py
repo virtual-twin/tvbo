@@ -20,8 +20,9 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import ArrowStyle, ConnectionPatch
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
 from tvbo.report.figures import workflow as figure_workflow
+from tvbo.report.figures.script import render, render_code
+from tvbo.report.figures.theme import resolve_color
 
 COUPLING = np.logspace(-8, -2, 7)
 SPEED = np.arange(1.0, 6.0)
@@ -106,7 +107,7 @@ def _figure(*connectors, panels=None):
 def _render(study, *connectors, panels=None):
     """Render the figure and return it with its mosaic axes by key."""
     panels = panels or [_heatmap(), _trace()]
-    fig = bsplot.render(_figure(*connectors, panels=panels), str(study), str(study / "out.png"))
+    fig = render(_figure(*connectors, panels=panels), str(study), str(study / "out.png"))
     return fig, dict(zip((p.panel_key for p in panels), fig.axes, strict=False))
 
 
@@ -220,7 +221,7 @@ def test_unset_the_line_is_ink_at_the_axes_weight_with_a_filled_head(study):
     fig, axd = _render(study, {"start": {"panel": "g", **_run(1)}, "end": _to_trace()})
     (leg,) = _legs(fig)
     assert isinstance(leg.get_arrowstyle(), ArrowStyle.CurveFilledB)
-    assert to_rgba(leg.get_edgecolor()) == to_rgba(bsplot.resolve_color("ink"))
+    assert to_rgba(leg.get_edgecolor()) == to_rgba(resolve_color("ink"))
     assert leg.get_linewidth() == pytest.approx(axd["g"].spines["left"].get_linewidth())
 
 
@@ -283,13 +284,13 @@ def test_a_connector_to_a_faceted_grid_drawn_as_its_placeholder_is_not_drawn(stu
 def test_an_end_the_figure_cannot_place_is_refused_naming_the_connector(study, start, match):
     """A missing panel, a cell on a panel that is no grid, a binding beside a position or neither, half a position, and a binding on a panel whose layer encodes no `y` are each refused before anything is drawn."""
     with pytest.raises(ValueError, match=match):
-        bsplot.render_code(_figure({"start": start, "end": _to_trace()}), str(study))
+        render_code(_figure({"start": start, "end": _to_trace()}), str(study))
 
 
 def test_a_cell_beyond_the_grid_is_refused(study):
     """The grid draws two cells, so there is no cell 2."""
     with pytest.raises(ValueError, match=r"connector 0: .*cell 2.*2 cells"):
-        bsplot.render_code(
+        render_code(
             _figure({"start": {"panel": "g", "cell": 2, **_run(1)}, "end": _to_trace()}, panels=[_grid(), _trace()]),
             str(study),
         )
@@ -298,13 +299,13 @@ def test_a_cell_beyond_the_grid_is_refused(study):
 def test_a_waypoint_stating_neither_coordinate_is_refused(study):
     """A waypoint that keeps both coordinates of the point before adds nothing to the line."""
     with pytest.raises(ValueError, match=r"connector 0: .*`via` 0"):
-        bsplot.render_code(_figure({"start": {"panel": "g", **_run(1)}, "via": [{}], "end": _to_trace()}), str(study))
+        render_code(_figure({"start": {"panel": "g", **_run(1)}, "via": [{}], "end": _to_trace()}), str(study))
 
 
 def test_a_head_matplotlib_does_not_know_is_refused(study):
     """An arrow style is named as matplotlib names it."""
     with pytest.raises(ValueError, match=r"connector 0: .*`head` 'spear'"):
-        bsplot.render_code(_figure({"start": {"panel": "g", **_run(1)}, "end": _to_trace(), "head": "spear"}), str(study))
+        render_code(_figure({"start": {"panel": "g", **_run(1)}, "end": _to_trace(), "head": "spear"}), str(study))
 
 
 def test_a_binding_holding_more_than_one_point_is_refused_when_drawn(study):

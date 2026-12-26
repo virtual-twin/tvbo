@@ -121,9 +121,9 @@ The first shared step is `{python} shared[0]`, where `y1 - y2` of column `c0` re
 Before debugging dynamics, confirm every backend starts from the same state. In this experiment each node declares its whole opening state. Its longest tract takes 80 steps, so for the first 80 steps the coupling reads the delay history, and a backend that filled the history with anything but the opening would disagree there. The recipe:
 
 ```{python}
-from importlib.resources import files
+from tvbo import database_path
 
-print((files("tvbo") / "database" / "experiments" / f"{EXPERIMENT}.yaml").read_text())
+print((database_path / "experiments" / f"{EXPERIMENT}.yaml").read_text())
 ```
 
 Its step is 2^-13 s, the model's own clock, so each tract's delay and the duration are whole numbers of steps in floating point and no backend's rounding of a delay to steps can differ from another's.

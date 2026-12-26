@@ -88,7 +88,7 @@ def test_static_means_literals_and_axis_lengths_only():
 @pytest.mark.parametrize("fmt", ["jax", "numpy"])
 def test_a_pipeline_step_in_its_authored_order_keeps_a_static_length_python(fmt):
     """An ``equation`` pipeline step is printed in its authored operation order, call by call (``render_verbatim``), and a static length in it stays Python there too."""
-    from tvbo.generate.printing.code import render_verbatim
+    from tvbo.generate.printing.verbatim import render_verbatim
 
     code = render_verbatim(f"rfftfreq({N}, 1 / 100.0) + Min(y, 3)", format=fmt)
     assert "min(256, X.shape[0])" in code and ".minimum(3, y)" in code

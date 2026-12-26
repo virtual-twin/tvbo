@@ -95,14 +95,14 @@ def test_an_argument_written_as_an_expression_is_refused():
 
 @pytest.mark.parametrize("value", ["results/fc.csv", "bold-fc", "fc", "fc.data", "not python at all"])
 def test_a_string_that_only_parses_as_python_is_a_literal(value):
-    from tvbo.generate.backends.tvboptim.utils import refuse_argument_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_argument_expression
 
     refuse_argument_expression("Observation 'o'", "label", value, {"fc", "bold"})
 
 
 @pytest.mark.parametrize("value", ["fc[bold]", "abs(fc)", "bold - fc[0]"])
 def test_a_string_that_subscripts_or_calls_a_bound_name_is_refused(value):
-    from tvbo.generate.backends.tvboptim.utils import refuse_argument_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_argument_expression
 
     with pytest.raises(ValueError, match="is the expression"):
         refuse_argument_expression("Observation 'o'", "label", value, {"fc", "bold"})

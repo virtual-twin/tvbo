@@ -373,9 +373,9 @@ def test_a_caller_that_lays_out_by_label_itself_gets_the_source_order(vec_h5):
 
 
 def test_apply_transform_and_none():
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.registry import register_transform
 
-    @bsplot.register_transform("_xsrc_test_last_point")
+    @register_transform("_xsrc_test_last_point")
     def _last(da):
         return da.isel({da.dims[0]: -1})
 
@@ -386,9 +386,9 @@ def test_apply_transform_and_none():
 
 def test_resolve_dataref_with_transform(sweep_h5):
     root, _ = sweep_h5
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.registry import register_transform
 
-    @bsplot.register_transform("_xsrc_test_endpoint")
+    @register_transform("_xsrc_test_endpoint")
     def _endpoint(da):
         return da.isel({da.dims[0]: -1})  # last branch point (the operating-point pattern)
 

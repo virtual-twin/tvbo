@@ -1,7 +1,7 @@
 <%
 from sympy import latex, Symbol
 from tvbo.explore.bibliography import get_citation
-from tvbo.report.document import report
+from tvbo.report import document as report
 
 derivative_notation = context.get('derivative_notation', 'd')
 reorder = context.get('reorder', False)

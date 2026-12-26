@@ -11,7 +11,7 @@ import xarray as xr
 from matplotlib.collections import QuadMesh
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render, render_code
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def _figure(*layers, kind="heatmap"):
 
 
 def _mesh(study, layer):
-    fig = bsplot.render(_figure(layer), str(study), str(study / "out.png"))
+    fig = render(_figure(layer), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     return mesh
 
@@ -67,7 +67,7 @@ def test_shading_beside_cells_it_cannot_show_is_refused(study, layer, match):
     """An outline traces cells a blended field does not show, and a triangle's masked half has no values to blend toward."""
     figure = _figure(layer())
     with pytest.raises(ValueError, match=match):
-        bsplot.render_code(figure, str(study))
+        render_code(figure, str(study))
 
 
 def test_shading_on_a_mark_that_paints_no_cells_is_refused(study):
@@ -79,4 +79,4 @@ def test_shading_on_a_mark_that_paints_no_cells_is_refused(study):
         shading="gouraud",
     )
     with pytest.raises(ValueError, match="`shading`"):
-        bsplot.render_code(_figure(layer, kind="cartesian"), str(study))
+        render_code(_figure(layer, kind="cartesian"), str(study))

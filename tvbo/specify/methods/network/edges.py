@@ -6,6 +6,7 @@ from jax import Array as JaxArray
 from tvbo.specify.elaboration.connections import edge_param
 from tvbo.specify.methods._runtime import _dm, fill_unstated
 from tvbo.specify.methods.network.names import _array_key
+from tvbo.specify.records import slot_of
 
 
 def _holds_tract(lengths) -> bool:
@@ -31,19 +32,14 @@ def _declares_its_matrix(edge) -> bool:
     return getattr(edge, "used", None) is not None or getattr(edge, "producer", None) is not None
 
 
-def _edge_slot(edge, slot):
-    """The value an edge holds in *slot*, read from its record or from the mapping a recipe wrote."""
-    return edge.get(slot) if isinstance(edge, dict) else getattr(edge, slot, None)
-
-
 def _is_template_edge(edge) -> bool:
     """Whether *edge* has no endpoints, so it names a matrix layer of the network and connects no two nodes."""
-    return _edge_slot(edge, "source") is None and _edge_slot(edge, "target") is None
+    return slot_of(edge, "source") is None and slot_of(edge, "target") is None
 
 
 def _is_route(edge) -> bool:
     """Whether *edge* runs to or from another network (``source_network`` / ``target_network``), so it is no connectivity of the network that lists it."""
-    return bool(_edge_slot(edge, "source_network") or _edge_slot(edge, "target_network"))
+    return bool(slot_of(edge, "source_network") or slot_of(edge, "target_network"))
 
 
 def _is_listed_edge(edge) -> bool:
@@ -56,7 +52,7 @@ def _read_or_listed(source: str, listed: list) -> str:
     first = listed[0]
     return (
         f"This network names {source} as the source of its connectivity and also lists {len(listed)} edge(s) between its own nodes "
-        f"(the first: {_edge_slot(first, 'source')} -> {_edge_slot(first, 'target')}). A graph is either read or listed: drop one of the two, "
+        f"(the first: {slot_of(first, 'source')} -> {slot_of(first, 'target')}). A graph is either read or listed: drop one of the two, "
         "or write the edge as a layer entry (no `source`/`target`) or as a route to another network (`source_network`/`target_network`)."
     )
 
@@ -321,14 +317,6 @@ class EdgeList:
             arrays[_array_key(name)] = mat
 
             self._ensure_template_edge(name)
-
-    def _get_edge(self, name: str):
-        """Return the template Edge with the given label, or None."""
-        for e in self.edges or []:
-            lbl = getattr(e, "label", None) or getattr(e, "name", None)
-            if lbl == name:
-                return e
-        return None
 
     def _ensure_template_edge(self, name: str) -> None:
         """Ensure a template edge (no source/target) exists for *name*.

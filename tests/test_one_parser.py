@@ -13,16 +13,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CALL = re.compile(r"\b(?:sympify|parse_expr)\(")
 
 PARSED_ELSEWHERE = {
-    "tvbo/generate/backends/modelingtoolkit/adapter.py": 1,
+    "tvbo/run/analysis/first_order.py": 1,
     "tvbo/run/runtimes/pyrates.py": 1,
     "tvbo/generate/backend_check.py": 1,
     "tvbo/specify/units/check.py": 1,
     "tvbo/specify/elaboration/dims.py": 3,
     "tvbo/generate/backends/pyrates/circuit.py": 2,
     "tvbo/specify/methods/network/generators/procedural.py": 1,
-    "tvbo/explore/ontology/owl.py": 1,
+    "tvbo/specify/sources/ontology.py": 1,
     "tvbo/generate/backends/pde/tvbo-pde-fem.py.mako": 1,
-    "tvbo/generate/backends/tvboptim/utils.py": 1,
+    "tvbo/specify/elaboration/observation_axes.py": 1,
 }
 """The calls to `sympify` and `parse_expr` each file outside `tvbo/specify/equations` still makes."""
 

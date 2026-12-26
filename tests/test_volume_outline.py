@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.patches import PathPatch
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 
 def _write_distances(root, seed, target):
@@ -54,7 +54,7 @@ def _axes(study, **volume):
         layers=[layer],
         volume=P.Volume(atlas="atlas-two_dseg.yaml", view="coronal", vmin=1.0, vmax=2.0, **volume),
     )
-    return bsplot.render(P.Figure(name="v", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
+    return render(P.Figure(name="v", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
 
 
 def _outline(ax):

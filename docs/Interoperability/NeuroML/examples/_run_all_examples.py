@@ -32,7 +32,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.neuroml.adapter import LEMS_EXAMPLES, run_lems_example, si_quantities
+from tvbo.run.runtimes.lems_examples import lems_examples_dir, run_lems_example, si_quantities
 
 EXAMPLE_FILE_RE = re.compile(r"^Ex(?P<num>\d+)_.*\.qmd$")
 LEMS_RE = re.compile(r"run_lems_example\((['\"])(?P<lems>[^'\"]+)\1\)")
@@ -498,7 +498,7 @@ def run_one(parsed: ParsedExample, strict_canonical: bool = False) -> dict:
     print(f"TVBO model: {dyn_name}  (source var: {parsed.source_var})")
 
     rendered_xml = exp.render("lems")
-    ref_lems_path = LEMS_EXAMPLES / parsed.lems_file
+    ref_lems_path = lems_examples_dir() / parsed.lems_file
     ref_xml = ref_lems_path.read_text(encoding="utf-8")
     xml_exact_match = _canonical_xml(rendered_xml) == _canonical_xml(ref_xml)
     structure = _compare_lems_structure(rendered_xml, ref_xml)

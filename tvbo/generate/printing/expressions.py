@@ -6,8 +6,7 @@ import functools
 from collections.abc import Mapping
 
 from tvbo.specify.elaboration.analyses import arg_items
-from tvbo.specify.records import keyed_items
-from tvbo.specify.sources.arguments import _slot
+from tvbo.specify.records import keyed_items, slot_of
 
 
 def dims_and_values(value):
@@ -84,8 +83,8 @@ def declared_coordinates(where: str, coords, values: Mapping) -> dict:
 
     out = {}
     for name, coordinate in arg_items(coords, "coords"):
-        at, rhs = f"{where}, coordinate {name!r}", str(_slot(_slot(coordinate, "equation"), "rhs"))
-        dim = str(_slot(coordinate, "dim") or name)
+        at, rhs = f"{where}, coordinate {name!r}", str(slot_of(slot_of(coordinate, "equation"), "rhs"))
+        dim = str(slot_of(coordinate, "dim") or name)
         names = names_read(rhs, tuple(values))
         dims = tuple((n, dims_and_values(values[n])[0]) for n in names)
         fn, _, expr = lowered(rhs, names, "numpy", (), dims)

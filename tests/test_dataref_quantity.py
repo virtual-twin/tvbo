@@ -5,7 +5,7 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.order import dependencies, dependents_of, schedule
 from tvbo.specify.datamodel import DataRef
 from tvbo.specify.sources.dataref import analysis_container_path, resolve_dataref
 from tvbo.specify.sources.study_layout import study_path
@@ -77,7 +77,7 @@ def test_a_literal_quantity_orders_no_run_and_a_read_one_orders_what_its_reading
     """Of the four quantities `printed` stacks, three are literals and one reads the analysis `measured`."""
     study, _ = _study(tmp_path)
     printed = next(a for a in study.analyses if a.name == "printed")
-    assert analysis_io.dependencies(printed, targets=study.targets) == {"experiments": set(), "analyses": {"measured"}}
+    assert dependencies(printed, targets=study.targets) == {"experiments": set(), "analyses": {"measured"}}
 
 
 READER = """\
@@ -125,9 +125,9 @@ def test_a_quantity_orders_the_runs_its_published_side_reads_and_goes_stale_with
     reading, edges, stages = READINGS[case]
     study, _ = _study(tmp_path, READER.replace("READING", reading))
     reader = study.analyses[0]
-    assert analysis_io.dependencies(reader, targets=study.targets) == edges
-    assert tuple([a.name for a in stage] for stage in analysis_io.schedule(study.analyses, targets=study.targets)) == stages
-    rerun = analysis_io.dependents_of(
+    assert dependencies(reader, targets=study.targets) == edges
+    assert tuple([a.name for a in stage] for stage in schedule(study.analyses, targets=study.targets)) == stages
+    rerun = dependents_of(
         study.analyses, experiments=edges["experiments"], changed_analyses=edges["analyses"], targets=study.targets
     )
     assert "reader" in rerun
@@ -143,8 +143,8 @@ def test_a_literal_quantity_of_a_target_with_a_declared_status_loads_orders_noth
         ),
     )
     printed = next(a for a in study.analyses if a.name == "printed")
-    assert analysis_io.dependencies(printed, targets=study.targets) == {"experiments": set(), "analyses": set()}
-    assert analysis_io.dependents_of(study.analyses, changed_analyses={"measured"}, targets=study.targets) == ["measured"]
+    assert dependencies(printed, targets=study.targets) == {"experiments": set(), "analyses": set()}
+    assert dependents_of(study.analyses, changed_analyses={"measured"}, targets=study.targets) == ["measured"]
     assert float(resolve_dataref(DataRef(quantity="speedup_released"), targets=study.targets)) == 6.0
 
 

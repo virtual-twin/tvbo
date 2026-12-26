@@ -12,7 +12,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 FIELD = np.linspace(0.0, 1.0, 36).reshape(6, 6)
 
@@ -60,14 +60,14 @@ def _height(ax):
 
 def test_shrink_shortens_the_panels_bar(study):
     """A bar declared at half length runs half the height of the cell its panel stands in, as matplotlib's ``shrink`` reads it."""
-    fig = bsplot.render(_figure(bar={"shrink": 0.5}), str(study), str(study / "half.png"))
+    fig = render(_figure(bar={"shrink": 0.5}), str(study), str(study / "half.png"))
     cell = fig.axes[0].get_subplotspec().get_position(fig)
     assert _height(_bars(fig)[0]) == pytest.approx(0.5 * cell.height, rel=1e-3)
 
 
 def test_shrink_sets_a_standalone_bars_length_within_its_cell(study):
     """A standalone bar's length is that fraction of its slot, centred in it."""
-    _a, slot, bar = _bars(bsplot.render(_figure(scale={"shrink": 0.9}), str(study), str(study / "out.png")))
+    _a, slot, bar = _bars(render(_figure(scale={"shrink": 0.9}), str(study), str(study / "out.png")))
     assert _height(bar) == pytest.approx(0.9 * _height(slot), rel=1e-3)
     centre = slot.get_position().y0 + 0.5 * _height(slot)
     assert bar.get_position().y0 + 0.5 * _height(bar) == pytest.approx(centre, rel=1e-3)
@@ -76,14 +76,14 @@ def test_shrink_sets_a_standalone_bars_length_within_its_cell(study):
 @pytest.mark.parametrize("end", ["max", "both"])
 def test_extend_ends_the_bar_in_an_arrow(study, end):
     """``extend`` is passed to the bar, on a panel's bar and on a standalone one alike."""
-    fig = bsplot.render(_figure(bar={"extend": end}, scale={"extend": end}), str(study), str(study / "out.png"))
-    attached, _slot, standalone = _bars(fig)
+    fig = render(_figure(bar={"extend": end}, scale={"extend": end}), str(study), str(study / "out.png"))
+    attached, slot_of, standalone = _bars(fig)
     assert attached._colorbar.extend == end
     assert standalone._colorbar.extend == end
 
 
 def test_an_undeclared_bar_keeps_its_default_geometry(study):
     """Unset, neither slot changes what is drawn: the bar runs its default length and has no arrow."""
-    attached, slot, bar = _bars(bsplot.render(_figure(), str(study), str(study / "out.png")))
+    attached, slot, bar = _bars(render(_figure(), str(study), str(study / "out.png")))
     assert attached._colorbar.extend == "neither"
     assert _height(bar) == pytest.approx(0.64 * _height(slot), rel=1e-3)

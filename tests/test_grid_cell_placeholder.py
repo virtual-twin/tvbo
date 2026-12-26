@@ -17,7 +17,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 LABEL = "pending"
 MESH = {"surface": {"mesh": "mesh.npz"}}
@@ -74,7 +74,7 @@ def _grid(study, kind, analyses, placeholder=None, **cell):
             )
         },
     )
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     (host,) = [ax for ax in fig.axes if ax.child_axes]
     return host, host.child_axes
 

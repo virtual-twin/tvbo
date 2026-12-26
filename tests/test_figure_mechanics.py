@@ -13,7 +13,8 @@ import yaml
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo import Dynamics
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.drawers import CUSTOM_PANELS
+from tvbo.report.figures.script import build_context, render, render_code
 from tvbo.report.plot import field
 
 SPRING = {
@@ -123,25 +124,25 @@ def _figure(container, animation=None):
 
 
 def test_a_spring_panel_is_a_built_in_drawer(container):
-    ctx = bsplot.build_context(_figure(container), container.parent, "out.png")
+    ctx = build_context(_figure(container), container.parent, "out.png")
     spring = next(p for p in ctx["panels"] if p["key"] == "a")
     assert spring["render"] == "spring" and spring["ctx"]["opts"]["labels"] is True
-    assert "spring" in bsplot.CUSTOM_PANELS, "kind: spring needs no code_modules"
+    assert "spring" in CUSTOM_PANELS, "kind: spring needs no code_modules"
 
 
 def test_a_stream_layer_is_the_static_backdrop_of_a_movie(container):
     animation = P.Animation(over="time", frames=3, fps=5)
-    ctx = bsplot.build_context(_figure(container, animation), container.parent, "out.gif")
+    ctx = build_context(_figure(container, animation), container.parent, "out.gif")
     stream = next(p for p in ctx["panels"] if p["key"] == "b")["layers"][0]
     assert stream["frame"] == "static"
-    code = bsplot.render_code(_figure(container, animation), container.parent, "out.gif")
+    code = render_code(_figure(container, animation), container.parent, "out.gif")
     ast.parse(code)
     assert "_field.stream(ax, " in code
 
 
 def test_the_mechanics_render_still_and_animated(container, tmp_path):
-    bsplot.render(_figure(container), base_dir=container.parent, outfile=str(tmp_path / "still.png"))
+    render(_figure(container), base_dir=container.parent, outfile=str(tmp_path / "still.png"))
     assert (tmp_path / "still.png").stat().st_size > 0
     movie = tmp_path / "movie.gif"
-    bsplot.render(_figure(container, P.Animation(over="time", frames=3, fps=5)), base_dir=container.parent, outfile=str(movie))
+    render(_figure(container, P.Animation(over="time", frames=3, fps=5)), base_dir=container.parent, outfile=str(movie))
     assert movie.stat().st_size > 0

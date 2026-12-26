@@ -8,11 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import (
-    collect_network_node_arrays,
-    node_const,
-    node_label,
-)
+from tvbo.generate.backends.tvboptim.graph import collect_network_node_arrays, node_const, node_label
 
 
 @pytest.mark.parametrize("ref", ["network.positions", "positions", "network.instrength", "instrength"])

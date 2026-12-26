@@ -17,7 +17,7 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
 from tvbo.specify.datamodel import (
     Argument,
     Equation,
@@ -351,7 +351,7 @@ def test_supplying_the_settle_twice_is_refused():
 
 def test_the_emission_grid_names_the_step_each_sample_actually_covers():
     """A streamed sample is stamped at ``(m + 1)`` emission periods, so the step at that time has to be the last that moves it: checked by perturbation rather than read off the reducer."""
-    from tvbo.generate.backends.tvboptim.utils import emission_time_period
+    from tvbo.generate.backends.tvboptim.reductions import emission_time_period
 
     tr, K, ds, n, dt = 6, 40, 3, 4, 1.0
     red = _bold_red(ds, tr, K)
@@ -395,7 +395,7 @@ def test_having_a_period_and_reporting_one_are_different_questions(red, period, 
 
     A `wave` detector decimates on a period and then folds those samples into per-group scalars: it needs a block its slot boundaries align to, and it has no time axis. Deriving the first from the second dropped its block silently back to the 1000-step default — silently, because nothing fails, the run just materialises the trajectory the streaming path exists to avoid, and Koller exp_41 came back at 286 GiB.
     """
-    from tvbo.generate.backends.tvboptim.utils import emission_period_steps, emission_time_period
+    from tvbo.generate.backends.tvboptim.reductions import emission_period_steps, emission_time_period
 
     assert emission_period_steps(red) == period
     assert (emission_time_period(red) is not None) is has_time

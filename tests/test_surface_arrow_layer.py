@@ -14,7 +14,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.report.figures import bsplot
+from tvbo.report.figures import surfaces
+from tvbo.report.figures.layers import _resolve_layer
+from tvbo.report.figures.surfaces import surface_panel
+from tvbo.report.figures.theme import resolve_color
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 _FACES = np.array([[0, 1, 2], [1, 3, 2]])
@@ -57,12 +60,12 @@ def _draw(tmp_path: Path, layers: list, mesh=True, **opts):
         "base_dir": str(tmp_path),
     }
     fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
-    bsplot.surface_panel(fig, ax, ctx)
+    surface_panel(fig, ax, ctx)
 
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """The keyword arguments of every bsplot.plot_surf call, captured instead of rendered."""
+    """The keyword arguments of every plot_surf call, captured instead of rendered."""
     import bsplot as backend
 
     calls = []
@@ -95,7 +98,7 @@ def test_the_style_sets_colour_size_width_and_head_and_the_ink_is_the_default_co
         0.8,
         4.0,
     )
-    assert plain["arrow_colours"] == bsplot.resolve_color("ink")
+    assert plain["arrow_colours"] == resolve_color("ink")
     assert not {"arrow_size", "arrow_width", "arrow_head"} & set(plain)
 
 
@@ -134,7 +137,7 @@ def test_arrow_layers_that_cannot_be_drawn_as_stated_are_refused(tmp_path, drawn
 
 
 def test_an_arrow_layer_on_a_mesh_without_named_vertices_is_refused(tmp_path, monkeypatch, drawn):
-    monkeypatch.setattr(bsplot, "_surface_mesh", lambda ctx: (_SQUARE, _FACES))
+    monkeypatch.setattr(surfaces, "_surface_mesh", lambda ctx: (_SQUARE, _FACES))
     with pytest.raises(ValueError, match="by label"):
         _draw(tmp_path, [_arrows(tmp_path, {label: [1.0, 0.0, 0.0] for label in _LABELS})], mesh=False, color="#cccccc")
 
@@ -146,4 +149,4 @@ def test_an_arrow_layer_stating_what_an_arrow_does_not_draw_is_refused(tmp_path,
 
     layer = dm.Layer(mark="arrow", used=dm.DataRef(iri="exp-1", output="gradient"), **slots)
     with pytest.raises(ValueError, match="would be dropped"):
-        bsplot._resolve_layer(layer, "surface", tmp_path)
+        _resolve_layer(layer, "surface", tmp_path)

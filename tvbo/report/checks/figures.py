@@ -210,7 +210,7 @@ def compare(ours: Path, theirs: Path, **kwargs) -> dict:
 
 def report_table(result: dict) -> str:
     """The per-panel comparison as a markdown table, built through `md_table`."""
-    from tvbo.report.document.report import md_table
+    from tvbo.report.document.tables import md_table
 
     rows = []
     for r in result["rows"]:

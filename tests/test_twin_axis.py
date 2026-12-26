@@ -13,7 +13,7 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render, render_code
 
 G = np.linspace(1.0, 30.0, 12)
 LYAPUNOV = np.linspace(-0.016, 0.007, 12)
@@ -56,7 +56,7 @@ def _host_and_twin(fig):
 def test_a_twin_layer_is_drawn_on_the_second_axis_with_its_declared_frame(study):
     """The correlation lands on the twin, the exponent stays on the panel's own axis, and the twin carries the label, range, ticks and colour declared for it."""
     twin_y = P.SecondAxis(label="r_FC", limits=[0.0, 0.75], ticks=[0.0, 0.25, 0.5, 0.75], color="#4169e1")
-    fig = bsplot.render(_figure(twin_y), str(study), str(study / "out.png"))
+    fig = render(_figure(twin_y), str(study), str(study / "out.png"))
     host, twin = _host_and_twin(fig)
     np.testing.assert_allclose(np.asarray(host.collections[0].get_offsets())[:, 1], LYAPUNOV)
     np.testing.assert_allclose(np.asarray(twin.collections[0].get_offsets())[:, 1], FC)
@@ -70,7 +70,7 @@ def test_a_twin_layer_is_drawn_on_the_second_axis_with_its_declared_frame(study)
 
 def test_the_axis_rule_places_the_twin_as_it_places_the_panel(study):
     """Under a theme that re-places ticks on round values, the undeclared twin's ticks are re-placed too."""
-    fig = bsplot.render(_figure(theme=P.Theme(ticks="round", max_ticks=4)), str(study), str(study / "out.png"))
+    fig = render(_figure(theme=P.Theme(ticks="round", max_ticks=4)), str(study), str(study / "out.png"))
     _host, twin = _host_and_twin(fig)
     ticks = [t for t in twin.get_yticks() if twin.get_ylim()[0] - 1e-9 <= t <= twin.get_ylim()[1] + 1e-9]
     assert 2 <= len(ticks) <= 4
@@ -79,7 +79,7 @@ def test_the_axis_rule_places_the_twin_as_it_places_the_panel(study):
 
 def test_the_panels_legend_keys_the_marks_of_both_axes(study):
     """One key for the panel, holding the exponent and the correlation alike, drawn above the twin's marks."""
-    fig = bsplot.render(_figure(legend="upper left"), str(study), str(study / "out.png"))
+    fig = render(_figure(legend="upper left"), str(study), str(study / "out.png"))
     host, twin = _host_and_twin(fig)
     keys = [ax.get_legend() for ax in (host, twin) if ax.get_legend() is not None]
     assert len(keys) == 1
@@ -89,10 +89,10 @@ def test_the_panels_legend_keys_the_marks_of_both_axes(study):
 def test_a_second_axis_nothing_is_drawn_on_is_refused(study):
     """`twin_y` with no `twin: true` layer would describe an axis that is never drawn."""
     with pytest.raises(ValueError, match="twin"):
-        bsplot.render_code(_figure(P.SecondAxis(label="r"), twin=None), str(study))
+        render_code(_figure(P.SecondAxis(label="r"), twin=None), str(study))
 
 
 def test_a_twin_layer_off_a_cartesian_panel_is_refused(study):
     """Only a cartesian panel has a y axis to twin."""
     with pytest.raises(ValueError, match="cartesian"):
-        bsplot.render_code(_figure(kind="heatmap"), str(study))
+        render_code(_figure(kind="heatmap"), str(study))

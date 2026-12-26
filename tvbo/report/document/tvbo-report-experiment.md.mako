@@ -41,7 +41,7 @@ from tvbo.specify.elaboration.noise import noise_targets
 from tvbo.specify.elaboration.values import parameters_acted_on
 from tvbo.specify.elaboration.connections import transform_target
 from tvbo.explore.bibliography import get_citation
-from tvbo.report.document import report
+from tvbo.report import document as report
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.run.cells import axis_labels
 

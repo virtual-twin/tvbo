@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.patches import Rectangle
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def _figure(layers, **panel):
 
 
 def _axes(study, layers, **panel):
-    return bsplot.render(_figure(layers, **panel), str(study), str(study / "out.png")).axes[0]
+    return render(_figure(layers, **panel), str(study), str(study / "out.png")).axes[0]
 
 
 def test_a_region_is_outlined_in_its_declared_weight_and_dash(study):
@@ -91,4 +91,4 @@ def test_an_order_naming_no_entry_is_refused(study):
     """A label the key does not hold would be ordered nowhere."""
     figure = _figure([_layer("a", "Max")], legend={"order": ["Median"]})
     with pytest.raises(ValueError, match="Median"):
-        bsplot.render(figure, str(study), str(study / "out.png"))
+        render(figure, str(study), str(study / "out.png"))

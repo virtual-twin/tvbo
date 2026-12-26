@@ -7,8 +7,7 @@ import os
 
 import pytest
 
-from tvbo.report.figures.bsplot import _recipe_dict
-from tvbo.report.plot.capture import PROGRAMS, _recipe, _url, capture, is_stale
+from tvbo.report.plot.capture import PROGRAMS, _url, capture, is_stale, stated_options
 
 
 class _Spec:
@@ -17,16 +16,9 @@ class _Spec:
 
 
 def test_recipe_keeps_only_the_options_a_spec_sets():
-    assert _recipe(_Spec(width=800, height=None, warmup=1.5)) == {"width": 800, "warmup": 1.5}
-    assert _recipe({"device_scale_factor": 4.0, "clip": None}) == {"device_scale_factor": 4.0}
-    assert _recipe(None) == {}
-
-
-def test_recipe_dict_reports_an_unset_recipe_as_none():
-    """The panel context carries None rather than an empty dict, so a spec without a recipe cannot look like one with an empty one."""
-    assert _recipe_dict(None) is None
-    assert _recipe_dict(_Spec(width=None)) is None
-    assert _recipe_dict({"width": 800}) == {"width": 800}
+    assert stated_options(_Spec(width=800, height=None, warmup=1.5)) == {"width": 800, "warmup": 1.5}
+    assert stated_options({"device_scale_factor": 4.0, "clip": None}) == {"device_scale_factor": 4.0}
+    assert stated_options(None) == {}
 
 
 def test_a_local_source_resolves_against_the_spec_directory(tmp_path):
@@ -143,7 +135,7 @@ def test_svg_is_refused_rather_than_silently_rasterised(tmp_path):
 
 def test_an_authored_description_replaces_the_image_panels_filename():
     """A caption says what the panel shows; the file it was rendered from is provenance and only stands in when nothing was written."""
-    from tvbo.report.figures.bsplot import compose_caption
+    from tvbo.report.figures.captions import compose_caption
     from tvbo.specify.datamodel import Figure
 
     def caption(**said):

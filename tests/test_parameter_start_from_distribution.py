@@ -634,7 +634,8 @@ def test_tvboptim_refuses_what_it_cannot_honour_by_name(case):
 
 def test_a_free_parameter_is_matched_to_a_start_by_the_keypath_it_binds():
     """``noise.sigma`` with an `initial_value` binds the noise, so a dynamics ``sigma`` that starts from a draw is no second definition of its start; ``Decay.sigma`` binds that parameter and is refused."""
-    from tvbo.generate.backends.tvboptim.utils import parameter_keypath, refuse_initial_value_on_parameter_start
+    from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
+    from tvbo.generate.backends.tvboptim.starts import refuse_initial_value_on_parameter_start
 
     groups = [{"owner_kind": "dynamics", "owner": "Decay", "names": ["sigma"]}]
     free = {"name": "sigma", "coupling_key": None, "dynamics_key": "noise", "initial_value": 0.1}
@@ -858,7 +859,7 @@ execution: {random_seed: 1}
 
 def test_a_coupling_start_is_grouped_under_its_key_in_the_couplings_handed_in():
     """The group, and the function the module emits for it, take the key the template integrates the coupling under, whatever name the network declares it by."""
-    from tvbo.generate.backends.tvboptim.utils import resolve_parameter_starts
+    from tvbo.generate.backends.tvboptim.starts import resolve_parameter_starts
     from tvbo.specify.elaboration.connections import network_couplings
 
     experiment = SimulationExperiment.from_string(_edge(SAMPLED_W))

@@ -196,7 +196,7 @@ def _experiment(fcd_dims="", extra=""):
 
 
 def _observation_dims(**spec):
-    from tvbo.generate.backends.tvboptim.utils import observation_dims
+    from tvbo.generate.backends.tvboptim.axes import observation_dims
 
     return observation_dims(_experiment(**spec))
 
@@ -205,7 +205,7 @@ def test_take_lies_on_the_axes_and_labels_of_its_indices():
     """The frequency of each node's peak lies on the node axis argmax leaves, labelled by the node labels, not on the frequencies it reads."""
     pytest.importorskip("jax")
     xr = pytest.importorskip("xarray")
-    from tvbo.run.analysis.analysis_io import render_tvboptim
+    from tvbo.run.analysis.renderers import render_tvboptim
 
     freqs = np.array([1.0, 2.0, 4.0, 8.0])
     psd = xr.DataArray(
@@ -341,7 +341,7 @@ def test_a_pipeline_argument_carries_the_axes_of_what_it_binds():
 def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves_the_value_to_its_declaration():
     """A recorded model variable is its own column of the window; a list is no scalar, so a percentile over it is unknown; an equation step after a curated function reads that function's `output_dims` and renders a named axis of them; an aggregation after the pipeline leaves a declaration of what it collapses to unrefused; a declared Lyapunov analysis still names its vector."""
     experiment = _experiment(extra=READINGS)
-    from tvbo.generate.backends.tvboptim.utils import observation_axes
+    from tvbo.generate.backends.tvboptim.axes import observation_axes
 
     dims, reads, _ = observation_axes(experiment)
     assert dims["sync_x"] == EDGE_DIMS
@@ -357,7 +357,7 @@ def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves
     ("value", "axes"), [(3, ()), ("2.5", ()), ([5, 95], None), ({"a": 1}, None), ("data_source.gain", None)]
 )
 def test_a_bound_value_is_a_scalar_only_where_it_is_a_number(value, axes):
-    from tvbo.generate.backends.tvboptim.utils import _bound_axes
+    from tvbo.specify.elaboration.observation_axes import _bound_axes
 
     assert _bound_axes(value, {}, {}) == axes
 

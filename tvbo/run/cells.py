@@ -19,13 +19,13 @@ from tvbo.specify.elaboration.exploration import (
     _fields,
     _record_class,
     cell_values,
-    parameter_value,
     pin_scope,
     run_explorations,
     runs_each_cell,
     slot_path,
     slot_step,
     slot_type,
+    takes_numbers,
 )
 
 _SWEEP_SLOTS = (
@@ -304,7 +304,7 @@ def axis_setting(parameters, slot: tuple[str, ...]) -> str | None:
 def _unpinnable(experiment, parameter: str, values) -> str | None:
     """Why the axis *parameter* of *experiment* cannot be set at *values*; ``None`` where it can at every one.
 
-    The path names a slot of the experiment (:func:`slot_path`) that a cell can set and its run reads as set: not its ``id``, a ``workflow.`` slot, its ``explorations`` or a path into a whole-run exploration or any exploration's ``space``, nor a path through a slot the schema marks ``deprecated`` or ``readonly`` (:func:`_unread`), a list or a record the experiment leaves unset, the last segment a slot of a record or an entry of a keyed collection a record declares, such as ``dynamics.parameters.a``; the value of a parameter, however its path spells it (:func:`parameter_value`), is set at a number. Every value is one the slot takes, as the datamodel validates it where a run sets it (:func:`_validated`), an entry as the record a recipe declaring it there builds (:func:`tvbo.run.study.keyed_entry`), and no number is NaN.
+    The path names a slot of the experiment (:func:`slot_path`) that a cell can set and its run reads as set: not its ``id``, a ``workflow.`` slot, its ``explorations`` or a path into a whole-run exploration or any exploration's ``space``, nor a path through a slot the schema marks ``deprecated`` or ``readonly`` (:func:`_unread`), a list or a record the experiment leaves unset, the last segment a slot of a record or an entry of a keyed collection a record declares, such as ``dynamics.parameters.a``; the value of a parameter, however its path spells it (:func:`takes_numbers`), is set at a number. Every value is one the slot takes, as the datamodel validates it where a run sets it (:func:`_validated`), an entry as the record a recipe declaring it there builds (:func:`tvbo.run.study.keyed_entry`), and no number is NaN.
     """
     segments = str(parameter).split(".")
     where = f"axis {parameter!r}"
@@ -318,7 +318,7 @@ def _unpinnable(experiment, parameter: str, values) -> str | None:
     if any(isinstance(v, float) and math.isnan(v) for v in values):
         return f"{where} at NaN, which labels no cell"
     not_numbers = [v for v in values if not isinstance(v, (int, float)) or isinstance(v, bool)]
-    if not_numbers and parameter_value(experiment, parameter):
+    if not_numbers and takes_numbers(experiment, parameter):
         return f"{where}, a parameter, at values that are not numbers ({not_numbers})"
     if pin_scope(experiment, parameter)[0] != "slot":
         return None

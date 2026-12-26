@@ -10,7 +10,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 RATES, NFFT = [100.0, 200.0, 300.0], 16
 
@@ -43,7 +43,7 @@ def _figure(encoding, sel):
 
 def test_one_line_per_rate_against_its_own_frequencies(study):
     """Coloured by rate, each line is drawn against the frequencies of its own rate."""
-    ax = bsplot.render(_figure({"x": "frequency", "color": "fs"}, {"node": "L"}), str(study), str(study / "out.png")).axes[0]
+    ax = render(_figure({"x": "frequency", "color": "fs"}, {"node": "L"}), str(study), str(study / "out.png")).axes[0]
     assert len(ax.lines) == len(RATES)
     for line, fs in zip(ax.lines, RATES, strict=True):
         np.testing.assert_allclose(line.get_xdata()[:-1], np.arange(NFFT // 2) * fs / NFFT)
@@ -51,7 +51,7 @@ def test_one_line_per_rate_against_its_own_frequencies(study):
 
 def test_a_rate_selected_draws_its_spectrum_against_its_frequencies(study):
     """Selected at one rate, the coordinate lies on one axis and the layer draws that rate's spectrum in Hz."""
-    ax = bsplot.render(_figure({"x": "frequency"}, {"node": "L", "fs": 200.0}), str(study), str(study / "out.png")).axes[0]
+    ax = render(_figure({"x": "frequency"}, {"node": "L", "fs": 200.0}), str(study), str(study / "out.png")).axes[0]
     assert len(ax.lines) == 1
     np.testing.assert_allclose(ax.lines[0].get_xdata(), np.arange(NFFT // 2 + 1) * 200.0 / NFFT)
 
@@ -64,4 +64,4 @@ def test_a_rate_selected_draws_its_spectrum_against_its_frequencies(study):
 def test_an_abscissa_left_on_several_axes_is_refused(study, encoding, sel):
     """Neither selected nor split by rate, each line's abscissa would run across the rates, so the layer is refused naming the coordinate and its axes."""
     with pytest.raises(ValueError, match=r"'frequency' varies along \('fs', 'frequency_index'\)"):
-        bsplot.render(_figure(encoding, sel), str(study), str(study / "out.png"))
+        render(_figure(encoding, sel), str(study), str(study / "out.png"))

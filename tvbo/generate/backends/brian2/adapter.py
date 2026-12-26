@@ -1,6 +1,6 @@
 """Native Brian2 backend for small-scale spiking networks.
 
-Consumes the shared small-scale lowering core (:mod:`tvbo.generate.backends.neuroml.smallscale`) and emits a Brian2 point-neuron network. The maths is printed through the shared SymPy printer (``render_expression(..., format="brian2")``); this adapter adds only the Brian2 role vocabulary and the synapse rendering.
+Consumes the shared small-scale lowering core (:mod:`tvbo.specify.elaboration.populations`) and emits a Brian2 point-neuron network. The maths is printed through the shared SymPy printer (``render_expression(..., format="brian2")``); this adapter adds only the Brian2 role vocabulary and the synapse rendering.
 
 Two connectivity lowerings, chosen per edge by the ``connectivity`` rule:
 
@@ -21,7 +21,13 @@ from __future__ import annotations
 import numpy as np
 
 from tvbo.generate.backends.base import BaseAdapter
-from tvbo.generate.backends.neuroml.smallscale.lowering import (
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
+from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
+from tvbo.specify.elaboration.integration import integration_window
+from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, group_nodes_by_dynamics
+from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
+from tvbo.specify.elaboration.populations import (
     EVENT_SOURCE_TYPES,
     POISSON_INPUT_TYPES,
     classify_node_role,
@@ -29,12 +35,6 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     safe_id,
     shift_onset,
 )
-from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
-from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
-from tvbo.specify.elaboration.integration import integration_window
-from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, group_nodes_by_dynamics
-from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
 from tvbo.specify.elaboration.starts import refuse_state_distribution
 from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.records import keyed_items, normalize_params

@@ -27,9 +27,13 @@ from tests.test_cohort_references import (  # noqa: E402
     _study_file,
 )
 from tvbo import Network  # noqa: E402
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.digests import network_digests
+from tvbo.run.analysis.execute import run_analyses
+from tvbo.run.analysis.order import dependencies, dependents_of, schedule, used_cohorts
 from tvbo.run.study_manifest import _analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset, Parameter  # noqa: E402
+from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref, network_io  # noqa: E402
 
 root, results = cohort_case.root, cohort_case.results  # the cohort on disk and its two aggregate containers
@@ -106,7 +110,7 @@ def test_an_iri_that_names_a_result_is_no_network(iri):
 
 
 def test_a_result_container_named_by_path_is_still_read_as_a_container(root, results):
-    container = analysis_io.container_path("toy_mean", results)
+    container = container_path("toy_mean", results)
     assert dataref.network_file(str(container)) is None
     da = dataref.resolve_dataref(DataRef(iri=str(container), output="toy_mean"))
     assert da.dims == ("node_i", "node_j")
@@ -134,7 +138,7 @@ def test_with_no_subject_a_reference_through_a_network_is_every_member_stacked(r
 
 def test_an_analysis_over_a_network_measures_what_the_network_delivers(root, results, ruled):
     """The cohort mean of the ruled connectome, with the rule written once, in the network."""
-    (path,) = analysis_io.run_analyses([_ruled_mean(ruled)], results, datasets=[_dataset(root)])
+    (path,) = run_analyses([_ruled_mean(ruled)], results, datasets=[_dataset(root)])
     mean = xr.open_dataset(path, engine="h5netcdf")["observation__toy_ruled_mean"].load()
     np.testing.assert_allclose(mean.values, np.mean([_expected(s)[0] for s in MEMBERS], axis=0), rtol=1e-6, atol=0)
     record = yaml.safe_load(dataref.sidecar_path(path).read_text())
@@ -145,20 +149,20 @@ def test_an_analysis_over_a_network_measures_what_the_network_delivers(root, res
 
 def test_an_analysis_that_reads_through_a_network_runs_after_what_the_network_reads(root, ruled):
     analysis = _ruled_mean(ruled)
-    assert analysis_io.dependencies(analysis)["analyses"] == {"toy_mean", "toy_presence"}
-    before, after = analysis_io.schedule([analysis, *_analyses()])
-    assert [analysis_io.analysis_name(a) for a in before] == ["toy_mean", "toy_presence", "toy_ruled_mean"] and not after
-    assert analysis_io.dependents_of([analysis, *_analyses()], changed_analyses={"toy_presence"}) == [
+    assert dependencies(analysis)["analyses"] == {"toy_mean", "toy_presence"}
+    before, after = schedule([analysis, *_analyses()])
+    assert [analysis_name(a) for a in before] == ["toy_mean", "toy_presence", "toy_ruled_mean"] and not after
+    assert dependents_of([analysis, *_analyses()], changed_analyses={"toy_presence"}) == [
         "toy_ruled_mean",
         "toy_presence",
     ]
     with pytest.raises(KeyError, match="toy_mean"):
-        analysis_io.schedule([analysis])
+        schedule([analysis])
 
 
 def _digest(analysis, root, members=MEMBERS):
     datasets = [_dataset(root, members=members)]
-    return _analysis_fingerprint(analysis, analysis_io.used_cohorts(analysis, datasets), analysis_io.network_digests(analysis))
+    return _analysis_fingerprint(analysis, used_cohorts(analysis, datasets), network_digests(analysis))
 
 
 def test_an_analysis_goes_stale_with_the_networks_rule_its_cohort_and_its_arrays(root, ruled, tmp_path):
@@ -268,7 +272,7 @@ def test_the_cohort_scale_of_a_ruled_connectome_is_one_number_from_one_expressio
             "reference": {"used": {"iri": str(reference), "output": "weight"}},
         },
     )
-    (path,) = analysis_io.run_analyses([scale], results, datasets=[_dataset(root)])
+    (path,) = run_analyses([scale], results, datasets=[_dataset(root)])
     value = xr.open_dataset(path, engine="h5netcdf")["observation__toy_scale"].load()
     assert value.dims == ()
     expected = (_raw("04")[0].astype(float) / 1000.0).mean() / np.mean([_expected(s)[0] for s in MEMBERS])

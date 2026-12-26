@@ -283,17 +283,6 @@ class WorkflowPlan:
         """Workflow-axis names, in the order the engine's wildcards take them."""
         return [ax.name for ax in self.workflow_axes]
 
-    def cell_iter(self) -> Iterable[dict[str, float]]:
-        """Iterate over the cartesian product of *workflow* axes."""
-        if not self.workflow_axes:
-            yield {}
-            return
-        from itertools import product
-
-        names = [ax.name for ax in self.workflow_axes]
-        for combo in product(*(ax.values for ax in self.workflow_axes)):
-            yield dict(zip(names, combo, strict=True))
-
 
 # Sweep extraction
 
@@ -327,8 +316,8 @@ def _short_name(parameter: str) -> str:
 
 
 def dynamics_parameter(experiment, path: str) -> tuple[str, Any]:
-    """Where the parameter reference *path* binds, as :func:`tvbo.generate.backends.tvboptim.utils.parameter_keypath` resolves it, and the dynamics parameter it names when that is the dynamics (``None`` when it binds a coupling, an external input or a reserved scope, or the model declares no parameter of that name)."""
-    from tvbo.generate.backends.tvboptim.utils import parameter_keypath
+    """Where the parameter reference *path* binds, as :func:`tvbo.generate.backends.tvboptim.keypaths.parameter_keypath` resolves it, and the dynamics parameter it names when that is the dynamics (``None`` when it binds a coupling, an external input or a reserved scope, or the model declares no parameter of that name)."""
+    from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
     from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
@@ -540,11 +529,11 @@ def _normalised(items) -> list[dict[str, Any]]:
 def _declared(node) -> Iterable:
     """The requirements every ``environment`` in *node*'s tree lists, at any depth: a study's, its analyses', experiments', observations' and continuations', and those of each function and PDE solver they use.
 
-    A ``Provenance`` records the packages a run loaded rather than those its code needs, so no record is read, and an environment that names an interpreter of its own (:func:`tvbo.run.analysis.analysis_io.interpreter_environment`) holds its packages there, so this interpreter and its kit are not asked for them.
+    A ``Provenance`` records the packages a run loaded rather than those its code needs, so no record is read, and an environment that names an interpreter of its own (:func:`tvbo.run.analysis.digests.interpreter_environment`) holds its packages there, so this interpreter and its kit are not asked for them.
     """
     from pydantic import BaseModel
 
-    from tvbo.run.analysis.analysis_io import interpreter_environment
+    from tvbo.run.analysis.digests import interpreter_environment
     from tvbo.specify.datamodel.pydantic import Provenance
     from tvbo.specify.sources.code_source import environment_requirements
 
@@ -1067,14 +1056,15 @@ def place_axes(axes: list[SweepAxis], distribute: dict[str, Any], backend=None) 
 def analysis_plan(
     study, analysis, overrides: dict[str, Any] | None = None, profile: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
-    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.run.analysis.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
+    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.run.analysis.sweeps.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
 
     What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``, under the kit's *profile* (:func:`gpu_where_asked`).
 
     Raises:
         ValueError: The analysis's ``distribute.workflow`` names an axis its sweep does not hold or one no ``--pin`` holds alone, or :func:`place_axes` refuses its placement.
     """
-    from tvbo.run.analysis.analysis_io import CURATED_AXIS, sweep_mode, swept_axes
+    from tvbo.run.analysis.record import CURATED_AXIS
+    from tvbo.run.analysis.sweeps import sweep_mode, swept_axes
     from tvbo.specify.elaboration.analyses import analysis_name
     from tvbo.specify.records import deep_merge
 

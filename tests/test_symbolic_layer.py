@@ -79,12 +79,12 @@ def test_the_two_views_agree_on_every_equation(model: Dynamics):
 
     `get_equations` binds `y0` to a `Symbol`; `symbolic` binds it to `y0(t)` so that `Derivative(y0(t), t)` survives. If the two ever disagreed on *which* equations exist, a report and its generated code would be describing different models.
     """
-    from tvbo.report.document import report
+    from tvbo.report.document.equations import equation_name
 
     flat = model.get_equations()
     ode = model.symbolic
 
-    assert [report.equation_name(eq) for eq in ode["state"]] == list(model.state_variables)
+    assert [equation_name(eq) for eq in ode["state"]] == list(model.state_variables)
     assert set(model.state_variables) <= set(flat)
     for equation in ode["state"]:
         assert equation.lhs.expr.func.__name__ in model.state_variables

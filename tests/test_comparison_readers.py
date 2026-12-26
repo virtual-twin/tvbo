@@ -12,8 +12,8 @@ import sympy as sp
 import tvbo
 from tvbo.generate.backends.pde import utils as pde
 from tvbo.generate.backends.pyrates.circuit import operator_template
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.generate.backends.tvboptim.streaming_reducers import StreamingReducerSpec
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.reducers import resolve_streaming_reducer
 from tvbo.run.results.stimuli import stimulus_signals

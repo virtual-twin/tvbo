@@ -13,7 +13,7 @@ Output:
 </%doc>
 <%
 from tvbo.specify.records import as_list
-from tvbo.generate.backends.tvboptim.utils import normalize_n_parallel
+from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel
 
 # Get experiment info
 model = experiment.dynamics

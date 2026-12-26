@@ -11,7 +11,8 @@ import scipy.stats
 import xarray as xr
 
 from tvbo import Function
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
 
 from .test_curated_functions import FORMATS
@@ -541,8 +542,8 @@ def test_an_analysis_names_the_difference_and_the_median_selection_by_iri(tmp_pa
         "a": {"used": {"analysis": "ours", "output": "ours"}},
         "b": {"used": {"analysis": "theirs", "output": "theirs"}},
     }
-    analysis_io.run_analysis(Analysis(name="identity", iri="tvbo:functions/ArrayDifference", arguments=arguments), tmp_path)
-    with xr.open_dataset(analysis_io.container_path("identity", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(Analysis(name="identity", iri="tvbo:functions/ArrayDifference", arguments=arguments), tmp_path)
+    with xr.open_dataset(container_path("identity", tmp_path), engine="h5netcdf") as stored:
         assert float(stored["observation__max_abs"]) == pytest.approx(0.25) and int(stored["observation__n"]) == 25
 
     losses = xr.DataArray([0.4, 0.1, 0.3, 0.2], dims=["repetition"], coords={"repetition": [1, 2, 3, 4]})
@@ -552,8 +553,8 @@ def test_an_analysis_names_the_difference_and_the_median_selection_by_iri(tmp_pa
         "value": {"used": {"analysis": "losses", "output": "losses"}},
         "direction": "median",
     }
-    analysis_io.run_analysis(Analysis(name="drawn", iri="tvbo:functions/AtOptimum", arguments=picked), tmp_path)
-    with xr.open_dataset(analysis_io.container_path("drawn", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(Analysis(name="drawn", iri="tvbo:functions/AtOptimum", arguments=picked), tmp_path)
+    with xr.open_dataset(container_path("drawn", tmp_path), engine="h5netcdf") as stored:
         assert int(stored["observation__repetition"]) == 4 and float(stored["observation__score"]) == 0.2
 
 
@@ -575,8 +576,8 @@ def test_every_fcd_loss_runs_as_an_analysis_on_the_same_three_arguments(tmp_path
             execution={"backend": "tvboptim", "precision": "float64"},
             arguments=densities | ({"dx": {"value": dx}} if "dx" in declared else {}),
         )
-        analysis_io.run_analysis(analysis, tmp_path)
-        with xr.open_dataset(analysis_io.container_path(name.lower(), tmp_path), engine="h5netcdf") as stored:
+        run_analysis(analysis, tmp_path)
+        with xr.open_dataset(container_path(name.lower(), tmp_path), engine="h5netcdf") as stored:
             assert float(stored[f"observation__{name.lower()}"]) == pytest.approx(value(p, q, dx), rel=1e-12)
 
 
@@ -594,6 +595,6 @@ def test_an_equation_analysis_names_the_log_log_slope_by_iri(tmp_path):
         execution={"backend": "tvboptim", "precision": "float64"},
         arguments=arguments,
     )
-    analysis_io.run_analysis(analysis, tmp_path)
-    with xr.open_dataset(analysis_io.container_path("slope", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(analysis, tmp_path)
+    with xr.open_dataset(container_path("slope", tmp_path), engine="h5netcdf") as stored:
         assert float(stored["observation__slope"]) == pytest.approx(1.5, abs=1e-12)

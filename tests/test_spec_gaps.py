@@ -25,7 +25,7 @@ import spec_gaps  # noqa: E402
         ("tvbo/generate/backends/tvb/tvbo-tvb-model.py.mako", "tvb"),
         ("tvbo/generate/backends/julia/model.py", "julia"),
         ("tvbo/generate/backends/jax/tvbo-jax-sim.py.mako", "jax"),
-        ("tvbo/generate/backends/neuroml/smallscale/lowering.py", "neuroml"),
+        ("tvbo/specify/elaboration/populations.py", "core"),
         ("tvbo/generate/printing/dfun.mako", "core"),
         ("tvbo/specify/sources/bids.py", "core"),
         ("tvbo/specify/methods/dynamics/__init__.py", "core"),

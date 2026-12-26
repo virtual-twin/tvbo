@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
@@ -221,15 +222,15 @@ def test_both_run_as_study_analyses_and_each_coordinate_is_an_output(tmp_path, r
             "direction": "max",
         },
     )
-    analysis_io.run_analysis(concordance, tmp_path)
-    analysis_io.run_analysis(at_best_fit, tmp_path)
+    run_analysis(concordance, tmp_path)
+    run_analysis(at_best_fit, tmp_path)
 
     want = _curated("ConcordanceCorrelation")(sim, emp, dim="node")
     i, j = np.unravel_index(np.argmax(want.values), want.shape)
-    with xr.open_dataset(analysis_io.container_path("concordance", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("concordance", tmp_path), engine="h5netcdf") as stored:
         assert stored["observation__concordance"].dims == (K_DIM, V_DIM)
         np.testing.assert_array_equal(stored["observation__concordance"].values, want.values)
-    with xr.open_dataset(analysis_io.container_path("at_best_fit", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("at_best_fit", tmp_path), engine="h5netcdf") as stored:
         assert set(stored.data_vars) == {f"observation__{key}" for key in ("value", "score", K_DIM, V_DIM)}
         np.testing.assert_array_equal(stored["observation__value"].values, sim.values[i, j])
         assert float(stored["observation__score"]) == want.values[i, j]

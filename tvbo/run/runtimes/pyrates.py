@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.generate.backends.pyrates.circuit import CLOCK, COUPLING_SENT, PYRATES_REPL, _unrename_pyrates
+from tvbo.generate.backends.pyrates.circuit import CLOCK, COUPLING_SENT, PYRATES_REPL, tvbo_name
 from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
 from tvbo.specify.elaboration.integration import integration_method, integration_step
 
@@ -224,7 +224,7 @@ def _reached(path: str, models: list[NodeModel]) -> str:
     model = next((model for model in models if model.operator == operator), None)
     if model is None:
         return path
-    name = _unrename_pyrates(variable)
+    name = tvbo_name(variable)
     if name in model.states:
         raise ValueError(
             f"`inputs` names {path!r}, and {name} is a state of {operator.removesuffix('_op')}, whose equation has no place for an input. Declare a stimulus event with `target_variable: {name}`, or give the input to a coupling input of the model."
@@ -268,7 +268,7 @@ def _evaluate_outputs(table: pd.DataFrame, models, edges: list, inputs: dict, st
         variable = PYRATES_REPL.get(name, name)
         summed = driven.get((node, variable), 0.0)
         for sender, sent, weight, lag in arriving.get((node, variable), []):
-            sent_values, unread = value(sender, _unrename_pyrates(sent))
+            sent_values, unread = value(sender, tvbo_name(sent))
             left = np.maximum(steps - int(lag), 0)
             if unread or not np.isin(left, steps).all():
                 return np.nan, (name,)
@@ -289,9 +289,7 @@ def _evaluate_outputs(table: pd.DataFrame, models, edges: list, inputs: dict, st
 def _recording(table: pd.DataFrame, models, labels, settle: float) -> dict[str, Any]:
     """*table*, one column per variable of a node (``node/operator/variable``), as a recording that settles for *settle*, its nodes in the order of the network. PyRates samples before each step, so the first sample is the state the run opened on."""
     rows = {node: row for model in models for node, row in zip(model.nodes, model.rows, strict=True)}
-    places = [
-        (node, _unrename_pyrates(variable)) for node, _, variable in (str(column).split("/") for column in table.columns)
-    ]
+    places = [(node, tvbo_name(variable)) for node, _, variable in (str(column).split("/") for column in table.columns)]
     nodes = sorted({node for node, _ in places}, key=rows.get)
     variables = list(dict.fromkeys(name for _, name in places))
     data = np.full((len(table), len(variables), len(nodes)), np.nan)

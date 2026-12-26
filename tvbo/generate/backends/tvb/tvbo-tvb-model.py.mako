@@ -8,7 +8,7 @@ from tvbo.specify.elaboration.coupling import coupling_array_rows, gathered_stat
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.specify.records import get_func_name
 from tvbo.specify.equations.expression import referenced_parameters
-from tvbo.generate.backends.tvboptim.utils import get_mode_layout, get_recorded_variable_names, state_only_dependencies, state_only_derived_var_names
+from tvbo.specify.elaboration.outputs import get_mode_layout, get_recorded_variable_names, state_only_dependencies, state_only_derived_var_names
 if 'experiment' in context.keys():
     model = context['experiment'].dynamics
     standalone = False

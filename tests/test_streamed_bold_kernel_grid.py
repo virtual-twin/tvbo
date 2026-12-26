@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import kernel_support_steps, kernel_time_range, resolve_reduction
+from tvbo.generate.backends.tvboptim.kernels import kernel_support_steps, kernel_time_range
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.specify.datamodel import Argument, Equation, Function, FunctionCall, Observation, Parameter, Range
 
 

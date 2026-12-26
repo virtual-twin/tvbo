@@ -84,7 +84,8 @@ class TvboptimAdapter(BaseAdapter):
 
     def refuse_unrenderable(self) -> None:
         """`BaseAdapter.refuse_unrenderable`, declared delays the templates cannot carry, and arguments bound to what they do not take."""
-        from tvbo.generate.backends.tvboptim.utils import refuse_misbound_arguments, refuse_unrenderable_declared_delays
+        from tvbo.generate.backends.tvboptim.graph import refuse_unrenderable_declared_delays
+        from tvbo.generate.backends.tvboptim.losses import refuse_misbound_arguments
 
         super().refuse_unrenderable()
         refuse_unrenderable_declared_delays(self.experiment)
@@ -110,7 +111,7 @@ class TvboptimAdapter(BaseAdapter):
 
         tvbo can reach the same coupling under more than one name — the function's, a coupling-input key, an explicit ``CouplingInput.source`` — and tvboptim wants one key per object, so the aliases are collapsed against the model that names them.
         """
-        from tvbo.generate.backends.tvboptim.utils import normalize_coupling_aliases
+        from tvbo.generate.backends.tvboptim.couplings import normalize_coupling_aliases
 
         return normalize_coupling_aliases(dict(super().resolve_couplings()), getattr(self.experiment, "dynamics", None))
 
@@ -119,7 +120,7 @@ class TvboptimAdapter(BaseAdapter):
 
         The saved iterates are simulated under one JAX map, so every observation in the closure has to trace, and one whose pipeline runs a host callable is refused. Whether the fit can be observed at its iterates at all is a property of the spec, checked by `SimulationExperiment._validate_trajectory_observations` here too, so a spec edited after loading is checked on every render.
         """
-        from tvbo.generate.backends.tvboptim.utils import observation_closure, pipeline_stage_is_host
+        from tvbo.specify.elaboration.pipeline import observation_closure, pipeline_stage_is_host
 
         self.experiment._validate_trajectory_observations()
 
@@ -150,7 +151,7 @@ def solver_weights(network, apply_transforms: bool = False, delayed: bool | None
     import jax.numpy as jnp
     from scipy import sparse
 
-    from tvbo.generate.backends.tvboptim.utils import emitted_graph
+    from tvbo.generate.backends.tvboptim.graph import emitted_graph
 
     matrix = network.matrix("weight", apply_transforms=apply_transforms)
     if sparse.issparse(matrix) and emitted_graph(network, delayed)[2] == "sparse":
@@ -239,7 +240,7 @@ def _extract_noise(dynamics, noise=None):
         return None
     from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
 
-    from tvbo.generate.backends.tvboptim.utils import one_noise_sigma
+    from tvbo.generate.backends.tvboptim.noise import one_noise_sigma
 
     apply_to = list(driven) if len(driven) < len(dynamics.state_variables) else None
     return AdditiveNoise(apply_to=apply_to, sigma=one_noise_sigma(driven))
@@ -297,7 +298,7 @@ def to_tvboptim(
         delays = any(getattr(coup_obj, "delayed", False) for coup_obj in network_couplings(network).values())
 
     if delays:
-        from tvbo.generate.backends.tvboptim.utils import refuse_interpolated_delay_function
+        from tvbo.generate.backends.tvboptim.graph import refuse_interpolated_delay_function
 
         refuse_interpolated_delay_function(network, every_coupling=interpolate_delays)
     graph = _build_graph(network, delays=delays, max_delay=max_delay, dt=dt, time_unit=time_unit)

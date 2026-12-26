@@ -9,7 +9,7 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.sweeps import _evaluate
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources import dataref
 
@@ -31,7 +31,7 @@ def _equation(mapped, rhs="sum(abs(pdf - target))"):
 
 
 def _value(analysis, **kwargs):
-    return analysis_io._evaluate(analysis, kwargs or {"pdf": PDF, "target": TARGET}, None)["observation__distance"]
+    return _evaluate(analysis, kwargs or {"pdf": PDF, "target": TARGET}, None)["observation__distance"]
 
 
 WANT = np.abs(PDF.values - TARGET.values).sum(axis=-1)
@@ -122,7 +122,7 @@ def test_a_callable_mapped_over_an_axis_named_like_one_of_its_outputs_keeps_both
     """`TwoSampleKS` returns `statistic` and is mapped over the `statistic` a `Reduce` exploration stacks its candidates on: the output is stored as `observation__statistic` beside the axis `statistic`, as the container keeps them apart."""
     reductions = xr.DataArray(RNG.random((2, 5)), dims=["statistic", "repetition"], coords={"statistic": ["mean", "median"]})
     analysis = Analysis(name="search", iri="tvbo:functions/TwoSampleKS", apply_on_dimension="statistic")
-    ds = analysis_io._evaluate(analysis, {"x": reductions, "y": xr.DataArray(RNG.random(4), dims=["sample"])}, None)
+    ds = _evaluate(analysis, {"x": reductions, "y": xr.DataArray(RNG.random(4), dims=["sample"])}, None)
     assert ds["observation__statistic"].dims == ("statistic",)
     assert ds["statistic"].values.tolist() == ["mean", "median"]
     assert ds["observation__n"].values.tolist() == [5, 5]
@@ -138,7 +138,7 @@ def test_an_output_some_cells_of_an_unlabelled_axis_never_wrote_is_found_by_thei
     """The cells of an axis no argument labels are named by their positions, the labels a selection reads on such an axis: a read across the cells, or of the one that never wrote the output, is refused, naming it, and a read of a cell that wrote it reads its value."""
     x = xr.DataArray([[1.0, -2.0], [-1.0, -3.0], [-1.0, 4.0]], dims=["trial", "k"])
     analysis = _analysis("trial", callable={"module": "tests.test_apply_on_several_dimensions", "name": "first_positive"})
-    out = analysis_io._evaluate(analysis, {"x": x}, None)["observation__first_positive"]
+    out = _evaluate(analysis, {"x": x}, None)["observation__first_positive"]
     with pytest.raises(ValueError, match=r"never written by the cell at trial = 1"):
         dataref.trim_to_cell(out)
     with pytest.raises(ValueError, match=r"never written by the cell at trial = 1"):

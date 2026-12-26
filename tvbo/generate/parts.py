@@ -197,7 +197,7 @@ def render(part, format: str, **options) -> str:
         ValueError: *part* is not written in *format*, is a model without a state variable, or declares a name the language reserves.
     """
     from tvbo.generate import formats, templates
-    from tvbo.generate.printing.code import refuse_reserved_names
+    from tvbo.generate.printing.reserved import refuse_reserved_names
     from tvbo.generate.printing.style import format_source
 
     kind = kind_of(part)

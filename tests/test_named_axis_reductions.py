@@ -71,7 +71,7 @@ def test_a_name_that_is_no_axis_of_the_operand_is_printed_as_a_variable(fmt, mod
 
 def test_a_misspelt_axis_is_reported_as_an_unbound_name():
     """The name is no axis of the operand, so it is a variable, and one nothing binds is refused by name before code is emitted."""
-    from tvbo.generate.backends.tvboptim.utils import refuse_unbound_equation_names, stage_expression
+    from tvbo.generate.backends.tvboptim.equations import refuse_unbound_equation_names, stage_expression
 
     with pytest.raises(ValueError, match=r"\['nod'\] left unresolved in 'mean\(x, nod\)'"):
         refuse_unbound_equation_names(stage_expression("mean(x, nod)", {"x"}), {"x"}, dims={"x": ("time", "node")})

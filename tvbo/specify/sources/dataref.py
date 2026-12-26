@@ -425,7 +425,7 @@ def register_transient(results_root, name, path) -> None:
 def locate_analysis_container(results_root, name, *, transient: bool = False) -> Path:
     """Path to the container a study analysis named ``name`` writes in ``results_root``.
 
-    :func:`analysis_container_path` is the one place the convention is spelled, so the writer (:mod:`tvbo.run.analysis.analysis_io`), the run-time resolver and the figure adapter cannot disagree about where an analysis result lives, and a container left by the pre-record layout still resolves until the analysis is next written. With ``transient=True``, the call is the in-process ``used:`` resolver's and a transient analysis of this study computed earlier in this process (:func:`register_transient`) resolves first, from outside the study; a figure, report, kit or study reader leaves it unset and is refused such an analysis by name, since it keeps no container. Raises when the container has not been produced, with the command that produces it.
+    :func:`analysis_container_path` is the one place the convention is spelled, so the writer (:mod:`tvbo.run.analysis.execute`), the run-time resolver and the figure adapter cannot disagree about where an analysis result lives, and a container left by the pre-record layout still resolves until the analysis is next written. With ``transient=True``, the call is the in-process ``used:`` resolver's and a transient analysis of this study computed earlier in this process (:func:`register_transient`) resolves first, from outside the study; a figure, report, kit or study reader leaves it unset and is refused such an analysis by name, since it keeps no container. Raises when the container has not been produced, with the command that produces it.
     """
     results_root = _read_root(results_root, analysis=name)
     registered = _TRANSIENT.get((_root_key(results_root), str(name)))
@@ -804,14 +804,6 @@ def resolve_dim(da, dim: str) -> str:
     return dim
 
 
-def resolve_sel_keys(da, sel: Mapping[str, object] | None) -> dict:
-    """*sel* with every key resolved to the axis it names on *da* (see :func:`resolve_dim`).
-
-    For a caller that applies ``.sel`` itself and only needs the keys corrected — the emitted figure script, which passes its own ``method``. Values pass through untouched.
-    """
-    return {resolve_dim(da, str(k)): v for k, v in (sel or {}).items()}
-
-
 def index_bare_axes(da, sel: Mapping[str, object] | None):
     """*da* with a ``0 .. n-1`` coordinate on every axis *sel* selects that carries none.
 
@@ -1051,7 +1043,7 @@ def cell_labels(grid, where: Mapping[str, int]) -> dict:
 
 
 def joined_attrs(attrs: Sequence[Mapping], context=None) -> dict:
-    """The attributes of cells joined into one array, in a gather of pinned cells (:func:`tvbo.run.results.shards.reassemble_experiment_results`), a read of a per-subject cohort (:func:`resolve_dataref`) and the grid of an analysis computed cell by cell (:func:`tvbo.run.analysis.analysis_io._product_grid`): those every cell gives with the same value, compared as xarray's ``drop_conflicts`` compares them, so the array names a machine class only where every cell names that one and a host only where every cell names the same one. It is the ``combine_attrs`` xarray joins them with, which hands it the *attrs* of each cell and a *context* it does not read."""
+    """The attributes of cells joined into one array, in a gather of pinned cells (:func:`tvbo.run.results.shards.reassemble_experiment_results`), a read of a per-subject cohort (:func:`resolve_dataref`) and the grid of an analysis computed cell by cell (:func:`tvbo.run.analysis.mapping._product_grid`): those every cell gives with the same value, compared as xarray's ``drop_conflicts`` compares them, so the array names a machine class only where every cell names that one and a host only where every cell names the same one. It is the ``combine_attrs`` xarray joins them with, which hands it the *attrs* of each cell and a *context* it does not read."""
     from xarray.core.utils import equivalent
 
     first, *rest = attrs or [{}]
@@ -1196,7 +1188,7 @@ def refuse_padding(da, sel: Mapping[str, object] | None = None) -> None:
 
 
 def refuse_machines_along(da, dim: str, where: str) -> None:
-    """Raise, naming *where*, where *da*, a timing record whose cells name their machines (:data:`CELL_MACHINE`), holds cells of different machine classes along *dim* at any one cell of its other axes: the check a reader runs before it reduces the cells along *dim* together, as an equation's ``aggregate`` over an axis it maps over does (:func:`tvbo.run.analysis.analysis_io._per_cell`). Anything else passes."""
+    """Raise, naming *where*, where *da*, a timing record whose cells name their machines (:data:`CELL_MACHINE`), holds cells of different machine classes along *dim* at any one cell of its other axes: the check a reader runs before it reduces the cells along *dim* together, as an equation's ``aggregate`` over an axis it maps over does (:func:`tvbo.run.analysis.equations._per_cell`). Anything else passes."""
     from itertools import product
 
     from tvbo.specify.sources.dataref import one_class
@@ -1522,7 +1514,7 @@ def resolve_dataref(
 ):
     """Resolve a container-backed ``DataRef`` to a labelled :class:`xarray.DataArray`.
 
-    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`on_node_order`, by name unless the reference asks for ``none``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). *node_order* is the consuming network's (:meth:`tvbo.specify.datamodel.Network.node_order`), injected so this stays network-agnostic. Without one the array is returned in its source's order, and a ``by_label`` reference raises, naming it, since that would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its arguments (:mod:`tvbo.run.analysis.analysis_io`). The reference a ``sel`` label is read from is given no node order, since it holds labels and no nodes.
+    Runs the four steps in order — WHERE (:func:`locate_container`), WHICH (:func:`match_output`), SLICE (:func:`select_labeled`), RECONCILE (:func:`on_node_order`, by name unless the reference asks for ``none``) — and returns the array detached from the source file. A ``sel`` entry that reads its label from a reference (``sel: {repetition: {used: {analysis: drawn, output: seed}}}``) is resolved first, against the same context, and selects by that label exactly in the SLICE step, as a label written there does, a reference of several values at each of them along its own axes (:func:`with_referenced_labels`). *node_order* is the consuming network's (:meth:`tvbo.specify.datamodel.Network.node_order`), injected so this stays network-agnostic. Without one the array is returned in its source's order, and a ``by_label`` reference raises, naming it, since that would pass for an alignment that never happened; *reconcile* False leaves the step to a caller that lays several references out on one node order itself, as a study analysis does with its arguments (:mod:`tvbo.run.analysis.execute`). The reference a ``sel`` label is read from is given no node order, since it holds labels and no nodes.
 
     An ``output`` naming a DataFrame-backed container as a whole returns the frame instead (:func:`as_table`). SLICE and RECONCILE do not apply to a table, so a reference that declares one of them against that shape raises rather than returning something the directive was never applied to.
 
@@ -1536,7 +1528,7 @@ def resolve_dataref(
 
     An analysis reference reads a transient analysis this process computed (:func:`locate_analysis_container`) unless *transient* is False, which a reader of kept results (a report's number) passes to be refused it by name.
 
-    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *labels* reads the array for its labels alone, as a sheet's index does (:func:`tvbo.run.analysis.analysis_io._index_labels`), every mark kept, since no value is read. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
+    *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *labels* reads the array for its labels alone, as a sheet's index does (:func:`tvbo.run.analysis.table_import._index_labels`), every mark kept, since no value is read. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
 
     A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.specify.sources.quantities.published`), and is refused by name where *targets* is None, a reader not handed them.
 

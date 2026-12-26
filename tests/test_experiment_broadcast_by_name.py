@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.tvboptim.utils import observation_dims
+from tvbo.generate.backends.tvboptim.axes import observation_dims
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.dims import broadcast_by_name
 from tvbo.specify.equations.expression import parse_eq
@@ -286,8 +286,9 @@ def test_an_observation_declared_on_one_axis_name_twice_is_refused_where_its_ope
 
 def test_a_windowed_stage_has_a_reduction_kind_so_it_is_never_laid():
     """`_windowed_corr` hands a windowed stage the whole arrays, and every stage the windowed reducer replaces has a reduction kind that fixes its axes (`step_kind`), so no laid equation is recorded for it and it computes as declared."""
-    from tvbo.generate.backends.tvboptim.streaming_reducers import _REGISTRY, by_identity, is_windowed_reducer
-    from tvbo.generate.backends.tvboptim.utils import _PIPELINE_STEP_KINDS
+    from tvbo.generate.backends.tvboptim.streaming_reducers import _REGISTRY, is_windowed_reducer
+    from tvbo.specify.elaboration.observation_axes import _PIPELINE_STEP_KINDS
+    from tvbo.specify.elaboration.pipeline import by_identity
 
     windowed = [identity for identity in _REGISTRY["tvboptim"] if is_windowed_reducer(identity)]
     assert windowed and all(by_identity(_PIPELINE_STEP_KINDS, identity) for identity in windowed)

@@ -16,6 +16,7 @@ from fractions import Fraction
 from functools import cache, lru_cache
 
 from tvbo.explore.ontology import ONTO_DIR
+from tvbo.specify.records import slot_of
 
 _UNIT_FACTS_PATH = ONTO_DIR / "unit_facts.json"
 
@@ -45,16 +46,6 @@ DEFAULT_TIME_UNIT = "ms"
 _TIME_UNIT_ATTRIBUTES = ("time_unit", "time_scale", "unit")
 
 
-def _field(scope, name):
-    """Read *name* off a datamodel object or a parsed-YAML mapping alike.
-
-    The multi-scale lowering works on the parsed dict before it is loaded into the datamodel, and asks the same question about the same slot.
-    """
-    if isinstance(scope, dict):
-        return scope.get(name)
-    return getattr(scope, name, None)
-
-
 def _chain(scope):
     """A scope argument as the tuple of scopes it stands for."""
     return scope if isinstance(scope, tuple) else (scope,)
@@ -68,11 +59,11 @@ def time_unit_of(*scopes, default=DEFAULT_TIME_UNIT):
     This is the only place the `ms` fallback is stated. It used to be stated in every scope at once through `ifabsent: ms`, which made an unset unit indistinguishable from a written one and so could not be inherited through — and separately at each call site, where the defaults had already drifted apart (`"s"` in one branch of the NeuroML adapter, `"ms"` in the others, and a LEMS emitter that appended `ms` unconditionally while its sibling read the declaration). A model in the database declares `s`, so those disagreed on real data.
     """
     for scope in scopes:
-        for candidate in (scope, _field(scope, "integration") if scope is not None else None):
+        for candidate in (scope, slot_of(scope, "integration") if scope is not None else None):
             if candidate is None:
                 continue
             for attribute in _TIME_UNIT_ATTRIBUTES:
-                declared = _field(candidate, attribute)
+                declared = slot_of(candidate, attribute)
                 if declared is None:
                     continue
                 text = str(getattr(declared, "text", declared)).strip()

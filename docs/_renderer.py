@@ -1,6 +1,6 @@
 """Custom quartodoc markdown renderer that supports ``Yields:`` sections.
 
-quartodoc's stock ``MdRenderer`` renders ``Returns:`` and ``Raises:`` sections but raises ``NotImplementedError: Unsupported type: DocstringSectionYields`` on the ``Yields:`` section griffe emits for generator functions (e.g. ``tvbo.generate.backends.neuroml.smallscale.lowering.connectivity_pairs``). ``Yields:`` is valid Google-style docstring syntax, so this subclass adds the two missing dispatch methods, rendering a ``Yields`` section as the same name/type/description table quartodoc already uses for ``Returns``.
+quartodoc's stock ``MdRenderer`` renders ``Returns:`` and ``Raises:`` sections but raises ``NotImplementedError: Unsupported type: DocstringSectionYields`` on the ``Yields:`` section griffe emits for generator functions (e.g. ``tvbo.specify.elaboration.populations.connectivity_pairs``). ``Yields:`` is valid Google-style docstring syntax, so this subclass adds the two missing dispatch methods, rendering a ``Yields`` section as the same name/type/description table quartodoc already uses for ``Returns``.
 
 Wired in via the generated quartodoc config's ``renderer: _renderer.py`` key (see ``scripts/tvbo_package_struct.py``). quartodoc imports this module from the working directory and instantiates the class named ``Renderer``, so that name is load-bearing. The leading underscore keeps Quarto from treating the file as a project input page.
 """

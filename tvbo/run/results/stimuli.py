@@ -13,7 +13,7 @@ def stimulus_waveforms(experiment) -> dict:
     """
     from sympy import Symbol
 
-    from tvbo.generate.backends.tvboptim.utils import is_data_driven_event
+    from tvbo.specify.elaboration.events import is_data_driven_event
     from tvbo.specify.elaboration.stimuli import active_stimulus_events
     from tvbo.specify.equations.expression import parse_eq
 

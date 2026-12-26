@@ -9,7 +9,7 @@
 <%namespace name="delay_carry" file="tvbo-tvboptim-delay-carry.py.mako"/>\
 <%namespace name="events" file="/model-events.mako"/>\
 <%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)">\
-<% from tvbo.generate.backends.tvboptim.utils import monitor_class_name %>\
+<% from tvbo.generate.backends.tvboptim.monitors import monitor_class_name %>\
         observations = Bunch()
 % for obs_name in observation_names:
 % if obs_name in network_observation_names:
@@ -34,7 +34,25 @@ from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
 from tvbo.specify.elaboration.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.generate.printing.template_helpers import docstring_text
-from tvbo.generate.backends.tvboptim.utils import step_identity, equation_stage_bindings, safe_name, iter_parameter_values, get_attr, is_network_observation, obs_has_all_args, get_observation_refs, parse_loss_function, parse_exploration, normalize_n_parallel, get_param_info, materialise_lazy_params, normalize_coupling_aliases, coupling_input_wiring, render_jax_default, get_mode_layout, get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix, classify_network_obs_inputs, coupling_param_keys, initial_conditions_axis_sv, noise_axis_param, graph_selection, observation_axes, parameter_keypath, has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name, analysis_settings, set_literal, forward_traced_observations, functions_by_name, draw_expression, initial_condition_draw, initial_state_key, stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_unknown_axis_parameter, refuse_initial_value_on_parameter_start, free_parameter_ref, refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable, kwargs_code, literal_code, spells_literal, called_name, laid_functions
+from tvbo.specify.elaboration.pipeline import step_identity, is_network_observation, has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, forward_traced_observations, functions_by_name, spells_literal
+from tvbo.generate.backends.tvboptim.equations import equation_stage_bindings, obs_has_all_args
+from tvbo.specify.records import safe_name
+from tvbo.generate.backends.tvboptim.literals import get_param_info, materialise_lazy_params, render_jax_default, coupling_param_keys, set_literal, free_parameter_ref, kwargs_code, literal_code
+from tvbo.generate.backends.tvboptim.losses import get_observation_refs, parse_loss_function, is_simple_callable
+from tvbo.generate.backends.tvboptim.explorations import parse_exploration, normalize_n_parallel
+from tvbo.generate.backends.tvboptim.couplings import normalize_coupling_aliases, coupling_input_wiring
+from tvbo.specify.elaboration.outputs import get_mode_layout
+from tvbo.generate.backends.tvboptim.stages import get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, selection_settings, stage_clock_settings, stage_definitions
+from tvbo.generate.backends.tvboptim.keypaths import network_axis_leaf, network_leaf_is_matrix, initial_conditions_axis_sv, noise_axis_param, parameter_keypath
+from tvbo.generate.backends.tvboptim.graph import classify_network_obs_inputs, graph_selection
+from tvbo.generate.backends.tvboptim.axes import observation_axes
+from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
+from tvbo.generate.backends.tvboptim.analyses import analysis_settings
+from tvbo.generate.backends.tvboptim.starts import draw_expression, initial_condition_draw, initial_state_key, stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_unknown_axis_parameter, refuse_initial_value_on_parameter_start, refuse_trial_starts_under_algorithms, resolve_optimization_starts
+from tvbo.generate.backends.tvboptim.noise import refuse_seed_outside_key_range
+from tvbo.specify.elaboration.observation_axes import called_name, laid_functions
+from tvbo.specify.elaboration.values import iter_parameter_values
+from tvbo.specify.records import slot_of
 from tvbo.specify.records import as_list
 from tvbo.specify.elaboration.nodes import get_node_param_overrides, get_node_state_overrides
 from tvbo.specify.elaboration.exploration import axis_scope
@@ -91,10 +109,9 @@ if isinstance(model_output_vars, str):
     model_output_vars = [model_output_vars]
 has_model_output = bool(model_output_vars)
 # Each declared output resolves to its channel in the recorded ordering, so the position follows the layout rather than the kind.
-from tvbo.generate.backends.tvboptim.utils import (
-    resolve_model_output_indices, format_channel_index, get_recorded_variable_names,
-    state_only_recorded_aux, state_only_derived_var_names, get_output_channels, observable_dims, TRAJECTORY_DIMS,
-)
+from tvbo.specify.elaboration.outputs import resolve_model_output_indices, get_recorded_variable_names, state_only_recorded_aux, state_only_derived_var_names, get_output_channels
+from tvbo.generate.backends.tvboptim.literals import format_channel_index
+from tvbo.specify.elaboration.observation_axes import observable_dims, TRAJECTORY_DIMS
 model_output_indices, model_output_names = resolve_model_output_indices(model, experiment)
 _, _, _recorded_var_names = get_recorded_variable_names(model, experiment)
 # The record=True channels a single run presents.
@@ -108,7 +125,9 @@ _cell_indices, _cell_names = (model_output_indices, model_output_names) if model
 
 # Extract state variable bounds (for BoundedSolver)
 # Uses SymPy oo so code printers emit the correct backend literal
-from tvbo.generate.backends.tvboptim.utils import get_state_bounds, format_bounds_array, get_noise_covariance
+from tvbo.specify.elaboration.values import get_state_bounds
+from tvbo.generate.backends.tvboptim.literals import format_bounds_array
+from tvbo.generate.backends.tvboptim.noise import get_noise_covariance
 state_bounds_lo, state_bounds_hi, has_state_bounds = get_state_bounds(model)
 state_bounds_lo_str = format_bounds_array(state_bounds_lo, 'jax')
 state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
@@ -141,14 +160,14 @@ has_delay = any(c.delayed for c in all_couplings.values() if c)
 interpolate_delays = any(bool(getattr(c, 'interpolate_delays', False)) for c in all_couplings.values() if c)
 
 # The graph the network's delays call for (`graph_selection`) and its representation are decided once, in Python, where the run path asks the same question.
-from tvbo.generate.backends.tvboptim.utils import emitted_graph as _emitted_graph
+from tvbo.generate.backends.tvboptim.graph import emitted_graph as _emitted_graph
 use_length_graph, use_delay_graph, _representation = _emitted_graph(network, has_delay)
 use_sparse = _representation == "sparse"
 # Tract length over conduction speed is brought onto the integration's clock where the emitted code divides the two itself.
-from tvbo.generate.backends.tvboptim.utils import length_clock_factor as _length_clock_factor
+from tvbo.generate.backends.tvboptim.graph import length_clock_factor as _length_clock_factor
 delay_clock_factor = _length_clock_factor(experiment) if use_length_graph else 1.0
 # A delay an axis states for the edges is in the network's time unit and is brought onto the clock the delay graph holds.
-from tvbo.generate.backends.tvboptim.utils import edge_delay_clock_factor as _edge_delay_clock_factor
+from tvbo.generate.backends.tvboptim.graph import edge_delay_clock_factor as _edge_delay_clock_factor
 _leaf_clock_factor = {'lengths': delay_clock_factor, 'delays': _edge_delay_clock_factor(experiment) if use_delay_graph else 1.0}
 
 
@@ -185,7 +204,10 @@ time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.generate.backends.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.generate.backends.tvboptim.analyses import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal
+from tvbo.generate.backends.tvboptim.reductions import resolve_reductions, streaming_block_size, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.graph import edge_const, node_label, node_const, used_const
+from tvbo.generate.backends.tvboptim.noise import one_noise_sigma
 from tvbo.specify.elaboration.connections import edge_label
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
@@ -214,7 +236,7 @@ _cs_value = float(_cs.value if hasattr(_cs, 'value') else _cs) if _cs is not Non
 conduction_speed = 'jnp.inf' if _cs_value == float('inf') else _cs_value
 
 # `transforms:` -> JAX, applied in create_network on the RAW weights, so the kit is self-contained.
-from tvbo.generate.backends.tvboptim.utils import weight_transform_codegen as _weight_transform_codegen
+from tvbo.generate.backends.tvboptim.graph import weight_transform_codegen as _weight_transform_codegen
 weight_transform_jax, weight_transform_const_env, weight_transform_needs_lengths, weight_transform_needs_network = _weight_transform_codegen(network)
 has_weight_transforms = bool(weight_transform_jax)
 weight_transform_distances_arg = "distances=distances, " if weight_transform_needs_lengths else ""
@@ -242,7 +264,7 @@ n_threads = int(exec_config.n_threads) if exec_config and exec_config.n_threads 
 precision = str(exec_config.precision) if exec_config and exec_config.precision else 'float64'
 accelerator = str(exec_config.accelerator) if exec_config and exec_config.accelerator else 'auto'
 # accelerator -> JAX_PLATFORMS: 'auto' delegates to JAX's own device detection (None here).
-from tvbo.generate.backends.tvboptim.utils import jax_platform as _jax_platform_of
+from tvbo.generate.backends.tvboptim.device import jax_platform as _jax_platform_of
 jax_platform = _jax_platform_of(accelerator)
 enable_x64 = precision == 'float64'
 settle_seed = getattr(experiment.run_noise, 'settle_seed', None)
@@ -310,7 +332,7 @@ if _ini is not None and str(getattr(_ini, 'method', '') or '') == 'from_working_
     }
 
 # The source run's whole recorded branch becomes a per-cell seed, so an analysis restarts at every branch point in parallel and shards, unlike the sequential scan that produced it.
-from tvbo.generate.backends.tvboptim.utils import bypasses_grid as _bypasses_grid_of, restarts_over_a_branch as _restarts_over_a_branch
+from tvbo.generate.backends.tvboptim.graph import bypasses_grid as _bypasses_grid_of, restarts_over_a_branch as _restarts_over_a_branch
 from_experiment_branch = _restarts_over_a_branch(experiment)
 
 # Detect parameters with distribution.axis == 'time' — these are stochastic
@@ -371,7 +393,7 @@ if has_noise and settle_seed is not None:
 from tvbo.specify.elaboration.stimuli import active_stimulus_events
 stimulus_events = active_stimulus_events(experiment)
 has_stimulus_events = len(stimulus_events) > 0
-from tvbo.generate.backends.tvboptim.utils import is_data_driven_event
+from tvbo.specify.elaboration.events import is_data_driven_event
 has_data_events = any(is_data_driven_event(ev) for ev in stimulus_events)
 
 def _event_is_stochastic(ev):
@@ -986,7 +1008,7 @@ for expl in exploration_list:
         args = observable.arguments or {}
 
         if args:
-            from tvbo.generate.backends.tvboptim.utils import parse_observable_args
+            from tvbo.generate.backends.tvboptim.explorations import parse_observable_args
 
             exp_info['observable_type'] = 'function_call'
             exp_info['observable_func'] = func_name
@@ -1072,7 +1094,7 @@ for expl in exploration_list:
         # expression and envelope settings carried on Exploration.parameters (Parameter.value
         # accepts strings and numbers). Delegates to tvboptim's adiabatic_scan at codegen.
         assert exp_info['axes'], f"adiabatic_scan exploration '{exp_info['name']}' requires one space axis"
-        from tvbo.generate.backends.tvboptim.utils import get_recorded_variable_names as _grvn_adia
+        from tvbo.specify.elaboration.outputs import get_recorded_variable_names as _grvn_adia
         _ap = dict(iter_parameter_values(expl.parameters))
         _asig = _ap.get('signal')
         assert _asig, f"adiabatic_scan '{exp_info['name']}' requires a 'signal' parameter (e.g. signal: {{value: 'y1 - y2'}})"
@@ -1213,7 +1235,7 @@ if has_refine and opt_integration is not None:
     raise NotImplementedError(f"optimization {optim_list[0].name!r} refines the points of an exploration, which runs at the experiment's integration, and states an integration of its own. Leave it out.")
 refine_info = list(refine_infos.values())[0] if refine_infos else None
 if timing:
-    from tvbo.generate.backends.tvboptim.utils import refuse_untimed_parts
+    from tvbo.generate.backends.tvboptim.explorations import refuse_untimed_parts
     refuse_untimed_parts(explorations, forward_run=not has_algorithms)
 
 # A multi-start fit (Optimization.starts), the experiment's one optimization, resolved or refused here; the run emits it in place of the single fit.
@@ -2439,7 +2461,9 @@ else:
 # with the derived-variable/parameter dependency graph — the template only calls it.
 # toposort_observations emits any observation that lists another as a `source` AFTER
 # that source; independents keep their input order.
-from tvbo.generate.backends.tvboptim.utils import toposort_observations, derived_equation_sample_period, per_node_equation_stage, refuse_unbound_equation_names, refuse_argument_expression, SOURCE_ARG_NAMES
+from tvbo.generate.backends.tvboptim.losses import toposort_observations
+from tvbo.generate.backends.tvboptim.equations import derived_equation_sample_period, per_node_equation_stage, refuse_unbound_equation_names, refuse_argument_expression
+from tvbo.specify.elaboration.pipeline import SOURCE_ARG_NAMES
 
 sorted_observation_names = list(observation_names)
 sorted_derived_obs_names = toposort_observations(sorted(derived_observation_names), derived_observations_dict, _all_observations)
@@ -4338,7 +4362,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 
 <%
     # The solver records every state and the presented result keeps the record=True channels resolved at the top (`_output_idx`), matching the tvb backend; the full trajectory above stays intact for observations and the warmup.
-    from tvbo.generate.backends.tvboptim.utils import get_recorded_variable_names as _grvn
+    from tvbo.specify.elaboration.outputs import get_recorded_variable_names as _grvn
     _, _requested_aux, result_var_names = _grvn(model, experiment)
 %>
     % if _record_subset:

@@ -11,7 +11,7 @@ import xarray as xr
 from matplotlib.collections import LineCollection
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 MEAN_A = np.array([0.045, 0.06, 0.072])
 MEAN_B = np.array([0.047, 0.058, 0.068])
@@ -38,7 +38,7 @@ def study(tmp_path):
 def _segments(study, encoding):
     layer = P.Layer(used=P.DataRef(analysis="spread", output="a_edges"), mark="errorbar", encoding=encoding)
     panel = P.Panel(panel_key="a", kind="cartesian", layers=[layer])
-    fig = bsplot.render(P.Figure(name="e", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+    fig = render(P.Figure(name="e", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
     (bars,) = [c for c in fig.axes[0].collections if isinstance(c, LineCollection)]
     return np.asarray(bars.get_segments())
 

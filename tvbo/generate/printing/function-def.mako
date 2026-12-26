@@ -24,8 +24,10 @@ Standalone usage (no model context):
 <%!
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.generate.printing.code import get_printer, render_verbatim
-from tvbo.generate.printing.template_helpers import argument_literal, array_literal, docstring_text, renders_equation
+from tvbo.generate.printing.code import get_printer
+from tvbo.generate.printing.verbatim import render_verbatim
+from tvbo.generate.printing.template_helpers import argument_literal, array_literal, docstring_text
+from tvbo.specify.elaboration.pipeline import renders_equation
 
 # =============================================================================
 # Helper Functions (Python code block - available to all defs)
@@ -99,7 +101,7 @@ def get_equation_rhs(func):
     return None
 
 
-from tvbo.generate.printing.template_helpers import get_source_code
+from tvbo.specify.elaboration.pipeline import get_source_code
 
 
 def get_enum_text(enum_val):

@@ -13,11 +13,9 @@ SOURCEDATA = study_path("sourcedata", root=ROOT)
 RESULTS = study_path("results", root=ROOT)
 FIGS = study_path("figures", root=ROOT)
 
-from tvbo.report.document.report import (
-    analysis_scalar, crossref_div, embed_path, figure_caption, figure_title,
-    figures_ordered, fmt, md_table, open_result, recipe_param, report_figure,
-    result_sidecar, sci, sidecar_value,
-)
+from tvbo.report.document.recorded import analysis_scalar, crossref_div, fmt, open_result, recipe_param, result_sidecar, sci, sidecar_value
+from tvbo.report.document.figures import embed_path, figure_caption, figure_title, figures_ordered, report_figure
+from tvbo.report.document.tables import md_table
 from tvbo.specify.datamodel import SimulationStudy
 
 STUDY = SimulationStudy.from_file("../{study}.yaml")

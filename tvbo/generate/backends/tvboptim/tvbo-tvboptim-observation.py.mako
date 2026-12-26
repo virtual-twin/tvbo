@@ -4,7 +4,18 @@
 <%
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.observations import last_sampling_kind, tvb_iround as _tvb_iround
-from tvbo.generate.backends.tvboptim.utils import get_attr, to_numeric, get_recorded_variable_names, adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples, equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars, observation_axes as _observation_axes, parse_reference, step_input, step_output_names, edge_const as _edge_const, collect_network_edge_arrays, node_label as _node_label, node_const as _node_const, collect_network_node_arrays, used_const as _used_const, collect_used_argument_arrays, functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count, _assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period, monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read
+from tvbo.specify.elaboration.outputs import get_recorded_variable_names
+from tvbo.generate.backends.tvboptim.monitors import adapt_class_reference_for_tvboptim, monitor_class_name
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, reduction_has_memory, _assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period
+from tvbo.generate.backends.tvboptim.equations import resolve_tail_samples, equation_step_code, observation_scalars as _observation_scalars
+from tvbo.specify.elaboration.pipeline import equation_constants, literal_arguments, parse_reference, step_input, step_output_names, functions_by_name as _functions_by_name, pipeline_step_name, obs_sources, obs_equation, observations_read
+from tvbo.generate.backends.tvboptim.axes import observation_axes as _observation_axes
+from tvbo.generate.backends.tvboptim.graph import edge_const as _edge_const, collect_network_edge_arrays, node_label as _node_label, node_const as _node_const, collect_network_node_arrays, used_const as _used_const, collect_used_argument_arrays
+from tvbo.generate.backends.tvboptim.kernels import kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count, kernel_arguments
+from tvbo.generate.backends.tvboptim.literals import render_jax_default
+from tvbo.specify.elaboration.observation_axes import called_name
+from tvbo.specify.elaboration.values import to_numeric, iter_parameter_values
+from tvbo.specify.records import slot_of, value_of
 from tvbo.specify.elaboration.connections import edge_label as _edge_label
 
 model = experiment.dynamics
@@ -42,12 +53,13 @@ functions_by_name = _functions_by_name(experiment)
 # User-defined function names for expression rendering
 user_functions = {name: name for name in functions_by_name.keys()}
 from tvbo.specify.elaboration.observations import canonical_observation_ref as _canonical_observation_ref, is_derived as _is_derived
-from tvbo.generate.printing.template_helpers import docstring_text, renders_equation
-_obs_raw = get_attr(experiment, 'observations', {})
+from tvbo.generate.printing.template_helpers import docstring_text
+from tvbo.specify.elaboration.pipeline import renders_equation
+_obs_raw = slot_of(experiment, 'observations', {})
 if hasattr(_obs_raw, 'items'):
     _all_observations = dict(_obs_raw.items())
 elif hasattr(_obs_raw, '__iter__') and not isinstance(_obs_raw, dict):
-    _all_observations = {get_attr(o, 'name', f'obs_{i}'): o for i, o in enumerate(_obs_raw)}
+    _all_observations = {slot_of(o, 'name', f'obs_{i}'): o for i, o in enumerate(_obs_raw)}
 else:
     _all_observations = {}
 # Raw observations only — derived ones are handled by the experiment-level DAG
@@ -59,15 +71,15 @@ observations = {n: o for n, o in _all_observations.items() if not _is_derived(o,
 # =============================================================================
 def parse_step(func, step_name):
     """Parse a pipeline step into a clean dict structure."""
-    _inp = _canonical_observation_ref(get_attr(func, 'input'), _all_observations)
+    _inp = _canonical_observation_ref(slot_of(func, 'input'), _all_observations)
     step = {
         'name': step_name,
-        'output': get_attr(func, 'output'),
+        'output': slot_of(func, 'output'),
         'input': str(_inp) if _inp else None,
         'callable': None,
         'equation': None,
         'equation_params': {},  # Local equation constants, not function args
-        'source_code': get_attr(func, 'source_code'),
+        'source_code': slot_of(func, 'source_code'),
         'arguments': {},
         'used': {},  # argument name -> the module constant holding the array its `used:` reads
         'arg_names': [],
@@ -75,15 +87,15 @@ def parse_step(func, step_name):
     }
 
     # Parse apply_on_dimension (for vmap generation)
-    apply_dim = get_attr(func, 'apply_on_dimension')
+    apply_dim = slot_of(func, 'apply_on_dimension')
     if apply_dim:
         step['apply_on_dimension'] = str(apply_dim).split('.')[-1]  # Handle 'DimensionType.node' -> 'node'
 
     # Parse callable (inline on FunctionCall or on Function)
-    c = get_attr(func, 'callable')
+    c = slot_of(func, 'callable')
     if c:
-        cname = get_attr(c, 'name')
-        cmodule = get_attr(c, 'module')
+        cname = slot_of(c, 'name')
+        cmodule = slot_of(c, 'module')
         step['callable'] = {
             'name': cname,
             'module': cmodule,
@@ -92,17 +104,17 @@ def parse_step(func, step_name):
         }
 
     # Parse equation
-    eq = get_attr(func, 'equation')
+    eq = slot_of(func, 'equation')
     if eq:
-        step['equation'] = get_attr(eq, 'rhs')
+        step['equation'] = slot_of(eq, 'rhs')
         # The equation's parameters are constants it binds when rendered, never arguments of the call.
         step['equation_params'], step['equation_derived'] = equation_constants(eq)
 
     # Parse arguments (these ARE function arguments), keyed by name (key == arg name).
-    for name, arg in (get_attr(func, 'arguments') or {}).items():
+    for name, arg in (slot_of(func, 'arguments') or {}).items():
         if name:
             step['arg_names'].append(name)
-            val = get_attr(arg, 'value')
+            val = slot_of(arg, 'value')
             if val is not None:
                 step['arguments'][name] = _canonical_observation_ref(val, _all_observations)
 
@@ -110,27 +122,27 @@ def parse_step(func, step_name):
     if not (step['source_code'] or step['callable'] or step['equation']):
         fn_def = functions_by_name.get(step_name)
         if fn_def:
-            step['source_code'] = get_attr(fn_def, 'source_code')
+            step['source_code'] = slot_of(fn_def, 'source_code')
 
-            fn_callable = get_attr(fn_def, 'callable')
+            fn_callable = slot_of(fn_def, 'callable')
             if fn_callable:
-                cname = get_attr(fn_callable, 'name')
-                cmodule = get_attr(fn_callable, 'module')
+                cname = slot_of(fn_callable, 'name')
+                cmodule = slot_of(fn_callable, 'module')
                 step['callable'] = {
                     'name': cname,
                     'module': cmodule,
                     'full_call': f"{cmodule}.{cname}" if cmodule else cname,
                 }
 
-            fn_eq = get_attr(fn_def, 'equation')
+            fn_eq = slot_of(fn_def, 'equation')
             if fn_eq:
-                step['equation'] = get_attr(fn_eq, 'rhs')
+                step['equation'] = slot_of(fn_eq, 'rhs')
 
             # Merge function arguments (step args take precedence), keyed by name.
-            for name, arg in (get_attr(fn_def, 'arguments') or {}).items():
+            for name, arg in (slot_of(fn_def, 'arguments') or {}).items():
                 if name and name not in step['arg_names']:
                     step['arg_names'].append(name)
-                val = get_attr(arg, 'value')
+                val = slot_of(arg, 'value')
                 if name and val is not None and name not in step['arguments']:
                     step['arguments'][name] = to_numeric(_canonical_observation_ref(val, _all_observations))
 
@@ -169,7 +181,7 @@ def analyze_pipeline(pipeline):
 def is_kernel_generator(step_name):
     """Check if function is a kernel generator (has time_range)."""
     fn_def = functions_by_name.get(step_name)
-    return fn_def and get_attr(fn_def, 'time_range')
+    return fn_def and slot_of(fn_def, 'time_range')
 
 def observation_scalars(obs):
     """The scalars an observation's equations and kernels bind by name, on this experiment's integration step."""
@@ -187,14 +199,14 @@ def observation_equation_code(equation, input_var, obs, obs_name, what, bound):
     """The expression an observation's *equation* (its ``equation`` or ``time_stamps``, named *what* in errors) emits over *input_var*, its symbols read from the locals *bound* names, in the authored operation order."""
     literals, derived = equation_constants(equation)
     return equation_step_code(
-        get_attr(equation, 'rhs'), input_var, {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
+        slot_of(equation, 'rhs'), input_var, {**obs['agg_params'], **literals}, derived, observation_scalars(obs),
         f"Observation {obs_name!r} {what}", functions_by_name, bound=bound,
     )
 
 def time_stamps_code(obs, obs_name):
     """The expression an observation's declared ``time_stamps`` emits for its output's ``ts``, over ``_time`` (the measured window's stamps) and ``_n_out`` (the output length); None when it declares none."""
     equation = obs.get('time_stamps')
-    if equation is None or not get_attr(equation, 'rhs'):
+    if equation is None or not slot_of(equation, 'rhs'):
         return None
     return observation_equation_code(equation, '_final', obs, obs_name, 'time_stamps', {'t': '_time', 'n': '_n_out'})
 
@@ -210,10 +222,10 @@ def parse_class_reference(class_ref, obs):
     if not class_ref:
         return None
 
-    _warmup = get_attr(class_ref, 'warmup')
+    _warmup = slot_of(class_ref, 'warmup')
     result = {
-        'name': get_attr(class_ref, 'name'),
-        'module': get_attr(class_ref, 'module'),
+        'name': slot_of(class_ref, 'name'),
+        'module': slot_of(class_ref, 'module'),
         'constructor_args': {},
         'constructor_arg_codes': {},
         'call_args': {},
@@ -224,9 +236,9 @@ def parse_class_reference(class_ref, obs):
     }
 
     # Parse constructor_args
-    for arg in (get_attr(class_ref, 'constructor_args') or []):
-        name = get_attr(arg, 'name')
-        val = get_attr(arg, 'value')
+    for arg in (slot_of(class_ref, 'constructor_args') or []):
+        name = slot_of(arg, 'name')
+        val = slot_of(arg, 'value')
         if name:
             parsed_value = to_numeric(val) if val is not None else None
             result['constructor_args'][str(name)] = parsed_value
@@ -234,9 +246,9 @@ def parse_class_reference(class_ref, obs):
                 result['constructor_arg_codes'][str(name)] = repr(parsed_value)
 
     # Parse call_args
-    for arg in (get_attr(class_ref, 'call_args') or []):
-        name = get_attr(arg, 'name')
-        val = get_attr(arg, 'value')
+    for arg in (slot_of(class_ref, 'call_args') or []):
+        name = slot_of(arg, 'name')
+        val = slot_of(arg, 'value')
         if name:
             result['call_args'][str(name)] = val
 
@@ -252,22 +264,22 @@ class_ref_imports = {}  # {module: set(class_names)}
 for obs_name, obs in observations.items():
     info = {
         'name': obs_name,
-        'label': get_attr(obs, 'label', ''),
-        'description': get_attr(obs, 'description', ''),
+        'label': slot_of(obs, 'label', ''),
+        'description': slot_of(obs, 'description', ''),
         'source': None,
         # Regular observations derive from simulation state, not other observations
         # DerivedObservation uses source_observations (plural) - handled separately
         'pipeline': [],
         'class_reference': None,  # New: direct class reference
-        'period': get_attr(obs, 'period'),  # Sampling period (ms) for time computation
-        'downsample_period': get_attr(obs, 'downsample_period'),  # Intermediate period a kernel is sampled on, when declared
+        'period': slot_of(obs, 'period'),  # Sampling period (ms) for time computation
+        'downsample_period': slot_of(obs, 'downsample_period'),  # Intermediate period a kernel is sampled on, when declared
         'tail_samples': resolve_tail_samples(obs, dt),  # Last N samples before aggregation; a `tail_duration` is converted here
-        'aggregation': get_attr(obs, 'aggregation'),  # Aggregation type (mean, last, first, etc.)
-        'history_join': str(get_attr(obs, 'history_join') or 'per_segment'),  # How a kernel observation joins the history in front of its window
-        'time_stamps': get_attr(obs, 'time_stamps'),  # The output's declared time axis, an Equation, or None
-        'output_variable_name': get_attr(obs, 'output_variable_name') or '{name}',  # Pattern each kept variable's name is written through
+        'aggregation': slot_of(obs, 'aggregation'),  # Aggregation type (mean, last, first, etc.)
+        'history_join': str(slot_of(obs, 'history_join') or 'per_segment'),  # How a kernel observation joins the history in front of its window
+        'time_stamps': slot_of(obs, 'time_stamps'),  # The output's declared time axis, an Equation, or None
+        'output_variable_name': slot_of(obs, 'output_variable_name') or '{name}',  # Pattern each kept variable's name is written through
         # Resolved once from the observation's generic `parameters` slot, so any parametric aggregation reads its values by name.
-        'agg_params': dict(iter_parameter_values(get_attr(obs, 'parameters'))),
+        'agg_params': dict(iter_parameter_values(slot_of(obs, 'parameters'))),
         # A dynamics observer resolves to a streaming reducer; None means the pipeline path applies.
         'reduction': reductions[obs_name] if reductions is not None else resolve_reduction(obs, experiment),
     }
@@ -275,7 +287,7 @@ for obs_name, obs in observations.items():
     info['tail_steps'] = resolve_tail_samples(obs, dt, per_step=True) if info['reduction'] is not None else None
 
     # Check for class_reference first (takes precedence over pipeline)
-    class_ref = get_attr(obs, 'class_reference')
+    class_ref = slot_of(obs, 'class_reference')
     if class_ref:
         info['class_reference'] = parse_class_reference(class_ref, obs)
         # Collect import
@@ -290,13 +302,13 @@ for obs_name, obs in observations.items():
     info['equation'] = obs_equation(obs)
 
     # Parse pipeline - handle FunctionCall objects
-    for step_index, func_call in enumerate(get_attr(obs, 'pipeline') or []):
+    for step_index, func_call in enumerate(slot_of(obs, 'pipeline') or []):
         # FunctionCall can have:
         # 1. function: reference to a defined Function
         # 2. callable: inline callable specification (no function reference needed)
 
-        func_ref = get_attr(func_call, 'function')
-        inline_callable = get_attr(func_call, 'callable')
+        func_ref = slot_of(func_call, 'function')
+        inline_callable = slot_of(func_call, 'callable')
         step_name = pipeline_step_name(func_call, step_index)
 
         if func_ref:
@@ -305,7 +317,7 @@ for obs_name, obs in observations.items():
             # Parse using Function definition with FunctionCall overrides
             step = parse_step(func_def or func_call, step_name)
             # Override output from FunctionCall if specified (func_call's output takes precedence)
-            fc_output = get_attr(func_call, 'output')
+            fc_output = slot_of(func_call, 'output')
             if fc_output:
                 step['output'] = fc_output
         else:
@@ -313,13 +325,13 @@ for obs_name, obs in observations.items():
             step = parse_step(func_call, step_name)
 
         # Override arguments from FunctionCall if provided (keyed by name)
-        for name, arg in (get_attr(func_call, 'arguments') or {}).items():
-            val = get_attr(arg, 'value')
+        for name, arg in (slot_of(func_call, 'arguments') or {}).items():
+            val = slot_of(arg, 'value')
             if name and val is not None:
                 step['arguments'][str(name)] = val
                 if str(name) not in step['arg_names']:
                     step['arg_names'].append(str(name))
-            elif name and get_attr(arg, 'used') is not None:
+            elif name and slot_of(arg, 'used') is not None:
                 step['used'][str(name)] = _used_const(arg.used)
 
         info['pipeline'].append(step)
@@ -335,9 +347,9 @@ for obs_name, obs in observations.items():
 
 observation_reads = observations_read(obs_list, observations, var_names)
 for fname, fdef in functions_by_name.items():
-    c = get_attr(fdef, 'callable')
+    c = slot_of(fdef, 'callable')
     if c:
-        module = get_attr(c, 'module')
+        module = slot_of(c, 'module')
         if module:
             callable_imports.setdefault(module, set())
 
@@ -365,17 +377,17 @@ used_argument_arrays = collect_used_argument_arrays(experiment)
 bids_dir = None
 structural_measures = None
 if network_obs_keys:
-    network = get_attr(experiment, 'network', None)
+    network = slot_of(experiment, 'network', None)
     if network:
-        structural_measures = list(get_attr(network, 'structural_measures', None) or []) or None
-        _bids_dir_raw = get_attr(network, 'bids_dir', None)
+        structural_measures = list(slot_of(network, 'structural_measures', None) or []) or None
+        _bids_dir_raw = slot_of(network, 'bids_dir', None)
         if _bids_dir_raw:
             from pathlib import Path
             _bids_path = Path(_bids_dir_raw)
             if not _bids_path.is_absolute():
                 # Resolve relative to YAML spec file's parent directory
                 # e.g., YAML at database/experiments/foo.yaml with bids_dir: ../networks/bids/dk
-                _source_file = get_attr(experiment, '_source_file', None)
+                _source_file = slot_of(experiment, '_source_file', None)
                 if _source_file:
                     _bids_path = (Path(_source_file).parent / _bids_dir_raw).resolve()
                 else:
@@ -619,7 +631,7 @@ ${ind}_new_${s['name']} = ${jc(s['update'], s.get('text'))}
     Bind each observer constant by name in the reducer closure the init/update/finalize triple shares: a literal inlines, and a sourced or produced operator is read once through `_load_constant`, so a large array never enters the generated source. `kind` names the observer in the error a constant that reached render unmaterialised raises.
 </%doc>\
 <%
-    from tvbo.generate.backends.tvboptim.utils import render_jax_default
+    from tvbo.generate.backends.tvboptim.literals import render_jax_default
 %>\
 % for _pname, _pdef in rpars.items():
 % if _pdef.get('lazy'):
@@ -634,7 +646,7 @@ ${ind}_new_${s['name']} = ${jc(s['update'], s.get('text'))}
 <%def name="render_recurrence_reduction(red, name, s_idx, dt, tail=None)">\
 <%
     from tvbo.generate.printing.code import render_expression
-    from tvbo.generate.printing.code import render_verbatim
+    from tvbo.generate.printing.verbatim import render_verbatim
     _is_median = red.get('statistic', 'mean') == 'median'
     _period_steps = red.get('period_steps')
     # A pure accumulator folds the sample at skip; a memory-dependent observer has no predecessor there, so it starts after.
@@ -824,7 +836,7 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
 </%doc>\
 <%
     from tvbo.generate.printing.code import render_expression
-    from tvbo.generate.printing.code import render_verbatim
+    from tvbo.generate.printing.verbatim import render_verbatim
     _G = red['n_groups']
     _period = red['period_steps']
     _src = red['source']
@@ -1457,7 +1469,7 @@ class ${class_name}(AbstractMonitor):
 
     # Joined per segment, the steps before the kernel's consumer run on the history and on the window separately and meet at its input, as tvboptim's HRFBold joins its `history`.
     _kernel_outputs = {step_output_var(st)[1:] for st in static_steps} | {st['name'] for st in static_steps}
-    _join_idx = next((i for i, st in enumerate(pipeline) if st not in static_steps and any(str(get_attr(v, 'value', v)) in _kernel_outputs for v in (st.get('arguments') or {}).values())), None)
+    _join_idx = next((i for i, st in enumerate(pipeline) if st not in static_steps and any(str(value_of(v)) in _kernel_outputs for v in (st.get('arguments') or {}).values())), None)
     _segmented = bool(_carries_warmup and obs.get('history_join') == 'per_segment' and _join_idx is not None)
     _pre_steps = [st for st in pipeline[:_join_idx] if st not in static_steps] if _segmented else []
     _segment_out = step_output_var(_pre_steps[-1]) if _pre_steps else '_data'
@@ -1467,7 +1479,7 @@ class ${class_name}(AbstractMonitor):
     _kernel_rows = _kernel_sample_count(_kernel_step['name'], _kernel_step.get('arguments'), functions_by_name, observation_scalars(obs)) if _segmented else 0
     for _st in _pre_steps:
         for _v in (_st.get('arguments') or {}).values():
-            _v = get_attr(_v, 'value', _v)
+            _v = value_of(_v)
             if isinstance(_v, str) and (_v in var_names or _v.split('.')[0] in referenced_observations):
                 raise ValueError(
                     f"Observation {obs_name!r} step {_st['name']!r} reads {_v!r}, but joined per segment (history_join: per_segment) "
@@ -1530,7 +1542,7 @@ class ${class_name}(AbstractMonitor):
 % if obs['equation']:
 
     def _observe(self, data):
-        """The observed signal ``${docstring_text(get_attr(obs['equation'], 'rhs'))}`` at every step of *data*, the recorded trajectory, reading ${', '.join(obs['sources'])} from their own columns."""
+        """The observed signal ``${docstring_text(slot_of(obs['equation'], 'rhs'))}`` at every step of *data*, the recorded trajectory, reading ${', '.join(obs['sources'])} from their own columns."""
 % for _src, _col in zip(obs['sources'], source_cols):
         _${_src} = data[:, ${_col}:${_col + 1}, :]
 % endfor

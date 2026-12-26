@@ -11,7 +11,7 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 REPS, STEPS = 4, 6
 
@@ -46,7 +46,7 @@ def _figure(encoding, mark="line"):
 
 def test_one_line_per_entry_in_one_colour_keyed_once(study):
     """Four repetitions draw four lines in the layer's colour and opacity, each against its own wall time, and the key holds the layer once."""
-    ax = bsplot.render(_figure({"x": "wall_time", "detail": "repetition"}), str(study), str(study / "out.png")).axes[0]
+    ax = render(_figure({"x": "wall_time", "detail": "repetition"}), str(study), str(study / "out.png")).axes[0]
     assert len(ax.lines) == REPS
     assert {to_rgba(line.get_color(), line.get_alpha()) for line in ax.lines} == {to_rgba("#4169e1", 0.25)}
     assert [line.get_xdata()[-1] for line in ax.lines] == pytest.approx([1.0, 2.0, 3.0, 4.0])
@@ -64,4 +64,4 @@ def test_one_line_per_entry_in_one_colour_keyed_once(study):
 def test_a_detail_that_cannot_split_the_layer_is_refused(study, encoding, mark, match):
     """Beside a colour channel the parts would be told apart after all, a scatter has no lines to split, and a missing dimension names nothing to split along."""
     with pytest.raises(ValueError, match=match):
-        bsplot.render(_figure(encoding, mark), str(study), str(study / "out.png"))
+        render(_figure(encoding, mark), str(study), str(study / "out.png"))

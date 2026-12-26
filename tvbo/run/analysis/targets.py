@@ -495,7 +495,7 @@ def write(study, results_root, source_dir=None, *, compress: bool = True) -> lis
     import xarray as xr
     import yaml
 
-    from tvbo.run.analysis.analysis_io import _ref_record
+    from tvbo.run.analysis.record import _ref_record
     from tvbo.run.results.io import write_container
     from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 

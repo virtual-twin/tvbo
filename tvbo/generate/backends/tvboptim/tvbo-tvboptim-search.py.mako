@@ -14,7 +14,7 @@ monolithic experiment template and inserted only when the strategy is present:
 Resolution (axis→state-path, log10 decode, free-param bounds, metric observations) is done in the experiment template's context blocks (`exp_info['nsga2_axes']`, `refine_infos`); these defs only lay out the code from that clean metadata. The heavy imports (`_np`, `_Problem`, `_NSGA2`, `_pymoo_minimize`, `_HV`) and `device_split` live at the top of the generated module gated by `has_nsga2`; `DataAxis`/`Space`/`ParallelExecution` (has_explorations) and `Parameter`/`BoundedParameter` (has_optimization) are reused. Each `ParallelExecution` takes its pmap and vmap widths from `device_split` at run time, so a declared width runs on the devices that process has.
 </%doc>
 <%!
-from tvbo.generate.backends.tvboptim.utils import kwargs_code
+from tvbo.generate.backends.tvboptim.literals import kwargs_code
 
 def obs_acc(oa, name):
     """Emit a `.data`-unwrapping access of observation `name` off a results Bunch `oa`."""

@@ -3,8 +3,20 @@
 import json
 import keyword
 import numbers
+from collections.abc import Mapping
 
 import numpy as np
+
+
+def slot_of(record, name: str, default=None):
+    """What *record*, a datamodel object or the mapping a recipe states it by, holds in the slot *name*; *default* where it holds nothing there or there is no record."""
+    value = record.get(name) if isinstance(record, Mapping) else getattr(record, name, None)
+    return default if value is None else value
+
+
+def value_of(entry):
+    """The ``value`` of *entry*, a parameter or an argument as an object or a mapping, or *entry* itself where it is a bare value."""
+    return entry.get("value", entry) if isinstance(entry, Mapping) else getattr(entry, "value", entry)
 
 
 def as_list(obj) -> list:

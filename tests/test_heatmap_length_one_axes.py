@@ -12,7 +12,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 
 def _draw(root, nodes):
@@ -29,7 +29,7 @@ def _draw(root, nodes):
     figure = P.Figure(
         name="m", layout="a", panel_numbers=False, panels={"a": P.Panel(panel_key="a", kind="heatmap", layers=[layer])}
     )
-    fig = bsplot.render(figure, str(root), str(root / "out.png"))
+    fig = render(figure, str(root), str(root / "out.png"))
     return np.asarray(fig.axes[0].collections[0].get_array()).reshape(3, 2)
 
 

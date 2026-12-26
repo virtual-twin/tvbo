@@ -263,11 +263,11 @@ def _strength():
 
 def _ran(tmp_path, name):
     """The results directory a study run leaves after running analysis *name*, whose callable is this module's ``_<name>``."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.execute import run_analysis
     from tvbo.specify.datamodel import Analysis
 
     results = tmp_path / "results"
-    analysis_io.run_analysis(Analysis(name=name, callable={"name": f"_{name}", "module": __name__}), results)
+    run_analysis(Analysis(name=name, callable={"name": f"_{name}", "module": __name__}), results)
     return results
 
 

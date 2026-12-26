@@ -16,7 +16,9 @@ Output:
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import referenced
 from tvbo.specify.elaboration.coupling import parse_list_elements
-from tvbo.generate.backends.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_rows_read
+from tvbo.generate.backends.tvboptim.literals import get_param_info
+from tvbo.generate.backends.tvboptim.couplings import normalize_coupling_aliases, resolve_coupling_spec, coupling_rows_read
+from tvbo.specify.elaboration.outputs import get_mode_layout
 
 # Two modes: experiment (full pipeline) or standalone (single coupling)
 if 'experiment' in context.keys():

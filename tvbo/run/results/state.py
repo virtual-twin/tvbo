@@ -153,18 +153,6 @@ class SimulationState(Pytree):
         noise.sigma_vec = sv
         return self
 
-    def set_sigma_many(self, mapping: dict):
-        """Set multiple sigma values using a dict: { 'V': 0.02, 'W': 0.0 }."""
-        import jax.numpy as jnp
-
-        noise = self._ensure_noise_holder()
-        sv = jnp.zeros((self.n_state_variables,), dtype=jnp.asarray(self.dt).dtype)
-        for k, v in (mapping or {}).items():
-            idx = self.get_state_variable_index(k)
-            sv = sv.at[idx].set(jnp.asarray(v, dtype=sv.dtype))
-        noise.sigma_vec = sv
-        return self
-
     class _NoiseSetter:
         def __init__(self, state, index):
             self._state = state
@@ -196,8 +184,7 @@ class SimulationState(Pytree):
             self._names = state.state_variable_names
 
         def __getattr__(self, name):
-            idx = self._state.get_state_variable_index(name)
-            return SimulationState._StateVarProxy(self._state, idx)
+            return self[name]
 
         def __getitem__(self, key):
             idx = self._state.get_state_variable_index(key)

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 
-"""A model or a network as a PyRates circuit, and back.
+"""A model or a network as a PyRates circuit.
 
-A circuit is PyRates' own YAML: an `OperatorTemplate` per model (`operator_template`), a node per population and the `CircuitTemplate` that joins them (`to_pyrates_yaml_string`). `circuit_yaml` writes the circuit of an experiment; `from_pyrates_yaml` and `from_pyrates_yaml_all` read operators back as models.
+A circuit is PyRates' own YAML: an `OperatorTemplate` per model (`operator_template`), a node per population and the `CircuitTemplate` that joins them (`circuit_of`). `circuit_yaml` writes the circuit of an experiment, and `tvbo.generate.backends.pyrates.reader` reads operators back as models.
 """
 
 from __future__ import annotations
@@ -14,8 +14,15 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from tvbo.generate.backends.base import refuse_declared_delays
+from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, edge_param, network_couplings
+from tvbo.specify.elaboration.nodes import dynamics_library, node_dynamics_name
+from tvbo.specify.elaboration.values import run_seed
+from tvbo.specify.methods.network.edges import _holds_tract
+from tvbo.specify.methods.network.nodes import _label_or_id
+
 if TYPE_CHECKING:
-    from tvbo.specify.datamodel import Dynamics, Network
+    from tvbo.specify.datamodel import Dynamics
 
 COUPLING_SENT, COUPLING_SUM = "coupling_sent", "summed"
 """The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`). The second is shorter than PyRates's own ``target_idx``, also with the place `_placed` adds: PyRates orders its vectorized equations by the shortest name in an indexed left-hand side, so a longer one is read before the edges have written it wherever a node receives no connection."""
@@ -80,17 +87,9 @@ def refuse_shared_circuit_labels(network) -> None:
             )
 
 
-def _unrename_pyrates(name: str) -> str:
-    """Reverse PYRATES_REPL: restore original TVBO name from PyRates-safe name."""
+def tvbo_name(name: str) -> str:
+    """The name tvbo gives what PyRates calls *name*, `PYRATES_REPL` read backwards."""
     return _PYRATES_REPL_REVERSE.get(name, name)
-
-
-def _unrename_expr(expr_str: str) -> str:
-    """Reverse PYRATES_REPL in an expression string (whole-word replacement)."""
-    for pyrates_name, orig_name in _PYRATES_REPL_REVERSE.items():
-        # Word-boundary replacement to avoid partial matches
-        expr_str = re.sub(r"\b" + re.escape(pyrates_name) + r"\b", orig_name, expr_str)
-    return expr_str
 
 
 def _holds(condition):
@@ -178,6 +177,16 @@ def _renamed_scope(model, repl: dict[str, str]) -> dict:
     return scope
 
 
+def _opening(model, seed: int | None, instances: int) -> dict[str, float]:
+    """The state every node of *model* opens on: the draw of *seed* (`baked_opening`), or each variable's initial value where it is None."""
+    from tvbo.specify.elaboration.starts import baked_opening
+    from tvbo.specify.elaboration.values import initial_value
+
+    if seed is None:
+        return {name: initial_value(variable) for name, variable in (model.state_variables or {}).items()}
+    return baked_opening(model, seed, "pyrates", instances)
+
+
 def operator_template(
     model,
     op_name: str | None = None,
@@ -201,9 +210,8 @@ def operator_template(
     Returns:
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
-    from tvbo.generate.printing.code import refuse_declared_names
-    from tvbo.specify.elaboration.starts import baked_opening
-    from tvbo.specify.elaboration.values import initial_value, parameter_number
+    from tvbo.generate.printing.reserved import refuse_declared_names
+    from tvbo.specify.elaboration.values import parameter_number
     from tvbo.specify.equations.dependencies import time_dependent_equations
     from tvbo.specify.equations.text import sympify as tvbo_sympify
 
@@ -225,10 +233,7 @@ def operator_template(
 
     equations: list[str] = []
     variables: dict[str, object] = {}
-    if seed is None:
-        opening = {key: initial_value(sv) for key, sv in (model.state_variables or {}).items()}
-    else:
-        opening = baked_opening(model, seed, "pyrates", instances)
+    opening = _opening(model, seed, instances)
 
     for key, dv in (model.derived_variables or {}).items():
         display = repl.get(key, key)
@@ -281,12 +286,11 @@ def sent_openings(model, opening: dict[str, float]) -> dict[str, float]:
     }
 
 
-def node_values(model, network, seed: int, instances: int) -> list[dict[str, float]]:
+def node_values(model, network, seed: int | None, instances: int) -> list[dict[str, float]]:
     """What each node of *network* states for itself over the operator of *model*, one dictionary per node in declaration order, keyed as PyRates names the variables: the parameters and the initial state it declares (`node_parameter_arrays`, `node_initial_states`), and what it sends down its edges in that state (`sent_openings`)."""
     from tvbo.specify.elaboration.nodes import node_initial_states, node_parameter_arrays
-    from tvbo.specify.elaboration.starts import baked_opening
 
-    shared = np.array([*baked_opening(model, seed, "pyrates", instances).values()])
+    shared = np.array([*_opening(model, seed, instances).values()])
     openings = node_initial_states(network, model, np.tile(shared[:, None], len(network.nodes)))
     parameters = node_parameter_arrays(network, model)
     operator, _ = network_operator(model, network)
@@ -325,7 +329,6 @@ def joined(sent: dict[int, str], received: dict[int, str]) -> list[tuple[str, st
 
 def coupling_reads(model, network) -> dict[str, str]:
     """The state each global coupling input of *model* that the coupling function of *network* writes reads at the sending node, by the wiring every backend shares (`tvbo.specify.elaboration.coupling.accumulated_states`): an input another input's name or ``source`` leaves without a coupling receives none."""
-    from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.coupling import accumulated_states
 
     return accumulated_states(model, network_couplings(network))
@@ -341,9 +344,9 @@ def coupled_model(model, coupling, reads):
 
     Raises:
         NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), or a parameter holds one value per node.
-        ValueError: *model* declares a name one of these variables has (`tvbo.generate.printing.code.refuse_declared_names`).
+        ValueError: *model* declares a name one of these variables has (`tvbo.generate.printing.reserved.refuse_declared_names`).
     """
-    from tvbo.generate.printing.code import refuse_declared_names
+    from tvbo.generate.printing.reserved import refuse_declared_names
     from tvbo.specify import datamodel as dm
     from tvbo.specify.elaboration.coupling import sent_states
     from tvbo.specify.elaboration.values import is_array_valued, parameter_number
@@ -421,8 +424,6 @@ def network_operator(model, network) -> tuple[Dynamics, tuple[dict[int, str], di
     Raises:
         NotImplementedError: the network declares several couplings, which one weight per connection does not tell apart.
     """
-    from tvbo.specify.elaboration.connections import network_couplings
-
     couplings = network_couplings(network)
     if not couplings:
         return model, edge_channel(model)
@@ -438,290 +439,102 @@ def driven_input(name: str) -> str:
     return f"{name}_driven"
 
 
-def to_pyrates_yaml_string(
-    dynamics: Dynamics | dict[str, Dynamics] | None = None,
-    network: Network | None = None,
-    fortran: bool = False,
-    seed: int | None = 0,
-    edges: bool = True,
-    time_unit: str | None = None,
-) -> str:
-    """Export to complete PyRates experiment YAML (model + network, ready to run).
+def nodes_by_model(network, models: dict) -> dict[str, dict]:
+    """The nodes of *network* that run each model, by its name: its operator, the labels of the nodes in the circuit and their rows in the matrices of the network. A node that names no model runs the first of *models*."""
+    placed: dict[str, dict] = {}
+    for row, node in enumerate(network.nodes):
+        name = node_dynamics_name(node, next(iter(models)))
+        own = placed.setdefault(name, {"op": f"{name}_op", "nodes": [], "rows": []})
+        own["nodes"].append(circuit_label(_label_or_id(node.label, node.id)))
+        own["rows"].append(row)
+    return placed
 
-    This generates a self-contained YAML with OperatorTemplate, NodeTemplate, and CircuitTemplate - everything needed to run with PyRates.
 
-    Parameters
-    ----------
-    dynamics : Dynamics or dict[str, Dynamics], optional
-        TVBO Dynamics model for single-node experiment, or a dictionary of dynamics models keyed by name for heterogeneous networks.
-    network : Network, optional
-        TVBO Network for multi-node experiment.
-    fortran : bool, optional
-        Whether the YAML is compiled by PyRates's Fortran backend, which the AUTO-07p continuation uses; its operators then rename the symbols that differ only in case (`pyrates_names`).
-    seed : int or None, optional
-        The run's seed, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
-    edges : bool, optional
-        Whether the circuit is run with the edges written here. Under a delayed coupling, or none declared, each carries the delay the network gives it (`Network.calculate_delays`), and a network that declares its delays (`Network.declares_delays`) is refused; a caller that replaces the edges passes False.
-    time_unit : str, optional
-        The clock the circuit is integrated on, the network's own time unit when None; the delays are written on it.
+def _connections(network, time_unit: str | None) -> list[tuple[int, int, float, float]]:
+    """Each connection of *network* as its source and target row, its weight and the delay it is integrated with: the edges it places, an undirected one in both directions under a coupling function, else the entries of its weight matrix.
 
-    Returns:
-    -------
-    str
-        The YAML of the circuit.
+    Raises:
+        NotImplementedError: *network* declares its delays (`refuse_declared_delays`).
+    """
+    delayed = connections_delayed(network)
+    refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
+    placed = network._placed_edges()
+    weights = None if placed else dense_matrix(network, "weight")
+    delays = np.zeros((len(network.nodes),) * 2)
+    if delayed and (network.states_delays() or _holds_tract(network.lengths_matrix)):
+        delays = np.nan_to_num(network.calculate_delays(output_unit=time_unit))
+    if weights is not None:
+        return [(j, i, float(weights[i, j]), float(delays[i, j])) for i, j in np.argwhere(np.asarray(weights) != 0)]
+    row = {node.id: k for k, node in enumerate(network.nodes)}
+    listed = {(edge.source, edge.target) for edge in placed}
+    coupled = bool(network_couplings(network))
+    connections = []
+    for edge in placed:
+        source, target, weight = row[edge.source], row[edge.target], float(edge_param(edge, "weight", 1.0))
+        connections.append((source, target, weight, float(delays[target, source])))
+        if coupled and not edge.directed and (edge.target, edge.source) not in listed:
+            connections.append((target, source, weight, float(delays[target, source])))
+    return connections
+
+
+def circuit_of(models: dict, network=None, fortran: bool = False, seed: int | None = 0, edges: bool = True, time_unit=None):
+    """The PyRates YAML of *models* on the nodes of *network*, complete to be run: an operator and a node template per model, and the circuit that joins the nodes. It is named after the network, else after the model of its single node.
+
+    Args:
+        models: The models by name, the first of which runs on every node that names none.
+        network: The network, one node when None.
+        fortran: Whether PyRates's Fortran backend compiles it, which the AUTO-07p continuation uses; the operators then rename the symbols that differ only in case (`pyrates_names`).
+        seed: The seed of the run, on which each operator opens at the draw tvb and jax open on (`operator_template`); None for a continuation, which starts from each variable's initial value.
+        edges: Whether the connections are written. A caller that joins the nodes itself passes False.
+        time_unit: The clock the circuit is integrated on, the network's own time unit when None; the delays are written on it.
+
+    Raises:
+        ValueError: *models* is empty.
     """
     from tvbo.generate import templates
-    from tvbo.generate.backends.base import refuse_declared_delays
-    from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
-    from tvbo.specify.methods.network.edges import _holds_tract
+    from tvbo.specify.datamodel import Network
 
+    network = network or Network(number_of_nodes=1)
     refuse_shared_circuit_labels(network)
-    delayed = connections_delayed(network)
-    if edges:
-        refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
-    weights = delays = None
-    if edges and hasattr(network, "matrix"):
-        if not network._placed_edges():
-            weights = dense_matrix(network, "weight")
-        if delayed and (network.states_delays() or _holds_tract(network.lengths_matrix)):
-            delays = np.nan_to_num(network.calculate_delays(output_unit=time_unit))
-    template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
-
-    heterogeneous = isinstance(dynamics, dict)
-    return str(
-        template.render(
-            model=None if heterogeneous else dynamics,
-            network=network,
-            dynamics=dynamics if heterogeneous else {},
-            fortran=fortran,
-            seed=seed,
-            edges=edges,
-            weights=weights,
-            delays=delays,
+    connections = _connections(network, time_unit) if edges else []
+    if not models:
+        raise ValueError(
+            "this network names no model for its nodes, and a PyRates circuit runs one on each; render the experiment that runs it."
         )
+    placed = nodes_by_model(network, models)
+    nodes, operators, channels = {}, [], {}
+    for name, own in placed.items():
+        model, instances = models[name], len(own["nodes"])
+        operator, sent_and_received = network_operator(model, network)
+        operators.append(operator_template(operator, own["op"], fortran=fortran, seed=seed, instances=instances))
+        stated = node_values(model, network, seed, instances)
+        for label, row in zip(own["nodes"], own["rows"], strict=True):
+            nodes[row] = {"label": label, "model": name, "op": own["op"], "values": stated[row]}
+            channels[row] = sent_and_received
+    joins = [
+        (
+            f"{nodes[source]['label']}/{nodes[source]['op']}/{sent}",
+            f"{nodes[target]['label']}/{nodes[target]['op']}/{received}",
+            weight,
+            delay,
+        )
+        for source, target, weight, delay in connections
+        for sent, received in joined(channels[source][0], channels[target][1])
+    ]
+    alone = f"{next(iter(placed))}_circuit" if len(nodes) == 1 else "tvbo_circuit"
+    return templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako").render(
+        circuit=circuit_label(network.label or alone),
+        operators=operators,
+        nodes=[nodes[row] for row in sorted(nodes)],
+        joins=joins,
     )
 
 
 def circuit_yaml(experiment, edges: bool = True) -> str:
-    """The circuit of the elaborated *experiment*, its stimuli written into the models, on the draw of its seed and on its clock. The PyRates script passes *edges* False, since it joins the nodes from the matrices itself."""
-    from tvbo.specify.elaboration.nodes import dynamics_library
+    """The circuit of the elaborated *experiment*, its stimuli written into the models, on the draw of its seed and on its clock (`circuit_of`)."""
     from tvbo.specify.elaboration.stimuli import write_out_stimuli
-    from tvbo.specify.elaboration.values import run_seed
 
     experiment = write_out_stimuli(experiment)
-    return to_pyrates_yaml_string(
-        dynamics=experiment.dynamics if experiment.network is None else dynamics_library(experiment),
-        network=experiment.network,
-        seed=run_seed(experiment),
-        time_unit=experiment._clock(),
-        edges=edges,
+    return circuit_of(
+        dynamics_library(experiment), experiment.network, seed=run_seed(experiment), edges=edges, time_unit=experiment._clock()
     )
-
-
-# Alias for backward compatibility
-def _pyrates_to_python_expr(expr: str) -> str:
-    """Convert PyRates expression syntax to Python/sympy compatible syntax.
-
-    PyRates uses:
-    - ^ for exponentiation (Python uses **)
-    """
-    return expr.replace("^", "**")
-
-
-def from_pyrates_yaml(filepath: str, operator_key: str | None = None) -> dict:
-    """Load a PyRates YAML file and return dict for Dynamics constructor.
-
-    Parameters
-    ----------
-    filepath : str
-        Path to PyRates YAML file.
-    operator_key : str, optional
-        Name of the specific OperatorTemplate to load (without _op suffix).
-        If None, loads the first OperatorTemplate found.
-
-    Returns:
-    -------
-    dict
-        Dictionary suitable for Dynamics(**dict) constructor.
-
-    Raises:
-    ------
-    ValueError
-        If operator_key is specified but not found in the file.
-    """
-    import yaml
-
-    with open(filepath, encoding="utf-8") as f:
-        yaml_data = yaml.safe_load(f)
-
-    # Find all OperatorTemplates
-    operators = {}
-    for template_name, template_def in yaml_data.items():
-        if not isinstance(template_def, dict):
-            continue
-        if template_def.get("base") == "OperatorTemplate":
-            parsed = _parse_single_operator(template_name, template_def)
-            operators[parsed["name"]] = parsed
-
-    if not operators:
-        raise ValueError(f"No OperatorTemplate found in {filepath}")
-
-    if operator_key is not None:
-        if operator_key not in operators:
-            available = list(operators.keys())
-            raise ValueError(f"Operator '{operator_key}' not found. Available: {available}")
-        return operators[operator_key]
-
-    # Return first operator if no key specified
-    return next(iter(operators.values()))
-
-
-def _parse_single_operator(template_name: str, template_def: dict) -> dict:
-    """Parse a single OperatorTemplate into a Dynamics-compatible dict.
-
-    Automatically reverses PYRATES_REPL renames (e.g. ``y_`` -> ``y``, ``gamma_`` -> ``gamma``) so that round-tripped models recover the original TVBO variable names.
-    """
-    state_variables = {}
-    parameters = {}
-    derived_variables = {}
-    output = []  # List of variable names (references to state_variables or derived_variables)
-
-    # Extract name from OperatorTemplate, removing _op suffix
-    name = template_name
-    for suffix in ("_op", "_Op", "Op"):
-        if name.endswith(suffix):
-            name = name[: -len(suffix)]
-            break
-
-    description = template_def.get("description")
-
-    # Parse equations
-    equations = template_def.get("equations", [])
-    if isinstance(equations, str):
-        equations = [equations]
-
-    variables = template_def.get("variables", {})
-
-    for eq in equations:
-        eq = str(eq).strip()
-
-        # Check if differential equation (var' = rhs or d/dt * var = rhs)
-        match_prime = re.match(r"(\w+)'\s*=\s*(.+)", eq)
-        match_ddt = re.match(r"d/dt\s*\*\s*(\w+)\s*=\s*(.+)", eq)
-
-        if match_prime or match_ddt:
-            match = match_prime or match_ddt
-            raw_var = match.group(1)
-            raw_rhs = _pyrates_to_python_expr(match.group(2))
-            # Reverse PYRATES_REPL renames
-            var_name = _unrename_pyrates(raw_var)
-            rhs = _unrename_expr(raw_rhs)
-
-            initial_value = None
-            var_spec = variables.get(raw_var)  # YAML uses renamed key
-            if isinstance(var_spec, str):
-                # Handle variable(value) syntax
-                if "variable(" in var_spec:
-                    iv_match = re.search(r"variable\(([\d.e+-]+)\)", var_spec)
-                    if iv_match:
-                        initial_value = float(iv_match.group(1))
-                # Handle output(value) syntax - still a state variable with initial value
-                elif "output(" in var_spec:
-                    iv_match = re.search(r"output\(([\d.e+-]+)\)", var_spec)
-                    if iv_match:
-                        initial_value = float(iv_match.group(1))
-
-            state_variables[var_name] = {
-                "name": var_name,
-                "equation": {"lhs": var_name, "rhs": rhs},
-                "initial_value": initial_value,
-            }
-        else:
-            match = re.match(r"(\w+)\s*=\s*(.+)", eq)
-            if match:
-                raw_var = match.group(1)
-                raw_rhs = _pyrates_to_python_expr(match.group(2))
-                var_name = _unrename_pyrates(raw_var)
-                rhs = _unrename_expr(raw_rhs)
-
-                var_spec = variables.get(raw_var)
-                # All non-differential equations go to derived_variables
-                derived_variables[var_name] = {
-                    "name": var_name,
-                    "equation": {"lhs": var_name, "rhs": rhs},
-                }
-                # If marked as output, add name to output list
-                if var_spec == "output" or (isinstance(var_spec, str) and "output(" in var_spec):
-                    output.append(var_name)
-
-    _consumed_raw = set()  # raw names already taken as state variables or derived
-    for eq in equations:
-        eq = str(eq).strip()
-        m = re.match(r"(\w+)'\s*=\s*", eq) or re.match(r"d/dt\s*\*\s*(\w+)\s*=\s*", eq) or re.match(r"(\w+)\s*=\s*", eq)
-        if m:
-            _consumed_raw.add(m.group(1))
-
-    for raw_var, var_spec in variables.items():
-        if raw_var in _consumed_raw:
-            continue
-        # Also skip if unrenamed version was consumed
-        var_name = _unrename_pyrates(raw_var)
-
-        if isinstance(var_spec, (int, float)):
-            parameters[var_name] = {
-                "name": var_name,
-                "value": float(var_spec),
-            }
-        elif isinstance(var_spec, str):
-            if var_spec.startswith("variable") or var_spec == "variable":
-                continue  # Already handled as state variable
-            # Handle input(value) syntax - treat as parameter with default value
-            input_match = re.match(r"input\(([\d.e+-]+)\)", var_spec)
-            if input_match:
-                parameters[var_name] = {
-                    "name": var_name,
-                    "value": float(input_match.group(1)),
-                }
-
-    return {
-        "name": name,
-        "description": description,
-        "state_variables": state_variables,
-        "parameters": parameters,
-        "derived_variables": derived_variables,
-        "output": output,
-    }
-
-
-def from_pyrates_yaml_all(filepath: str) -> dict[str, dict]:
-    """Load a PyRates YAML file and return dict of all Dynamics.
-
-    Parameters
-    ----------
-    filepath : str
-        Path to PyRates YAML file.
-
-    Returns:
-    -------
-    dict[str, dict]
-        Dictionary mapping operator names to Dynamics-compatible dicts.
-        Keys are the clean names (without _op suffix).
-    """
-    import yaml
-
-    with open(filepath, encoding="utf-8") as f:
-        yaml_data = yaml.safe_load(f)
-
-    dynamics_dict = {}
-
-    for template_name, template_def in yaml_data.items():
-        if not isinstance(template_def, dict):
-            continue
-
-        base = template_def.get("base", "")
-
-        if base == "OperatorTemplate":
-            dynamics_data = _parse_single_operator(template_name, template_def)
-            dynamics_dict[dynamics_data["name"]] = dynamics_data
-
-    return dynamics_dict

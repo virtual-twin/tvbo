@@ -23,6 +23,8 @@ from typing import Any
 
 import numpy as np
 
+from tvbo.specify.records import slot_of, value_of
+
 _CACHE: dict[tuple, Any] = {}
 """Resolved arrays, keyed by content rather than object identity.
 
@@ -80,10 +82,6 @@ def clear_cache() -> None:
 
 
 # --------------------------------------------------------------------------- helpers
-
-
-def _slot(obj: Any, name: str, default: Any = None) -> Any:
-    return getattr(obj, name, default) if obj is not None else default
 
 
 def _resolve_path(source: str, source_dir: Path | None) -> Path | None:
@@ -395,23 +393,23 @@ def _argument_values(producer: Any, context: Any, where: str) -> dict:
     from tvbo.specify.sources.arguments import argument_value
 
     out = {}
-    for k, a in keyed_items(_slot(producer, "arguments", None), "arguments"):
-        used = _slot(a, "used")
+    for k, a in keyed_items(slot_of(producer, "arguments", None), "arguments"):
+        used = slot_of(a, "used")
         if used is not None:
             named = f"{where}, argument {str(k)!r}"
             out[str(k)] = argument_value(a, named, **_reference_context(context, used, named))
             continue
-        value = _slot(a, "value", a)
+        value = value_of(a)
         out[str(k)] = _resolve_ref(value, context, where) if is_reference(value) else value
     return out
 
 
 def _producer_spec(producer: Any, param_name: str, context: Any) -> tuple:
     """The producer's ``(module, name, kwargs)`` — its identity and its inputs."""
-    call = _slot(producer, "callable", None)
+    call = slot_of(producer, "callable", None)
     if call is None:
         raise ValueError(f"Parameter {param_name!r} declares a producer with no `callable:`.")
-    module, name = str(_slot(call, "module", "")), str(_slot(call, "name", ""))
+    module, name = str(slot_of(call, "module", "")), str(slot_of(call, "name", ""))
     if not module or not name:
         raise ValueError(
             f"Parameter {param_name!r}: producer callable needs both `module` and `name` "
@@ -459,7 +457,7 @@ def _call_producer(producer: Any, param_name: str, context: Any) -> Any:
     spec = _producer_spec(producer, param_name, context)
     module, name, _ = spec
     produced = _producer_bundle(producer, param_name, context, spec)
-    output = _slot(producer, "output", None)
+    output = slot_of(producer, "output", None)
 
     if output:
         # A callable returning several named arrays (e.g. a bundle of mesh operators) is selected by `output`, so one precompute serves many parameters and runs once.
@@ -484,7 +482,7 @@ def _declared_name(obj: Any) -> str:
 
     Everything carrying the provenance triple is named, but not all of it is named ``name``: an ``Edge`` is identified by its ``label`` (the matrix it supplies).
     """
-    return str(_slot(obj, "name") or _slot(obj, "label") or "<unnamed>")
+    return str(slot_of(obj, "name") or slot_of(obj, "label") or "<unnamed>")
 
 
 def _provenance(param: Any) -> str | None:
@@ -492,7 +490,7 @@ def _provenance(param: Any) -> str | None:
 
     The schema states the three are mutually exclusive; enforce it here rather than let each entry point pick its own precedence. Two that disagreed (``resolve`` preferring the producer while ``materialise`` preferred the source) would hand the host and the generated code different values for one parameter, silently.
     """
-    declared = [n for n in ("value", "source", "producer") if _slot(param, n) is not None]
+    declared = [n for n in ("value", "source", "producer") if slot_of(param, n) is not None]
     if len(declared) > 1:
         raise ValueError(
             f"{_declared_name(param)!r} declares "
@@ -513,7 +511,7 @@ def is_lazy(param: Any) -> bool:
 
 def _source_file(param: Any, source_dir: Path | None, name: str) -> Path:
     """The existing file a ``source:`` parameter names, resolved against the spec dir."""
-    source = _slot(param, "source")
+    source = slot_of(param, "source")
     path = _resolve_path(str(source), source_dir)
     if path is None:
         raise ValueError(
@@ -546,16 +544,16 @@ def materialise(
 
     if kind == "source":
         path = _source_file(param, source_dir, name)
-        measure = _slot(param, "measure")
+        measure = slot_of(param, "measure")
         if not measure:
             raise ValueError(
                 f"Parameter {name!r}: a sourced constant must name its array with `measure:` for a backend to read it back."
             )
         return path, _checked_key(path, str(measure), name)
 
-    producer = _slot(param, "producer")
+    producer = slot_of(param, "producer")
     path = _produced_artifact(producer, name, context, cache_dir)
-    return path, _checked_key(path, _slot(producer, "output", None), name)
+    return path, _checked_key(path, slot_of(producer, "output", None), name)
 
 
 def bundle_outputs(param: Any) -> list[str]:
@@ -563,16 +561,16 @@ def bundle_outputs(param: Any) -> list[str]:
 
     A bundle is one call whose named arrays an observer reads each under its own name, so a function that builds a dozen mesh operators at once is declared once and overridden in one place.
     """
-    producer = _slot(param, "producer")
-    if producer is None or _slot(producer, "output") is not None:
+    producer = slot_of(param, "producer")
+    if producer is None or slot_of(producer, "output") is not None:
         return []
-    return [str(name) for name in _slot(producer, "outputs") or ()]
+    return [str(name) for name in slot_of(producer, "outputs") or ()]
 
 
 def materialise_bundle(param: Any, context: Any = None, cache_dir: Path | None = None) -> dict[str, tuple]:
     """Each output of the bundle parameter *param* (:func:`bundle_outputs`) as the ``(file, key)`` :func:`materialise` gives a single array, all from the one artifact its producer's call is cached in. An output the producer did not return is refused, naming the parameter."""
     name = _declared_name(param)
-    path = _produced_artifact(_slot(param, "producer"), name, context, cache_dir)
+    path = _produced_artifact(slot_of(param, "producer"), name, context, cache_dir)
     return {output: (path, _checked_key(path, output, name)) for output in bundle_outputs(param)}
 
 
@@ -646,7 +644,7 @@ def _declared_producers(root: Any, _seen: set | None = None):
     elif isinstance(root, (list, tuple, set)):
         children = list(root)
     else:
-        if _slot(root, "producer") is not None:
+        if slot_of(root, "producer") is not None:
             yield root
         children = list(getattr(root, "__dict__", {}).values())
     for child in children:
@@ -658,10 +656,10 @@ def producer_references(root: Any) -> list:
     from tvbo.specify.records import keyed_items
 
     return [
-        _slot(argument, "used")
+        slot_of(argument, "used")
         for owner in _declared_producers(root)
-        for _, argument in keyed_items(_slot(_slot(owner, "producer"), "arguments"), "arguments")
-        if _slot(argument, "used") is not None
+        for _, argument in keyed_items(slot_of(slot_of(owner, "producer"), "arguments"), "arguments")
+        if slot_of(argument, "used") is not None
     ]
 
 
@@ -672,9 +670,9 @@ def live_artifacts(root: Any, cache_dir: Path | None = None) -> tuple[set, set]:
     """
     paths, producers = set(), set()
     for owner in _declared_producers(root):
-        name = str(_slot(owner, "name", "<unnamed>"))
+        name = str(slot_of(owner, "name", "<unnamed>"))
         try:
-            module, fname, kwargs = _producer_spec(_slot(owner, "producer"), name, root)
+            module, fname, kwargs = _producer_spec(slot_of(owner, "producer"), name, root)
             path = _artifact_path(module, fname, _producer_key(module, fname, kwargs), cache_dir)
         except Exception:
             continue
@@ -705,16 +703,16 @@ def resolve(param: Any, source_dir: Path | None = None, context: Any = None) -> 
     """
     kind = _provenance(param)
     if kind == "value":
-        return _slot(param, "value")
+        return slot_of(param, "value")
     if kind is None:
         return None
 
     name = _declared_name(param)
     if kind == "producer":
-        return _call_producer(_slot(param, "producer"), name, context)
+        return _call_producer(slot_of(param, "producer"), name, context)
 
     path = _source_file(param, source_dir, name)
-    measure = _slot(param, "measure")
+    measure = slot_of(param, "measure")
     key = _source_key(path, measure)
     if key not in _CACHE:
         _CACHE[key] = _readonly(_read_source(path, measure))

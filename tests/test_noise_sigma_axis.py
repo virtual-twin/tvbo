@@ -7,7 +7,7 @@ Resolution is a pure string parser (`noise_axis_param`, mirroring `network_axis_
 
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import noise_axis_param
+from tvbo.generate.backends.tvboptim.keypaths import noise_axis_param
 
 
 # --- resolver (pure string parse) -------------------------------------------
@@ -267,7 +267,7 @@ def test_axis_keypath_routes_each_scope_to_its_sub_object(ax, expected):
 
     The grid binding, the warm-started/adiabatic sweep and the branch-analysis restart all need this string, and a scope missing from any one of them is silent: routing `noise.sigma` to `dynamics.sigma` sweeps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or nothing at all, and the run still completes with a plausible surface.
     """
-    from tvbo.generate.backends.tvboptim.utils import axis_keypath
+    from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
 
     assert axis_keypath(ax) == expected
 

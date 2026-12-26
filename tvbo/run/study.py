@@ -23,6 +23,7 @@ from typing import Any
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.datamodel.dialect import slot_record, state_nulls
+from tvbo.specify.elaboration.analyses import analysis_refs
 from tvbo.specify.elaboration.features import effective_backend
 from tvbo.specify.elaboration.references import experiment_ids, experiment_owner
 from tvbo.specify.records import keyed_items
@@ -422,7 +423,6 @@ def _analysis_inputs(analysis, root, ctx: dict | None, targets=None):
     if analysis is None or ctx is None:
         return ()
     from tvbo.run.provenance import input_containers
-    from tvbo.specify.elaboration.analyses import analysis_refs
 
     return input_containers(analysis_refs(analysis, targets), results_root=root, study_root=ctx["study_root"])
 
@@ -747,12 +747,14 @@ def _record_pin(owner, parameter: str, value) -> None:
 
 
 def pin_analysis_cell(analysis, pins: Iterable[tuple[str, Any]]) -> None:
-    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type a run of the whole sweep hands that cell (:func:`tvbo.run.analysis.analysis_io.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell. Each pin is kept in the analysis's ``_pinned_axes`` (:func:`_record_pin`), by parameter, which its container holds as a scalar coordinate (:func:`tvbo.run.analysis.analysis_io.run_analysis`), so a gather of the cells places each by what it holds.
+    """Hold each axis *pins* names at its value for THIS run, so *analysis* computes one cell of its sweep: the swept argument's literal ``value`` is set, in the type a run of the whole sweep hands that cell (:func:`tvbo.run.analysis.mapping.cell_value`), and the axis dropped (:func:`_drop_exploration_axis`), as :func:`apply_axis_pins` does for an experiment's cell. Each pin is kept in the analysis's ``_pinned_axes`` (:func:`_record_pin`), by parameter, which its container holds as a scalar coordinate (:func:`tvbo.run.analysis.execute.run_analysis`), so a gather of the cells places each by what it holds.
 
     Raises:
-        StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.run.analysis.analysis_io.swept_axes`); its axis over curated functions is no argument and is not pinned.
+        StudyRunError: A pin names no argument the analysis sweeps (:func:`tvbo.run.analysis.sweeps.swept_axes`); its axis over curated functions is no argument and is not pinned.
     """
-    from tvbo.run.analysis.analysis_io import CURATED_AXIS, cell_value, swept_axes
+    from tvbo.run.analysis.mapping import cell_value
+    from tvbo.run.analysis.record import CURATED_AXIS
+    from tvbo.run.analysis.sweeps import swept_axes
     from tvbo.specify.elaboration.analyses import analysis_name
 
     swept = {axis.parameter: axis for axis in swept_axes(analysis) if axis.parameter != CURATED_AXIS}
@@ -775,7 +777,7 @@ def _pin_element(experiment, path: str, element: str, value) -> None:
     The axis's domain for that element is replaced by the one value (each ``element_domains`` entry for it gets ``explored_values: [value]``, one added where the axis declares none), never removed, and the node declares the parameter at *value* (``network.nodes[i].parameters``, the per-node value every backend reads), so the base run and every cell agree on it. A parameter per node only through the values its nodes declare is declared per node (``shape: '(n_nodes,)'``), since a pin at the shared value would leave no node differing and the generated code would sweep it in lockstep. Everything is checked before anything is written, so a refused pin leaves the experiment as it was.
 
     Raises:
-        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` or a referenced array (``values``), each point a value for every node, which no element domain overrides, the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.generate.backends.tvboptim.utils.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
+        StudyRunError: *value* is not a number, no exploration axis sweeps *path*, an axis that does takes its values from a ``builder`` or a referenced array (``values``), each point a value for every node, which no element domain overrides, the element is neither a node index of the network nor one of its node labels, *path* binds somewhere other than the dynamics (a coupling, an external input or a reserved scope, as :func:`tvbo.generate.backends.tvboptim.keypaths.parameter_keypath` resolves it), or the parameter is not a per-node parameter of the dynamics.
     """
     from tvbo.specify import datamodel as dm
 
@@ -905,7 +907,7 @@ def _set_noise_amplitude(experiment, leaf: str, value, where: str) -> None:
     Raises:
         StudyRunError: *leaf* names no noise parameter an axis sweeps, the experiment drives no state variable, or it drives them at different amplitudes, which one value would overwrite; each message starts with *where*.
     """
-    from tvbo.generate.backends.tvboptim.utils import noise_axis_param
+    from tvbo.generate.backends.tvboptim.keypaths import noise_axis_param
     from tvbo.run.cells import noise_holders
     from tvbo.specify import datamodel as dm
     from tvbo.specify.elaboration.exploration import slot_step
@@ -1199,7 +1201,7 @@ def _study_analysis_stages(study, source_dir=None) -> tuple[list, list]:
 
     Returns two empty lists when the study declares none, so callers need no guard. A malformed schedule (duplicate name, unknown or circular ``used:``) raises here, before any experiment runs, rather than half way through a long study.
     """
-    from tvbo.run.analysis.analysis_io import schedule
+    from tvbo.run.analysis.order import schedule
     from tvbo.specify.elaboration.analyses import study_analyses
 
     analyses = study_analyses(study)
@@ -1239,7 +1241,8 @@ def warn_stale_analyses(
 
     ``recomputed`` names what this run actually produced, which both seeds the walk and drops out of its result. A transient analysis (``persist: false``) among them is recomputed by every run that reads it and seeds nothing: its other consumers go stale only through a persisted change upstream of it, which the walk reaches on its own. It is the CLOSURE, not what was asked for on the command line: a named analysis pulls a never-produced upstream in with it, and seeding on the request would miss every dependent of that upstream. The replication pairs and the scorecard *study* writes from its ``targets:`` are named too when they read anything this run produced or left stale, and so are the experiments of *records* that did not run whose saved result read a result this run re-computed or one of those analyses through a ``used:`` they declare (:meth:`SimulationExperiment.declared_references`), a bound argument or a parameter's value alike.
     """
-    from tvbo.run.analysis.analysis_io import container_path, dependents_of
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.order import dependents_of
     from tvbo.run.analysis.targets import CONTAINERS, reads_any
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
@@ -1316,13 +1319,13 @@ def _run_study_analyses(
     write_root: Path | None = None,
     parts: dict[str, list[Path]] | None = None,
 ) -> bool:
-    """Execute one stage of *study*'s declarative ``analyses:``, reading the results directory *root* and writing into *write_root* (default *root*); True when the stage held. An analysis named in *parts* gathers the containers listed for it (:func:`tvbo.run.analysis.analysis_io.run_analyses`).
+    """Execute one stage of *study*'s declarative ``analyses:``, reading the results directory *root* and writing into *write_root* (default *root*); True when the stage held. An analysis named in *parts* gathers the containers listed for it (:func:`tvbo.run.analysis.execute.run_analyses`).
 
     Each writes ``<write_root>/ana-<name>_result.h5`` — the container a figure layer or a later analysis binds with ``used: {analysis: <name>}``. Each container's provenance record names *study* as the one it belongs to, rooted by `provenance_root` from *out_dir* (``-o`` as the caller gave it) exactly as the experiments' records are. *base* is the study root the run writes into, which the progress lines name each container relative to.
 
     A failure is only ever SWALLOWED when there are completed experiments to protect. The ``before`` stage raises — nothing has run yet, and an experiment may source the missing analysis. A ``named`` stage (``--analysis``) raises too: it ran no experiments, the analysis is the whole of what was asked for, and a warning there would exit zero on a job that produced nothing. Only the ``after`` stage reports and returns False, because the experiments already succeeded and must not be lost to a reduction; the figures that would read the missing container are then skipped rather than drawn from absent data.
     """
-    from tvbo.run.analysis.analysis_io import run_analyses
+    from tvbo.run.analysis.execute import run_analyses
     from tvbo.specify.elaboration.analyses import is_persisted
 
     if not analyses:
@@ -1375,7 +1378,7 @@ def _transient_reads(study, before, records, source_dir) -> list:
 
     No earlier run keeps a transient analysis, so a run of some of a study's experiments (``--experiment``, a fan-out cell, a shard) computes these itself before them.
     """
-    from tvbo.run.analysis.analysis_io import analysis_closure
+    from tvbo.run.analysis.order import analysis_closure
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
     transient = {analysis_name(a) for a in before if not is_persisted(a)}
@@ -1401,12 +1404,13 @@ def run_named_analyses(
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
     Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run that reads from a *reads* apart from where it writes or runs one pinned cell, whose directory holds neither everything the targets read nor the whole sweep.
 
-    *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep; *parts* (``--parts-from``) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:`tvbo.run.analysis.analysis_io.run_analysis`), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.
+    *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep; *parts* (``--parts-from``) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:`tvbo.run.analysis.execute.run_analysis`), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.
 
     Raises:
         StudyRunError: *wanted* names nothing, names an analysis the study does not declare, is pinned or given parts while naming more than one, is both pinned and given parts, reads a persisted upstream *reads* does not hold, with *reads* apart from where it writes names an analysis together with one it reads, or an analysis it runs declares a package this environment lacks (:func:`require_declared`).
     """
-    from tvbo.run.analysis.analysis_io import analysis_closure, container_path
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.order import analysis_closure
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
     _import_figure_code_modules(study)

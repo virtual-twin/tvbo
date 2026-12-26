@@ -9,7 +9,9 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.declared import _refuse_beside
+from tvbo.run.analysis.renderers import _render
+from tvbo.run.analysis.sweeps import _evaluate
 from tvbo.specify.datamodel import Analysis
 
 SPECTRUM = xr.DataArray(np.arange(10.0).reshape(5, 2), dims=["frequency", "node"], coords={"node": ["a", "b"]})
@@ -38,7 +40,7 @@ def _procedure(steps, output, **slots):
 
 def test_an_analysis_output_axis_takes_its_declared_coordinate():
     """`frequency` is labelled `rfftfreq(nperseg, 1 / rate)` of the analysis's own arguments, which nothing else reads, and the node labels the input carries stay."""
-    out = analysis_io._evaluate(_analysis(), {"spectrum": SPECTRUM, **SETTINGS}, None)["observation__scaled"]
+    out = _evaluate(_analysis(), {"spectrum": SPECTRUM, **SETTINGS}, None)["observation__scaled"]
     np.testing.assert_array_equal(out["frequency"].values, np.fft.rfftfreq(8, 1 / 100.0))
     assert list(out["node"].values) == ["a", "b"]
     np.testing.assert_array_equal(out.values, 2 * SPECTRUM.values)
@@ -46,15 +48,13 @@ def test_an_analysis_output_axis_takes_its_declared_coordinate():
 
 def test_a_procedure_output_takes_its_declared_coordinate():
     output = {"bold": {"equation": {"rhs": "spectrum + 1"}, "coords": {"frequency": {"equation": {"rhs": "tr * arange(5)"}}}}}
-    out = analysis_io._render(_procedure({}, output), {"spectrum": SPECTRUM, "tr": 0.72})
+    out = _render(_procedure({}, output), {"spectrum": SPECTRUM, "tr": 0.72})
     np.testing.assert_allclose(out["bold"]["frequency"].values, 0.72 * np.arange(5), rtol=0, atol=0)
 
 
 def test_a_procedure_step_coordinate_is_carried_to_the_steps_after_it():
     steps = {"own": {"equation": {"rhs": "spectrum * 2"}, "coords": FREQUENCY}}
-    out = analysis_io._render(
-        _procedure(steps, {"halved": {"equation": {"rhs": "own / 2"}}}), {"spectrum": SPECTRUM, **SETTINGS}
-    )
+    out = _render(_procedure(steps, {"halved": {"equation": {"rhs": "own / 2"}}}), {"spectrum": SPECTRUM, **SETTINGS})
     np.testing.assert_array_equal(out["halved"]["frequency"].values, np.fft.rfftfreq(8, 1 / 100.0))
 
 
@@ -83,7 +83,7 @@ def test_a_procedure_step_coordinate_is_carried_to_the_steps_after_it():
 )
 def test_a_coordinate_that_cannot_label_its_axis_is_refused(coords, kwargs, match):
     with pytest.raises(ValueError, match=r"analysis 'scaled'.*" + match):
-        analysis_io._evaluate(_analysis(coords), {"spectrum": SPECTRUM, **kwargs}, None)
+        _evaluate(_analysis(coords), {"spectrum": SPECTRUM, **kwargs}, None)
 
 
 def test_a_coordinate_on_a_call_step_that_is_no_output_is_refused():
@@ -98,7 +98,7 @@ def test_a_coordinate_on_a_call_step_that_is_no_output_is_refused():
     with pytest.raises(
         ValueError, match=r"procedure steps 'own': declares `coords`.*a `call` step that is no output is never stored"
     ):
-        analysis_io._render(_procedure(steps, {"out": {"equation": {"rhs": "own"}}}), {"spectrum": SPECTRUM, **SETTINGS})
+        _render(_procedure(steps, {"out": {"equation": {"rhs": "own"}}}), {"spectrum": SPECTRUM, **SETTINGS})
 
 
 def test_a_coordinate_beside_a_table_is_refused():
@@ -108,7 +108,7 @@ def test_a_coordinate_beside_a_table_is_refused():
         coords={"row": {"equation": {"rhs": "arange(3)"}}},
     )
     with pytest.raises(ValueError, match=r"`coords`"):
-        analysis_io._refuse_beside(analysis)
+        _refuse_beside(analysis)
 
 
 _ROTOR = f"""
@@ -180,7 +180,7 @@ RATIO = xr.DataArray([1.0, 2.0, 3.0], dims=["model"], coords={"model": ["a", "b"
 def test_a_coordinate_that_is_no_dimension_is_joined_on_the_labels_of_its_axis():
     """`n_state_vars` lies along `model`; its argument labels the models in another order, and it is joined on those labels, not laid by position."""
     analysis = _analysis(coords={"n_state_vars": {"equation": {"rhs": "states"}, "dim": "model"}}, rhs="ratio * 2")
-    out = analysis_io._evaluate(analysis, {"ratio": RATIO, "states": STATES}, None)
+    out = _evaluate(analysis, {"ratio": RATIO, "states": STATES}, None)
     variable = next(iter(out.data_vars.values()))
     assert variable["n_state_vars"].dims == ("model",)
     np.testing.assert_array_equal(variable["n_state_vars"].values, [2, 4, 6])
@@ -200,7 +200,7 @@ def test_a_coordinate_that_is_no_dimension_is_joined_on_the_labels_of_its_axis()
 def test_a_joined_coordinate_that_cannot_be_joined_is_refused(states, match):
     analysis = _analysis(coords={"n_state_vars": {"equation": {"rhs": "states"}, "dim": "model"}}, rhs="ratio * 2")
     with pytest.raises(ValueError, match=match):
-        analysis_io._evaluate(analysis, {"ratio": RATIO, "states": states}, None)
+        _evaluate(analysis, {"ratio": RATIO, "states": states}, None)
 
 
 @pytest.mark.parametrize(
@@ -223,7 +223,7 @@ def test_a_joined_coordinate_whose_value_does_not_match_its_labels_is_refused(rh
     """The value is joined entry by entry on the labels of what it reads, so it holds one value per label, and the arguments it reads label its axis alike."""
     analysis = _analysis(coords={"n_state_vars": {"equation": {"rhs": rhs}, "dim": "model"}}, rhs="ratio * 2")
     with pytest.raises(ValueError, match=match):
-        analysis_io._evaluate(analysis, {"ratio": RATIO, **kwargs}, None)
+        _evaluate(analysis, {"ratio": RATIO, **kwargs}, None)
 
 
 NAMES = xr.DataArray(["six", "two", "four"], dims=["model"], coords={"model": ["c", "a", "b"]})
@@ -236,12 +236,12 @@ def test_an_argument_only_a_coordinate_reads_is_no_operand(holder):
     kwargs = {"ratio": RATIO, "names": NAMES}
     if holder == "step":
         steps = {"own": {"equation": {"rhs": "ratio * 2"}, "coords": KIND}}
-        out = analysis_io._render(_procedure(steps, {"o": {"equation": {"rhs": "own + 1"}}}), kwargs)["o"]
+        out = _render(_procedure(steps, {"o": {"equation": {"rhs": "own + 1"}}}), kwargs)["o"]
         np.testing.assert_array_equal(out.values, [3.0, 5.0, 7.0])
         return
     if holder == "analysis":
-        out = next(iter(analysis_io._evaluate(_analysis(coords=KIND, rhs="ratio * 2"), kwargs, None).data_vars.values()))
+        out = next(iter(_evaluate(_analysis(coords=KIND, rhs="ratio * 2"), kwargs, None).data_vars.values()))
     else:
-        out = analysis_io._render(_procedure({}, {"o": {"equation": {"rhs": "ratio * 2"}, "coords": KIND}}), kwargs)["o"]
+        out = _render(_procedure({}, {"o": {"equation": {"rhs": "ratio * 2"}, "coords": KIND}}), kwargs)["o"]
     assert out["kind"].values.tolist() == ["two", "four", "six"]
     np.testing.assert_array_equal(out.values, [2.0, 4.0, 6.0])

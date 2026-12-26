@@ -140,7 +140,7 @@ def _equation_functions() -> frozenset[str]:
     import numpy as np
 
     from tvbo.generate.backends.pde.utils import _OPERATOR_NAMES
-    from tvbo.generate.printing.code import _MODULE_ARRAY_FUNCTIONS
+    from tvbo.generate.printing.array_names import _MODULE_ARRAY_FUNCTIONS
     from tvbo.specify.equations.expression import _CHOICES, ARRAY_FUNCTIONS
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
@@ -320,14 +320,14 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
 
     An experiment is read elaborated (`SimulationExperiment.elaborate`, which leaves the record as it was) and, for a format that integrates, as its backend integrates it (`tvbo.specify.elaboration.integration.as_integrated`). Every backend passes through the same steps here, those that render through an adapter included: what is refused, then the render with every bound argument holding its value (`SimulationExperiment.arguments_bound`), then the pruning of unused imports (`tvbo.generate.printing.prune`) and the formatting (`tvbo.generate.printing.style`), in that order, since pruning edits statements and formatting the layout alone.
 
-    Refused are a method the backend does not integrate by where the file states one (`tvbo.specify.elaboration.features.refuse_unoffered_method`), text that could act in the code (`refuse_code_in_record`), a name the language reserves (`tvbo.generate.printing.code.refuse_reserved_names`), a transform aimed at a layer the network lacks (`Network.refuse_transforms_without_a_layer`), a coordinate of an observation that cannot be evaluated (`tvbo.generate.printing.expressions.declared_observation_coords`), and a bound array the render does not read.
+    Refused are a method the backend does not integrate by where the file states one (`tvbo.specify.elaboration.features.refuse_unoffered_method`), text that could act in the code (`refuse_code_in_record`), a name the language reserves (`tvbo.generate.printing.reserved.refuse_reserved_names`), a transform aimed at a layer the network lacks (`Network.refuse_transforms_without_a_layer`), a coordinate of an observation that cannot be evaluated (`tvbo.generate.printing.expressions.declared_observation_coords`), and a bound array the render does not read.
     """
     if not hasattr(experiment, "elaborate"):
         from tvbo.generate.parts import render as render_part
 
         return render_part(experiment, fmt_key, **kwargs)
-    from tvbo.generate.printing.code import refuse_reserved_names
     from tvbo.generate.printing.expressions import declared_observation_coords
+    from tvbo.generate.printing.reserved import refuse_reserved_names
     from tvbo.specify.elaboration.nodes import dynamics_library
     from tvbo.specify.records import keyed_items
 

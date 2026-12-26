@@ -7,18 +7,18 @@ import numpy as np
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.pyrates.circuit import (
     PYRATES_REPL,
-    circuit_label,
     circuit_yaml,
     coupling_reads,
     driven_input,
     joined,
     network_operator,
+    nodes_by_model,
 )
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
 from tvbo.specify.elaboration.exploration import cell_values, swept_output
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
-from tvbo.specify.elaboration.nodes import node_dynamics_name, node_parameter_arrays
+from tvbo.specify.elaboration.nodes import node_parameter_arrays
 from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
 from tvbo.specify.methods.network.edges import _holds_tract
@@ -115,7 +115,7 @@ class PyRatesAdapter(BaseAdapter):
     def _grid(self, expl) -> tuple:
         """The points of *expl* as PyRates' ``grid_search`` takes them: the values of each axis by its reference, and the variables and nodes each one sets."""
         dynamics_dict = self.build_dynamics_dict()
-        nmap = self._pyrates_node_map()
+        nmap = nodes_by_model(self.experiment.network, dynamics_dict)
 
         param_grid: dict = {}
         param_map: dict = {}
@@ -166,54 +166,7 @@ class PyRatesAdapter(BaseAdapter):
 
         return param_grid, param_map
 
-    def _pyrates_node_map(self) -> dict:
-        """Map each dynamics model to its PyRates operator name and node labels.
-
-        Mirrors the naming conventions of the PyRates YAML template exactly, so output paths and param_map entries resolve correctly.
-
-        Returns:
-        -------
-        dict
-            ``{dyn_name: {'op': str, 'nodes': list[str], 'rows': list[int]}}``, ``rows`` the place of each node in the network's matrices.
-        """
-        dynamics_dict = self.build_dynamics_dict()
-        exp = self.experiment
-        network = getattr(exp, "network", None)
-
-        nmap: dict[str, dict] = {}
-
-        if network and hasattr(network, "nodes") and network.nodes:
-            # Schema-based Network: each node declares its dynamics
-            default_dyn = next(iter(dynamics_dict), None)
-            for row, node in enumerate(network.nodes):
-                label = circuit_label(getattr(node, "label", None) or f"node_{node.id}")
-                dyn_name = node_dynamics_name(node, default_dyn)
-                if dyn_name:
-                    nmap.setdefault(dyn_name, {"op": f"{dyn_name}_op", "nodes": [], "rows": []})
-                    nmap[dyn_name]["nodes"].append(label)
-                    nmap[dyn_name]["rows"].append(row)
-        elif network is not None:
-            # Base Network/Connectome: all nodes share the default dynamics
-            n_nodes = getattr(network, "number_of_nodes", 0)
-            weights = dense_matrix(network, "weight")
-            if weights is not None:
-                n_nodes = weights.shape[0]
-            if hasattr(network, "node_labels") and network.node_labels:
-                labels = [circuit_label(lbl) for lbl in network.node_labels]
-            elif hasattr(network, "region_labels") and network.region_labels:
-                labels = [circuit_label(lbl) for lbl in network.region_labels]
-            else:
-                labels = [f"node_{i}" for i in range(n_nodes)]
-            dyn_name = next(iter(dynamics_dict))
-            nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": labels, "rows": list(range(len(labels)))}
-        else:
-            # Single dynamics → node 'p' (matches YAML template)
-            for dyn_name in dynamics_dict:
-                nmap[dyn_name] = {"op": f"{dyn_name}_op", "nodes": ["p"], "rows": [0]}
-
-        return nmap
-
     def _node_models(self) -> list[tuple]:
-        """Each model of the circuit with the operator and the nodes that run it (`_pyrates_node_map`)."""
+        """Each model of the circuit with the operator and the nodes that run it (`nodes_by_model`)."""
         models = self.build_dynamics_dict()
-        return [(models[name], info) for name, info in self._pyrates_node_map().items()]
+        return [(models[name], info) for name, info in nodes_by_model(self.experiment.network, models).items()]

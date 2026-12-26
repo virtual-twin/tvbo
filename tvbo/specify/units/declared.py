@@ -6,8 +6,8 @@ Only a declaration counts. A quantity nobody gave a unit has none here, the cloc
 from __future__ import annotations
 
 from tvbo.specify.elaboration.integration import integration_window
-from tvbo.specify.records import as_list
-from tvbo.specify.units import DECLARING_SLOTS, _field, normalize_unit, time_unit_of
+from tvbo.specify.records import as_list, slot_of
+from tvbo.specify.units import DECLARING_SLOTS, normalize_unit, time_unit_of
 
 _KEEPS_UNIT = frozenset({"none", "mean", "median", "std", "first", "last", "window"})
 """The aggregations whose result is in the unit of what they aggregate; a variance is in its square and a first passage is a time."""
@@ -18,14 +18,14 @@ _RECOMPUTES = ("iri", "pipeline", "equation", "functions", "class_reference", "d
 
 def _members(holder, slot: str) -> dict:
     """The collection *holder* keeps in *slot* as ``{name: member}``, from a record or a parsed mapping, keyed or listed."""
-    held = _field(holder, slot) or {}
-    pairs = held.items() if hasattr(held, "items") else ((_field(member, "name"), member) for member in held)
+    held = slot_of(holder, slot) or {}
+    pairs = held.items() if hasattr(held, "items") else ((slot_of(member, "name"), member) for member in held)
     return {str(name): member for name, member in pairs}
 
 
 def _unit(declared) -> str | None:
     """The unit *declared* states, itself a unit or a record with one, in the curated spelling where there is one."""
-    unit = declared if isinstance(declared, str) else _field(declared, "unit")
+    unit = declared if isinstance(declared, str) else slot_of(declared, "unit")
     text = str(getattr(unit, "value", getattr(unit, "text", unit)) or "").strip()
     return normalize_unit(text) or text or None
 
@@ -41,10 +41,10 @@ def _observed(observations: dict, quantities: dict) -> dict:
     def unit(name, seen=()):
         declared = observations[name]
         own = _unit(declared)
-        sources = [str(s) for s in as_list(_field(declared, "source"))]
-        how = _field(declared, "aggregation")
+        sources = [str(s) for s in as_list(slot_of(declared, "source"))]
+        how = slot_of(declared, "aggregation")
         how = str(getattr(how, "value", how) or "none")
-        if own or len(sources) != 1 or how not in _KEEPS_UNIT or any(_field(declared, slot) for slot in _RECOMPUTES):
+        if own or len(sources) != 1 or how not in _KEEPS_UNIT or any(slot_of(declared, slot) for slot in _RECOMPUTES):
             return own
         source = sources[0]
         if source in quantities:
@@ -56,7 +56,7 @@ def _observed(observations: dict, quantities: dict) -> dict:
 
 def experiment_units(experiment) -> dict:
     """``{name: unit}`` of what a run of *experiment*, a record or its parsed mapping, can store: the clock as ``time``, the observations, and the parameters, states and derived variables of its model, a coupling's and an event's parameters also as ``<coupling>.<name>`` and ``<event>.<name>``. A quantity declared without a unit maps to ``None``."""
-    network = _field(experiment, "network")
+    network = slot_of(experiment, "network")
     held = {
         f"{key}.{name}": unit
         for slot, scope in (("coupling", network), ("events", experiment))
@@ -64,7 +64,7 @@ def experiment_units(experiment) -> dict:
         for name, unit in _quantities(member).items()
     }
     bare = {name.rsplit(".", 1)[-1]: unit for name, unit in held.items()}
-    quantities = {**held, **bare, **_quantities(network), **_quantities(_field(experiment, "dynamics"))}
+    quantities = {**held, **bare, **_quantities(network), **_quantities(slot_of(experiment, "dynamics"))}
     observed = _observed(_members(experiment, "observations"), quantities)
     return {**quantities, **observed, "time": time_unit_of(experiment, network, default=None)}
 
@@ -80,7 +80,7 @@ def stated_labels(experiment) -> dict:
 
 def analysis_units(analysis) -> dict:
     """``{output or coordinate: unit}`` as *analysis* declares it: in ``units``, and on the variables and axes of the table it converts."""
-    table = _field(analysis, "table")
+    table = slot_of(analysis, "table")
     return {
         name: _unit(member)
         for slots in ((table, "index"), (table, "variables"), (analysis, "units"))

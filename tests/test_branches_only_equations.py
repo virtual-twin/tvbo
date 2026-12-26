@@ -92,12 +92,12 @@ def test_the_report_renders_the_branches(model: Dynamics):
 
 @pytest.mark.backend_core
 def test_equation_groups_carry_every_collection(model: Dynamics):
-    """`report.model_equation_groups` resolves all three, so no template needs to parse."""
-    from tvbo.report.document import report
+    """`tvbo.report.document.equations.model_equation_groups` resolves all three, so no template needs to parse."""
+    from tvbo.report.document.equations import equation_name, model_equation_groups
 
-    groups = report.model_equation_groups(model)
-    assert [report.equation_name(eq) for eq in groups["state"]] == ["v"]
-    assert [report.equation_name(eq) for eq in groups["derived"]] == ["gated"]
-    assert [report.equation_name(eq) for eq in groups["derived_parameters"]] == ["scale"]
+    groups = model_equation_groups(model)
+    assert [equation_name(eq) for eq in groups["state"]] == ["v"]
+    assert [equation_name(eq) for eq in groups["derived"]] == ["gated"]
+    assert [equation_name(eq) for eq in groups["derived_parameters"]] == ["scale"]
     for kind in ("state", "derived", "derived_parameters"):
         assert groups[kind][0].rhs.is_Piecewise, f"{kind} did not resolve to a Piecewise"

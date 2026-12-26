@@ -1,18 +1,18 @@
 """Built-in panels for distributions: a Histogram container drawn on its own bins, and two quantities of the same entries as a joint density with each one's distribution on its margin.
 
-Registered into :data:`tvbo.report.figures.bsplot.CUSTOM_PANELS` when :mod:`tvbo.report.figures.bsplot` is imported, as the surface and network panels are, so a spec reaches them with ``kind: custom`` and ``render: histogram`` or ``render: joint_density`` and needs no ``code_modules``.
+Registered into :data:`tvbo.report.figures.registry.CUSTOM_PANELS` when :mod:`tvbo.report.figures.script` is imported, as the surface and network panels are, so a spec reaches them with ``kind: custom`` and ``render: histogram`` or ``render: joint_density`` and needs no ``code_modules``.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from tvbo.report.figures.bsplot import _open_ds, load_layer, register_panel, resolve_colormap
 from tvbo.report.figures.colormaps import resolve as _resolve_cmap
+from tvbo.report.figures.containers import _open_ds, load_layer
+from tvbo.report.figures.theme import resolve_colormap
 from tvbo.specify.sources.dataref import match_output
 
 
-@register_panel("histogram")
 def histogram_panel(fig, ax, ctx):
     """The counts of a ``tvbo:functions/Histogram`` container as bars that each fill their bin, the bins read from the container's own ``edge``.
 
@@ -76,7 +76,6 @@ def _margin(m, values: np.ndarray, kind: str, bins: int, color, sideways: bool):
     m.set_axis_off()
 
 
-@register_panel("joint_density")
 def joint_density_panel(fig, ax, ctx):
     """Two quantities of the same entries as a hexagonal-bin density, each one's distribution on its margin, and optionally a scale of counts.
 

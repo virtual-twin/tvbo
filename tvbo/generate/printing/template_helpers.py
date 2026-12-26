@@ -53,19 +53,6 @@ def retime(body, inputs):
     return out
 
 
-def get_source_code(func):
-    """Backend-ready source text a function supplies directly, or ``None``.
-
-    A ``Function`` states its body either as an ``equation`` (symbolic, printed per backend) or as ``source_code`` (already written in the target language). A generator that reads only the first emits nothing for the second — which is how the JAX observation for ``kuramoto_order`` came out as ``data = 0.0``.
-    """
-    if getattr(func, "source_code", None):
-        return func.source_code
-    equation = getattr(func, "equation", None)
-    if equation is not None and getattr(equation, "pycode", None):
-        return equation.pycode
-    return None
-
-
 def array_literal(value, module: str) -> str | None:
     """The source of *value* as an array of *module* (``jnp``, ``np``) where it is a list or tuple of numbers, nested or not, since code that computes on it as an array needs one; ``None`` for anything else, a list of labels, which no numeric array holds, included, and for a format with no array module."""
 
@@ -75,17 +62,6 @@ def array_literal(value, module: str) -> str | None:
     if not module or not isinstance(value, (list, tuple)) or not numeric(value):
         return None
     return f"{module}.array({list(value)!r})"
-
-
-def renders_equation(func) -> bool:
-    """Whether *func*'s body is printed from its ``equation``, which computes on its arguments as arrays: it has one, and no code of its own (:func:`get_source_code`), time range or callable."""
-    equation = getattr(func, "equation", None)
-    return (
-        bool(getattr(equation, "rhs", equation))
-        and get_source_code(func) is None
-        and not getattr(func, "time_range", None)
-        and getattr(func, "callable", None) is None
-    )
 
 
 def get_func_args(f):

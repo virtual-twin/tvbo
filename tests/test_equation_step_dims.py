@@ -12,7 +12,8 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.generate.backends.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.dims import (
     AXIS_ARGUMENTS,
@@ -22,6 +23,7 @@ from tvbo.specify.elaboration.dims import (
     expression_dims,
     resolve_axis,
 )
+from tvbo.specify.elaboration.observation_axes import equation_dims
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 
 from .hold_experiment import hold_experiment
@@ -407,7 +409,7 @@ def _called_functions():
 
 def test_a_call_to_an_experiment_function_is_followed_through_what_its_body_computes():
     """An equation calling an experiment function of several arguments parses as the call, and its axes are those the function's body leaves on the arguments it is passed, an argument it leaves out taking its declared value."""
-    from tvbo.generate.backends.tvboptim.utils import laid_equation
+    from tvbo.specify.elaboration.observation_axes import laid_equation
 
     env, functions = {"a": ("time", "node"), "g": ("node",)}, _called_functions()
     assert str(laid_equation("reduce_time(a, g)", None, (), env, functions=functions)[0]) == "sum_axis(a*g, time)"

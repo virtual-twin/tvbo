@@ -26,7 +26,7 @@ Context variables:
 <%
 from sympy import latex, Symbol
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.report.document import report
+from tvbo.report import document as report
 
 cpl = coupling
 cpl_label = getattr(cpl, "label", None) or getattr(cpl, "name", "Coupling")

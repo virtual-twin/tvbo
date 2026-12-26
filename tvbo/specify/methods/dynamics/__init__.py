@@ -53,9 +53,9 @@ class DynamicsMethods(Building, SymbolicLayer, Shared, Copyable):
             Dynamics.from_pyrates("synaptic_plasticity.yaml", operator_key="tsodyks")
             ```
         """
-        from tvbo.generate.backends.pyrates.circuit import from_pyrates_yaml
+        from tvbo.generate.backends.pyrates.reader import read_operator
 
-        return cls(**from_pyrates_yaml(path, operator_key=operator_key))
+        return cls(**read_operator(path, operator_key))
 
     @classmethod
     def list_db(cls, model_type: str | None = None) -> list[str]:

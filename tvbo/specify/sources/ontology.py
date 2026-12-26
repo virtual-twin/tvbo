@@ -180,107 +180,29 @@ def replace_acronyms(key, cls):
     return key
 
 
-def symbolic_model_functions(NMM, zero_coupling=False, **kwargs):
-    """Return the model's auxiliary functions as SymPy expressions.
+def _bare_name(name: str, individual, suffix: str) -> str:
+    """The name of a model's element without the acronym and the suffix of the model."""
+    return replace_acronyms(name, individual).replace(suffix, "")
 
-    Sympifies each non-derivative model function (skipping `numpy.exp`), optionally zeroing coupling terms, strips the acronym and model-suffix decorations from the names, and orders the result by inter-equation dependency.
 
-    Args:
-        NMM: The neural-mass model identifier or ontology individual.
-        zero_coupling: If true, set coupling symbols to zero in each function.
-        **kwargs: Forwarded to `sympify_value` (e.g. `acronym`).
-
-    Returns:
-        A dependency-ordered mapping of function names to SymPy expressions.
-    """
-    func_dict = dict()
+def symbolic_model_equations(NMM) -> dict:
+    """The equations of the neural mass model *NMM*, an identifier or an ontology individual, as SymPy expressions by name: its functions in the order they depend on each other, its time derivatives, whose names end in ``dot``, and its conditionals."""
     suffix = ontology.get_model_suffix(NMM)
-    for k, v in ontology.get_model_functions(NMM).items():
-        if v.value == ["numpy.exp"]:
-            continue
-        symeq = sympify_value(v, **kwargs)
-
-        if not symeq:
-            continue
-        if zero_coupling:
-            symeq = set_specific_symbols_to_zero(symeq)
-
-        k = replace_acronyms(k, v)
-        func_dict[k.replace(suffix, "")] = symeq
-
-    func_dict = sort_equations_by_dependencies(func_dict)
-    return func_dict
-
-
-def symbolic_differential_equations(NMM, zero_coupling=False, **kwargs):
-    """Return the model's time-derivative equations as SymPy expressions.
-
-    Selects the model derivatives whose name contains `dot`, sympifies each right-hand side, optionally zeroing coupling terms, and strips the model suffix from the keys.
-
-    Args:
-        NMM: The neural-mass model identifier or ontology individual.
-        zero_coupling: If true, set coupling symbols to zero in each equation.
-        **kwargs: Forwarded to `sympify_value` (e.g. `acronym`).
-
-    Returns:
-        A mapping of derivative names to SymPy expressions.
-    """
-    td_dict = dict()
-    suffix = ontology.get_model_suffix(NMM)
-    for k, v in ontology.get_model_derivatives(NMM).items():
-        if "dot" not in k:
-            continue
-        symeq = sympify_value(v, **kwargs)
-        if zero_coupling:
-            symeq = set_specific_symbols_to_zero(symeq)
-        td_dict[k.replace(suffix, "")] = symeq
-
-    return td_dict
-
-
-def symbolic_conditions(NMM, zero_coupling=False, **kwargs):
-    """Return the model's conditional expressions as SymPy expressions.
-
-    Sympifies each model conditional, optionally zeroing coupling terms, and strips the acronym and model-suffix decorations from the names.
-
-    Args:
-        NMM: The neural-mass model identifier or ontology individual.
-        zero_coupling: If true, set coupling symbols to zero in each expression.
-        **kwargs: Forwarded to `sympify_value` (e.g. `acronym`).
-
-    Returns:
-        A mapping of conditional names to SymPy expressions.
-    """
-    cond_dict = dict()
-    suffix = ontology.get_model_suffix(NMM)
-
-    for k, v in ontology.get_model_conditionals(NMM).items():
-        symeq = sympify_value(v, **kwargs)
-        if zero_coupling:
-            symeq = set_specific_symbols_to_zero(symeq)
-        k = replace_acronyms(k, v)
-        cond_dict[k.replace(suffix, "")] = symeq
-
-    return cond_dict
-
-
-def symbolic_model_equations(NMM, zero_coupling=False, **kwargs):
-    """Return all symbolic equations for a model in one mapping.
-
-    Merges the model's auxiliary functions, time-derivative equations and conditionals into a single dictionary.
-
-    Args:
-        NMM: The neural-mass model identifier or ontology individual.
-        zero_coupling: If true, set coupling symbols to zero throughout.
-        **kwargs: Forwarded to `sympify_value` (e.g. `acronym`).
-
-    Returns:
-        A combined mapping of names to SymPy expressions.
-    """
-    func_dict = symbolic_model_functions(NMM, zero_coupling=zero_coupling, **kwargs)
-    td_dict = symbolic_differential_equations(NMM, zero_coupling=zero_coupling, **kwargs)
-    cond_dict = symbolic_conditions(NMM, zero_coupling=zero_coupling, **kwargs)
-    return {**func_dict, **td_dict, **cond_dict}
+    functions = {
+        _bare_name(name, function, suffix): equation
+        for name, function in ontology.get_model_functions(NMM).items()
+        if function.value != ["numpy.exp"] and (equation := sympify_value(function))
+    }
+    derivatives = {
+        name.replace(suffix, ""): sympify_value(derivative)
+        for name, derivative in ontology.get_model_derivatives(NMM).items()
+        if "dot" in name
+    }
+    conditions = {
+        _bare_name(name, condition, suffix): sympify_value(condition)
+        for name, condition in ontology.get_model_conditionals(NMM).items()
+    }
+    return {**sort_equations_by_dependencies(functions), **derivatives, **conditions}
 
 
 def sub_equation(eq, model):
@@ -519,21 +441,6 @@ def coupling_class2metadata(ontoclass, metadata, overwrite: bool = False):
                 metadata.parameters[label].value = param["value"]
             if getattr(metadata.parameters[label], "description", None) is None:
                 metadata.parameters[label].description = param["definition"]
-
-
-def get_global_coupling_functions():
-    """Return all coupling function classes defined in the ontology.
-
-    Loads the ontology on demand and collects the subclasses of its `Coupling` class.
-
-    Returns:
-        A list of the ontology's `Coupling` subclasses.
-    """
-    onto = ontology.get_onto()
-    CouplingFunctions = onto.Coupling.subclasses()
-
-    #     CF.pre = MethodType(get_pre_summation_coupling_function, CF)
-    return list(CouplingFunctions)
 
 
 @functools.cache

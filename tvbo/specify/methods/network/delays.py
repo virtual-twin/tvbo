@@ -1,7 +1,5 @@
 """The delay of each connection: declared, or the tract length over the conduction speed, on the clock of the run."""
 
-import warnings
-
 import numpy as np
 from jax import Array as JaxArray
 
@@ -55,21 +53,6 @@ class Delays:
     def global_coupling_strength(self, val):
         """Store `val` as the `global_coupling_strength` entry in the parameters dict."""
         self.parameters["global_coupling_strength"] = val
-
-    def compute_delays(self, output_unit: str | None = None) -> np.ndarray | JaxArray:
-        """Deprecated: use :meth:`calculate_delays` instead.
-
-        Parameters
-        ----------
-        output_unit : str, optional
-            Passed through to ``calculate_delays(output_unit=...)``.
-        """
-        warnings.warn(
-            "compute_delays() is deprecated, use calculate_delays() instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.calculate_delays(output_unit=output_unit)
 
     def calculate_delays(
         self,

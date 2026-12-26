@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
@@ -211,10 +212,10 @@ def test_it_runs_as_a_study_analysis_and_stores_center_and_band_with_their_label
         iri="tvbo:functions/SpreadBand",
         arguments={"values": {"used": {"analysis": "rows", "output": "rows"}}, "dim": "trial", "statistic": "median_iqr"},
     )
-    analysis_io.run_analysis(over_trials, tmp_path)
+    run_analysis(over_trials, tmp_path)
 
     want = _curated("SpreadBand")(rows, dim="trial", statistic="median_iqr")
-    with xr.open_dataset(analysis_io.container_path("over_trials", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("over_trials", tmp_path), engine="h5netcdf") as stored:
         assert set(stored.data_vars) == {"observation__center", "observation__band"}
         band = stored["observation__band"]
         assert band.dims == ("group", "time", "bound") and band["bound"].values.tolist() == ["lower", "upper"]

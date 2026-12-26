@@ -91,7 +91,7 @@ model = CircuitTemplate.from_yaml('_pyrates_vdp.vdp.VanDerPol_circuit')
 results = model.run(
     step_size=step_size,
     simulation_time=T,
-    outputs={'x': 'p/VanDerPol_op/x', 'z': 'p/VanDerPol_op/z'},
+    outputs={'x': 'node_0/VanDerPol_op/x', 'z': 'node_0/VanDerPol_op/z'},
     solver='scipy',
     method='RK45',
     vectorize=False,  # Required for single-node circuits (PyRates bug)
@@ -366,7 +366,7 @@ pyrates_model = CircuitTemplate.from_yaml("_compare.model.VdP_circuit")
 pyrates_result = pyrates_model.run(
     step_size=dt,
     simulation_time=T + dt,
-    outputs={"x": "p/VdP_op/x", "z": "p/VdP_op/z"},
+    outputs={"x": "node_0/VdP_op/x", "z": "node_0/VdP_op/z"},
     solver="heun",  # Use same solver as TVBO
     vectorize=False,  # Required for single-node circuits (PyRates bug)
 )

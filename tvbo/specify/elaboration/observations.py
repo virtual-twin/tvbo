@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from tvbo.specify.elaboration.values import parameter_value, to_numeric
+
 
 def tvb_iround(value: float) -> int:
     """TVB's ``iround``, character for character, so a monitor's step count is the one TVB would compute.
@@ -55,56 +57,20 @@ def last_sampling_kind(rhs_list: Any) -> str | None:
     return kinds[-1] if kinds else None
 
 
-def _to_numeric(value: Any) -> Any:
-    """Coerce a string to int/float when possible, otherwise return as-is."""
-    if isinstance(value, (int, float)):
-        return value
-    if isinstance(value, str):
-        try:
-            return int(value) if "." not in value else float(value)
-        except ValueError:
-            return value
-    return value
-
-
-def _iter_parameter_values(parameters: Any):
-    """Yield ``(name, value)`` pairs from a schema Parameter collection."""
-    if not parameters:
-        return
-    if hasattr(parameters, "items"):
-        items = parameters.items()
-    elif isinstance(parameters, (list, tuple)):
-        items = ((getattr(p, "name", None), p) for p in parameters)
-    else:
-        items = []
-    for key, parameter in items:
-        name = getattr(parameter, "name", None) or key
-        value = getattr(parameter, "value", parameter)
-        if name is not None and value is not None:
-            yield str(name), _to_numeric(value)
-
-
-def _parameter_value(parameters: Any, name: str, default: Any = None) -> Any:
-    for parameter_name, value in _iter_parameter_values(parameters):
-        if parameter_name == name:
-            return value
-    return default
-
-
-def _pipeline_argument(pipeline: Any, name: str) -> Any:
+def pipeline_argument(pipeline: Any, name: str) -> Any:
     """Return the named pipeline argument object (arguments are keyed by name)."""
     for step in pipeline or []:
         args = getattr(step, "arguments", None) or {}
-        if hasattr(args, "__contains__") and name in args:
+        if name in args:
             return args[name]
     return None
 
 
-def _time_argument_ms(argument: Any, default: float) -> float:
+def time_argument_ms(argument: Any, default: float) -> float:
     """Resolve a time-valued schema argument to milliseconds."""
     if argument is None or getattr(argument, "value", None) is None:
         return default
-    value = float(_to_numeric(argument.value))
+    value = float(to_numeric(argument.value))
     unit = str(getattr(argument, "unit", "") or "").lower()
     if unit in {"s", "sec", "second", "seconds"}:
         return value * 1000.0
@@ -115,16 +81,16 @@ def _obs_period(observation: Any) -> float | None:
     """The output sampling period in ms (``TR``): explicit ``period`` or ``TR``."""
     period = getattr(observation, "period", None)
     if period is None:
-        period = _parameter_value(getattr(observation, "parameters", None), "TR")
+        period = parameter_value(getattr(observation, "parameters", None), "TR")
     if period is None:
         return None
-    return float(_to_numeric(period))
+    return float(to_numeric(period))
 
 
 def _obs_downsample_period(observation: Any, default: float) -> float:
     """The interim (stock-grid) period in ms, from the pipeline ``stock_dt`` arg."""
-    stock_dt = _pipeline_argument(getattr(observation, "pipeline", None), "stock_dt")
-    return _time_argument_ms(stock_dt, default)
+    stock_dt = pipeline_argument(getattr(observation, "pipeline", None), "stock_dt")
+    return time_argument_ms(stock_dt, default)
 
 
 @dataclass(frozen=True)

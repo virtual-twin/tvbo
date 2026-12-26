@@ -11,15 +11,8 @@ from pathlib import Path
 import numpy as np
 import scipy.sparse as sp
 
+from tvbo.specify.records import slot_of
 from tvbo.specify.sources.matrix_io import edge_name, template_edges
-
-
-def _get(obj, key, default=None):
-    """Read *key* off a datamodel object or the raw sidecar dict it round-trips through.
-
-    Every public function here accepts both forms, so the accessor is written once instead of a `hasattr` ternary per field.
-    """
-    return obj.get(key, default) if isinstance(obj, dict) else getattr(obj, key, default)
 
 
 def relmat_entities(network) -> dict:
@@ -167,15 +160,15 @@ def to_bep017(network, output_dir):
         # JSON sidecar (tvbo fields → BEP017 field names)
         sidecar = {
             "RelationshipMeasure": name,
-            "Directed": _get(e, "directed", False),
-            "Weighted": _get(e, "weighted", True),
-            "ValidDiagonal": _get(e, "valid_diagonal", False),
-            "NonNegative": _get(e, "non_negative", True),
+            "Directed": slot_of(e, "directed", False),
+            "Weighted": slot_of(e, "weighted", True),
+            "ValidDiagonal": slot_of(e, "valid_diagonal", False),
+            "NonNegative": slot_of(e, "non_negative", True),
         }
         prov = getattr(network, "provenance", None)
         if prov and getattr(prov, "generated_by", None):
             sidecar["Software"] = prov.generated_by
-        unit = _get(e, "unit")
+        unit = slot_of(e, "unit")
         if unit:
             sidecar["MeasureUnits"] = unit
 
@@ -187,6 +180,6 @@ def to_bep017(network, output_dir):
     if nodes:
         lines = ["matrix_index\tnode_file\tnode_index\tlabel"]
         for node in nodes:
-            nid = _get(node, "id")
-            lines.append(f"{nid}\tatlas-{atlas}\t{nid}\t{_get(node, 'label', '')}")
+            nid = slot_of(node, "id")
+            lines.append(f"{nid}\tatlas-{atlas}\t{nid}\t{slot_of(node, 'label', '')}")
         (out / "_".join(filter(None, [stem, "nodeindices.tsv"]))).write_text("\n".join(lines))

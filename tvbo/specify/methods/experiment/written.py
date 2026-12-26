@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from tvbo.specify.records import keyed_items
-from tvbo.specify.sources.matrix_io import _slot
+from tvbo.specify.records import keyed_items, slot_of
 
 
 def _strip_private_yaml_keys(text: str) -> str:
@@ -30,7 +29,7 @@ def _strip_private_yaml_keys(text: str) -> str:
 
 def _stated_seed(experiment) -> int | None:
     """The ``random_seed`` the ``execution`` of *experiment* states, each written as a mapping or built as a record; ``None`` when it states none."""
-    return _slot(_slot(experiment, "execution"), "random_seed")
+    return slot_of(slot_of(experiment, "execution"), "random_seed")
 
 
 def _hoist_coupling_parameters(parameters, declared: int) -> None:

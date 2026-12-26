@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources.array_formats import import_table
 
@@ -92,7 +92,7 @@ def test_a_range_without_a_sheet_is_a_block_of_the_variable_own_sheet(workbook):
 def test_the_labels_convert_through_an_analysis_table(tmp_path, workbook):
     variable = _matrix(frequency=FREQUENCY, segment=SEGMENT)
     analysis = Analysis(name="source", table={"source": workbook.name, "variables": [variable]})
-    path = analysis_io.run_analysis(analysis, tmp_path, source_dir=workbook.parent)
+    path = run_analysis(analysis, tmp_path, source_dir=workbook.parent)
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         np.testing.assert_array_equal(ds["frequency"].values, FREQUENCIES)
         np.testing.assert_array_equal(ds["segment"].values, TIMES)

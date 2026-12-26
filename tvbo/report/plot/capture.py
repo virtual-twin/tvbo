@@ -31,7 +31,7 @@ PROGRAMS = {".py": sys.executable, ".r": "Rscript", ".jl": "julia", ".sh": "bash
 """The program that runs a script, by its lower-cased suffix; a Python script runs under the interpreter drawing the figure, so it sees the same packages."""
 
 
-def _recipe(spec) -> dict:
+def stated_options(spec) -> dict:
     """A ``RenderSpec`` (record, dict or None) as a plain dict of the options it actually sets."""
     if spec is None:
         return {}
@@ -84,7 +84,7 @@ def capture(source: str, path, spec=None, *, base_dir=None, force: bool = False)
     if local is not None and not local.is_file():
         raise FileNotFoundError(f"{local} is named as the source of {out}, and does not exist.")
     command = None if local is None or local.suffix.lower() in PAGES else _command(local)
-    options = None if command else _recipe(spec)
+    options = None if command else stated_options(spec)
     if not force and not is_stale(out, local, options):
         return out
     out.parent.mkdir(parents=True, exist_ok=True)

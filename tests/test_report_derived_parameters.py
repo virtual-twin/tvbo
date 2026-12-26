@@ -77,7 +77,7 @@ def test_an_unnumbered_report_still_says_where_the_value_comes_from(study):
 
 
 def test_the_symbol_table_alone_names_no_equation():
-    from tvbo.report.document.report import symbol_table
+    from tvbo.report.document.models import symbol_table
 
     derived = SimpleNamespace(description="rate at the current dose", equation=SimpleNamespace(rhs="2*k"), unit="")
     model = SimpleNamespace(state_variables={}, parameters={}, derived_parameters={"rate": derived})
@@ -86,7 +86,7 @@ def test_the_symbol_table_alone_names_no_equation():
 
 
 def test_a_derived_parameter_without_an_equation_shows_its_value():
-    from tvbo.report.document.report import symbol_table
+    from tvbo.report.document.models import symbol_table
 
     fixed = SimpleNamespace(description="rate held fixed", equation=None, value=3.0, unit="")
     table = symbol_table(SimpleNamespace(state_variables={}, parameters={}, derived_parameters={"rate": fixed}))

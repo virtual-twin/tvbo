@@ -4,7 +4,9 @@ The run replaces a sourced parameter's declared `value` with the other run's out
 """
 
 from tvbo import SimulationExperiment
-from tvbo.report.document.report import _param_signature, _value_text, experiment_table, format_number
+from tvbo.report.document.experiments import experiment_table
+from tvbo.report.document.models import _param_signature
+from tvbo.report.document.values import _value_text, format_number
 from tvbo.specify.datamodel import DataRef, Parameter
 
 

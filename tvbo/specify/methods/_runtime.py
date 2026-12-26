@@ -60,12 +60,12 @@ class Rendered:
         Args:
             format: ``markdown`` or ``pdf``.
             outputfile: Where to write it.
-            **options: What the report of this class takes (`tvbo.report.document.report.REPORTS`).
+            **options: What the report of this class takes (`tvbo.report.document.records.REPORTS`).
 
         Raises:
             ValueError: This class has no report, or none that takes one of *options*, or *format* is neither.
         """
-        from tvbo.report.document.report import record_report
+        from tvbo.report.document.records import record_report
 
         return record_report(self, format, outputfile, **options)
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from tvbo.generate.backends.continuation import ContinuationAdapter
 from tvbo.generate.backends.julia.model import build_model_context, julia_solver
-from tvbo.specify.elaboration.values import run_seed
-from tvbo.specify.records import as_list, keyed_items
+from tvbo.specify.elaboration.values import parameter_value, run_seed
+from tvbo.specify.records import as_list, keyed_items, slot_of
 
 # Schema attr → Julia kwarg name mapping for ContinuationPar
 _CONT_FIELDS = [
@@ -36,40 +36,6 @@ def _get(obj, path, default=None):
             return default
         cur = getattr(cur, p, None)
     return cur if cur is not None else default
-
-
-def _get_param(obj, name):
-    """Look up named parameter value in obj.parameters."""
-    if obj is None:
-        return None
-    params = getattr(obj, "parameters", None)
-    if params is None:
-        return None
-    if isinstance(params, dict):
-        p = params.get(name)
-        return p.value if p and p.value is not None else None
-    if isinstance(params, (list, tuple)):
-        for p in params:
-            if getattr(p, "name", None) == name:
-                return p.value if p.value is not None else None
-    return None
-
-
-def _get_option(obj, name):
-    """Look up named option value in obj.options."""
-    if obj is None:
-        return None
-    opts = getattr(obj, "options", None)
-    if opts is None:
-        return None
-    if isinstance(opts, dict):
-        o = opts.get(name)
-        return o.value if o and o.value is not None else None
-    if isinstance(opts, (list, tuple)):
-        for o in opts:
-            if getattr(o, "name", None) == name:
-                return o.value if o.value is not None else None
-    return None
 
 
 _OPTIONS_READ = {"continuation": {"tangent"}, "discretization": {"jacobian"}, "branch": set()}
@@ -136,7 +102,7 @@ def _cont_kwargs(continuation, parent=None):
 
 def _branch_alg(branch_continuation):
     """The ``alg`` keyword of a branch run whose nested continuation declares a ``tangent`` option, else ``None``: BifurcationKit continues a branch by its parent's algorithm unless it is given one."""
-    tangent = _str(_get_option(branch_continuation, "tangent"))
+    tangent = _str(parameter_value(slot_of(branch_continuation, "options"), "tangent"))
     return f"alg = PALC(tangent = {tangent}())" if tangent else None
 
 
@@ -199,7 +165,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
 
         # -- Algorithm string (schema default: PALC) --
         alg = _str(cont.algorithm)
-        tangent = _str(_get_option(cont, "tangent"))
+        tangent = _str(parameter_value(slot_of(cont, "options"), "tangent"))
         ctx["alg_str"] = f"{alg}(tangent = {tangent}())" if alg and tangent else f"{alg}()" if alg else None
 
         # -- ContinuationPar args string --
@@ -263,18 +229,18 @@ class BifurcationKitAdapter(ContinuationAdapter):
         # Collocation/trapezoid params, each a declared parameter or else the attribute with its schema default
         mesh_intervals = ContinuationAdapter.mesh_setting(disc, "mesh_intervals")
         degree = ContinuationAdapter.mesh_setting(disc, "degree")
-        meshadapt = _get_param(disc, "mesh_adaptation")
-        jacobian = _str(_get_option(disc, "jacobian"))
+        meshadapt = parameter_value(slot_of(disc, "parameters"), "mesh_adaptation")
+        jacobian = _str(parameter_value(slot_of(disc, "options"), "jacobian"))
 
         # Shooting params (direct attribute with schema default)
         n_sections = _get(disc, "n_sections")
-        parallel = _get_param(disc, "parallel")
+        parallel = parameter_value(slot_of(disc, "parameters"), "parallel")
 
         # ODE solver for flow-based methods (shooting, poincaré)
         ode_solver = _julia_solver(_get(disc, "ode_solver.method"))
         ode_abstol = _get(disc, "ode_solver.abs_tol")
         ode_reltol = _get(disc, "ode_solver.rel_tol")
-        ode_time_span = float(_get_param(disc, "ode_time_span") or 1000.0)
+        ode_time_span = float(parameter_value(slot_of(disc, "parameters"), "ode_time_span") or 1000.0)
 
         # Linear solver — Solver object on Discretization
         linear_solver = _str(_get(disc, "linear_solver.method"))
@@ -291,7 +257,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         po_kw.append("verbosity = 0")
         if BifurcationKitAdapter.bothside(br):
             po_kw.append("bothside = true")
-        max_norm = _get_param(br, "max_norm_bound")
+        max_norm = parameter_value(slot_of(br, "parameters"), "max_norm_bound")
         if max_norm is not None:
             po_kw.append(f"callback_newton = BifurcationKit.cbMaxNorm({float(max_norm)})")
         po_kwargs_str = ",\n            ".join(po_kw)

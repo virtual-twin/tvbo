@@ -19,7 +19,7 @@ from tvbo.generate.backends.auto7p.adapter import PERIOD, NumContAdapter, fortra
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.continuation import ContinuationAdapter
 from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-from tvbo.generate.backends.pyrates.circuit import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
+from tvbo.generate.backends.pyrates.circuit import PYRATES_REPL, circuit_of, operator_template, pyrates_names
 from tvbo.run.results.continuation import continuation_result, label_tokens
 
 SPEC = Path(tvbo.__file__).parent / "explore" / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
@@ -259,8 +259,8 @@ def test_pyrates_renames_the_case_twins_on_the_fortran_path_only(experiment):
     fortran, plain = operator_template(model, fortran=True), operator_template(model)
     assert {"alow", "blow"} <= set(fortran["variables"]) and not {"a", "b"} & set(fortran["variables"])
     assert {"a", "b"} <= set(plain["variables"]) and not {"alow", "blow"} & set(plain["variables"])
-    assert "alow" in to_pyrates_yaml_string(model, fortran=True)
-    assert "alow" not in to_pyrates_yaml_string(model)
+    assert "alow" in circuit_of({model.name: model}, fortran=True)
+    assert "alow" not in circuit_of({model.name: model})
 
 
 def test_the_numcont_template_declares_the_renamed_symbols(experiment):

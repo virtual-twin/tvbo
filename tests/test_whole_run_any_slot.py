@@ -1678,7 +1678,7 @@ _NAMED = (
 
 def _named_and_numeric(root):
     """What the container gathered under *root* holds on the axes of :data:`_NAMED`, checking that a `sel` by the name reads one model's cells and that an equation takes the mean over it."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis.execute import run_analysis
     from tvbo.specify.datamodel import Analysis
 
     with xr.open_dataset(root / f"{_STEM}.h5", engine="h5netcdf") as ds:
@@ -1694,7 +1694,7 @@ def _named_and_numeric(root):
         equation={"rhs": "mean(x, model)"},
         arguments={"x": {"used": {"experiment": 9, "output": _TRAJECTORY, "sel": {"integration": 2}}}},
     )
-    with xr.open_dataset(analysis_io.run_analysis(over, root), engine="h5netcdf") as mean:
+    with xr.open_dataset(run_analysis(over, root), engine="h5netcdf") as mean:
         (variable,) = mean.data_vars
         np.testing.assert_allclose(mean[variable].values, read().mean("model").values)
     return held
@@ -1990,7 +1990,7 @@ def test_a_name_the_container_cannot_hold_beside_what_it_holds_is_refused_by_the
 
 @pytest.mark.parametrize("path", ["a", "Generic2dOscillator.a", "dynamics.parameters.a.value"])
 def test_a_report_states_a_named_axis_s_parameter_as_swept(path):
-    from tvbo.report.document.report import sweep_axes
+    from tvbo.report.document.experiments import sweep_axes
 
     assert list(sweep_axes(_experiment(_axis(path, 1.0, 2.0, name="x")))) == ["a"]
 

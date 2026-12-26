@@ -8,9 +8,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import reduction_dims, resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.specify.datamodel import Integrator
 from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 
 _SPEC = """
 id: 1

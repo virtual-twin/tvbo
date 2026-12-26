@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tvbo.generate.backends.auto7p.adapter import AutoAdapter
-from tvbo.generate.backends.pyrates.circuit import pyrates_names, to_pyrates_yaml_string
+from tvbo.generate.backends.pyrates.circuit import circuit_of, pyrates_names
 
 
 class PyRatesBifurcationAdapter(AutoAdapter):
@@ -54,4 +54,4 @@ class PyRatesBifurcationAdapter(AutoAdapter):
         if self.integrates_to_start(continuation):
             duration = float(self.initial_state(continuation).duration)
             settle, begin = {**self.TIME_RUN, "UZR": {14: duration}, "STOP": {"UZ1"}}, "UZ1"
-        return {"source": to_pyrates_yaml_string(model, fortran=True, seed=None), "settle": settle, "begin": begin}, {}
+        return {"source": circuit_of({model.name: model}, fortran=True, seed=None), "settle": settle, "begin": begin}, {}

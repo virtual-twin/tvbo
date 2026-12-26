@@ -54,7 +54,7 @@ def names_a_run(ref) -> bool:
 def _not_on_disk(ref, context: dict, not_on_disk) -> bool:
     """Whether a file the reference *ref* reads is located and is not on disk, which its argument waits for: the container of the run it names, located as its read locates it (:func:`tvbo.specify.sources.dataref.locate_container`), the files of a member of the cohort it names, which its read reads (:func:`tvbo.specify.sources.cohort.members_read`) once a label its ``sel`` takes from another reference is read as the run reads it (:func:`tvbo.specify.sources.dataref.with_referenced_labels`), the reference first asked of *not_on_disk*, none of them under the dataset that holds the cohort (:func:`tvbo.specify.sources.cohort.subject_sidecars`), and for the network it names (:func:`tvbo.specify.sources.dataref.names_a_network`) a file one of that network's own references reads, each asked of *not_on_disk*. A reference that names none of these, such as an ``iri`` that names nothing, waits for nothing: its read is tried, and what refuses it is listed, as is a member's file that its query does not find among the member's files on disk.
 
-    *context* is what the study's analyses read against (:func:`tvbo.run.analysis.analysis_io.reference_context`).
+    *context* is what the study's analyses read against (:func:`tvbo.run.analysis.arguments.reference_context`).
     """
     from tvbo.specify.sources.cohort import dataset_root, find_cohort, members_read, subject_sidecars
     from tvbo.specify.sources.dataref import (
@@ -107,11 +107,12 @@ def _read_present(held: set, readers: dict) -> dict:
 
 
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
-    """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.run.analysis.analysis_io.prepare_calls`, which states what is not checked).
+    """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.run.analysis.sweeps.prepare_calls`, which states what is not checked).
 
     The references of an argument are its own (:func:`tvbo.specify.elaboration.analyses.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.specify.sources.quantities.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
-    from tvbo.run.analysis.analysis_io import prepare_calls, reference_context
+    from tvbo.run.analysis.arguments import reference_context
+    from tvbo.run.analysis.sweeps import prepare_calls
     from tvbo.specify.elaboration.analyses import analysis_name, arg_items, argument_refs, study_analyses
     from tvbo.specify.sources.dataref import with_label_references
     from tvbo.specify.sources.quantities import quantity_readings
@@ -191,8 +192,8 @@ def missing_reference_images(study, recipe: Path) -> list[str]:
 
 
 def published_item_problems(study) -> list[str]:
-    """Every figure whose ``published_item`` and name disagree on the item's kind (main, supplementary, extended data) or its number; both are read as a report reads them (:func:`tvbo.report.document.report.figure_label`, :func:`tvbo.report.document.report.item_label`)."""
-    from tvbo.report.document.report import figure_label, figure_title, item_label
+    """Every figure whose ``published_item`` and name disagree on the item's kind (main, supplementary, extended data) or its number; both are read as a report reads them (:func:`tvbo.report.document.figures.figure_label`, :func:`tvbo.report.document.figures.item_label`)."""
+    from tvbo.report.document.figures import figure_label, figure_title, item_label
 
     return [
         f"figure {figure.name}: published_item names {figure.published_item.item!r}, and the figure's name reads as {figure_title(figure)}"
@@ -226,8 +227,8 @@ def self_history(paths, root: Path) -> list[str]:
 
 
 def typed_equations(paths, root: Path) -> list[str]:
-    """Every display equation typed into a report source (``.qmd``) rather than rendered from the recipe (:func:`tvbo.report.document.report.unrendered_equations`)."""
-    from tvbo.report.document.report import unrendered_equations
+    """Every display equation typed into a report source (``.qmd``) rather than rendered from the recipe (:func:`tvbo.report.document.equations.unrendered_equations`)."""
+    from tvbo.report.document.equations import unrendered_equations
 
     return [
         f"{path.relative_to(root)}:{line}: hand-written display equation $${eq}$$"
@@ -241,7 +242,7 @@ def pairs_problems(study, results_root: Path) -> list[str]:
     """What the replication-pairs container lacks to keep the portfolio contract (:func:`tvbo.run.analysis.replication.conforms`), where the study declares ``targets:`` or that analysis and the container has been written."""
     import h5py
 
-    from tvbo.run.analysis.analysis_io import container_path
+    from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms
     from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from tvbo.specify.records import keyed_items, normalize_params
 
@@ -86,3 +86,13 @@ def refuse_model_events(resets, backend: str, why: str) -> None:
         raise NotImplementedError(
             f"the {backend} backend cannot apply event {resets[0].name!r} ({resets[0].condition}): {why}."
         )
+
+
+def is_data_driven_event(event: Any) -> bool:
+    """True when an event's signal is read from a file and interpolated, rather than evaluated from an equation.
+
+    Such an event is emitted as a ``DataInput`` subclass, so the module that holds it needs that import; a condition-triggered event keeps its own bespoke class whatever it carries.
+    """
+    if str(getattr(event, "event_type", "stimulus")) in ("continuous", "discrete"):
+        return False
+    return bool(getattr(event, "dataLocation", None))

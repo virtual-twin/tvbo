@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from tvbo.specify.methods._references import Referencing
 from tvbo.specify.methods.network.names import _array_key
 from tvbo.specify.records import keyed_items
 
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from tvbo.specify.datamodel import Network
 
 
-class References:
+class References(Referencing):
     """The layers and arguments a network reads from a run, an analysis or a cohort, bound to one run at a time."""
 
     def _read_sourced_layers(self, names) -> None:
@@ -173,17 +174,3 @@ class References:
             and getattr(edge, "label", None)
             and _array_key(str(edge.label)) not in read
         ]
-
-    def _referenced(self, where: str) -> list[str]:
-        """The distinct names the ``used:`` references of this network give for *where* (``cohort``, ``analysis``), in declaration order."""
-        return list(dict.fromkeys(str(name) for ref in self.declared_references() if (name := getattr(ref, where, None))))
-
-    def per_subject_cohorts(self) -> list[str]:
-        """The cohorts a layer or a transform argument of this network reads the running subject's own member of (:func:`tvbo.specify.sources.cohort.follows_run`): a run needs a subject that belongs to each. A reference pinned to a named member needs none."""
-        from tvbo.specify.sources.cohort import follows_run
-
-        return list(dict.fromkeys(str(ref.cohort) for ref in self.declared_references() if follows_run(ref)))
-
-    def referenced_analyses(self) -> list[str]:
-        """The analyses whose containers a layer or a transform argument of this network reads, so a run needs them under :meth:`reference_results_root`."""
-        return self._referenced("analysis")

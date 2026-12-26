@@ -23,7 +23,8 @@ from tests.test_cohort_references import (  # noqa: E402
     _study_file,
 )
 from tvbo import SimulationExperiment, SimulationStudy  # noqa: E402
-from tvbo.run.analysis import analysis_io  # noqa: E402
+from tvbo.run.analysis.execute import run_analyses, run_analysis
+from tvbo.run.analysis.order import used_cohorts  # noqa: E402
 from tvbo.specify.sources.study_layout import study_path  # noqa: E402
 
 root = cohort_case.root  # five subjects' connectomes on disk
@@ -75,7 +76,7 @@ def test_the_fan_out_follows_the_files(root, tmp_path):
 
 @pytest.mark.parametrize("cohort", [BY_FILE, BY_RULE], ids=["file", "rule"])
 def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_path, cohort, caplog):
-    analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
+    run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
     experiment = _experiment(root, tmp_path, cohort)
     declared = yaml.safe_dump(yaml.safe_load((tmp_path / "ToyCohort.yaml").read_text())["datasets"])
 
@@ -117,7 +118,7 @@ def test_typed_lists_are_frozen_typed_as_before(root, tmp_path):
     from tests.test_cohort_references import _fan_out_experiment
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
-    analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
+    run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
     _, frozen, path = _frozen_kit(_fan_out_experiment(root, tmp_path), tmp_path / "kit")
     assert list(frozen["dataset"]["subjects"]) == ["04", "01"] and "subjects_file" not in frozen["dataset"]
     assert [(cohort_id, c["members"]) for cohort_id, c in frozen["dataset"]["cohorts"].items()] == [("four", ["04", "01"])]
@@ -146,13 +147,13 @@ def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     analysis = _analyses()[0]
 
     def digest():
-        return _analysis_fingerprint(analysis, analysis_io.used_cohorts(analysis, [dataset], tmp_path), {})
+        return _analysis_fingerprint(analysis, used_cohorts(analysis, [dataset], tmp_path), {})
 
     before = digest()
     assert digest() == before
     listing.write_text("".join(f"{m}\n" for m in MEMBERS))
     assert digest() != before
-    path = analysis_io.run_analysis(analysis, tmp_path / "results", datasets=[dataset], source_dir=tmp_path)
+    path = run_analysis(analysis, tmp_path / "results", datasets=[dataset], source_dir=tmp_path)
     record = yaml.safe_load(path.with_suffix(".yaml").read_text())
     assert record["cohorts"] == {"four": {"dataset": "toy_sc", "n_members": 4}}
 

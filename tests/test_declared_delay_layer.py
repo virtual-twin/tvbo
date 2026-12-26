@@ -594,7 +594,7 @@ def test_a_delay_derived_from_tract_lengths_is_not_materialised_as_a_layer():
 
 
 def test_the_report_states_the_delays_a_run_integrates():
-    from tvbo.report.document.report import experiment_facts
+    from tvbo.report.document.experiments import experiment_facts
 
     weights, steps = _connectome()
     assert experiment_facts(_experiment(weights, steps * SPEED * DT))["Delays"] == "2 mm/ms"
@@ -962,7 +962,7 @@ def test_a_tract_length_axis_restarted_over_a_recorded_branch_writes_the_lengths
     """A restart over another experiment's recorded branch sets the leaf to each branch value as stated, as a warm-started scan does, so it is named among the writers the clock factor refuses; a grid seeded from an endpoint is scaled."""
     from types import SimpleNamespace
 
-    from tvbo.generate.backends.tvboptim.utils import _unscaled_writers
+    from tvbo.generate.backends.tvboptim.graph import _unscaled_writers
 
     exp = SimpleNamespace(
         explorations={"sweep": SimpleNamespace(space={"network.edges.length": {}})},
@@ -1219,8 +1219,8 @@ def _edges_and_lengths(weights, steps, spec=None):
 def test_per_edge_delays_beside_tract_lengths_are_what_every_reader_integrates():
     """A network that states a delay on its edges and a distance beside it has one source of delays, its edges (`Network.delay_source`): the tvboptim graph, the longest delay, the run and the report all read them, and the distances delay nothing."""
     from tvbo.generate.backends.tvboptim.adapter import _build_graph
-    from tvbo.generate.backends.tvboptim.utils import graph_selection
-    from tvbo.report.document.report import experiment_facts
+    from tvbo.generate.backends.tvboptim.graph import graph_selection
+    from tvbo.report.document.experiments import experiment_facts
 
     weights, steps = _connectome()
     exp = _edges_and_lengths(weights, steps)

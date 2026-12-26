@@ -445,14 +445,14 @@ def test_a_value_produced_from_the_experiments_own_result_is_refused_at_load(tmp
 
 def test_the_ring_check_reads_no_network(tmp_path, monkeypatch):
     """An analysis's edges are its arguments' references; the networks it reads are not loaded to find them."""
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis import digests
     from tvbo.specify.elaboration.references import refuse_circular_bindings
 
     spec = _study(
         tmp_path, _EXPERIMENT.format(id=2, **_BOUND) + _EXPERIMENT.format(id=1, **_LITERAL), _READS_ONE, containers=False
     )
     study = SimulationStudy.from_file(str(spec))
-    monkeypatch.setattr(analysis_io, "networks_read", lambda *_a, **_k: pytest.fail("a network was loaded"))
+    monkeypatch.setattr(digests, "networks_read", lambda *_a, **_k: pytest.fail("a network was loaded"))
     refuse_circular_bindings(study)
 
 

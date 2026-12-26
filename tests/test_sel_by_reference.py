@@ -8,7 +8,8 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.order import dependencies
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources import dataref
 
@@ -24,7 +25,7 @@ def results(tmp_path):
     )
     xr.Dataset(
         {"observation__seed": ((), 20), "observation__seeds": (("pick",), [10, 20]), "observation__absent": ((), 25)}
-    ).to_netcdf(analysis_io.container_path("drawn", tmp_path), engine="h5netcdf")
+    ).to_netcdf(container_path("drawn", tmp_path), engine="h5netcdf")
     return tmp_path
 
 
@@ -77,10 +78,10 @@ def cells(tmp_path):
             "observation__one": ("single", [0.3]),
         },
         coords={"cell": [7, 8, 9], "single": [7]},
-    ).to_netcdf(analysis_io.container_path("listed", tmp_path), engine="h5netcdf")
+    ).to_netcdf(container_path("listed", tmp_path), engine="h5netcdf")
     for name, labels in (("relabelled", [1, 2, 3]), ("short", [7, 8])):
         xr.Dataset({"observation__w": ("cell", w[: len(labels)])}, coords={"cell": labels}).to_netcdf(
-            analysis_io.container_path(name, tmp_path), engine="h5netcdf"
+            container_path(name, tmp_path), engine="h5netcdf"
         )
     return tmp_path
 
@@ -171,7 +172,7 @@ def test_a_label_the_array_does_not_hold_is_refused(results):
 
 def test_the_label_reference_is_a_dependency_of_an_analysis():
     analysis = Analysis(name="field", arguments={"x": {"used": _rate()}}, equation={"rhs": "x"}, dims=["time"])
-    deps = analysis_io.dependencies(analysis)
+    deps = dependencies(analysis)
     assert deps["analyses"] == {"drawn"} and 7 in {int(e) for e in deps["experiments"]}
 
 
@@ -207,7 +208,7 @@ def gathered(results):
         coords={"K": (("branch_point",), [0.1, 0.2, 0.3])},
     ).to_netcdf(results / "exp-9_model-Toy_result.h5", engine="h5netcdf")
     xr.Dataset({"observation__k": ((), 0.2), "observation__one": ((), 1)}).to_netcdf(
-        analysis_io.container_path("picked", results), engine="h5netcdf"
+        container_path("picked", results), engine="h5netcdf"
     )
     return results
 
@@ -254,7 +255,7 @@ def test_a_label_on_an_axis_without_labels_is_refused(gathered):
 
 def test_a_reader_that_does_not_resolve_references_refuses_a_referenced_label_by_name():
     """A figure layer reads its `sel` as written; a label that only a resolved reference holds is refused there, naming it, rather than met as `None`."""
-    from tvbo.report.figures.bsplot import _sel_dict
+    from tvbo.report.figures.containers import _sel_dict
 
     for read in (dataref.sel_dict, _sel_dict):
         with pytest.raises(ValueError, match=r"'repetition' takes its label from .*'drawn'.*resolve"):
@@ -304,7 +305,7 @@ def test_a_local_network_reference_reads_its_label_from_a_reference(tmp_path):
     """`output: network.weight` names the run's own network; a `sel` label read from another result selects on it as a written one does."""
     from tvbo import Network
 
-    xr.Dataset({"observation__node": ((), "B")}).to_netcdf(analysis_io.container_path("hub", tmp_path), engine="h5netcdf")
+    xr.Dataset({"observation__node": ((), "B")}).to_netcdf(container_path("hub", tmp_path), engine="h5netcdf")
     network = Network.from_matrix(weights=np.arange(9.0).reshape(3, 3), labels=["A", "B", "C"])
     referenced = DataRef(output="network.weight", sel={"node_i": {"used": {"analysis": "hub", "output": "node"}}})
     written = DataRef(output="network.weight", sel={"node_i": "B"})
@@ -316,9 +317,7 @@ def test_a_local_network_reference_reads_several_labels_from_a_reference(tmp_pat
     """A reference of several node labels selects the run's network at each of them, along the reference's own axis, as it selects any array."""
     from tvbo import Network
 
-    xr.Dataset({"observation__node": ("hub", ["C", "A"])}).to_netcdf(
-        analysis_io.container_path("hub", tmp_path), engine="h5netcdf"
-    )
+    xr.Dataset({"observation__node": ("hub", ["C", "A"])}).to_netcdf(container_path("hub", tmp_path), engine="h5netcdf")
     weights = np.arange(9.0).reshape(3, 3)
     network = Network.from_matrix(weights=weights, labels=["A", "B", "C"])
     referenced = DataRef(output="network.weight", sel={"node_i": {"used": {"analysis": "hub", "output": "node"}}})

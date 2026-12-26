@@ -8,7 +8,9 @@ from __future__ import annotations
 import pytest
 import sympy as sp
 
-from tvbo.report.document import report
+from tvbo.report.document.equations import derivative_latex, equation_block, equation_latex, time_order
+from tvbo.report.document.models import derived_units, param_table, parameter_table, unit_verdict_table, unit_verdicts
+from tvbo.report.document.values import unit_latex
 from tvbo.specify.datamodel import Dynamics
 from tvbo.specify.units import unit_expression, unit_named
 
@@ -24,7 +26,7 @@ class TestNamingADerivedUnit:
     def test_a_propagated_expression_gets_its_ordinary_name_back(self):
         """`kilogram*meter**2/(1000*ampere*second**3)` is `mV`, and reads better so."""
         assert unit_named(unit_expression("mV")) == "mV"
-        assert report.unit_latex(unit_expression("mV")) == r"\mathrm{mV}"
+        assert unit_latex(unit_expression("mV")) == r"\mathrm{mV}"
 
     def test_an_ambiguous_dimension_is_not_given_one_of_its_names(self):
         """`Hz`, `per_s` and `rad_per_s` are all exactly `1/second`.
@@ -64,7 +66,7 @@ class TestNamingADerivedUnit:
         odd = unit_expression("mV") / unit_expression("ms") ** 2
 
         assert unit_named(odd) is None
-        assert report.unit_latex(odd)
+        assert unit_latex(odd)
 
 
 class TestDeclaredVersusDerived:
@@ -78,8 +80,8 @@ class TestDeclaredVersusDerived:
         model.add_parameter(name="I", value=1.0)
         model.add_state_variable("v", "(-v + I) / tau", initial_value=0.0, unit="mV")
 
-        derived = report.derived_units(report.unit_verdicts(model))
-        table = report.parameter_table(model.parameters, derived=derived)
+        derived = derived_units(unit_verdicts(model))
+        table = parameter_table(model.parameters, derived=derived)
 
         assert derived["I"] == r"\mathrm{mV}"
         assert r"($\mathrm{mV}$)" in table
@@ -87,20 +89,20 @@ class TestDeclaredVersusDerived:
 
     def test_a_declared_unit_still_wins_over_a_derived_one(self, jansen):
         """The model's own claim is never overwritten by an inference."""
-        table = report.parameter_table(jansen.parameters, derived={"A": r"\mathrm{nonsense}"})
+        table = parameter_table(jansen.parameters, derived={"A": r"\mathrm{nonsense}"})
 
         assert r"$\mathrm{mV}$" in table
         assert "nonsense" not in table
 
     def test_no_marking_at_all_without_the_argument(self, jansen):
         """Every existing caller renders exactly what it did before."""
-        assert report.parameter_table(jansen.parameters) == report.param_table(jansen.parameters, name_header="Parameter")
+        assert parameter_table(jansen.parameters) == param_table(jansen.parameters, name_header="Parameter")
 
 
 class TestVerdictTable:
     def test_each_equation_is_named_in_the_reports_own_notation(self, jansen):
         r"""`\dot{y}_{0}`, not `Derivative(y0(t), t)` and not `\dot{y_0(t)}`."""
-        table = report.unit_verdict_table(report.unit_verdicts(jansen))
+        table = unit_verdict_table(unit_verdicts(jansen))
 
         assert r"$\dot{y}_{0}$" in table
         assert "Derivative" not in table
@@ -114,12 +116,12 @@ class TestVerdictTable:
         t = sp.Symbol("t", real=True)
         y = sp.Function("y", real=True)(t)
 
-        assert report.time_order(sp.Derivative(y, t)) == 1
-        assert report.derivative_latex("y", report.time_order(sp.Derivative(y, t))) == r"\dot{y}"
+        assert time_order(sp.Derivative(y, t)) == 1
+        assert derivative_latex("y", time_order(sp.Derivative(y, t))) == r"\dot{y}"
 
     def test_the_three_verdicts_are_reported_as_three(self, jansen):
         """`underdetermined` is an answer, not a soft failure, and says so."""
-        table = report.unit_verdict_table(report.unit_verdicts(jansen))
+        table = unit_verdict_table(unit_verdicts(jansen))
 
         assert "consistent" in table
         assert "underdetermined" in table
@@ -128,7 +130,7 @@ class TestVerdictTable:
         """`CakanObermayer` adds a voltage rate to a voltage; the report names both."""
         model = Dynamics.from_file("tvbo/explore/database/models/CakanObermayer.yaml")
 
-        table = report.unit_verdict_table(report.unit_verdicts(model))
+        table = unit_verdict_table(unit_verdicts(model))
 
         assert "**inconsistent**" in table
         assert "mu_se" in table
@@ -137,7 +139,7 @@ class TestVerdictTable:
 
 def test_a_unit_is_typeset_upright(jansen):
     """Units are not variables: italic `mV` reads as `m` times `V`."""
-    table = report.parameter_table(jansen.parameters)
+    table = parameter_table(jansen.parameters)
 
     assert r"$\mathrm{mV}$" in table
     assert r"$\mathrm{ms}^{-1}$" in table
@@ -153,17 +155,17 @@ def test_a_unit_is_typeset_upright(jansen):
     ],
 )
 def test_the_dot_sits_on_the_symbol_not_on_its_subscript(base, dotted):
-    assert report.derivative_latex(base, 1) == dotted
+    assert derivative_latex(base, 1) == dotted
 
 
 def test_a_group_of_equations_is_one_block_aligned_at_the_equals_signs():
-    assert report.equation_block(["a = b", "c = d = e"]) == "$$\n\\begin{aligned}\na &= b \\\\\nc &= d = e\n\\end{aligned}\n$$"
+    assert equation_block(["a = b", "c = d = e"]) == "$$\n\\begin{aligned}\na &= b \\\\\nc &= d = e\n\\end{aligned}\n$$"
 
 
 def test_rows_of_fractions_get_air_between_them():
-    assert r"\\[0.6em]" in report.equation_block([r"a = \frac{1}{2}", "b = c"])
+    assert r"\\[0.6em]" in equation_block([r"a = \frac{1}{2}", "b = c"])
 
 
 def test_a_whole_number_float_prints_as_an_integer():
     a, y = sp.symbols("a y")
-    assert report.equation_latex(sp.Eq(y, 2.0 * a + 0.5)) == "y = 0.5 + 2 a"
+    assert equation_latex(sp.Eq(y, 2.0 * a + 0.5)) == "y = 0.5 + 2 a"

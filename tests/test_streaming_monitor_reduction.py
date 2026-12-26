@@ -17,11 +17,10 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.generate.backends.tvboptim.utils import (
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import (
     _assert_transient_on_sample_grid,
     assert_measured_window_is_stable,
-    observation_dims,
-    reduction_dims,
     resolve_reduction,
     streaming_post_eval_plan,
 )
@@ -35,6 +34,7 @@ from tvbo.specify.datamodel import (
     StateVariable,
 )
 from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 from tvbo.specify.pytree import Bunch
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace

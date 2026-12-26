@@ -13,7 +13,7 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 
 @pytest.fixture
@@ -59,7 +59,7 @@ def _bars(fig):
 
 def _render(study, figure):
     """Render *figure* and return the matplotlib figure."""
-    return bsplot.render(figure, str(study), str(study / "out.png"))
+    return render(figure, str(study), str(study / "out.png"))
 
 
 def test_the_themes_axis_width_frames_every_colour_bar(study):
@@ -166,6 +166,6 @@ def test_a_figures_theme_does_not_reach_the_next_figure_rendered(tmp_path):
         theme={"opts": {"figure.subplot.left": 0.0, "figure.subplot.right": 1.0}},
         panels={"a": P.Panel(panel_key="a", kind="colorbar", colorbar={"colormap": "viridis", "vmin": 0.0, "vmax": 1.0})},
     )
-    drawn = bsplot.render(figure, str(tmp_path), str(tmp_path / "edge.png"))
+    drawn = render(figure, str(tmp_path), str(tmp_path / "edge.png"))
     assert (drawn.subplotpars.left, drawn.subplotpars.right) == (0.0, 1.0), "the figure itself is drawn under its theme"
     assert settings() == before

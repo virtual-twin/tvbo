@@ -12,8 +12,7 @@ import matplotlib.pyplot as plt
 import pytest
 import yaml
 
-from tvbo.report.figures import bsplot
-from tvbo.report.figures.bsplot import _style_entries
+from tvbo.report.figures.theme import _style_entries, fan_colors, theme_spec
 from tvbo.report.plot import palette
 from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS
 
@@ -104,7 +103,7 @@ def test_a_colormap_written_as_the_datamodel_dumps_it_loads():
 
 def test_a_fan_wider_than_the_hues_samples_a_sequential_ramp():
     palette.use({**SHEET, "colormaps": {"sequential": ["#000000", "#ff0000"]}})
-    assert bsplot.fan_colors(len(palette.palette()) + 1)[-1][:3] == pytest.approx((1.0, 0.0, 0.0))
+    assert fan_colors(len(palette.palette()) + 1)[-1][:3] == pytest.approx((1.0, 0.0, 0.0))
 
 
 def test_an_ordinal_scale_samples_the_colormap_rather_than_the_hues():
@@ -221,7 +220,7 @@ def test_the_shipped_palette_layer_is_read_as_the_theme(tmp_path):
         theme = None
 
     assert [e["kind"] for e in _style_entries(Figure(), tmp_path)] == ["named"]
-    assert bsplot.theme_spec(Figure(), tmp_path)["palette"] == palette.DEFAULT["palette"]
+    assert theme_spec(Figure(), tmp_path)["palette"] == palette.DEFAULT["palette"]
 
 
 def test_a_theme_stating_one_role_keeps_the_curated_cycle():
@@ -229,6 +228,6 @@ def test_a_theme_stating_one_role_keeps_the_curated_cycle():
     import tvbo.specify.datamodel.pydantic as P
 
     fig = P.Figure(name="t", theme=P.Theme(iri="tvbo:themes/default", ink="#000000"))
-    theme = bsplot.theme_spec(fig, ".")
+    theme = theme_spec(fig, ".")
     assert theme["ink"] == "#000000"
     assert theme["palette"] == palette.DEFAULT["palette"]

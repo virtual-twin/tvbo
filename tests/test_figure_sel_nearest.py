@@ -17,7 +17,8 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.containers import load_layer
+from tvbo.report.figures.script import render
 
 DATA = np.arange(24.0).reshape(2, 3, 4)
 SEL = {"group": "rh", "KuramotoCoupling.a": 3.36e-06}
@@ -54,9 +55,9 @@ def test_the_emitted_script_takes_the_label_exactly_and_the_number_by_nearest(tm
     figure = P.Figure(
         name="sel", layout="a", panel_numbers=False, panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])}
     )
-    fig = bsplot.render(figure, str(tmp_path), str(tmp_path / "out.png"))
+    fig = render(figure, str(tmp_path), str(tmp_path / "out.png"))
     np.testing.assert_allclose(fig.axes[0].lines[0].get_ydata(), DATA[1, 1])
 
 
 def test_a_panels_load_layer_selects_the_same_way(container):
-    np.testing.assert_allclose(bsplot.load_layer({"container": container, "output": "rate", "sel": SEL}).values, DATA[1, 1])
+    np.testing.assert_allclose(load_layer({"container": container, "output": "rate", "sel": SEL}).values, DATA[1, 1])

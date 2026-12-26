@@ -5,7 +5,7 @@ An observer with a ``period`` is a monitor: it emits its output every period as 
 
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation, Range, StateVariable
 
 

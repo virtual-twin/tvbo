@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from tvbo import Dynamics, Network, SimulationExperiment
-from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
+from tvbo.generate.backends.pyrates.circuit import circuit_of
 from tvbo.specify import datamodel as tvbo_datamodel
 
 
@@ -104,7 +104,7 @@ class TestNetworkExport:
             ),
         ]
 
-        yaml_output = to_pyrates_yaml_string(dynamics=oscillator, network=network)
+        yaml_output = circuit_of({oscillator.name: oscillator}, network)
 
         # Check structure - export may use different naming conventions
         assert "CircuitTemplate" in yaml_output
@@ -140,7 +140,7 @@ class TestNetworkExport:
             tvbo_datamodel.Edge(source=0, target=1, coupling="Linear", **edge_kwargs),
         ]
 
-        yaml_output = to_pyrates_yaml_string(dynamics=osc, network=network)
+        yaml_output = circuit_of({osc.name: osc}, network)
 
         assert "weight: 0.33" in yaml_output
         assert "weight: 1.0" not in yaml_output

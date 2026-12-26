@@ -2,7 +2,7 @@
 
 Wires TVBO's declarative :class:`~tvbo.specify.datamodel.pydantic.Figure` codegen into the HPC/workflow emission so that figures render as their own scheduler jobs, siblings of the experiment rules ``tvbo workflow snakemake`` already emits.
 
-The idea in one line: *a figure's PROV ``used`` edges are its workflow dependency edges.* Every layer of a figure binds to an experiment result container (via ``bsplot._container_path``); those containers are exactly the render rule's ``input:``, so the rule schedules after the experiments that produce them. The per-figure resource request comes from ``Figure.workflow_overrides`` (a ``WorkflowConfig``) merged over the study-level ``workflow`` — the same override pattern experiments use.
+The idea in one line: *a figure's PROV ``used`` edges are its workflow dependency edges.* Every layer of a figure binds to an experiment result container (via ``tvbo.report.figures.containers._container_path``); those containers are exactly the render rule's ``input:``, so the rule schedules after the experiments that produce them. The per-figure resource request comes from ``Figure.workflow_overrides`` (a ``WorkflowConfig``) merged over the study-level ``workflow`` — the same override pattern experiments use.
 
 Resolution (used->inputs, workflow_overrides->resources, unit conversion) lives here in Python; the rule *structure* lives in ``tvbo/run/workflow/templates/snakemake/tvbo-figure-rule.smk.mako`` (the house codegen rule). ``emit_figure_rules`` returns the Snakemake rule text; ``write_figure_kit`` also freezes each figure's declaration, the self-contained ``plot.py`` of each figure whose rule runs one, and the ``.smk`` snippet to disk.
 """
@@ -15,7 +15,8 @@ import shlex
 from pathlib import Path
 
 from tvbo.generate.templates import lookup
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.containers import _container_path, _used_ref, reading_containers
+from tvbo.report.figures.script import output_format, render_code
 from tvbo.run import workflow as _wf
 from tvbo.specify.records import as_list, deep_merge, sanitize_name
 from tvbo.specify.sources import yaml_loader
@@ -39,7 +40,7 @@ def _figure_block(workflow, overrides, profile=None):
 def _exp_key_of(iri, keys) -> str | None:
     """The kit experiment key a figure ``used.iri`` points at, or ``None`` for an external reference.
 
-    Uses the same STRICT matcher as ``bsplot._container_path`` (``dataref.experiment_id``, which requires the last segment to BE an experiment token): a name that merely contains a digit — an analysis called ``fig2_spectrum``, a curated ``rec-avgMatrix_atlas-HCPMMP1`` — must not be read as experiment 2 and bound to that rule's outputs. A loose digit strip made the workflow disagree with the ``plot.py`` about which container a layer meant.
+    Uses the same STRICT matcher as ``tvbo.report.figures.containers._container_path`` (``dataref.experiment_id``, which requires the last segment to BE an experiment token): a name that merely contains a digit — an analysis called ``fig2_spectrum``, a curated ``rec-avgMatrix_atlas-HCPMMP1`` — must not be read as experiment 2 and bound to that rule's outputs. A loose digit strip made the workflow disagree with the ``plot.py`` about which container a layer meant.
     """
     if not iri:
         return None
@@ -105,19 +106,19 @@ def analyses_read(figures, made: dict) -> set[str]:
 def _figure_inputs(figure, base_dir: Path, exp_plans_by_key: dict, made: dict) -> list[dict]:
     """This figure's ``used`` result dependencies, deduped, as ``{value, raw}`` items.
 
-    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output, or to the file the kit stages for a conversion no rule runs. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``bsplot._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
+    A ``used`` edge to a KIT experiment resolves to that experiment's rule output (:func:`~tvbo.run.workflow.rule_output_expr`): a gathered sweep's one container, or the ``expand()`` over the files of a fan-out nothing gathers so the figure waits for every one, emitted RAW so Snakemake evaluates it, and one to an analysis the kit runs (*made*) to that analysis rule's output, or to the file the kit stages for a conversion no rule runs. A ``used`` edge to something the kit does not produce (an external/author-time container, or an analysis's own container) falls back to the single container path the ``plot.py`` reads, from the same ``tvbo.report.figures.containers._container_path`` with ``planned``, emitted as a quoted string: an analysis's container is that path whether or not the analysis has written it yet, so the rule names the file it waits for, and an experiment edge whose container does not resolve is dropped.
 
-    The reference is read through ``bsplot._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_figure_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance, its arrow tail or a connector's end, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
+    The reference is read through ``tvbo.report.figures.containers._used_ref``, so the short ``experiment:`` and ``analysis:`` forms register their dependency exactly as a full ``iri`` does. Every binding :func:`_figure_bindings` lists carries the same PROV edge, a layer's plotted result as much as an annotation's printed statistic, its significance, its arrow tail or a connector's end, so all are walked: a figure whose only binding to an experiment is a computed annotation still waits for that run.
     """
     inputs, seen = [], set()
     for used in _figure_bindings(figure):
-        iri = bsplot._used_ref(used)
+        iri = _used_ref(used)
         key = _exp_key_of(iri, exp_plans_by_key)
         rule = exp_plans_by_key[key] if key is not None else _kit_analysis(used, made)
         if rule is not None:
             item = {"value": _wf.rule_output_expr(rule), "raw": True}
         else:
-            container = bsplot._container_path(iri, Path(base_dir), planned=True)
+            container = _container_path(iri, Path(base_dir), planned=True)
             if not container:
                 continue
             item = {"value": container, "raw": False}
@@ -136,7 +137,7 @@ def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: d
     from tvbo.specify.sources.dataref import names_a_network
 
     for used in _figure_bindings(figure):
-        iri = bsplot._used_ref(used)
+        iri = _used_ref(used)
         if (
             not iri
             or _exp_key_of(iri, exp_plans_by_key) is not None
@@ -144,7 +145,7 @@ def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: d
             or names_a_network(used, base_dir)
         ):
             continue
-        if not bsplot._container_path(iri, Path(base_dir)):
+        if not _container_path(iri, Path(base_dir)):
             return True
     return False
 
@@ -193,7 +194,7 @@ def _figure_context(
     base_dir = Path(base_dir)
     name = figure.name or "figure"
     frozen = name in (records or {})
-    fmt = bsplot.output_format(figure)
+    fmt = output_format(figure)
     _spec, block = _figure_block(workflow, getattr(figure, "workflow_overrides", None), profile)
     inputs = _figure_inputs(figure, base_dir, exp_plans_by_key, made)
     script = _plot_script(name, frozen, kit_out)
@@ -284,11 +285,11 @@ def emit_figure_rules(
 def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) -> dict[str, str]:
     """The KIT path of every container *figure* reads from a kit experiment or from an analysis the kit runs or stages (*made*), keyed by its ``used`` reference: ``<out_dir>/<key>/<stem>`` or ``<out_dir>/ana-<name>_result.h5``, the paths ``_figure_inputs`` puts in the render rule's ``input:``.
 
-    Bound with :func:`bsplot.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. A single-file experiment is bound: a group run, an on-device grid, and a fanned sweep through the container its gather writes. A fan-out nothing gathers and an on-device cohort both resolve to several files with no single container a plot could point at, so they are left to the author-time resolution.
+    Bound with :func:`tvbo.report.figures.containers.reading_containers` while the frozen ``plot.py`` is generated, so the script reads the result where the kit's own rule writes it, whether or not the study has run where the kit was emitted. A single-file experiment is bound: a group run, an on-device grid, and a fanned sweep through the container its gather writes. A fan-out nothing gathers and an on-device cohort both resolve to several files with no single container a plot could point at, so they are left to the author-time resolution.
     """
     paths = {}
     for used in _figure_bindings(figure):
-        iri = bsplot._used_ref(used)
+        iri = _used_ref(used)
         key = _exp_key_of(iri, exp_plans_by_key)
         analysis = _kit_analysis(used, made)
         if analysis is not None:
@@ -329,7 +330,7 @@ def write_figure_kit(
           figures/<name>.<fmt>          # the rendered image (what the rule declares)
           figures/scripts/plot_<name>.py  # self-contained bsplot script of a figure its rule renders with it
 
-    A figure whose rule runs ``tvbo figure render`` on its declaration gets no script here: that command writes the same ``figures/scripts/plot_<name>.py`` as it renders. Each ``plot_<name>.py`` is ``bsplot.render_code(figure, base_dir, outfile=…)`` with ``outfile`` set to the rule's declared ``output`` (``figures/<name>.<fmt>``), so running ``python figures/scripts/plot_<name>.py`` from the kit root produces exactly what the rule promises. The kit mirrors the local render layout — image in ``figures/``, script in ``figures/scripts/`` — so a cluster run and a laptop run put the same artefact in the same place. Returns the kit directory.
+    A figure whose rule runs ``tvbo figure render`` on its declaration gets no script here: that command writes the same ``figures/scripts/plot_<name>.py`` as it renders. Each ``plot_<name>.py`` is ``tvbo.report.figures.script.render_code(figure, base_dir, outfile=…)`` with ``outfile`` set to the rule's declared ``output`` (``figures/<name>.<fmt>``), so running ``python figures/scripts/plot_<name>.py`` from the kit root produces exactly what the rule promises. The kit mirrors the local render layout — image in ``figures/``, script in ``figures/scripts/`` — so a cluster run and a laptop run put the same artefact in the same place. Returns the kit directory.
     """
     import yaml
 
@@ -346,8 +347,8 @@ def write_figure_kit(
     for figure, ctx in zip(figures, contexts, strict=True):
         if ctx["script"] is None:
             continue
-        with bsplot.reading_containers(_kit_containers(figure, keys, kit_out, made)):
-            code = bsplot.render_code(figure, base_dir=base_dir, outfile=ctx["output"])
+        with reading_containers(_kit_containers(figure, keys, kit_out, made)):
+            code = render_code(figure, base_dir=base_dir, outfile=ctx["output"])
         script = out_dir / ctx["script"]
         script.parent.mkdir(parents=True, exist_ok=True)
         script.write_text(code, encoding="utf-8")

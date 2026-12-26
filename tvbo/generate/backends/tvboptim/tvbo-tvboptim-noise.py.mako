@@ -13,7 +13,7 @@ Output:
 - Noise getter function
 </%doc>
 <%
-from tvbo.generate.backends.tvboptim.utils import one_noise_sigma
+from tvbo.generate.backends.tvboptim.noise import one_noise_sigma
 from tvbo.specify.elaboration.noise import noise_sigma, noise_targets
 
 # Every amplitude is read by tvbo.specify.elaboration.noise.noise_sigma and every target by tvbo.specify.elaboration.noise.noise_targets, through the experiment's `noise_driven` where one is given.

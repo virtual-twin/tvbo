@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import observation_dims
+from tvbo.generate.backends.tvboptim.axes import observation_dims
 from tvbo.run.results.observations import ObservationResult
 from tvbo.run.results.simulation import SimulationResult
 

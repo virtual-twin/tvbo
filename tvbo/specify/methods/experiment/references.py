@@ -12,6 +12,7 @@ import numpy as np
 
 from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.exploration import _axis_references
+from tvbo.specify.methods._references import Referencing
 from tvbo.specify.methods._runtime import _dm
 from tvbo.specify.pytree import traverse_metadata
 from tvbo.specify.records import as_list, keyed_items
@@ -63,7 +64,7 @@ def _held_value(read, argument, where: str, directory=None):
     return StagedArray(f"_bound_{re.sub(r'[^0-9A-Za-z_]', '_', str(argument.name))}_{path.stem.split('.')[1]}", str(path))
 
 
-class References:
+class References(Referencing):
     """The references of an experiment, and the arguments and network layers they fill for a run."""
 
     def _bind_network_references(self, results_root=None) -> None:
@@ -148,7 +149,7 @@ class References:
     def bound_arguments(self) -> list[tuple[str, Any]]:
         """``(path, argument)`` for every argument of this experiment whose value a ``used:`` reference reads from outside it, such as a function's or an observation step's argument, or an equation's parameter as an observation stage declares one, bound to another experiment's or an analysis's output; *path* names the argument by the slots that hold it.
 
-        Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.generate.backends.tvboptim.utils.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:func:`tvbo.run.inputs.sourced_loss_arguments`), and a reference's ``sel`` entries, whose labels the reference reads when it is resolved (:func:`tvbo.specify.sources.dataref.resolve_dataref`).
+        Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.generate.backends.tvboptim.graph.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:func:`tvbo.run.inputs.sourced_loss_arguments`), and a reference's ``sel`` entries, whose labels the reference reads when it is resolved (:func:`tvbo.specify.sources.dataref.resolve_dataref`).
         """
         from tvbo.specify.sources.dataref import is_local_ref, names_a_network
 
@@ -235,22 +236,6 @@ class References:
         finally:
             for (_, argument), (value, ref) in zip(bound, declared, strict=True):
                 argument.value, argument.used = value, ref
-
-    def _referenced(self, where: str) -> list[str]:
-        """The distinct names this experiment's references give for *where* (``cohort``, ``analysis``), in declaration order."""
-        return list(dict.fromkeys(str(name) for ref in self.declared_references() if (name := getattr(ref, where, None))))
-
-    def referenced_cohorts(self) -> list[str]:
-        """The cohorts a reference of this experiment names (:meth:`declared_references`), whichever of their members it reads: the ones a kit has to carry."""
-        return self._referenced("cohort")
-
-    def per_subject_cohorts(self) -> list[str]:
-        """The cohorts a reference of this experiment reads the running subject's own member of (:func:`tvbo.specify.sources.cohort.follows_run`), in declaration order. A run's subject has to belong to all of them, so they narrow the fan-out; a reference pinned to named members reads those whichever subject runs and narrows nothing."""
-        return list(dict.fromkeys(str(ref.cohort) for ref in self.declared_references() if _cohort.follows_run(ref)))
-
-    def referenced_analyses(self) -> list[str]:
-        """The analyses whose containers a reference of this experiment reads, so a run needs them under its results directory."""
-        return self._referenced("analysis")
 
     def _loss_references(self) -> list[tuple[str, Any]]:
         """``(argument name, DataRef)`` for every optimization loss argument that sources its array with ``used:``, in declaration order."""

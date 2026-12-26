@@ -15,8 +15,8 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.report.checks import study as checks
-from tvbo.run.analysis import analysis_io
-from tvbo.run.analysis.analysis_io import container_path
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.run.analysis.replication import pairs_payload
 from tvbo.specify.sources.dataref import sidecar_path
 
@@ -340,16 +340,16 @@ def test_an_argument_is_read_over_the_cells_and_padding_its_run_reads_it_over(tm
     results = root / "derivatives" / "tvbo"
     study = _load(root)
     analyses = {analysis.name: analysis for analysis in study.analyses}
-    analysis_io.run_analysis(analyses["ramps"], results)
+    run_analysis(analyses["ramps"], results)
     problems, read, waiting = checks.binding_problems(study, results)
     assert (read, waiting) == (3, 0)
     (problem,) = problems
     assert problem.startswith("analysis across, argument a: cannot be read as its run reads it (ValueError: ")
     assert "different extents" in problem
     for name in ("per_ramp", "skipping"):
-        analysis_io.run_analysis(analyses[name], results)
+        run_analysis(analyses[name], results)
     with pytest.raises(ValueError, match="hold 'k' at different extents"):
-        analysis_io.run_analysis(analyses["across"], results)
+        run_analysis(analyses["across"], results)
 
 
 MACHINES = """\
@@ -403,7 +403,7 @@ def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
     results = root / "derivatives" / "tvbo"
     study = _load(root)
     analyses = {analysis.name: analysis for analysis in study.analyses}
-    analysis_io.run_analysis(analyses["timed"], results)
+    run_analysis(analyses["timed"], results)
     problems, read, waiting = checks.binding_problems(study, results)
     refused = ["per_x", "per_x_skipping", "per_x_equation", "mean_over_trials"]
     assert (read, waiting) == (5, 0)
@@ -411,10 +411,10 @@ def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
         f"analysis {name}: cannot be prepared as its run prepares it" for name in refused
     ]
     assert all("sets side by side timing records of different machines" in problem for problem in problems)
-    analysis_io.run_analysis(analyses["per_cell"], results)
+    run_analysis(analyses["per_cell"], results)
     for name in refused:
         with pytest.raises(ValueError, match="sets side by side timing records of different machines"):
-            analysis_io.run_analysis(analyses[name], results)
+            run_analysis(analyses[name], results)
 
 
 def _toy_with(toy: Path, analyses: str, datasets: str = ""):
@@ -451,7 +451,7 @@ def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_anal
     assert (len(problems), read, waiting) == (3, 3, 1)
     assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it (ValueError: {refusal}")
     with pytest.raises(ValueError, match=re.escape(refusal)):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
 
 
 @pytest.mark.parametrize(
@@ -486,7 +486,7 @@ def test_what_the_run_refuses_before_it_dispatches_a_call_is_listed_for_the_anal
     assert (len(problems), read, waiting) == (3, 3, 1)
     assert problems[2].startswith(f"analysis refused: cannot be prepared as its run prepares it ({error.__name__}: {refusal}")
     with pytest.raises(error, match=re.escape(refusal)):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
 
 
 def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(toy):
@@ -516,7 +516,7 @@ def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(
         "analysis compare: cannot be prepared as its run prepares it (ValueError: analysis 'compare': sets side by side timing records of different machines, argument 'a' from Xeon and argument 'b' from EPYC"
     )
     with pytest.raises(ValueError, match="argument 'a' from Xeon and argument 'b' from EPYC"):
-        analysis_io.run_analysis(study.analyses[-1], results)
+        run_analysis(study.analyses[-1], results)
 
 
 def test_a_cohort_not_on_this_machine_waits_beside_a_run_entry_that_is_there(toy):
@@ -620,7 +620,7 @@ def test_a_missing_file_that_no_reference_locates_is_listed_and_not_waited_for(t
     assert (len(problems), waiting) == (3, 1)
     assert problems[2].startswith(listed)
     with pytest.raises(FileNotFoundError) as refused:
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo")
     assert f"(FileNotFoundError: {refused.value})" in problems[2]
 
 
@@ -662,7 +662,7 @@ def test_each_path_a_command_takes_is_listed_for_its_own_argument(toy):
         "KeyError",
     ]
     with pytest.raises(FileNotFoundError, match="argument 'program'"):
-        analysis_io.run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo", source_dir=toy)
+        run_analysis(study.analyses[-1], toy / "derivatives" / "tvbo", source_dir=toy)
 
 
 IRI_STUDY = """\

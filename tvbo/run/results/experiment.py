@@ -282,7 +282,7 @@ class ExperimentResult:
             """*da*, the array observation *obs_name* returned, with the coordinates the observation declares (:func:`declared_observation_coords`), resolved once."""
             if not _coords_cache:
                 _coords_cache.append(declared_observation_coords(self.source))
-            from tvbo.run.analysis.analysis_io import with_coordinates
+            from tvbo.run.analysis.procedures import with_coordinates
 
             return with_coordinates(f"observation {str(obs_name)!r}", da, _coords_cache[0].get(str(obs_name), {}))
 

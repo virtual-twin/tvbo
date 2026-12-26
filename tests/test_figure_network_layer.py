@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 from tvbo.specify.sources.cohort import network_array
 from tvbo.specify.sources.dataref import network_file
 from tvbo.specify.sources.network_io import load_declared_network
@@ -49,22 +49,20 @@ def test_a_curated_network_gives_its_layer(study):
     """A curated network named by its IRI paints the layer that network delivers."""
     path = network_file(CURATED)
     expected = network_array(load_declared_network(path), "weight", path.name)
-    fig = bsplot.render(_figure({"iri": CURATED, "output": "weight"}), str(study), str(study / "out.png"))
+    fig = render(_figure({"iri": CURATED, "output": "weight"}), str(study), str(study / "out.png"))
     np.testing.assert_allclose(_mesh(fig), np.asarray(expected.values))
 
 
 def test_the_recipes_network_fragment_gives_its_layer(study):
     """A network sidecar beside the study is named by its path relative to the study root."""
-    fig = bsplot.render(_figure({"iri": "spec/atlas-toy_network.yaml", "output": "weight"}), str(study), str(study / "o.png"))
+    fig = render(_figure({"iri": "spec/atlas-toy_network.yaml", "output": "weight"}), str(study), str(study / "o.png"))
     np.testing.assert_allclose(_mesh(fig), WEIGHTS)
 
 
 def test_a_node_is_selected_by_its_label(study):
     """A selection on the node axis takes the row of the node it names, whatever position the network stores it at."""
     used = {"iri": "spec/atlas-toy_network.yaml", "output": "weight", "sel": {"node_i": P.Argument(name="node_i", value="C")}}
-    fig = bsplot.render(
-        _figure(used, kind="cartesian", mark="bar", encoding={"x": "node_j"}), str(study), str(study / "o.png")
-    )
+    fig = render(_figure(used, kind="cartesian", mark="bar", encoding={"x": "node_j"}), str(study), str(study / "o.png"))
     heights = [p.get_height() for p in fig.axes[0].patches]
     np.testing.assert_allclose(heights, WEIGHTS[2])
     assert [t.get_text() for t in fig.axes[0].get_xticklabels()] == LABELS

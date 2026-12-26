@@ -8,53 +8,32 @@ Endpoints:
   POST /api/v1/experiments/render      — render or save an experiment from a payload
 """
 
-import json
 from contextlib import contextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from tvbo.api.records import curated, found, written
 from tvbo.explore.database import database_dir
-from tvbo.specify.records import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/experiments", tags=["experiments"])
 
 EXPERIMENT_DIR = database_dir("SimulationExperiment")
 
 
-def _index_experiments() -> dict:
-    """Build {id: (SimulationExperiment, yaml_path)} index."""
+def _experiments() -> dict:
     from tvbo.specify.datamodel import SimulationExperiment
 
-    experiments = {}
-    if not EXPERIMENT_DIR.exists():
-        return experiments
-    for yaml_path in sorted(EXPERIMENT_DIR.rglob("*.yaml")):
-        try:
-            exp = SimulationExperiment.from_file(str(yaml_path))
-            key = yaml_path.stem
-            experiments[key] = (exp, yaml_path)
-        except Exception:
-            continue
-    return experiments
-
-
-_EXPERIMENTS: dict | None = None
-
-
-def _get_experiments() -> dict:
-    global _EXPERIMENTS
-    if _EXPERIMENTS is None:
-        _EXPERIMENTS = _index_experiments()
-    return _EXPERIMENTS
+    return curated(EXPERIMENT_DIR, SimulationExperiment.from_file)
 
 
 @router.get("")
 def list_experiments():
     """List available simulation experiments."""
     result = []
-    for exp_id, (exp, _path) in _get_experiments().items():
+    for exp_id, exp in _experiments().items():
         dynamics_name = None
         if exp.dynamics:
             dynamics_name = getattr(exp.dynamics, "name", None)
@@ -73,17 +52,7 @@ def list_experiments():
 @router.get("/{experiment_id}/sidecar")
 def get_sidecar(experiment_id: str, format: str = Query("yaml")):
     """Download the full experiment record (YAML or JSON)."""
-    entry = _get_experiments().get(experiment_id)
-    if not entry:
-        raise HTTPException(404, f"Experiment '{experiment_id}' not found")
-    exp, _path = entry
-
-    if format == "json":
-        content = json.dumps(to_dict(exp), indent=2)
-        return Response(content, media_type="application/json")
-    else:
-        content = to_yaml(exp)
-        return Response(content, media_type="application/yaml")
+    return written(found(_experiments(), experiment_id, "Experiment"), format)
 
 
 # Export format discovery & render endpoints
@@ -151,17 +120,12 @@ def render_experiment(
     metadata_only: bool = Query(True),
 ):
     """Render a stored experiment in the requested format."""
-    entry = _get_experiments().get(experiment_id)
-    if not entry:
-        raise HTTPException(404, f"Experiment '{experiment_id}' not found")
-    exp, yaml_path = entry
-
+    exp = found(_experiments(), experiment_id, "Experiment")
     fmt = _resolve_format(format)
 
     # YAML: return source file directly to avoid numpy serialization errors
     if fmt.key == "yaml":
-        with open(yaml_path, encoding="utf-8") as f:
-            content = f.read()
+        content = Path(exp._source_file).read_text(encoding="utf-8")
     else:
         with _refused_as(422):
             content = exp.render(format=fmt.key)

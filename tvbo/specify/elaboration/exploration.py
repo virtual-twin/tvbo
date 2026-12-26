@@ -138,15 +138,15 @@ def _slot_field(experiment, path: str):
     return _collection(steps) or _fields(holder).get(leaf)
 
 
-def parameter_value(experiment, parameter: str) -> bool:
+def takes_numbers(experiment, parameter: str) -> bool:
     """Whether every value of *parameter* is a number, read off its path alone: a name (:func:`pin_scope`), which sets the value of a parameter or an initial condition, or a slot path ending on the value of a parameter, ``<record>.parameters.<p>.value``, so ``a``, ``Generic2dOscillator.a`` and ``dynamics.parameters.a.value`` all take a number."""
     segments = str(parameter).split(".")
     return pin_scope(experiment, parameter)[0] != "slot" or (segments[-3:-2] == ["parameters"] and segments[-1] == "value")
 
 
 def slot_type(experiment, parameter: str) -> type:
-    """The type a pin of *parameter* sets on *experiment*: ``float`` for the value of a parameter however its path spells it (:func:`parameter_value`) and for an initial condition, else that of the slot its dotted path ends on (:func:`slot_path`), ``int`` for ``execution.random_seed`` and ``str`` for ``execution.backend``, ``object`` for a record or a slot of any other type."""
-    field = None if parameter_value(experiment, parameter) else _slot_field(experiment, parameter)
+    """The type a pin of *parameter* sets on *experiment*: ``float`` for the value of a parameter however its path spells it (:func:`takes_numbers`) and for an initial condition, else that of the slot its dotted path ends on (:func:`slot_path`), ``int`` for ``execution.random_seed`` and ``str`` for ``execution.backend``, ``object`` for a record or a slot of any other type."""
+    field = None if takes_numbers(experiment, parameter) else _slot_field(experiment, parameter)
     if field is None:
         return float
     kinds = [arg for arg in typing.get_args(field.annotation) if arg is not type(None)] or [field.annotation]

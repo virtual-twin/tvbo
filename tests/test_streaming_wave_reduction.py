@@ -197,7 +197,7 @@ def test_group_vmap_matches_numpy_group_loop():
 
 from types import SimpleNamespace
 
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
@@ -291,7 +291,7 @@ def test_every_metric_role_must_name_a_derived_variable(role):
 
 def test_the_wave_kind_declares_its_axes():
     """(n_groups, metric) is named at codegen, never guessed from the result's shape."""
-    from tvbo.generate.backends.tvboptim.utils import reduction_dims
+    from tvbo.specify.elaboration.observation_axes import reduction_dims
 
     red = resolve_reduction(
         _wave_observation(np.array([[0, 1, 2, 3], [5, 6, 7, 8]]), np.linspace(0.5, 2.0, 8).reshape(2, 4), period=5.0),

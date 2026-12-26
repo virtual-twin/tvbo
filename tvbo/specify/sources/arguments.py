@@ -2,22 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any
-
-from tvbo.specify.records import as_list, keyed_items
+from tvbo.specify.records import as_list, keyed_items, slot_of
 from tvbo.specify.sources import dataref as _dref
 from tvbo.specify.sources.dataref import MACHINE, machine_attrs, machine_of
-
-
-def _slot(obj: Any, name: str, default: Any = None) -> Any:
-    """Attribute or mapping item ``name``, tolerating both object and dict spellings."""
-    if obj is None:
-        return default
-    if isinstance(obj, Mapping):
-        return obj.get(name, default)
-    value = getattr(obj, name, default)
-    return default if value is None else value
 
 
 def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
@@ -54,9 +41,9 @@ def argument_value(arg, where: str, cells=(), skipped=(), **refs):
 
     The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`); *skipped* are the axes its function skips that padding along itself (:func:`_skipped_axes`), along which a ``used:`` read and each entry of a ``stack`` hand the padding over as NaN without its marks (:func:`tvbo.specify.sources.dataref.trim_to_cell`). A ``stack`` reads its entries whole along *cells*, refused where they reach the padding there, since the array it builds keeps no marks for each cell to be trimmed by.
     """
-    used = _slot(arg, "used")
-    value = _slot(arg, "value")
-    stack = _slot(arg, "stack")
+    used = slot_of(arg, "used")
+    value = slot_of(arg, "value")
+    stack = slot_of(arg, "stack")
     if used is not None and value is not None:
         raise ValueError(
             f"{where}: `value` and `used` are mutually exclusive — an argument is either a literal or a sourced array."
@@ -85,10 +72,10 @@ def _stacked(stack, where: str, skipped: list, **refs):
     import numpy as np
     import xarray as xr
 
-    dims = [str(d) for d in as_list(_slot(stack, "dims"))]
+    dims = [str(d) for d in as_list(slot_of(stack, "dims"))]
     keys, arrays = [], []
-    for position, item in enumerate(as_list(_slot(stack, "entries"))):
-        labels = {str(k): _plain(_slot(v, "value")) for k, v in keyed_items(_slot(item, "labels"), "labels")}
+    for position, item in enumerate(as_list(slot_of(stack, "entries"))):
+        labels = {str(k): _plain(slot_of(v, "value")) for k, v in keyed_items(slot_of(item, "labels"), "labels")}
         at = f"{where}, stack entry {labels or position}"
         if set(labels) != set(dims):
             raise ValueError(

@@ -8,6 +8,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from tvbo.specify.elaboration.analyses import analysis_refs
 from tvbo.specify.records import as_list
 
 
@@ -108,7 +109,7 @@ def refuse_circular_bindings(study) -> None:
 
     The walk starts at every experiment, since any reference it declares can close such a chain, a parameter's producer as much as a bound argument. An experiment reads the experiments :func:`result_dependencies` names and the analyses its declared references name (:meth:`SimulationExperiment.declared_references`); an analysis reads the experiments and analyses its own arguments' references name, a target quantity's by what its published side reads (:func:`tvbo.specify.elaboration.analyses.analysis_refs`), and a network such an argument reads is not loaded to look further. An ``iri`` scoped to another study reads none of this study's experiments.
     """
-    from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, study_analyses
+    from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
     from tvbo.specify.elaboration.references import experiment_owner
     from tvbo.specify.records import as_list
 
@@ -154,7 +155,7 @@ def experiment_ids(exp: Any) -> set[str]:
     """The identifiers an experiment can be selected by.
 
     Its ``key``, ``name``, ``label``, and stringified ``id`` (dropping the empty ones), plus the bare numeric id those spell — ``exp-3``, ``exp3`` and ``3`` name one experiment, and an experiment carrying only ``key: exp-3`` must still answer to ``3``.
-    Normalising HERE and in ``analysis_io.dependencies`` is what lets the two sides of the staleness walk intersect; normalising one side only makes every dotted spelling match nothing, and an empty stale set reads exactly like a clean one.
+    Normalising HERE and in ``run.analysis.order.dependencies`` is what lets the two sides of the staleness walk intersect; normalising one side only makes every dotted spelling match nothing, and an empty stale set reads exactly like a clean one.
 
     Shared by ``tvbo run`` and ``tvbo workflow`` so ``--experiment`` matches the same way in both.
     """

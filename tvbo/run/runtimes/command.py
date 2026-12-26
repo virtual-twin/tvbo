@@ -1,4 +1,4 @@
-"""Run a study analysis's ``callable.command`` as a process, the renderer ``execution.backend: command`` names (:data:`tvbo.run.analysis.analysis_io.RENDERERS`).
+"""Run a study analysis's ``callable.command`` as a process, the renderer ``execution.backend: command`` names (:data:`tvbo.run.analysis.renderers.RENDERERS`).
 
 A comparator is another framework's released code: a binary, a container image, a package built for its own interpreter. ``Command`` declares how to start it, with the analysis's arguments filled into its argument list, and which arrays it writes. Its evaluations are timed through the same :class:`~tvbo.run.timing.RunTiming` an experiment's are, so a comparator's ``timing__*`` record reads like a run's.
 """
@@ -18,10 +18,10 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.run.analysis.analysis_io import cell_value, swept_axes
+from tvbo.run.analysis.mapping import cell_value
+from tvbo.run.analysis.sweeps import swept_axes
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
-from tvbo.specify.records import as_list
-from tvbo.specify.sources.arguments import _slot
+from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.dataref import file_iri
 
 WORKDIR = "workdir"
@@ -57,10 +57,10 @@ def render_command(analysis, kwargs: dict) -> dict:
 
     The command runs as ``Command`` states: placeholders filled from *kwargs*, in a working directory emptied before each evaluation, inside its ``container`` when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:`_refuse_unreadable_outputs`). The record's ``peak_memory`` is the largest peak of one evaluation's process, as the kernel reports it for that process once reaped (:func:`os.wait4`), start-up included. A declared ``null_argv`` is timed first, the same way, as the part :data:`~tvbo.run.timing.NULL_PART`, and its largest peak is the record's ``baseline_memory``; without one the record has no baseline.
     """
-    call = _slot(analysis, "callable")
-    command = _slot(call, "command")
+    call = slot_of(analysis, "callable")
+    command = slot_of(call, "command")
     where = f"analysis {analysis_name(analysis)!r}"
-    if command is None or _slot(call, "module"):
+    if command is None or slot_of(call, "module"):
         raise ValueError(
             f"{where}: `execution.backend: command` runs a `callable.command`, declared with no `module` beside it."
         )
@@ -68,7 +68,7 @@ def render_command(analysis, kwargs: dict) -> dict:
         raise ValueError(
             f"{where}: declares an argument named `{WORKDIR}`, the placeholder of the evaluation's working directory."
         )
-    if _slot(command, "binds") and not _slot(command, "container"):
+    if slot_of(command, "binds") and not slot_of(command, "container"):
         raise ValueError(f"{where}: declares `binds` and no `container`; a bind mount is a container's.")
     _refuse_unreadable_outputs(where, command)
     with tempfile.TemporaryDirectory(prefix="tvbo-command-") as scratch:
@@ -86,7 +86,7 @@ def render_command(analysis, kwargs: dict) -> dict:
             produced.update(_outputs(where, command, values, workdir, log))
             return produced
 
-        if _slot(_slot(analysis, "execution"), "timing") is None:
+        if slot_of(slot_of(analysis, "execution"), "timing") is None:
             fresh()
             _run(where, argv, workdir, log)
             return read()
@@ -97,7 +97,7 @@ def render_command(analysis, kwargs: dict) -> dict:
         def time_part(part: str, process: list[str], result) -> None:
             timing.run(part, lambda _: peaks[part].append(_run(where, process, workdir, log)), fresh, result)
 
-        if _slot(command, "null_argv"):
+        if slot_of(command, "null_argv"):
             time_part(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
         time_part(PART, argv, read)
     return produced | {
@@ -108,26 +108,26 @@ def render_command(analysis, kwargs: dict) -> dict:
 def study_code(analysis, root: Path) -> list[str]:
     """What of the analysis's command is the study's own code rather than a released program, one line each, empty for an analysis that runs no command.
 
-    Two kinds: code written into the declaration for a code interpreter (:func:`inline_code`), and a program or path that resolves inside the study *root* but outside its ``sourcedata/``, links kept. Every value an argument can take is judged: its literal ``value``, or for a swept argument each value its axis in the analysis's ``explorations`` takes (:func:`tvbo.run.analysis.analysis_io.swept_axes`), and the path a ``used:`` file reference names, which counts wherever it points, while a relative literal counts only where it names something under *root*. A released package run by module, a binary on ``PATH``, an environment outside the study or staged under ``sourcedata/``, and an image's own entry point are none of the study's code.
+    Two kinds: code written into the declaration for a code interpreter (:func:`inline_code`), and a program or path that resolves inside the study *root* but outside its ``sourcedata/``, links kept. Every value an argument can take is judged: its literal ``value``, or for a swept argument each value its axis in the analysis's ``explorations`` takes (:func:`tvbo.run.analysis.sweeps.swept_axes`), and the path a ``used:`` file reference names, which counts wherever it points, while a relative literal counts only where it names something under *root*. A released package run by module, a binary on ``PATH``, an environment outside the study or staged under ``sourcedata/``, and an image's own entry point are none of the study's code.
     """
-    command = _slot(_slot(analysis, "callable"), "command")
+    command = slot_of(slot_of(analysis, "callable"), "command")
     if command is None:
         return []
     root = Path(os.path.abspath(root))
-    arguments = dict(arg_items(_slot(analysis, "arguments")))
+    arguments = dict(arg_items(slot_of(analysis, "arguments")))
     choices = {}
     for key, arg in arguments.items():
-        iri, value = file_iri(_slot(arg, "used")), _slot(arg, "value")
+        iri, value = file_iri(slot_of(arg, "used")), slot_of(arg, "value")
         if iri is not None:
             choices[key] = [os.path.abspath(root / iri)]
         elif isinstance(value, (str, int, float, bool)):
             choices[key] = [str(value)]
     for axis in swept_axes(analysis):
         key = axis.parameter.partition(".")[2]
-        declared = _slot(arguments[key], "value")
+        declared = slot_of(arguments[key], "value")
         choices[key] = [str(cell_value(declared, v, axis)) for v in axis.values]
     templates = _templates(command)
-    argv, null_argv = ([str(t) for t in as_list(_slot(command, slot))] for slot in ("argv", "null_argv"))
+    argv, null_argv = ([str(t) for t in as_list(slot_of(command, slot))] for slot in ("argv", "null_argv"))
     fields = sorted({field for template in templates for _, field, _, _ in _parse(template) if field is not None})
     found = []
     for cell in itertools.product(*(choices.get(field, [""]) for field in fields)):
@@ -207,10 +207,10 @@ def _filled(template: str, values: Mapping[str, str]) -> str:
 
 def _templates(command, whole: bool = False) -> list[str]:
     """The command's templates that start a process: each ``argv`` and ``null_argv`` entry, the ``container`` and the host side of each of ``binds``; with *whole*, each of ``binds`` whole and each output's ``file`` besides."""
-    binds = [str(b) if whole else str(b).partition(":")[0] for b in as_list(_slot(command, "binds"))]
-    files = [_slot(output, "file") for _, output in arg_items(_slot(command, "outputs"), "outputs")] if whole else []
-    argvs = [*as_list(_slot(command, "argv")), *as_list(_slot(command, "null_argv"))]
-    return [str(t) for t in [*argvs, _slot(command, "container"), *binds, *files] if t]
+    binds = [str(b) if whole else str(b).partition(":")[0] for b in as_list(slot_of(command, "binds"))]
+    files = [slot_of(output, "file") for _, output in arg_items(slot_of(command, "outputs"), "outputs")] if whole else []
+    argvs = [*as_list(slot_of(command, "argv")), *as_list(slot_of(command, "null_argv"))]
+    return [str(t) for t in [*argvs, slot_of(command, "container"), *binds, *files] if t]
 
 
 def _parse(template: str):
@@ -260,13 +260,13 @@ def _values(where: str, kwargs: dict, inputs: Path) -> tuple[dict[str, str], lis
 
 def _process_argv(where: str, command, values: dict, paths: list[str], slot: str = "argv") -> list[str]:
     """The process's argument list: the filled ``argv``, or the filled *slot* (``null_argv``), run inside the filled ``container`` when one is declared, the first runtime of :data:`CONTAINER_RUNTIMES` installed, with each of *paths* the filled ``argv`` names mounted at its own path and the declared ``binds`` beside them."""
-    argv = [_fill(where, str(part), values) for part in as_list(_slot(command, slot))]
-    image = _slot(command, "container")
+    argv = [_fill(where, str(part), values) for part in as_list(slot_of(command, slot))]
+    image = slot_of(command, "container")
     if not argv:
         raise ValueError(f"{where}: the command's `{slot}` is empty; its first entry is the program.")
     if image is None:
         return [_program(where, argv[0]), *argv[1:]]
-    binds = [_fill(where, str(bind), values) for bind in as_list(_slot(command, "binds"))]
+    binds = [_fill(where, str(bind), values) for bind in as_list(slot_of(command, "binds"))]
     return container_argv(where, _fill(where, str(image), values), argv, paths, binds)
 
 
@@ -320,8 +320,8 @@ def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | N
 
 def _refuse_unreadable_outputs(where: str, command) -> None:
     """Refuse, before the command runs and naming *where* and the output, a declared output that cannot be read: one declaring both or neither of ``file`` and ``stdout``, and one read from ``stdout``, which is one number, that declares ``dims`` or whose pattern has several groups."""
-    for key, output in arg_items(_slot(command, "outputs"), "outputs"):
-        at, file, pattern = f"{where}, output {key!r}", _slot(output, "file"), _slot(output, "stdout")
+    for key, output in arg_items(slot_of(command, "outputs"), "outputs"):
+        at, file, pattern = f"{where}, output {key!r}", slot_of(output, "file"), slot_of(output, "stdout")
         if (file is None) == (pattern is None):
             said = (
                 "declares `file` and `stdout`; an output is read from one" if file else "declares neither `file` nor `stdout`"
@@ -329,7 +329,7 @@ def _refuse_unreadable_outputs(where: str, command) -> None:
             raise ValueError(f"{at}: {said}, the file the command writes or what it prints.")
         if pattern is None:
             continue
-        if _slot(output, "dims"):
+        if slot_of(output, "dims"):
             raise ValueError(f"{at}: declares `dims` beside `stdout`, which reads one number.")
         groups = re.compile(pattern).groups
         if groups > 1:
@@ -342,11 +342,11 @@ def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dic
     """Each declared output read from the file the last evaluation wrote in *workdir*, under its declared dims, or from its standard output *log*, read once where an output declares ``stdout`` (:func:`_printed`), the declarations checked before the command ran (:func:`_refuse_unreadable_outputs`)."""
     from tvbo.specify.sources.array_formats import read_array
 
-    outputs = arg_items(_slot(command, "outputs"), "outputs")
-    printed = log.read_text(errors="replace") if any(_slot(o, "stdout") is not None for _, o in outputs) else ""
+    outputs = arg_items(slot_of(command, "outputs"), "outputs")
+    printed = log.read_text(errors="replace") if any(slot_of(o, "stdout") is not None for _, o in outputs) else ""
     out = {}
     for key, output in outputs:
-        file, pattern = _slot(output, "file"), _slot(output, "stdout")
+        file, pattern = slot_of(output, "file"), slot_of(output, "stdout")
         if pattern is not None:
             out[key] = _printed(f"{where}, output {key!r}", pattern, printed)
             continue
@@ -356,7 +356,7 @@ def _outputs(where: str, command, values: dict, workdir: Path, log: Path) -> dic
         if not path.is_file():
             wrote = sorted(str(p.relative_to(workdir)) for p in workdir.rglob("*") if p.is_file())
             raise FileNotFoundError(f"{where}, output {key!r}: the command wrote no {path.name} (it wrote {wrote}).")
-        out[key] = read_array(path, _slot(output, "key"), dims=tuple(as_list(_slot(output, "dims"))))
+        out[key] = read_array(path, slot_of(output, "key"), dims=tuple(as_list(slot_of(output, "dims"))))
     return out
 
 

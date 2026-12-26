@@ -16,8 +16,8 @@ import xarray as xr
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.report.figures import bsplot
 from tvbo.run import inputs
+from tvbo.specify.sources.array_transforms import TRANSFORMS
 
 TRANSFORM = "_kit_code_module_endpoint"
 
@@ -87,10 +87,10 @@ figures:
 
 FIGS = f'''"""The figure code of the kit study, registering the transform its experiment reads."""
 
-from tvbo.report.figures import bsplot
+from tvbo.report.figures import register_transform
 
 
-@bsplot.register_transform("{TRANSFORM}")
+@register_transform("{TRANSFORM}")
 def endpoint(da):
     return da.isel({{da.dims[0]: -1}})
 '''
@@ -154,7 +154,7 @@ def _forget_study_code():
     sys.path[:] = path
     for name in STUDY_MODULES:
         sys.modules.pop(name, None)
-    bsplot.TRANSFORMS.pop(TRANSFORM, None)
+    TRANSFORMS.pop(TRANSFORM, None)
 
 
 def _rule(snakefile: str, rule: str) -> str:
@@ -186,7 +186,7 @@ def _run_args(snakefile: str, rule: str, rendered: str = "") -> list[str]:
 
 def _as_on_a_node(kit: Path, monkeypatch) -> None:
     """Run from *kit* with its ``code/`` importable, as each rule's ``PYTHONPATH`` makes it, and with neither the figure module nor its transform loaded yet."""
-    monkeypatch.setattr(bsplot, "TRANSFORMS", {k: v for k, v in bsplot.TRANSFORMS.items() if k != TRANSFORM})
+    monkeypatch.delitem(TRANSFORMS, TRANSFORM, raising=False)
     monkeypatch.delitem(sys.modules, "kit_figs", raising=False)
     monkeypatch.syspath_prepend(str(kit / "code"))
     monkeypatch.chdir(kit)

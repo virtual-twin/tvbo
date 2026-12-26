@@ -12,7 +12,7 @@ import yaml
 
 from tvbo import Network, SimulationExperiment
 from tvbo.run import inputs, lanes
-from tvbo.run.analysis.analysis_io import container_path
+from tvbo.run.analysis.container import container_path
 from tvbo.specify.sources import dataref
 from tvbo.specify.sources.matrix_io import read_staged
 

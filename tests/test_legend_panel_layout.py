@@ -15,7 +15,9 @@ import matplotlib.pyplot as plt
 import pytest
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures import blocks
+from tvbo.report.figures.blocks import _out_of_layout, refuse_colliding_blocks
+from tvbo.report.figures.script import render
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +48,7 @@ def _render(tmp_path, figure, name="keys"):
     """Render *figure*, returning it and the size in pixels of the file it saved."""
     from PIL import Image
 
-    fig = bsplot.render(figure, str(tmp_path), str(tmp_path / f"{name}.png"))
+    fig = render(figure, str(tmp_path), str(tmp_path / f"{name}.png"))
     with Image.open(tmp_path / f"{name}.png") as saved:
         return fig, saved.size
 
@@ -94,12 +96,12 @@ def test_a_block_is_judged_against_each_piece_a_panel_prints(y, refused):
     panel = fig.add_axes((0.55, 0.05, 0.4, 0.2), label="n")
     slot.set_axis_off()
     panel.text(0.5, 3.5, "heading", transform=panel.transAxes, ha="center", va="center")
-    bsplot._out_of_layout(slot.text(0.5, y, "block", transform=panel.transAxes, ha="center", va="center"))
+    _out_of_layout(slot.text(0.5, y, "block", transform=panel.transAxes, ha="center", va="center"))
     if refused:
         with pytest.raises(ValueError, match="panel q: its equations run into panel n"):
-            bsplot.refuse_colliding_blocks(fig)
+            refuse_colliding_blocks(fig)
     else:
-        bsplot.refuse_colliding_blocks(fig)
+        refuse_colliding_blocks(fig)
 
 
 def test_a_key_in_an_inset_stands_inside_the_panel_holding_it():
@@ -110,8 +112,8 @@ def test_a_key_in_an_inset_stands_inside_the_panel_holding_it():
     inset = host.inset_axes([0.6, 0.6, 0.35, 0.35])
     inset.set_axis_off()
     inset.plot([0], [0], label="one")
-    bsplot._out_of_layout(inset.legend(loc="center"))
-    bsplot.refuse_colliding_blocks(fig)
+    _out_of_layout(inset.legend(loc="center"))
+    refuse_colliding_blocks(fig)
 
 
 @pytest.mark.parametrize("x, refused", [(0.5, False), (1.6, True)])
@@ -123,12 +125,12 @@ def test_a_block_in_a_grid_cell_is_judged_against_the_cells_beside_it(x, refused
     first, second = grid.inset_axes([0.0, 0.0, 0.45, 1.0]), grid.inset_axes([0.55, 0.0, 0.45, 1.0])
     first.set_axis_off()
     second.plot([0, 1], [0, 1])
-    bsplot._out_of_layout(first.text(x, 0.5, "equations", transform=first.transAxes, ha="center", va="center"))
+    _out_of_layout(first.text(x, 0.5, "equations", transform=first.transAxes, ha="center", va="center"))
     if refused:
         with pytest.raises(ValueError, match="panel b: its equations run into panel b"):
-            bsplot.refuse_colliding_blocks(fig)
+            refuse_colliding_blocks(fig)
     else:
-        bsplot.refuse_colliding_blocks(fig)
+        refuse_colliding_blocks(fig)
 
 
 def test_a_movie_checks_its_key_on_its_first_frame_only(tmp_path, monkeypatch):
@@ -144,8 +146,8 @@ def test_a_movie_checks_its_key_on_its_first_frame_only(tmp_path, monkeypatch):
     course = xr.Dataset({"v": (("t", "x"), np.arange(8.0).reshape(4, 2))}, coords={"t": np.arange(4), "x": [0.0, 1.0]})
     course.to_netcdf(analysis_container_path(results, "course"), engine="h5netcdf")
     calls = []
-    check = bsplot.refuse_colliding_blocks
-    monkeypatch.setattr(bsplot, "refuse_colliding_blocks", lambda fig: calls.append(check(fig)))
+    check = refuse_colliding_blocks
+    monkeypatch.setattr(blocks, "refuse_colliding_blocks", lambda fig: calls.append(check(fig)))
     line = P.Panel(
         panel_key="a",
         kind="cartesian",
@@ -160,5 +162,5 @@ def test_a_movie_checks_its_key_on_its_first_frame_only(tmp_path, monkeypatch):
         animation=P.Animation(over="t", frames=3),
         panels={"a": line, "b": P.Panel(panel_key="b", kind="legend", legend={"labels": ["one"]})},
     )
-    bsplot.render(figure, str(tmp_path), str(tmp_path / "course.gif"))
+    render(figure, str(tmp_path), str(tmp_path / "course.gif"))
     assert len(calls) == 1

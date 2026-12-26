@@ -11,7 +11,7 @@ import xarray as xr
 from matplotlib.collections import QuadMesh
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 N = 4
 MATRIX = np.arange(float(N * N)).reshape(N, N)
@@ -33,7 +33,7 @@ def study(tmp_path):
 def _limits(study, **slots):
     layer = P.Layer(used=P.DataRef(analysis="weights", output="w"), encoding={"x": "j", "y": "i"}, **slots)
     panel = P.Panel(panel_key="a", kind="heatmap", layers=[layer])
-    fig = bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+    fig = render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     return mesh.get_clim()
 
@@ -72,9 +72,7 @@ def test_off_diagonal_scales_a_shared_colour_bar(study):
         "a": P.Panel(panel_key="a", kind="heatmap", colorbar={"show": False}, layers=[layer]),
         "b": P.Panel(panel_key="b", kind="colorbar", colorbar={"colormap": "viridis"}),
     }
-    fig = bsplot.render(
-        P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png")
-    )
+    fig = render(P.Figure(name="c", layout="ab", panels=panels, share_color=["a,b"]), str(study), str(study / "out.png"))
     (mesh,) = [c for c in fig.axes[0].collections if isinstance(c, QuadMesh)]
     bar = sorted(float(v) for v in fig.axes[1].child_axes[-1].yaxis.get_view_interval())
     assert mesh.get_clim() == pytest.approx((1.0, 14.0))
@@ -91,4 +89,4 @@ def test_off_diagonal_on_an_array_that_is_not_square_is_refused(study):
     layer = P.Layer(used=P.DataRef(analysis="rect", output="w"), encoding={"x": "j", "y": "i"}, color_range="off_diagonal")
     panel = P.Panel(panel_key="a", kind="heatmap", layers=[layer])
     with pytest.raises(ValueError, match="`color_range: off_diagonal`.*shape \\(3, 4\\)"):
-        bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+        render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))

@@ -15,8 +15,9 @@ import pytest
 import xarray as xr
 
 from tvbo.report.figures import distributions as panels
-from tvbo.report.figures.bsplot import CUSTOM_PANELS, _panel_opts
 from tvbo.report.figures.distributions import histogram_panel, joint_density_panel
+from tvbo.report.figures.drawers import CUSTOM_PANELS
+from tvbo.report.figures.slots import _panel_opts
 from tvbo.specify.datamodel import Panel
 
 

@@ -17,6 +17,8 @@ from typing import Any
 import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix
 
+from tvbo.specify.records import slot_of
+
 
 def resolve_staged_path(path) -> Path:
     """Resolve an artifact path against a packed kit's staging directory.
@@ -212,7 +214,7 @@ def template_edges(edges) -> list:
     """
     if not edges:
         return []
-    return [e for e in edges if (e.get("source") if isinstance(e, dict) else getattr(e, "source", None)) is None]
+    return [e for e in edges if (slot_of(e, "source")) is None]
 
 
 def edge_name(e) -> str:
@@ -251,16 +253,11 @@ def is_array_file(path) -> bool:
     return is_csv(path) or is_pconn(path)
 
 
-def _slot(record, name):
-    """The slot *name* of *record*, a sidecar mapping or a datamodel object."""
-    return record.get(name) if isinstance(record, Mapping) else getattr(record, name, None)
-
-
 def named_entries(collection) -> list:
     """``(name, entry)`` for each entry of a keyed collection, in either spelling: the mapping tvbo writes, or a list of entries that carry their ``name``."""
     if isinstance(collection, Mapping):
         return list(collection.items())
-    return [(_slot(entry, "name"), entry) for entry in collection or []]
+    return [(slot_of(entry, "name"), entry) for entry in collection or []]
 
 
 def declared_arrays(network) -> dict:
@@ -268,14 +265,14 @@ def declared_arrays(network) -> dict:
 
     *scope* is ``"node"`` for a ``node_template`` parameter, whose array runs over the nodes, and ``"network"`` for a network parameter, such as the vocabulary a categorical attribute's ``levels`` names. *network* is a sidecar mapping or a ``Network``.
     """
-    template = _slot(network, "node_template")
+    template = slot_of(network, "node_template")
     out = {}
     for scope, params in (
-        ("node", _slot(template, "parameters") if template is not None else None),
-        ("network", _slot(network, "parameters")),
+        ("node", slot_of(template, "parameters") if template is not None else None),
+        ("network", slot_of(network, "parameters")),
     ):
         for _, param in named_entries(params):
-            measure, source = _slot(param, "measure"), _slot(param, "source")
+            measure, source = slot_of(param, "measure"), slot_of(param, "source")
             if measure and (not source or is_csv(str(source))):
                 out.setdefault(str(measure).lstrip("/"), (scope, param))
     return out
@@ -284,26 +281,26 @@ def declared_arrays(network) -> dict:
 def csv_link_slots(network) -> list:
     """``(path, record, slot, extra)`` for each file holding one array (:func:`is_array_file`) that *network*, a sidecar mapping or a ``Network``, names on one of its records: a layer's on its template edge's ``data_file``, an edge parameter's on its ``source``, a declared array's (:func:`declared_arrays`) on its ``source``, and a mesh array's on the ``mesh`` field :data:`MESH_FIELDS` names. *path* is the array's path in an HDF5 companion, and *extra* what the file does not record: the ``dtype``, for a layer the sparse ``format``, and for a declared array the ``shape``."""
     slots = []
-    for edge in template_edges(_slot(network, "edges")):
-        layer, fmt, dtype = edge_name(edge), _slot(edge, "format"), _slot(edge, "dtype")
+    for edge in template_edges(slot_of(network, "edges")):
+        layer, fmt, dtype = edge_name(edge), slot_of(edge, "format"), slot_of(edge, "dtype")
         slots.append((f"edges/{layer}", edge, "data_file", {"dtype": dtype, "format": fmt}))
         slots.extend(
             (
                 f"edges/{layer}/edge_parameters/{name}",
                 param,
                 "source",
-                {"dtype": _slot(param, "dtype") or dtype, "format": fmt},
+                {"dtype": slot_of(param, "dtype") or dtype, "format": fmt},
             )
-            for name, param in named_entries(_slot(edge, "parameters"))
+            for name, param in named_entries(slot_of(edge, "parameters"))
         )
     slots.extend(
-        (path, param, "source", {"dtype": _slot(param, "dtype"), "shape": _slot(param, "shape")})
+        (path, param, "source", {"dtype": slot_of(param, "dtype"), "shape": slot_of(param, "shape")})
         for path, (_, param) in declared_arrays(network).items()
     )
-    mesh = _slot(network, "mesh")
+    mesh = slot_of(network, "mesh")
     if mesh is not None:
         slots.extend((path, mesh, field, {"dtype": dtype}) for path, (field, dtype) in MESH_FIELDS.items())
-    return [entry for entry in slots if is_array_file(_slot(entry[1], entry[2]))]
+    return [entry for entry in slots if is_array_file(slot_of(entry[1], entry[2]))]
 
 
 def file_slots(network) -> list:
@@ -318,7 +315,7 @@ def csv_links(meta: Mapping) -> dict:
             raise ValueError(
                 f"The layer {edge_name(edge)!r} names {edge['data_file']} as its `data_file`, which names the file holding that layer alone: a CSV, or a CIFTI-2 parcellated connectivity file ({PCONN_SUFFIX}). An HDF5 or Zarr companion holds every layer under its path and is the network's own `data_file`."
             )
-    return {path: {"file": _slot(record, slot), **extra} for path, record, slot, extra in csv_link_slots(meta)}
+    return {path: {"file": slot_of(record, slot), **extra} for path, record, slot, extra in csv_link_slots(meta)}
 
 
 def parse_shape(text):

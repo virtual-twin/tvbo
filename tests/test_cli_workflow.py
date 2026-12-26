@@ -1673,7 +1673,7 @@ def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp
     assert "'figures/specs/declared.yaml'" in declared.split("output:")[0], "the declaration is an input"
     assert "python figures/scripts/plot_bare.py" in bare
 
-    monkeypatch.setattr(fw.bsplot, "render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
+    monkeypatch.setattr(fw, "render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
     fw.write_figure_kit([_Fig("declared"), _Fig("bare")], out_dir=tmp_path, exp_plans=plans, records=records)
     assert (tmp_path / "figures" / "specs" / "declared.yaml").read_text().startswith("name: declared")
     assert (tmp_path / "figures" / "scripts" / "plot_bare.py").read_text() == "# bare\n"
@@ -1795,14 +1795,16 @@ def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
 
     figure = SimpleNamespace(panels=[SimpleNamespace(layers=[SimpleNamespace(used={"experiment": "3"})], annotations=[])])
     keys = {"3": {"key": "3", "axes": [], "out_dir": "results", "result_stem": "exp-3_result"}}
-    monkeypatch.setattr(fw.bsplot, "_used_ref", lambda used: "3")
+    from tvbo.report.figures.containers import _layer_container
+
+    monkeypatch.setattr(fw, "_used_ref", lambda used: "3")
     monkeypatch.setattr(fw, "_exp_key_of", lambda iri, ks: "3" if iri in ks else None)
 
     paths = fw._kit_containers(figure, keys, "results", {})
     assert paths == {"3": "results/3/exp-3_result.h5"}
-    with fw.bsplot.reading_containers(paths):
-        assert fw.bsplot._layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"
-    assert fw.bsplot._layer_container("3", Path("/nonexistent/study")) == "", "the binding ends with the block"
+    with fw.reading_containers(paths):
+        assert _layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"
+    assert _layer_container("3", Path("/nonexistent/study")) == "", "the binding ends with the block"
 
 
 def test_workflow_run_rejects_unknown_engine():

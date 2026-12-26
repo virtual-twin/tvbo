@@ -18,6 +18,7 @@ import sympy as sp
 
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.text import sympify
+from tvbo.specify.records import slot_of, value_of
 
 _SAMPLERS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
     "normal": ("sample_normal", (("mean", 0.0), ("std", 1.0))),
@@ -100,14 +101,7 @@ def _literal(token: str) -> sp.Expr:
 
 
 def _dist_name(spec: Any) -> str:
-    return str(_get(spec, "name", "") or "").lower()
-
-
-def _get(spec: Any, field: str, default: Any = None) -> Any:
-    """Read a field from a Distribution, tolerating a datamodel object or a plain dict."""
-    if isinstance(spec, Mapping):
-        return spec.get(field, default)
-    return getattr(spec, field, default)
+    return str(slot_of(spec, "name", "") or "").lower()
 
 
 def _steps(spec: Mapping[str, Any]) -> list[tuple[str, Any]]:
@@ -125,11 +119,11 @@ def _steps(spec: Mapping[str, Any]) -> list[tuple[str, Any]]:
 
 def _dist_param(spec: Any, name: str) -> Any:
     """A Distribution parameter's value, unwrapping the Parameter object if present."""
-    params = _get(spec, "parameters") or {}
-    entry = params.get(name) if isinstance(params, Mapping) else getattr(params, name, None)
+    params = slot_of(spec, "parameters") or {}
+    entry = slot_of(params, name)
     if entry is None:
         return None
-    value = _get(entry, "value", entry)
+    value = value_of(entry)
     return entry if value is None else value
 
 
@@ -141,11 +135,11 @@ def _sampler(spec: Any, step: str, shape: Sequence[sp.Expr], substream: Any = 0)
     name = _dist_name(spec)
     if name not in _SAMPLERS:
         raise ProceduralError(
-            f"step {step!r}: distribution {_get(spec, 'name')!r} has no sampler (known: {', '.join(sorted(_SAMPLERS))})."
+            f"step {step!r}: distribution {slot_of(spec, 'name')!r} has no sampler (known: {', '.join(sorted(_SAMPLERS))})."
         )
     head, defaults = _SAMPLERS[name]
     known = {pname for pname, _ in defaults}
-    declared = _get(spec, "parameters") or {}
+    declared = slot_of(spec, "parameters") or {}
     unknown = sorted(set(declared) - known) if isinstance(declared, Mapping) else []
     if unknown:
         # A name the family does not define is a typo, not a preference: without this the value is dropped and the parameter it was meant for silently takes its standard form, so the draw comes from a different distribution than the spec describes.
@@ -162,8 +156,8 @@ def _sampler(spec: Any, step: str, shape: Sequence[sp.Expr], substream: Any = 0)
 
 # Step builders — one per `type`, each (fields, env, ctx) -> SymPy expression.
 def _step_equation(fields, env, ctx, step):
-    equation = _get(fields, "equation")
-    rhs = _get(equation, "rhs") if equation is not None else None
+    equation = slot_of(fields, "equation")
+    rhs = slot_of(equation, "rhs") if equation is not None else None
     if rhs is None:
         raise ProceduralError(f"step {step!r}: an `equation` step requires `equation.rhs`.")
     # The one place a string is parsed: author-written algebra over named intermediates.
@@ -171,9 +165,9 @@ def _step_equation(fields, env, ctx, step):
 
 
 def _step_pairwise_distance(fields, env, ctx, step):
-    pos = _ref(_get(fields, "of") or "layout", env, step, "of")
+    pos = _ref(slot_of(fields, "of") or "layout", env, step, "of")
     expr = sp.Function("pairwise_distance")(pos)
-    diagonal = _get(fields, "diagonal")
+    diagonal = slot_of(fields, "diagonal")
     if diagonal is not None:
         expr = sp.Function("fill_diagonal")(expr, _number(diagonal, step, "diagonal"))
     return expr
@@ -184,12 +178,12 @@ def _step_distribution_pdf(fields, env, ctx, step):
 
     A vector ``mean`` with a scalar ``cov`` denotes the isotropic multivariate form of the named family — the same distribution, evaluated over coordinates rather than a scalar, which is what a spatial field is.
     """
-    pos = _ref(_get(fields, "of") or "layout", env, step, "of")
-    dist = _get(fields, "distribution")
+    pos = _ref(slot_of(fields, "of") or "layout", env, step, "of")
+    dist = slot_of(fields, "distribution")
     if dist is None:
         raise ProceduralError(f"step {step!r}: `distribution` is required.")
     if _dist_name(dist) not in ("normal", "gaussian"):
-        raise ProceduralError(f"step {step!r}: distribution_pdf is defined for Normal, got {_get(dist, 'name')!r}.")
+        raise ProceduralError(f"step {step!r}: distribution_pdf is defined for Normal, got {slot_of(dist, 'name')!r}.")
     mean = _dist_param(dist, "mean")
     cov = _dist_param(dist, "cov")
     if mean is None or cov is None:
@@ -201,16 +195,16 @@ def _step_distribution_pdf(fields, env, ctx, step):
 
 
 def _step_normalize(fields, env, ctx, step):
-    of = _ref(_get(fields, "of"), env, step, "of")
-    return sp.Function("normalize")(of, sp.Integer(int(_get(fields, "axis") or 0)))
+    of = _ref(slot_of(fields, "of"), env, step, "of")
+    return sp.Function("normalize")(of, sp.Integer(int(slot_of(fields, "axis") or 0)))
 
 
 def _step_minmax_rescale(fields, env, ctx, step):
-    of = _ref(_get(fields, "of"), env, step, "of")
-    target = _get(fields, "target_range")
+    of = _ref(slot_of(fields, "of"), env, step, "of")
+    target = slot_of(fields, "target_range")
     if target is None:
         raise ProceduralError(f"step {step!r}: `target_range` is required.")
-    lo, hi = _get(target, "lo"), _get(target, "hi")
+    lo, hi = slot_of(target, "lo"), slot_of(target, "hi")
     if lo is None or hi is None:
         raise ProceduralError(f"step {step!r}: `target_range` needs both `lo` and `hi`.")
     return sp.Function("minmax_rescale")(of, _number(lo, step, "target_range.lo"), _number(hi, step, "target_range.hi"))
@@ -223,8 +217,8 @@ def _step_sample(fields, env, ctx, step):
 
     ``of`` names a Distribution-valued generator parameter. A ``sample`` step consumes no array, so ``of`` carries its only input here — which is what lets a curated generator expose its randomness as a *choice* (RandomReservoir's ``weight_distribution``) while the inline ``distribution`` states the family it defaults to.
     """
-    of = _get(fields, "of")
-    inline = _get(fields, "distribution")
+    of = slot_of(fields, "of")
+    inline = slot_of(fields, "distribution")
     dist = inline
     if of is not None:
         name = str(of)
@@ -245,7 +239,7 @@ def _step_sample(fields, env, ctx, step):
             )
     if dist is None:
         raise ProceduralError(f"step {step!r}: `distribution` is required.")
-    return _sampler(dist, step, (N_NODES, N_NODES), _get(fields, "seed_offset") or 0)
+    return _sampler(dist, step, (N_NODES, N_NODES), slot_of(fields, "seed_offset") or 0)
 
 
 def _step_stochastic_mask(fields, env, ctx, step):
@@ -253,14 +247,14 @@ def _step_stochastic_mask(fields, env, ctx, step):
 
     Written as fields (`of`, `comparison`, `distribution`) rather than a condition string, so nothing about the comparison or the draw has to survive a parser.
     """
-    of = _ref(_get(fields, "of"), env, step, "of")
-    comparison = str(_get(fields, "comparison") or "le").lower()
+    of = _ref(slot_of(fields, "of"), env, step, "of")
+    comparison = str(slot_of(fields, "comparison") or "le").lower()
     if comparison not in _COMPARISONS:
         raise ProceduralError(f"step {step!r}: comparison {comparison!r} unknown (known: {', '.join(sorted(_COMPARISONS))}).")
-    dist = _get(fields, "distribution")
+    dist = slot_of(fields, "distribution")
     if dist is None:
         raise ProceduralError(f"step {step!r}: `distribution` is required.")
-    draw = _sampler(dist, step, (N_NODES, N_NODES), _get(fields, "seed_offset") or 0)
+    draw = _sampler(dist, step, (N_NODES, N_NODES), slot_of(fields, "seed_offset") or 0)
     return _COMPARISONS[comparison](of, draw)
 
 
@@ -293,7 +287,7 @@ def build(spec: Mapping[str, Any]) -> list[tuple[str, sp.Expr]]:
 
     resolved: list[tuple[str, sp.Expr]] = []
     for name, fields in _steps(spec):
-        step_type = str(_get(fields, "type") or "equation")
+        step_type = str(slot_of(fields, "type") or "equation")
         builder = _STEP_BUILDERS.get(step_type)
         if builder is None:
             raise ProceduralError(f"step {name!r}: unknown type {step_type!r} (known: {', '.join(sorted(_STEP_BUILDERS))}).")
@@ -360,7 +354,7 @@ def materialize(
 
     outputs: dict[str, Any] = {}
     for key, entry in (spec.get("output") or {}).items():
-        rhs = _get(_get(entry, "equation"), "rhs") if entry is not None else None
+        rhs = slot_of(slot_of(entry, "equation"), "rhs") if entry is not None else None
         if rhs is None:
             raise ProceduralError(f"output {key!r}: requires `equation.rhs`.")
         expr = parse_eq(str(rhs), parameters=symbol_names)

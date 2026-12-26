@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment, SimulationStudy
 from tvbo.explore.ontology import owl
 from tvbo.generate import formats as registry
-from tvbo.generate.backends.tvboptim.utils import kernel_sample_count, resolve_step_expression
+from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
+from tvbo.generate.backends.tvboptim.kernels import kernel_sample_count
 from tvbo.run.study import apply_axis_pins
 from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
 from tvbo.specify.sources.ontology import get_range, read_number

@@ -203,7 +203,7 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
 
     A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
 
-    *cohorts* (:func:`tvbo.run.analysis.analysis_io.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.run.analysis.analysis_io.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone. Its ``workflow`` places its rule in a kit and its ``units`` name what its numbers are counted in; neither changes a number, so neither is digested.
+    *cohorts* (:func:`tvbo.run.analysis.order.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.run.analysis.digests.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone. Its ``workflow`` places its rule in a kit and its ``units`` name what its numbers are counted in; neither changes a number, so neither is digested.
     """
     import hashlib
     import json
@@ -251,11 +251,13 @@ def container_problems(
 
     Staleness is per analysis, keyed on a digest of THAT analysis's own declaration, not on the spec file's mtime. Comparing against the file made every unrelated edit — a caption, a new figure, a typo in a description — mark every analysis as needing a re-run, so a one-word change failed the build and demanded hours of recomputation it could not affect.
 
-    The digest is recorded in the container's sidecar when it is written, beside the digest of each source the analysis reads from outside the study's containers (:func:`tvbo.run.analysis.analysis_io.source_digests`), so a container whose declaration still matches and whose source changed names that source; a source whose digest is ``None``, an image named by a tag alone, is reported as such, never as unchanged. A container whose sidecar carries no digest is accepted rather than failed, so a hand-placed container is usable.
+    The digest is recorded in the container's sidecar when it is written, beside the digest of each source the analysis reads from outside the study's containers (:func:`tvbo.run.analysis.digests.source_digests`), so a container whose declaration still matches and whose source changed names that source; a source whose digest is ``None``, an image named by a tag alone, is reported as such, never as unchanged. A container whose sidecar carries no digest is accepted rather than failed, so a hand-placed container is usable.
     """
     import yaml
 
-    from tvbo.run.analysis.analysis_io import container_path, source_digests, used_cohorts
+    from tvbo.run.analysis.container import container_path
+    from tvbo.run.analysis.digests import source_digests
+    from tvbo.run.analysis.order import used_cohorts
     from tvbo.run.cells import cell_name
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources import dataref as _dataref

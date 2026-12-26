@@ -1,8 +1,34 @@
 """What a declared value, range or state means to whatever computes with it."""
 
+import math
+from typing import Any
+
 import numpy as np
 
-from tvbo.specify.records import as_list, keyed_items, normalize_params
+from tvbo.specify.records import as_list, keyed_items, normalize_params, slot_of, value_of
+
+
+def to_numeric(value):
+    """*value*, a string that spells a number as the int or the float it spells."""
+    if not isinstance(value, str):
+        return value
+    try:
+        return float(value) if "." in value else int(value)
+    except ValueError:
+        return value
+
+
+def iter_parameter_values(parameters):
+    """``(name, value)`` for each of *parameters*, a keyed collection in either spelling, that has a value, numbers written as text as numbers."""
+    for key, parameter in keyed_items(parameters, "parameters"):
+        name, value = slot_of(parameter, "name", key), value_of(parameter)
+        if name is not None and value is not None:
+            yield str(name), to_numeric(value)
+
+
+def parameter_value(parameters, name: str, default=None):
+    """The value of the parameter *name* of *parameters*, *default* where they hold none."""
+    return next((value for held, value in iter_parameter_values(parameters) if held == name), default)
 
 
 def domain_enforcement(domain) -> str:
@@ -107,3 +133,57 @@ def is_array_valued(value) -> bool:
 def run_seed(experiment) -> int:
     """The seed *experiment* runs on: its `execution.random_seed`, 0 where it declares none. A distribution with its own `seed` overrides it (`resolve_distribution`)."""
     return int(getattr(getattr(experiment, "execution", None), "random_seed", None) or 0)
+
+
+def get_state_bounds(model: Any) -> tuple[list, list, bool]:
+    """Extract state variable bounds as SymPy expressions.
+
+    Uses ``sympy.oo`` for unbounded dimensions so that code printers automatically render the correct backend literal (``jnp.inf``, ``np.inf``, ``Inf``, etc.).
+
+    Args:
+        model: Dynamics instance with ``.state_variables``
+
+    Returns:
+        tuple: (bounds_lo, bounds_hi, has_finite_bounds)
+            - bounds_lo: list of sympy expressions (Float or -oo)
+            - bounds_hi: list of sympy expressions (Float or oo)
+            - has_finite_bounds: True if any bound is finite
+    """
+    from sympy import Float, oo
+
+    bounds_lo: list = []
+    bounds_hi: list = []
+
+    if not model or not getattr(model, "state_variables", None):
+        return bounds_lo, bounds_hi, False
+
+    from tvbo.specify.elaboration.values import domain_enforcement
+
+    def _finite(b):
+        """Whether a clamp bound is a finite real number (not None / ±inf).
+
+        Range.lo/hi may also be an argument-name string or a sympy symbol (the schema permits both); those are treated as unbounded.
+        """
+        try:
+            return b is not None and math.isfinite(float(b))
+        except (TypeError, ValueError):
+            return False
+
+    # A ``domain`` only constrains integration when its ``enforce`` attribute opts in. ``enforce: clamp`` hard-clips to [lo, hi]; ``none`` (default) treats the domain as descriptive metadata (expected/plot range, optimisation hints, IC-sampling support) and never alters the dynamics — so e.g. a phase θ with domain [0, 2π] and no enforcement is left unclamped. The legacy ``boundaries`` slot is folded into ``domain`` with ``enforce: clamp`` by the Dynamics loader.
+    for _sv_name, sv in model.state_variables.items():
+        lo, hi = None, None
+        dom = getattr(sv, "domain", None)
+        enforce = domain_enforcement(dom)
+        if enforce == "wrap":
+            raise NotImplementedError(
+                f"State variable '{_sv_name}' uses domain enforce='wrap', which the "
+                f"tvboptim backend does not yet support. Use 'clamp' or 'none'."
+            )
+        if dom is not None and enforce == "clamp":
+            lo = getattr(dom, "lo", None)
+            hi = getattr(dom, "hi", None)
+        bounds_lo.append(Float(lo) if _finite(lo) else -oo)
+        bounds_hi.append(Float(hi) if _finite(hi) else oo)
+
+    has_finite = any(v != -oo for v in bounds_lo) or any(v != oo for v in bounds_hi)
+    return bounds_lo, bounds_hi, has_finite

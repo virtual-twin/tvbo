@@ -10,7 +10,7 @@ import pytest
 import xarray as xr
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
 
 NODES = ["L.A", "L.B", "R.A", "R.B"]
 SHORTEST = P.Theme(tick_format="shortest")
@@ -46,7 +46,7 @@ def _axes(study, layer, theme=None, kind="cartesian", **panel):
     figure = P.Figure(
         name="t", layout="a", theme=theme, panels={"a": P.Panel(panel_key="a", kind=kind, layers=[layer], **panel)}
     )
-    return bsplot.render(figure, str(study), str(study / "out.png")).axes[0]
+    return render(figure, str(study), str(study / "out.png")).axes[0]
 
 
 def _boxes():

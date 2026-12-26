@@ -18,7 +18,7 @@ import pytest
 import yaml
 
 from tvbo import Network
-from tvbo.generate.backends.tvboptim.utils import stage_clock_settings
+from tvbo.generate.backends.tvboptim.stages import stage_clock_settings
 from tvbo.run.results.tuning import AlgorithmResult
 from tvbo.specify.datamodel import Algorithm, SimulationExperiment
 from tvbo.specify.sources import yaml_loader

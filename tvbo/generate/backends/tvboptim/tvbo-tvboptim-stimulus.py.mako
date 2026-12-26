@@ -31,7 +31,7 @@ from tvbo.generate.printing.code import render_expression
 assert 'experiment' in context.keys(), "experiment required for stimulus template"
 
 from tvbo.specify.elaboration.stimuli import active_stimulus_events
-from tvbo.generate.backends.tvboptim.utils import _shape_ndim
+from tvbo.generate.backends.tvboptim.literals import _shape_ndim
 from tvbo.generate.printing.template_helpers import docstring_text
 stimulus_events = active_stimulus_events(experiment)
 driven = [str(event.name) for event in stimulus_events]
@@ -79,7 +79,7 @@ def _time_axis_draw(event):
     from tvbo.specify.elaboration.starts import event_draws_over_time, start_draw
     from tvbo.specify.elaboration.values import run_seed
     from tvbo.specify.elaboration.starts import StartKind
-    from tvbo.generate.backends.tvboptim.utils import draw_expression
+    from tvbo.generate.backends.tvboptim.starts import draw_expression
 
     params = dict(event.parameters) if event.parameters else {}
     for start in event_draws_over_time(experiment):

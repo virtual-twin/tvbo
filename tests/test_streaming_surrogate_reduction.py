@@ -17,7 +17,7 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,

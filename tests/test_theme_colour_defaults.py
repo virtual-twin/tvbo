@@ -13,7 +13,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render
+from tvbo.report.figures.theme import adopt_theme
 
 CYCLE = ["#4169e1", "#ffd700", "#2f2f2f"]
 
@@ -62,15 +63,15 @@ def _drawn(fig):
 def test_the_figures_theme_sets_the_colour_map_and_the_cycle(study):
     """``colormaps.sequential`` paints the field and ``[base] + palette`` colours the lines."""
     theme = P.Theme(colormaps={"sequential": "cividis"}, base=CYCLE[0], palette=CYCLE[1:])
-    cmap, lines = _drawn(bsplot.render(_figure(theme), str(study), str(study / "out.png")))
+    cmap, lines = _drawn(render(_figure(theme), str(study), str(study / "out.png")))
     assert cmap == "cividis"
     assert lines == [to_rgba(c) for c in CYCLE[:2]]
 
 
 def test_the_studys_theme_sets_them_for_every_figure(study):
     """A study's theme reaches each of its figures, which declares no colour of its own."""
-    figure = bsplot.adopt_theme(_figure(), P.Theme(colormaps={"sequential": "cividis"}, base=CYCLE[0], palette=CYCLE[1:]))
-    cmap, lines = _drawn(bsplot.render(figure, str(study), str(study / "out.png")))
+    figure = adopt_theme(_figure(), P.Theme(colormaps={"sequential": "cividis"}, base=CYCLE[0], palette=CYCLE[1:]))
+    cmap, lines = _drawn(render(figure, str(study), str(study / "out.png")))
     assert cmap == "cividis"
     assert lines == [to_rgba(c) for c in CYCLE[:2]]
 
@@ -79,7 +80,7 @@ def test_a_style_sheet_under_the_theme_does_not_set_them(study):
     """The colours a ``.mplstyle`` sets are replaced by the theme in force, the shipped one when the figure declares none."""
     from tvbo.report.plot import palette
 
-    cmap, lines = _drawn(bsplot.render(_figure(style=[str(study / "study.mplstyle")]), str(study), str(study / "out.png")))
+    cmap, lines = _drawn(render(_figure(style=[str(study / "study.mplstyle")]), str(study), str(study / "out.png")))
     assert cmap == palette.DEFAULT["colormaps"]["sequential"]
     assert lines == [to_rgba(c) for c in palette.cycle()[:2]]
 
@@ -92,6 +93,6 @@ def test_the_themes_raw_settings_give_a_cycle_the_palette_cannot_state(study):
             "image.cmap": P.Argument(name="image.cmap", value="cividis"),
         }
     )
-    cmap, lines = _drawn(bsplot.render(_figure(theme), str(study), str(study / "out.png")))
+    cmap, lines = _drawn(render(_figure(theme), str(study), str(study / "out.png")))
     assert cmap == "cividis"
     assert lines == [to_rgba(c) for c in CYCLE[:2]]

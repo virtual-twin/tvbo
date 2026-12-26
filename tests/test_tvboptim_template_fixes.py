@@ -17,13 +17,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.generate.backends.tvboptim.utils import (
-    analysis_settings,
-    emission_time_period,
-    get_observation_dependencies,
-    get_transitive_observations_from_algo,
-    set_literal,
-)
+from tvbo.generate.backends.tvboptim.analyses import analysis_settings
+from tvbo.generate.backends.tvboptim.literals import set_literal
+from tvbo.generate.backends.tvboptim.losses import get_observation_dependencies
+from tvbo.generate.backends.tvboptim.reductions import emission_time_period
+from tvbo.generate.backends.tvboptim.stages import get_transitive_observations_from_algo
 
 # ── 1. generated code is the same bytes under every hash seed ──────────────────────────────
 
@@ -291,7 +289,7 @@ def _phases(T=200):
 
 
 def test_an_undeclared_gate_emits_the_plain_reducer():
-    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     red = resolve_reduction(_gated_observation(), _experiment())
     assert red["propagation"] is None
@@ -303,7 +301,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     import jax
 
     jax.config.update("jax_enable_x64", True)
-    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     data = _phases()
     plain = _fold(resolve_reduction(_gated_observation(), _experiment()), data)
@@ -329,7 +327,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     [({"direction": ["d0", "ghost"]}, "ghost"), ({"mask": "nowhere"}, "nowhere")],
 )
 def test_a_gate_must_name_what_the_observer_defines(overrides, message):
-    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 
     with pytest.raises(ValueError, match=message):
         resolve_reduction(_gated_observation(_gate(**overrides)), _experiment())

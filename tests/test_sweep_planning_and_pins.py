@@ -141,17 +141,18 @@ def test_a_limited_run_has_a_directory_beside_the_results(tmp_path):
 
 def test_a_sample_s_figures_read_the_sample(tmp_path):
     """Inside ``reading_results`` a figure finds its study's containers in the sample directory, and outside it in the study's own results."""
-    from tvbo.report.figures import bsplot
+    from tvbo.report.figures.containers import reading_results
+    from tvbo.report.figures.layers import _resolve_layer, _UsedOnly
     from tvbo.specify import datamodel as dm
 
     sample = study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4)
     sample.mkdir(parents=True)
     container = sample / "exp-1_result.h5"
     container.write_bytes(b"")
-    layer = bsplot._UsedOnly(dm.DataRef(iri="exp-1"))
-    assert bsplot._resolve_layer(layer, "cartesian", tmp_path)["container"] == ""
-    with bsplot.reading_results(sample):
-        assert bsplot._resolve_layer(layer, "cartesian", tmp_path)["container"] == str(container.resolve())
+    layer = _UsedOnly(dm.DataRef(iri="exp-1"))
+    assert _resolve_layer(layer, "cartesian", tmp_path)["container"] == ""
+    with reading_results(sample):
+        assert _resolve_layer(layer, "cartesian", tmp_path)["container"] == str(container.resolve())
 
 
 @pytest.mark.parametrize(

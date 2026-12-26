@@ -26,5 +26,5 @@ class AnalysisExplorationAxisMethods:
     @field_validator("explored_values")
     @classmethod
     def _numbers_as_floats(cls, values):
-        """*values* as written, overriding the experiment axis's reading as floats: whether a cell hands an argument an int or a float follows from what the argument declares and from whether every value the axis lists is an integer (:mod:`tvbo.run.analysis.analysis_io`)."""
+        """*values* as written, overriding the experiment axis's reading as floats: whether a cell hands an argument an int or a float follows from what the argument declares and from whether every value the axis lists is an integer (:mod:`tvbo.run.analysis.execute`)."""
         return values

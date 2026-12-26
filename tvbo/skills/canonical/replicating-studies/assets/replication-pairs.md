@@ -30,7 +30,7 @@ targets:
       - {label: 1-GPU over 4-GPU time, upper bound, value: speedup_4gpu, op: lt, bound: 4}
 ```
 
-`tvbo run <spec> --targets` writes `ana-replicationpairs_result.h5` (the pairs, with the quantities still `pending` because their container is not written yet, and the `unsourced` ones without a reproduced side, beside them) and `ana-targetscores_result.h5` (one row per target: `status`, `value`, `n_checks`, `detail`, and `published_status` / `published_detail` for the published side). A whole `tvbo run <spec>` writes both after its analyses. `tvbo.report.document.report.Scorecard.from_study(study, results_root)` and `published_values_table(study, results_root)` are the tables a report embeds. A study that declares `targets:` declares no analysis named `replication_pairs` or `target_scores`.
+`tvbo run <spec> --targets` writes `ana-replicationpairs_result.h5` (the pairs, with the quantities still `pending` because their container is not written yet, and the `unsourced` ones without a reproduced side, beside them) and `ana-targetscores_result.h5` (one row per target: `status`, `value`, `n_checks`, `detail`, and `published_status` / `published_detail` for the published side). A whole `tvbo run <spec>` writes both after its analyses. `tvbo.report.document.scorecard.Scorecard.from_study(study, results_root)` and `published_values_table(study, results_root)` are the tables a report embeds. A study that declares `targets:` declares no analysis named `replication_pairs` or `target_scores`.
 
 The recipes below write the pairs from a study's own code through `pairs_payload`; a study that declares `targets:` needs none of them.
 

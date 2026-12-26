@@ -12,7 +12,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgba
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot
+from tvbo.report.figures.script import render, render_code
 
 N = 4
 
@@ -38,7 +38,7 @@ def _layer(**slots):
 def _outlines(study, layers, kind="heatmap"):
     """The outline collections the rendered panel holds."""
     figure = P.Figure(name="outline", layout="a", panels={"a": P.Panel(panel_key="a", kind=kind, layers=layers)})
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     return [c for c in fig.axes[0].collections if isinstance(c, LineCollection)]
 
 
@@ -83,6 +83,6 @@ def test_an_outline_on_a_layer_that_paints_no_cells_is_refused(study):
         outline=P.Outline(),
     )
     with pytest.raises(ValueError, match="`outline` traces the cells"):
-        bsplot.render_code(
+        render_code(
             P.Figure(name="o", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])}), str(study)
         )

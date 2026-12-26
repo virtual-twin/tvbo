@@ -64,11 +64,11 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
 
 
 def _known_observation_dims(source) -> dict:
-    """The axis names of each of *source*'s observations whose axes are known, keyed by observation name: those it declares, else those tvbo follows through what it computes (:func:`tvbo.generate.backends.tvboptim.utils.observation_dims`), so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
+    """The axis names of each of *source*'s observations whose axes are known, keyed by observation name: those it declares, else those tvbo follows through what it computes (:func:`tvbo.generate.backends.tvboptim.axes.observation_dims`), so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
 
     Labelling is a convenience over an already-finished compute, so it never costs a run: an observation the follower refuses (a ``ValueError``, as a declared ``dims:`` whose rank contradicts what is computed or a reduction the resolver rejects) yields no names, logged rather than swallowed, and the caller falls back to its positional template rather than throwing out of ``save()`` and discarding the result.
     """
-    from tvbo.generate.backends.tvboptim.utils import observation_dims
+    from tvbo.generate.backends.tvboptim.axes import observation_dims
 
     try:
         return observation_dims(source)

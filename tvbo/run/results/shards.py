@@ -388,8 +388,8 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
 
 
 def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
-    """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.run.analysis.analysis_io.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
-    from tvbo.run.analysis.analysis_io import one_machine
+    """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.run.analysis.mapping.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
+    from tvbo.run.analysis.mapping import one_machine
     from tvbo.specify.sources.dataref import machine_of
 
     one_machine(
