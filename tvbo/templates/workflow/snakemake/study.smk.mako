@@ -33,8 +33,13 @@ def _imports(rule):
 from tvbo.run.workflow import (rule_resources as _rule_resources, gather_block as _gather_block, gather_resources as _gather_resources,
                                 cell_out_relpath as _cell_out, cell_run_flag as _cell_flag, fan_expand_kwargs as _expand_kwargs,
                                 cohort_out_relpaths as _cohort_out, rule_output_expr as _rule_output,
-                                gathers as _gathers, result_relpath as _result, SHARD_AXIS as _SHARD)
+                                gathers as _gathers, result_relpath as _result, SHARD_AXIS as _SHARD,
+                                BINDING_CHECK as _BINDING_CHECK, code_source_lines as _code_source)
 from tvbo.run.cells import label_text as _label_text
+
+def _shell(line):
+    """A shell line as one string of a rule's ``shell:``, chained to the next: quoted for the Python string, its braces doubled for Snakemake's ``.format()``, where single ones are wildcards."""
+    return '"' + line.replace("\\", "\\\\").replace('"', '\\"').replace("{", "{{").replace("}", "}}") + ' && "'
 
 _global_container = exp_plans[0].get("container") if exp_plans else None
 
@@ -225,12 +230,13 @@ ${prelude(_b, ep)}\
 % endif
 % if ep.get("scripts_relpath"):
         ## TVBO_CODE_SOURCE picks `frozen` to run the pre-rendered script as-is; anything else re-renders from the frozen spec.
-        "CODE_SOURCE=\"${'$'}{{TVBO_CODE_SOURCE:-${ep['code_source']}}}\" && "
-        "if [ \"$CODE_SOURCE\" = frozen ] && [ -f ${ep['scripts_relpath']} ]; then RENDERED=\"--rendered ${ep['scripts_relpath']}\"; else RENDERED=\"\"; fi && "
+% for _line in _code_source(ep["scripts_relpath"], ep["code_source"]):
+        ${_shell(_line)}
+% endfor
 % endif
 % if ep.get("binds_arguments"):
         ## A bound argument is read when the code renders, here on the node: a tvbo without the binding would drop it, so the rule refuses one unless TVBO_SKIP_BINDING_CHECK is set, and what it binds is staged in the kit's constants/, never under a HOME that may be read-only.
-        "if ! python -c 'from tvbo.behaviour.experiment import SimulationExperimentBehaviour as S; S.arguments_bound' >/dev/null 2>&1 && [ -z \"${'$'}{{TVBO_SKIP_BINDING_CHECK:-}}\" ]; then echo \"this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1.\" >&2; exit 1; fi && "
+        ${_shell(_BINDING_CHECK)}
         "export TVBO_CONSTANTS_DIR=\"$PWD/constants\" && "
 % endif
         "tvbo run ${ep['spec_relpath']}${_imports(ep)} "
