@@ -2762,7 +2762,7 @@ class ExperimentResult:
                 _dims_cache.append(_known_observation_dims(self.source))
             return _dims_cache[0]
 
-        def _write_fit_observations(observations, prefix_for, attrs=None, times=None):
+        def _write_fit_observations(observations, prefix_for, attrs=None):
             """Persist a fit's observations under ``prefix_for(name)``: what the evaluation achieved (simulated FC + reconciled empirical target) and, for a tuning algorithm, what its loop computed over the window the last iteration read.
 
             Saving these makes the fit OUTCOME legible from the artifact, not only the tuned parameters. Each keeps the axes it is declared or followed on, so a per-node result lands on a labelled `node` axis like the `estimate__` params beside it rather than an unnamed one. *attrs* is written on every variable of the call, for a group whose name does not say which point of the run it describes.
@@ -2774,7 +2774,7 @@ class ExperimentResult:
                     if var == prefix_for(obs_name):
                         da = _observed(obs_name, da)
                         # A labelled array states its own times, and its `.time` counts samples where it has none.
-                        stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", (times or {}).get(obs_name))
+                        stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", None)
                         if stamps is not None and "time" not in da.coords and np.shape(stamps) == (da.sizes.get("time"),):
                             da = da.assign_coords(time=np.asarray(stamps))
                     data_vars[var] = da.assign_attrs(attrs) if attrs else da
@@ -2862,7 +2862,6 @@ class ExperimentResult:
             _write_fit_observations(
                 getattr(post, "observations", None) if post is not None else None,
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__{_san(n)}",
-                times=getattr(algo, "_extras", {}).get("observation_times"),
             )
             # An algorithm's `observations:` are what the recipe asks it to TRACK, so the container holds them per iteration and not only at the end: the tuned parameters its update rules write are recorded the same way and land beside them, which is what makes a fit's trajectory legible from the artifact rather than just its endpoint. The `history` segment is what puts them at `/algorithms/<name>/history/<track>` in the tree, one level below the post-tuning outputs they converge to.
             history = getattr(algo, "history", None)
