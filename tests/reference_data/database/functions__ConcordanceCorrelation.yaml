@@ -24,4 +24,4 @@ arguments:
     description: Name of the dimension the units run along.
 callable:
   name: concordance_correlation
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.correlations

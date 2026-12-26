@@ -14,7 +14,7 @@ from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources import dataref
 
 from .test_analysis_command import _explorations
-from .test_analysis_sweeps import _gathered, _read
+from .test_analysis_sweeps import _read, gathered_cells
 from .test_curated_statistics import _seed
 
 pytestmark = pytest.mark.backend_core
@@ -160,4 +160,4 @@ def test_a_sweep_mapped_over_the_cells_of_the_fcd_sweep_records_the_extent_of_ea
         cell = {"window": window, "skip_t": skip_t, "step": step}
         got = dataref.resolve_dataref(DataRef(analysis="fcd_of_cells", output="fcd_of_cells", sel=cell), results_root=tmp_path)
         np.testing.assert_allclose(got.values, expected, rtol=0, atol=1e-12)
-    xr.testing.assert_identical(_read(_gathered(tmp_path, _fcd_of_cells, ["skip_t"], NESTED)), _read(whole))
+    xr.testing.assert_identical(_read(gathered_cells(tmp_path, _fcd_of_cells, ["skip_t"], NESTED)), _read(whole))

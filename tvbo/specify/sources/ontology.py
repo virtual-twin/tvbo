@@ -1,29 +1,32 @@
 """Records filled from the ontology: the metadata, parameters and equations of a model, coupling, stimulus or observation as its class states them."""
 
-import ast
 import functools
 import inspect
 import logging
-import re
 from importlib.metadata import packages_distributions
 from importlib.metadata import version as distribution_version
-from os.path import isfile
 from types import FunctionType
-from typing import Any, Union
+from typing import Any
 
-import numpy as np
-import owlready2
 import sympy as sp
 from sympy import IndexedBase, Symbol
-from sympy.core.basic import Basic
 from sympy.core.symbol import symbols
 
 from tvbo.explore.ontology import owl as ontology
-from tvbo.explore.ontology.owl import create_acronym, onto
+from tvbo.explore.ontology.loading import onto
+from tvbo.explore.ontology.model_parts import (
+    get_default_values,
+    get_model_conditionals,
+    get_model_coupling_terms,
+    get_model_functions,
+    get_model_statevariables,
+    get_models,
+    replace_suffix,
+)
 from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.specify.datamodel import DerivedVariable, Equation, Parameter
 from tvbo.specify.equations.dependencies import sort_equations_by_dependencies
-from tvbo.specify.equations.symbols import BUILTIN_SHADOW, SymbolContext
+from tvbo.specify.sources.ontology_text import get_range, symbolic_model_equations, sympify_value
 
 
 def functioninstance2metadata(function_instance, **kwargs):
@@ -112,216 +115,6 @@ def functioninstance2metadata(function_instance, **kwargs):
 logger = logging.getLogger(__name__)
 
 
-coupling_variables = ["lrc", "short_range_coupling", "coupling", "lc_0", "c_0", "lc_1"]
-
-
-def add_spaces_around_operators(expression):
-    """Insert surrounding spaces around binary arithmetic operators in a string.
-
-    Wraps each `+`, `-`, `*`, `/` or `%` operator in single spaces so the expression parses cleanly, while leaving the `**` power operator untouched.
-
-    Args:
-        expression: The equation string to normalise.
-
-    Returns:
-        The expression with spaces added around single-character operators.
-    """
-    # The lookarounds keep `**` intact while spacing every single-character operator.
-    pattern = r"(?<!\*)[\+\-\*/%](?!\*)"
-    return re.sub(pattern, r" \g<0> ", expression)
-
-
-def unify_coupling_terms(eq_string):
-    """Rewrite TVB-style coupling terms to the legacy `c_pop*` naming.
-
-    Replaces indexed `coupling[i]` references and `local_range_coupling` with the legacy `c_pop0` / `c_pop1` / `local_coupling` names used elsewhere in the equation pipeline.
-
-    Args:
-        eq_string: The equation string to normalise.
-
-    Returns:
-        The equation string with coupling terms renamed.
-    """
-    # TODO: normalises TVB-imported equations (coupling[i]) to the legacy c_pop0/c_pop1 names. The model database now uses c_glob/c_glob0/…, so this should eventually emit c_glob* (the single-vs-indexed choice needs the model's coupling arity, not available at this string-rewrite stage).
-    repl_dict = {
-        "coupling[0]": "c_pop0",
-        "coupling[0, :]": "c_pop0",
-        "coupling[0,:]": "c_pop0",
-        "coupling[1, :]": "c_pop1",
-        "coupling[1,:]": "c_pop1",
-        "coupling[1]": "c_pop1",
-        "local_range_coupling": "local_coupling",
-        # "lrc": "local_coupling",
-    }
-    for k, v in repl_dict.items():
-        eq_string = eq_string.replace(k, v)
-    return eq_string
-
-
-def replace_acronyms(key, cls):
-    """Strip model-acronym suffixes from a key.
-
-    Removes the `_<acronym>` suffix contributed by each neural-mass-model ancestor of `cls`, yielding the bare variable name.
-
-    Args:
-        key: The name to strip acronym suffixes from.
-        cls: The ontology class whose model ancestors provide the acronyms.
-
-    Returns:
-        The key with matching `_<acronym>` suffixes removed.
-    """
-    for c in ontology.intersection(
-        list(ontology.onto.NeuralMassModel.descendants()),
-        list(cls.ancestors()),
-    ):
-        a = c.acronym.first() if hasattr(c, "acronym") else ""
-        if a:
-            key = key.replace(f"_{a}", "")
-    return key
-
-
-def _bare_name(name: str, individual, suffix: str) -> str:
-    """The name of a model's element without the acronym and the suffix of the model."""
-    return replace_acronyms(name, individual).replace(suffix, "")
-
-
-def symbolic_model_equations(NMM) -> dict:
-    """The equations of the neural mass model *NMM*, an identifier or an ontology individual, as SymPy expressions by name: its functions in the order they depend on each other, its time derivatives, whose names end in ``dot``, and its conditionals."""
-    suffix = ontology.get_model_suffix(NMM)
-    functions = {
-        _bare_name(name, function, suffix): equation
-        for name, function in ontology.get_model_functions(NMM).items()
-        if function.value != ["numpy.exp"] and (equation := sympify_value(function))
-    }
-    derivatives = {
-        name.replace(suffix, ""): sympify_value(derivative)
-        for name, derivative in ontology.get_model_derivatives(NMM).items()
-        if "dot" in name
-    }
-    conditions = {
-        _bare_name(name, condition, suffix): sympify_value(condition)
-        for name, condition in ontology.get_model_conditionals(NMM).items()
-    }
-    return {**sort_equations_by_dependencies(functions), **derivatives, **conditions}
-
-
-def sub_equation(eq, model):
-    """Substitute an equation's symbols with their ontology display symbols.
-
-    For each free symbol, looks up the corresponding model variable in the ontology (keeping coupling terms by their bare name) and replaces it with the variable's declared symbol, also applying the canonical coupling and conditional renamings.
-
-    Args:
-        eq: The SymPy expression to rewrite.
-        model: The model identifier used to resolve variable symbols.
-
-    Returns:
-        The expression with symbols substituted for their display symbols.
-
-    Raises:
-        ValueError: If a symbol cannot be resolved to a model variable.
-    """
-    acr = ontology.get_model_acronym(model)
-    # Derived from the model so any coupling naming works; the literals are a defensive fallback.
-    coupling_keep = set(ontology.get_model_coupling_terms(model).keys()) | {
-        "local_coupling",
-        "c_pop0",
-        "c_pop1",
-        "c_pop2",
-    }
-    sub = {
-        "local_coupling": "c_loc",
-        "c_pop0": "c_glob0",
-        "c_pop1": "c_glob1",
-        "lambda": lambda_symbol,
-        "short_range": "c_short",
-    }
-    for s in eq.free_symbols:
-        name = s.name + "_" + acr if s.name not in coupling_keep else s.name
-        c_rhs = ontology.onto[name]
-        if isinstance(c_rhs, type(None)):
-            search = ontology.intersection(
-                ontology.onto[model].descendants(),
-                ontology.onto.search(label=f"{s.name}*"),
-            )
-            if len(search) == 1:
-                c_rhs = search[0]
-            else:
-                raise ValueError(f"Could not find {eq} in {model}")
-        # TODO: duplicated below, could a small method be created instead?
-        symb = c_rhs.symbol.first()
-        if s.name.endswith("cond"):
-            sub.update({s.name: sp.symbols(s.name.replace("cond", "_{cond}"))})
-
-        if symb != s.name and not isinstance(symb, type(None)) and not symb == "":
-            sub.update({s.name: sp.symbols(symb.replace(" ", "_"))})
-    return eq.subs(sub)
-
-
-def update_mathematical_relationships(model):
-    """Refresh the ontology relationships implied by a model's equations.
-
-    Walks every symbolic equation of the model and, for each free symbol, records the parameter / state-variable / derivative relationship between the symbol's class and the equation's class in the ontology. Equations that are `None` or not valid SymPy expressions are skipped with a message.
-
-    Args:
-        model: The model identifier whose relationships are updated.
-    """
-    for k, v in symbolic_model_equations(model).items():
-        k_cls = ontology.find_variables(k, model)
-        if k_cls is None:
-            logger.warning('did not find "%s" in "%s"', k, model)
-            continue
-
-        # Handle cases where v might be None (e.g., for discrete maps with conditionals)
-        if v is None:
-            logger.debug('Skipping "%s" in "%s" - equation is None', k, model)
-            continue
-
-        # Check if v has free_symbols attribute (valid SymPy expression)
-        if not hasattr(v, "free_symbols"):
-            logger.debug('Skipping "%s" in "%s" - not a valid SymPy expression', k, model)
-            continue
-
-        for symbol in v.free_symbols:
-            s_cls = ontology.find_variables(symbol.name, model)
-            if s_cls is None:
-                continue
-            update_class_relationships(s_cls, k_cls)
-
-
-def update_class_relationships(s_cls, k_cls):
-    """Append the ontology `is_a` relations linking a variable to its equation.
-
-    Within the ontology world, adds `is_parameter_in` / `is_state_variable_of` / `has_derivative` / `is_derivative_of` axioms between the source variable class and the equation class where they do not already exist, then de-duplicates each class's `is_a` list.
-
-    Args:
-        s_cls: The ontology class of the source variable (parameter, function, state variable, and similar).
-        k_cls: The ontology class of the equation the variable appears in.
-    """
-    with ontology.onto:
-        # Append relationships if they don't already exist
-        if (
-            ontology.onto.Parameter in s_cls.is_a
-            or ontology.onto.Function in s_cls.is_a
-            or ontology.onto.ConditionalDerivedVariable in s_cls.is_a
-        ) and ontology.onto.is_parameter_in.some(k_cls) not in s_cls.is_a:
-            s_cls.is_a.append(ontology.onto.is_parameter_in.some(k_cls))
-
-        if ontology.onto.StateVariable in s_cls.is_a and ontology.onto.is_state_variable_of.some(k_cls) not in s_cls.is_a:
-            s_cls.is_a.append(ontology.onto.is_state_variable_of.some(k_cls))
-
-        if (
-            ontology.onto.TimeDerivative in k_cls.is_a
-            # and ontology.onto.has_derivative.some(k_cls) not in s_cls.is_a
-        ):
-            if s_cls in k_cls.is_a:
-                s_cls.is_a.append(ontology.onto.has_derivative.some(k_cls))
-                k_cls.is_a.append(ontology.onto.is_derivative_of.some(s_cls))
-
-        # Ensure unique relationships
-        s_cls.is_a = list(set(s_cls.is_a))
-        k_cls.is_a = list(set(k_cls.is_a))
-
-
 def get_symbolic_coupling(coupling_function) -> dict:
     """Get the symbolic coupling expressions for the given coupling function.
 
@@ -340,8 +133,8 @@ def get_symbolic_coupling(coupling_function) -> dict:
         coupling_function = ontology.get_coupling_function(coupling_function)
 
     # Get the pre and post functions from the ontology
-    fpost = ontology.intersection(coupling_function.subclasses(), ontology.onto.Fpost.descendants())
-    fpre = ontology.intersection(coupling_function.subclasses(), ontology.onto.Fpre.descendants())
+    fpost = ontology.intersection(coupling_function.subclasses(), onto.Fpost.descendants())
+    fpre = ontology.intersection(coupling_function.subclasses(), onto.Fpre.descendants())
     # Create symbolic expressions for the pre and post functions
     fpre = sympify_value(fpre[0]) if len(fpre) > 0 else Symbol("x_j")
     fpost = sympify_value(fpost[0]) if len(fpost) > 0 else Symbol("gx")
@@ -399,7 +192,7 @@ def get_parameters(CF):
             float(p.defaultValue.first()) if len(p.defaultValue) > 0 and p.defaultValue.first() != "None" else 0
         )
         param_props["definition"] = p.definition.first()
-        param_props["label"] = ontology.replace_suffix(p.label.first())
+        param_props["label"] = replace_suffix(p.label.first())
         param_props["name"] = p.name
         parameters[p] = param_props
     return parameters
@@ -449,7 +242,7 @@ def _available_neural_mass_models():
 
     Kept lazy so importing this module (through ``import tvbo``) does not force the ontology to load — it is only needed to validate/build models from the ontology.
     """
-    return set(ontology.get_models().values())
+    return set(get_models().values())
 
 
 def ontology_class(name):
@@ -459,7 +252,7 @@ def ontology_class(name):
     """
     if not name:
         return None
-    found = ontology.onto.search_one(label=str(name))
+    found = onto.search_one(label=str(name))
     return found if found in _available_neural_mass_models() else None
 
 
@@ -523,8 +316,8 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
         for eq_dict in eq_dicts:
             all_names.update(str(k) for k in eq_dict.keys())
         # Also include ontology parameter labels so they aren't shadowed
-        for k in ontology.get_default_values(ontoclass, class_as_key=True):
-            label = ontology.replace_suffix(k.label.first())
+        for k in get_default_values(ontoclass, class_as_key=True):
+            label = replace_suffix(k.label.first())
             all_names.add(label)
             all_names.update(k.synonym + k.symbol)
         local_dict = {n: Symbol(n) for n in all_names}
@@ -535,8 +328,8 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
                     expr = parse_eq(item.equation, local_dict=local_dict)
                     used_symbols.update(str(s) for s in expr.free_symbols)
 
-    for k, v in ontology.get_default_values(ontoclass, class_as_key=True).items():
-        label = ontology.replace_suffix(k.label.first())
+    for k, v in get_default_values(ontoclass, class_as_key=True).items():
+        label = replace_suffix(k.label.first())
 
         # Skip if only_used=True and this parameter isn't referenced in equations
         if only_used and label not in used_symbols:
@@ -619,9 +412,9 @@ def dynamics_class2metadata(ontoclass: Any, metadata: Any):
     if not metadata.description:
         metadata.description = ontology.get_def(ontoclass, mode="long")
     dependent_equations = sort_equations_by_dependencies(symbolic_model_equations(ontoclass))
-    state_variables = ontology.get_model_statevariables(ontoclass)
+    state_variables = get_model_statevariables(ontoclass)
 
-    functions = order_by_equations(ontology.get_model_functions(ontoclass), dependent_equations)
+    functions = order_by_equations(get_model_functions(ontoclass), dependent_equations)
 
     for k, v in state_variables.items():
         range = get_range(v)
@@ -691,7 +484,7 @@ def dynamics_class2metadata(ontoclass: Any, metadata: Any):
         | set(functions.keys())
     )
     # Add coupling terms from ontology
-    onto_coupling_terms = ontology.get_model_coupling_terms(ontoclass, only_global=False)
+    onto_coupling_terms = get_model_coupling_terms(ontoclass, only_global=False)
     known_names |= set(onto_coupling_terms.keys())
 
     local_dict = {name: Symbol(name) for name in known_names}
@@ -730,8 +523,8 @@ def dynamics_class2metadata(ontoclass: Any, metadata: Any):
                 }
             )
 
-    for condpar in ontology.get_model_conditionals(ontoclass).values():
-        name = ontology.replace_suffix(condpar)
+    for condpar in get_model_conditionals(ontoclass).values():
+        name = replace_suffix(condpar)
         # Only add conditional if it's required but not yet defined
         if name in required_symbols and name not in defined_symbols:
             val = sympify_value(condpar)
@@ -777,10 +570,10 @@ def stimulus_class2metadata(ontoclass):
     metadata.equation = tvbo_datamodel.Equation(rhs=onto_eq)
     parameters = ontology.intersection(
         ontoclass.descendants(include_self=False),
-        ontology.onto.Parameter.descendants(include_self=False),
+        onto.Parameter.descendants(include_self=False),
     )
     for p in parameters:
-        pname = ontology.replace_suffix(p)
+        pname = replace_suffix(p)
         metadata.parameters.update(
             {
                 pname: tvbo_datamodel.Parameter(
@@ -791,346 +584,3 @@ def stimulus_class2metadata(ontoclass):
             }
         )
     return metadata
-
-
-def import_model(
-    model_metadata: Union[str, dict, "tvbo_datamodel.Dynamics", "tvbo_datamodel.SimulationExperiment"],
-    model_name: str | None = None,
-) -> owlready2.ThingClass:
-    """Import a model from metadata into the ontology.
-
-    Creates ontology subclasses for state variables, parameters, derived variables, and output transforms.
-
-    Args:
-        model_metadata: A Dynamics, SimulationExperiment, dict, or path to a YAML file.
-        model_name: Name to use for the created ontology class.
-
-    Returns:
-        owlready2.entity.ThingClass: The created ontology model class.
-    """
-    from tvbo.specify.sources.ontology import update_mathematical_relationships
-
-    model_data = None
-    if isinstance(model_metadata, str) and isfile(model_metadata):
-        from tvbo.specify.sources import yaml_loader
-
-        experiment_metadata = yaml_loader.load(model_metadata, tvbo_datamodel.SimulationExperiment)
-        model_data = experiment_metadata.model
-    elif isinstance(model_metadata, tvbo_datamodel.Dynamics):
-        model_data = model_metadata
-    elif isinstance(model_metadata, tvbo_datamodel.SimulationExperiment):
-        model_data = model_metadata.model
-    elif isinstance(model_metadata, dict):
-        model_data = tvbo_datamodel.Dynamics(**model_metadata)
-
-    if model_name is None:
-        model_name = str(model_data.name)
-
-    if ontoclass := onto.search_one(label=model_name):
-        return ontoclass
-
-    acr = create_acronym(model_name)
-    model_suffix = f"_{acr}"
-
-    def _create_subclass(name, base_class, properties, parent_class):
-        with onto:
-            new_class = type(name, (parent_class, base_class), {})
-            for prop_name, prop_value in properties.items():
-                if prop_value is not None:
-                    getattr(new_class, prop_name).append(prop_value)
-            return new_class
-
-    # Create the main model class in the ontology
-    with onto:
-        model_class = type(
-            model_name,
-            (onto.NeuralMassModel,),
-            {
-                "label": model_name,
-                "definition": model_name,
-                "acronym": acr,
-            },
-        )
-
-    # State variables
-    for sv in model_data.state_variables.values():
-        properties = {
-            "label": sv.name + model_suffix,
-            "symbol": str(sv.name),
-            "stateVariableRange": (f"lo={sv.domain.lo}, hi={sv.domain.hi}" if sv.domain else ""),
-        }
-        # A clamped domain (enforce='clamp') is the modern equivalent of the former dedicated boundaries slot; export it as stateVariableBoundaries.
-        from tvbo.specify.elaboration.values import domain_enforcement
-
-        _dom = sv.domain
-        if _dom and domain_enforcement(_dom) == "clamp":
-            properties["stateVariableBoundaries"] = f"lo={_dom.lo}, hi={_dom.hi}"
-
-        sv_class = _create_subclass(sv.name + model_suffix, onto.StateVariable, properties, model_class)
-        if sv.coupling_variable:
-            model_class.has_cvar.append(sv_class)
-
-        if sv.equation.rhs:
-            td_name = sv.name + "_dot" + model_suffix
-            td_class = _create_subclass(
-                td_name,
-                onto.TimeDerivative,
-                {
-                    "label": td_name,
-                    "value": str(sv.equation.rhs),
-                    "symbol": str(sv.equation.lhs) if sv.equation.lhs else str(sv.name),
-                },
-                sv_class,
-            )
-            # Link the state variable to its time derivative so consumers that read sv.has_derivative (e.g. class2metadata / from_ontology) work.
-            with onto:
-                sv_class.has_derivative.append(td_class)
-
-        with onto:
-            model_class.has_state_variable.append(sv_class)
-
-    # Parameters
-    from tvbo.specify.elaboration.values import is_array_valued
-
-    for k, p in model_data.parameters.items():
-        properties = {
-            "label": k + model_suffix,
-            "symbol": getattr(p, "symbol", str(k)),
-            "definition": str(p.description),
-            # Array-valued constants (list/tuple/ndarray) have no scalar default — fall back to p.default rather than float()-ing the array.
-            "defaultValue": (p.default if is_array_valued(p.value) else float(p.value)),
-            "range": (f"lo={p.domain.lo}, hi={p.domain.hi}, step={p.domain.step}" if p.domain else ""),
-        }
-        p_class = _create_subclass(k + model_suffix, onto.Parameter, properties, model_class)
-        model_class.has_parameter.append(p_class)
-
-    # Derived parameters
-    for dp in model_data.derived_parameters.values():
-        properties = {
-            "label": dp.name + model_suffix,
-            "equation": str(dp.equation.rhs),
-            "value": str(dp.equation.rhs),
-            "symbol": str(dp.equation.lhs if dp.equation.lhs else dp.name),
-        }
-        _create_subclass(dp.name + model_suffix, onto.Function, properties, model_class)
-
-    # Derived variables
-    for dv in model_data.derived_variables.values():
-        properties = {
-            "label": dv.name + model_suffix,
-            "equation": str(dv.equation.rhs),
-            "value": str(dv.equation.rhs),
-            "symbol": str(dv.equation.lhs if dv.equation.lhs else dv.name),
-        }
-        _create_subclass(dv.name + model_suffix, onto.Function, properties, model_class)
-
-    # Outputs
-    output_items = []
-    if isinstance(model_data.output, list):
-        output_items = [(name, model_data.derived_variables.get(name)) for name in model_data.output]
-    elif isinstance(model_data.output, dict):
-        output_items = list(model_data.output.items())
-
-    for ot_name, ot in output_items:
-        if ot is None:
-            continue
-        if not isinstance(ot_name, str):
-            ot_name = str(ot.name) if hasattr(ot, "name") and ot.name else "output"
-        if hasattr(ot, "equation") and ot.equation and ot.equation.rhs:
-            eq_rhs = str(ot.equation.rhs)
-            eq_lhs = str(ot.equation.lhs) if ot.equation.lhs else ot_name
-        else:
-            eq_rhs = ot_name
-            eq_lhs = ot_name
-        _create_subclass(
-            ot_name + model_suffix,
-            onto.Function,
-            properties={
-                "label": ot_name + model_suffix,
-                "equation": eq_rhs,
-                "value": eq_rhs,
-                "symbol": eq_lhs,
-            },
-            parent_class=model_class,
-        )
-
-    # Coupling inputs; only the global ones are wired to the connectome.
-    from tvbo.specify.elaboration.coupling import is_local_coupling
-
-    for k, ci in model_data.coupling_inputs.items():
-        c_class = _create_subclass(
-            str(k),
-            onto.CouplingTerm,
-            {"label": str(k)},
-            model_class,
-        )
-        if not is_local_coupling(str(k), ci):
-            c_class.is_a.append(onto.GlobalConnectivity)
-
-    update_mathematical_relationships(model_class)
-
-    if references := model_data.has_reference:
-        try:
-            references = ast.literal_eval(references)
-        except Exception:
-            if isinstance(references, str):
-                references = [references]
-        with onto:
-            for ref in references:
-                if isinstance(ref, str):
-                    ref = onto.search_one(label=str(ref))
-                if ref is not None:
-                    model_class.has_reference.append(ref)
-
-    return model_class
-
-
-lambda_symbol = sp.symbols("lambda")
-
-
-def sympify_value(v, acronym="", evaluate=False):
-    """Parse a metadata equation's value into a SymPy expression.
-
-    Collects the equation's referenced functions, parameters and state variables as symbols (stripping `acronym` from their labels), normalises NumPy prefixes and coupling terms, adds operator spacing and parses the result.
-
-    Args:
-        v: A metadata equation individual exposing `has_function`,
-            `has_parameter`, `has_state_variable`, `value` and `label`.
-        acronym: Model acronym to strip from the collected symbol names.
-        evaluate: Accepted for API symmetry; the expression is always parsed unevaluated.
-
-    Returns:
-        The parsed SymPy expression.
-
-    Raises:
-        ValueError: If the equation string cannot be parsed.
-    """
-    eq_parameters = v.has_function + v.has_parameter + v.has_state_variable
-
-    # Create a dictionary of symbols
-    symbols_dict = {
-        (str(s.label.first().replace(acronym, "")) if s.label.first() else s.name.replace(acronym, "")): Symbol(
-            str(s.label.first().replace(acronym, "") if s.label.first() else s.name.replace(acronym, "")),
-        )
-        for s in eq_parameters
-    }
-    v = v.value.first()
-    v = v.replace("numpy.", "").replace("np.", "") if v else ""
-    v = unify_coupling_terms(v)
-    eq = add_spaces_around_operators(v)
-    scope = ONTOLOGY_SCOPE.extend(symbols_dict)
-    # An indexed x_j carries a time dimension the expression does not model
-    if "x_j" in eq and "[:" in eq:
-        eq = eq.replace("[:,", "[")
-
-    try:
-        eq = scope.parse(eq, evaluate=False)
-    except Exception as e:
-        logger.debug("Error parsing equation %r: %s", eq, e)
-        raise ValueError(f"Failed to parse equation: {eq}. Ensure the equation is in a valid format.") from e
-
-    return eq
-
-
-def set_specific_symbols_to_zero(
-    equation,
-    symbols_to_zero=coupling_variables,
-):
-    """Substitute the given symbols with zero in an equation.
-
-    Replaces every symbol named in `symbols_to_zero` with `0`, for example to drop coupling contributions for isolated-node dynamics. A SymPy expression is substituted as it is; a string is parsed in a scope of exactly the names it mentions, so `e`, `I` and `beta` stay the model's symbols rather than sympy's constants.
-
-    Args:
-        equation: The SymPy expression, or the equation string, to modify.
-        symbols_to_zero: Names of the symbols to set to zero; defaults to the module-level coupling variable names.
-
-    Returns:
-        The SymPy expression with the listed symbols replaced by zero.
-    """
-    if not isinstance(equation, Basic):
-        names = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(equation)))
-        equation = SymbolContext.auto(names).parse(str(equation), evaluate=False)
-    return equation.subs({symbols(name): 0 for name in symbols_to_zero})
-
-
-ONTOLOGY_SCOPE = BUILTIN_SHADOW.extend(E=IndexedBase("E"), F=IndexedBase("F"))
-"""Namespace for equations read out of the OWL ontology.
-
-`E` and `F` are indexed there — an ontology equation writes `E[i]` for a population's
-input — so they are bound to `IndexedBase` rather than left to
-[`BUILTIN_SHADOW`](../parse/symbols.qmd#BUILTIN_SHADOW), which would make them symbols.
-Everything else an ontology equation names is declared per equation by
-[`sympify_value`](#tvbo.specify.sources.ontology.sympify_value) from that equation's own
-parameters, functions and state variables.
-"""
-
-
-def read_number(text: str) -> int | float:
-    """The number *text* states: a literal as written, else the value of an arithmetic of constants such as `pi * 2.0`, read as mathematics and never run as Python.
-
-    Raises:
-        TypeError: If the expression holds a symbol, so it states no number.
-        ValueError: If *text* is not mathematics.
-    """
-    from tvbo.specify.equations.text import sympify
-
-    try:
-        return ast.literal_eval(text)
-    except (ValueError, SyntaxError):
-        return float(sympify(text))
-
-
-def get_range(variable, return_array=False) -> tuple | np.ndarray:
-    """Retrieves the range for a given ontology variable.
-
-    Parameters:
-        variable (owlready2.ThingClass or str): The ontology variable to retrieve the range for.
-        return_array (bool, optional): If True, returns the range as an array. Default is False.
-
-    Returns:
-        tuple or numpy.ndarray: The range for the given ontology variable.
-    """
-    if isinstance(variable, str):
-        vrange = variable
-        return tuple(val.strip() for val in vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(","))
-    else:
-        vrange = variable.range.first()
-
-    if onto.Constant in variable.is_a:
-        value = variable.value.first()
-        return value, value, 0
-
-    if isinstance(vrange, type(None)):
-        vrange = variable.stateVariableRange.first()
-        if not isinstance(vrange, type(None)) and vrange != "":
-            # Clean the format before splitting
-            vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "")
-            vrange = vrange.split(",")
-            if vrange:
-                return tuple(read_number(v.strip()) for v in vrange)
-        else:
-            lo = (
-                variable.defaultValue.first()
-                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
-                else 1e-100
-            )
-            hi = (
-                variable.defaultValue.first()
-                if not isinstance(variable.defaultValue.first(), type(None)) and variable.defaultValue.first() != "None"
-                else 1e100
-            )
-            return lo, hi, 0.0001
-    vrange = vrange.replace("lo=", "").replace("hi=", "").replace("step=", "").split(",")
-
-    vrange = [r.strip() for r in vrange]
-    if vrange == ["None"] or vrange == [""]:
-        return None
-
-    vrange[0] = float(vrange[0].replace("=", "").replace("lo", "").strip()) if vrange[0] != "None" else -1e100
-    vrange[1] = float(vrange[1].replace("=", "").replace("hi", "").strip()) if vrange[1] != "None" else 1e100
-    step = vrange[2].replace("=", "").replace("step", "").strip()
-    step = float(step) if step != "None" else 1
-    if return_array:
-        return np.arange(vrange[0], vrange[1], step)
-    else:
-        return vrange[0], vrange[1], step

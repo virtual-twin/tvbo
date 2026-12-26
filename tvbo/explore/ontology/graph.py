@@ -24,6 +24,8 @@ import networkx as nx
 import owlready2 as owl
 
 from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology.loading import onto as loading_onto
+from tvbo.explore.ontology.model_parts import get_model
 
 # networkX Graphs #
 
@@ -79,11 +81,11 @@ def onto2graph(
         TypeError: If the ontology structure differs from the expected format.
     """
     if onto == "default":
-        onto = ontology.onto
+        onto = loading_onto
 
     nx_graph = nx.MultiDiGraph()
 
-    for c in ontology.onto.classes():
+    for c in loading_onto.classes():
         if c.name == "Thing":
             continue
         # Add class as node
@@ -127,7 +129,7 @@ def onto2graph(
                     nx_graph.add_edge(node_id, object_id, type=property_id)
 
     # Add individuals as nodes
-    for i in ontology.onto.individuals():
+    for i in loading_onto.individuals():
         individual_id = i.storid if storid else (i if not object2string else (i.label.first() or str(i)))
         nx_graph.add_node(individual_id, node_type="individual")
 
@@ -204,11 +206,11 @@ def owl2nx_digraph(onto="default", add_object_properties: bool = True, object2st
         TypeError: If the ontology structure differs from the expected format.
     """
     if onto == "default":
-        onto = ontology.onto
+        onto = loading_onto
 
     nx_graph = nx.MultiDiGraph()
 
-    for c in ontology.onto.classes():
+    for c in loading_onto.classes():
         if c.name == "Thing":
             continue
         # Add class as node
@@ -249,7 +251,7 @@ def owl2nx_digraph(onto="default", add_object_properties: bool = True, object2st
                         nx_graph.add_edge(c, v, type=obj_prop)
 
     # Add individuals as nodes
-    for i in ontology.onto.individuals():
+    for i in loading_onto.individuals():
         label = i.label.first() or str(i)
         nx_graph.add_node(label, node_type="individual")
 
@@ -358,24 +360,24 @@ def model2graph(model) -> nx.MultiDiGraph:
 
     Args:
         model: A model class, or the name of a model to resolve via
-            `ontology.get_model`.
+            `tvbo.explore.ontology.model_parts.get_model`.
 
     Returns:
         A `networkx.MultiDiGraph` induced on the retained dynamics-component nodes, each node's `type` set to its ontology category.
     """
     if isinstance(model, str):
-        model = ontology.get_model(model)
+        model = get_model(model)
     G = nx.MultiDiGraph()
     include_nodes = list()
     for cls in model.descendants(include_self=False):
         category = ontology.intersection(
             cls.is_a,
             [
-                ontology.onto.Parameter,
-                ontology.onto.StateVariable,
-                ontology.onto.TimeDerivative,
-                ontology.onto.Function,
-                ontology.onto.ConditionalDerivedVariable,
+                loading_onto.Parameter,
+                loading_onto.StateVariable,
+                loading_onto.TimeDerivative,
+                loading_onto.Function,
+                loading_onto.ConditionalDerivedVariable,
             ],
         )
         if len(category) == 0:

@@ -13,6 +13,7 @@ import owlready2
 from tvbo.explore.database import NAMESPACE as TVBO_NAMESPACE
 from tvbo.explore.database import full_iri
 from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology.loading import onto as loading_onto
 
 prefixes = {
     "http://www.w3.org/1999/02/22-rdf-syntax-ns#": "rdf:",
@@ -46,7 +47,7 @@ def tvbo_iri(reference) -> str | None:
 
 def class_at_iri(iri: str) -> Any:
     """The class of the TVB-O ontology at the full IRI *iri*, or ``None`` when it has none there."""
-    found = ontology.onto.world[str(iri)]
+    found = loading_onto.world[str(iri)]
     return found if isinstance(found, owlready2.ThingClass) else None
 
 
@@ -147,7 +148,7 @@ def sparql_query(query_string: str, flatten_result: bool = True, world: Any = No
         The query results, flattened into a single list when `flatten_result` is `True`, otherwise the raw list of result rows.
     """
     # An optional clause may name a property the generated ontology lacks; that matches nothing.
-    world = world if world is not None else ontology.onto.world
+    world = world if world is not None else loading_onto.world
     res: list[Any] = list(world.sparql(query_string, params, error_on_undefined_entities=False))
     return flatten_list(res) if flatten_result else res
 
@@ -286,7 +287,7 @@ WHERE {{
     )
 }}
     """
-    onto = onto if onto is not None else ontology.onto
+    onto = onto if onto is not None else loading_onto
     results = list(set(sparql_query(sparql_string, world=onto.world, params=(label if case_sensitive else label.lower(),))))
     if root_class:
         if isinstance(root_class, str):
@@ -308,7 +309,7 @@ def get_children(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     Returns:
         A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form.
     """
-    onto = onto if onto is not None else ontology.onto
+    onto = onto if onto is not None else loading_onto
     world = onto.world
     if isinstance(cl, str):
         cl = onto.search_one(label=cl)
@@ -347,7 +348,7 @@ def get_parents(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     Returns:
         A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form; objects that do not resolve to an entity are skipped.
     """
-    onto = onto if onto is not None else ontology.onto
+    onto = onto if onto is not None else loading_onto
     world = onto.world
     if isinstance(cl, str):
         cl = onto.search_one(label=cl)

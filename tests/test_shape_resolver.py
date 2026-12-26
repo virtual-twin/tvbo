@@ -13,7 +13,7 @@ import sympy as sp
 
 from tvbo import Dynamics
 from tvbo.run import inputs
-from tvbo.specify.elaboration.dims import dynamics_sizes, per_node_dims, resolve_shape, shape_code, shape_dims, shape_terms
+from tvbo.specify.elaboration.shapes import dynamics_sizes, per_node_dims, resolve_shape, shape_code, shape_dims, shape_terms
 from tvbo.specify.equations.expression import parse_eq
 
 

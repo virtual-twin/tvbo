@@ -5,4 +5,4 @@ arguments:
   score: {description: 'The score of every cell, a labelled array over the dimensions the optimum is searched along.'}
   value: {description: 'The array read at the optimum, carrying every dimension of score with the same labels and any further ones.'}
   direction: {description: '`max` for the cell with the largest score, `min` for the cell with the smallest, `median` for the cell at the lower median.'}
-callable: {name: at_optimum, module: tvbo.run.analysis.statistics}
+callable: {name: at_optimum, module: tvbo.run.analysis.statistics.grids}

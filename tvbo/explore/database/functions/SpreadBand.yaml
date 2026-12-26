@@ -6,4 +6,4 @@ arguments:
   dim: {description: 'Name of the dimension the centre and the spread are taken over, such as `trial`.'}
   statistic: {description: '`mean_sd` for the mean and one standard deviation either side, or `median_iqr` for the median and the 25th and 75th percentiles.'}
   ddof: {description: 'Delta degrees of freedom of the standard deviation, which `mean_sd` requires, 0 for the population form and 1 for the sample form; `median_iqr` refuses it.'}
-callable: {name: spread_band, module: tvbo.run.analysis.statistics}
+callable: {name: spread_band, module: tvbo.run.analysis.statistics.reductions}

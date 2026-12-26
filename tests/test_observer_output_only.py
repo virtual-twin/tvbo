@@ -109,11 +109,11 @@ def bundle(tmp_path):
 
 def test_a_partition_over_a_bundle_leaves_its_text_outputs_out(bundle):
     """Only arrays are mapped over groups; the labels a bundle carries beside them are not."""
-    from tvbo.generate.backends.tvboptim.reductions import _is_text
+    from tvbo.generate.backends.tvboptim.reductions import holds_text
 
-    assert _is_text({"lazy": (bundle, "group")})
-    assert not _is_text({"lazy": (bundle, "area")})
-    assert not _is_text({"value": 1.0})
+    assert holds_text({"lazy": (bundle, "group")})
+    assert not holds_text({"lazy": (bundle, "area")})
+    assert not holds_text({"value": 1.0})
 
 
 def test_a_text_constant_stays_text(bundle):

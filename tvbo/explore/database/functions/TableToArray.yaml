@@ -5,4 +5,4 @@ arguments:
   table: {description: 'The long table, one row per cell.'}
   fields: {description: 'The key columns, in the order of the dimensions of the result.'}
   value: {description: 'The column the array holds.'}
-callable: {name: table_to_array, module: tvbo.run.analysis.statistics}
+callable: {name: table_to_array, module: tvbo.run.analysis.statistics.reductions}

@@ -11,10 +11,12 @@ from sympy import latex, symbols
 
 from tvbo.explore.ontology import graph, query
 from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology.loading import onto as loading_onto
+from tvbo.explore.ontology.model_parts import replace_suffix
 from tvbo.specify.datamodel import SimulationExperiment
 
 G = graph.onto2graph(storid=True)
-onto = ontology.onto
+onto = loading_onto
 
 
 def label2symbol(node, delimiter=""):
@@ -32,7 +34,7 @@ def label2symbol(node, delimiter=""):
     return (
         rf"{delimiter}{latex(symbols(node.symbol.first()))}{delimiter}"
         if hasattr(node, "symbol") and node.symbol.first()
-        else ontology.replace_suffix(node)
+        else replace_suffix(node)
     )
 
 
@@ -50,7 +52,7 @@ def ontoclass2dict(ontoclass):
     class_dict = {
         "id": ontoclass.storid,
         "iri": ontoclass.iri,
-        "label": ontology.replace_suffix(ontoclass),
+        "label": replace_suffix(ontoclass),
         "symbol": label2symbol(ontoclass),
         "type": ontology.get_type(ontoclass).label.first(),
         "definition": ontoclass.definition.first(),

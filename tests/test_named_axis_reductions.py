@@ -82,7 +82,7 @@ def test_a_misspelt_axis_is_reported_as_an_unbound_name():
 
 def test_a_scalar_argument_given_as_the_axis_leaves_the_axes_unknown():
     """A scalar variable is read as the axis only when the code runs, so the axes the reduction leaves cannot be named beforehand."""
-    from tvbo.specify.elaboration.dims import expression_dims
+    from tvbo.specify.elaboration.axis_rules import expression_dims
     from tvbo.specify.equations.expression import parse_eq
 
     assert expression_dims(parse_eq("mean(x, k)", parameters=["x", "k"]), {"x": ("time", "node"), "k": ()}) is None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tvbo.common.ordering import CyclicReads, in_reading_order
 from tvbo.run.analysis.digests import networks_read
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs
 from tvbo.specify.records import as_list, slot_of
@@ -148,22 +149,16 @@ def _toposort(analyses, source_dir=None, targets=None) -> list:
                 f"which this study does not declare (have {sorted(known)})."
             )
 
-    pending = list(items)
-    done: set[str] = set()
-    ordered: list = []
-    while pending:
-        ready = [a for a in pending if reads[analysis_name(a)] <= done]
-        if not ready:
-            raise ValueError(
-                "study `analyses:` have a circular `used:` dependency among "
-                f"{sorted(analysis_name(a) for a in pending)} — an analysis cannot consume its "
-                "own result, directly or through a chain."
-            )
-        for a in ready:
-            ordered.append(a)
-            done.add(analysis_name(a))
-            pending.remove(a)
-    return ordered
+    try:
+        order = in_reading_order(reads)
+    except CyclicReads as error:
+        raise ValueError(
+            "study `analyses:` have a circular `used:` dependency among "
+            f"{error.names} — an analysis cannot consume its "
+            "own result, directly or through a chain."
+        ) from error
+    by_name = dict(zip(names, items, strict=True))
+    return [by_name[name] for name in order]
 
 
 def schedule(analyses, source_dir=None, targets=None) -> tuple[list, list]:

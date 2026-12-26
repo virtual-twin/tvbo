@@ -438,7 +438,7 @@ class NetworkMethods(
         >>> net.number_of_nodes
         76
         """
-        from tvbo.generate.backends.tvb.adapter import from_tvb_zip
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
         return from_tvb_zip(zip_path)
 
@@ -466,7 +466,7 @@ class NetworkMethods(
         >>> net.number_of_nodes
         76
         """
-        from tvbo.generate.backends.tvb.adapter import from_tvb
+        from tvbo.generate.backends.tvb.connectivity import from_tvb
 
         return from_tvb(connectivity)
 
@@ -503,7 +503,7 @@ class NetworkMethods(
         >>> rmap = RegionMapping.from_file()
         >>> region_net, surface_net = Network.from_tvb_surface(conn, surf, rmap)
         """
-        from tvbo.generate.backends.tvb.adapter import from_tvb_surface
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_surface
 
         return from_tvb_surface(connectivity, surface, region_mapping)
 
@@ -709,7 +709,7 @@ class NetworkMethods(
             - ``coupling`` — tvboptim coupling instance(s).
             - ``noise`` — tvboptim noise instance (optional).
 
-            For tvb, ``time_unit`` is the clock of the run the connectivity is built for (`tvbo.generate.backends.tvb.adapter.to_tvb`), ms unless given.
+            For tvb, ``time_unit`` is the clock of the run the connectivity is built for (`tvbo.generate.backends.tvb.connectivity.to_tvb`), ms unless given.
 
         Returns:
         -------
@@ -717,7 +717,7 @@ class NetworkMethods(
             Connectivity object in the specified format.
         """
         if format == "tvb":
-            from tvbo.generate.backends.tvb.adapter import to_tvb
+            from tvbo.generate.backends.tvb.connectivity import to_tvb
 
             return to_tvb(self, **kwargs)
         elif format == "networkx":

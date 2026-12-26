@@ -18,12 +18,8 @@ import pytest
 jax.config.update("jax_enable_x64", True)
 
 from tvbo.generate.backends.tvboptim.axes import observation_dims
-from tvbo.generate.backends.tvboptim.reductions import (
-    assert_measured_window_is_stable,
-    assert_transient_on_sample_grid,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.stream_periods import assert_measured_window_is_stable, assert_transient_on_sample_grid
 from tvbo.specify.datamodel import (
     DerivedParameter,
     DerivedVariable,

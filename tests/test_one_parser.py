@@ -17,10 +17,11 @@ PARSED_ELSEWHERE = {
     "tvbo/run/runtimes/pyrates.py": 1,
     "tvbo/generate/backend_check.py": 1,
     "tvbo/specify/units/check.py": 1,
-    "tvbo/specify/elaboration/dims.py": 3,
+    "tvbo/specify/elaboration/axis_pairing.py": 1,
+    "tvbo/specify/elaboration/axis_rules.py": 2,
     "tvbo/generate/backends/pyrates/circuit.py": 2,
     "tvbo/specify/methods/network/generators/procedural.py": 1,
-    "tvbo/specify/sources/ontology.py": 1,
+    "tvbo/specify/sources/ontology_text.py": 1,
     "tvbo/generate/backends/pde/tvbo-pde-fem.py.mako": 1,
     "tvbo/specify/elaboration/observation_axes.py": 1,
 }

@@ -4,5 +4,5 @@ description: The phase locking value of every two nodes, the modulus of the mean
 arguments:
   phase: {description: 'The phase in radians, along `dim` and one node dimension; a bare array is read with `dim` first.'}
   dim: {value: time, description: 'Name of the dimension the samples run along.'}
-callable: {name: phase_locking_value, module: tvbo.run.analysis.statistics}
+callable: {name: phase_locking_value, module: tvbo.run.analysis.statistics.phases}
 output_dims: {of: phase, drop: [dim], pairwise: true}

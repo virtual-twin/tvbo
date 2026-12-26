@@ -5,4 +5,4 @@ arguments:
   x: {description: 'One value per unit, along `dim`; it may carry further dimensions.'}
   y: {description: 'The values x is compared with, one per unit along `dim`; it may carry further dimensions.'}
   dim: {description: 'Name of the dimension the units run along.'}
-callable: {name: concordance_correlation, module: tvbo.run.analysis.statistics}
+callable: {name: concordance_correlation, module: tvbo.run.analysis.statistics.correlations}

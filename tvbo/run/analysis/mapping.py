@@ -62,8 +62,8 @@ def _cut(value, entry: Mapping, skipped: list):
 
 
 def axis_carriers(analysis, kwargs: dict, dims: list) -> dict:
-    """``{dim: {argument: array}}``, the arguments carrying each of the mapped axes *dims*. Refused, naming the analysis: an axis no argument carries, and one the arguments do not label alike (:func:`tvbo.specify.elaboration.dims.labels_agree`), since their entries would be paired by position."""
-    from tvbo.specify.elaboration.dims import labels_agree
+    """``{dim: {argument: array}}``, the arguments carrying each of the mapped axes *dims*. Refused, naming the analysis: an axis no argument carries, and one the arguments do not label alike (:func:`tvbo.specify.elaboration.axis_labels.labels_agree`), since their entries would be paired by position."""
+    from tvbo.specify.elaboration.axis_labels import labels_agree
 
     name = analysis_name(analysis)
     out = {dim: {k: v for k, v in kwargs.items() if dim in dims_and_values(v)[0]} for dim in dims}
@@ -179,7 +179,7 @@ def on_own_labels(cell):
 def expression_fn(analysis, names, constants, fmt="jax", dims=None):
     """Compile the declared ``equation:`` into a function of *names*, for backend *fmt*, with each ``(name, value)`` of *constants* bound in as its number: ``(function, printed source, parsed expression)``.
 
-    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``), and operands are combined by those names (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`); an argument it does not name is a scalar.
+    The RHS is parsed against the same vocabulary a streaming reducer uses — tvbo's array functions plus one symbol per declared argument — and printed by the *fmt* printer (:func:`lowered`), so the one declaration lowers to whichever backend renders it. Nothing about the analysis is hard-coded here; the recipe is the data. *dims* gives the axes each argument carries as the expression reads it, so an axis argument may be a name (``median(x, time)``), and operands are combined by those names (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`); an argument it does not name is a scalar.
     """
     name = analysis_name(analysis)
     rhs = slot_of(slot_of(analysis, "equation"), "rhs")
@@ -200,8 +200,8 @@ def expression_fn(analysis, names, constants, fmt="jax", dims=None):
 
 @functools.lru_cache(maxsize=256)
 def _fixed_positions(rhs: str, symbols: tuple[str, ...], floats: frozenset[str]) -> dict:
-    """Each of the arguments *floats* that stands where the generated code of *rhs* needs a fixed value, to the type it takes there and the primitive it stands in (:func:`tvbo.specify.elaboration.dims.fixed_arguments`), *rhs* parsed over *symbols*."""
-    from tvbo.specify.elaboration.dims import fixed_arguments
+    """Each of the arguments *floats* that stands where the generated code of *rhs* needs a fixed value, to the type it takes there and the primitive it stands in (:func:`tvbo.specify.elaboration.axis_calls.fixed_arguments`), *rhs* parsed over *symbols*."""
+    from tvbo.specify.elaboration.axis_calls import fixed_arguments
 
     return fixed_arguments(parsed(rhs, symbols), floats)
 
@@ -250,10 +250,10 @@ def held(value, inner) -> tuple:
 
 
 def labelled_axes(kwargs, names, inner) -> dict:
-    """Each argument's axes as the expression reads them (:func:`held`), each labelled by the argument's own coordinate values, :class:`tvbo.specify.elaboration.dims.Unlabelled` where the argument carries none; none for a scalar, and unknown for a bare array."""
+    """Each argument's axes as the expression reads them (:func:`held`), each labelled by the argument's own coordinate values, :class:`tvbo.specify.elaboration.axis_labels.Unlabelled` where the argument carries none; none for a scalar, and unknown for a bare array."""
     import numpy as np
 
-    from tvbo.specify.elaboration.dims import Unlabelled
+    from tvbo.specify.elaboration.axis_labels import Unlabelled
 
     def labels(value, d):
         return value.coords[d].values if d in value.coords else Unlabelled(value.sizes[d])
@@ -269,7 +269,7 @@ def labelled_axes(kwargs, names, inner) -> dict:
 def aligned(value, arg_dims, dims):
     """One argument as an array with its own axes in the expression's axis order *dims*, the mapped axes first.
 
-    The containers the arguments come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Each argument keeps only the axes it carries, in the order of *dims*, and the expression combines its operands by those names (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`), never by position, so a per-node vector meets a ``(node, time)`` array on its node axis whether or not a reduction came between.
+    The containers the arguments come from are keyed, so two inputs may carry the same axes in different orders — ``(node, time)`` and ``(time, node)`` are the same data. Each argument keeps only the axes it carries, in the order of *dims*, and the expression combines its operands by those names (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`), never by position, so a per-node vector meets a ``(node, time)`` array on its node axis whether or not a reduction came between.
     """
     import numpy as np
 

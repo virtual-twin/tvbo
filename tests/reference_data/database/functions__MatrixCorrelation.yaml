@@ -27,4 +27,4 @@ arguments:
     value: pearson
 callable:
   name: matrix_correlation
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.correlations

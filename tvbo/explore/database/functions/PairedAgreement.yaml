@@ -6,4 +6,4 @@ arguments:
   x: {description: 'The values, along `dim` and any further dimensions whose slices are each set beside the reference.'}
   y: {description: 'The reference, one value per unit along `dim`.'}
   dim: {description: 'Name of the dimension the units run along.'}
-callable: {name: paired_agreement, module: tvbo.run.analysis.statistics}
+callable: {name: paired_agreement, module: tvbo.run.analysis.statistics.correlations}

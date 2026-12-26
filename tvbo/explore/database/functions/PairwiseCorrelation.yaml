@@ -7,4 +7,4 @@ arguments:
   dim: {description: 'Name of the dimension the units of each correlation run along, such as `node`.'}
   along: {description: 'Name of the dimension whose slices are correlated with each other, such as `repetition`.'}
   method: {description: '`pearson` for the correlation of the values, or `spearman` for the correlation of their ranks.'}
-callable: {name: pairwise_correlation, module: tvbo.run.analysis.statistics}
+callable: {name: pairwise_correlation, module: tvbo.run.analysis.statistics.correlations}

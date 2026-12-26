@@ -19,7 +19,7 @@ def _rows_drawn(positions):
 def row_tree(ax, labels, positions, tree: dict) -> None:
     """Draw a heatmap panel's ``row_tree`` beside its rows (see the ``RowTree`` class) — public API, imported by the emitted plot script.
 
-    *labels* are the rows' labels in the order they are stored and *positions* where they are drawn; leaf ``k`` of the tree is the ``k``-th of the sorted labels, as :func:`tvbo.run.analysis.statistics.hierarchical_clustering` numbers them. Each merge is drawn as scipy's ``dendrogram`` lays it out, its leaves taken from scipy's spacing of ten onto the rows and its heights onto the panel's width, in the panel's own axes: x in axes fractions and y in data, so the tree follows the rows wherever the axis puts them and moves no limit.
+    *labels* are the rows' labels in the order they are stored and *positions* where they are drawn; leaf ``k`` of the tree is the ``k``-th of the sorted labels, as :func:`tvbo.run.analysis.statistics.clusters.hierarchical_clustering` numbers them. Each merge is drawn as scipy's ``dendrogram`` lays it out, its leaves taken from scipy's spacing of ten onto the rows and its heights onto the panel's width, in the panel's own axes: x in axes fractions and y in data, so the tree follows the rows wherever the axis puts them and moves no limit.
     """
     import matplotlib as mpl
     import numpy as _np

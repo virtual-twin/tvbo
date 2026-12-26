@@ -1,5 +1,6 @@
 <%!
-from tvbo.generate.backends.brian2.adapter import brian2_const, dict_literal, monitor_literal, ns_literal, assemble_eqs, reset_code
+from tvbo.generate.backends.brian2.units import brian2_const, dict_literal, monitor_literal, ns_literal
+from tvbo.generate.backends.brian2.cells import assemble_eqs, reset_code
 
 
 def _refract(pop):

@@ -10,4 +10,4 @@ arguments:
   dim: {description: 'Name of the dimension a series runs along, such as `step`.'}
   across: {description: 'Name of the dimension the series lie along, such as `execution.random_seed`.'}
   n_points: {description: 'Number of times on the shared grid.'}
-callable: {name: shared_grid_median, module: tvbo.run.analysis.statistics}
+callable: {name: shared_grid_median, module: tvbo.run.analysis.statistics.grids}

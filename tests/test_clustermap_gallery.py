@@ -363,7 +363,7 @@ def _write(study, name, ds):
 @pytest.mark.parametrize("labels", [list("pqrst"), [1, 2, 3, 4, 5]], ids=["names", "numbers from one"])
 def test_the_tree_of_the_curated_clustering_is_drawn_whatever_labels_its_units_carry(study, labels):
     """`HierarchicalClustering` numbers the leaves of its tree by the sorted labels, so its own matrix and tree draw together for units named by anything."""
-    from tvbo.run.analysis.statistics import hierarchical_clustering
+    from tvbo.run.analysis.statistics.clusters import hierarchical_clustering
 
     features = xr.DataArray(np.random.default_rng(0).random((5, 8)), dims=["unit", "f"], coords={"unit": labels})
     _write(study, "named", xr.Dataset(hierarchical_clustering(features, "unit", 0.7)))

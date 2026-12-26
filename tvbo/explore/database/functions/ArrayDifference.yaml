@@ -5,4 +5,4 @@ outputs: [max_abs, rms, max_abs_sorted, n]
 arguments:
   a: {description: 'The reproduced array.'}
   b: {description: 'The reference array, on the same dimensions or a subset of them.'}
-callable: {name: array_difference, module: tvbo.run.analysis.statistics}
+callable: {name: array_difference, module: tvbo.run.analysis.statistics.reductions}

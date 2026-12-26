@@ -306,7 +306,7 @@ class Catalogue:
             ext = p.suffix.lower()
             # HDF5 companion → itself when self-describing, else its YAML/JSON sidecar
             if ext in (".h5", ".hdf5"):
-                from tvbo.specify.sources.network_io import read_embedded_metadata
+                from tvbo.specify.sources.network_sidecar import read_embedded_metadata
 
                 if read_embedded_metadata(p) is not None:
                     return cls.from_file(str(p))

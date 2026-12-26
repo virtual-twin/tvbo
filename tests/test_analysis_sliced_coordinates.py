@@ -14,7 +14,8 @@ pytest.importorskip("jax")
 
 from tvbo.run.analysis.renderers import render_tvboptim
 from tvbo.specify.datamodel import Analysis
-from tvbo.specify.elaboration.dims import STAND_IN, Unlabelled, expression_axes
+from tvbo.specify.elaboration.axis_labels import STAND_IN, Unlabelled
+from tvbo.specify.elaboration.axis_rules import expression_axes
 
 FLOAT64 = SimpleNamespace(precision="float64", accelerator="auto")
 

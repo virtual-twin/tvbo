@@ -267,7 +267,7 @@ class CouplingMethods(Catalogued):
         """
         from sympy import Add, Function, IndexedBase, Sum, Symbol, symbols
 
-        from tvbo.specify.elaboration.dims import N_NODES
+        from tvbo.specify.elaboration.shapes import N_NODES
 
         i, j, n = symbols(f"i j {N_NODES}")
         t, tau, w = Symbol("t"), IndexedBase("tau"), IndexedBase("w")
@@ -310,8 +310,8 @@ class CouplingMethods(Catalogued):
         from sympy import IndexedBase, Symbol
 
         from tvbo.specify.elaboration.coupling import bind
-        from tvbo.specify.elaboration.dims import N_NODES
         from tvbo.specify.elaboration.optimization import layout
+        from tvbo.specify.elaboration.shapes import N_NODES
         from tvbo.specify.equations.expression import parse_eq
 
         post_expression = self.fill_post_expression().post_expression

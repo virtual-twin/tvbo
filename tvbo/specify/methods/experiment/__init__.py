@@ -221,7 +221,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         Returns:
             A new `SimulationExperiment` mirroring the TVB simulator.
         """
-        from tvbo.generate.backends.tvb.adapter import from_tvb_simulator as _from_tvb_simulator
+        from tvbo.generate.backends.tvb.simulator import from_tvb_simulator as _from_tvb_simulator
 
         return cls.from_datamodel(_from_tvb_simulator(tvb_simulator))
 

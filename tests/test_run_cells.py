@@ -541,7 +541,7 @@ def test_a_function_that_declares_no_skipping_is_still_refused_the_padding_of_th
     from tvbo.run.analysis.execute import run_analysis
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
-    analysis = _median_of_seeds(callable={"module": "tvbo.run.analysis.statistics", "name": "shared_grid_median"})
+    analysis = _median_of_seeds(callable={"module": "tvbo.run.analysis.statistics.grids", "name": "shared_grid_median"})
     with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
         run_analysis(analysis, tmp_path / "out")
 
@@ -616,16 +616,20 @@ def _curated_sweep(*functions, **slots):
 
 def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_own_function_declares(tmp_path, monkeypatch):
     """Over two seeds that stopped after 4 and 2 steps, the cell of `SharedGridMedian`, which skips the padding along `across`, takes the loss with NaN behind the shorter seed, and the cell of `Reduce`, which declares nothing, is refused it, before any cell is computed. An analysis that declares the skipping for every function of its sweep is refused, since the declaration is each function's."""
-    from tvbo.run.analysis import statistics
     from tvbo.run.analysis.execute import run_analysis
+    from tvbo.run.analysis.statistics.reductions import reduce_along
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     handed = []
-    reduce = statistics.reduce_along
+    reduce = reduce_along
     monkeypatch.setattr(
-        statistics, "shared_grid_median", lambda **kw: handed.append(("median", kw["values"])) or {"median": 0.0}
+        "tvbo.run.analysis.statistics.grids.shared_grid_median",
+        lambda **kw: handed.append(("median", kw["values"])) or {"median": 0.0},
     )
-    monkeypatch.setattr(statistics, "reduce_along", lambda **kw: handed.append(("reduce", kw["values"])) or reduce(**kw))
+    monkeypatch.setattr(
+        "tvbo.run.analysis.statistics.reductions.reduce_along",
+        lambda **kw: handed.append(("reduce", kw["values"])) or reduce(**kw),
+    )
     with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
         run_analysis(_curated_sweep("tvbo:functions/SharedGridMedian", "tvbo:functions/Reduce"), tmp_path / "out")
     assert handed == []
@@ -659,7 +663,6 @@ def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_fun
 
 def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
     """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
-    from tvbo.run.analysis import statistics
     from tvbo.run.analysis.execute import run_analysis
     from tvbo.specify.datamodel import Analysis, dialect
 
@@ -673,7 +676,9 @@ def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone
 
     handed = []
     monkeypatch.setattr(dialect, "curated_entry", seeds_by_default)
-    monkeypatch.setattr(statistics, "shared_grid_median", lambda **kw: handed.append(kw["values"]) or {"median": 0.0})
+    monkeypatch.setattr(
+        "tvbo.run.analysis.statistics.grids.shared_grid_median", lambda **kw: handed.append(kw["values"]) or {"median": 0.0}
+    )
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     arguments = {k: v for k, v in _MEDIAN_ARGUMENTS.items() if k != "across"}
     over = {"over": {"space": {"iri": {"parameter": "iri", "explored_values": ["tvbo:functions/SharedGridMedian"]}}}}

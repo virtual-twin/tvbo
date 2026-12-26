@@ -305,7 +305,8 @@ class Sources:
         base = Path(source_dir) if source_dir else Path.cwd()
         if not data_file.is_absolute():
             data_file = (base / data_file).resolve()
-        from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS, load_network, read_embedded_metadata
+        from tvbo.specify.sources.network_io import load_network
+        from tvbo.specify.sources.network_sidecar import CONNECTIVITY_SLOTS, read_embedded_metadata
 
         # A self-describing companion carries its own metadata, so it needs no sidecar.
         if data_file.suffix in (".h5", ".zarr") and read_embedded_metadata(data_file) is None:

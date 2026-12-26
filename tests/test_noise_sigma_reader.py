@@ -116,7 +116,7 @@ def test_base_adapter_reads_the_declared_sigma():
 
 
 def test_brian2_membrane_noise_keeps_sigma_with_its_unit():
-    from tvbo.generate.backends.brian2.adapter import _membrane_noise_sigma
+    from tvbo.generate.backends.brian2.cells import _membrane_noise_sigma
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
     assert _membrane_noise_sigma(dyn.state_variables["x"].noise) == (1.0, "mV")

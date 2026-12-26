@@ -319,12 +319,12 @@ def plot_equation_tree(
         edgecolor: The colour of the frames around the symbols.
         pos: ``"graphviz"`` for the tree, any other name for a Kamada-Kawai layout.
         edgekwargs: What `networkx.draw_networkx_edges` takes.
-        **kwargs: What `tvbo.report.plot.ontology.draw_custom_nodes` takes.
+        **kwargs: What `tvbo.report.plot.ontology_marks.draw_custom_nodes` takes.
 
     Returns:
         The figure when `ax` was not given, otherwise `None`.
     """
-    from tvbo.report.plot.ontology import draw_custom_nodes
+    from tvbo.report.plot.ontology_marks import draw_custom_nodes
 
     figure = None
     if ax is None:

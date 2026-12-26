@@ -6,4 +6,4 @@ arguments:
   x: {description: 'One sample, of any shape.'}
   y: {description: 'The other sample, of any shape.'}
   alpha: {value: 0.05, description: 'Level of the test the critical value is given for.'}
-callable: {name: two_sample_ks, module: tvbo.run.analysis.statistics}
+callable: {name: two_sample_ks, module: tvbo.run.analysis.statistics.distributions}

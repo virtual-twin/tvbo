@@ -123,7 +123,7 @@ def _rule(snakefile: str, name: str) -> str:
 def test_each_persisted_analysis_the_kit_can_run_is_a_rule_and_a_target(kit):
     snakefile = (kit / "Snakefile").read_text()
     rules = re.findall(r"^rule (KitLines_ana_\w+):", snakefile, re.M)
-    assert rules == ["KitLines_ana_mean", "KitLines_ana_by_label", "KitLines_ana_report"]
+    assert rules == ["KitLines_ana_mean", "KitLines_ana_report", "KitLines_ana_by_label"]
     head = _rule(snakefile, "all")
     assert 'f"{OUT_DIR}/ana-mean_result.h5"' in head
     assert 'f"{OUT_DIR}/ana-report_result.h5"' in head

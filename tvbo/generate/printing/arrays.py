@@ -1,7 +1,7 @@
 """The array functions of an equation, printed for the libraries that work on whole arrays."""
 
 from tvbo.generate.printing.array_calls import ARRAY_FUNCTION_PRINTERS, SPECTRAL_SIGNATURE
-from tvbo.specify.elaboration.dims import dims_reader, is_static
+from tvbo.specify.elaboration.axis_rules import dims_reader, is_static
 
 
 class ArrayFunctionPrinterMixin:
@@ -28,7 +28,7 @@ class ArrayFunctionPrinterMixin:
         return self._static_minmax("max", expr.args) if is_static(expr) else self._minmax("maximum", expr.args)
 
     def _print_floor(self, expr):
-        """``floor`` of a value known when the code is generated (:func:`tvbo.specify.elaboration.dims.is_static`) as a Python int, which can set a length under ``jit``; any other as the backend's elementwise ``floor``."""
+        """``floor`` of a value known when the code is generated (:func:`tvbo.specify.elaboration.axis_rules.is_static`) as a Python int, which can set a length under ``jit``; any other as the backend's elementwise ``floor``."""
         if is_static(expr):
             return self._static_floor(self._print(expr.args[0]))
         parent = getattr(super(), "_print_floor", None)
@@ -46,10 +46,10 @@ class ArrayFunctionPrinterMixin:
     """The axis names of each symbol an expression reads, set by :func:`render_expression` so a primitive may name the axis it acts on (``sum_axis(x, node)``); empty, only a position names an axis."""
 
     dims_calls: dict = {}
-    """The axes a call to each function the expression names leaves (:data:`tvbo.specify.elaboration.dims.Calls`), set by :func:`render_expression` beside :attr:`dims_env`."""
+    """The axes a call to each function the expression names leaves (:data:`tvbo.specify.elaboration.axis_calls.Calls`), set by :func:`render_expression` beside :attr:`dims_env`."""
 
     def _operand_dims(self, node):
-        """The axis names *node*'s value carries, followed through :attr:`dims_env` and :attr:`dims_calls` in one pass per printer (:func:`tvbo.specify.elaboration.dims.dims_reader`), or ``None`` where they cannot be followed."""
+        """The axis names *node*'s value carries, followed through :attr:`dims_env` and :attr:`dims_calls` in one pass per printer (:func:`tvbo.specify.elaboration.axis_rules.dims_reader`), or ``None`` where they cannot be followed."""
         if "_dims_of" not in vars(self):
             self._dims_of = dims_reader(self.dims_env, self.dims_calls)
         return self._dims_of(node)

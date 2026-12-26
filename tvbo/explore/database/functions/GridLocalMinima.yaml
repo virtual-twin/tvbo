@@ -5,4 +5,4 @@ outputs: [count, coordinates, value]
 arguments:
   values: {description: 'The grid, labelled over two or more axes with numbers as coordinates.'}
   corners: {value: false, description: 'Whether the cells that share only an edge or a corner with a cell are its neighbours too.'}
-callable: {name: grid_local_minima, module: tvbo.run.analysis.statistics}
+callable: {name: grid_local_minima, module: tvbo.run.analysis.statistics.grids}

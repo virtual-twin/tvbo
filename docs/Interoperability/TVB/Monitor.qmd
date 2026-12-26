@@ -65,7 +65,7 @@ print(f"  Pipeline: {[str(s.name) for s in obs_ta.pipeline]}")
 Each observation converts to its corresponding TVB monitor with a single function call:
 
 ```{python}
-from tvbo.generate.backends.tvb.adapter import to_tvb_monitor
+from tvbo.generate.backends.tvb.monitors import to_tvb_monitor
 
 mon_raw = to_tvb_monitor(obs_raw)
 mon_ta = to_tvb_monitor(obs_ta)
@@ -480,7 +480,7 @@ if hasattr(mon, 'sensors') and mon.sensors is not None:
 The adapter can convert every observation type to its corresponding TVB monitor and back:
 
 ```{python}
-from tvbo.generate.backends.tvb.adapter import to_tvb_monitor
+from tvbo.generate.backends.tvb.monitors import to_tvb_monitor
 
 for name in ["raw", "eeg", "bold_tvb", "TemporalAverage"]:
     obs = Observation.from_db(name)

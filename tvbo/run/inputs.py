@@ -278,7 +278,7 @@ def sourced_parameters(experiment, results_root=None):
 
     A *local* ``used:`` — one carrying neither ``experiment`` nor ``iri`` — names one of this experiment's own outputs and is resolved by the in-run machinery instead, so it is skipped here rather than reaching ``locate_container``, which raises on a reference with no WHERE.
     """
-    from tvbo.specify.elaboration.dims import dynamics_sizes, resolve_shape, shape_terms
+    from tvbo.specify.elaboration.shapes import dynamics_sizes, resolve_shape, shape_terms
     from tvbo.specify.sources import dataref as _dref
     from tvbo.specify.sources.node_order import reconcile_by_label
     from tvbo.specify.sources.references import experiment_id, is_local_ref, refuse_whole_run_source
@@ -327,7 +327,7 @@ def sourced_parameters(experiment, results_root=None):
 
         A declared shape that is not checked is not a declaration. An algorithm writes a tuned weight twice -- as the observation the tuning measured, which keeps the monitor's leading axis, and as ``estimate__<param>``, which is the operating point on a labelled node axis -- so binding the first where the second was meant hands the model a ``(1, n)`` where it declared ``(n,)``. Unchecked, that inflates the model's mode axis and fails several layers down inside the solver's output assembly, in a message naming neither the parameter nor the experiment it came from.
 
-        The declared shape is sized by the one shape reader (:func:`tvbo.specify.elaboration.dims.resolve_shape`), with the network's node count and the dynamics' sizes; without a node count a shape naming ``n_nodes`` is not checked. Size-one axes are dropped only when doing so lands exactly on the declared shape, which is unambiguous and lossless. Anything else raises.
+        The declared shape is sized by the one shape reader (:func:`tvbo.specify.elaboration.shapes.resolve_shape`), with the network's node count and the dynamics' sizes; without a node count a shape naming ``n_nodes`` is not checked. Size-one axes are dropped only when doing so lands exactly on the declared shape, which is unambiguous and lossless. Anything else raises.
         """
         if not shape_decl or (n_nodes is None and "n_nodes" in (shape_terms(shape_decl) or ())):
             return arr

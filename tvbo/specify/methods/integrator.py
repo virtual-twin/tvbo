@@ -74,7 +74,7 @@ class IntegratorMethods(Catalogued):
 
         The same verb as :meth:`IriEnrichable.enrich`, and the same gap-filling contract, but its own implementation and no *key*: an integrator names an ontology method rather than a curated entity, so there is nothing for the database to answer and nothing to redirect the lookup at.
         """
-        from tvbo.explore.ontology.owl import onto
+        from tvbo.explore.ontology.loading import onto
         from tvbo.specify.datamodel import DerivedVariable, Equation
 
         if source not in (None, "ontology"):

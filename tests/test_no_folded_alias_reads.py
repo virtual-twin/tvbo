@@ -23,7 +23,7 @@ ACCESSORS = ("getattr", "slot", "_p")
 
 EXEMPT = {
     (
-        "generate/backends/tvb/adapter.py",
+        "generate/backends/tvb/simulator.py",
         "sim.integrator",
         "dt",
     ): "a TVB Simulator being imported FROM; its integrator owns `dt`",

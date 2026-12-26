@@ -1,9 +1,4 @@
-"""Format converters: BEP017 export.
-
-Uses relmat_entities() + build_path() from §6.5 for BIDS-compliant filenames — no manual filename construction.
-
-TVB converters have moved to :mod:`tvbo.generate.backends.tvb.adapter`.
-"""
+"""Writes a network in the BIDS layout for connectivity (BEP017), its file names built by :func:`~tvbo.specify.sources.bids.build_path`."""
 
 import json
 from pathlib import Path

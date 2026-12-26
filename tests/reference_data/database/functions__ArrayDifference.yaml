@@ -25,4 +25,4 @@ arguments:
     description: The reference array, on the same dimensions or a subset of them.
 callable:
   name: array_difference
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.reductions

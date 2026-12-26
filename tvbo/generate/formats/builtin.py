@@ -250,13 +250,13 @@ _BUILTINS = [
 
 
 def _import_tvb_zip(path):
-    from tvbo.generate.backends.tvb.adapter import from_tvb_zip
+    from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
     return from_tvb_zip(path)
 
 
 def _import_tvb_h5(path):
-    from tvbo.generate.backends.tvb.adapter import from_tvb_h5
+    from tvbo.generate.backends.tvb.connectivity import from_tvb_h5
 
     return from_tvb_h5(path)
 

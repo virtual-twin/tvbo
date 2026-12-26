@@ -8,4 +8,4 @@ arguments:
   dim: {description: 'Name of the dimension the units run along.'}
   by: {description: 'The variable the groups are formed over when that is not x, along `dim`; where it carries a further dimension, each element is grouped by its own slice.'}
   grouping: {value: equal_width, description: '`equal_width` for bins of equal width from the smallest to the largest value of the grouping variable, or `equal_count` for consecutive runs of its order whose sizes differ by at most one.'}
-callable: {name: grouped_correlation, module: tvbo.run.analysis.statistics}
+callable: {name: grouped_correlation, module: tvbo.run.analysis.statistics.correlations}

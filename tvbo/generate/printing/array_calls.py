@@ -6,7 +6,7 @@ Array-manipulation primitives are the ones SymPy cannot represent natively. Each
 from sympy import Symbol
 from sympy.printing.precedence import PRECEDENCE
 
-from tvbo.specify.elaboration.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, named_axis
+from tvbo.specify.elaboration.axis_calls import MODULE_REDUCTIONS, NAME_ARGUMENTS, named_axis
 
 
 def _afp_concatenate(p, expr):
@@ -70,7 +70,7 @@ def _afp_ravel(p, expr):
 
 
 def _afp_reduction(p, expr):
-    """``name(x[, axis])``, a module reduction (:data:`tvbo.specify.elaboration.dims.MODULE_REDUCTIONS`): an axis given by the name of one of the operand's axes is printed as its position, as :func:`_afp_axis` prints it (:func:`tvbo.specify.elaboration.dims.named_axis`), and every other call as the printer's own function table prints it, any other name in the axis's place being a variable."""
+    """``name(x[, axis])``, a module reduction (:data:`tvbo.specify.elaboration.axis_calls.MODULE_REDUCTIONS`): an axis given by the name of one of the operand's axes is printed as its position, as :func:`_afp_axis` prints it (:func:`tvbo.specify.elaboration.axis_calls.named_axis`), and every other call as the printer's own function table prints it, any other name in the axis's place being a variable."""
     if named_axis(expr, p._operand_dims) is None:
         return p._named_call(expr)
     name = expr.func.__name__
@@ -78,7 +78,7 @@ def _afp_reduction(p, expr):
 
 
 def _afp_diag(p, expr):
-    """``diag(M)`` -> ``_diag``. An operand whose axes are known (:func:`tvbo.specify.elaboration.dims.expression_dims`) and are fewer than two is refused by name, since ``diag`` takes a diagonal and builds no matrix from a vector."""
+    """``diag(M)`` -> ``_diag``. An operand whose axes are known (:func:`tvbo.specify.elaboration.axis_rules.expression_dims`) and are fewer than two is refused by name, since ``diag`` takes a diagonal and builds no matrix from a vector."""
     (m,) = _afp_arity(expr, 1, "diag(M)")
     known = p._operand_dims(m)
     if known is not None and len(known) < 2:
@@ -103,7 +103,7 @@ def _afp_transpose(p, expr):
 
 
 def _afp_broadcast_axes(p, expr):
-    """``broadcast_axes(x, held, to)`` (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`) -> *x*, whose axes are named *held*, with its axes moved into the order *to* names them and a length-one axis added for each it lacks."""
+    """``broadcast_axes(x, held, to)`` (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`) -> *x*, whose axes are named *held*, with its axes moved into the order *to* names them and a length-one axis added for each it lacks."""
     x, held, to = _afp_arity(expr, 3, "broadcast_axes(x, held, to)")
     held, to = [str(name) for name in held], [str(name) for name in to]
     order = tuple(held.index(name) for name in to if name in held)
@@ -137,11 +137,11 @@ def _afp_arity(expr, n, signature):
 
 
 def _literal_axis(p, operand, axis, signature, name="axis"):
-    """*axis* as an ``int``: an integer literal, or the name of one of *operand*'s axes where the printer *p* knows them (:func:`tvbo.specify.elaboration.dims.resolve_axis`).
+    """*axis* as an ``int``: an integer literal, or the name of one of *operand*'s axes where the printer *p* knows them (:func:`tvbo.specify.elaboration.axis_calls.resolve_axis`).
 
     An array axis is fixed when the code is compiled. With no *operand* the argument is a plain offset (a diagonal's ``k``) that only a literal can give.
     """
-    from tvbo.specify.elaboration.dims import resolve_axis
+    from tvbo.specify.elaboration.axis_calls import resolve_axis
 
     if operand is None and not getattr(axis, "is_Integer", False):
         raise ValueError(f"{signature}: {name} must be an integer literal, got {axis!r}.")
@@ -224,11 +224,11 @@ def _afp_histogram(p, expr):
 
 
 def _afp_axis(name, n_required, signature):
-    """Build the handler for the module function *name*, which takes *n_required* arguments and then optional ones up to its axis, at the position :data:`tvbo.specify.elaboration.dims.AXIS_ARGUMENTS` gives, every argument in numpy's positional order.
+    """Build the handler for the module function *name*, which takes *n_required* arguments and then optional ones up to its axis, at the position :data:`tvbo.specify.elaboration.axis_calls.AXIS_ARGUMENTS` gives, every argument in numpy's positional order.
 
     The axis is an integer literal or an axis name (:func:`_literal_axis`), printed as its position.
     """
-    from tvbo.specify.elaboration.dims import AXIS_ARGUMENTS
+    from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS
 
     at = AXIS_ARGUMENTS[name]
 

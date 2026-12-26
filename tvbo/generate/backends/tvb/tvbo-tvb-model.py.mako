@@ -73,7 +73,7 @@ class ${get_func_name(model)}(Model):
 ########## StateVariable Ranges and Boundaries ##########
 <%
 import math
-from tvbo.generate.backends.tvb.adapter import tvb_state_variable_ranges, tvb_state_variable_boundaries
+from tvbo.generate.backends.tvb.ranges import tvb_state_variable_ranges, tvb_state_variable_boundaries
 
 def _lit(v):
     """Render a float as a TVB-code literal, preserving infinities as np.inf."""

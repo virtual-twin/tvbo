@@ -4,4 +4,4 @@ description: The rank of every entry of a score among the finite ones, 1 for the
 outputs: [rank, best]
 arguments:
   score: {description: 'The scores, lower for a better entry.'}
-callable: {name: rank, module: tvbo.run.analysis.statistics}
+callable: {name: rank, module: tvbo.run.analysis.statistics.correlations}

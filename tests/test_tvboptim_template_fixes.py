@@ -20,8 +20,8 @@ import pytest
 from tvbo.generate.backends.tvboptim.analyses import analysis_settings
 from tvbo.generate.backends.tvboptim.literals import set_literal
 from tvbo.generate.backends.tvboptim.losses import get_observation_dependencies
-from tvbo.generate.backends.tvboptim.reductions import emission_time_period
 from tvbo.generate.backends.tvboptim.stages import get_transitive_observations_from_algo
+from tvbo.generate.backends.tvboptim.stream_periods import emission_time_period
 
 # ── 1. generated code is the same bytes under every hash seed ──────────────────────────────
 

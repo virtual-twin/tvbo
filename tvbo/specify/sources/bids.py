@@ -124,7 +124,7 @@ def level_path(subject: str | None, session: str | None) -> tuple[str, str]:
 def read_description(dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None) -> dict:
     """The description of the experiment `sim-<simulation>` in a BEP034 dataset, as one mapping (`tvbo.SimulationExperiment.from_bids` builds the experiment from it).
 
-    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`bids_uri_path`), a record that names by `iri` the description it is stated in is that description with its own values over it, read the same way, where a network description (`_network.json`) leaves its connectivity to be loaded from it as the network's `data_file` (`tvbo.specify.sources.network_io.CONNECTIVITY_SLOTS`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
+    The values `sub-<subject>/spec/` states replace those of the top-level `spec/`, and those `sub-<subject>/ses-<session>/spec/` states replace both; a value that is a BIDS URI (`bids::<path>`, or `bids:<name>:<path>` for a dataset its `DatasetLinks` give) becomes the absolute path of that file (`bids_uri_path`), a record that names by `iri` the description it is stated in is that description with its own values over it, read the same way, where a network description (`_network.json`) leaves its connectivity to be loaded from it as the network's `data_file` (`tvbo.specify.sources.network_sidecar.CONNECTIVITY_SLOTS`), and the name of a non-finite number (`Infinity`, `-Infinity`, `NaN`) becomes that number.
 
     Args:
         dataset: The root of the dataset.
@@ -136,7 +136,7 @@ def read_description(dataset: str | Path, simulation: str, subject: str | None =
         FileNotFoundError: The dataset has no `sub-<subject>` directory, or that subject no `ses-<session>` directory.
         ValueError: A session is named without its subject.
     """
-    from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS
+    from tvbo.specify.sources.network_sidecar import CONNECTIVITY_SLOTS
 
     if session and not subject:
         raise ValueError(f"the session {session!r} is one of a subject's, so name the subject too.")

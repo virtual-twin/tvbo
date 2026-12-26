@@ -31,4 +31,4 @@ arguments:
       the smallest, `median` for the cell at the lower median.'
 callable:
   name: at_optimum
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.grids

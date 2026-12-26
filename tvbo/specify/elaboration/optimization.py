@@ -234,15 +234,15 @@ def loss_callee(loss: Any) -> tuple[str, str | None]:
 
 
 def fitted_dims(entry: dict) -> tuple:
-    """The axes a parameter is fitted on, from its parsed entry as :func:`fitted_parameters` resolves it: those its layout gives (:func:`tvbo.specify.elaboration.dims.terms_dims`)."""
-    from tvbo.specify.elaboration.dims import terms_dims
+    """The axes a parameter is fitted on, from its parsed entry as :func:`fitted_parameters` resolves it: those its layout gives (:func:`tvbo.specify.elaboration.shapes.terms_dims`)."""
+    from tvbo.specify.elaboration.shapes import terms_dims
 
     return terms_dims(_written_layout(entry))
 
 
 def layout(parameter: Any) -> tuple:
     """The layout *parameter* declares, as shape terms: its ``shape``, else ``(n_nodes,)`` when it is heterogeneous, else a scalar."""
-    from tvbo.specify.elaboration.dims import N_NODES, shape_terms
+    from tvbo.specify.elaboration.shapes import N_NODES, shape_terms
 
     terms = shape_terms(getattr(parameter, "shape", None))
     if terms is not None:
@@ -252,7 +252,7 @@ def layout(parameter: Any) -> tuple:
 
 def _written_layout(entry: dict) -> tuple | None:
     """The layout a parsed stage entry writes: its ``shape``, else ``(n_nodes,)`` for ``heterogeneous: true`` and a scalar for ``heterogeneous: false``, or None when it writes neither and inherits its parameter's."""
-    from tvbo.specify.elaboration.dims import N_NODES, shape_terms
+    from tvbo.specify.elaboration.shapes import N_NODES, shape_terms
 
     if entry.get("shape") is not None:
         return shape_terms(entry["shape"])
@@ -272,8 +272,8 @@ def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None
 
     Each entry is parsed by :func:`tvbo.specify.elaboration.optimization.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
     """
-    from tvbo.specify.elaboration.dims import shape_terms, terms_code
     from tvbo.specify.elaboration.optimization import parse_free_param
+    from tvbo.specify.elaboration.shapes import shape_terms, terms_code
 
     couplings = network_couplings(experiment.network) if couplings is None else couplings
     model = experiment.dynamics

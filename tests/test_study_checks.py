@@ -39,7 +39,7 @@ experiments:
           - {name: declared, callable: {name: after_skip}}
 analyses:
   - name: source
-    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
   - name: reads_present
     callable: {module: numpy, name: mean}
@@ -51,10 +51,10 @@ analyses:
     callable: {module: toy_module, name: reduce}
     arguments: {x: {used: {experiment: 99, output: V}}}
   - name: reads_unrun
-    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {used: {experiment: 1, output: V}}, value: {value: 1}, direction: {value: max}}
   - name: replication_pairs
-    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
 figures:
   - name: fig-1_desc-toy
@@ -458,7 +458,7 @@ def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_anal
     "declared, error, refusal",
     [
         (
-            "callable: {module: tvbo.run.analysis.statistics, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
+            "callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
             ValueError,
             "analysis 'refused': reads no argument named `scores`",
         ),
@@ -499,10 +499,10 @@ def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(
         toy,
         """\
           - name: on_xeon
-            callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: on_epyc
-            callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics.grids, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: compare
             callable: {module: numpy, name: allclose}

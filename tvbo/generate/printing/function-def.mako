@@ -143,7 +143,7 @@ def ${func.name}(${signature}):\
     - callable: External function wrappers with apply_on_dimension support
     - equation: Symbolic expression
 
-    *laid_axes*, the axes each symbol of an equation body carries, lays the operands of each elementwise combination in the body on one set of axes by name (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`).
+    *laid_axes*, the axes each symbol of an equation body carries, lays the operands of each elementwise combination in the body on one set of axes by name (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`).
     """
     # Determine function type and generate body
     source = get_source_code(func)

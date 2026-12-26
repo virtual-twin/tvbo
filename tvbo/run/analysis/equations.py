@@ -71,7 +71,7 @@ def render_equation(analysis, kwargs) -> tuple:
     import sympy as sp
     import xarray as xr
 
-    from tvbo.specify.elaboration.dims import expression_axes
+    from tvbo.specify.elaboration.axis_rules import expression_axes
 
     name = analysis_name(analysis)
     if slot_of(analysis, "equation") is None:
@@ -145,14 +145,14 @@ def render_equation(analysis, kwargs) -> tuple:
 
 
 def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
-    """Each output axis's coordinate: the labels the expression kept along it (:func:`tvbo.specify.elaboration.dims.expression_axes`), by position, where they were followed; an axis whose labels are unknown or name no entry has none.
+    """Each output axis's coordinate: the labels the expression kept along it (:func:`tvbo.specify.elaboration.axis_rules.expression_axes`), by position, where they were followed; an axis whose labels are unknown or name no entry has none.
 
-    Where the axes could not be followed at all, the first argument's coordinate of each name is taken whole, unless the expression moves entries along an axis (:data:`tvbo.specify.elaboration.dims.MOVING`); then only the mapped axes, which the map keeps whole, are labelled.
+    Where the axes could not be followed at all, the first argument's coordinate of each name is taken whole, unless the expression moves entries along an axis (:data:`tvbo.specify.elaboration.axis_rules.MOVING`); then only the mapped axes, which the map keeps whole, are labelled.
     """
     import numpy as np
     import sympy as sp
 
-    from tvbo.specify.elaboration.dims import MOVING
+    from tvbo.specify.elaboration.axis_rules import MOVING
 
     if axes is not None:
         return {d: labels for d, (_, labels) in zip(dims, axes, strict=True) if isinstance(labels, np.ndarray)}

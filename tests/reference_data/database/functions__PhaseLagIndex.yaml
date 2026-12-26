@@ -25,4 +25,4 @@ arguments:
     value: time
 callable:
   name: phase_lag_index
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.phases

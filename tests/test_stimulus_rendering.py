@@ -107,7 +107,7 @@ def test_an_authored_pycode_wins_over_an_equation_tvbo_cannot_parse():
 
 def test_an_ontology_equation_states_a_branch_as_a_where_call():
     """The one parser reads it, so an equation of the ontology is read like one of a record."""
-    from tvbo.specify.sources.ontology import sympify_value
+    from tvbo.specify.sources.ontology_text import sympify_value
 
     class _OntologyEquation:
         has_function = has_parameter = has_state_variable = []

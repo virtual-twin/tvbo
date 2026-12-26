@@ -8,4 +8,4 @@ arguments:
   dim: {description: 'Name of the dimension a sample runs along, such as `repetition`.'}
   n_draws: {value: 2000, description: 'Number of uniform samples the p value is simulated from.'}
   seed: {value: 0, description: 'Seed of the generator the uniform samples are drawn by.'}
-callable: {name: dip_test, module: tvbo.run.analysis.statistics}
+callable: {name: dip_test, module: tvbo.run.analysis.statistics.distributions}

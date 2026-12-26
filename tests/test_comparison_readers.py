@@ -79,9 +79,9 @@ def test_a_field_equation_refuses_a_comparison_on_a_differential_operator_by_nam
 
 def test_brian2_writes_a_comparison_in_arithmetic_as_int():
     """Brian2's equations have no conditional expression; `int(condition)` is how they turn a comparison into 0 or 1."""
-    from tvbo.generate.backends.brian2 import adapter as brian2
+    from tvbo.generate.backends.brian2.synapses import parse_with, symbols_of
 
-    expr = brian2._parse("(v > thresh) * g", brian2._symbols(["thresh", "g"]))
+    expr = parse_with("(v > thresh) * g", symbols_of(["thresh", "g"]))
     code = render_expression(str(expr), format="brian2")
 
     assert "int(" in code and " if " not in code

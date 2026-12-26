@@ -68,21 +68,21 @@ def calls(monkeypatch):
 
     class Spread:
         def __call__(self, values, dim, statistic, ddof=None):
-            from tvbo.run.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class StaticSpread:
         @staticmethod
         def __call__(values, dim, statistic, ddof=None):
-            from tvbo.run.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class ClassSpread:
         @classmethod
         def __call__(cls, values, dim, statistic, ddof=None):
-            from tvbo.run.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics.reductions import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
@@ -750,7 +750,7 @@ BAND = {
 BAND["fitted_b"] = 2 * BAND["fitted_a"]
 
 
-SPREAD_BAND = {"module": "tvbo.run.analysis.statistics", "name": "spread_band"}
+SPREAD_BAND = {"module": "tvbo.run.analysis.statistics.reductions", "name": "spread_band"}
 IRI_OR_OWN = pytest.mark.parametrize(
     "form", [{"iri": "tvbo:functions/SpreadBand"}, {"callable": SPREAD_BAND}], ids=["iri", "own"]
 )

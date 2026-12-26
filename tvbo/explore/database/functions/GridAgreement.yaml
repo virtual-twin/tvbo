@@ -5,4 +5,4 @@ outputs: [spearman, pearson, rms, argmin_steps, n, n_outside]
 arguments:
   values: {description: 'The grid, labelled over the axes with their coordinates.'}
   reference: {description: 'The reference grid over the same dimensions, NaN where it has no cell.'}
-callable: {name: grid_agreement, module: tvbo.run.analysis.statistics}
+callable: {name: grid_agreement, module: tvbo.run.analysis.statistics.grids}

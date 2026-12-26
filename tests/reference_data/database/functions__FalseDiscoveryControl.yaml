@@ -32,4 +32,4 @@ arguments:
       of the others; without it all of p is one family.
 callable:
   name: false_discovery_control
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.discovery

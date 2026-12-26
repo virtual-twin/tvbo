@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 
-from tvbo.specify.elaboration.dims import NODE, NODE_AXES, pair_dims
+from tvbo.specify.elaboration.shapes import NODE, NODE_AXES, pair_dims
 
 
 def declared_mode_axis(data: np.ndarray, modes: int | None) -> tuple:

@@ -9,7 +9,8 @@ import scipy.signal
 import sympy as sp
 
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.dims import Unlabelled, expression_axes, expression_dims
+from tvbo.specify.elaboration.axis_labels import Unlabelled
+from tvbo.specify.elaboration.axis_rules import expression_axes, expression_dims
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 
 jax = pytest.importorskip("jax")

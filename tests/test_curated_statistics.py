@@ -490,7 +490,7 @@ def test_an_analysis_written_by_iri_takes_the_function_and_states_only_its_argum
     )
     assert (analysis.name, analysis.callable.module, analysis.callable.name) == (
         "by_score",
-        "tvbo.run.analysis.statistics",
+        "tvbo.run.analysis.statistics.correlations",
         "grouped_correlation",
     )
     assert analysis.iri == "tvbo:functions/GroupedCorrelation" and analysis.label == "Correlation over group means"
@@ -506,7 +506,7 @@ def test_every_invocation_expands_a_function_iri():
     validated = Analysis.model_validate({"name": "counted", "iri": "tvbo:functions/Histogram", "arguments": {"n_bins": 40}})
     assert (validated.name, validated.callable.module, validated.callable.name) == (
         "counted",
-        "tvbo.run.analysis.statistics",
+        "tvbo.run.analysis.statistics.distributions",
         "histogram",
     )
     assert validated.arguments["n_bins"].value == 40 and validated.arguments["values"].description
@@ -519,7 +519,10 @@ def test_an_unscoped_iri_names_the_function_by_its_local_name():
     for iri in ("tvbo:GroupedCorrelation", "GroupedCorrelation"):
         unscoped = Analysis(name="by_score", iri=iri, arguments={"n_groups": 20})
         assert (unscoped.name, unscoped.iri, unscoped.label) == ("by_score", iri, scoped.label)
-        assert (unscoped.callable.module, unscoped.callable.name) == ("tvbo.run.analysis.statistics", "grouped_correlation")
+        assert (unscoped.callable.module, unscoped.callable.name) == (
+            "tvbo.run.analysis.statistics.correlations",
+            "grouped_correlation",
+        )
         assert unscoped.arguments["grouping"].value == "equal_width" and unscoped.arguments["n_groups"].value == 20
     assert FunctionCall(iri="tvbo:SetMean").equation.rhs == FunctionCall(iri="tvbo:functions/SetMean").equation.rhs
     validated = Analysis.model_validate({"name": "counted", "iri": "tvbo:Histogram", "arguments": {"n_bins": 40}})
@@ -600,7 +603,7 @@ def test_an_unscoped_iri_naming_no_function_beside_a_form_of_ones_own_merges_not
     own = Analysis(
         name="counted",
         iri="tvbo:NoSuchStatistic",
-        callable={"name": "histogram", "module": "tvbo.run.analysis.statistics"},
+        callable={"name": "histogram", "module": "tvbo.run.analysis.statistics.distributions"},
         arguments={"values": {"used": {"analysis": "values", "output": "values"}}, "n_bins": 4, "lower": -1.0, "upper": 1.0},
     )
     assert (own.name, own.iri, own.label, own.callable.name) == ("counted", "tvbo:NoSuchStatistic", None, "histogram")
@@ -714,7 +717,7 @@ def test_an_equation_based_function_runs_as_a_study_analysis(tmp_path, rng):
 def test_matrix_correlation_is_pearson_of_the_upper_triangles_in_every_cell(rng):
     import xarray as xr
 
-    from tvbo.run.analysis.statistics import matrix_correlation
+    from tvbo.run.analysis.statistics.correlations import matrix_correlation
 
     grid = xr.DataArray(rng.normal(size=(3, 6, 6)), dims=("gain", "node", "mode"), coords={"gain": [0.1, 0.2, 0.3]})
     target = xr.DataArray(rng.normal(size=(6, 6)), dims=("node_i", "node_j"))
@@ -727,7 +730,7 @@ def test_matrix_correlation_is_pearson_of_the_upper_triangles_in_every_cell(rng)
 
 
 def test_matrix_correlation_refuses_matrices_of_different_size(rng):
-    from tvbo.run.analysis.statistics import matrix_correlation
+    from tvbo.run.analysis.statistics.correlations import matrix_correlation
 
     with pytest.raises(ValueError, match="one size"):
         matrix_correlation(rng.normal(size=(4, 4)), rng.normal(size=(5, 5)))

@@ -6,7 +6,9 @@
 from lems import api as lems
 
 from tvbo.explore.ontology import owl as ontology
-from tvbo.specify.sources.ontology import get_range, read_number, update_mathematical_relationships
+from tvbo.explore.ontology.loading import onto as loading_onto
+from tvbo.specify.sources.ontology_curation import update_mathematical_relationships
+from tvbo.specify.sources.ontology_text import get_range, read_number
 
 
 def lems_model_info(model):
@@ -113,7 +115,7 @@ def import_lems_model(lems_file, model_name):
     Returns:
         A tuple `(model_class, cf_class)` of the created model class and the last coupling-function class registered for it.
     """
-    onto = ontology.onto
+    onto = loading_onto
     data = load_lems_model(lems_file)
 
     acr = ontology.create_acronym(model_name)
@@ -237,9 +239,9 @@ def import_lems_model(lems_file, model_name):
             cf_class.has_parameter.append(cparam_class)
 
         for param in cf["derived_parameters"]:
-            if len(ontology.onto.search(label=param)) == 1:
-                with ontology.onto:
-                    ontology.onto[param].is_a.append(model_class)
+            if len(loading_onto.search(label=param)) == 1:
+                with loading_onto:
+                    loading_onto[param].is_a.append(model_class)
 
         pre = cf["cfuns"]["pre"]
         create_onto_subclass(

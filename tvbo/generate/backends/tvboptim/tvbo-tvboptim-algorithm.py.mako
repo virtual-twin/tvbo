@@ -7,7 +7,8 @@ from tvbo.specify.records import safe_name
 from tvbo.generate.backends.tvboptim.literals import coupling_param_keys, set_literal
 from tvbo.specify.elaboration.pipeline import is_network_observation, is_external_observation, step_identity, pipeline_step_name, monitor_computed, obs_source as first_source
 from tvbo.generate.backends.tvboptim.stages import get_include_info, get_all_observations_from_algo, get_all_hyperparams, selection_settings, stage_clock_settings, periods_ending_before, stage_definitions, first_full_window
-from tvbo.generate.backends.tvboptim.reductions import streaming_post_eval_plan, streaming_recipe
+from tvbo.generate.backends.tvboptim.reductions import streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.stream_statistics import streaming_recipe
 from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
 from tvbo.generate.backends.tvboptim.couplings import coupling_input_wiring
 from tvbo.generate.backends.tvboptim.equations import equation_stage_bindings, refuse_unbound_equation_names

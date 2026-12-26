@@ -44,4 +44,4 @@ arguments:
     description: Number of times on the shared grid.
 callable:
   name: shared_grid_median
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.grids

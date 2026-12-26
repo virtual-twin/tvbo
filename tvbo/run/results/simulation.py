@@ -289,7 +289,7 @@ class SimulationResult:
         # Delegate to xarray DataArray (mean, sum, std, min, max, etc.)
         if self.data is not None and hasattr(self.data, name):
             return getattr(self.data, name)
-        # Delegate to TimeSeries for plot_eeg, plot_power_spectrum, etc.
+        # What is computed from a trajectory (frequency, subsets, unit conversion) is the TimeSeries's.
         try:
             ts = self.to_timeseries()
         except (ValueError, AttributeError, RecursionError):

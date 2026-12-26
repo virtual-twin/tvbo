@@ -7,7 +7,8 @@ from sympy import Symbol
 
 from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.dims import NAME_ARGUMENTS, is_static
+from tvbo.specify.elaboration.axis_calls import NAME_ARGUMENTS
+from tvbo.specify.elaboration.axis_rules import is_static
 from tvbo.specify.equations.expression import parse_eq
 
 _VERBATIM_FORMATS = frozenset({"jax", "numpy", "python"})
@@ -47,7 +48,7 @@ _VERBATIM_BUILTINS = frozenset({"int", "float"})
 
 
 _STATIC_CALLS = frozenset({"Min", "Max", "floor"})
-"""The calls that print as Python arithmetic over a value known when the code is generated (:func:`tvbo.specify.elaboration.dims.is_static`)."""
+"""The calls that print as Python arithmetic over a value known when the code is generated (:func:`tvbo.specify.elaboration.axis_rules.is_static`)."""
 
 
 _ATOMIC = (ast.Call, ast.Subscript, ast.Attribute, ast.Name, ast.Constant)
@@ -77,7 +78,7 @@ def _is_int_literal(node):
 
 
 def _is_name_argument(node, callee, position):
-    """Whether *node*, argument *position* of *callee*, is a string where *callee* takes a name fixed when the code is generated (:data:`tvbo.specify.elaboration.dims.NAME_ARGUMENTS`), which the printer reads rather than passes on."""
+    """Whether *node*, argument *position* of *callee*, is a string where *callee* takes a name fixed when the code is generated (:data:`tvbo.specify.elaboration.axis_calls.NAME_ARGUMENTS`), which the printer reads rather than passes on."""
     return isinstance(node, ast.Constant) and type(node.value) is str and NAME_ARGUMENTS.get(callee) == position
 
 

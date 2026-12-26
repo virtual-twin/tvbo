@@ -33,14 +33,15 @@ def lowered(
     constants: tuple[tuple[str, int | float | str], ...],
     dims: tuple[tuple[str, tuple[str, ...]], ...] = (),
 ):
-    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, as its float, printed to the 17 digits that give it back exactly, or as its text where it stands in an axis or a name position (:func:`tvbo.specify.elaboration.dims.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
+    """``(function, source, expression)`` of the expression *rhs* over *names*, printed for *fmt*, with each ``(name, value)`` of *constants* bound in as its integer, as an observation step binds a literal argument, as its float, printed to the 17 digits that give it back exactly, or as its text where it stands in an axis or a name position (:func:`tvbo.specify.elaboration.axis_calls.text_arguments`), text anywhere else being refused by name, and each ``(name, axes)`` of *dims* the axes that argument carries, so the printer resolves an axis named in the expression.
 
     One function object per expression, constants and axes, so ``jax.jit``, whose trace and compile cache is keyed on it, compiles an analysis on one device once however many cells of a sweep call it with new values of its traced arguments (:func:`_jitted`); a new value of a constant is a new program.
     """
     import sympy as sp
 
     from tvbo.generate.printing.code import get_printer
-    from tvbo.specify.elaboration.dims import broadcast_by_name, text_arguments
+    from tvbo.specify.elaboration.axis_calls import text_arguments
+    from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
 
     axis_names = {a for _, axes in dims for a in axes}
     texts = {n: v for n, v in constants if isinstance(v, str)}
@@ -79,7 +80,8 @@ def declared_coordinates(where: str, coords, values: Mapping) -> dict:
     """
     import numpy as np
 
-    from tvbo.specify.elaboration.dims import axis_symbols, labels_agree
+    from tvbo.specify.elaboration.axis_labels import labels_agree
+    from tvbo.specify.elaboration.axis_rules import axis_symbols
 
     out = {}
     for name, coordinate in arg_items(coords, "coords"):

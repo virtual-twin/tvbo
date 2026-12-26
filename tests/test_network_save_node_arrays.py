@@ -18,7 +18,7 @@ import yaml
 
 from tvbo import Network
 from tvbo.specify import datamodel as tvbo_datamodel
-from tvbo.specify.sources import network_io
+from tvbo.specify.sources.network_sidecar import write_v07_sidecar
 
 FORMATS = ["h5", "zarr", "csv"]
 W = np.array([[0.0, 0.5, 0.25], [0.5, 0.0, 0.75], [0.25, 0.75, 0.0]])
@@ -48,7 +48,7 @@ def test_a_save_that_fails_leaves_the_saved_network_as_it_was(tmp_path, monkeypa
     def fail(*_, **__):
         raise RuntimeError("the sidecar could not be written")
 
-    monkeypatch.setattr(network_io, "_write_v07_sidecar", fail)
+    monkeypatch.setattr("tvbo.specify.sources.network_io.write_v07_sidecar", fail)
     with pytest.raises(RuntimeError, match="the sidecar could not be written"):
         back.save(tmp_path / "n.yaml", binary_format=binary_format)
     assert _files(tmp_path) == before
@@ -193,13 +193,13 @@ def test_a_killed_save_leaves_a_folder_naming_it_that_the_next_save_of_its_sidec
         (tmp_path / name).mkdir()
         (tmp_path / name / "n.h5").write_bytes(b"partial")
     staging = []
-    write_sidecar = network_io._write_v07_sidecar
+    write_sidecar = write_v07_sidecar
 
     def recording(network, path, *args, **kwargs):
         staging.append(path.parent.name)
         return write_sidecar(network, path, *args, **kwargs)
 
-    monkeypatch.setattr(network_io, "_write_v07_sidecar", recording)
+    monkeypatch.setattr("tvbo.specify.sources.network_io.write_v07_sidecar", recording)
     _network().save(tmp_path / "n.yaml")
     assert staging[0].startswith(f".n.yaml.unfinished-tvbo-save-{host}@{os.getpid()}-")
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["n.h5", "n.yaml", *left[1:]])

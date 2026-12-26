@@ -5,4 +5,4 @@ arguments:
   x: {description: 'A square matrix on its last two dimensions; it may carry further leading dimensions.'}
   y: {description: 'The matrix x is correlated with, over the same nodes in the same order; it may carry further leading dimensions.'}
   method: {value: pearson, description: '`pearson` for the correlation of the values, or `spearman` for the correlation of their ranks.'}
-callable: {name: matrix_correlation, module: tvbo.run.analysis.statistics}
+callable: {name: matrix_correlation, module: tvbo.run.analysis.statistics.correlations}

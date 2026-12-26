@@ -6,4 +6,4 @@ arguments:
   q: {description: 'False discovery rate at which tests are selected, one number above 0 and below 1; without it only the adjusted p-values are returned. Both ends are refused with every value beyond them: at 1 the bound holds for any selection, so nothing is controlled and Benjamini-Hochberg keeps every test, and at 0 only a p-value of exactly 0 could be kept.'}
   method: {value: bh, description: '`bh` for Benjamini-Hochberg, valid for independent or positively dependent tests, or `by` for Benjamini-Yekutieli, valid under any dependence.'}
   dim: {description: 'Name of the dimension a family runs along, one family per element of the others; without it all of p is one family.'}
-callable: {name: false_discovery_control, module: tvbo.run.analysis.statistics}
+callable: {name: false_discovery_control, module: tvbo.run.analysis.statistics.discovery}

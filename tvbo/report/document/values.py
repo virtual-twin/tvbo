@@ -4,7 +4,7 @@ import math
 import re
 from functools import cache
 
-from tvbo.specify.elaboration.dims import shape_terms
+from tvbo.specify.elaboration.shapes import shape_terms
 from tvbo.specify.records import as_list, keyed_items, slot_of
 from tvbo.specify.sources.references import reference_source
 

@@ -70,7 +70,7 @@ def _tvb_h5(path):
 def test_the_tvb_importers_keep_tvbs_receiver_row(tmp_path):
     """TVB's ``weights[i, j]`` is the connection from ``j`` into ``i``, the orientation its coupling takes on the left of the dot product, so a TVB file is read as it is."""
     from tvbo.generate import formats as export
-    from tvbo.generate.backends.tvb.adapter import from_tvb_h5, from_tvb_zip
+    from tvbo.generate.backends.tvb.connectivity import from_tvb_h5, from_tvb_zip
 
     for net in (from_tvb_zip(_tvb_zip(tmp_path / "conn.zip")), from_tvb_h5(_tvb_h5(tmp_path / "conn.h5"))):
         assert _is_a_to_b(net.matrix("weight", format="dense"))

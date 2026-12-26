@@ -94,7 +94,7 @@ def shape_ndim(shape_str) -> int:
     Counts the comma-separated dimensions inside the parentheses so a graph-shaped (2-D, per-edge) parameter can be told apart from a per-node (1-D) or scalar one.
     Returns 0 for an absent/empty shape.
     """
-    from tvbo.specify.elaboration.dims import shape_terms
+    from tvbo.specify.elaboration.shapes import shape_terms
 
     return len(shape_terms(shape_str) or ())
 

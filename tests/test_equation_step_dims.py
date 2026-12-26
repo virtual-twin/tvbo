@@ -15,14 +15,9 @@ import sympy as sp
 from tvbo.generate.backends.tvboptim.axes import observation_dims
 from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.dims import (
-    AXIS_ARGUMENTS,
-    Unlabelled,
-    axis_symbols,
-    expression_axes,
-    expression_dims,
-    resolve_axis,
-)
+from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS, resolve_axis
+from tvbo.specify.elaboration.axis_labels import Unlabelled
+from tvbo.specify.elaboration.axis_rules import axis_symbols, expression_axes, expression_dims
 from tvbo.specify.elaboration.observation_axes import equation_dims
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 

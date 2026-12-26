@@ -122,13 +122,13 @@ class FunctionMethods(Catalogued):
     def ontology(self):
         """Access to the ontology instance if available."""
         # Try to find the ontology instance by name
-        from tvbo.explore.ontology import owl as ontology
+        from tvbo.explore.ontology.loading import onto
 
-        if hasattr(ontology.onto, self.name):
-            return getattr(ontology.onto, self.name)
+        if hasattr(onto, self.name):
+            return getattr(onto, self.name)
         # Try with acronym if available
-        if hasattr(self, "acronym") and self.acronym and hasattr(ontology.onto, self.acronym):
-            return getattr(ontology.onto, self.acronym)
+        if hasattr(self, "acronym") and self.acronym and hasattr(onto, self.acronym):
+            return getattr(onto, self.acronym)
         return None
 
     def get_parameters(self, key_as_symbol=False):

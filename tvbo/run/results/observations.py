@@ -135,3 +135,45 @@ class ObservationResult(Bunch):
             names = json.loads(static)
             result["variable_names"] = None if names is None else tuple(names)
         return result
+
+
+def recorded_observation_names(result) -> set:
+    """Observation names to persist: leaves plus anything flagged ``record``.
+
+    An observation is recorded when it is either explicitly ``record: true`` or *terminal* — not consumed as a ``source`` by another observation or by an optimization loss. ``record: false`` always drops it. This keeps final results (a fitted FC, an effective-frequency map) while omitting intermediates (a raw BOLD feeding an FC, an FC feeding a loss), which are recomputable from the recipe in the sidecar. Falls back to keeping every observation when the experiment carries no observation definitions.
+    """
+    exp = result.source
+    obs_defs = getattr(exp, "observations", None) or {}
+    present = set(getattr(result, "observations", None) or {})
+    if not obs_defs:
+        return present
+    consumed: set = set()
+
+    def _mark(ref):
+        s = str(getattr(ref, "name", ref))
+        if s in obs_defs:  # bare observation name
+            consumed.add(s)
+        elif s.startswith("observations."):  # observations.<name>[.data]
+            base = s.split(".")[1]
+            if base in obs_defs:
+                consumed.add(base)
+
+    for o in obs_defs.values():
+        for src in getattr(o, "source", None) or []:
+            _mark(src)
+    for opt in (getattr(exp, "optimizations", None) or {}).values():
+        loss = getattr(opt, "loss", None)
+        for arg in (getattr(loss, "arguments", None) or {}).values():
+            if getattr(arg, "value", None) is not None:
+                _mark(arg.value)
+
+    keep = set()
+    for name, o in obs_defs.items():
+        rec = getattr(o, "record", None)
+        if rec is True:
+            keep.add(name)
+        elif rec is False:
+            continue
+        elif name not in consumed:
+            keep.add(name)
+    return keep & present if present else keep

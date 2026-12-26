@@ -6,4 +6,4 @@ arguments:
   dim: {description: 'Name of the dimension whose units are clustered.'}
   cut: {description: 'The height the tree is cut at, as a multiple of its highest merge: a merge below it joins its units into one cluster. 0.7 is the multiple scipy colours a dendrogram below by default.'}
   lead: {description: 'Optional. A label of `dim` whose cluster comes first and is numbered 1, such as the component a study identifies by what it shows, so that a cluster is named by its content and not by where scipy happens to draw it.'}
-callable: {name: hierarchical_clustering, module: tvbo.run.analysis.statistics}
+callable: {name: hierarchical_clustering, module: tvbo.run.analysis.statistics.clusters}

@@ -139,15 +139,15 @@ def with_label_references(refs: list) -> list:
 
 
 def _select_label(da, dim: str, label: Label, laid: dict):
-    """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly, a float label within the roundoff by which two float labels name the same entry (:func:`tvbo.specify.elaboration.dims.matching_labels`). *label* holds one label, or a labelled array of them, read from a reference of several values, which selects at each of its entries and lays the result along that array's own axes in place of *dim*: labels along one axis read from two references pick one point each, as the cells one container lists pick those cells of another's grid. *laid* maps each axis a label of several values laid out before to the reference it came from, and gains this one's.
+    """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly, a float label within the roundoff by which two float labels name the same entry (:func:`tvbo.specify.elaboration.axis_labels.matching_labels`). *label* holds one label, or a labelled array of them, read from a reference of several values, which selects at each of its entries and lays the result along that array's own axes in place of *dim*: labels along one axis read from two references pick one point each, as the cells one container lists pick those cells of another's grid. *laid* maps each axis a label of several values laid out before to the reference it came from, and gains this one's.
 
     Refused, naming the labels held (:func:`tvbo.specify.elaboration.connections.labels_offered`): an axis that holds none, which would match a label against positions; several labels that carry no axis of their own; a label array laid along an axis *da* already holds other than the one it selects, from an earlier label or of its own, with other labels or another length, naming both, since the two would be paired by position; a label the axis does not hold, and one it holds more than once, each named with its reason.
     """
     import numpy as np
     import xarray as xr
 
+    from tvbo.specify.elaboration.axis_labels import labels_agree, matching_labels
     from tvbo.specify.elaboration.connections import labels_offered
-    from tvbo.specify.elaboration.dims import labels_agree, matching_labels
 
     values, source = label.label, label.source
     many = np.ndim(values) > 0

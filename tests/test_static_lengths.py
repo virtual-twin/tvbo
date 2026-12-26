@@ -1,6 +1,6 @@
 """A length computed from axis lengths and literals stays a Python number in the generated code, so it can set a window or a segment length under ``jit``.
 
-``Min``, ``Max`` and ``floor`` over values known when the code is generated (``tvbo.specify.elaboration.dims.is_static``) print as Python's ``min``, ``max`` and an integer floor division, and over anything else as the backend's elementwise functions. That is what lets a Welch spectrum shorten its segments to a signal shorter than them, as ``scipy.signal.welch`` and ``jax.scipy.signal.welch`` do when ``nperseg`` exceeds the signal.
+``Min``, ``Max`` and ``floor`` over values known when the code is generated (``tvbo.specify.elaboration.axis_rules.is_static``) print as Python's ``min``, ``max`` and an integer floor division, and over anything else as the backend's elementwise functions. That is what lets a Welch spectrum shorten its segments to a signal shorter than them, as ``scipy.signal.welch`` and ``jax.scipy.signal.welch`` do when ``nperseg`` exceeds the signal.
 """
 
 import warnings
@@ -75,7 +75,7 @@ def test_a_traced_operand_keeps_the_elementwise_functions(fmt, module):
 
 
 def test_static_means_literals_and_axis_lengths_only():
-    from tvbo.specify.elaboration.dims import is_static
+    from tvbo.specify.elaboration.axis_rules import is_static
 
     x, y = sp.Symbol("x"), sp.Symbol("y")
     shape, hann = sp.Function("shape"), sp.Function("hann")

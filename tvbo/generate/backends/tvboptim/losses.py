@@ -4,6 +4,7 @@ import inspect
 from collections.abc import Mapping
 from typing import Any
 
+from tvbo.common.ordering import in_reading_order
 from tvbo.generate.backends.tvboptim.equations import obs_has_all_args, refuse_unbound_stage_arguments
 from tvbo.generate.backends.tvboptim.explorations import parse_observable_args
 from tvbo.specify.elaboration.pipeline import functions_by_name, is_network_observation, spells_literal
@@ -45,30 +46,10 @@ def get_observation_dependencies(obs_name: str, derived_obs_dict: dict[str, Any]
 
 
 def toposort_observations(obs_names: list[str], derived_obs_dict: dict[str, Any], all_observations: Any) -> list[str]:
-    """Dependency-order observations so any that lists another as a ``source`` is emitted AFTER that source — the same dependency-graph principle used for derived variables/parameters (see ``tvbo.specify.equations.dependencies``). Independent observations keep their input order (stable / deterministic). Lives in the tvboptim adapter so the mako templates only call it rather than redefining the sort inline."""
-    sorted_obs: list[str] = []
-    visited: set[str] = set()
-    obs_set = set(obs_names)
-
-    def visit(name):
-        """Depth-first visit `name`, emitting its in-scope dependencies first.
-
-        Recurses into each dependency that is itself part of `obs_names`, then appends `name` to `sorted_obs`, so every source lands before the observation that derives from it.
-
-        Args:
-            name: Observation to place after every observation it derives from.
-        """
-        if name in visited:
-            return
-        visited.add(name)
-        for dep in get_observation_dependencies(name, derived_obs_dict, all_observations):
-            if dep in obs_set:
-                visit(dep)
-        sorted_obs.append(name)
-
-    for name in obs_names:
-        visit(name)
-    return sorted_obs
+    """*obs_names* with every observation after those it lists as a ``source``, and otherwise in the order given."""
+    return in_reading_order(
+        {name: get_observation_dependencies(name, derived_obs_dict, all_observations) for name in obs_names}
+    )
 
 
 def parse_loss_arguments(loss_call: Any) -> tuple[list[dict], set[str]]:

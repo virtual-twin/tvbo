@@ -9,7 +9,7 @@ import pytest
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.tvboptim.axes import observation_dims
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.dims import broadcast_by_name
+from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
 from tvbo.specify.equations.expression import parse_eq
 
 GAMMA = 2.0

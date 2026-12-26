@@ -18,15 +18,24 @@ Anything outside this set (non-Poisson spike sources, constant-current inputs, a
 
 from __future__ import annotations
 
-import numpy as np
-
 from tvbo.generate.backends.base import BaseAdapter
+from tvbo.generate.backends.brian2.cells import cell_of
+from tvbo.generate.backends.brian2.synapses import (
+    EXP_ONE_TYPES,
+    delivered_membrane,
+    delta_form,
+    edge_parameter,
+    edge_weight,
+    membrane_of,
+    on_pre,
+    params,
+    refuse_unread_connections,
+    sparse_form,
+    summed_form,
+)
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
-from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
 from tvbo.specify.elaboration.integration import integration_window
-from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, group_nodes_by_dynamics
-from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
+from tvbo.specify.elaboration.nodes import dynamics_library, group_nodes_by_dynamics
 from tvbo.specify.elaboration.populations import (
     EVENT_SOURCE_TYPES,
     POISSON_INPUT_TYPES,
@@ -36,8 +45,6 @@ from tvbo.specify.elaboration.populations import (
     shift_onset,
 )
 from tvbo.specify.elaboration.starts import refuse_state_distribution
-from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.records import keyed_items, normalize_params
 from tvbo.specify.units import time_unit_factor
 
 # ── Brian2 role vocabulary ────────────────────────────────────────────
@@ -49,22 +56,9 @@ _BRIAN2_ROLE_VOCAB = {
     "event_source": POISSON_INPUT_TYPES | EVENT_SOURCE_TYPES,
 }
 """The inputs Brian2 tells apart from cell populations. Poisson inputs lower to a `PoissonInput` and pulses to a current window; sine and ramp generators and the other spike sources are recognised so that they raise, rather than being mistaken for a cell population with no spike event."""
-_EXP_ONE_TYPES = frozenset({"expOneSynapse"})
-
-# Unit strings that denote a dimensionless (unitless) parameter.
-_DIMENSIONLESS_UNITS = frozenset({"", "1", "dimensionless", "none"})
-
 # Observation probe for recording synapse-internal state (u, x): how many source neurons to sample for the population trace, and how coarsely to record it. STP variables evolve on the tauF/tauD (100s of ms) scale, so a 1 ms record step is ample and keeps the trace small.
 _PROBE_SAMPLE = 200
 _PROBE_RECORD_DT_MS = 1.0
-
-
-def _unit_of(param):
-    """Lower-cased unit string of a ``(value, unit)`` parameter tuple ('' if unitless)."""
-    try:
-        return str(param[1]).strip().lower()
-    except (TypeError, IndexError):
-        return ""
 
 
 def _sample_indices(n, k):
@@ -79,449 +73,7 @@ def _sample_indices(n, k):
 # A generated Brian2 script states every duration in ms, so declared times convert onto it.
 _BRIAN2_CLOCK = {"time_unit": "ms"}
 
-# TVBO unit name -> Brian2 unit name (as it appears in a generated script). A unit absent here is rejected (fail loud) rather than silently dropped.
-_UNIT_TO_BRIAN2 = {
-    "nS": "nS",
-    "pS": "psiemens",
-    "uS": "usiemens",
-    "siemens": "siemens",
-    "mV": "mV",
-    "V": "volt",
-    "volt": "volt",
-    "ms": "ms",
-    "s": "second",
-    "us": "usecond",
-    "second": "second",
-    "nF": "nF",
-    "pF": "pfarad",
-    "uF": "ufarad",
-    "farad": "farad",
-    "nA": "nA",
-    "pA": "pamp",
-    "amp": "amp",
-    "Hz": "Hz",
-    "kHz": "kHz",
-    "per_ms": "1/ms",
-    "per_s": "1/second",
-    "dimensionless": "",
-    "": "",
-}
-
-# Brian2 unit name -> the base unit that annotates an equation in it (an `Equations` line takes base units only).
-_BASE_UNIT = {
-    **dict.fromkeys(("nS", "psiemens", "usiemens", "siemens"), "siemens"),
-    **dict.fromkeys(("mV", "volt"), "volt"),
-    **dict.fromkeys(("ms", "second", "usecond"), "second"),
-    **dict.fromkeys(("nF", "pfarad", "ufarad", "farad"), "farad"),
-    **dict.fromkeys(("nA", "pamp", "amp"), "amp"),
-    **dict.fromkeys(("Hz", "kHz", "1/ms", "1/second"), "Hz"),
-    "": "1",
-}
-
-
-def _params(dyn):
-    """``{name: (value, unit)}`` for a Dynamics/edge's parameters."""
-    out = {}
-    for name, p in normalize_params(getattr(dyn, "parameters", None)).items():
-        val = getattr(p, "value", p)
-        unit = str(getattr(p, "unit", "") or "")
-        out[str(name)] = (val, unit)
-    return out
-
-
-def _membrane_noise_sigma(nz):
-    """The Gaussian white-noise amplitude of the noise *nz* that drives a cell's state variable, as ``(value, unit)``.
-
-    The standard-deviation scale σ of an additive Gaussian white-noise current (the Mongillo ``σ_ext·η(t)`` external drive), with the unit its declaration carries.
-    Returns None when it declares no positive amplitude.
-    """
-    sigma = noise_sigma(nz)
-    if not sigma:
-        return None
-    # The unit belongs to whichever spelling carried the value, not always `intensity`.
-    source = normalize_params(getattr(nz, "parameters", None)).get("sigma") or getattr(nz, "intensity", None)
-    return float(sigma), str(getattr(source, "unit", "") or "mV")
-
-
-def _refuse_unread_connections(network) -> None:
-    """Raise where *network* connects its nodes by what this backend does not read: a coupling function, a connectivity no edge states, or a delay on an edge.
-
-    The default coupling, which `elaborate` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
-    """
-    from tvbo.specify.elaboration.elaborate import is_default_coupling
-
-    if declared_node_count(network) < 2:
-        return
-    couplings = [name for name, coupling in network_couplings(network).items() if not is_default_coupling(coupling)]
-    if couplings:
-        raise NotImplementedError(
-            f"the brian2 backend connects cells by edges that each name a synapse in `dynamics` and evaluates no coupling function, so the coupling {', '.join(couplings)} would be accepted and ignored, its delays with it. "
-            "Declare the connections as edges with a synapse, or run the network on a backend that evaluates its coupling (tvboptim, tvb, jax, python, pyrates)."
-        )
-    weights, stated = dense_matrix(network, "weight"), network._edge_matrix(lambda *_: 1.0)
-    if weights is not None and np.any(weights if stated is None else np.where(stated, 0.0, weights)):
-        raise NotImplementedError(
-            "the brian2 backend connects cells by edges that each name a synapse in `dynamics`, so the connections this network holds as a weight matrix and states on no edge would be ignored. "
-            "Declare them as edges with a synapse, or run the network on a backend that reads the matrix (tvboptim, tvb, jax, python, pyrates)."
-        )
-    delayed = [f"{edge.source} to {edge.target}" for edge in network._placed_edges() if _edge_param(edge, "delay", 0.0)]
-    if delayed:
-        raise NotImplementedError(
-            f"the brian2 backend delivers every spike within the step it is fired in, so the `delay` on the edge from {', '.join(delayed)} would be ignored. Remove the delay, or run the network on a backend that integrates it."
-        )
-
-
-def _edge_weight(edge):
-    """The per-connection ``weight`` on an edge (1.0 if absent or valueless)."""
-    return _edge_param(edge, "weight", 1.0)
-
-
-def _edge_param(edge, name, default):
-    """A named scalar off an edge as a float (or ``default``); see `tvbo.specify.elaboration.connections.edge_param`."""
-    val = edge_param(edge, name)
-    return float(val) if val is not None else default
-
-
-def _brian2_unit(unit):
-    """Brian2 unit expression for a TVBO unit name, or raise for an unknown one."""
-    if unit not in _UNIT_TO_BRIAN2:
-        raise ValueError(f"Brian2 backend has no unit mapping for {unit!r}; add it to _UNIT_TO_BRIAN2.")
-    return _UNIT_TO_BRIAN2[unit]
-
-
-def _base_unit(unit):
-    """The Brian2 unit that annotates the equation of a variable declared in *unit*: ``mV`` gives ``volt``, a dimensionless one ``1``."""
-    return _BASE_UNIT[_brian2_unit(unit)]
-
-
-def brian2_const(value, unit):
-    """A Brian2 constant literal for a script, e.g. ``0.2 * nS`` or ``0.5 / ms``."""
-    bu = _brian2_unit(unit)
-    if not bu:
-        return f"{value}"
-    if bu.startswith("1/"):
-        return f"{value} / {bu[2:]}"
-    return f"{value} * {bu}"
-
-
-def dict_literal(entries):
-    """A dict literal for a script, ``{'key': value, ...}``, each value written as the code it already is."""
-    return "{" + ", ".join(f"'{k}': {v}" for k, v in entries) + "}"
-
-
-def ns_literal(ns):
-    """A namespace ``{name: (value, unit)}`` as a script literal of Brian2 constants."""
-    return dict_literal((k, brian2_const(v, u)) for k, (v, u) in ns.items())
-
-
-def monitor_literal(populations):
-    """The script's spike monitors of *populations*, as ``{'pop': mon_pop, ...}``."""
-    return dict_literal((p, f"mon_{p}") for p in populations)
-
-
 # ── Symbolic synapse reduction ────────────────────────────────────────
-
-
-def _symbols(names):
-    """``{name: Symbol}`` for a dynamics' declared *names*: the locals its expressions parse against."""
-    import sympy as sp
-
-    return {n: sp.Symbol(n) for n in names}
-
-
-def _membrane(syn):
-    """The post-synaptic state variable *syn* reads and delivers to: its one declared coupling input, else the NeuroML ``v`` an expOneSynapse reads."""
-    inputs = [str(name) for name in getattr(syn, "coupling_inputs", None) or {}]
-    if len(inputs) == 1:
-        return inputs[0]
-    if not inputs and nml_type(syn, "") in _EXP_ONE_TYPES:
-        return "v"
-    raise NotImplementedError(
-        f"Synapse {getattr(syn, 'name', syn)!r} declares the coupling inputs {inputs}; the brian2 backend reads the post-synaptic state variable a synapse delivers to from exactly one."
-    )
-
-
-def _delivered_membrane(syn, pop):
-    """The state variable of the cell population *pop* that *syn* delivers to, or raise naming the synapse, the cell and the variable the cell does not declare."""
-    membrane = _membrane(syn)
-    if membrane not in (pop["dyn"].state_variables or {}):
-        raise NotImplementedError(
-            f"Synapse {getattr(syn, 'name', syn)!r} delivers to the state variable {membrane!r}, which the cell {pop['dyn_name']!r} does not declare."
-        )
-    return membrane
-
-
-def _parse(rhs, syms):
-    """A declared right-hand side as a SymPy expression, its names bound to *syms* rather than to SymPy built-ins."""
-    from tvbo.specify.equations.expression import parse_eq
-
-    return parse_eq(rhs, local_dict=syms)
-
-
-def _inline_derived(dvs, syms):
-    """The synapse current ``i`` with every derived variable it references substituted in, to a fixed point."""
-    dv_exprs = {n: _parse(dv.equation, syms) for n, dv in dvs.items()}
-    i_expr = dv_exprs["i"]
-    for _ in range(len(dv_exprs) + 1):
-        sub = {syms[n]: e for n, e in dv_exprs.items() if n != "i" and syms[n] in i_expr.free_symbols}
-        if not sub:
-            break
-        i_expr = i_expr.subs(sub)
-    return i_expr
-
-
-def _linear_gate(i_expr, svs, syms):
-    """The state variables the current ``i`` references, and whether ``i`` is linear in them.
-
-    Returns ``(gates, linear)``. *linear* holds only for exactly one gate in which ``i`` is linear with no offset, ``i = coeff(v) * gate``: the form both a population sum and a delivered conductance need.
-    """
-    import sympy as sp
-
-    gates = [n for n in svs if syms[n] in i_expr.free_symbols]
-    if len(gates) != 1:
-        return gates, False
-    g = syms[gates[0]]
-    return gates, not (sp.simplify(sp.diff(i_expr, g)).has(g) or sp.simplify(i_expr.subs(g, 0)) != 0)
-
-
-def _affect_assignments(events, syms):
-    """Every ``lhs = rhs`` the synapse's events assign, in declared order, as ``(lhs, parsed rhs)``."""
-    return [(lhs, _parse(rhs, syms)) for ev in events.values() for lhs, rhs in affect_assignments(ev)]
-
-
-def _event_driven_lines(names, svs, syms):
-    """The per-synapse ``(event-driven)`` equations of the state variables *names*, with their initial values and every name the equations reference."""
-    lines, init, refs = [], {}, set()
-    for n in names:
-        rhs = _parse(svs[n].equation, syms)
-        refs |= {s.name for s in rhs.free_symbols}
-        lines.append(f"d{n}/dt = {render_expression(str(rhs), format='brian2')} : 1 (event-driven)")
-        iv = getattr(svs[n], "initial_value", None)
-        if iv is not None:
-            init[n] = float(iv)
-    return lines, init, refs
-
-
-def _on_pre(steps, deliver):
-    """One edge's ``on_pre`` code: each delivered increment written by *deliver*, each synapse-local update as it stands, in declared order."""
-    return "\n".join(deliver(increment) if increment is not None else update for increment, update in steps)
-
-
-def _summed_form(syn, sparams):
-    """The edge-independent reduction of an all-to-all custom conductance synapse.
-
-    Its parsed gate ODEs and spike-event assignments, and the current ``i`` with the derived variables inlined, required to be linear in its one gate because an all-to-all conductance is delivered as a population sum.
-    """
-    svs, dvs = syn.state_variables, syn.derived_variables
-    if not svs:
-        raise NotImplementedError(f"Synapse {getattr(syn, 'name', syn)!r}: no state variables to render.")
-    if "i" not in dvs:
-        raise NotImplementedError(f"Synapse {getattr(syn, 'name', syn)!r}: no current derived variable 'i'.")
-    membrane = _membrane(syn)
-    syms = _symbols([*svs, *dvs, *sparams, membrane])
-    odes = {n: _parse(sv.equation, syms) for n, sv in svs.items()}
-    affects = _affect_assignments(syn.events, syms)
-    i_expr = _inline_derived(dvs, syms)
-    summed, linear = _linear_gate(i_expr, svs, syms)
-    if len(summed) != 1:
-        raise NotImplementedError(
-            f"Synapse {getattr(syn, 'name', syn)!r}: the current must reference exactly one gating "
-            f"variable to lower to a population sum, found {summed}."
-        )
-    if not linear:
-        raise NotImplementedError(
-            f"Synapse {getattr(syn, 'name', syn)!r}: current is not linear in the gating variable "
-            f"{summed[0]!r}; an all-to-all population sum requires linearity."
-        )
-    return {"syms": syms, "odes": odes, "affects": affects, "i": i_expr, "gate": summed[0], "membrane": membrane}
-
-
-def _delta_form(syn, sparams, edge_idx):
-    """The edge-independent reduction of an instantaneous (delta) PSC synapse.
-
-    Its per-synapse STP equations, and its spike event as ``on_pre`` steps for `_on_pre`: the membrane jump kept as its bare increment, for each edge to scale by its own weight. The membrane is the state variable the synapse reads (`_membrane`), ``v`` below. The jump is delivered as ``v_post += weight * (increment) * mV``, the weight carrying the mV amplitude, so the increment must be dimensionless: one that holds a residual ``v`` or a parameter with a voltage or current unit is rejected here, as the membrane-noise path does, rather than failing deep inside Brian2.
-    """
-    import sympy as sp
-
-    svs = syn.state_variables
-    membrane = _membrane(syn)
-    syms = _symbols([*svs, *sparams, membrane])
-    # Short-term-plasticity vars (all state vars — a delta synapse has no conductance gate) become per-synapse (event-driven) equations.
-    model_lines, init, syn_ref = _event_driven_lines(list(svs), svs, syms)
-    steps, delivered = [], False
-    for lhs, expr in _affect_assignments(syn.events, syms):
-        if lhs == membrane:  # deliver the membrane jump
-            incr = sp.simplify(expr - syms[membrane])
-            unitful = sorted(
-                s.name
-                for s in incr.free_symbols
-                if s.name == membrane or (s.name in sparams and _unit_of(sparams[s.name]) not in _DIMENSIONLESS_UNITS)
-            )
-            if unitful:
-                raise NotImplementedError(
-                    f"Delta synapse (edge {edge_idx}): the membrane-jump increment "
-                    f"'{incr}' is not dimensionless (unit-valued: {unitful}). The jump is "
-                    f"delivered as '{membrane}_post += weight*(increment)*mV', so put the mV "
-                    f"amplitude in the edge weight and keep the event increment "
-                    f"dimensionless (e.g. '{membrane} = {membrane} + u*x')."
-                )
-            syn_ref |= {s.name for s in incr.free_symbols}
-            steps.append((render_expression(str(incr), format="brian2"), None))
-            delivered = True
-        elif lhs in svs:  # synapse-local STP update
-            syn_ref |= {s.name for s in expr.free_symbols}
-            steps.append((None, f"{lhs} = {render_expression(str(expr), format='brian2')}"))
-    if not delivered:
-        raise NotImplementedError(
-            f"Delta synapse (edge {edge_idx}): its spike event must assign the post-synaptic "
-            f"membrane {membrane!r} (e.g. '{membrane} = {membrane} + J*u*x') to deliver a jump; none found."
-        )
-    syn_consts = {p: sparams[p] for p in sparams if p in syn_ref}
-    return {"model": "\n".join(model_lines), "steps": steps, "syn_consts": syn_consts, "init": init, "membrane": membrane}
-
-
-def _sparse_form(syn, sparams, edge_idx):
-    """The edge-independent reduction of a custom conductance synapse on a sparse projection.
-
-    The current ``i`` must be linear in one gate whose ODE is a pure decay; the remaining state is per-synapse STP. Returns the current and the gate ODE for each edge to rename onto its own post-synaptic conductance, the STP equations, and the spike event as ``on_pre`` steps for `_on_pre`, the conductance increment kept bare for each edge to scale by its own weight.
-    """
-    import sympy as sp
-
-    svs, dvs = syn.state_variables, syn.derived_variables
-    if "i" not in dvs:
-        raise NotImplementedError(f"Sparse synapse (edge {edge_idx}): no current derived variable 'i'.")
-    membrane = _membrane(syn)
-    syms = _symbols([*svs, *dvs, *sparams, membrane])
-    # Inline derived variables into i; the single state var in i is the gate g (linear).
-    i_expr = _inline_derived(dvs, syms)
-    gate, linear = _linear_gate(i_expr, svs, syms)
-    if len(gate) != 1:
-        raise NotImplementedError(
-            f"Sparse synapse (edge {edge_idx}): the current must reference exactly one gating variable, found {gate}."
-        )
-    g = gate[0]
-    gsym = syms[g]
-    if not linear:
-        raise NotImplementedError(f"Sparse synapse (edge {edge_idx}): current is not linear in the gate {g!r}.")
-
-    # The gate ODE must be a pure decay -g/tau (params only) — sparse delivery accumulates onto a decaying post-synaptic conductance; a saturating gate (e.g. NMDA) cannot.
-    g_ode = _parse(svs[g].equation, syms)
-    param_syms = {syms[p] for p in sparams}
-    if (
-        sp.simplify(g_ode.subs(gsym, 0)) != 0
-        or sp.simplify(sp.diff(g_ode, gsym)).has(gsym)
-        or not (g_ode.free_symbols - {gsym}) <= param_syms
-    ):
-        raise NotImplementedError(
-            f"Sparse synapse (edge {edge_idx}): gate {g!r} ODE {str(svs[g].equation.rhs)!r} "
-            f"is not a pure decay -{g}/tau; the sparse path needs a decaying post-synaptic conductance "
-            f"(use all_to_all for a saturating summed gate)."
-        )
-
-    # Synapse-side: the OTHER state vars (u, x) are per-synapse (event-driven).
-    stp_vars = [n for n in svs if n != g]
-    model_lines, init, syn_ref = _event_driven_lines(stp_vars, svs, syms)
-
-    # The spike event, in the recipe's declared order: the g-increment is delivered to the post-synaptic conductance, u/x updates run on the synapse.
-    steps = []
-    for lhs, expr in _affect_assignments(syn.events, syms):
-        syn_ref |= {s.name for s in expr.free_symbols} - {g}
-        if lhs == g:  # deliver the increment (rhs - g)
-            steps.append((render_expression(str(sp.simplify(expr - gsym)), format="brian2"), None))
-        elif lhs in stp_vars:  # synapse-local STP update
-            steps.append((None, f"{lhs} = {render_expression(str(expr), format='brian2')}"))
-    syn_consts = {p: sparams[p] for p in sparams if p in syn_ref}
-    return {
-        "syms": syms,
-        "membrane": membrane,
-        "gate": g,
-        "i": i_expr,
-        "g_ode": g_ode,
-        "model": "\n".join(model_lines),
-        "steps": steps,
-        "syn_consts": syn_consts,
-        "init": init,
-    }
-
-
-def _cell(dyn_name, dyn, ts_factor, noise=None):
-    """The Brian2 form of a cell population's own dynamics, read from its declaration under whatever names it uses.
-
-    Every state variable's equation annotated with its unit, and held through the refractory period where the spike event resets it without reading it (`pure_resets`); the derived variables; the threshold and reset of its one event with a condition; the opening each state variable declares; the one noisy state variable; and the drive, named by its one coupling input. A cell that declares no unit on any state variable is unitless: its equations are per declared time unit, *ts_factor* ms.
-    """
-    import sympy as sp
-
-    svs = dyn.state_variables or {}
-    units = {str(name): str(getattr(sv, "unit", None) or "") for name, sv in svs.items()}
-    unitless = not any(units.values())
-    if not unitless and not all(units.values()):
-        raise NotImplementedError(
-            f"Cell dynamics {dyn_name!r} declares no unit on {sorted(n for n, u in units.items() if not u)} and one on its other state variables; the brian2 backend annotates each equation with its variable's unit, so declare one on every state variable (dimensionless where it has none)."
-        )
-    spikes = [
-        (str(n), ev)
-        for n, ev in keyed_items(getattr(dyn, "events", None), "events")
-        if getattr(getattr(ev, "condition", None), "rhs", None)
-    ]
-    if len(spikes) != 1:
-        raise NotImplementedError(
-            f"the brian2 backend builds a cell population around the one event whose condition its threshold tests, and the cell {dyn_name!r} declares {len(spikes)} such events{': ' if spikes else ''}{', '.join(n for n, _ in spikes)}."
-        )
-    event_name, event = spikes[0]
-    inputs = [str(n) for n in dyn.coupling_inputs or {}]
-    syms = _symbols([*units, *_params(dyn), *(str(n) for n in dyn.derived_variables or {}), *inputs])
-    for name, ev in keyed_items(getattr(dyn, "events", None), "events"):
-        assigned = affect_assignments(ev)
-        reason = assigned and unapplied_event_reason(
-            ev, assigned, list(units), syms, "a state variable, a parameter, a derived variable or the coupling input"
-        )
-        if reason:
-            raise NotImplementedError(
-                f"the brian2 backend applies a cell's event as its threshold and reset, which evaluate the cell's state variables, parameters, derived variables and coupling input, and cannot apply event {str(name)!r}, which sets {ev.affect.rhs}: {reason}."
-            )
-    condition = _parse(event.condition, syms)
-    if not isinstance(condition, sp.core.relational.Relational):
-        raise NotImplementedError(
-            f"the brian2 backend tests an event's condition as its threshold, and the condition {event.condition.rhs} of event {event_name!r} is not a comparison."
-        )
-    assignments = affect_assignments(event)
-    held = pure_resets(assignments)
-    noisy = {name: sigma for name, nz in noise_processes(dyn, noise).items() if (sigma := _membrane_noise_sigma(nz))}
-    if len(noisy) > 1:
-        raise NotImplementedError(
-            f"Cell {dyn_name!r} declares noise on {sorted(noisy)}; the brian2 backend draws one white-noise term per cell."
-        )
-    if len(inputs) > 1:
-        raise NotImplementedError(
-            f"Cell {dyn_name!r} declares the coupling inputs {inputs}; the brian2 backend sums every synaptic current into one."
-        )
-    scale = f" / ({ts_factor} * ms)" if unitless else ""
-
-    def brian2(expr):
-        return render_expression(str(expr), format="brian2")
-
-    return {
-        "state_odes": [
-            (
-                str(name),
-                f"({brian2(sv.equation.rhs)}){scale}",
-                "1" if unitless else _base_unit(units[str(name)]),
-                str(name) in held,
-            )
-            for name, sv in svs.items()
-        ],
-        "derived": {
-            str(name): (brian2(dv.equation.rhs), "1" if unitless else _base_unit(str(getattr(dv, "unit", None) or "")))
-            for name, dv in (dyn.derived_variables or {}).items()
-        },
-        "threshold": f"{brian2(condition.lhs)} {condition.rel_op} {brian2(condition.rhs)}",
-        "reset": [f"{lhs} = {brian2(_parse(rhs, syms))}" for lhs, rhs in assignments],
-        "init": {str(name): (initial_value(sv), units[str(name)]) for name, sv in svs.items()},
-        "noise_var": next(iter(noisy), None),
-        "noise_sigma": next(iter(noisy.values()), None),
-        "drive": inputs[0] if inputs else None,
-        "unitless": unitless,
-    }
 
 
 class Brian2Adapter(BaseAdapter):
@@ -534,7 +86,7 @@ class Brian2Adapter(BaseAdapter):
     def prepare_context(self):
         """Reduce the experiment to a backend-neutral Brian2 build description.
 
-        Returns the dict the template renders: ``populations`` (per cell pop: eqs data, namespace, poisson, size) and their ``sizes``, ``hubs`` (summed-gate accumulators), ``synapses`` and ``probes`` (sparse projections and their observation probes), the clock (``dt_ms``, the settle ``transient_ms``, the ``measured_ms`` window after it and their sum ``total_ms``), and the validated continuation ``ramp`` or None. Each cell population is built from its own declaration (`_cell`). A declared initial-state distribution is refused, since each cell and each synapse opens at the initial value each of its state variables declares.
+        Returns the dict the template renders: ``populations`` (per cell pop: eqs data, namespace, poisson, size) and their ``sizes``, ``hubs`` (summed-gate accumulators), ``synapses`` and ``probes`` (sparse projections and their observation probes), the clock (``dt_ms``, the settle ``transient_ms``, the ``measured_ms`` window after it and their sum ``total_ms``), and the validated continuation ``ramp`` or None. Each cell population is built from its own declaration (`cell_of`). A declared initial-state distribution is refused, since each cell and each synapse opens at the initial value each of its state variables declares.
         """
         exp = self.experiment
         for dynamics in dynamics_library(exp).values():
@@ -544,7 +96,7 @@ class Brian2Adapter(BaseAdapter):
                 "opens each cell and each synapse at the initial value each of its state variables declares",
             )
         network = exp.network
-        _refuse_unread_connections(network)
+        refuse_unread_connections(network)
         dyn_lib = getattr(network, "dynamics", None) or {}
         nodes = getattr(network, "nodes", None) or []
         edges = getattr(network, "edges", None) or []
@@ -588,7 +140,7 @@ class Brian2Adapter(BaseAdapter):
                     pulse_of_node[getattr(node, "id", 0)] = (dyn_name, dyn_obj)
                 continue
             # A cell population — ONE per node, so same-dynamics nodes in different areas stay separate (a two-area network keeps its two E pools distinct and its long-range projection connects only the right pair). The clean dynamics name is kept when a single node uses that dynamics; when several do, the node id disambiguates (ExcitatoryCell_2 / ExcitatoryCell_6) so the single-column output keys are unchanged.
-            cell = _cell(dyn_name, dyn_obj, ts_factor, getattr(integration, "noise", None))
+            cell = cell_of(dyn_name, dyn_obj, ts_factor, getattr(integration, "noise", None))
             base = safe_id(dyn_name)
             for node in gnodes:
                 node_id = getattr(node, "id", 0)
@@ -600,7 +152,7 @@ class Brian2Adapter(BaseAdapter):
                     "node_id": node_id,
                     "size": int(getattr(node, "size", 1) or 1),
                     **cell,
-                    "cell_params": _params(dyn_obj),
+                    "cell_params": params(dyn_obj),
                     "gate_odes": {},  # var -> rhs (dimensionless)
                     "gate_increments": {},  # var -> rhs (in reset)
                     "linked": {},  # S_var -> (hub name, hub field)
@@ -627,7 +179,7 @@ class Brian2Adapter(BaseAdapter):
             src, tgt = int(src), int(tgt)
             rule = getattr(edge, "connectivity", None)
             rule_norm = str(rule).lower().replace("-", "_") if rule is not None else None
-            weight = _edge_weight(edge)
+            weight = edge_weight(edge)
 
             # ── Poisson background edge → PoissonInput on the target's ext gate ──
             if src in poisson_of_node:
@@ -663,7 +215,7 @@ class Brian2Adapter(BaseAdapter):
             syn = dyn_lib.get(str(edge_dyn)) if edge_dyn is not None else None
             if syn is None:
                 raise NotImplementedError(f"Edge {edge_idx} has no resolvable synapse dynamics.")
-            _delivered_membrane(syn, populations[tgt_pop])
+            delivered_membrane(syn, populations[tgt_pop])
             prefix = safe_id(getattr(edge_dyn, "name", None) or str(edge_dyn))
             memo = forms.setdefault(str(edge_dyn), {})
 
@@ -760,19 +312,19 @@ class Brian2Adapter(BaseAdapter):
 
         The per-edge ``weight`` scales the delivered conductance (outside the gate), matching the recurrent-synapse convention.
         """
-        bp = _params(bg_obj)
+        bp = params(bg_obj)
         syn_ref = bp.get("synapse", (None, ""))[0]
         ext_syn = dyn_lib.get(str(syn_ref)) if syn_ref else None
         if ext_syn is None:
             raise NotImplementedError(f"Poisson background {bg_name!r} references unknown synapse {syn_ref!r}.")
-        sp_ = _params(ext_syn)
+        sp_ = params(ext_syn)
         gate = f"s_ext_{safe_id(bg_name)}"
         pop["gate_odes"][gate] = f"-{gate} / tau_{gate}"
         pop["namespace"][f"tau_{gate}"] = sp_.get("tauDecay", (2.0, "ms"))
         pop["namespace"][f"gbase_{gate}"] = sp_.get("gbase", (1.0, "nS"))
         pop["namespace"][f"erev_{gate}"] = sp_.get("erev", (0.0, "mV"))
         pop["namespace"][f"w_{gate}"] = (weight, "dimensionless")
-        membrane = _delivered_membrane(ext_syn, pop)
+        membrane = delivered_membrane(ext_syn, pop)
         pop["current_terms"].append(f"w_{gate} * gbase_{gate} * (erev_{gate} - {membrane}) * {gate}")
         pop["poisson"].append({"gate": gate, "rate": bp.get("averageRate", (2400.0, "Hz")), "weight": 1.0})
 
@@ -786,7 +338,7 @@ class Brian2Adapter(BaseAdapter):
         The declared ``delay`` is on the MEASUREMENT clock, as a declared onset is in every other backend: a pulse at 300 ms fires 300 ms into the measured window, not 300 ms into the settle that precedes it. Brian2's ``t`` opens at the start of integration, so the settle is added here — once, on the constant — rather than left for a modeller to add to every onset by hand and to leave out of one.
         """
         fraction = self._pulse_fraction(edge, edge_idx, rule_norm)
-        pp = _params(pulse_obj)
+        pp = params(pulse_obj)
         key = safe_id(pulse_name)
         amp = pp.get("amplitude", (0.0, "nA"))
         delay = pp.get("delay", (0.0, "ms"))
@@ -814,7 +366,7 @@ class Brian2Adapter(BaseAdapter):
                 f"Brian2 backend drives a current pulse over the whole target (all_to_all) "
                 f"or a 'random' subset; edge {edge_idx} has connectivity {rule_norm!r}."
             )
-        fraction = _edge_param(edge, "connection_probability", None)
+        fraction = edge_parameter(edge, "connection_probability", None)
         if fraction is None:
             raise NotImplementedError(
                 f"Edge {edge_idx}: a 'random' current-pulse edge needs a "
@@ -834,7 +386,7 @@ class Brian2Adapter(BaseAdapter):
         src = populations[src_pop]
         tgt = populations[tgt_pop]
         nml = nml_type(syn, "")
-        sparams = _params(syn)
+        sparams = params(syn)
 
         gate_prefix = prefix  # source-side (shared per source pop)
         cur_prefix = f"{src_pop}__{prefix}"  # target-side (per incoming source)
@@ -845,7 +397,7 @@ class Brian2Adapter(BaseAdapter):
         def cconst(name):
             return f"{name}_{cur_prefix}"
 
-        if nml in _EXP_ONE_TYPES:
+        if nml in EXP_ONE_TYPES:
             # Single-exponential conductance: dimensionless gate decays at tauDecay, a pre-synaptic spike adds 1, current is w * gbase * (erev - v) * S.
             gate = f"s_{gate_prefix}"
             summed_gate = gate
@@ -855,7 +407,7 @@ class Brian2Adapter(BaseAdapter):
             tgt["namespace"][cconst("gbase")] = sparams["gbase"]
             tgt["namespace"][cconst("erev")] = sparams["erev"]
             tgt["namespace"][cconst("w")] = (weight, "dimensionless")
-            current = f"{cconst('w')} * {cconst('gbase')} * ({cconst('erev')} - {_membrane(syn)}) * S_{cur_prefix}"
+            current = f"{cconst('w')} * {cconst('gbase')} * ({cconst('erev')} - {membrane_of(syn)}) * S_{cur_prefix}"
             summed_var = f"S_{cur_prefix}"
         else:
             r = self._reduce_custom(syn, sparams, gate_prefix, cur_prefix, memo)
@@ -884,7 +436,7 @@ class Brian2Adapter(BaseAdapter):
         import sympy as sp
 
         if "summed" not in memo:
-            memo["summed"] = _summed_form(syn, sparams)
+            memo["summed"] = summed_form(syn, sparams)
         form = memo["summed"]
         syms, g = form["syms"], form["gate"]
         # Gate side renames with gate_prefix; current side with cur_prefix.
@@ -941,7 +493,7 @@ class Brian2Adapter(BaseAdapter):
         """
         tgt = populations[tgt_pop]
         nml = nml_type(syn, "")
-        sparams = _params(syn)
+        sparams = params(syn)
         gkey = f"{prefix}_from_{src_pop}_to_{tgt_pop}"
         gvar = f"gsyn_{gkey}"
 
@@ -949,7 +501,7 @@ class Brian2Adapter(BaseAdapter):
         if rule_norm == "one_to_one":
             connect = {"j": "i"}  # source i -> target i
         else:  # random (fixed-probability Erdos-Renyi)
-            p = _edge_param(edge, "connection_probability", None)
+            p = edge_parameter(edge, "connection_probability", None)
             if p is None:
                 raise NotImplementedError(
                     f"Edge {edge_idx}: connectivity 'random' needs a 'connection_probability' "
@@ -959,13 +511,13 @@ class Brian2Adapter(BaseAdapter):
             if src_pop == tgt_pop and getattr(edge, "allow_self_connections", True) is False:
                 connect["condition"] = "i != j"
 
-        if nml in _EXP_ONE_TYPES:
+        if nml in EXP_ONE_TYPES:
             # Static single-exponential conductance: decay on target, event-driven on_pre += weight.
             tgt["gate_odes"][gvar] = f"-{gvar} / tauDecay_{gvar}"
             tgt["namespace"][f"tauDecay_{gvar}"] = sparams["tauDecay"]
             tgt["namespace"][f"gbase_{gvar}"] = sparams["gbase"]
             tgt["namespace"][f"erev_{gvar}"] = sparams["erev"]
-            tgt["current_terms"].append(f"gbase_{gvar} * (erev_{gvar} - {_membrane(syn)}) * {gvar}")
+            tgt["current_terms"].append(f"gbase_{gvar} * (erev_{gvar} - {membrane_of(syn)}) * {gvar}")
             synapses.append(
                 {
                     "name": f"syn_{gkey}",
@@ -1058,11 +610,11 @@ class Brian2Adapter(BaseAdapter):
         A delta synapse has no continuous current: an arriving spike jumps the post-synaptic membrane by an amount set in the spike event as ``v = v + <expr>`` (current-based, no conductance, no synaptic time constant — the Mongillo/Amit-Brunel form). The jump is delivered as ``v_post += weight * (<expr> - v) * mV`` (so ``weight`` is the PSP jump amplitude in mV, signed: negative for inhibitory projections). Any other event pieces act on the synapse's own short-term-plasticity variables (u, x), which live on the synapse as ``(event-driven)`` equations and are updated in the recipe's declared order — so facilitation-before-release is honoured and the delivered jump uses the updated u. Only the weight is the edge's own; the rest is reduced once per synapse and kept in *memo*.
         """
         if "delta" not in memo:
-            memo["delta"] = _delta_form(syn, sparams, edge_idx)
+            memo["delta"] = delta_form(syn, sparams, edge_idx)
         form = memo["delta"]
         return {
             "model": form["model"],
-            "on_pre": _on_pre(form["steps"], lambda incr: f"{form['membrane']}_post += {weight} * ({incr}) * mV"),
+            "on_pre": on_pre(form["steps"], lambda incr: f"{form['membrane']}_post += {weight} * ({incr}) * mV"),
             "syn_consts": dict(form["syn_consts"]),
             "init": dict(form["init"]),
         }
@@ -1075,7 +627,7 @@ class Brian2Adapter(BaseAdapter):
         import sympy as sp
 
         if "sparse" not in memo:
-            memo["sparse"] = _sparse_form(syn, sparams, edge_idx)
+            memo["sparse"] = sparse_form(syn, sparams, edge_idx)
         form = memo["sparse"]
         syms = form["syms"]
         # Target-side renames (g -> gvar, params -> gvar-suffixed) for the decay ODE + current.
@@ -1092,50 +644,7 @@ class Brian2Adapter(BaseAdapter):
             "current": render_expression(str(current_expr), format="brian2"),
             "cur_consts": {f"{p}_{gvar}": sparams[p] for p in sparams if f"{p}_{gvar}" in cur_ref},
             "model": form["model"],
-            "on_pre": _on_pre(form["steps"], lambda incr: f"{gvar}_post += {weight} * ({incr})"),
+            "on_pre": on_pre(form["steps"], lambda incr: f"{gvar}_post += {weight} * ({incr})"),
             "syn_consts": dict(form["syn_consts"]),
             "init": dict(form["init"]),
         }
-
-
-def assemble_eqs(pop):
-    """The Brian2 ``Equations`` block for a cell population.
-
-    Each state variable's ODE + the summed drive named by the cell's coupling input + its derived variables + the pre-synaptic gate ODEs (dimensionless) + any linked summed-gate variables. A conductance-based cell's drive is a current (``amp``); a current-based cell (one declaring a membrane time constant ``tau_m``, whose membrane is ``(-v + ... + iSyn)/tau_m``) has a voltage drive (``volt``) — the Mongillo/Amit-Brunel form; a unitless cell's drive is a number.
-    """
-    drive_unit = "1" if pop["unitless"] else "volt" if "tau_m" in pop["cell_params"] else "amp"
-    noisy = pop["noise_var"]
-    # Additive Gaussian white noise: the faithful discretisation of the current-based SDE tau*dv = -v + ... + sigma*eta(t) is dv/dt += sigma*xi/sqrt(tau_m) (stationary std sigma/sqrt(2)), which only the current-based form, with its one tau_m, defines.
-    if noisy is not None and "tau_m" not in pop["cell_params"]:
-        raise NotImplementedError(
-            f"Cell {pop['name']!r} declares membrane noise but no 'tau_m'. The additive "
-            "white-noise discretisation sigma*xi/sqrt(tau_m) is defined only for the "
-            "current-based membrane form (tau_m*dv/dt = -v + ...); a conductance-based "
-            "cell has no single membrane time constant. Add tau_m or remove the noise."
-        )
-    lines = [
-        f"d{name}/dt = {rhs}{f' + noise_sigma_{name} * xi * tau_m**-0.5' if name == noisy else ''} : {unit}{' (unless refractory)' if held else ''}"
-        for name, rhs, unit, held in pop["state_odes"]
-    ]
-    if pop["drive"] is not None:
-        zero = {"volt": "0*mV", "amp": "0*amp", "1": "0"}[drive_unit]
-        terms = " + ".join(f"({t})" for t in pop["current_terms"]) or zero
-        lines.append(f"{pop['drive']} = {terms} : {drive_unit}")
-    elif pop["current_terms"]:
-        raise NotImplementedError(
-            f"Cell {pop['name']!r} receives synaptic or input currents and declares no coupling input to sum them into."
-        )
-    for name, (rhs, unit) in pop["derived"].items():
-        lines.append(f"{name} = {rhs} : {unit}")
-    for gate, rhs in pop["gate_odes"].items():
-        lines.append(f"d{gate}/dt = {rhs} : 1")
-    for svar in pop["linked"]:
-        lines.append(f"{svar} : 1 (linked)")
-    for mvar in pop["masks"]:
-        lines.append(f"{mvar} : 1 (constant)")  # per-neuron 0/1 random-subset stim mask
-    return "\n".join(lines)
-
-
-def reset_code(pop):
-    """The Brian2 reset statement: the spike event's assignments, then the pre-synaptic gate increments."""
-    return "; ".join([*pop["reset"], *(f"{gate} = {incr}" for gate, incr in pop["gate_increments"].items())])

@@ -23,7 +23,8 @@ from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.bids import bids_uri, level_path, map_scalars
 from tvbo.specify.sources.matrix_io import file_slots
-from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS, load_network
+from tvbo.specify.sources.network_io import load_network
+from tvbo.specify.sources.network_sidecar import CONNECTIVITY_SLOTS
 from tvbo.specify.sources.references import experiment_id
 from tvbo.specify.sources.result_records import sidecar_path
 from tvbo.specify.units import time_unit_of, unit_to_symbol
@@ -479,7 +480,7 @@ def _write_dynamics(out: Path, natives: dict[str, dict]) -> list[Path]:
 def _write_networks(source: Path, out: Path, natives: dict[str, dict], connectome: str) -> list[Path]:
     """Write the network of each experiment of `natives` to a network description, one for those that share it (`_places`), and make each experiment name its file by `iri` and state only its own values; return the files written.
 
-    A network is named `desc-<label>` by its label, as the experiment or the file the run wrote beside the result states it, and `sim-<id>` without one. Networks share a description where they hold one connectivity: the container the run wrote (`_write_network`), the file beside it, and the nodes and edges they state (`tvbo.specify.sources.network_io.CONNECTIVITY_SLOTS`), compared by their sha256.
+    A network is named `desc-<label>` by its label, as the experiment or the file the run wrote beside the result states it, and `sim-<id>` without one. Networks share a description where they hold one connectivity: the container the run wrote (`_write_network`), the file beside it, and the nodes and edges they state (`tvbo.specify.sources.network_sidecar.CONNECTIVITY_SLOTS`), compared by their sha256.
     """
     named: dict[str, list[_Member]] = {}
     for simulation, records in natives.items():

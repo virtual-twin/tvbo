@@ -1,11 +1,11 @@
 """Test minimal SimulationExperiment assembly without running full simulation."""
 
-from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology.model_parts import get_model
 from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 
 def test_simulation_experiment_auto_components():
-    oc = ontology.get_model("JansenRit")
+    oc = get_model("JansenRit")
     dyn = Dynamics.from_ontology(oc)
     exp = SimulationExperiment(dynamics=dyn)
     # Coupling resolution is deferred to configure() (execution boundary)

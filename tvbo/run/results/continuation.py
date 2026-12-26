@@ -17,6 +17,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.specify.elaboration.continuations import special_point_code
+from tvbo.specify.elaboration.outputs import container_name
 from tvbo.specify.equations.symbols import BUILTIN_SHADOW
 
 STEP = "step"
@@ -237,3 +238,83 @@ def _with_folds(branch: xr.Dataset) -> xr.Dataset:
         for row, label in enumerate(branch["specialpoint"].values)
     ]
     return branch.assign(specialpoint=(STEP, np.array(named, dtype=str)))
+
+
+def _storable(da):
+    """*da* in a dtype HDF5 accepts: an object column of labels becomes fixed-width text, so fold and Hopf markers survive the round trip.
+
+    A missing entry becomes the empty string rather than the text ``"None"``, which would read back as a special point on every step of the branch, and text rather than bytes, so a consumer's ``== "hopf"`` still matches after the round trip.
+    """
+    if da.dtype != object:
+        return da
+    try:
+        text = np.array(["" if v is None else str(v) for v in np.ravel(da.values)], dtype=str)
+    except (TypeError, ValueError):
+        return None
+    return da.copy(data=text.reshape(da.shape))
+
+
+def _branch_variables(prefix, branch):
+    """``(n_steps, variables)`` for one continuation branch stored under *prefix*, or None when it has no stepped dataset.
+
+    The branch keeps its own ``step`` dimension, renamed ``<prefix>__step`` so several branches and the sweep grid coexist, and its coordinates (the continuation parameter, e.g. ``G``) become data variables beside its observables.
+    """
+    bds = branch.to_dataset()
+    if "step" not in bds.sizes:
+        return None
+    step = f"{prefix}__step"
+    bds = bds.rename({"step": step}).reset_coords()
+    variables = {}
+    for vname, da in bds.data_vars.items():
+        stored = _storable(da)
+        if stored is not None:
+            variables[f"{prefix}__{container_name(vname)}"] = stored
+    return bds.sizes[step], variables
+
+
+def _orbit_variables(prefix, branch, n_steps):
+    """The orbit waveforms of a *branch* of periodic solutions stored under *prefix*, as ``{"<prefix>__profile": [step, phase, var]}``; empty where the branch carries none for its *n_steps*.
+
+    A backend that reconstructs the orbits attaches them as ``orbit_profiles``, resampled over one period, so the waveform of every state variable at every step is in the container.
+    """
+    if branch.orbit_profiles is None:
+        return {}
+    profiles = np.asarray(branch.orbit_profiles, dtype=float)
+    if profiles.shape[0] != n_steps:
+        return {}
+    names = branch.states or [f"v{j}" for j in range(profiles.shape[2])]
+    phase, var = f"{prefix}__phase", f"{prefix}__var"
+    return {
+        f"{prefix}__profile": xr.DataArray(
+            profiles,
+            dims=[f"{prefix}__step", phase, var],
+            coords={phase: np.linspace(0.0, 1.0, profiles.shape[1]), var: names},
+        )
+    }
+
+
+def _cycle_variables(prefix, branch):
+    """The variables of *branch* stored under *prefix* (`_branch_variables`), with its orbit waveforms where it carries them; empty for a branch without a stepped dataset."""
+    stepped = _branch_variables(prefix, branch)
+    if stepped is None:
+        return {}
+    n_steps, variables = stepped
+    return {**variables, **_orbit_variables(prefix, branch, n_steps)}
+
+
+def continuation_variables(prefix: str, result: BifurcationResult) -> dict:
+    """The container variables of a continuation stored under *prefix*, empty where it has no stepped branch.
+
+    The branches of periodic orbits started from it lie under ``__po<n>__``, counted from 0, those started from one of them under ``__po<n>__<name>__``, and each curve of special points in two parameters under ``__<name>__``, the name its backend gives it.
+    """
+    stepped = _branch_variables(prefix, result)
+    if stepped is None:
+        return {}
+    variables = dict(stepped[1])
+    for i, orbits in enumerate(result.periodic_orbits):
+        variables |= _cycle_variables(f"{prefix}__po{i}", orbits)
+        for below in orbits.periodic_orbits:
+            variables |= _cycle_variables(f"{prefix}__po{i}__{container_name(below.name)}", below)
+    for curve in result.codim2_curves:
+        variables |= _cycle_variables(f"{prefix}__{container_name(curve.name)}", curve)
+    return variables

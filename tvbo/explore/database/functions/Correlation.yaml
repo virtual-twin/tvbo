@@ -6,4 +6,4 @@ arguments:
   y: {description: 'The values x is correlated with, one per unit along `dim`; it may carry further dimensions.'}
   dim: {description: 'Name of the dimension the units run along.'}
   method: {description: '`pearson` for the correlation of the values, or `spearman` for the correlation of their ranks.'}
-callable: {name: correlation, module: tvbo.run.analysis.statistics}
+callable: {name: correlation, module: tvbo.run.analysis.statistics.correlations}

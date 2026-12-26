@@ -66,7 +66,7 @@ def _start_shape(start: Any) -> tuple[int, str | None]:
 
     Raises where the emitted start function, which knows only ``n_nodes``, cannot size the declaration: a shape other than one value per node or, on a coupling parameter, one per connection, and a coupling parameter drawn without a shape.
     """
-    from tvbo.specify.elaboration.dims import shape_code, shape_terms
+    from tvbo.specify.elaboration.shapes import shape_code, shape_terms
 
     declared = getattr(start.parameter, "shape", None)
     shape = shape_code(declared) if shape_terms(declared) else None

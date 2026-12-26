@@ -12,9 +12,7 @@ from tvbo.generate.printing.julia import JuliaPrinter, MTKPrinter
 from tvbo.generate.printing.lems import LEMSPrinter
 from tvbo.generate.printing.python import Brian2Printer, JaxPrinter, NumPyPrinter, PythonCodePrinter, TVBEquationPrinter
 from tvbo.specify.datamodel import Equation
-from tvbo.specify.elaboration.dims import (
-    broadcast_by_name,
-)
+from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
 from tvbo.specify.equations.expression import inline_functions, parse_eq
 
 _PRINTERS = {
@@ -86,11 +84,11 @@ def render_expression(
     preserve_order : bool
         If True, keep the source term order (no SymPy Add/Mul canonicalization) so generated code matches reference code operation-for-operation.
     dims : dict, optional
-        The axis names each symbol carries (:func:`tvbo.specify.elaboration.dims.expression_dims`), so an axis argument may be a name (``sum_axis(x, node)``) and is resolved to its position here.
+        The axis names each symbol carries (:func:`tvbo.specify.elaboration.axis_rules.expression_dims`), so an axis argument may be a name (``sum_axis(x, node)``) and is resolved to its position here.
     laid_axes : dict, optional
-        The axes each symbol the expression reads carries, on which the operands of each elementwise combination are laid on one set of axes by name (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`); given, they stand for *dims*.
+        The axes each symbol the expression reads carries, on which the operands of each elementwise combination are laid on one set of axes by name (:func:`tvbo.specify.elaboration.axis_pairing.broadcast_by_name`); given, they stand for *dims*.
     calls : dict, optional
-        The axes a call to each function it names leaves (:data:`tvbo.specify.elaboration.dims.Calls`), read with *dims* and *laid_axes*, so a call to a function no rule of the dims module follows is neither read as an elementwise combination of its arguments nor has its arguments laid as one.
+        The axes a call to each function it names leaves (:data:`tvbo.specify.elaboration.axis_calls.Calls`), read with *dims* and *laid_axes*, so a call to a function no rule of the dims module follows is neither read as an elementwise combination of its arguments nor has its arguments laid as one.
     """
     if user_functions is None:
         user_functions = {}

@@ -327,7 +327,7 @@ class TestRelmatEntities:
 
 class TestFromTvbZip:
     def test_from_tvb_zip_missing_file(self):
-        from tvbo.generate.backends.tvb.adapter import from_tvb_zip
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
         with pytest.raises(FileNotFoundError):
             from_tvb_zip("/nonexistent/path.zip")
@@ -373,7 +373,7 @@ class TestLazyArrayStore:
         from tvbo.specify.sources import matrix_io
         from tvbo.specify.sources.array_formats import ZarrStore
         from tvbo.specify.sources.matrix_io import LazyArrayStore
-        from tvbo.specify.sources.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = sparse.random(4, 4, density=0.5, format="csr", random_state=0)
         lengths = np.arange(16.0).reshape(4, 4)
@@ -469,7 +469,7 @@ class TestEdgeParametersRoundTrip:
         import h5py
 
         from tvbo.specify.sources.matrix_io import LazyArrayStore
-        from tvbo.specify.sources.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = np.random.rand(4, 4).astype("float32")
         lengths = np.random.rand(4, 4).astype("float32") * 50
@@ -733,7 +733,7 @@ class TestFromTvbZipRoundTrip:
         """Create a fake TVB ZIP, import it, verify node positions + arrays."""
         import zipfile
 
-        from tvbo.generate.backends.tvb.adapter import from_tvb_zip
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
         n = 4
         weights = np.random.rand(n, n).astype("float64")
@@ -1202,7 +1202,7 @@ class TestSelfDescribingCompanion:
         import h5py
 
         from tvbo.specify.sources.matrix_io import write_matrix
-        from tvbo.specify.sources.network_io import write_embedded_metadata
+        from tvbo.specify.sources.network_sidecar import write_embedded_metadata
 
         n = weights.shape[0]
         h5_path = tmp_path / "tpl-X_atlas-DesikanKilliany_desc-SC_relmat.h5"
@@ -1238,7 +1238,7 @@ class TestSelfDescribingCompanion:
     def test_probe_returns_none_for_plain_companions(self, tmp_path):
         import h5py
 
-        from tvbo.specify.sources.network_io import read_embedded_metadata
+        from tvbo.specify.sources.network_sidecar import read_embedded_metadata
 
         plain = tmp_path / "plain.h5"
         with h5py.File(plain, "w") as f:

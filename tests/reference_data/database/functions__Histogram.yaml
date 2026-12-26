@@ -34,4 +34,4 @@ arguments:
       are paired by position.
 callable:
   name: histogram
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.distributions

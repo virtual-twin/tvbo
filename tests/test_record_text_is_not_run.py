@@ -17,7 +17,7 @@ from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
 from tvbo.generate.backends.tvboptim.kernels import kernel_sample_count
 from tvbo.run.study.pins import apply_axis_pins
 from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
-from tvbo.specify.sources.ontology import get_range, read_number
+from tvbo.specify.sources.ontology_text import get_range, read_number
 
 
 @pytest.fixture

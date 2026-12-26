@@ -24,8 +24,8 @@ class Opening:
 
     def _node_varying(self, derived_parameters) -> set[str]:
         """The names of the model's parameters that take a value per node, by their declared layout (:func:`tvbo.specify.elaboration.optimization.layout`) or a node of the network setting them, and of every derived parameter among *derived_parameters* that reads one."""
-        from tvbo.specify.elaboration.dims import N_NODES
         from tvbo.specify.elaboration.optimization import layout
+        from tvbo.specify.elaboration.shapes import N_NODES
 
         varying = {str(name) for name, p in (self.dynamics.parameters or {}).items() if layout(p)[:1] == (N_NODES,)}
         varying |= {

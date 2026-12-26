@@ -8,4 +8,4 @@ arguments:
   lower: {description: 'Lower edge of the first bin, by default the least value counted.'}
   upper: {description: 'Upper edge of the last bin, by default the greatest value counted.'}
   where: {description: 'A mask over the entries of values; only entries where it is true or non-zero are counted. When both are labelled they are paired by label, in any order, and carry the same labels along every dimension both label; it may lack a dimension of values, and then marks every entry along it. Otherwise they are paired by position.'}
-callable: {name: histogram, module: tvbo.run.analysis.statistics}
+callable: {name: histogram, module: tvbo.run.analysis.statistics.distributions}

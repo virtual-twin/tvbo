@@ -6,7 +6,8 @@ from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.observations import last_sampling_kind, tvb_iround as _tvb_iround
 from tvbo.specify.elaboration.outputs import get_recorded_variable_names
 from tvbo.generate.backends.tvboptim.monitors import adapt_class_reference_for_tvboptim, monitor_class_name
-from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, reduction_has_memory, assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, reduction_has_memory
+from tvbo.generate.backends.tvboptim.stream_periods import assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period
 from tvbo.generate.backends.tvboptim.equations import resolve_tail_samples, equation_step_code, observation_scalars as _observation_scalars
 from tvbo.specify.elaboration.pipeline import equation_constants, literal_arguments, parse_reference, step_input, step_output_names, functions_by_name as _functions_by_name, pipeline_step_name, obs_sources, obs_equation, observations_read
 from tvbo.generate.backends.tvboptim.axes import observation_axes as _observation_axes

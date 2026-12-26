@@ -7,4 +7,4 @@ arguments:
   n_points: {description: 'Number of points of the shared axis, an integer of at least 2.'}
   cut: {description: 'How far the axis reaches beyond the samples, in standard deviations of the widest kernel.'}
   bandwidth: {value: scott, description: '`scott`, `silverman` or a number, as scipy.stats.gaussian_kde reads its `bw_method`.'}
-callable: {name: kernel_density, module: tvbo.run.analysis.statistics}
+callable: {name: kernel_density, module: tvbo.run.analysis.statistics.distributions}

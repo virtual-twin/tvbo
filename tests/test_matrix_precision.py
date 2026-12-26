@@ -102,7 +102,7 @@ class TestDeclaredOnTheEdge:
     def _write(tmp_path, matrix, **edge_kwargs):
         import h5py
 
-        from tvbo.specify.sources.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {"edges": [{"name": "weight", "format": "dense", **edge_kwargs}]}
         path = tmp_path / "net.h5"
@@ -122,7 +122,7 @@ class TestDeclaredOnTheEdge:
     def test_an_edge_parameter_inherits_the_edge_dtype(self, tmp_path):
         import h5py
 
-        from tvbo.specify.sources.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {"edges": [{"name": "weight", "format": "dense", "dtype": "float32"}]}
         path = tmp_path / "net.h5"
@@ -134,7 +134,7 @@ class TestDeclaredOnTheEdge:
     def test_a_parameter_may_override_the_edge_it_hangs_off(self, tmp_path):
         import h5py
 
-        from tvbo.specify.sources.network_io import _write_edges
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         meta = {
             "edges": [

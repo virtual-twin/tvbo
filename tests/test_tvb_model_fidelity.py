@@ -84,11 +84,8 @@ Empty: the discrete regime traits (Hopfield ``dynamic``, Epileptor ``modificatio
 def test_range_boundary_roundtrip(name):
     import types
 
-    from tvbo.generate.backends.tvb.adapter import (
-        _extract_dynamics,
-        tvb_state_variable_boundaries,
-        tvb_state_variable_ranges,
-    )
+    from tvbo.generate.backends.tvb.ranges import tvb_state_variable_boundaries, tvb_state_variable_ranges
+    from tvbo.generate.backends.tvb.simulator import _extract_dynamics
     from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]

@@ -14,7 +14,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.run.inputs import handed
-from tvbo.specify.elaboration.dims import NODE_AXES
+from tvbo.specify.elaboration.shapes import NODE_AXES
 from tvbo.specify.records import keyed_items
 
 NODE_DIMS = ("node", "nodes", "region", "regions")
@@ -136,7 +136,7 @@ def settle(experiment, namespace, network):
 def _observation_dims(declared: dict, name: str, shape: tuple[int, ...], n_nodes: int) -> tuple[str, ...]:
     """The dims observation `name` declares, checked against one lane's value of `shape`, with any node-axis spelling as `node`.
 
-    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes tvbo follows for it. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis or an edge axis (:data:`tvbo.specify.elaboration.dims.NODE_AXES`) that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
+    *declared* is the generated module's `_OBSERVATION_DIMS`, the table the base run's container binds: an observation's own `dims:`, else the axes tvbo follows for it. A value whose rank contradicts it, a declaration with more than one node-axis spelling, or a node axis or an edge axis (:data:`tvbo.specify.elaboration.shapes.NODE_AXES`) that is not the network's length raises. An observation that declares nothing keeps the positional fallback, `node` for a value of the network's length.
     """
     dims = tuple(str(d) for d in (declared.get(name) or ()))
     if not dims:

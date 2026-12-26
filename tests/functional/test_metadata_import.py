@@ -1,8 +1,8 @@
 """Test importing a minimal Dynamics into the ontology via `import_model`."""
 
-from tvbo.explore.ontology.owl import onto
+from tvbo.explore.ontology.loading import onto
 from tvbo.specify import datamodel as dm
-from tvbo.specify.sources.ontology import import_model
+from tvbo.specify.sources.ontology_curation import import_model
 
 
 def test_import_minimal_dynamics_into_ontology():

@@ -32,7 +32,7 @@
 import importlib.util as _importlib_util
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
-from tvbo.specify.elaboration.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
+from tvbo.specify.elaboration.shapes import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.specify.elaboration.pipeline import step_identity, is_network_observation, has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, forward_traced_observations, functions_by_name, spells_literal
 from tvbo.generate.backends.tvboptim.equations import equation_stage_bindings, obs_has_all_args
@@ -205,7 +205,8 @@ time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
 from tvbo.generate.backends.tvboptim.analyses import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal
-from tvbo.generate.backends.tvboptim.reductions import resolve_reductions, streaming_block_size, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.reductions import resolve_reductions, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.stream_periods import streaming_block_size
 from tvbo.generate.backends.tvboptim.graph import edge_const, node_label, node_const, used_const
 from tvbo.generate.backends.tvboptim.noise import one_noise_sigma
 from tvbo.specify.elaboration.connections import edge_label

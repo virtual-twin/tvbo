@@ -43,4 +43,4 @@ arguments:
     value: equal_width
 callable:
   name: grouped_correlation
-  module: tvbo.run.analysis.statistics
+  module: tvbo.run.analysis.statistics.correlations
