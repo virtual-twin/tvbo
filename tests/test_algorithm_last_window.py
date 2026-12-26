@@ -14,7 +14,7 @@ pytest.importorskip("tvboptim")
 xr = pytest.importorskip("xarray")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.data.types import AlgorithmResult, ExperimentResult  # noqa: E402
+from tvbo.data.types import AlgorithmResult, ExperimentResult, SimulationResult  # noqa: E402
 from tvbo.utils import Bunch  # noqa: E402
 
 SPEC = """
@@ -176,6 +176,19 @@ def test_the_writer_names_the_variable_after_the_algorithm_and_the_observation(t
     stored = _hand_built(tmp_path, a={"last_window": Bunch(fc=MATRIX)}, b={})
     np.testing.assert_array_equal(stored["algorithm__a__last_window__fc"].values, MATRIX)
     assert [key for key in stored if "last_window" in key] == ["algorithm__a__last_window__fc"]
+
+
+def test_the_last_window_does_not_take_the_times_of_the_evaluation(tmp_path):
+    """The window's samples were taken while the parameters moved, so where it has as many samples as the evaluation it still has an axis of its own, without times."""
+    levels = np.array([0.1, 0.2, 0.3])
+    evaluation = SimulationResult(
+        observations={"level": xr.DataArray(levels, dims=["time"], coords={"time": [1.0, 2.0, 3.0]})}
+    )
+    window = Bunch(level=xr.DataArray(levels, dims=["time"]))
+    stored = _hand_built(tmp_path, a={"post_tuning": evaluation, "last_window": window})
+    np.testing.assert_array_equal(stored["algorithm__a__level"].coords["time"], [1.0, 2.0, 3.0])
+    assert stored["algorithm__a__last_window__level"].dims == ("algorithm__a__last_window__level__time",)
+    assert not stored["algorithm__a__last_window__level"].coords
 
 
 @pytest.mark.parametrize(
