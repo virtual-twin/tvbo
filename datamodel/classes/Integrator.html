@@ -5549,11 +5549,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-186"><a href="#cb1-186" aria-hidden="true" tabindex="-1"></a><span class="st">      (Euler) and a single node integrate the same system under both. tvboptim</span><span class="sc">''</span><span class="st">s</span></span>
 <span id="cb1-187"><a href="#cb1-187" aria-hidden="true" tabindex="-1"></a><span class="st">      native solvers, NetworkDynamics.jl and the jax backend honour both values, the</span></span>
 <span id="cb1-188"><a href="#cb1-188" aria-hidden="true" tabindex="-1"></a><span class="st">      jax backend per_stage over an undelayed coupling only; TVB and the Python graph</span></span>
-<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a><span class="st">      runner integrate per_step and refuse per_stage, and tvboptim</span><span class="sc">''</span><span class="st">s diffrax solvers</span></span>
-<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a><span class="st">      and PyRates always integrate per_stage, whatever is declared (CouplingStageEvaluation</span></span>
-<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a><span class="st">      states each value</span><span class="sc">''</span><span class="st">s behaviour). per_stage is required to match reference integrators</span></span>
-<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a><span class="st">      for stiff, chaotic or multistable systems, where the frozen-coupling error can</span></span>
-<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a><span class="st">      select a different trajectory or attractor.'</span></span>
+<span id="cb1-189"><a href="#cb1-189" aria-hidden="true" tabindex="-1"></a><span class="st">      runner integrate per_step and refuse per_stage, and PyRates always integrates</span></span>
+<span id="cb1-190"><a href="#cb1-190" aria-hidden="true" tabindex="-1"></a><span class="st">      per_stage, whatever is declared (CouplingStageEvaluation states each value</span><span class="sc">''</span><span class="st">s</span></span>
+<span id="cb1-191"><a href="#cb1-191" aria-hidden="true" tabindex="-1"></a><span class="st">      behaviour). per_stage is required to match reference integrators for stiff,</span></span>
+<span id="cb1-192"><a href="#cb1-192" aria-hidden="true" tabindex="-1"></a><span class="st">      chaotic or multistable systems, where the frozen-coupling error can select a</span></span>
+<span id="cb1-193"><a href="#cb1-193" aria-hidden="true" tabindex="-1"></a><span class="st">      different trajectory or attractor.'</span></span>
 <span id="cb1-194"><a href="#cb1-194" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo</span></span>
 <span id="cb1-195"><a href="#cb1-195" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rank</span><span class="kw">:</span><span class="at"> </span><span class="dv">1000</span></span>
 <span id="cb1-196"><a href="#cb1-196" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">ifabsent</span><span class="kw">:</span><span class="at"> string(per_step)</span></span>
@@ -5761,11 +5761,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-193"><a href="#cb2-193" aria-hidden="true" tabindex="-1"></a><span class="st">      (Euler) and a single node integrate the same system under both. tvboptim</span><span class="sc">''</span><span class="st">s</span></span>
 <span id="cb2-194"><a href="#cb2-194" aria-hidden="true" tabindex="-1"></a><span class="st">      native solvers, NetworkDynamics.jl and the jax backend honour both values, the</span></span>
 <span id="cb2-195"><a href="#cb2-195" aria-hidden="true" tabindex="-1"></a><span class="st">      jax backend per_stage over an undelayed coupling only; TVB and the Python graph</span></span>
-<span id="cb2-196"><a href="#cb2-196" aria-hidden="true" tabindex="-1"></a><span class="st">      runner integrate per_step and refuse per_stage, and tvboptim</span><span class="sc">''</span><span class="st">s diffrax solvers</span></span>
-<span id="cb2-197"><a href="#cb2-197" aria-hidden="true" tabindex="-1"></a><span class="st">      and PyRates always integrate per_stage, whatever is declared (CouplingStageEvaluation</span></span>
-<span id="cb2-198"><a href="#cb2-198" aria-hidden="true" tabindex="-1"></a><span class="st">      states each value</span><span class="sc">''</span><span class="st">s behaviour). per_stage is required to match reference integrators</span></span>
-<span id="cb2-199"><a href="#cb2-199" aria-hidden="true" tabindex="-1"></a><span class="st">      for stiff, chaotic or multistable systems, where the frozen-coupling error can</span></span>
-<span id="cb2-200"><a href="#cb2-200" aria-hidden="true" tabindex="-1"></a><span class="st">      select a different trajectory or attractor.'</span></span>
+<span id="cb2-196"><a href="#cb2-196" aria-hidden="true" tabindex="-1"></a><span class="st">      runner integrate per_step and refuse per_stage, and PyRates always integrates</span></span>
+<span id="cb2-197"><a href="#cb2-197" aria-hidden="true" tabindex="-1"></a><span class="st">      per_stage, whatever is declared (CouplingStageEvaluation states each value</span><span class="sc">''</span><span class="st">s</span></span>
+<span id="cb2-198"><a href="#cb2-198" aria-hidden="true" tabindex="-1"></a><span class="st">      behaviour). per_stage is required to match reference integrators for stiff,</span></span>
+<span id="cb2-199"><a href="#cb2-199" aria-hidden="true" tabindex="-1"></a><span class="st">      chaotic or multistable systems, where the frozen-coupling error can select a</span></span>
+<span id="cb2-200"><a href="#cb2-200" aria-hidden="true" tabindex="-1"></a><span class="st">      different trajectory or attractor.'</span></span>
 <span id="cb2-201"><a href="#cb2-201" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo</span></span>
 <span id="cb2-202"><a href="#cb2-202" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rank</span><span class="kw">:</span><span class="at"> </span><span class="dv">1000</span></span>
 <span id="cb2-203"><a href="#cb2-203" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">ifabsent</span><span class="kw">:</span><span class="at"> string(per_step)</span></span>

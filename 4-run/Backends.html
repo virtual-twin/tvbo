@@ -4832,6 +4832,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </ul></li>
   <li><a href="#simulation-backends" id="toc-simulation-backends" class="nav-link" data-scroll-target="#simulation-backends">Simulation backends</a>
   <ul class="collapse">
+  <li><a href="#integration-methods" id="toc-integration-methods" class="nav-link" data-scroll-target="#integration-methods">Integration methods</a></li>
+  <li><a href="#further-targets" id="toc-further-targets" class="nav-link" data-scroll-target="#further-targets">Further targets</a></li>
   <li><a href="#the-cuda-backend" id="toc-the-cuda-backend" class="nav-link" data-scroll-target="#the-cuda-backend">The <code>cuda</code> backend</a></li>
   </ul></li>
   <li><a href="#analysis-backends" id="toc-analysis-backends" class="nav-link" data-scroll-target="#analysis-backends">Analysis backends</a></li>
@@ -4957,13 +4959,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong><code>tvboptim</code></strong> <em>(default)</em> (<code>tvb-optim</code>)</td>
 <td>tvboptim (JAX)</td>
 <td>fitting, gradient sweeps, per-subject batches</td>
-<td>Autodiff · JIT · StochasticSolver · CodeGen</td>
+<td>Autodiff · JIT · DelayBuffer · StochasticSolver · CodeGen</td>
 </tr>
 <tr class="even">
 <td><strong><code>jax</code></strong> (<code>autodiff</code>)</td>
 <td>pure JAX kernel</td>
 <td>fastest forward integration, grids, GPU</td>
-<td>Autodiff · JIT · GPU · VectorizedRNG · CodeGen</td>
+<td>Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen</td>
 </tr>
 <tr class="odd">
 <td><strong><code>tvb</code></strong></td>
@@ -4990,13 +4992,60 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Spiking · EventDriven · CodeGen</td>
 </tr>
 <tr class="odd">
-<td><strong><code>numpy</code></strong> / <code>python</code></td>
+<td><strong><code>neuroml</code></strong> (<code>nml</code>, <code>lems</code>)</td>
+<td>jNeuroML</td>
+<td>NeuroML / LEMS export and run</td>
+<td>Spiking · EventDriven · CodeGen</td>
+</tr>
+<tr class="even">
+<td><strong><code>python</code></strong> (<code>numpy</code>)</td>
 <td>built-in NumPy</td>
 <td>dependency-light quick runs</td>
-<td>NumPy</td>
+<td>NumPy · DelayBuffer</td>
 </tr>
 </tbody>
 </table>
+<section id="integration-methods" class="level3">
+<h3 class="anchored" data-anchor-id="integration-methods">Integration methods</h3>
+<p>A backend runs an experiment only by a method it offers. Any other, the default Heun included, stops before the run with the backends that offer it.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Backend</th>
+<th><code>integration.method</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>jax</code>, <code>tvb</code>, <code>python</code></td>
+<td>Euler, Heun, RungeKutta4thOrder, and any scheme the experiment writes out itself (<code>intermediate_expressions</code>, <code>update_expression</code>)</td>
+</tr>
+<tr class="even">
+<td><code>pyrates</code></td>
+<td>Euler, Heun, and <code>scipy</code>, PyRates’ own adaptive solver, also as <code>exp.run("pyrates", solver="scipy")</code></td>
+</tr>
+<tr class="odd">
+<td><code>tvboptim</code></td>
+<td>Euler, Heun, RungeKutta4thOrder, Dopri5, Tsit5</td>
+</tr>
+<tr class="even">
+<td><code>networkdynamics</code></td>
+<td>Euler, Heun, RungeKutta4thOrder, Dopri5, Dopri853, VODE, Identity, Tsit5, and any DifferentialEquations.jl solver by its own name</td>
+</tr>
+<tr class="odd">
+<td><code>brian2</code>, <code>neuroml</code></td>
+<td>Euler</td>
+</tr>
+</tbody>
+</table>
+<p>The ontology states them (<code>tvbo:integratesBy</code>), and a backend that gains a solver states it there and in <code>tvbo.run.backends.BACKENDS</code>.</p>
+</section>
+<section id="further-targets" class="level3">
+<h3 class="anchored" data-anchor-id="further-targets">Further targets</h3>
 <p>Also reachable via <code>exp.run(format=…)</code> as forward/export targets (documented under <a href="../Interoperability/index.html">Interoperability</a>, not part of the planner capability matrix):</p>
 <table class="caption-top table">
 <thead>
@@ -5027,13 +5076,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>FEM PDE solver</td>
 <td>surface / field neural PDEs</td>
 </tr>
-<tr class="odd">
-<td><code>neuroml</code> (<code>nml</code>, <code>lems</code>)</td>
-<td>NeuroML / LEMS</td>
-<td>standards-compliant export + run</td>
-</tr>
 </tbody>
 </table>
+</section>
 <section id="the-cuda-backend" class="level3">
 <h3 class="anchored" data-anchor-id="the-cuda-backend">The <code>cuda</code> backend</h3>
 <p><code>render_code("cuda")</code> emits a RateML-style CUDA kernel, one <code>__global__</code> function per model integrating every node in a time loop with the delay history held in a ring buffer, and <code>exp.run("cuda")</code> compiles it with <a href="https://documen.tician.de/pycuda/">PyCUDA</a> and launches it across <code>n_work_items</code> parameter sets in parallel. Its reason to exist is that last part: a parameter sweep costs one launch, not one simulation per point.</p>
@@ -5123,7 +5168,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><em>(none; everything fans out)</em></td>
 </tr>
 <tr class="odd">
-<td><code>numpy</code></td>
+<td><code>python</code></td>
 <td><em>(none)</em></td>
 </tr>
 </tbody>
@@ -5168,7 +5213,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="source-of-truth" class="level2">
 <h2 class="anchored" data-anchor-id="source-of-truth">Source of truth</h2>
-<p>The capability matrix the workflow planner reads lives in <strong>code</strong> (<code>tvbo.run.backends.BACKENDS</code>, a fast <code>dict[str, BackendSpec]</code> with no RDFLib import); the <strong>ontology</strong> (<code>ontology/tvb-o-axioms.ttl §4.1</code>) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology, and no test compares the two, so they can disagree: the vectorisable axes exist only in code. Run <code>tvbo workflow backends</code> for the live table.</p>
+<p>The capability matrix the workflow planner reads lives in <strong>code</strong> (<code>tvbo.run.backends.BACKENDS</code>, a fast <code>dict[str, BackendSpec]</code> with no RDFLib import); the <strong>ontology</strong> (<code>ontology/tvb-o-axioms.ttl §4.1</code>) declares the same vocabulary for reasoners and the platform UI. The table is written by hand, not read from the ontology. A test holds the tasks, capabilities and integration methods of the two equal; the vectorisable axes and an engine’s own solvers (<code>scipy</code> of PyRates) exist only in code. Run <code>tvbo workflow backends</code> for the live table.</p>
 </section>
 <section id="see-also" class="level2">
 <h2 class="anchored" data-anchor-id="see-also">See also</h2>

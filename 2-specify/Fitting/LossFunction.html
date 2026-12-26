@@ -4917,14 +4917,14 @@ window.Quarto = {
 <section id="loading-functions-from-yaml" class="level2">
 <h2 class="anchored" data-anchor-id="loading-functions-from-yaml">Loading Functions from YAML</h2>
 <p>Functions are defined in YAML and loaded using the extended <code>Function</code> and <code>LossFunction</code> classes:</p>
-<div id="445c54a7" class="cell" data-execution_count="1">
+<div id="9ab350d2" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Function, LossFunction</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
 <section id="example-correlation-function" class="level2">
 <h2 class="anchored" data-anchor-id="example-correlation-function">Example: Correlation Function</h2>
 <p>From <a href="../../examples/fitting/JR_tvboptim.html">JR_tvboptim.qmd</a>:</p>
-<div id="7eddfdf8" class="cell" data-execution_count="2">
+<div id="a7279f70" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># YAML specification for correlation function</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>correlation_yaml <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: correlation</span></span>
@@ -4951,7 +4951,7 @@ window.Quarto = {
 </div>
 <section id="generate-executable-code" class="level3">
 <h3 class="anchored" data-anchor-id="generate-executable-code">Generate Executable Code</h3>
-<div id="61d9f3fa" class="cell" data-execution_count="3">
+<div id="4a410229" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate JAX code using the render_code method</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>jax_code <span class="op">=</span> corr_func.render_code(<span class="bu">format</span><span class="op">=</span><span class="st">"jax"</span>)</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(jax_code)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -4966,7 +4966,7 @@ window.Quarto = {
 <section id="example-loss-function-with-aggregation" class="level2">
 <h2 class="anchored" data-anchor-id="example-loss-function-with-aggregation">Example: Loss Function with Aggregation</h2>
 <p>The loss function extends Function with aggregation over dimensions:</p>
-<div id="97ffa61d" class="cell" data-execution_count="4">
+<div id="fd07f48a" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># YAML specification for loss function</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>loss_yaml <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: spectral_correlation</span></span>
@@ -4993,7 +4993,7 @@ window.Quarto = {
 </div>
 <section id="generate-loss-function-code-with-aggregation" class="level3">
 <h3 class="anchored" data-anchor-id="generate-loss-function-code-with-aggregation">Generate Loss Function Code with Aggregation</h3>
-<div id="1c5a0c13" class="cell" data-execution_count="5">
+<div id="6eea952e" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Generate loss function code with aggregation</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co"># inner_func_names tells the generator which functions are user-defined</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>loss_code <span class="op">=</span> loss_func.render_code(inner_func_names<span class="op">=</span>[<span class="st">"correlation"</span>])</span>
@@ -5015,7 +5015,7 @@ window.Quarto = {
 <section id="execute-with-real-data" class="level2">
 <h2 class="anchored" data-anchor-id="execute-with-real-data">Execute with Real Data</h2>
 <p>Use the <code>to_callable</code> method to generate and execute the function:</p>
-<div id="74fc5037" class="cell" data-execution_count="6">
+<div id="67457cff" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> jax.numpy <span class="im">as</span> jnp</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> jax</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5034,7 +5034,7 @@ window.Quarto = {
 </div>
 <section id="execute-loss-function-with-multi-node-data" class="level3">
 <h3 class="anchored" data-anchor-id="execute-loss-function-with-multi-node-data">Execute Loss Function with Multi-Node Data</h3>
-<div id="ab3d0701" class="cell" data-execution_count="7">
+<div id="efbe3acc" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> jax</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Create callable loss function</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Pass correlation function in namespace since it's referenced</span></span>

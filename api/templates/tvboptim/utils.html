@@ -7612,13 +7612,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.templates.tvboptim.utils.resolve_solver_kwargs" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.templates.tvboptim.utils.resolve_solver_kwargs">resolve_solver_kwargs</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb145"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb145-1"><a href="#cb145-1" aria-hidden="true" tabindex="-1"></a>templates.tvboptim.utils.resolve_solver_kwargs(</span>
-<span id="cb145-2"><a href="#cb145-2" aria-hidden="true" tabindex="-1"></a>    integration,</span>
-<span id="cb145-3"><a href="#cb145-3" aria-hidden="true" tabindex="-1"></a>    dt,</span>
-<span id="cb145-4"><a href="#cb145-4" aria-hidden="true" tabindex="-1"></a>    is_diffrax<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb145-5"><a href="#cb145-5" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb145"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb145-1"><a href="#cb145-1" aria-hidden="true" tabindex="-1"></a>templates.tvboptim.utils.resolve_solver_kwargs(integration, dt)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Map the backend-neutral <code>integration.differentiation</code> strategy onto native-solver kwargs, returned as a ready-to-emit string (e.g.&nbsp;<code>"grad_horizon=100, block_size=50"</code>).</p>
-<p><code>truncation_window</code> / <code>checkpoint_interval</code> are in ms of simulated time; the native JAX solver counts integration steps, so they are converted with <code>dt</code>. Diffrax has no such knobs, so <code>is_diffrax=True</code> yields <code>""</code>. Shared by the experiment and solver templates so the mapping lives in one place rather than being duplicated in both mako blocks.</p>
+<p><code>truncation_window</code> / <code>checkpoint_interval</code> are in ms of simulated time; the native JAX solver counts integration steps, so they are converted with <code>dt</code>. Shared by the experiment and solver templates so the mapping lives in one place rather than being duplicated in both mako blocks.</p>
 </section>
 <section id="tvbo.templates.tvboptim.utils.resolve_step_expression" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.templates.tvboptim.utils.resolve_step_expression">resolve_step_expression</h3>

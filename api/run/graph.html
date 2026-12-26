@@ -4984,7 +4984,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>coupling</td>
 <td></td>
-<td>A <a href="../../api/classes/coupling.html#Coupling"><code>Coupling</code></a>, which every node’s input goes through, a node without afferents included; or <code>None</code>, which leaves every node uncoupled.</td>
+<td>A <a href="../../api/classes/coupling.html#Coupling"><code>Coupling</code></a>, which every node’s input goes through, a node without afferents included, and without the edges’ delays where it is declared <code>delayed: false</code>; or <code>None</code>, which leaves every node uncoupled.</td>
 <td><em>required</em></td>
 </tr>
 </tbody>

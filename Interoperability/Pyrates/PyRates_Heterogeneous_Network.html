@@ -4913,7 +4913,7 @@ window.Quarto = {
 </section>
 <section id="define-three-different-dynamics" class="level2">
 <h2 class="anchored" data-anchor-id="define-three-different-dynamics">Define Three Different Dynamics</h2>
-<div id="9007a214" class="cell" data-execution_count="1">
+<div id="924bd179" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Slow Hopf oscillator - the DRIVER (~0.05 Hz period)</span></span>
@@ -4987,7 +4987,7 @@ window.Quarto = {
 </section>
 <section id="create-simulationexperiment-with-network" class="level2">
 <h2 class="anchored" data-anchor-id="create-simulationexperiment-with-network">Create SimulationExperiment with Network</h2>
-<div id="1dc7fc4f" class="cell" data-execution_count="2">
+<div id="50a67cf8" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> yaml</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Network</span>
@@ -5081,7 +5081,7 @@ window.Quarto = {
 <section id="export-to-pyrates-yaml" class="level2">
 <h2 class="anchored" data-anchor-id="export-to-pyrates-yaml">Export to PyRates YAML</h2>
 <p>The streamlined API exports directly via <code>SimulationExperiment.to_yaml(format="pyrates")</code>:</p>
-<div id="58693cf1" class="cell" data-execution_count="3">
+<div id="3ba694f4" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Provide minimal integration settings required by the schema</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>exp.integration.duration <span class="op">=</span> <span class="fl">200.0</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>exp.integration.step_size <span class="op">=</span> <span class="fl">0.01</span></span>
@@ -5180,7 +5180,7 @@ HeterogeneousModulation:
 </code></pre>
 </div>
 </div>
-<div id="e5ba7987" class="cell" data-execution_count="4">
+<div id="1a525a40" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run with PyRates backend - returns TVBO TimeSeries</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>exp.integration.duration <span class="op">=</span> <span class="fl">300.0</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>exp.integration.step_size <span class="op">=</span> <span class="fl">0.01</span></span>
@@ -5202,10 +5202,10 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 1.1456952690004982s.</code></pre>
+        ...finished after 1.13604456900066s.</code></pre>
 </div>
 </div>
-<div id="25045485" class="cell" data-execution_count="5">
+<div id="3b491739" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Check the result format</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(res)</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="ch">\n</span><span class="ss">Data shape: </span><span class="sc">{</span>res<span class="sc">.</span>data<span class="sc">.</span>shape<span class="sc">}</span><span class="ss">  →  (time, state_vars, nodes, modes)"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -5217,7 +5217,7 @@ Simulation Progress
 Data shape: (30000, 4, 3)  →  (time, state_vars, nodes, modes)</code></pre>
 </div>
 </div>
-<div id="1383dc5c" class="cell" data-execution_count="6">
+<div id="5991c54a" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>res.get_region(<span class="st">'Excitable'</span>).plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="6">
 <div>
@@ -5231,7 +5231,7 @@ Data shape: (30000, 4, 3)  →  (time, state_vars, nodes, modes)</code></pre>
 <section id="run-in-pyrates" class="level2">
 <h2 class="anchored" data-anchor-id="run-in-pyrates">Run in PyRates</h2>
 <p>For manual control, you can still run PyRates directly:</p>
-<div id="24fd7696" class="cell" data-execution_count="7">
+<div id="7c3fbe11" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shutil</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyrates.frontend <span class="im">import</span> CircuitTemplate</span>
@@ -5276,14 +5276,14 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 1.1473898260010174s.
+        ...finished after 1.1596986450003897s.
 Simulated 30000 time points over 300 ms</code></pre>
 </div>
 </div>
 </section>
 <section id="visualize" class="level2">
 <h2 class="anchored" data-anchor-id="visualize">Visualize</h2>
-<div id="a5328d74" class="cell" data-execution_count="8">
+<div id="c466dd73" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5332,7 +5332,7 @@ Simulated 30000 time points over 300 ms</code></pre>
 </section>
 <section id="phase-relationship-analysis" class="level2">
 <h2 class="anchored" data-anchor-id="phase-relationship-analysis">Phase Relationship Analysis</h2>
-<div id="bb1c3cb5" class="cell" data-execution_count="9">
+<div id="6f31d6de" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">10</span>, <span class="dv">4</span>))</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Overlay all three normalized to similar scale</span></span>
@@ -5425,7 +5425,7 @@ Simulated 30000 time points over 300 ms</code></pre>
 </section>
 <section id="define-plasticity-dynamics" class="level2">
 <h2 class="anchored" data-anchor-id="define-plasticity-dynamics">Define Plasticity Dynamics</h2>
-<div id="eeab4717" class="cell" data-execution_count="10">
+<div id="c1136c45" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Tsodyks-Markram sho#rt-term plasticity model</span></span>
@@ -5557,7 +5557,7 @@ Simulated 30000 time points over 300 ms</code></pre>
 </section>
 <section id="create-network-with-plastic-synapses" class="level2">
 <h2 class="anchored" data-anchor-id="create-network-with-plastic-synapses">Create Network with Plastic Synapses</h2>
-<div id="f6e1c8da" class="cell" data-execution_count="11">
+<div id="4eac8d4c" class="cell" data-execution_count="11">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> yaml</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Network</span>
@@ -5679,7 +5679,7 @@ Edges:
 </section>
 <section id="export-and-run" class="level2">
 <h2 class="anchored" data-anchor-id="export-and-run">Export and Run</h2>
-<div id="2dde8b3d" class="cell" data-execution_count="12">
+<div id="21dd223d" class="cell" data-execution_count="12">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shutil</span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyrates.frontend <span class="im">import</span> CircuitTemplate</span>
@@ -5753,14 +5753,14 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 0.20811121500082663s.
+        ...finished after 0.20391496799857123s.
 Simulated 5000 time points</code></pre>
 </div>
 </div>
 </section>
 <section id="visualize-plasticity-effects" class="level2">
 <h2 class="anchored" data-anchor-id="visualize-plasticity-effects">Visualize Plasticity Effects</h2>
-<div id="55a9e4a0" class="cell" data-execution_count="13">
+<div id="193682f2" class="cell" data-execution_count="13">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">5</span>, <span class="dv">1</span>, figsize<span class="op">=</span>(<span class="dv">12</span>, <span class="dv">12</span>), sharex<span class="op">=</span><span class="va">True</span>)</span>
@@ -5821,7 +5821,7 @@ Simulated 5000 time points</code></pre>
 </section>
 <section id="compare-synaptic-outputs" class="level2">
 <h2 class="anchored" data-anchor-id="compare-synaptic-outputs">Compare Synaptic Outputs</h2>
-<div id="6b06ba72" class="cell" data-execution_count="14">
+<div id="15b7707d" class="cell" data-execution_count="14">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">12</span>, <span class="dv">5</span>))</span>
 <span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>ax.plot(t, result_plasticity[<span class="st">"pre"</span>], <span class="st">'k'</span>, lw<span class="op">=</span><span class="dv">2</span>, alpha<span class="op">=</span><span class="fl">0.3</span>, label<span class="op">=</span><span class="st">"Pre-synaptic input"</span>)</span>

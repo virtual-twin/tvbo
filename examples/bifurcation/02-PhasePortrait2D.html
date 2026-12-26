@@ -4939,7 +4939,7 @@ A = \begin{pmatrix} a_{11} &amp; a_{12} \\ a_{21} &amp; a_{22} \end{pmatrix}
 </tbody>
 </table>
 <p>with <span class="math inline">\(\Delta = (\mathrm{tr}\,A)^2 - 4\det A\)</span>. We sweep all four cases with <strong>identical plotting code</strong>: only the <code>rhs</code> strings change.</p>
-<div id="8fd2a787" class="cell" data-execution_count="1">
+<div id="8ed2a99e" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -4973,7 +4973,7 @@ A = \begin{pmatrix} a_{11} &amp; a_{12} \\ a_{21} &amp; a_{22} \end{pmatrix}
 <section id="phase-planes-for-the-four-canonical-cases" class="level2">
 <h2 class="anchored" data-anchor-id="phase-planes-for-the-four-canonical-cases">Phase planes for the four canonical cases</h2>
 <p>Each panel uses the new <code>kind='phaseplane'</code> shortcut, which overlays the vector field with the two <strong>nullclines</strong> (<span class="math inline">\(\dot x_1 = 0\)</span> in blue, <span class="math inline">\(\dot x_2 = 0\)</span> in red) and marks the <strong>fixed points</strong> detected on the grid (black circles). Axis limits are set declaratively via the YAML <code>domain.lo / hi</code>.</p>
-<div id="5c659978" class="cell" data-execution_count="2">
+<div id="af2e2721" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">2</span>, <span class="dv">2</span>, figsize<span class="op">=</span>(<span class="dv">9</span>, <span class="dv">8</span>))</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax, (label, (r1, r2)) <span class="kw">in</span> <span class="bu">zip</span>(axes.flat, CASES.items()):</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    dyn <span class="op">=</span> Dynamics.from_string(make_yaml(r1, r2, label.replace(<span class="st">" "</span>, <span class="st">""</span>)))</span>
@@ -4998,7 +4998,7 @@ A = \begin{pmatrix} a_{11} &amp; a_{12} \\ a_{21} &amp; a_{22} \end{pmatrix}
 <section id="saddle-case-in-isolation-phaseportraitsaddle.png" class="level2">
 <h2 class="anchored" data-anchor-id="saddle-case-in-isolation-phaseportraitsaddle.png">Saddle case in isolation (<code>PhasePortraitSaddle.png</code>)</h2>
 <p>The legacy figure focuses on the saddle with <span class="math inline">\(A = \begin{pmatrix} 1 &amp; -1 \\ -1 &amp; -1 \end{pmatrix}\)</span>, <span class="math inline">\(\lambda_{\pm} = \pm\sqrt 2\)</span>:</p>
-<div id="706170e4" class="cell" data-execution_count="3">
+<div id="95d9b1d0" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>dyn <span class="op">=</span> Dynamics.from_string(make_yaml(<span class="st">"x1 - x2"</span>, <span class="st">"-x1 - x2"</span>, <span class="st">"Saddle2D"</span>))</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>dyn.plot(<span class="st">"x1"</span>, <span class="st">"x2"</span>, kind<span class="op">=</span><span class="st">"phaseplane"</span>, n_trajectories<span class="op">=</span><span class="dv">4</span>, duration<span class="op">=</span><span class="dv">10</span>)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>plt.gca().set_xlim(<span class="op">-</span><span class="dv">2</span>, <span class="dv">2</span>)<span class="op">;</span> plt.gca().set_ylim(<span class="op">-</span><span class="dv">2</span>, <span class="dv">2</span>)</span>

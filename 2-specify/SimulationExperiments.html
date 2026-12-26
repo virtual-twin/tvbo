@@ -4890,7 +4890,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="quick-start" class="level2">
 <h2 class="anchored" data-anchor-id="quick-start">Quick Start</h2>
-<div id="a99ee980" class="cell" data-execution_count="1">
+<div id="efe8663a" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics, SimulationExperiment</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_db(<span class="st">"ReducedWongWangExcInh"</span>)</span>
@@ -4914,7 +4914,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="from-a-dynamics-object" class="level3">
 <h3 class="anchored" data-anchor-id="from-a-dynamics-object">From a <code>Dynamics</code> object</h3>
 <p>The simplest experiment is just a model. Defaults are filled in for coupling, network, integrator, and monitors:</p>
-<div id="71d99d4d" class="cell" data-execution_count="2">
+<div id="0afa9326" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_db(<span class="st">"Generic2dOscillator"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(dynamics<span class="op">=</span>model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
@@ -4927,7 +4927,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>Loaded from YAML.</strong> See <a href="#from-a-yaml-file"><code>from_file</code></a> and <code>from_string</code>.</li>
 <li><strong>Pointed at semantically.</strong> A dict with an <code>iri</code> CURIE identifying the source. The IRI’s prefix selects the source (<code>tvbo:</code> for the built-in ontology, but also e.g.&nbsp;<code>neuroml:</code>, <code>kg:</code>, …); the rest of the dict is backfilled from that source.</li>
 </ol>
-<div id="99fa2d6c" class="cell" data-execution_count="3">
+<div id="91d15db9" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment(</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    dynamics<span class="op">=</span>{<span class="st">"name"</span>: <span class="st">"ReducedWongWang"</span>, <span class="st">"iri"</span>: <span class="st">"tvbo:models/ReducedWongWangExcInh"</span>},</span>
@@ -4946,7 +4946,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="from-the-built-in-database" class="level3">
 <h3 class="anchored" data-anchor-id="from-the-built-in-database">From the built-in database</h3>
 <p>TVBO ships a curated set of full experiment specifications. Load any of them by name:</p>
-<div id="723a7ce9" class="cell" data-execution_count="4">
+<div id="c05cda61" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>SimulationExperiment.list_db()[:<span class="dv">10</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="4">
 <pre><code>['AdaptiveExponentialIF_Ex8',
@@ -5034,20 +5034,20 @@ Warning
 </section>
 <section id="inspecting-an-experiment" class="level2">
 <h2 class="anchored" data-anchor-id="inspecting-an-experiment">Inspecting an Experiment</h2>
-<div id="d7a83b5d" class="cell" data-execution_count="5">
+<div id="606d777e" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>SimulationExperiment3</code></pre>
 </div>
 </div>
-<div id="726e2e43" class="cell" data-execution_count="6">
+<div id="62d1f69a" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Full parameter collection (model + coupling + integrator + network)</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="bu">list</span>(exp.parameters)[:<span class="dv">8</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="6">
 <pre><code>['dynamics', 'network', 'coupling']</code></pre>
 </div>
 </div>
-<div id="10f729ab" class="cell" data-execution_count="7">
+<div id="aa6a4f01" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Symbolic representation of the right-hand side</span></span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>exp.symbolic()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="7">
@@ -5083,7 +5083,7 @@ Warning
   w_p: 1.4}}</code></pre>
 </div>
 </div>
-<div id="d1826f46" class="cell" data-execution_count="8">
+<div id="db847c3b" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Round-trip through YAML</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp.to_yaml()[:<span class="dv">400</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
@@ -5114,7 +5114,7 @@ dynamics:
 <section id="running" class="level2">
 <h2 class="anchored" data-anchor-id="running">Running</h2>
 <p><code>exp.run(format=..., **kwargs)</code> configures delays, generates code for the requested backend, executes it, and returns an <a href="../4-run/Results.html"><code>ExperimentResult</code></a>:</p>
-<div id="1dae542a" class="cell" data-execution_count="9">
+<div id="428c0e71" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> exp.run(<span class="st">"jax"</span>, duration<span class="op">=</span><span class="dv">5_000</span>)</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">type</span>(result).<span class="va">__name__</span>, <span class="st">"→"</span>, result.integration.data.shape)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
@@ -5147,7 +5147,7 @@ dynamics:
 <section id="inspecting-generated-code" class="level2">
 <h2 class="anchored" data-anchor-id="inspecting-generated-code">Inspecting Generated Code</h2>
 <p>You can render the simulator code without executing it (useful for debugging or for using the kernel outside TVBO):</p>
-<div id="b8cb07e2" class="cell" data-execution_count="10">
+<div id="8874bd72" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp.render_code(<span class="st">"jax"</span>)[:<span class="dv">600</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>import logging
@@ -5165,7 +5165,7 @@ def cfun(weights, history, current_state, p, delay_indices, t):
 
     x_j = jnp.array(
         [
-            history[0, delay_indices[0].T, delay_indices[1]],
+            history[0, delay_indices[0], delay_indices[1]],
         ]
     )
 
@@ -5183,7 +5183,7 @@ import jax.numpy as jnp
 
 
 def dfun(current_state, t, cX, _p):
- </code></pre>
+   </code></pre>
 </div>
 </div>
 <p>See <a href="../3-generate/CodeGeneration.html">Code Generation &amp; Export</a> for the full list of supported targets.</p>

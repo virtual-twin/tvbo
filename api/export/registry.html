@@ -4967,7 +4967,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    model_events<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>    timing<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>    noise<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    states_method<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Descriptor for an export backend.</p>
 <section id="methods" class="level4">
 <h4 class="anchored" data-anchor-id="methods">Methods</h4>
@@ -5054,7 +5055,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="#tvbo.export.registry.refuse_undrawn_noise">refuse_undrawn_noise</a></td>
-<td>Raise where the backend <em>key</em> draws no noise (<code>ExportFormat.noise</code>, else <code>RUN_ONLY_NOISE</code>) and a noise of <em>experiment</em> drives a state variable (<code>SimulationExperiment.noise_driven</code>), which the backend would integrate without it: the one check <code>render</code> and the run path share.</td>
+<td>Raise where the backend <em>key</em> would integrate <em>experiment</em> without a noise it declares, by how it draws noise (<code>ExportFormat.noise</code>, else <code>RUN_ONLY_NOISE</code>): one that draws none refuses a noise that drives a state variable (<code>SimulationExperiment.noise_driven</code>), and one that draws a state variable’s own refuses the amplitude <code>integration.noise</code> declares for the whole run. The one check <code>render</code> and the run path share.</td>
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.export.registry.refuse_unhonoured_timing">refuse_unhonoured_timing</a></td>
@@ -5233,7 +5234,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.export.registry.refuse_undrawn_noise" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.export.registry.refuse_undrawn_noise">refuse_undrawn_noise</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>export.registry.refuse_undrawn_noise(experiment, key)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Raise where the backend <em>key</em> draws no noise (<code>ExportFormat.noise</code>, else <code>RUN_ONLY_NOISE</code>) and a noise of <em>experiment</em> drives a state variable (<code>SimulationExperiment.noise_driven</code>), which the backend would integrate without it: the one check <code>render</code> and the run path share.</p>
+<p>Raise where the backend <em>key</em> would integrate <em>experiment</em> without a noise it declares, by how it draws noise (<code>ExportFormat.noise</code>, else <code>RUN_ONLY_NOISE</code>): one that draws none refuses a noise that drives a state variable (<code>SimulationExperiment.noise_driven</code>), and one that draws a state variable’s own refuses the amplitude <code>integration.noise</code> declares for the whole run. The one check <code>render</code> and the run path share.</p>
 </section>
 <section id="tvbo.export.registry.refuse_unhonoured_timing" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.export.registry.refuse_unhonoured_timing">refuse_unhonoured_timing</h3>

@@ -7444,11 +7444,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.CouplingStageEvaluation.per_stage">per_stage</a></td>
-<td>Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim’s native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage’s state and refuses it over a delayed one, whose history read it cannot shift to a stage’s time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. tvboptim’s diffrax solvers and PyRates integrate this way whatever is declared.</td>
+<td>Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim’s native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage’s state and refuses it over a delayed one, whose history read it cannot shift to a stage’s time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. PyRates integrates this way whatever is declared.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.CouplingStageEvaluation.per_step">per_step</a></td>
-<td>Evaluate the coupling once per integration step and hold it across the step’s stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim’s native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex’s summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. tvboptim’s diffrax solvers and PyRates re-evaluate the coupling at every stage whatever is declared.</td>
+<td>Evaluate the coupling once per integration step and hold it across the step’s stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim’s native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex’s summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.</td>
 </tr>
 </tbody>
 </table>
@@ -11167,166 +11167,170 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Millivolt</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.datamodel.pydantic.UnitEnum.mV2_per_ms3">mV2_per_ms3</a></td>
+<td>Square millivolt per cubic millisecond (dispersion of white noise on the rate of change of a potential)</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mV_per_ms">mV_per_ms</a></td>
 <td>Millivolt per millisecond</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mV_per_s">mV_per_s</a></td>
 <td>Millivolt per second</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.m_per_s">m_per_s</a></td>
 <td>Metre per second</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.m_per_s2">m_per_s2</a></td>
 <td>Metre per second squared (acceleration)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.min">min</a></td>
 <td>Minute (60 s)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mm">mm</a></td>
 <td>Millimetre</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mm_per_ms">mm_per_ms</a></td>
 <td>Millimetre per millisecond (= m/s)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mmol_per_m3">mmol_per_m3</a></td>
 <td>Millimole per cubic metre (mmol/m³), a thousandth of mM</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mol_per_cm3">mol_per_cm3</a></td>
 <td>Mole per cubic centimetre (mol/cm³)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mol_per_m3">mol_per_m3</a></td>
 <td>Mole per cubic metre (mol/m³), which is millimolar exactly: one mM is one mmol per litre and a litre is 10⁻³ m³.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.mol_per_m_per_A_per_s">mol_per_m_per_A_per_s</a></td>
 <td>Mole per metre per ampere per second (concentration-current coupling)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.ms">ms</a></td>
 <td>Millisecond</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.nA">nA</a></td>
 <td>Nanoampere</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.nF">nF</a></td>
 <td>Nanofarad</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.nS">nS</a></td>
 <td>Nanosiemens</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.nS_per_mV">nS_per_mV</a></td>
 <td>Nanosiemens per millivolt</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.ns">ns</a></td>
 <td>Nanosecond</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.ohm">ohm</a></td>
 <td>Ohm (Ω)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.pA">pA</a></td>
 <td>Picoampere</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.pF">pF</a></td>
 <td>Picofarad</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.pS">pS</a></td>
 <td>Picosiemens</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_m2">per_m2</a></td>
 <td>Per square metre (m⁻²)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_mV">per_mV</a></td>
 <td>Reciprocal millivolt (mV⁻¹)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_mm2">per_mm2</a></td>
 <td>Per square millimetre (mm⁻²). The unit of a Laplace-Beltrami eigenvalue and of Gaussian curvature.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_ms">per_ms</a></td>
 <td>Per millisecond (ms⁻¹)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_nC">per_nC</a></td>
 <td>Reciprocal nanocoulomb (nC⁻¹)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_pC">per_pC</a></td>
 <td>Reciprocal picocoulomb (pC⁻¹)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_s">per_s</a></td>
 <td>Per second (s⁻¹)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.per_unit">per_unit</a></td>
 <td>Per-unit (dimensionless power-systems convention)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.percent">percent</a></td>
 <td>Percent (%)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.rad">rad</a></td>
 <td>Radian</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.rad_per_ms">rad_per_ms</a></td>
 <td>Radian per millisecond</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.rad_per_s">rad_per_s</a></td>
 <td>Radian per second (angular velocity)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.s">s</a></td>
 <td>Second</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.s2">s2</a></td>
 <td>Second squared (inertia constant)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.uA_per_cm2">uA_per_cm2</a></td>
 <td>Microampere per square centimetre (current density)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.uF_per_cm2">uF_per_cm2</a></td>
 <td>Microfarad per square centimetre (specific capacitance)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.uS">uS</a></td>
 <td>Microsiemens</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.um3">um3</a></td>
 <td>Cubic micrometre (µm³)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.us">us</a></td>
 <td>Microsecond</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.datamodel.pydantic.UnitEnum.year">year</a></td>
 <td>Julian year (365.25 d)</td>
 </tr>

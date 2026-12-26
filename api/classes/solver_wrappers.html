@@ -4828,6 +4828,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
   <li><a href="#tvbo.classes.solver_wrappers.ModelEventSolver" id="toc-tvbo.classes.solver_wrappers.ModelEventSolver" class="nav-link" data-scroll-target="#tvbo.classes.solver_wrappers.ModelEventSolver">ModelEventSolver</a></li>
+  <li><a href="#tvbo.classes.solver_wrappers.adaptive_solver" id="toc-tvbo.classes.solver_wrappers.adaptive_solver" class="nav-link" data-scroll-target="#tvbo.classes.solver_wrappers.adaptive_solver">adaptive_solver</a></li>
   <li><a href="#tvbo.classes.solver_wrappers.delegating_solver" id="toc-tvbo.classes.solver_wrappers.delegating_solver" class="nav-link" data-scroll-target="#tvbo.classes.solver_wrappers.delegating_solver">delegating_solver</a></li>
   </ul></li>
   </ul></li>
@@ -4844,7 +4845,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.classes.solver_wrappers" class="level1">
 <h1>solver_wrappers</h1>
 <p><code>classes.solver_wrappers</code></p>
-<p>tvbo’s wrappers of a tvboptim native solver, each delegating the integration step and transforming what goes in or comes out.</p>
+<p>tvbo’s native solvers for tvboptim: wrappers that delegate the integration step and transform what goes in or comes out, and the adaptive methods tvboptim has no native step for.</p>
 <p>tvboptim owns the step (<code>NativeSolver.step</code>) and wraps it itself in <code>BoundedSolver</code>; tvbo wraps it the same way where a declaration asks for something tvboptim does not do. Every integration path funnels through <code>solver.step</code>, so one wrapper covers all of them. tvboptim is imported when a wrapper is first built, as a backend dependency.</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
@@ -4861,6 +4862,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Wrap a native solver so the events a model declares act after each step: <code>apply(state, params)</code> returns the stepped state with every event whose condition holds applied.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.classes.solver_wrappers.adaptive_solver">adaptive_solver</a></td>
+<td>The native solver class that integrates each step by diffrax’s <em>method</em> (<code>Dopri5</code>, <code>Tsit5</code>), choosing its own substeps from the two tolerances, neither held below what the state’s precision resolves.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.classes.solver_wrappers.delegating_solver">delegating_solver</a></td>
 <td>The base class of tvbo’s solver wrappers: a <code>NativeSolver</code> holding <em>base_solver</em> and reading its scan settings from it.</td>
 </tr>
@@ -4872,9 +4877,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Wrap a native solver so the events a model declares act after each step: <code>apply(state, params)</code> returns the stepped state with every event whose condition holds applied.</p>
 <p>The affect lands before the coupling history and the recorded output read the step’s state, so both see it, as LEMS and Brian2 apply a reset within the step that crossed the threshold.</p>
 </section>
+<section id="tvbo.classes.solver_wrappers.adaptive_solver" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.classes.solver_wrappers.adaptive_solver">adaptive_solver</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>classes.solver_wrappers.adaptive_solver(method, abs_tol, rel_tol)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The native solver class that integrates each step by diffrax’s <em>method</em> (<code>Dopri5</code>, <code>Tsit5</code>), choosing its own substeps from the two tolerances, neither held below what the state’s precision resolves.</p>
+<p>A step ends on the declared step size, so the output grid, the delay history, a streamed observable, bounds and model events work as for any native solver, which tvboptim’s <code>DiffraxSolver</code> leaves out. Noise enters at the end of the step, as in tvboptim’s <code>RungeKutta4</code>. A step that fails, on a state that is no longer finite or needs more substeps than diffrax allows, returns NaN, so one diverging run of a sweep leaves the others as they are.</p>
+</section>
 <section id="tvbo.classes.solver_wrappers.delegating_solver" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.classes.solver_wrappers.delegating_solver">delegating_solver</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>classes.solver_wrappers.delegating_solver()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>classes.solver_wrappers.delegating_solver()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The base class of tvbo’s solver wrappers: a <code>NativeSolver</code> holding <em>base_solver</em> and reading its scan settings from it.</p>
 <p>It skips <code>NativeSolver.__init__</code>, as <code>BoundedSolver</code> does, so wrapping cannot silently drop a block size or a gradient horizon.</p>
 

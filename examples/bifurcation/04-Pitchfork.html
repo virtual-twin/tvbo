@@ -4890,7 +4890,7 @@ window.Quarto = {
 \]</span></p>
 <p>Equilibria: <span class="math inline">\(x = 0\)</span> for all <span class="math inline">\(a\)</span>, plus <span class="math inline">\(x_{\pm} = \pm\sqrt{a}\)</span> for <span class="math inline">\(a &gt; 0\)</span>. The Jacobian at the trivial branch is <span class="math inline">\(f'(0) = a\)</span>, so <span class="math inline">\(x = 0\)</span> is <em>stable</em> for <span class="math inline">\(a &lt; 0\)</span> and <em>unstable</em> for <span class="math inline">\(a &gt; 0\)</span>. The two non-trivial branches inherit stability from the loss-of-stability of the trivial one.</p>
 <p>This is the canonical <em>symmetry-breaking</em> bifurcation: the system has the symmetry <span class="math inline">\(x \mapsto -x\)</span>, and at the bifurcation point a pair of asymmetric solutions emerges from the symmetric one.</p>
-<div id="a6c2bde1" class="cell" data-execution_count="1">
+<div id="b91b8106" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics, Continuation, SimulationExperiment</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -4934,7 +4934,7 @@ window.Quarto = {
 </div>
 <section id="phase-line-fx-across-the-bifurcation" class="level2">
 <h2 class="anchored" data-anchor-id="phase-line-fx-across-the-bifurcation">Phase line <span class="math inline">\(f(x)\)</span> across the bifurcation</h2>
-<div id="006d003a" class="cell" data-execution_count="2">
+<div id="c5debcb6" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> np.linspace(<span class="op">-</span><span class="dv">2</span>, <span class="dv">2</span>, <span class="dv">400</span>)</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>fig, axes <span class="op">=</span> plt.subplots(<span class="dv">1</span>, <span class="dv">3</span>, figsize<span class="op">=</span>(<span class="dv">12</span>, <span class="fl">3.6</span>), sharey<span class="op">=</span><span class="va">True</span>)</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> ax, a <span class="kw">in</span> <span class="bu">zip</span>(axes, [<span class="op">-</span><span class="fl">0.5</span>, <span class="fl">0.0</span>, <span class="fl">1.0</span>]):</span>
@@ -4964,14 +4964,14 @@ window.Quarto = {
 <section id="auto-07p-numcont" class="level2">
 <h2 class="anchored" data-anchor-id="auto-07p-numcont">AUTO-07p (NumCont)</h2>
 <p>Mirrors the standalone <code>PitchFork.py</code> example: AUTO-07p time-integrates the YAML-defined system to a steady state, then continues in both directions of <span class="math inline">\(a\)</span> via <code>bothside: true</code>.</p>
-<div id="ece8fd66" class="cell" data-execution_count="3">
+<div id="0490008d" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>result_auto <span class="op">=</span> exp.run(<span class="st">"auto-07p"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>result_auto.continuations[<span class="st">"pf_in_a"</span>].plot(VOI<span class="op">=</span><span class="st">"x"</span>)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>plt.gca().set_xlim(<span class="op">-</span><span class="dv">1</span>, <span class="dv">2</span>)<span class="op">;</span> plt.gca().set_ylim(<span class="op">-</span><span class="fl">1.5</span>, <span class="fl">1.5</span>)<span class="op">;</span> plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>gfortran -g -fopenmp -O -c /tmp/tvbo_numcont_Pitchfork_idix9f9i/model.f90 -o /tmp/tvbo_numcont_Pitchfork_idix9f9i/model.o
-gfortran -g -fopenmp -O /tmp/tvbo_numcont_Pitchfork_idix9f9i/model.o -o /tmp/tvbo_numcont_Pitchfork_idix9f9i/model.exe /auto-07p/lib/*.o
-Starting /tmp/tvbo_numcont_Pitchfork_idix9f9i/model ...
+<pre><code>gfortran -g -fopenmp -O -c /tmp/tvbo_numcont_Pitchfork_vocpibuu/model.f90 -o /tmp/tvbo_numcont_Pitchfork_vocpibuu/model.o
+gfortran -g -fopenmp -O /tmp/tvbo_numcont_Pitchfork_vocpibuu/model.o -o /tmp/tvbo_numcont_Pitchfork_vocpibuu/model.exe /auto-07p/lib/*.o
+Starting /tmp/tvbo_numcont_Pitchfork_vocpibuu/model ...
 
   BR    PT  TY  LAB       a          L2-NORM          x       
    1     1  EP    1   1.00000E+00   1.00000E+00   1.00000E+00
@@ -4980,9 +4980,9 @@ Starting /tmp/tvbo_numcont_Pitchfork_idix9f9i/model ...
    1    30        4   1.99564E+00   1.41267E+00   1.41267E+00
    1    31  EP    5   2.04280E+00   1.42927E+00   1.42927E+00
 
- Total Time    0.972E-03
-/tmp/tvbo_numcont_Pitchfork_idix9f9i/model ... done
-Starting /tmp/tvbo_numcont_Pitchfork_idix9f9i/model ...
+ Total Time    0.923E-03
+/tmp/tvbo_numcont_Pitchfork_vocpibuu/model ... done
+Starting /tmp/tvbo_numcont_Pitchfork_vocpibuu/model ...
 
   BR    PT  TY  LAB       a          L2-NORM          x       
    1     1  EP    1   1.00000E+00   1.00000E+00   1.00000E+00
@@ -5011,8 +5011,8 @@ Starting /tmp/tvbo_numcont_Pitchfork_idix9f9i/model ...
    2    40       20   1.78000E+00   0.00000E+00   2.89113-277
    2    45  EP   21   2.03000E+00   0.00000E+00  -7.23149-308
 
- Total Time    0.295E-02
-/tmp/tvbo_numcont_Pitchfork_idix9f9i/model ... done
+ Total Time    0.292E-02
+/tmp/tvbo_numcont_Pitchfork_vocpibuu/model ... done
 Merge done
 Saving to b.pf_in_a, s.pf_in_a, and d.pf_in_a ... done</code></pre>
 </div>
@@ -5028,7 +5028,7 @@ Saving to b.pf_in_a, s.pf_in_a, and d.pf_in_a ... done</code></pre>
 <section id="d-bifurcation-surface-a-x-t" class="level2">
 <h2 class="anchored" data-anchor-id="d-bifurcation-surface-a-x-t">3D bifurcation surface <span class="math inline">\((a, x, t)\)</span></h2>
 <p>A pedagogical view: integrate the system from a small positive perturbation across a finite time horizon for many values of <span class="math inline">\(a\)</span>, and stack the trajectories along the <span class="math inline">\(a\)</span>-axis. The convergence to <span class="math inline">\(x \to +\sqrt a\)</span> for <span class="math inline">\(a &gt; 0\)</span> and to <span class="math inline">\(x \to 0\)</span> for <span class="math inline">\(a &lt; 0\)</span> is visible as a 3-D surface.</p>
-<div id="24915b02" class="cell" data-execution_count="4">
+<div id="6f2676af" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> mpl_toolkits.mplot3d <span class="im">import</span> Axes3D  <span class="co"># noqa: F401</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>a_grid <span class="op">=</span> np.linspace(<span class="op">-</span><span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">60</span>)</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> np.linspace(<span class="dv">0</span>, <span class="dv">8</span>, <span class="dv">200</span>)</span>

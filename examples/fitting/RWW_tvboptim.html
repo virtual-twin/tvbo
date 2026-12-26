@@ -4854,7 +4854,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Worked experiments</span></nav>
 <p>Complete BOLD functional connectivity simulation &amp; optimization: simulation, exploration, global and regional parameter fitting.</p>
-<div id="15d1b4b7" class="cell" data-execution_count="1">
+<div id="447cc423" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"1"</span>)</span>
@@ -4905,12 +4905,12 @@ INFO [tvbo.run]   grid batch 56/61 (91%)
 INFO [tvbo.run]   grid batch 58/61 (95%)
 INFO [tvbo.run]   grid batch 60/61 (98%)
 INFO [tvbo.run]   grid batch 61/61 (100%)
-INFO [tvbo.run] [+237s]   Explorations complete.
-INFO [tvbo.run] [+237s] STEP 4: Running optimization...
-INFO [tvbo.run] [+237s]   Multi-stage optimization: 2 stages
-INFO [tvbo.run] [+237s] 
+INFO [tvbo.run] [+234s]   Explorations complete.
+INFO [tvbo.run] [+234s] STEP 4: Running optimization...
+INFO [tvbo.run] [+234s]   Multi-stage optimization: 2 stages
+INFO [tvbo.run] [+234s] 
 &gt;&gt;&gt; Stage 1/2: global_optimization
-INFO [tvbo.run] [+237s]     Free parameters: w, G
+INFO [tvbo.run] [+234s]     Free parameters: w, G
 INFO [tvbo.run]   step 0/300: loss=0.291606
 INFO [tvbo.run]   step 10/300: loss=0.283962
 INFO [tvbo.run]   step 20/300: loss=0.25312
@@ -4941,10 +4941,10 @@ INFO [tvbo.run]   step 260/300: loss=0.242931
 INFO [tvbo.run]   step 270/300: loss=0.2428
 INFO [tvbo.run]   step 280/300: loss=0.242667
 INFO [tvbo.run]   step 290/300: loss=0.242532
-INFO [tvbo.run] [+638s] 
+INFO [tvbo.run] [+613s] 
 &gt;&gt;&gt; Stage 2/2: regional_optimization
-INFO [tvbo.run] [+638s]     Free parameters: w, I_o
-INFO [tvbo.run] [+638s]     Warmup from: global_optimization
+INFO [tvbo.run] [+613s]     Free parameters: w, I_o
+INFO [tvbo.run] [+613s]     Warmup from: global_optimization
 INFO [tvbo.run]   step 0/200: loss=0.242396
 INFO [tvbo.run]   step 10/200: loss=0.204258
 INFO [tvbo.run]   step 20/200: loss=0.186013
@@ -4965,8 +4965,8 @@ INFO [tvbo.run]   step 160/200: loss=0.156627
 INFO [tvbo.run]   step 170/200: loss=0.154665
 INFO [tvbo.run]   step 180/200: loss=0.154846
 INFO [tvbo.run]   step 190/200: loss=0.154361
-INFO [tvbo.run] [+905s]   Multi-stage optimization complete
-INFO [tvbo.run] [+905s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+870s]   Multi-stage optimization complete
+INFO [tvbo.run] [+870s] Experiment complete.</code></pre>
 </div>
 </div>
 <section id="results" class="level2">
@@ -5165,7 +5165,7 @@ INFO [tvbo.run] [+905s] Experiment complete.</code></pre>
 <div class="cell-output cell-output-stderr">
 <pre><code>/usr/local/lib/python3.13/site-packages/jax/_src/numpy/util.py:117: UserWarning: Explicitly requested dtype float64 requested in dtype is not available, and will be truncated to dtype float32. To enable more dtypes, set the jax_enable_x64 configuration option or the JAX_ENABLE_X64 shell environment variable. See https://github.com/jax-ml/jax#current-gotchas for more.
   to_dtype, weak_type = dtypes.lattice_result_type(*args)
-/tmp/ipykernel_20674/3570480498.py:131: DeprecationWarning: Network.weights is deprecated; use Network.matrix("weight") instead.
+/tmp/ipykernel_20683/3570480498.py:131: DeprecationWarning: Network.weights is deprecated; use Network.matrix("weight") instead.
   mean_conn = exp.network.weights.mean(axis=1)</code></pre>
 </div>
 <div class="cell-output cell-output-display">

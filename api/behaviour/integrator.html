@@ -4920,7 +4920,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#tvbo.behaviour.integrator.IntegratorBehaviour.enrich">enrich</a></td>
-<td>Fill the ontology-derived fields that are still unset. Idempotent.</td>
+<td>Fill the ontology-derived fields that are still unset, and those that hold the scheme of another method the ontology knows, which <code>method</code> named when they were filled. Idempotent.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.behaviour.integrator.IntegratorBehaviour.execute">execute</a></td>
@@ -4930,12 +4930,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="#tvbo.behaviour.integrator.IntegratorBehaviour.render_code">render_code</a></td>
 <td>Render the integrator as source code for the requested backend.</td>
 </tr>
+<tr class="even">
+<td><a href="#tvbo.behaviour.integrator.IntegratorBehaviour.states_own_scheme">states_own_scheme</a></td>
+<td>Whether this integrator writes out an update expression of its own, and not the scheme <code>enrich</code> fills in for a method the ontology knows.</td>
+</tr>
 </tbody>
 </table>
 <section id="tvbo.behaviour.integrator.IntegratorBehaviour.enrich" class="level5">
 <h5 class="anchored" data-anchor-id="tvbo.behaviour.integrator.IntegratorBehaviour.enrich">enrich</h5>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>behaviour.integrator.IntegratorBehaviour.enrich(source<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Fill the ontology-derived fields that are still unset. Idempotent.</p>
+<p>Fill the ontology-derived fields that are still unset, and those that hold the scheme of another method the ontology knows, which <code>method</code> named when they were filled. Idempotent.</p>
 <p>The same verb as :meth:<code>IriEnrichable.enrich</code>, and the same gap-filling contract, but its own implementation and no <em>key</em>: an integrator names an ontology method rather than a curated entity, so there is nothing for the database to answer and nothing to redirect the lookup at.</p>
 </section>
 <section id="tvbo.behaviour.integrator.IntegratorBehaviour.execute" class="level5">
@@ -5064,9 +5068,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-
-
 </section>
+</section>
+<section id="tvbo.behaviour.integrator.IntegratorBehaviour.states_own_scheme" class="level5">
+<h5 class="anchored" data-anchor-id="tvbo.behaviour.integrator.IntegratorBehaviour.states_own_scheme">states_own_scheme</h5>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>behaviour.integrator.IntegratorBehaviour.states_own_scheme()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether this integrator writes out an update expression of its own, and not the scheme <code>enrich</code> fills in for a method the ontology knows.</p>
+
+
 </section>
 </section>
 </section>

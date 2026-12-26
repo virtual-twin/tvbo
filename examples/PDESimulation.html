@@ -4971,7 +4971,7 @@ M\,\dot{\mathbf{u}} = A\,\mathbf{u} + M\,\mathbf{f}(\mathbf{u},t)
 <p>A minimal diffusion example on a unit square, using scikit-fem’s built-in mesh generators.</p>
 <section id="step-1-create-a-triangle-mesh-and-experiment-yaml" class="level3">
 <h3 class="anchored" data-anchor-id="step-1-create-a-triangle-mesh-and-experiment-yaml">Step 1 — Create a triangle mesh and experiment YAML</h3>
-<div id="0e2598ec" class="cell" data-execution_count="1">
+<div id="e115be71" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile, os, yaml</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> meshio</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
@@ -5034,7 +5034,7 @@ M\,\dot{\mathbf{u}} = A\,\mathbf{u} + M\,\mathbf{f}(\mathbf{u},t)
 </section>
 <section id="step-2-run-the-simulation" class="level3">
 <h3 class="anchored" data-anchor-id="step-2-run-the-simulation">Step 2 — Run the simulation</h3>
-<div id="a41b3222" class="cell" data-execution_count="2">
+<div id="c4062d26" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment.from_file(yaml_path)</span>
@@ -5061,7 +5061,7 @@ Time: 0.00 to 1.00, dt=0.010</code></pre>
 </section>
 <section id="step-3-animate-the-diffusion" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-animate-the-diffusion">Step 3 — Animate the diffusion</h3>
-<div id="f0ecb2a1" class="cell" data-execution_count="3">
+<div id="2825de7a" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.tri <span class="im">as</span> mtri</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> matplotlib.colors <span class="im">import</span> PowerNorm</span>
@@ -5112,7 +5112,7 @@ Time: 0.00 to 1.00, dt=0.010</code></pre>
 <p>Diffusion on a cortical surface mesh (fsLR 32k), using the <code>mesh_file</code> attribute to reference an external GIFTI file directly. The cortical midthickness surface is a closed manifold (no boundary), so the Dirichlet BC has no effect and total mass is conserved, so the field spreads but doesn’t decay.</p>
 <section id="setup-and-run" class="level3">
 <h3 class="anchored" data-anchor-id="setup-and-run">Setup and run</h3>
-<div id="046194f8" class="cell" data-execution_count="4">
+<div id="83df6297" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> templateflow.api <span class="im">as</span> tfa</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> nibabel <span class="im">as</span> nib</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5169,7 +5169,7 @@ Time: 0.00 to 1.00, dt=0.010</code></pre>
 </section>
 <section id="animate-with-bsplot" class="level3">
 <h3 class="anchored" data-anchor-id="animate-with-bsplot">Animate with bsplot</h3>
-<div id="a9a2c742" class="cell" data-execution_count="5">
+<div id="9edae433" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> matplotlib.colors <span class="im">import</span> PowerNorm</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bsplot.surface <span class="im">import</span> plot_surf</span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bsplot.animate <span class="im">import</span> animate_axes</span>
@@ -5236,7 +5236,7 @@ Time: 0.00 to 1.00, dt=0.010</code></pre>
 <p><span class="math display">\[
 \gamma^{-2}\,\partial_{tt}\phi + 2\gamma^{-1}\,\partial_t\phi + \phi - \nabla\!\cdot\!\big(r_s(\mathbf{x})^2 \nabla \phi\big) = Q
 \]</span></p>
-<div id="d7f05c29" class="cell" data-execution_count="6">
+<div id="868e6129" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>gamma <span class="op">=</span> <span class="fl">2.0</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>exp_wave <span class="op">=</span> {</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">'label'</span>: <span class="st">'Damped wave with heterogeneous propagation scale'</span>,</span>
@@ -5275,7 +5275,7 @@ states: ['phi', 'w'], U shape (401, 2, 145)</code></pre>
 </div>
 </div>
 <p>For the spatially uniform mode the Laplacian vanishes and the system is exactly critically damped, <span class="math inline">\(\phi = \phi_0(1+\gamma t)e^{-\gamma t}\)</span>, which is how the backend is verified:</p>
-<div id="f766d789" class="cell" data-execution_count="7">
+<div id="5e269d97" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>t3 <span class="op">=</span> np.arange(U3.shape[<span class="dv">0</span>]) <span class="op">*</span> <span class="fl">0.005</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>analytic <span class="op">=</span> (<span class="dv">1</span> <span class="op">+</span> gamma <span class="op">*</span> t3) <span class="op">*</span> np.exp(<span class="op">-</span>gamma <span class="op">*</span> t3)</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"max deviation from the analytic envelope: </span><span class="sc">{</span>np<span class="sc">.</span><span class="bu">abs</span>(U3[:, <span class="dv">0</span>, :].mean(axis<span class="op">=</span><span class="dv">1</span>) <span class="op">-</span> analytic)<span class="sc">.</span><span class="bu">max</span>()<span class="sc">:.2e}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -5292,7 +5292,7 @@ states: ['phi', 'w'], U shape (401, 2, 145)</code></pre>
 \]</span></p>
 <p>and integrate a few hundred of those instead. With constant coefficients this is an <strong>exact reformulation</strong> of the PDE, not an approximation of it, so the only error is the one introduced by stopping the sum. Having both routes in one framework is what turns that from a claim into a measurement.</p>
 <p>The demonstration needs a closed curved surface, because that is the cortical case: no boundary anywhere, so a Dirichlet condition would constrain nothing.</p>
-<div id="0af7aa77" class="cell" data-execution_count="8">
+<div id="9c2ebf18" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> scipy.linalg <span class="im">import</span> eigh</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5326,7 +5326,7 @@ states: ['phi', 'w'], U shape (401, 2, 145)</code></pre>
 </div>
 </div>
 <p>The equation is <span class="citation" data-cites="Pang2023"><a href="#ref-Pang2023" role="doc-biblioref">[1]</a></span>’s, at their fitted parameters, driven by a 1 ms pulse declared as an <code>events:</code> entry. The backend substitutes it into the equation that names it:</p>
-<div id="0784e518" class="cell" data-execution_count="9">
+<div id="358acae4" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>GAMMA, R_S, DT, STEPS <span class="op">=</span> <span class="fl">116.0</span>, <span class="fl">28.9</span>, <span class="fl">1e-4</span>, <span class="dv">200</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>exp_modal <span class="op">=</span> {</span>
@@ -5369,7 +5369,7 @@ states: ['phi', 'w'], U shape (401, 2, 145)</code></pre>
 </div>
 </div>
 <p>Now the same system as modal ODEs. Solving <span class="math inline">\(K\psi = \lambda M\psi\)</span> mass-orthonormally gives the discrete eigenbasis; each mode is stepped with the scheme the field solver uses, and the stimulus enters through its own projection <span class="math inline">\(\psi^\top M q\)</span>:</p>
-<div id="826024ee" class="cell" data-execution_count="10">
+<div id="699a3651" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>evals, modes <span class="op">=</span> eigh(meta4[<span class="st">'stiffness_matrix'</span>].toarray(), meta4[<span class="st">'mass_matrix'</span>].toarray())</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>projected_drive <span class="op">=</span> modes.T <span class="op">@</span> (meta4[<span class="st">'mass_matrix'</span>] <span class="op">@</span> patch)</span>
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a></span>

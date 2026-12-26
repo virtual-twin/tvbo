@@ -4954,7 +4954,7 @@ window.Quarto = {
 <section id="run-it" class="level2">
 <h2 class="anchored" data-anchor-id="run-it">Run it</h2>
 <p><code>SimulationStudy.run()</code> executes the whole recipe in process, running both experiments and then the figures they declare, and returns a <code>StudyResult</code>, the study-level counterpart of the <code>ExperimentResult</code> a single experiment’s <code>run()</code> gives back. It is the Python form of <code>tvbo run JR_tvboptim.yaml</code>, on the same orchestration, so a notebook and the command line cannot disagree.</p>
-<div id="d775d5d1" class="cell" data-execution_count="1">
+<div id="f2db61a8" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationStudy</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>study <span class="op">=</span> SimulationStudy.from_file(<span class="st">"JR_tvboptim.yaml"</span>)</span>
@@ -4996,8 +4996,8 @@ INFO [tvbo.run]   grid batch 920/1024 (89%)
 INFO [tvbo.run]   grid batch 960/1024 (93%)
 INFO [tvbo.run]   grid batch 1000/1024 (97%)
 INFO [tvbo.run]   grid batch 1024/1024 (100%)
-INFO [tvbo.run] [+1051s]   Explorations complete.
-INFO [tvbo.run] [+1051s] STEP 4: Running optimization...
+INFO [tvbo.run] [+1036s]   Explorations complete.
+INFO [tvbo.run] [+1036s] STEP 4: Running optimization...
 INFO [tvbo.run]   step 0/151: loss=0.571551
 INFO [tvbo.run]   step 10/151: loss=0.272685
 INFO [tvbo.run]   step 20/151: loss=0.119951
@@ -5014,8 +5014,8 @@ INFO [tvbo.run]   step 120/151: loss=0.063103
 INFO [tvbo.run]   step 130/151: loss=0.0624654
 INFO [tvbo.run]   step 140/151: loss=0.0620147
 INFO [tvbo.run]   step 150/151: loss=0.0616816
-INFO [tvbo.run] [+1090s]   Optimization complete.
-INFO [tvbo.run] [+1090s] Experiment complete.
+INFO [tvbo.run] [+1072s]   Optimization complete.
+INFO [tvbo.run] [+1072s] Experiment complete.
 INFO [tvbo.run.study] done: ExperimentResult
 /usr/local/lib/python3.13/site-packages/jax/_src/numpy/util.py:117: UserWarning: Explicitly requested dtype float64 requested in dtype is not available, and will be truncated to dtype float32. To enable more dtypes, set the jax_enable_x64 configuration option or the JAX_ENABLE_X64 shell environment variable. See https://github.com/jax-ml/jax#current-gotchas for more.
   to_dtype, weak_type = dtypes.lattice_result_type(*args)
@@ -5042,7 +5042,7 @@ INFO [tvbo.run.study] wrote /work/docs/_build/JR_tvboptim/docs/figures/scripts/p
 <section id="the-containers" class="level2">
 <h2 class="anchored" data-anchor-id="the-containers">The containers</h2>
 <p>Each experiment is keyed by the <code>id:</code> the recipe gave it, and <code>results["Startup transient"]</code> reaches the same one by its label. Its outputs come back in the shape they were declared in, so an observation is reached along the path the recipe writes it at. Nothing is positional, here or inside: every axis carries its coordinates, so a region is selected by its name rather than by an index you have to trust.</p>
-<div id="37d6f273" class="cell" data-execution_count="2">
+<div id="3caacdf7" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>fitted <span class="op">=</span> results[<span class="st">"exp-1"</span>].optimizations.spectral_gradient_fit.observations.peak_frequencies</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>fitted.sel(node<span class="op">=</span>[<span class="st">"L.LOG"</span>, <span class="st">"L.SFG"</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="2">
@@ -5768,14 +5768,14 @@ dl.xr-attrs {
 </style><pre class="xr-text-repr-fallback">&lt;xarray.DataArray 'peak_frequencies' (node: 2)&gt; Size: 16B
 array([11.,  7.])
 Coordinates:
-  * node     (node) &lt;U6 48B 'L.LOG' 'L.SFG'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name">'peak_frequencies'</div><ul class="xr-dim-list"><li><span class="xr-has-index">node</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-df093766-22e7-4511-a69f-8cb5e9768d73" class="xr-array-in" type="checkbox" checked=""><label for="section-df093766-22e7-4511-a69f-8cb5e9768d73" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>11.0 7.0</span></div><div class="xr-array-data"><pre>array([11.,  7.])</pre></div></div></li><li class="xr-section-item"><input id="section-530a19ad-a47f-4b66-988e-d7026fbdef6e" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-530a19ad-a47f-4b66-988e-d7026fbdef6e" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(1)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-7ea9e84e-1f65-44ba-8c54-0c537c881514" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-7ea9e84e-1f65-44ba-8c54-0c537c881514" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-1219e885-9342-4656-b37a-7f52aed38c08" class="xr-all-data-in" type="checkbox"><label for="data-all-1219e885-9342-4656-b37a-7f52aed38c08" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">node</span></div><div class="xr-var-dims">(node)</div><div class="xr-var-dtype">&lt;U6</div><div class="xr-var-preview xr-preview">'L.LOG' 'L.SFG'</div><input id="attrs-bc82cac3-d370-4f31-9670-b7eb2e1a09af" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-bc82cac3-d370-4f31-9670-b7eb2e1a09af" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-e164731d-45d4-41d6-84fa-a173e139cf71" class="xr-var-data-in" type="checkbox"><label for="data-e164731d-45d4-41d6-84fa-a173e139cf71" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['L.LOG', 'L.SFG'], dtype='&lt;U6')</pre></div></li></ul></div></li></ul></div></div>
+  * node     (node) &lt;U6 48B 'L.LOG' 'L.SFG'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name">'peak_frequencies'</div><ul class="xr-dim-list"><li><span class="xr-has-index">node</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-5de95618-47ee-4571-b004-eacbdbbeaf08" class="xr-array-in" type="checkbox" checked=""><label for="section-5de95618-47ee-4571-b004-eacbdbbeaf08" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>11.0 7.0</span></div><div class="xr-array-data"><pre>array([11.,  7.])</pre></div></div></li><li class="xr-section-item"><input id="section-619ff021-75f6-478b-8f11-705870dbdcbb" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-619ff021-75f6-478b-8f11-705870dbdcbb" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(1)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-f78b97b4-e639-4200-be62-2d934e7d4074" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-f78b97b4-e639-4200-be62-2d934e7d4074" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-9f9ad3ad-8599-47a2-9420-f4d19f2159e3" class="xr-all-data-in" type="checkbox"><label for="data-all-9f9ad3ad-8599-47a2-9420-f4d19f2159e3" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">node</span></div><div class="xr-var-dims">(node)</div><div class="xr-var-dtype">&lt;U6</div><div class="xr-var-preview xr-preview">'L.LOG' 'L.SFG'</div><input id="attrs-1ac595d1-4f1b-4ffd-94ae-d3e78b8dcec9" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-1ac595d1-4f1b-4ffd-94ae-d3e78b8dcec9" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-459582d4-a195-440d-a99f-cb65d2e6088d" class="xr-var-data-in" type="checkbox"><label for="data-459582d4-a195-440d-a99f-cb65d2e6088d" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['L.LOG', 'L.SFG'], dtype='&lt;U6')</pre></div></li></ul></div></li></ul></div></div>
 </div>
 </div>
 <p>The seed region keeps its 11 Hz and superior frontal cortex has come down to 7 Hz: the gradient the fit was asked for.</p>
 </section>
 <section id="result" class="level2">
 <h2 class="anchored" data-anchor-id="result">Result</h2>
-<div id="067f26b8" class="cell" data-execution_count="3">
+<div id="b1f1371c" class="cell" data-execution_count="3">
 <div class="cell-output cell-output-display" data-execution_count="3">
 <div>
 <figure class="figure">

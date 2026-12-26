@@ -4900,7 +4900,7 @@ window.Quarto = {
 </ol>
 <section id="tldr" class="level2">
 <h2 class="anchored" data-anchor-id="tldr">TL;DR</h2>
-<div id="40c14d05" class="cell" data-execution_count="1">
+<div id="41f4cd2f" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -4954,8 +4954,8 @@ INFO [tvbo.run] [+1s]   Simulation complete.
 INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>2026-12-25 03:09:07,200 - INFO - tvb.storage.h5.encryption.data_encryption_handler - Cannot import syncrypto library.
-2026-12-25 03:09:07,220 - WARNING - builtins - random_state supplied for non-stochastic integration</code></pre>
+<pre><code>2026-12-26 03:03:11,210 - INFO - tvb.storage.h5.encryption.data_encryption_handler - Cannot import syncrypto library.
+2026-12-26 03:03:11,232 - WARNING - builtins - random_state supplied for non-stochastic integration</code></pre>
 </div>
 <div class="cell-output cell-output-display" data-execution_count="1">
 <pre><code>{'jax': {'rmse': 3.0191126578509636e-15, 'corr': 0.9999999999999999},
@@ -5002,7 +5002,7 @@ INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
 <section id="aligning-the-samples" class="level2">
 <h2 class="anchored" data-anchor-id="aligning-the-samples">Aligning the samples</h2>
 <p>Each backend stamps a sample with the time it was taken on the measurement clock, so samples are matched by stamp, not by position: <code>pyramidal_potential</code> keys every sample by its integration step, and the comparison runs over the steps all three report. The first step each backend reports, and how many it reports:</p>
-<div id="38150ab0" class="cell" data-execution_count="2">
+<div id="cea44054" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>{backend: (<span class="bu">min</span>(trace), <span class="bu">len</span>(trace)) <span class="cf">for</span> backend, trace <span class="kw">in</span> traces.items()}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="2">
 <pre><code>{'tvboptim': (1, 1024), 'jax': (1, 1024), 'tvb': (1, 1024)}</code></pre>
@@ -5013,7 +5013,7 @@ INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
 <section id="verifying-the-openings-are-identical" class="level2">
 <h2 class="anchored" data-anchor-id="verifying-the-openings-are-identical">Verifying the openings are identical</h2>
 <p>Before debugging dynamics, confirm every backend starts from the same state. In this experiment each node declares its whole opening state. Its longest tract takes 80 steps, so for the first 80 steps the coupling reads the delay history, and a backend that filled the history with anything but the opening would disagree there. The recipe:</p>
-<div id="a64450b0" class="cell" data-execution_count="3">
+<div id="f1ba320d" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> importlib.resources <span class="im">import</span> files</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>((files(<span class="st">"tvbo"</span>) <span class="op">/</span> <span class="st">"database"</span> <span class="op">/</span> <span class="st">"experiments"</span> <span class="op">/</span> <span class="ss">f"</span><span class="sc">{</span>EXPERIMENT<span class="sc">}</span><span class="ss">.yaml"</span>).read_text())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>

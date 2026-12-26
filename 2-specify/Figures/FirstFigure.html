@@ -5115,7 +5115,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="the-python-tab">The Python tab</h2>
 <p>The Python tab is generated, not written. <code>python_source</code> reads the YAML as the loader reads it, with anchors, merge keys and <code>!include</code> resolved, and writes one constructor call per mapping the schema types as a class. A keyed collection such as <code>panels</code> becomes the list of its members, each stating its key once (<code>panel_key="a"</code>). The tests build both forms of every figure on these pages and require the two records to be equal, so the tabs cannot disagree.</p>
 <p>The generator is not specific to figures. It takes any datamodel class:</p>
-<div id="d498fa1d" class="cell" data-execution_count="4">
+<div id="136f83a2" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.codegen.python_source <span class="im">import</span> python_source</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5140,7 +5140,7 @@ simulation_experiment = SimulationExperiment(
 <section id="the-script-it-compiles-to" class="level2">
 <h2 class="anchored" data-anchor-id="the-script-it-compiles-to">The script it compiles to</h2>
 <p><code>render</code> draws the figure into the study’s figures directory and returns it, with the path of the script that drew it in <code>script</code>. Every resolved choice is written into that script as a literal: the container’s absolute path, the output, the encoding, the axis limits. Here is the function that draws panel <code>a</code>, with the study’s directory shortened to <code>&lt;study&gt;</code>:</p>
-<div id="caad5364" class="cell" data-execution_count="5">
+<div id="d24ba53d" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Figure</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>figure <span class="op">=</span> Figure.from_file(root <span class="op">/</span> <span class="st">"spec"</span> <span class="op">/</span> <span class="st">"fig-01_desc-activity_figure.yaml"</span>)</span>
@@ -5149,7 +5149,7 @@ simulation_experiment = SimulationExperiment(
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(script[start:script.index(<span class="st">"</span><span class="ch">\n\n\n</span><span class="st">"</span>, start)].replace(<span class="bu">str</span>(root.resolve()), <span class="st">"&lt;study&gt;"</span>))</span>
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="ch">\n</span><span class="ss">… </span><span class="sc">{</span><span class="bu">len</span>(script.splitlines())<span class="sc">}</span><span class="ss"> lines in all"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>wrote /tmp/tvbo-FigureGallery-bf52aa1b3d8e8370/study/docs/figures/activity.png
+<pre><code>wrote /tmp/tvbo-FigureGallery-836d0031db1e86c8/study/docs/figures/activity.png
 def _panel_a(fig, ax, _pos=None):
     """Panel a — cartesian."""
     _ds = _open('&lt;study&gt;/derivatives/tvbo/exp-1_model-JansenRit_result.h5')

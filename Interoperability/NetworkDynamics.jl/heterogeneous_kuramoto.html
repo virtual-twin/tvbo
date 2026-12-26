@@ -4898,7 +4898,7 @@ window.Quarto = {
 <p>Per-node parameter overrides set heterogeneous natural frequencies.</p>
 <section id="yaml-specification" class="level2">
 <h2 class="anchored" data-anchor-id="yaml-specification">YAML Specification</h2>
-<div id="69647833" class="cell" data-execution_count="1">
+<div id="052d6263" class="cell" data-execution_count="1">
 <div class="cell-output cell-output-display" data-execution_count="1">
 <style>pre { line-height: 125%; }
 td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
@@ -5395,13 +5395,13 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </tbody>
 </table>
 <p><strong>References</strong></p>
-<p>Cabral, J., Hugues, E., Sporns, O., &amp; Deco, G. (2011). Role of local network oscillations in resting-state functional connectivity. <em>NeuroImage</em>, <em>57</em>(1), 130–139. <a href="https://doi.org/10.1016/j.neuroimage.2011.04.010" class="uri">https://doi.org/10.1016/j.neuroimage.2011.04.010</a></p>
 <p>Strogatz, S. H. (2000). From Kuramoto to Crawford: exploring the onset of synchronization in populations of coupled oscillators. <em>Physica D: Nonlinear Phenomena</em>, <em>143</em>(1–4), 1–20. <a href="https://doi.org/10.1016/s0167-2789(00)00094-4" class="uri">https://doi.org/10.1016/s0167-2789(00)00094-4</a></p>
-<p>Kuramoto, Y. (1975). Self-entrainment of a Population of Coupled Nonlinear Oscillators. <em>International Symposium on Mathematical Problems in Theoretical Physics</em>, <em>39</em>. <a href="https://doi.org/10.1007/bfb0013365" class="uri">https://doi.org/10.1007/bfb0013365</a> - https://juliadynamics.github.io/NetworkDynamics.jl/stable/generated/heterogeneous_system/ - Kuramoto, Y. (1975). Self-entrainment of a population of coupled non-linear oscillators.</p>
+<p>Kuramoto, Y. (1975). Self-entrainment of a Population of Coupled Nonlinear Oscillators. <em>International Symposium on Mathematical Problems in Theoretical Physics</em>, <em>39</em>. <a href="https://doi.org/10.1007/bfb0013365" class="uri">https://doi.org/10.1007/bfb0013365</a></p>
+<p>Cabral, J., Hugues, E., Sporns, O., &amp; Deco, G. (2011). Role of local network oscillations in resting-state functional connectivity. <em>NeuroImage</em>, <em>57</em>(1), 130–139. <a href="https://doi.org/10.1016/j.neuroimage.2011.04.010" class="uri">https://doi.org/10.1016/j.neuroimage.2011.04.010</a> - https://juliadynamics.github.io/NetworkDynamics.jl/stable/generated/heterogeneous_system/ - Kuramoto, Y. (1975). Self-entrainment of a population of coupled non-linear oscillators.</p>
 </section>
 <section id="generated-julia-code" class="level2">
 <h2 class="anchored" data-anchor-id="generated-julia-code">Generated Julia Code</h2>
-<div id="212bd9a6" class="cell" data-execution_count="3">
+<div id="50cf0696" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment.from_file(<span class="st">"yaml/heterogeneous_kuramoto.yaml"</span>)</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>Code(exp.render_code(<span class="st">"networkdynamics"</span>), language<span class="op">=</span><span class="st">'julia'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -5652,7 +5652,7 @@ span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 
 </section>
 <section id="run-plot" class="level2">
 <h2 class="anchored" data-anchor-id="run-plot">Run &amp; Plot</h2>
-<div id="da4954fa" class="cell" data-execution_count="4">
+<div id="dc690d2d" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>ts <span class="op">=</span> exp.run(<span class="bu">format</span><span class="op">=</span><span class="st">"networkdynamics"</span>)</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>ts.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">

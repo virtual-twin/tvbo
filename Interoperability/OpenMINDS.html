@@ -4877,7 +4877,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment, SimulationStudy</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
-<div id="4a958980" class="cell" data-execution_count="2">
+<div id="5ebed2b0" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>study_yaml <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="st">tvbo_class: tvbo:SimulationStudy</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="st">citekey: Oscillators</span></span>
@@ -4932,10 +4932,10 @@ INFO [tvbo.run] [+0s]   Simulation period: 100.0 ms, dt: 0.1 ms
 INFO [tvbo.run] [+0s]   Simulation complete.
 INFO [tvbo.run] [+0s] Experiment complete.
 INFO [tvbo.run.study] done: ExperimentResult
-INFO [tvbo.run.study] wrote ['/tmp/tmpargx0pgl/derivatives/tvbo/exp-1_model-DampedOscillator_result.h5', '/tmp/tmpargx0pgl/derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml', '/tmp/tmpargx0pgl/derivatives/tvbo/dataset_description.json']</code></pre>
+INFO [tvbo.run.study] wrote ['/tmp/tmp1zfxbpmy/derivatives/tvbo/exp-1_model-DampedOscillator_result.h5', '/tmp/tmp1zfxbpmy/derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml', '/tmp/tmp1zfxbpmy/derivatives/tvbo/dataset_description.json']</code></pre>
 </div>
 <div class="cell-output cell-output-display" data-execution_count="2">
-<pre><code>StudyResult(experiments=['exp-1'], figures=[], results_root='/tmp/tmpargx0pgl/derivatives/tvbo')</code></pre>
+<pre><code>StudyResult(experiments=['exp-1'], figures=[], results_root='/tmp/tmp1zfxbpmy/derivatives/tvbo')</code></pre>
 </div>
 </div>
 <p>The run wrote its result container to <code>derivatives/tvbo/</code> and, in the container’s YAML sidecar, the frozen experiment and a record of the run: the command, the clock, the environment, the files it read and the checksum of what it wrote.</p>
@@ -4943,7 +4943,7 @@ INFO [tvbo.run.study] wrote ['/tmp/tmpargx0pgl/derivatives/tvbo/exp-1_model-Damp
 <section id="export" class="level2">
 <h2 class="anchored" data-anchor-id="export">Export</h2>
 <p><code>to_openminds</code> builds the graph of the recorded runs, validates it against openMINDS v5.0, and returns it as JSON-LD; given a path, it also writes it there. A graph that does not validate is never written. Each run becomes a <code>Simulation</code>, and the study a <code>WorkflowExecution</code> with its runs as stages, configured by the study document:</p>
-<div id="2e3056b8" class="cell" data-execution_count="3">
+<div id="844c5e1c" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>study <span class="op">=</span> SimulationStudy.from_file(<span class="bu">str</span>(spec))</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>graph <span class="op">=</span> study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -4953,8 +4953,8 @@ INFO [tvbo.run.study] wrote ['/tmp/tmpargx0pgl/derivatives/tvbo/exp-1_model-Damp
 <pre><code>{
   "@id": "https://w3id.org/tvbo/exp/Oscillators/exp-1",
   "@type": "https://openminds.om-i.org/types/Simulation",
-  "description": "Run as `ipykernel_launcher.py -f /tmp/tmp2gndxada.json --HistoryManager.hist_file=:memory:`.",
-  "endTime": "2026-12-25T06:01:36+00:00",
+  "description": "Run as `ipykernel_launcher.py -f /tmp/tmpo__rd_4x.json --HistoryManager.hist_file=:memory:`.",
+  "endTime": "2026-12-26T05:52:26+00:00",
   "environment": {
     "@id": "_:000004"
   },
@@ -4972,12 +4972,12 @@ INFO [tvbo.run.study] wrote ['/tmp/tmpargx0pgl/derivatives/tvbo/exp-1_model-Damp
       "@id": "_:000011"
     }
   ],
-  "startTime": "2026-12-25T06:01:34+00:00"
+  "startTime": "2026-12-26T05:52:24+00:00"
 }</code></pre>
 </div>
 </div>
 <p>Each run is identified by its TVB-O IRI, here <code>https://w3id.org/tvbo/exp/Oscillators/exp-1</code>. The files are <code>LocalFile</code> nodes with paths relative to the folder the graph is written to: the study document the run followed, and the container and the frozen spec it wrote. The container carries the checksum the run recorded, and the study document the checksum it has as the graph is written:</p>
-<div id="82455b85" class="cell" data-execution_count="4">
+<div id="424588db" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>files <span class="op">=</span> [node <span class="cf">for</span> node <span class="kw">in</span> graph[<span class="st">"@graph"</span>] <span class="cf">if</span> node[<span class="st">"@type"</span>].endswith(<span class="st">"/LocalFile"</span>)]</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> node <span class="kw">in</span> files:</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(node[<span class="st">"path"</span>], node.get(<span class="st">"hash"</span>, {}).get(<span class="st">"digest"</span>, <span class="st">""</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -4988,7 +4988,7 @@ derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml </code></pre>
 </div>
 </div>
 <p>A <code>SimulationExperiment</code> of the study exports the graph of its own runs:</p>
-<div id="e52757f0" class="cell" data-execution_count="5">
+<div id="3b6b2d1e" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>experiment_graph <span class="op">=</span> study.get_experiment(<span class="dv">1</span>).to_openminds()</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="bu">sorted</span>({node[<span class="st">"@type"</span>].rsplit(<span class="st">"/"</span>, <span class="dv">1</span>)[<span class="op">-</span><span class="dv">1</span>] <span class="cf">for</span> node <span class="kw">in</span> experiment_graph[<span class="st">"@graph"</span>]})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="5">
@@ -5005,7 +5005,7 @@ derivatives/tvbo/exp-1_model-DampedOscillator_result.yaml </code></pre>
 <section id="import" class="level2">
 <h2 class="anchored" data-anchor-id="import">Import</h2>
 <p><code>from_openminds</code> takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as <code>root=</code>. <code>SimulationStudy.from_openminds</code> loads the study document the <code>WorkflowExecution</code> was configured by. <code>SimulationExperiment.from_openminds</code> loads the experiment the graph’s simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; <code>run=</code> names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.</p>
-<div id="52b4a362" class="cell" data-execution_count="6">
+<div id="486d63cc" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>same_study <span class="op">=</span> SimulationStudy.from_openminds(root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>)</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> same_study.model_dump() <span class="op">==</span> study.model_dump()</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5030,7 +5030,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <section id="round-trips" class="level2">
 <h2 class="anchored" data-anchor-id="round-trips">Round trips</h2>
 <p>What comes back from a graph is what was exported, and exporting it again gives the same graph:</p>
-<div id="5d552733" class="cell" data-execution_count="7">
+<div id="d3ec48c1" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>same_study.to_openminds(root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>)</span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>first <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators.jsonld"</span>).read_text())</span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>again <span class="op">=</span> json.loads((root <span class="op">/</span> <span class="st">"Oscillators-again.jsonld"</span>).read_text())</span>

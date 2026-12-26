@@ -4900,18 +4900,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
+<td><a href="#tvbo.utils.INHERITING_SLOTS">INHERITING_SLOTS</a></td>
+<td>The <code>(class, slot)</code> pairs whose record takes what it does not state from another record, a fit’s integration from its experiment’s, so that only the slots it states are written.</td>
+</tr>
+<tr class="even">
 <td><a href="#tvbo.utils.INTEGRATION_METHODS">INTEGRATION_METHODS</a></td>
 <td>Every integration method tvbo accepts, and the extra spellings that name it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.NOISE_SCOPE">NOISE_SCOPE</a></td>
 <td>The prefix of an exploration axis that stands for every noise declaration of the experiment at once.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.ROOT_DIR">ROOT_DIR</a></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.cm">cm</a></td>
 <td></td>
 </tr>
@@ -5584,9 +5588,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.record_dict" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.record_dict">record_dict</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>utils.record_dict(model)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>utils.record_dict(model, stated_only<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A generated Pydantic model as the mapping a record states it by.</p>
-<p>The identifier first, then the schema’s own slot order, which is the order the generated class declares its fields in. A slot holding <code>None</code> or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its <code>iri</code> names gives it or an override set to none over a value, is written as <code>null</code> while it holds none (:func:<code>tvbo.datamodel.dialect.stated_nulls</code>), so the record read back under that <code>iri</code> does not take the value again. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an <code>inf</code> bound stays <code>inf</code> rather than becoming the <code>null</code> a JSON round-trip makes of it.</p>
+<p>The identifier first, then the schema’s own slot order, which is the order the generated class declares its fields in. A slot holding <code>None</code> or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its <code>iri</code> names gives it or an override set to none over a value, is written as <code>null</code> while it holds none (:func:<code>tvbo.datamodel.dialect.stated_nulls</code>), so the record read back under that <code>iri</code> does not take the value again. With <em>stated_only</em>, a default nobody wrote is omitted too, as it is for the records of <code>INHERITING_SLOTS</code>. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an <code>inf</code> bound stays <code>inf</code> rather than becoming the <code>null</code> a JSON round-trip makes of it.</p>
 <p>The one place the Pydantic form of a record is turned into data, so <code>to_yaml</code> and any other consumer cannot disagree about what the record says.</p>
 </section>
 <section id="tvbo.utils.register_recipe_code_paths" class="level3">

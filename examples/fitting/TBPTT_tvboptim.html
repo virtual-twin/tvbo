@@ -4886,7 +4886,7 @@ window.Quarto = {
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Worked experiments</span></nav>
 <p>Why the exact FC-loss gradient breaks past the chaos onset, and how a single <code>integration.differentiation</code> window fixes it. The adiabatic bifurcation envelope, the diagnostics swept over the global coupling <span class="math inline">\(G\)</span> (loss, autodiff gradient, finite-difference ground truth, top Lyapunov exponent) and both optimization legs all derive from <strong>one</strong> experiment YAML via <code>exp.run</code>; only the plotting is hand-written. The figures reproduce the original tvboptim <a href="https://github.com/virtual-twin/tvboptim/blob/main/docs/workflows/TBPTT.qmd"><code>TBPTT.qmd</code></a> workflow through the tvbo declarative pipeline.</p>
 <p>The sweep spreads its points over as many CPU devices as <code>TVBO_XLA_DEVICE_COUNT</code> names. The motivation sweep’s reverse-mode autodiff diagnostic keeps the whole 60 s forward trajectory on tape, so one point already peaks near 13 GB and every extra device multiplies that; one device (the default) builds the page within a 32 GB machine with an identical result, only slower, and the reference uses 4 on a larger host. Eigen’s intra-op threading is off because the devices share one XLA thread pool, in which multithreaded FFTs running on several devices at once can deadlock.</p>
-<div id="227f2a9e" class="cell" data-execution_count="1">
+<div id="c7a78b5f" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"1"</span>)  <span class="co"># the sweep's parallel CPU devices; see above</span></span>
@@ -4924,9 +4924,9 @@ window.Quarto = {
 INFO [tvbo.run] [+0s] STEP 1: Running simulation...
 INFO [tvbo.run] [+11s]   Simulation period: 60000.0 ms, dt: 1.0 ms
 INFO [tvbo.run] [+11s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+29s]   Simulation complete.
-INFO [tvbo.run] [+29s] STEP 2: Running explorations...
-INFO [tvbo.run] [+29s]   &gt; G_sweep
+INFO [tvbo.run] [+28s]   Simulation complete.
+INFO [tvbo.run] [+28s] STEP 2: Running explorations...
+INFO [tvbo.run] [+28s]   &gt; G_sweep
 INFO [tvbo.run]   grid batch 1/16 (6%)
 INFO [tvbo.run]   grid batch 2/16 (12%)
 INFO [tvbo.run]   grid batch 3/16 (18%)
@@ -5002,8 +5002,8 @@ INFO [tvbo.run]   grid batch 72/80 (90%)
 INFO [tvbo.run]   grid batch 75/80 (93%)
 INFO [tvbo.run]   grid batch 78/80 (97%)
 INFO [tvbo.run]   grid batch 80/80 (100%)
-INFO [tvbo.run] [+740s]   Explorations complete.
-INFO [tvbo.run] [+740s] STEP 4: Running optimization...
+INFO [tvbo.run] [+729s]   Explorations complete.
+INFO [tvbo.run] [+729s] STEP 4: Running optimization...
 INFO [tvbo.run]   step 0/100: loss=0.33267
 INFO [tvbo.run]   step 10/100: loss=0.233757
 INFO [tvbo.run]   step 20/100: loss=0.260364
@@ -5014,8 +5014,8 @@ INFO [tvbo.run]   step 60/100: loss=0.242427
 INFO [tvbo.run]   step 70/100: loss=0.258051
 INFO [tvbo.run]   step 80/100: loss=0.292104
 INFO [tvbo.run]   step 90/100: loss=0.250616
-INFO [tvbo.run] [+1055s]   Optimization complete.
-INFO [tvbo.run] [+1055s] Experiment complete.
+INFO [tvbo.run] [+1037s]   Optimization complete.
+INFO [tvbo.run] [+1037s] Experiment complete.
 INFO [tvbo.run] [+0s] STEP 1: Running simulation...
 INFO [tvbo.run] [+1s]   Simulation period: 60000.0 ms, dt: 1.0 ms
 INFO [tvbo.run] [+1s]   Transient period: 20000.0 ms (settled on (-20000.0, 0], warm-started via update_history)
@@ -5031,8 +5031,8 @@ INFO [tvbo.run]   step 60/100: loss=0.331599
 INFO [tvbo.run]   step 70/100: loss=0.331633
 INFO [tvbo.run]   step 80/100: loss=0.331643
 INFO [tvbo.run]   step 90/100: loss=0.331646
-INFO [tvbo.run] [+136s]   Optimization complete.
-INFO [tvbo.run] [+136s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+133s]   Optimization complete.
+INFO [tvbo.run] [+133s] Experiment complete.</code></pre>
 </div>
 </div>
 <section id="the-problem-the-exact-gradient-breaks-at-the-bifurcation" class="level2">
@@ -5127,7 +5127,7 @@ INFO [tvbo.run] [+136s] Experiment complete.</code></pre>
 <span id="cb3-84"><a href="#cb3-84" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stderr">
-<pre><code>/tmp/ipykernel_20742/1267832490.py:83: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
+<pre><code>/tmp/ipykernel_20751/1267832490.py:83: UserWarning: This figure includes Axes that are not compatible with tight_layout, so results might be incorrect.
   plt.tight_layout()</code></pre>
 </div>
 <div class="cell-output cell-output-display">

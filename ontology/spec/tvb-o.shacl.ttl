@@ -275,7 +275,7 @@ tvbo:NamedArray a sh:NodeShape ;
             sh:path tvbo:shape ],
         [ sh:description "Optional unit annotation (e.g. 'nA')." ;
             sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
                         sh:nodeKind sh:Literal ] ) ;
             sh:order 3 ;
             sh:path tvbo:unit ],
@@ -502,7 +502,7 @@ tvbo:SpatialField a sh:NodeShape ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
     sh:property [ sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
                         sh:nodeKind sh:Literal ] ) ;
             sh:order 3 ;
             sh:path tvbo:unit ],
@@ -1189,6 +1189,11 @@ tvbo:AnalysisArgument a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 1 ;
             sh:path tvbo:join ],
+        [ sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 6 ;
+            sh:path tvbo:unit ],
         [ sh:class prov:Entity ;
             sh:description "A labelled array sourced from another experiment's result, an analysis, a dataset, or a curated entity — the cross-container form of a value (WHERE + WHICH + SLICE, PROV ``prov:used``). Mutually exclusive with ``value``; an in-study ``experiment`` or ``analysis`` reference also registers the workflow dependency so the source runs first. On an experiment's function or observation-step argument it is read when the code is rendered or run: the code carries a scalar as it carries a literal and reads an array into a module constant from the file it is staged in, and a network's array is embedded as a module constant." ;
             sh:maxCount 1 ;
@@ -1213,12 +1218,7 @@ tvbo:AnalysisArgument a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:or ( [ ] [ ] ) ;
             sh:order 4 ;
-            sh:path tvbo:value ],
-        [ sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 6 ;
-            sh:path tvbo:unit ] ;
+            sh:path tvbo:value ] ;
     sh:targetClass tvbo:AnalysisArgument .
 
 tvbo:AnalysisExploration a sh:NodeShape ;
@@ -1359,12 +1359,6 @@ tvbo:AnalysisExplorationAxis a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 12 ;
             sh:path tvbo:reduce ],
-        [ sh:description "Optional axis unit (defaults to the referenced Parameter's unit)." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 11 ;
-            sh:path tvbo:unit ],
         [ sh:description "The values the axis takes: numbers on an ``arguments.<name>`` axis, the iris of curated functions on the ``iri`` axis." ;
             sh:or ( [ sh:datatype xsd:float ;
                         sh:nodeKind sh:Literal ] [ sh:datatype xsd:string ;
@@ -1394,6 +1388,12 @@ tvbo:AnalysisExplorationAxis a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
             sh:path tvbo:name ],
+        [ sh:description "Optional axis unit (defaults to the referenced Parameter's unit)." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 11 ;
+            sh:path tvbo:unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -2096,13 +2096,7 @@ tvbo:DisplayScale a sh:NodeShape ;
     rdfs:comment "How one channel's numbers are shown: in another `unit` or at a `factor` of the stored values, counted from an `origin`. At least one of the three is stated, and `unit` and `factor` not together. A channel other than `x`, `y`, `z` or `color`, a factor that is not positive and a unit the stored values cannot be converted to are refused when the figure's script is generated." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:description "The unit the channel is read in: `{x: {unit: s}}` shows a time stored in ms in seconds. The factor is the ratio of the two units, the stored one being the one the study declares for the quantity, so it is never typed; a quantity with no declared unit is dimensionless, so a share converts to `percent` and to nothing else, and a unit of another dimension is refused." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 1 ;
-            sh:path tvbo:unit ],
-        [ sh:datatype xsd:string ;
+    sh:property [ sh:datatype xsd:string ;
             sh:description "The stored value shown as zero: a number, or the parameter of the run that holds it, by name, e.g. `stim.onset` for the onset of the event `stim`, read from the recipe frozen beside the result." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -2120,7 +2114,13 @@ tvbo:DisplayScale a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
-            sh:path tvbo:factor ] ;
+            sh:path tvbo:factor ],
+        [ sh:description "The unit the channel is read in: `{x: {unit: s}}` shows a time stored in ms in seconds. The factor is the ratio of the two units, the stored one being the one the study declares for the quantity, so it is never typed; a quantity with no declared unit is dimensionless, so a share converts to `percent` and to nothing else, and a unit of another dimension is refused." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 1 ;
+            sh:path tvbo:unit ] ;
     sh:targetClass tvbo:DisplayScale .
 
 tvbo:DistributionConfig a sh:NodeShape ;
@@ -2342,7 +2342,13 @@ tvbo:FieldStateVariable a sh:NodeShape ;
     rdfs:comment "A state variable of a partial differential equation, which takes a value at every point of a mesh, with the boundary conditions that it satisfies there." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:datatype xsd:float ;
+    sh:property [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 9 ;
+            sh:path qudt:unit ],
+        [ sh:datatype xsd:float ;
             sh:description "Initial value for the first time derivative, used when equation_order > 1. For a second-order ODE d²x/dt² = f, this sets dx/dt(0). Required by ModelingToolkit.jl to fully specify higher-order initial value problems." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -2462,13 +2468,7 @@ tvbo:FieldStateVariable a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 22 ;
-            sh:path tvbo:history ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 9 ;
-            sh:path qudt:unit ] ;
+            sh:path tvbo:history ] ;
     sh:targetClass tvbo:FieldStateVariable .
 
 tvbo:File a sh:NodeShape ;
@@ -2727,13 +2727,7 @@ tvbo:MeasureSpec a sh:NodeShape ;
     rdfs:comment "Metadata for one phenotype measure, the column entry of a BIDS phenotype sidecar: ``iri`` is its ``TermURL``, ``unit`` its ``Units`` and ``description`` its ``Description``. The same three fields are the ``code``, the ``valueQuantity.code`` and the text of the code of a FHIR ``Observation``. Optional per-measure entry on ``Phenotype.measure_specs``." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 1 ;
-            sh:path qudt:unit ],
-        [ sh:datatype xsd:string ;
+    sh:property [ sh:datatype xsd:string ;
             sh:description "Sub-type within the phenotype (e.g. 'raw', 'unadjusted', 'age-corrected', 'derived', 'RT', 'accuracy')." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -2749,6 +2743,12 @@ tvbo:MeasureSpec a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
             sh:path tvbo:description ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 1 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "Must match the measure name in ``Phenotype.measures``." ;
             sh:maxCount 1 ;
@@ -2776,16 +2776,16 @@ tvbo:NDArray a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 0 ;
             sh:path rdfs:label ],
-        [ sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 5 ;
-            sh:path tvbo:unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 4 ;
             sh:path tvbo:dataLocation ],
+        [ sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 5 ;
+            sh:path tvbo:unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -3014,6 +3014,12 @@ tvbo:Optimization a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 13 ;
             sh:path tvbo:max_iterations ],
+        [ sh:class tvbo:Integrator ;
+            sh:description "The integration of the simulations a fit runs, where it differs from the experiment's: its `method` and error tolerances, `duration`, `differentiation` and `coupling_evaluation`. The simulation the fit returns is run by it too. A slot left out is the experiment's, and so is the whole integration where none is stated. The step size, the settling window, the noise and the `block_size` are always the experiment's, so a fit that states another value for one is refused, and so is an integration on a fit that refines the points of an exploration, which it runs as the exploration did." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:BlankNodeOrIRI ;
+            sh:order 1 ;
+            sh:path tvbo:integration ],
         [ sh:class tvbo:OptimizationStarts ;
             sh:description "Fit from several starts, each repeated with its own noise realisation, as one batched run of a single-stage optimization. Absent, the optimization fits once from its declared initial values." ;
             sh:maxCount 1 ;
@@ -3092,13 +3098,7 @@ tvbo:Optimization a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 15 ;
-            sh:path tvbo:gradient_clip ],
-        [ sh:class tvbo:Integrator ;
-            sh:description "Integration settings for optimization simulations (overrides experiment defaults). If specified, creates a fresh model_fn and state with prepare() before optimization. Can specify different duration, step_size, method than the experiment. If not specified, uses experiment-level integration settings." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:BlankNodeOrIRI ;
-            sh:order 1 ;
-            sh:path tvbo:integration ] ;
+            sh:path tvbo:gradient_clip ] ;
     sh:targetClass tvbo:Optimization .
 
 tvbo:OptimizationStarts a sh:NodeShape ;
@@ -4155,19 +4155,19 @@ tvbo:ResultUnit a sh:NodeShape ;
     rdfs:comment "What one output or coordinate of an analysis is counted in, keyed by its name and written as the unit alone, e.g. ``{lag: ms, power: dB}``." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:description "The unit, from the curated vocabulary or, as on every ``unit`` slot, any other spelling recorded as written." ;
-            sh:maxCount 1 ;
-            sh:minCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 1 ;
-            sh:path qudt:unit ],
-        [ sh:datatype xsd:string ;
+    sh:property [ sh:datatype xsd:string ;
             sh:description "Globally unique identifier for the entity." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 0 ;
-            sh:path schema1:name ] ;
+            sh:path schema1:name ],
+        [ sh:description "The unit, from the curated vocabulary or, as on every ``unit`` slot, any other spelling recorded as written." ;
+            sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 1 ;
+            sh:path qudt:unit ] ;
     sh:targetClass tvbo:ResultUnit .
 
 tvbo:RowGroups a sh:NodeShape ;
@@ -4534,12 +4534,7 @@ tvbo:StepArgument a sh:NodeShape ;
     rdfs:comment "An argument of a `call` step of a study analysis's procedure: a ``value`` passed as written, or the name in scope it reads (``of``), an argument of the analysis, a swept one included, or an earlier step; the two are mutually exclusive, and a string ``value`` equal to a name in scope is refused, so a reference is never taken for text or text for a reference. Only a `call` step reads ``of``, so an argument anywhere else is an ``Argument`` and refuses it." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 5 ;
-            sh:path tvbo:unit ],
-        [ sh:description """Argument value. Can be: - Literal: 1.0, "string", boolean, etc. - Array (nested list): an array-valued constant such as a
+    sh:property [ sh:description """Argument value. Can be: - Literal: 1.0, "string", boolean, etc. - Array (nested list): an array-valued constant such as a
   per-node target vector consumed by the function.
 - Input reference: "input.frequencies" (from source_observation outputs) - Cross-observation: "target_frequencies.peak_freqs" (from another observation)""" ;
             sh:maxCount 1 ;
@@ -4563,6 +4558,11 @@ tvbo:StepArgument a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
             sh:path dcterms:description ],
+        [ sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 5 ;
+            sh:path tvbo:unit ],
         [ sh:class prov:Entity ;
             sh:description "A labelled array sourced from another experiment's result, an analysis, a dataset, or a curated entity — the cross-container form of a value (WHERE + WHICH + SLICE, PROV ``prov:used``). Mutually exclusive with ``value``; an in-study ``experiment`` or ``analysis`` reference also registers the workflow dependency so the source runs first. On an experiment's function or observation-step argument it is read when the code is rendered or run: the code carries a scalar as it carries a literal and reads an array into a module constant from the file it is staged in, and a network's array is embedded as a module constant." ;
             sh:maxCount 1 ;
@@ -4751,12 +4751,6 @@ tvbo:TableIndex a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
             sh:path tvbo:dim ],
-        [ sh:description "Unit of the labels, written on the coordinate." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 0 ;
-            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "The workbook sheet whose `column` labels the dim by position, one label per entry along it in the order the column lists them (`index: {frequency: {sheet: \"Figure 5a_freq_Hz\", column: value}}`), for an array whose labels the source keeps apart from it, as a bare matrix whose frequencies and times lie on sheets of their own. It lets a one-column variable lie on its own values, which a `column` of its own table, an index of its rows, cannot give it. Refused: a sheet or range without `column`, one beside `positional` or `labels`, a column the table does not hold, a blank cell, a column mixing numbers with text, holding numbers as text or repeating a value, and a column of another length than the table holds along the dim." ;
             sh:maxCount 1 ;
@@ -4775,6 +4769,12 @@ tvbo:TableIndex a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 5 ;
             sh:path tvbo:positional ],
+        [ sh:description "Unit of the labels, written on the coordinate." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 0 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "Header of the column whose values label the dim, when it differs from the dim's name; with `sheet` or `range`, the column of that table whose values label the dim by position." ;
             sh:maxCount 1 ;
@@ -4819,6 +4819,12 @@ tvbo:TableVariable a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 4 ;
             sh:path tvbo:range ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 2 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "The workbook sheet the array is on; a delimited text file holds one table and takes none." ;
             sh:maxCount 1 ;
@@ -4837,12 +4843,6 @@ tvbo:TableVariable a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 5 ;
             sh:path tvbo:column ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 2 ;
-            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -6544,6 +6544,12 @@ tvbo:DerivedParameter a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 9 ;
             sh:path tvbo:domain ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 4 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:float ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -6613,12 +6619,6 @@ tvbo:DerivedParameter a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 22 ;
             sh:path tvbo:dims ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 4 ;
-            sh:path qudt:unit ],
         [ sh:description "WHERE this parameter's value comes from — a curated entity's IRI, or a path (resolved against the declaring spec's directory when relative, as `Network.bids_dir` / `Network.data_file` are). The referent is typically a Network with per-node parameters (dscalar pattern), a binary store (HDF5, Zarr, TSV), or the CSV holding the array alone that a CSV save writes for a parameter whose ``measure`` names its path in the companion. Combine with `measure:` to pick one array out of a source that holds several. A sourced value is never inlined into generated code: it is resolved lazily and the backend reads it from storage, so an array of any size costs nothing in the spec or the emitted module. Mutually exclusive with `value:` (a YAML literal, which IS materialised) and with `producer:` (bytes that are computed rather than read). Distinct from the global `iri:` slot, which is reserved for ontology grounding." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:IRI ;
@@ -6750,12 +6750,6 @@ tvbo:Edge a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 1 ;
             sh:path dcterms:description ],
-        [ sh:description "Unit for matrix values (template edges only)" ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 10 ;
-            sh:path tvbo:unit ],
         [ sh:datatype xsd:string ;
             sh:description "Path or name of the Network whose nodes define the source endpoints of this Edge. Symmetric counterpart to `target_network`. Together they let an Edge bridge any two Networks: both unset (within-Network edge), one set (this Network ↔ the named one), or both set (peer-to-peer projection between two other Networks). Accepts either an absolute IRI (peer Network) or the relative-path sentinel `parent` / `parent/parent` (cross-scale up/down via the Node.subnetwork hierarchy)." ;
             sh:maxCount 1 ;
@@ -6786,6 +6780,12 @@ tvbo:Edge a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 4 ;
             sh:path prov:used ],
+        [ sh:description "Unit for matrix values (template edges only)" ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 10 ;
+            sh:path tvbo:unit ],
         [ sh:datatype xsd:boolean ;
             sh:description "Whether the edge is directed. If false, represents a symmetric/bidirectional connection." ;
             sh:maxCount 1 ;
@@ -7070,12 +7070,6 @@ tvbo:ExplorationAxis a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 4 ;
             sh:path tvbo:domain ],
-        [ sh:description "Optional axis unit (defaults to the referenced Parameter's unit)." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 11 ;
-            sh:path tvbo:unit ],
         [ sh:datatype xsd:string ;
             sh:defaultValue "none" ;
             sh:description "Optional decode applied to this axis's value before it is bound to the referenced Parameter: 'none' (default) or 'log10' (the parameter is set to 10 ** value, so an adaptive strategy searches the raw bounds in log10 units — e.g. sigma searched over domain {lo: -2.0, hi: -0.5}). Distinct from a logarithmic grid *spacing*; this is an evaluation-time decode. Forward-compatible with the harmonised `Axis`." ;
@@ -7118,7 +7112,13 @@ tvbo:ExplorationAxis a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 8 ;
-            sh:path prov:used ] ;
+            sh:path prov:used ],
+        [ sh:description "Optional axis unit (defaults to the referenced Parameter's unit)." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 11 ;
+            sh:path tvbo:unit ] ;
     sh:targetClass tvbo:ExplorationAxis .
 
 tvbo:FreeParameter a sh:NodeShape ;
@@ -8816,12 +8816,6 @@ tvbo:TimeSeries a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 0 ;
             sh:path rdfs:label ],
-        [ sh:description "Physical unit of the time series values." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 8 ;
-            sh:path qudt:unit ],
         [ sh:description "Imaging modality or simulation output type." ;
             sh:in ( "BOLD" "EEG" "MEG" "SEEG" "IEEG" ) ;
             sh:maxCount 1 ;
@@ -8844,6 +8838,12 @@ tvbo:TimeSeries a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 3 ;
             sh:path tvbo:data ],
+        [ sh:description "Physical unit of the time series values." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 8 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "BIDS ModelParam reference: path to _param.xml LEMS file." ;
             sh:maxCount 1 ;
@@ -10173,18 +10173,17 @@ tvbo:Integrator a sh:NodeShape ;
     rdfs:comment "Fixed-step or adaptive ODE integrator with TVB-specific extensions (noise, transient time, etc.). Inherits abs_tol, rel_tol from Solver; `method` defaults to Heun." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:defaultValue "per_step" ;
-            sh:description "Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim's native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and tvboptim's diffrax solvers and PyRates always integrate per_stage, whatever is declared (CouplingStageEvaluation states each value's behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor." ;
-            sh:in ( "per_stage" "per_step" ) ;
-            sh:maxCount 1 ;
-            sh:order 20 ;
-            sh:path tvbo:coupling_evaluation ],
-        [ sh:datatype xsd:boolean ;
+    sh:property [ sh:datatype xsd:boolean ;
             sh:description "Whether the result container keeps the run's trajectory, as `integration__trajectory`. True keeps it beside every other output, false keeps it out, so a timed forward run declared that way stores its timing record alone; left unset, a run that writes nothing else (no exploration, observation, continuation or fit) keeps it. Saving every output (`tvbo run --save-all`) keeps it whatever this says. A run declared false that recorded nothing else, on a backend that records nothing of its own, is refused when its result is saved. Observations computed from the trajectory are kept or not by their own `record`." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 5 ;
             sh:path tvbo:record ],
+        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
+            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
+            sh:maxCount 1 ;
+            sh:order 0 ;
+            sh:path tvbo:time_unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -10223,12 +10222,6 @@ tvbo:Integrator a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 16 ;
             sh:path tvbo:intermediate_expressions ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 1 ;
-            sh:path qudt:unit ],
         [ sh:class tvbo:Noise ;
             sh:maxCount 1 ;
             sh:nodeKind sh:BlankNodeOrIRI ;
@@ -10269,11 +10262,12 @@ tvbo:Integrator a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 2 ;
             sh:path tvbo:parameters ],
-        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
-            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
+        [ sh:defaultValue "per_step" ;
+            sh:description "Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim's native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and PyRates always integrates per_stage, whatever is declared (CouplingStageEvaluation states each value's behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor." ;
+            sh:in ( "per_stage" "per_step" ) ;
             sh:maxCount 1 ;
-            sh:order 0 ;
-            sh:path tvbo:time_unit ],
+            sh:order 20 ;
+            sh:path tvbo:coupling_evaluation ],
         [ sh:datatype xsd:integer ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -10303,7 +10297,13 @@ tvbo:Integrator a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 7 ;
-            sh:path tvbo:step_size ] ;
+            sh:path tvbo:step_size ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 1 ;
+            sh:path qudt:unit ] ;
     sh:targetClass tvbo:Integrator .
 
 tvbo:Mesh a sh:NodeShape ;
@@ -10445,11 +10445,6 @@ tvbo:Network a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 11 ;
             sh:path tvbo:dynamics ],
-        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
-            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
-            sh:maxCount 1 ;
-            sh:order 4 ;
-            sh:path tvbo:time_unit ],
         [ sh:class tvbo:Edge ;
             sh:description "List of directed edges with coupling references (optional, for explicit edge definition)" ;
             sh:nodeKind sh:BlankNodeOrIRI ;
@@ -10535,6 +10530,11 @@ tvbo:Network a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 26 ;
             sh:path tvbo:observational_measures ],
+        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
+            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
+            sh:maxCount 1 ;
+            sh:order 4 ;
+            sh:path tvbo:time_unit ],
         [ sh:class tvbo:NodeTemplate ;
             sh:description "Default Node attributes applied to every Node in this Network. Explicit entries in `nodes:` override the template field-by-field (shallow replace, same semantics as `dict.update`). The per-Node slots (id, label, position, region) come from the data backbone (Network.iri-loaded parcellation or procedural generator) and are no template slots, so a template that sets one is refused, naming it. Lets a homogeneous Network declare its per-Node configuration once without enumerating regions." ;
             sh:maxCount 1 ;
@@ -10546,6 +10546,12 @@ tvbo:Network a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 6 ;
             sh:path tvbo:nodes ],
+        [ sh:defaultValue "mm" ;
+            sh:description "Unit for distances/lengths in the network" ;
+            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
+            sh:maxCount 1 ;
+            sh:order 29 ;
+            sh:path tvbo:distance_unit ],
         [ sh:datatype xsd:string ;
             sh:description "HDF5 dataset path for node-to-parent mapping. Int32 array of shape (N,) where entry i is the parent node ID. Required when parent_network is set." ;
             sh:maxCount 1 ;
@@ -10599,12 +10605,6 @@ tvbo:Network a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 3 ;
             sh:path tvbo:provenance ],
-        [ sh:defaultValue "mm" ;
-            sh:description "Unit for distances/lengths in the network" ;
-            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
-            sh:maxCount 1 ;
-            sh:order 29 ;
-            sh:path tvbo:distance_unit ],
         [ sh:datatype xsd:string ;
             sh:description "The schema version a file was written against — the envelope `Document` declares." ;
             sh:maxCount 1 ;
@@ -11655,6 +11655,12 @@ tvbo:Observation a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:order 20 ;
             sh:path tvbo:history_join ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 10 ;
+            sh:path qudt:unit ],
         [ sh:description "External ontology IRIs (typically GO, ChEBI, UBERON, CL, MeSH) that this entity is a surrogate / abstraction / model of. Realized as the `tvbo:surrogate_of` object property, carried inline with the YAML data instance. Multiple IRIs allowed: a single parameter may abstract several biological processes (e.g. a synaptic conductance grounding both GO:0060079 (excitatory PSP) and GO:0007268 (chemical synaptic transmission))." ;
             sh:nodeKind sh:IRI ;
             sh:order 11 ;
@@ -11711,12 +11717,6 @@ tvbo:Observation a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
             sh:path rdfs:label ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 10 ;
-            sh:path qudt:unit ],
         [ sh:datatype xsd:integer ;
             sh:description "Number of samples from the end to use. Takes the last N samples before aggregation. E.g., tail_samples: 500 means use data[-500:]. Prefer `tail_duration` when the window means a duration — a sample count silently rescales when the step size changes. On an algorithm's observation it must fit within one `simulation_period`; a window across iterations is a `tail_duration`." ;
             sh:maxCount 1 ;
@@ -11734,11 +11734,6 @@ tvbo:Observation a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 1 ;
             sh:path skos:notation ],
-        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
-            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
-            sh:maxCount 1 ;
-            sh:order 8 ;
-            sh:path tvbo:time_unit ],
         [ sh:datatype xsd:float ;
             sh:description "Minimum fraction of the model network's nodes that a ``by_label`` reconciliation must cover, else resolution raises. The realised coverage is always logged. Absent (``null``) means require full coverage (``1.0``) for a dataset-sourced target — silently fitting on a partial node subset must be an explicit opt-in (e.g. ``0.95`` to tolerate a few genuinely-missing empirical parcels), never the default." ;
             sh:maxCount 1 ;
@@ -11752,6 +11747,11 @@ tvbo:Observation a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 15 ;
             sh:path tvbo:aux_data ],
+        [ sh:description "Unit of every time-valued number in this scope — the step size, any period, and the physical meaning of one model time-step. Declared at whichever scope owns the clock (network, integrator, observation); `tvbo.utils.units.time_unit_of` resolves a scope to its effective unit by walking outwards, and states the `ms` fallback once, at the end of that walk. Deliberately carries no default: a defaulted slot cannot be inherited through, so `ifabsent: ms` made an unset unit indistinguishable from one someone wrote, and masked an explicitly declared `s` one scope out. `time_scale` is accepted as a synonym." ;
+            sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ;
+            sh:maxCount 1 ;
+            sh:order 8 ;
+            sh:path tvbo:time_unit ],
         [ sh:class tvbo:DataSource ;
             sh:description "Load data from external source (file, database, API). When specified, this observation represents empirical/external data rather than simulated data. Enables unified treatment of all data." ;
             sh:maxCount 1 ;
@@ -12018,12 +12018,6 @@ tvbo:DerivedVariable a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
             sh:path dcterms:description ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 5 ;
-            sh:path qudt:unit ],
         [ sh:class tvbo:Equation ;
             sh:maxCount 1 ;
             sh:nodeKind sh:BlankNodeOrIRI ;
@@ -12034,6 +12028,12 @@ tvbo:DerivedVariable a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
             sh:path tvbo:symbol ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 5 ;
+            sh:path qudt:unit ],
         [ sh:class tvbo:Surrogate ;
             sh:description "Optional permutation-significance test: this derived variable's value is the exceedance p-value of a named statistic under permutations of a field (a general surrogate null — any permutation test, not wave-specific — emitted as a vmap-fold over the captured permutations; the wrapped statistic stays symbolic). When set, the variable's own ``equation`` may be omitted." ;
             sh:maxCount 1 ;
@@ -12052,12 +12052,6 @@ tvbo:StateVariable a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 19 ;
             sh:path tvbo:distribution ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 7 ;
-            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -12136,6 +12130,12 @@ tvbo:StateVariable a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 15 ;
             sh:path tvbo:noise ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 7 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:boolean ;
             sh:description "Whether this state variable is transmitted to connected nodes through the coupling function. In TVB terms, this determines the cvar indices (state variables extracted from history and fed into the coupling function). The coupling function may override this via its incoming_states attribute." ;
             sh:maxCount 1 ;
@@ -12431,6 +12431,12 @@ tvbo:ExecutionConfig a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 2 ;
             sh:path <http://uri.interlex.org/tgbugs/uris/readable/atlas/hasName> ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 4 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "Add the axes orientation in standard anatomical terms (XYZ)." ;
             sh:maxCount 1 ;
@@ -12449,12 +12455,6 @@ tvbo:ExecutionConfig a sh:NodeShape ;
             sh:nodeKind sh:Literal ;
             sh:order 5 ;
             sh:path dcterms:license ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 4 ;
-            sh:path qudt:unit ],
         [ sh:datatype xsd:string ;
             sh:description "Slot for the abbreviation of a resource." ;
             sh:maxCount 1 ;
@@ -12945,7 +12945,7 @@ tvbo:Argument a sh:NodeShape ;
             sh:order 3 ;
             sh:path prov:used ],
         [ sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
                         sh:nodeKind sh:Literal ] ) ;
             sh:order 4 ;
             sh:path tvbo:unit ],
@@ -13137,12 +13137,6 @@ tvbo:Parameter a sh:NodeShape ;
             sh:nodeKind sh:IRI ;
             sh:order 16 ;
             sh:path tvbo:distribution ],
-        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 10 ;
-            sh:path qudt:unit ],
         [ sh:class tvbo:Argument ;
             sh:description "Arguments handed to whatever resolves `source`, such as the normalisation or the conduction velocity a per-node measure is computed with. They travel with the parameter so a spec states not only where a value comes from but how it is derived, and a resolver refuses an argument it does not know." ;
             sh:nodeKind sh:IRI ;
@@ -13248,6 +13242,12 @@ tvbo:Parameter a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 9 ;
             sh:path tvbo:Equation ],
+        [ sh:description "Physical unit of measurement. `UnitEnum` is the curated vocabulary — each of its values is vendored from QUDT (`ontology/tvb-o-units.ttl`) and can be reasoned about dimensionally. The range is deliberately open beyond it: a unit nobody has curated yet is recorded as written and reported `uncurated`, because a closed range forces the author to either misdeclare the quantity or leave it undeclared, and both lose more than an unrecognised string does. An uncurated unit carries no dimensional claim, so a check involving it reports `underdetermined` rather than guessing. Promote one with `tvbo units add <unit>`, which pulls its QUDT record into the vendored module — so every unit TVBO *reasons* about stays authoritative, and only what it *records* is open." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:in ( qudt:SEC qudt:MilliSEC qudt:MicroSEC qudt:NanoSEC qudt:MIN qudt:HR qudt:DAY qudt:YR qudt:PER-SEC qudt:PER-MilliSEC qudt:HZ qudt:KiloHZ qudt:V qudt:MilliV "per_mV" "mV_per_ms" "mV_per_s" "mV2_per_ms3" qudt:A qudt:NanoA qudt:PicoA "uA_per_cm2" qudt:PicoFARAD qudt:NanoFARAD "uF_per_cm2" qudt:NanoS qudt:MicroS qudt:PicoS "S_per_cm2" "mS_per_cm2" "S_per_m2" "nS_per_mV" "per_nC" "per_pC" qudt:MOL-PER-M3 "mol_per_cm3" qudt:MilliMOL-PER-M3 "mol_per_m_per_A_per_s" qudt:MicroM3 qudt:M qudt:MilliM qudt:CentiM qudt:KiloM "per_mm2" qudt:PER-M2 qudt:M-PER-SEC "mm_per_ms" "Hz_per_nA" qudt:S-PER-M qudt:H-PER-M qudt:OHM "Mohm" "kohm_cm" qudt:DEG_C "rad_per_ms" qudt:UNITLESS qudt:PERCENT "arbitrary_unit" qudt:KiloGM "kg_per_s" qudt:KiloGM-M2 qudt:M-PER-SEC2 qudt:N-PER-M qudt:RAD qudt:RAD-PER-SEC qudt:SEC2 qudt:W qudt:MegaW "per_unit" ) ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 10 ;
+            sh:path qudt:unit ],
         [ sh:datatype xsd:float ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;

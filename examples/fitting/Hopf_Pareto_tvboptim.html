@@ -4891,7 +4891,7 @@ window.Quarto = {
 <li><strong>Stage 1 — parallel gradient refinement</strong> (<code>Optimization.depends_on: ga_presearch</code>): one full multimodal optimization per Pareto seed, all in parallel.</li>
 </ul>
 <p>This replicates tvboptim’s <code>Hopf_Pareto_ParallelOpt</code> workflow byte-identically (the generated NSGA-II GA front and the per-seed refined parameters match the reference to machine precision).</p>
-<div id="9e68a88b" class="cell" data-execution_count="1">
+<div id="bb5f71bc" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"8"</span>)</span>
@@ -4927,10 +4927,10 @@ INFO [tvbo.run] [+4s]   Transient period: 30000.0 ms (settled on (-30000.0, 0], 
 INFO [tvbo.run] [+5s]   Simulation complete.
 INFO [tvbo.run] [+5s] STEP 2: Running explorations...
 INFO [tvbo.run] [+5s]   &gt; ga_presearch
-INFO [tvbo.run] [+48s]   Explorations complete.
-INFO [tvbo.run] [+48s] STEP 4: Running optimization...
-INFO [tvbo.run] [+308s]   Refinement complete: ['refine']
-INFO [tvbo.run] [+308s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+46s]   Explorations complete.
+INFO [tvbo.run] [+46s] STEP 4: Running optimization...
+INFO [tvbo.run] [+291s]   Refinement complete: ['refine']
+INFO [tvbo.run] [+291s] Experiment complete.</code></pre>
 </div>
 </div>
 <section id="stage-0-the-pareto-front" class="level2">

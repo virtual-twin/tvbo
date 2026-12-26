@@ -4834,12 +4834,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#tvbo.adapters.tvboptim.handed_network" id="toc-tvbo.adapters.tvboptim.handed_network" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.handed_network">handed_network</a></li>
   <li><a href="#tvbo.adapters.tvboptim.is_heterogeneous" id="toc-tvbo.adapters.tvboptim.is_heterogeneous" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.is_heterogeneous">is_heterogeneous</a></li>
-  <li><a href="#tvbo.adapters.tvboptim.model_event_resets" id="toc-tvbo.adapters.tvboptim.model_event_resets" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.model_event_resets">model_event_resets</a></li>
   <li><a href="#tvbo.adapters.tvboptim.run_heterogeneous_tvboptim" id="toc-tvbo.adapters.tvboptim.run_heterogeneous_tvboptim" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.run_heterogeneous_tvboptim">run_heterogeneous_tvboptim</a></li>
   <li><a href="#tvbo.adapters.tvboptim.solver_class" id="toc-tvbo.adapters.tvboptim.solver_class" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.solver_class">solver_class</a></li>
+  <li><a href="#tvbo.adapters.tvboptim.solver_source" id="toc-tvbo.adapters.tvboptim.solver_source" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.solver_source">solver_source</a></li>
+  <li><a href="#tvbo.adapters.tvboptim.solver_type" id="toc-tvbo.adapters.tvboptim.solver_type" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.solver_type">solver_type</a></li>
   <li><a href="#tvbo.adapters.tvboptim.solver_weights" id="toc-tvbo.adapters.tvboptim.solver_weights" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.solver_weights">solver_weights</a></li>
   <li><a href="#tvbo.adapters.tvboptim.to_heterogeneous_network" id="toc-tvbo.adapters.tvboptim.to_heterogeneous_network" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.to_heterogeneous_network">to_heterogeneous_network</a></li>
   <li><a href="#tvbo.adapters.tvboptim.to_tvboptim" id="toc-tvbo.adapters.tvboptim.to_tvboptim" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.to_tvboptim">to_tvboptim</a></li>
+  <li><a href="#tvbo.adapters.tvboptim.tolerances" id="toc-tvbo.adapters.tvboptim.tolerances" class="nav-link" data-scroll-target="#tvbo.adapters.tvboptim.tolerances">tolerances</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -4972,28 +4974,36 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>True when the experiment’s nodes run more than one distinct dynamics.</td>
 </tr>
 <tr class="odd">
-<td><a href="#tvbo.adapters.tvboptim.model_event_resets">model_event_resets</a></td>
-<td>The events of <em>model</em> that <code>ModelEventSolver</code> applies after each step of the solvers named <em>solver_classes</em>, refused naming the event where one is a Diffrax solver, which steps inside diffrax where no wrapper reaches the state.</td>
-</tr>
-<tr class="even">
 <td><a href="#tvbo.adapters.tvboptim.run_heterogeneous_tvboptim">run_heterogeneous_tvboptim</a></td>
 <td>Run a heterogeneous <code>SimulationExperiment</code> on tvboptim, in process.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.adapters.tvboptim.solver_class">solver_class</a></td>
 <td>The tvboptim solver class that integrates by <em>method</em>.</td>
 </tr>
+<tr class="odd">
+<td><a href="#tvbo.adapters.tvboptim.solver_source">solver_source</a></td>
+<td>The import line and the solver class, as Python source, that integrate by <em>method</em>: tvboptim’s own class for a fixed-step method, <code>tvbo.classes.solver_wrappers.adaptive_solver</code> at <em>integration</em>’s tolerances for an adaptive one.</td>
+</tr>
 <tr class="even">
+<td><a href="#tvbo.adapters.tvboptim.solver_type">solver_type</a></td>
+<td>The solver class <code>solver_source</code> names, itself.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.adapters.tvboptim.solver_weights">solver_weights</a></td>
 <td>The weight matrix as the emitted tvboptim graph takes it: a BCOO when that graph is sparse and the network stores its weights sparse, a dense <code>jnp</code> array otherwise.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.adapters.tvboptim.to_heterogeneous_network">to_heterogeneous_network</a></td>
 <td>Build a tvboptim <code>HeterogeneousNetwork</code> from a heterogeneous tvbo Network.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.adapters.tvboptim.to_tvboptim">to_tvboptim</a></td>
 <td>Export a tvbo Network to a tvboptim Network or graph object.</td>
+</tr>
+<tr class="even">
+<td><a href="#tvbo.adapters.tvboptim.tolerances">tolerances</a></td>
+<td>The error tolerances <em>integration</em> declares for an adaptive method, by the names <code>tvbo.classes.solver_wrappers.adaptive_solver</code> takes them under.</td>
 </tr>
 </tbody>
 </table>
@@ -5060,49 +5070,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>True when the experiment’s nodes run more than one distinct dynamics.</p>
 <p>The trigger for the heterogeneous tvboptim path: a homogeneous experiment (one model on every node) uses :func:<code>to_tvboptim</code>, a heterogeneous one :func:<code>to_heterogeneous_network</code>. Delegates to the adapter-layer predicate every codegen backend already uses, so this path agrees with them about the nodes that declare no <code>dynamics</code> and fall back to the experiment’s.</p>
 </section>
-<section id="tvbo.adapters.tvboptim.model_event_resets" class="level3">
-<h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.model_event_resets">model_event_resets</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.model_event_resets(model, <span class="op">*</span>solver_classes)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The events of <em>model</em> that <code>ModelEventSolver</code> applies after each step of the solvers named <em>solver_classes</em>, refused naming the event where one is a Diffrax solver, which steps inside diffrax where no wrapper reaches the state.</p>
-</section>
 <section id="tvbo.adapters.tvboptim.run_heterogeneous_tvboptim" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.run_heterogeneous_tvboptim">run_heterogeneous_tvboptim</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.run_heterogeneous_tvboptim(</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    experiment,</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    dynamics_lib<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    seed<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.run_heterogeneous_tvboptim(</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    experiment,</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    dynamics_lib<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    seed<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a heterogeneous <code>SimulationExperiment</code> on tvboptim, in process.</p>
-<p>Builds a <code>HeterogeneousNetwork</code> from the experiment’s network, integrates with a native fixed-step solver, and returns an <code>ExperimentResult</code> whose integration <code>TimeSeries</code> carries a per-group variable union (see :func:<code>_heterogeneous_solution_to_dataarray</code>). This is the P1 path that lets <code>exp.run("tvboptim")</code> handle heterogeneous networks without the codegen experiment template (that is a later milestone). <em>seed</em> overrides the recipe’s <code>execution.random_seed</code>. Unknown <code>kwargs</code> (e.g.&nbsp;<code>benchmark</code>, <code>mode</code>) are accepted and ignored.</p>
+<p>Builds a <code>HeterogeneousNetwork</code> from the experiment’s network, integrates it by the declared method (<code>solver_class</code>), and returns an <code>ExperimentResult</code> whose integration <code>TimeSeries</code> carries a per-group variable union (see :func:<code>_heterogeneous_solution_to_dataarray</code>). This is the P1 path that lets <code>exp.run("tvboptim")</code> handle heterogeneous networks without the codegen experiment template (that is a later milestone). <em>seed</em> overrides the recipe’s <code>execution.random_seed</code>. Unknown <code>kwargs</code> (e.g.&nbsp;<code>benchmark</code>, <code>mode</code>) are accepted and ignored.</p>
 <p>The window is <code>BaseAdapter.get_integration_info</code>’s, as on every other backend: <code>transient_time</code> is integrated ahead of the measured <code>duration</code> in the same scan, and the result’s <code>.data</code> is the measured window with the settle kept on <code>.transient</code>.</p>
 </section>
 <section id="tvbo.adapters.tvboptim.solver_class" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.solver_class">solver_class</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_class(method)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_class(method)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The tvboptim solver class that integrates by <em>method</em>.</p>
 <p>Raises for a method tvboptim has no solver for. Falling back to <code>Euler</code> — which the templates this centralises each did — silently integrates a fourth-order recipe by a first-order scheme and reports the result as the recipe’s own.</p>
 </section>
+<section id="tvbo.adapters.tvboptim.solver_source" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.solver_source">solver_source</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_source(method, integration)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The import line and the solver class, as Python source, that integrate by <em>method</em>: tvboptim’s own class for a fixed-step method, <code>tvbo.classes.solver_wrappers.adaptive_solver</code> at <em>integration</em>’s tolerances for an adaptive one.</p>
+</section>
+<section id="tvbo.adapters.tvboptim.solver_type" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.solver_type">solver_type</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_type(method, integration)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The solver class <code>solver_source</code> names, itself.</p>
+</section>
 <section id="tvbo.adapters.tvboptim.solver_weights" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.solver_weights">solver_weights</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_weights(network, apply_transforms<span class="op">=</span><span class="va">False</span>, delayed<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.solver_weights(network, apply_transforms<span class="op">=</span><span class="va">False</span>, delayed<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The weight matrix as the emitted tvboptim graph takes it: a BCOO when that graph is sparse and the network stores its weights sparse, a dense <code>jnp</code> array otherwise.</p>
 <p>The one place a scipy matrix becomes a JAX one on this path, so a csr companion reaches <code>SparseGraph</code> without <code>toarray</code>. The run path asks for the raw weights because the emitted <code>create_network</code> applies the declared transforms; <code>to_tvboptim</code>, which builds the graph itself, asks for them applied. <em>delayed</em> is <code>emitted_graph</code>’s <em>has_delay</em>.</p>
 </section>
 <section id="tvbo.adapters.tvboptim.to_heterogeneous_network" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.to_heterogeneous_network">to_heterogeneous_network</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.to_heterogeneous_network(</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>    network,</span>
-<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
-<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    dynamics_lib<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    default_dynamics<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    delays<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>    max_delay<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>    dt<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>    time_unit<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>    noise<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.to_heterogeneous_network(</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    network,</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    <span class="op">*</span>,</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    dynamics_lib<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    default_dynamics<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    delays<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>    max_delay<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>    dt<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>    time_unit<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>    noise<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Build a tvboptim <code>HeterogeneousNetwork</code> from a heterogeneous tvbo Network.</p>
 <p>Nodes are partitioned into <code>NodeGroup</code>s by their referenced dynamics (graph order = node order); edges are collapsed into <code>SignalRoute</code>s keyed by <code>(coupling NAME, target_var, delayed)</code> — keying on object identity would split two edges naming one coupling into two routes, applying the shared graph twice. The shared graph is built by the same :func:<code>_build_graph</code> the homogeneous path uses, so the connectome weights (with signs) and delays carry over unchanged.</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
@@ -5112,19 +5127,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.adapters.tvboptim.to_tvboptim" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.to_tvboptim">to_tvboptim</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.to_tvboptim(</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>    network,</span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>    delays<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    return_type<span class="op">=</span><span class="st">'network'</span>,</span>
-<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    dynamics<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    coupling<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>    noise<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>    max_delay<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>    interpolate_delays<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>    dt<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>    time_unit<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
-<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.to_tvboptim(</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    network,</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    delays<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    return_type<span class="op">=</span><span class="st">'network'</span>,</span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    dynamics<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>    coupling<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>    noise<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>    max_delay<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>    interpolate_delays<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>    dt<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>    time_unit<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Export a tvbo Network to a tvboptim Network or graph object.</p>
 <p>When <em>dynamics</em> / <em>coupling</em> are not provided explicitly, they are auto-extracted from <code>network.dynamics</code> and <code>network.coupling</code> using each object’s <code>.execute('tvboptim')</code> method.</p>
 <section id="parameters-2" class="level4 doc-section doc-section-parameters">
@@ -5134,9 +5149,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="returns-1" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns:</h4>
 <p>Network or DenseGraph or DenseDelayGraph</p>
-
-
 </section>
+</section>
+<section id="tvbo.adapters.tvboptim.tolerances" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.adapters.tvboptim.tolerances">tolerances</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>adapters.tvboptim.tolerances(integration)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The error tolerances <em>integration</em> declares for an adaptive method, by the names <code>tvbo.classes.solver_wrappers.adaptive_solver</code> takes them under.</p>
+
+
 </section>
 </section>
 </section>

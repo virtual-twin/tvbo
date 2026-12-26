@@ -5218,6 +5218,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="raises-1" class="level6 doc-section doc-section-raises">
 <h6 class="doc-section doc-section-raises anchored" data-anchor-id="raises-1">Raises</h6>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 4%">
+<col style="width: 11%">
+<col style="width: 84%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>Name</th>
@@ -5232,6 +5237,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>If <em>backend</em> is not a supported name.</td>
 </tr>
 <tr class="even">
+<td></td>
+<td>NotImplementedError</td>
+<td>If jNeuroML does not integrate by the experiment’s method (<code>tvbo.run.backends.refuse_unoffered_method</code>), which the LEMS file tvbo writes does not name.</td>
+</tr>
+<tr class="odd">
 <td></td>
 <td>RuntimeError</td>
 <td>If the downstream simulator fails.</td>

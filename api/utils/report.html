@@ -4910,7 +4910,6 @@ window.Quarto = {
   <li><a href="#tvbo.utils.report.model_equations" id="toc-tvbo.utils.report.model_equations" class="nav-link" data-scroll-target="#tvbo.utils.report.model_equations">model_equations</a></li>
   <li><a href="#tvbo.utils.report.model_equations_latex" id="toc-tvbo.utils.report.model_equations_latex" class="nav-link" data-scroll-target="#tvbo.utils.report.model_equations_latex">model_equations_latex</a></li>
   <li><a href="#tvbo.utils.report.model_families" id="toc-tvbo.utils.report.model_families" class="nav-link" data-scroll-target="#tvbo.utils.report.model_families">model_families</a></li>
-  <li><a href="#tvbo.utils.report.model_functions" id="toc-tvbo.utils.report.model_functions" class="nav-link" data-scroll-target="#tvbo.utils.report.model_functions">model_functions</a></li>
   <li><a href="#tvbo.utils.report.model_report" id="toc-tvbo.utils.report.model_report" class="nav-link" data-scroll-target="#tvbo.utils.report.model_report">model_report</a></li>
   <li><a href="#tvbo.utils.report.name_items" id="toc-tvbo.utils.report.name_items" class="nav-link" data-scroll-target="#tvbo.utils.report.name_items">name_items</a></li>
   <li><a href="#tvbo.utils.report.network_equations_latex" id="toc-tvbo.utils.report.network_equations_latex" class="nav-link" data-scroll-target="#tvbo.utils.report.network_equations_latex">network_equations_latex</a></li>
@@ -5462,194 +5461,190 @@ window.Quarto = {
 <td>The experiments’ models, grouped into families, each printed once.</td>
 </tr>
 <tr class="even">
-<td><a href="#tvbo.utils.report.model_functions">model_functions</a></td>
-<td><code>(name, latex)</code> for a model’s named functions, written <code>f(args) = rhs</code>, as written unless <em>reorder</em> (:func:<code>equation_latex</code>).</td>
-</tr>
-<tr class="odd">
 <td><a href="#tvbo.utils.report.model_report">model_report</a></td>
 <td>Generate a report for the model.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.name_items">name_items</a></td>
 <td><code>(name, obj)</code> pairs from a keyed collection in any shape :func:<code>tvbo.utils.keyed_items</code> reads, <code>[]</code> for <code>None</code> or empty; a list member without a <code>name</code> is keyed <code>item_&lt;i&gt;</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.network_equations_latex">network_equations_latex</a></td>
 <td>The equations of <em>experiment</em> as a network of its nodes, each as LaTeX, one line per state variable as a paper prints its network model, as written unless <em>reorder</em> (:func:<code>equation_latex</code>).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.node_parameters">node_parameters</a></td>
 <td><code>{parameter name: range text}</code> for every parameter these experiments’ networks set on their nodes.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.observation_table">observation_table</a></td>
 <td>Everything the study records, as one table plus the prose the table cannot hold.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.open_result">open_result</a></td>
 <td>The result container of an experiment, or None when it has not been run.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.p_text">p_text</a></td>
 <td>A p value as its own clause, so a tiny one reads as a bound rather than as <code>p = 0.000</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.param_table">param_table</a></td>
 <td>Markdown table for any parameter-like collection, empty columns dropped.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.parameter_report">parameter_report</a></td>
 <td>Generate a report of parameter settings.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.parameter_table">parameter_table</a></td>
 <td>Markdown model Parameters table (empty columns dropped) from a name-&gt;obj map.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.pipeline_text">pipeline_text</a></td>
 <td>A pipeline as arrow-separated step names, as :func:<code>step_name</code> reads them, with <code>?</code> for a step nothing names.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.present">present</a></td>
 <td>True when a value carries information (not <code>None</code> / empty / <code>''</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.published_values_table">published_values_table</a></td>
 <td>Every published number the scored targets of <em>study</em>’s <code>targets:</code> declare (:func:<code>tvbo.analysis.targets.scored</code>), beside the reproduced one, both read now from the containers under <em>results_root</em> (:func:<code>tvbo.analysis.targets.pairs</code>).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.range_text">range_text</a></td>
 <td>One-line summary of an explored range / domain (the labels of its values, <code>[lo, hi]</code>, step, n).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.read_md_tables">read_md_tables</a></td>
 <td>Read the GitHub-markdown tables out of a document — the inverse of <code>md_table</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.recipe_param">recipe_param</a></td>
 <td>A declared parameter’s value, read from the recipe rather than typed into prose.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.render_citation">render_citation</a></td>
 <td>Render an ontology citation instance as formatted text.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.report_figure">report_figure</a></td>
 <td>The image a report embeds for one figure.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.require_attempted">require_attempted</a></td>
 <td>The targets of <em>scorecard</em> that are <code>not attempted</code>; in a public build they stop the render.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.result_sidecar">result_sidecar</a></td>
 <td>The YAML sidecar <code>tvbo run</code> wrote beside a result, or an empty dict.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.save_latex">save_latex</a></td>
 <td>Save a LaTeX report to a file.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.sci">sci</a></td>
 <td>A computed number in scientific notation, or <em>missing</em>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.section_slug">section_slug</a></td>
 <td>An ASCII anchor for a generated heading, so no renderer has to derive one.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.settings_sentence">settings_sentence</a></td>
 <td>The factual half of an experiment’s paragraph, composed from what it declares.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.show_report_figure">show_report_figure</a></td>
 <td><code>report_figure</code>, displayed in the current cell.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.sidecar_value">sidecar_value</a></td>
 <td>A value dug out of a sidecar by key path, unwrapping a <code>{value: ...}</code> leaf.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.slot">slot</a></td>
 <td>Safe attribute access on a report object (<code>getattr</code> with a default).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.spelled">spelled</a></td>
 <td>A small computed count as a word, so a sentence can open with it.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.state_variable_table">state_variable_table</a></td>
 <td>Markdown State-Variables table (empty columns dropped) from a name-&gt;obj map.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.step_function">step_function</a></td>
 <td>What a function call runs — the function, callable or class it dispatches to, or the expression it evaluates — or <code>None</code> when it names none, for a table column that says how a step is computed rather than what the recipe calls it (:func:<code>step_name</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.step_name">step_name</a></td>
 <td>What a function call — a pipeline step, a loss, an observable — is called, or <code>None</code> when nothing names it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.study_sweeps">study_sweeps</a></td>
 <td>Every parameter any of these experiments sweeps, mapped to its range.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.sweep_axes">sweep_axes</a></td>
 <td><code>{axis name: range text}</code> for every parameter an experiment explores.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.symbol_scope">symbol_scope</a></td>
 <td>The parser namespace for <em>model</em>’s expressions: its own symbol table over the builtin shadow, or the shadow alone when there is no model to ask.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.symbol_table">symbol_table</a></td>
 <td>One dense glossary of every symbol in a model: state, parameters, derived, coupling.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.table_or_prose">table_or_prose</a></td>
 <td>Render a grid as a table, or as a sentence when it is too small to earn a float.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.time_order">time_order</a></td>
 <td>How many times <em>derivative</em> differentiates with respect to time.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.time_text">time_text</a></td>
 <td>A time with the integrator’s own unit, never an assumed one.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.to_pdf">to_pdf</a></td>
 <td>Convert Markdown text to a PDF file via pandoc.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.unit_latex">unit_latex</a></td>
 <td>A propagated unit expression as inline LaTeX, named where it has a name.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.unit_text">unit_text</a></td>
 <td>Render a unit as inline LaTeX, or the empty marker when absent.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.unit_verdict_table">unit_verdict_table</a></td>
 <td>Markdown table of each equation’s dimensional standing.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.unit_verdicts">unit_verdicts</a></td>
 <td>Every equation’s dimensional verdict, for the tables above.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.unrendered_equations">unrendered_equations</a></td>
 <td>Display equations written by hand in a report body, as <code>(line, equation)</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.value_of">value_of</a></td>
 <td>The <code>.value</code> of a recipe object, or the object itself when it is already a scalar.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.report.variant_parameter_table">variant_parameter_table</a></td>
 <td>One table of every parameter the family’s variants change, not one table each.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.report.variant_sentence">variant_sentence</a></td>
 <td>The lead-in to a variant’s delta: who uses it, and what it changes.</td>
 </tr>
@@ -6213,7 +6208,7 @@ window.Quarto = {
 <span id="cb62-6"><a href="#cb62-6" aria-hidden="true" tabindex="-1"></a>    reorder<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb62-7"><a href="#cb62-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>(name, latex)</code> for a model’s equations of one kind, from its symbolic form, as written unless <em>reorder</em> (:func:<code>equation_latex</code>).</p>
-<p><code>kind</code> selects <code>state</code> (state variables) or <code>derived</code> (derived variables). The equations come from :meth:<code>Dynamics.get_equations</code>, so the report shows the same expressions the backend integrates. The <em>name</em> comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.</p>
+<p><code>kind</code> selects <code>state</code> (state variables), <code>derived</code> (derived variables), <code>derived_parameters</code> or <code>functions</code>, a function reading <code>f(args) = rhs</code>. The equations come from :meth:<code>Dynamics.get_equations</code>, so the report shows the same expressions the backend integrates. The <em>name</em> comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.</p>
 </section>
 <section id="tvbo.utils.report.model_equations_latex" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.model_equations_latex">model_equations_latex</h3>
@@ -6234,20 +6229,9 @@ window.Quarto = {
 <p>Membership is tested by <strong>subset-or-superset</strong> of the family’s first model, not by equality and not by mere overlap. Equality splits Jansen1995’s delayed column off from the column it extends (it only adds <code>z0</code>/<code>z1</code>); bare overlap goes wrong the other way and merges genuinely unrelated systems that happen to share auxiliary state — Pang2023’s wave field and its BEI mass model both carry the four Balloon–Windkessel haemodynamic variables, and overlap presented the mass model, which the paper never even published, as a <em>variant</em> of the wave field.</p>
 <p>Returns one namespace per family, in the order the experiments declare them, with <code>label</code>, <code>base</code> and <code>variants</code> (each a namespace of <code>model</code>, <code>experiments</code> and, for a variant, its <code>delta</code> against the base), plus the family’s own <code>experiments</code> and <code>shared_parameters</code> — the parameter names every member defines, which are the only ones an experiment table can compare without leaving holes.</p>
 </section>
-<section id="tvbo.utils.report.model_functions" class="level3">
-<h3 class="anchored" data-anchor-id="tvbo.utils.report.model_functions">model_functions</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a>utils.report.model_functions(</span>
-<span id="cb65-2"><a href="#cb65-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb65-3"><a href="#cb65-3" aria-hidden="true" tabindex="-1"></a>    derivative_notation<span class="op">=</span><span class="st">'dot'</span>,</span>
-<span id="cb65-4"><a href="#cb65-4" aria-hidden="true" tabindex="-1"></a>    mul_symbol<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb65-5"><a href="#cb65-5" aria-hidden="true" tabindex="-1"></a>    reorder<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb65-6"><a href="#cb65-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>(name, latex)</code> for a model’s named functions, written <code>f(args) = rhs</code>, as written unless <em>reorder</em> (:func:<code>equation_latex</code>).</p>
-<p>Unlike the state equations these are not in <code>get_equations()</code>, so the authored right-hand side is parsed against the model’s own vocabulary — assembled from the model rather than by hand, so a symbol the assembler would have forgotten cannot fall back to raw Python in the middle of the Methods.</p>
-</section>
 <section id="tvbo.utils.report.model_report" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.model_report">model_report</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a>utils.report.model_report()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb65"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb65-1"><a href="#cb65-1" aria-hidden="true" tabindex="-1"></a>utils.report.model_report()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Generate a report for the model.</p>
 <section id="returns-2" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-2">Returns:</h4>
@@ -6256,24 +6240,24 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.name_items" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.name_items">name_items</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a>utils.report.name_items(collection)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb66"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb66-1"><a href="#cb66-1" aria-hidden="true" tabindex="-1"></a>utils.report.name_items(collection)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>(name, obj)</code> pairs from a keyed collection in any shape :func:<code>tvbo.utils.keyed_items</code> reads, <code>[]</code> for <code>None</code> or empty; a list member without a <code>name</code> is keyed <code>item_&lt;i&gt;</code>.</p>
 </section>
 <section id="tvbo.utils.report.network_equations_latex" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.network_equations_latex">network_equations_latex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a>utils.report.network_equations_latex(experiment, reorder<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb67"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb67-1"><a href="#cb67-1" aria-hidden="true" tabindex="-1"></a>utils.report.network_equations_latex(experiment, reorder<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The equations of <em>experiment</em> as a network of its nodes, each as LaTeX, one line per state variable as a paper prints its network model, as written unless <em>reorder</em> (:func:<code>equation_latex</code>).</p>
 <p>The model’s state equations and derived variables are written at a receiving node with each coupling substituted for the input it feeds (:meth:<code>SimulationExperiment.couplings_by_input</code>), every quantity that varies over the nodes indexed by node and every state read at its time where a coupling is delayed (:meth:<code>SimulationExperiment.symbolic</code>); the model’s functions follow. A symbol the model declares for display (<code>Dynamics.symbol_map()</code>) prints as it does in the report’s own equations. A model no coupling feeds is a single node, and prints its own equations.</p>
 </section>
 <section id="tvbo.utils.report.node_parameters" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.node_parameters">node_parameters</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a>utils.report.node_parameters(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb68"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb68-1"><a href="#cb68-1" aria-hidden="true" tabindex="-1"></a>utils.report.node_parameters(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>{parameter name: range text}</code> for every parameter these experiments’ networks set on their nodes.</p>
 <p>A parameter set region by region replaces the model’s declared value in each region that sets it, and a region that sets none keeps the model’s value; the span over every region is what ran. A value that is not a number (a per-mode list, a placeholder a sourced value replaces) is left out of the span.</p>
 </section>
 <section id="tvbo.utils.report.observation_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.observation_table">observation_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a>utils.report.observation_table(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb69"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb69-1"><a href="#cb69-1" aria-hidden="true" tabindex="-1"></a>utils.report.observation_table(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Everything the study records, as one table plus the prose the table cannot hold.</p>
 <p>Primary and derived observations share a column set — a derived one names source observations where a primary one names a state expression — so they merge into one table rather than two half-empty ones. Identical observations collapse onto a single row listing the experiments that declare them, which is where the real duplication sits: a ten-experiment study usually records the same two things ten times.</p>
 <p>Three things keep the grid dense, measured across the studies that have the widest ones (Deco2014’s 29 observations, Schirner2023’s 34):</p>
@@ -6285,24 +6269,24 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.open_result" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.open_result">open_result</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a>utils.report.open_result(out_dir, experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb70"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb70-1"><a href="#cb70-1" aria-hidden="true" tabindex="-1"></a>utils.report.open_result(out_dir, experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The result container of an experiment, or None when it has not been run.</p>
 </section>
 <section id="tvbo.utils.report.p_text" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.p_text">p_text</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a>utils.report.p_text(p, floor<span class="op">=</span><span class="fl">0.001</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb71"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb71-1"><a href="#cb71-1" aria-hidden="true" tabindex="-1"></a>utils.report.p_text(p, floor<span class="op">=</span><span class="fl">0.001</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A p value as its own clause, so a tiny one reads as a bound rather than as <code>p = 0.000</code>.</p>
 <p>Written the way a results sentence wants it, operator included, because <code>p = &lt; .001</code> is what happens when the operator is fixed in the sentence and the bound arrives from the number.</p>
 </section>
 <section id="tvbo.utils.report.param_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.param_table">param_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a>utils.report.param_table(</span>
-<span id="cb73-2"><a href="#cb73-2" aria-hidden="true" tabindex="-1"></a>    collection,</span>
-<span id="cb73-3"><a href="#cb73-3" aria-hidden="true" tabindex="-1"></a>    name_header<span class="op">=</span><span class="st">'Parameter'</span>,</span>
-<span id="cb73-4"><a href="#cb73-4" aria-hidden="true" tabindex="-1"></a>    symbolic<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb73-5"><a href="#cb73-5" aria-hidden="true" tabindex="-1"></a>    flags<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb73-6"><a href="#cb73-6" aria-hidden="true" tabindex="-1"></a>    derived<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb73-7"><a href="#cb73-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb72"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb72-1"><a href="#cb72-1" aria-hidden="true" tabindex="-1"></a>utils.report.param_table(</span>
+<span id="cb72-2"><a href="#cb72-2" aria-hidden="true" tabindex="-1"></a>    collection,</span>
+<span id="cb72-3"><a href="#cb72-3" aria-hidden="true" tabindex="-1"></a>    name_header<span class="op">=</span><span class="st">'Parameter'</span>,</span>
+<span id="cb72-4"><a href="#cb72-4" aria-hidden="true" tabindex="-1"></a>    symbolic<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb72-5"><a href="#cb72-5" aria-hidden="true" tabindex="-1"></a>    flags<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb72-6"><a href="#cb72-6" aria-hidden="true" tabindex="-1"></a>    derived<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb72-7"><a href="#cb72-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Markdown table for any parameter-like collection, empty columns dropped.</p>
 <p>Renders the full column set (name, value, default, unit, domain/sampling, flags, description) and lets :func:<code>md_table</code> drop every column that is empty across all rows, so each collection shows only the columns that carry data. One builder serves model parameters, coupling terms, and the stimulation, integration, noise, and hyperparameter tables, instead of a hand-written table per section.</p>
 <section id="parameters-5" class="level4 doc-section doc-section-parameters">
@@ -6359,12 +6343,12 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.parameter_report" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.parameter_report">parameter_report</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb74"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a>utils.report.parameter_report(</span>
-<span id="cb74-2"><a href="#cb74-2" aria-hidden="true" tabindex="-1"></a>    param_setting,</span>
-<span id="cb74-3"><a href="#cb74-3" aria-hidden="true" tabindex="-1"></a>    decimals<span class="op">=</span><span class="dv">3</span>,</span>
-<span id="cb74-4"><a href="#cb74-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">format</span><span class="op">=</span><span class="st">'latex'</span>,</span>
-<span id="cb74-5"><a href="#cb74-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
-<span id="cb74-6"><a href="#cb74-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb73"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb73-1"><a href="#cb73-1" aria-hidden="true" tabindex="-1"></a>utils.report.parameter_report(</span>
+<span id="cb73-2"><a href="#cb73-2" aria-hidden="true" tabindex="-1"></a>    param_setting,</span>
+<span id="cb73-3"><a href="#cb73-3" aria-hidden="true" tabindex="-1"></a>    decimals<span class="op">=</span><span class="dv">3</span>,</span>
+<span id="cb73-4"><a href="#cb73-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">format</span><span class="op">=</span><span class="st">'latex'</span>,</span>
+<span id="cb73-5"><a href="#cb73-5" aria-hidden="true" tabindex="-1"></a>    <span class="op">**</span>kwargs,</span>
+<span id="cb73-6"><a href="#cb73-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Generate a report of parameter settings.</p>
 <section id="parameters-6" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-6">Parameters</h4>
@@ -6381,38 +6365,38 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.parameter_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.parameter_table">parameter_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb75"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb75-1"><a href="#cb75-1" aria-hidden="true" tabindex="-1"></a>utils.report.parameter_table(params, derived<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb74"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb74-1"><a href="#cb74-1" aria-hidden="true" tabindex="-1"></a>utils.report.parameter_table(params, derived<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Markdown model Parameters table (empty columns dropped) from a name-&gt;obj map.</p>
 </section>
 <section id="tvbo.utils.report.pipeline_text" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.pipeline_text">pipeline_text</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb76"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb76-1"><a href="#cb76-1" aria-hidden="true" tabindex="-1"></a>utils.report.pipeline_text(pipeline)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb75"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb75-1"><a href="#cb75-1" aria-hidden="true" tabindex="-1"></a>utils.report.pipeline_text(pipeline)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A pipeline as arrow-separated step names, as :func:<code>step_name</code> reads them, with <code>?</code> for a step nothing names.</p>
 </section>
 <section id="tvbo.utils.report.present" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.present">present</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb77"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a>utils.report.present(value)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb76"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb76-1"><a href="#cb76-1" aria-hidden="true" tabindex="-1"></a>utils.report.present(value)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>True when a value carries information (not <code>None</code> / empty / <code>''</code>).</p>
 </section>
 <section id="tvbo.utils.report.published_values_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.published_values_table">published_values_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb78"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb78-1"><a href="#cb78-1" aria-hidden="true" tabindex="-1"></a>utils.report.published_values_table(</span>
-<span id="cb78-2"><a href="#cb78-2" aria-hidden="true" tabindex="-1"></a>    study,</span>
-<span id="cb78-3"><a href="#cb78-3" aria-hidden="true" tabindex="-1"></a>    results_root,</span>
-<span id="cb78-4"><a href="#cb78-4" aria-hidden="true" tabindex="-1"></a>    source_dir<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb78-5"><a href="#cb78-5" aria-hidden="true" tabindex="-1"></a>    digits<span class="op">=</span><span class="dv">4</span>,</span>
-<span id="cb78-6"><a href="#cb78-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb77"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a>utils.report.published_values_table(</span>
+<span id="cb77-2"><a href="#cb77-2" aria-hidden="true" tabindex="-1"></a>    study,</span>
+<span id="cb77-3"><a href="#cb77-3" aria-hidden="true" tabindex="-1"></a>    results_root,</span>
+<span id="cb77-4"><a href="#cb77-4" aria-hidden="true" tabindex="-1"></a>    source_dir<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb77-5"><a href="#cb77-5" aria-hidden="true" tabindex="-1"></a>    digits<span class="op">=</span><span class="dv">4</span>,</span>
+<span id="cb77-6"><a href="#cb77-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Every published number the scored targets of <em>study</em>’s <code>targets:</code> declare (:func:<code>tvbo.analysis.targets.scored</code>), beside the reproduced one, both read now from the containers under <em>results_root</em> (:func:<code>tvbo.analysis.targets.pairs</code>).</p>
 <p>One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, <code>pending</code> while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:<code>tvbo.analysis.replication.pairs_payload</code>), or <code>pending</code> while a container either side reads is missing, <code>unsourced</code> where no reproduced side is declared and <code>unreadable</code> where a side cannot be read as one number. Numbers keep <em>digits</em> significant digits.</p>
 </section>
 <section id="tvbo.utils.report.range_text" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.range_text">range_text</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb79"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a>utils.report.range_text(range_obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb78"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb78-1"><a href="#cb78-1" aria-hidden="true" tabindex="-1"></a>utils.report.range_text(range_obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One-line summary of an explored range / domain (the labels of its values, <code>[lo, hi]</code>, step, n).</p>
 </section>
 <section id="tvbo.utils.report.read_md_tables" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.read_md_tables">read_md_tables</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb80"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb80-1"><a href="#cb80-1" aria-hidden="true" tabindex="-1"></a>utils.report.read_md_tables(source)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb79"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a>utils.report.read_md_tables(source)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Read the GitHub-markdown tables out of a document — the inverse of <code>md_table</code>.</p>
 <p>Lets a report <em>compute</em> from a hand-maintained analysis file (a replication’s <code>targets.md</code>, a divergence register) instead of restating its contents in prose, so the two can never disagree.</p>
 <section id="parameters-7" class="level4 doc-section doc-section-parameters">
@@ -6469,13 +6453,13 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.recipe_param" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.recipe_param">recipe_param</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb81"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb81-1"><a href="#cb81-1" aria-hidden="true" tabindex="-1"></a>utils.report.recipe_param(experiment, name, group<span class="op">=</span><span class="st">'dynamics'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb80"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb80-1"><a href="#cb80-1" aria-hidden="true" tabindex="-1"></a>utils.report.recipe_param(experiment, name, group<span class="op">=</span><span class="st">'dynamics'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A declared parameter’s value, read from the recipe rather than typed into prose.</p>
 <p><em>group</em> selects where to look: <code>"dynamics"</code> for the model’s parameters, or the name of a single event/coupling whose parameters to read. Returns None when the name is not declared, so a renamed parameter shows as a dash instead of silently reporting a stale literal.</p>
 </section>
 <section id="tvbo.utils.report.render_citation" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.render_citation">render_citation</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb82"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb82-1"><a href="#cb82-1" aria-hidden="true" tabindex="-1"></a>utils.report.render_citation(citation, style<span class="op">=</span><span class="st">'apa'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb81"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb81-1"><a href="#cb81-1" aria-hidden="true" tabindex="-1"></a>utils.report.render_citation(citation, style<span class="op">=</span><span class="st">'apa'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Render an ontology citation instance as formatted text.</p>
 <section id="parameters-8" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-8">Parameters</h4>
@@ -6532,17 +6516,17 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.report_figure" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.report_figure">report_figure</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb83"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a>utils.report.report_figure(</span>
-<span id="cb83-2"><a href="#cb83-2" aria-hidden="true" tabindex="-1"></a>    ours,</span>
-<span id="cb83-3"><a href="#cb83-3" aria-hidden="true" tabindex="-1"></a>    theirs<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb83-4"><a href="#cb83-4" aria-hidden="true" tabindex="-1"></a>    stage<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb83-5"><a href="#cb83-5" aria-hidden="true" tabindex="-1"></a>    credit<span class="op">=</span><span class="st">'the authors'</span>,</span>
-<span id="cb83-6"><a href="#cb83-6" aria-hidden="true" tabindex="-1"></a>    label<span class="op">=</span><span class="st">''</span>,</span>
-<span id="cb83-7"><a href="#cb83-7" aria-hidden="true" tabindex="-1"></a>    missing<span class="op">=</span><span class="st">''</span>,</span>
-<span id="cb83-8"><a href="#cb83-8" aria-hidden="true" tabindex="-1"></a>    width<span class="op">=</span><span class="fl">6.7</span>,</span>
-<span id="cb83-9"><a href="#cb83-9" aria-hidden="true" tabindex="-1"></a>    dpi<span class="op">=</span><span class="dv">300</span>,</span>
-<span id="cb83-10"><a href="#cb83-10" aria-hidden="true" tabindex="-1"></a>    cleared<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb83-11"><a href="#cb83-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb82"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb82-1"><a href="#cb82-1" aria-hidden="true" tabindex="-1"></a>utils.report.report_figure(</span>
+<span id="cb82-2"><a href="#cb82-2" aria-hidden="true" tabindex="-1"></a>    ours,</span>
+<span id="cb82-3"><a href="#cb82-3" aria-hidden="true" tabindex="-1"></a>    theirs<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb82-4"><a href="#cb82-4" aria-hidden="true" tabindex="-1"></a>    stage<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb82-5"><a href="#cb82-5" aria-hidden="true" tabindex="-1"></a>    credit<span class="op">=</span><span class="st">'the authors'</span>,</span>
+<span id="cb82-6"><a href="#cb82-6" aria-hidden="true" tabindex="-1"></a>    label<span class="op">=</span><span class="st">''</span>,</span>
+<span id="cb82-7"><a href="#cb82-7" aria-hidden="true" tabindex="-1"></a>    missing<span class="op">=</span><span class="st">''</span>,</span>
+<span id="cb82-8"><a href="#cb82-8" aria-hidden="true" tabindex="-1"></a>    width<span class="op">=</span><span class="fl">6.7</span>,</span>
+<span id="cb82-9"><a href="#cb82-9" aria-hidden="true" tabindex="-1"></a>    dpi<span class="op">=</span><span class="dv">300</span>,</span>
+<span id="cb82-10"><a href="#cb82-10" aria-hidden="true" tabindex="-1"></a>    cleared<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb82-11"><a href="#cb82-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The image a report embeds for one figure.</p>
 <p>This is the A/B helper every replication report used to carry its own copy of. Pass <code>theirs=None</code> — what the PUBLIC build does — and the copyrighted original is never opened, let alone embedded, and our figure is embedded where the run rendered it. Pass it in the INTERNAL build and the two are composed left-right at a common height, into <code>stage</code>.</p>
 <p>Only the composite is staged, and that is the whole point of the directory: it is the one artifact that embeds someone else’s figure, so it lives apart from the study’s own and is never published. Our figure needs no copy — the layout already renders it inside the report’s own project directory.</p>
@@ -6648,18 +6632,18 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.require_attempted" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.require_attempted">require_attempted</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb84"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb84-1"><a href="#cb84-1" aria-hidden="true" tabindex="-1"></a>utils.report.require_attempted(scorecard)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb83"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a>utils.report.require_attempted(scorecard)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The targets of <em>scorecard</em> that are <code>not attempted</code>; in a public build they stop the render.</p>
 <p>The internal build (:func:<code>is_internal</code>) renders at any time and gets the rows back, to name them and hold their panels with placeholders. A public build with one such target raises, naming each, because what reaches a reader is complete. <code>out</code> and <code>blocked</code> rows pass, each with its stated reason.</p>
 </section>
 <section id="tvbo.utils.report.result_sidecar" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.result_sidecar">result_sidecar</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb85"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a>utils.report.result_sidecar(out_dir, experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb84"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb84-1"><a href="#cb84-1" aria-hidden="true" tabindex="-1"></a>utils.report.result_sidecar(out_dir, experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The YAML sidecar <code>tvbo run</code> wrote beside a result, or an empty dict.</p>
 </section>
 <section id="tvbo.utils.report.save_latex" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.save_latex">save_latex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb86"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb86-1"><a href="#cb86-1" aria-hidden="true" tabindex="-1"></a>utils.report.save_latex(conf, fpath)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb85"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb85-1"><a href="#cb85-1" aria-hidden="true" tabindex="-1"></a>utils.report.save_latex(conf, fpath)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Save a LaTeX report to a file.</p>
 <section id="parameters-10" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-10">Parameters</h4>
@@ -6672,68 +6656,68 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.sci" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.sci">sci</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb87"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb87-1"><a href="#cb87-1" aria-hidden="true" tabindex="-1"></a>utils.report.sci(x, digits<span class="op">=</span><span class="dv">2</span>, missing<span class="op">=</span>_MISSING)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb86"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb86-1"><a href="#cb86-1" aria-hidden="true" tabindex="-1"></a>utils.report.sci(x, digits<span class="op">=</span><span class="dv">2</span>, missing<span class="op">=</span>_MISSING)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A computed number in scientific notation, or <em>missing</em>.</p>
 </section>
 <section id="tvbo.utils.report.section_slug" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.section_slug">section_slug</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb88"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb88-1"><a href="#cb88-1" aria-hidden="true" tabindex="-1"></a>utils.report.section_slug(text)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb87"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb87-1"><a href="#cb87-1" aria-hidden="true" tabindex="-1"></a>utils.report.section_slug(text)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>An ASCII anchor for a generated heading, so no renderer has to derive one.</p>
 <p>Left to itself Quarto builds a heading’s identifier from the heading <em>text</em>, which here is recipe-authored and may hold anything: Cortes2013 labels an experiment with <code>I₀</code>, and the derived Typst label <code>&lt;…-in-i₀-…&gt;</code> failed the compile outright with “unclosed label”. Emitting our own slug keeps the identifier alphanumeric whatever the label says, and makes it stable — it no longer changes when someone edits the wording.</p>
 </section>
 <section id="tvbo.utils.report.settings_sentence" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.settings_sentence">settings_sentence</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb89"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb89-1"><a href="#cb89-1" aria-hidden="true" tabindex="-1"></a>utils.report.settings_sentence(experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb88"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb88-1"><a href="#cb88-1" aria-hidden="true" tabindex="-1"></a>utils.report.settings_sentence(experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The factual half of an experiment’s paragraph, composed from what it declares.</p>
 <p>Solver, step, duration, transient, network size and swept range are stated here so a recipe’s authored <code>description:</code> never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about <em>why</em> an experiment exists is left untouched.</p>
 </section>
 <section id="tvbo.utils.report.show_report_figure" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.show_report_figure">show_report_figure</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb90"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb90-1"><a href="#cb90-1" aria-hidden="true" tabindex="-1"></a>utils.report.show_report_figure(ours, theirs<span class="op">=</span><span class="va">None</span>, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb89"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb89-1"><a href="#cb89-1" aria-hidden="true" tabindex="-1"></a>utils.report.show_report_figure(ours, theirs<span class="op">=</span><span class="va">None</span>, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>report_figure</code>, displayed in the current cell.</p>
 <p>For reports that emit figures from a plain python cell. Prefer embedding the path <code>report_figure</code> returns as markdown — that gets a figure number, a caption and a cross-reference target; this exists so a report with many inline call sites can share the one implementation without restructuring every cell.</p>
 </section>
 <section id="tvbo.utils.report.sidecar_value" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.sidecar_value">sidecar_value</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb91"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb91-1"><a href="#cb91-1" aria-hidden="true" tabindex="-1"></a>utils.report.sidecar_value(meta, <span class="op">*</span>path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb90"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb90-1"><a href="#cb90-1" aria-hidden="true" tabindex="-1"></a>utils.report.sidecar_value(meta, <span class="op">*</span>path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A value dug out of a sidecar by key path, unwrapping a <code>{value: ...}</code> leaf.</p>
 </section>
 <section id="tvbo.utils.report.slot" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.slot">slot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb92"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb92-1"><a href="#cb92-1" aria-hidden="true" tabindex="-1"></a>utils.report.slot(obj, name, default<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb91"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb91-1"><a href="#cb91-1" aria-hidden="true" tabindex="-1"></a>utils.report.slot(obj, name, default<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Safe attribute access on a report object (<code>getattr</code> with a default).</p>
 </section>
 <section id="tvbo.utils.report.spelled" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.spelled">spelled</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb93"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb93-1"><a href="#cb93-1" aria-hidden="true" tabindex="-1"></a>utils.report.spelled(n)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb92"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb92-1"><a href="#cb92-1" aria-hidden="true" tabindex="-1"></a>utils.report.spelled(n)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A small computed count as a word, so a sentence can open with it.</p>
 <p>Reports compute their own counts, and a computed count often lands where prose wants a word rather than a numeral. Anything past twelve stays a numeral, which is where the convention itself gives up.</p>
 </section>
 <section id="tvbo.utils.report.state_variable_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.state_variable_table">state_variable_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb94"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb94-1"><a href="#cb94-1" aria-hidden="true" tabindex="-1"></a>utils.report.state_variable_table(svars)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb93"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb93-1"><a href="#cb93-1" aria-hidden="true" tabindex="-1"></a>utils.report.state_variable_table(svars)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Markdown State-Variables table (empty columns dropped) from a name-&gt;obj map.</p>
 </section>
 <section id="tvbo.utils.report.step_function" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.step_function">step_function</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb95"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb95-1"><a href="#cb95-1" aria-hidden="true" tabindex="-1"></a>utils.report.step_function(call)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb94"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb94-1"><a href="#cb94-1" aria-hidden="true" tabindex="-1"></a>utils.report.step_function(call)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What a function call runs — the function, callable or class it dispatches to, or the expression it evaluates — or <code>None</code> when it names none, for a table column that says how a step is computed rather than what the recipe calls it (:func:<code>step_name</code>).</p>
 </section>
 <section id="tvbo.utils.report.step_name" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.step_name">step_name</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb96"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb96-1"><a href="#cb96-1" aria-hidden="true" tabindex="-1"></a>utils.report.step_name(call)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb95"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb95-1"><a href="#cb95-1" aria-hidden="true" tabindex="-1"></a>utils.report.step_name(call)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What a function call — a pipeline step, a loss, an observable — is called, or <code>None</code> when nothing names it.</p>
 <p>A call is named by what the recipe <em>calls</em> it, its <code>name</code> or <code>label</code>; a call that declares neither is named by what it runs (:func:<code>step_function</code>): the function, callable or class it dispatches to, or the expression it evaluates.</p>
 </section>
 <section id="tvbo.utils.report.study_sweeps" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.study_sweeps">study_sweeps</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb97"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb97-1"><a href="#cb97-1" aria-hidden="true" tabindex="-1"></a>utils.report.study_sweeps(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb96"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb96-1"><a href="#cb96-1" aria-hidden="true" tabindex="-1"></a>utils.report.study_sweeps(experiments)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Every parameter any of these experiments sweeps, mapped to its range.</p>
 <p>A parameter one experiment sweeps is not well described by the single value another happens to hold it at, so the symbol table shows the range instead.</p>
 </section>
 <section id="tvbo.utils.report.sweep_axes" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.sweep_axes">sweep_axes</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb98"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb98-1"><a href="#cb98-1" aria-hidden="true" tabindex="-1"></a>utils.report.sweep_axes(experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb97"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb97-1"><a href="#cb97-1" aria-hidden="true" tabindex="-1"></a>utils.report.sweep_axes(experiment)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>{axis name: range text}</code> for every parameter an experiment explores.</p>
 <p>Axis names are scoped (<code>network.G</code>, <code>execution.random_seed</code>); an axis over a model parameter, however its path spells it, is keyed by the parameter’s bare name, which is what lets a swept parameter show its <em>range</em> in the symbol and experiment tables instead of a single value it never actually holds.</p>
 <p>Reads <code>space</code>, which is what an exploration sweeps. <code>parameters</code> is the exploration’s own hyper-parameters — tolerances, sampler settings — and reading those returned nothing for every curated recipe, so no report ever showed a range; where an exploration did declare one, its domain would have been printed as if it were swept.</p>
@@ -6741,30 +6725,30 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.symbol_scope" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.symbol_scope">symbol_scope</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb99"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb99-1"><a href="#cb99-1" aria-hidden="true" tabindex="-1"></a>utils.report.symbol_scope(model<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb98"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb98-1"><a href="#cb98-1" aria-hidden="true" tabindex="-1"></a>utils.report.symbol_scope(model<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The parser namespace for <em>model</em>’s expressions: its own symbol table over the builtin shadow, or the shadow alone when there is no model to ask.</p>
 <p>A report typesets text the model wrote, and a parse without the model’s names reads <code>E</code> as Euler’s number and <code>I</code> as the imaginary unit. The event and symbol tables parse through a scope from here; <code>model_functions</code> declares its vocabulary to <code>parse_eq</code> directly.</p>
 </section>
 <section id="tvbo.utils.report.symbol_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.symbol_table">symbol_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb100"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb100-1"><a href="#cb100-1" aria-hidden="true" tabindex="-1"></a>utils.report.symbol_table(</span>
-<span id="cb100-2"><a href="#cb100-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
-<span id="cb100-3"><a href="#cb100-3" aria-hidden="true" tabindex="-1"></a>    swept<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb100-4"><a href="#cb100-4" aria-hidden="true" tabindex="-1"></a>    couplings<span class="op">=</span>(),</span>
-<span id="cb100-5"><a href="#cb100-5" aria-hidden="true" tabindex="-1"></a>    per_node<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb100-6"><a href="#cb100-6" aria-hidden="true" tabindex="-1"></a>    reorder<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb100-7"><a href="#cb100-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb99"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb99-1"><a href="#cb99-1" aria-hidden="true" tabindex="-1"></a>utils.report.symbol_table(</span>
+<span id="cb99-2"><a href="#cb99-2" aria-hidden="true" tabindex="-1"></a>    model,</span>
+<span id="cb99-3"><a href="#cb99-3" aria-hidden="true" tabindex="-1"></a>    swept<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb99-4"><a href="#cb99-4" aria-hidden="true" tabindex="-1"></a>    couplings<span class="op">=</span>(),</span>
+<span id="cb99-5"><a href="#cb99-5" aria-hidden="true" tabindex="-1"></a>    per_node<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb99-6"><a href="#cb99-6" aria-hidden="true" tabindex="-1"></a>    equations<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb99-7"><a href="#cb99-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One dense glossary of every symbol in a model: state, parameters, derived, coupling.</p>
-<p><code>Symbol | Kind | Meaning | Value | Unit</code>, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter its defining expression. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived <em>variables</em> are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.</p>
+<p><code>Symbol | Kind | Meaning | Value | Unit</code>, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter the reference to the equation that defines it. A derived parameter is an equation, so it is displayed as one, numbered, beside the model’s other equations; set inside a cell its fractions shrink to script size and nothing can refer to it. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived <em>variables</em> are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.</p>
 <p>A coupling’s parameters land here too, rather than in a table of their own after the coupling block: they are symbols of the same system, and a coupling usually restates the model’s. Jansen1995’s sigmoid coupling declares <span class="math inline">\(e_0\)</span>, <span class="math inline">\(r\)</span> and <span class="math inline">\(v_0\)</span> at exactly the model’s values — a separate table repeated three rows the reader had already read. A coupling parameter that genuinely differs, or that the model does not declare, keeps its row and is marked as the coupling’s.</p>
 <section id="parameters-11" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-11">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 5%">
+<col style="width: 3%">
+<col style="width: 2%">
+<col style="width: 89%">
 <col style="width: 4%">
-<col style="width: 84%">
-<col style="width: 6%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -6800,10 +6784,10 @@ window.Quarto = {
 <td><code>None</code></td>
 </tr>
 <tr class="odd">
-<td>reorder</td>
+<td>equations</td>
 <td></td>
-<td>Print a derived parameter’s expression in SymPy’s canonical order rather than as written (:func:<code>equation_latex</code>).</td>
-<td><code>False</code></td>
+<td>The report’s :class:<code>Equations</code>, which holds the anchor of each derived parameter’s equation; without it, or for a parameter it did not print, the cell says that the parameter is defined by an equation, and a derived parameter that states no equation shows its value.</td>
+<td><code>None</code></td>
 </tr>
 </tbody>
 </table>
@@ -6811,7 +6795,7 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.table_or_prose" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.table_or_prose">table_or_prose</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb101"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb101-1"><a href="#cb101-1" aria-hidden="true" tabindex="-1"></a>utils.report.table_or_prose(headers, rows, aligns<span class="op">=</span><span class="va">None</span>, min_cells<span class="op">=</span><span class="dv">3</span>, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb100"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb100-1"><a href="#cb100-1" aria-hidden="true" tabindex="-1"></a>utils.report.table_or_prose(headers, rows, aligns<span class="op">=</span><span class="va">None</span>, min_cells<span class="op">=</span><span class="dv">3</span>, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Render a grid as a table, or as a sentence when it is too small to earn a float.</p>
 <p>A numbered, captioned table announces to the reader that something has to be looked up, and journals cap how many a paper may carry; a table holding two numbers spends that budget on nothing. The threshold is <code>min_cells</code> values outside the key column, and at least two rows — so a single declared event stops being a one-row float, and two experiments differing only in duration become a clause. Anything larger stays a table.</p>
 <p>Opt-in, because a multi-column sentence reads correctly only where the first column names a subject. A parameter block, a state-variable list or a scorecard has no such subject and stays a table however few rows it has — call <code>md_table</code> for those, which still declines to render a grid down to a single column.</p>
@@ -6893,19 +6877,19 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.time_order" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.time_order">time_order</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb102"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb102-1"><a href="#cb102-1" aria-hidden="true" tabindex="-1"></a>utils.report.time_order(derivative)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb101"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb101-1"><a href="#cb101-1" aria-hidden="true" tabindex="-1"></a>utils.report.time_order(derivative)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>How many times <em>derivative</em> differentiates with respect to time.</p>
 <p>By name: <code>Symbol("t")</code> and <code>Symbol("t", real=True)</code> are different objects that print identically, so an identity test reads order 0 for a first derivative taken in a scope that carries assumptions — and prints <code>\frac{d^0}{d t^0}</code>.</p>
 </section>
 <section id="tvbo.utils.report.time_text" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.time_text">time_text</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb103"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb103-1"><a href="#cb103-1" aria-hidden="true" tabindex="-1"></a>utils.report.time_text(value, unit<span class="op">=</span><span class="va">None</span>, decimals<span class="op">=</span><span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb102"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb102-1"><a href="#cb102-1" aria-hidden="true" tabindex="-1"></a>utils.report.time_text(value, unit<span class="op">=</span><span class="va">None</span>, decimals<span class="op">=</span><span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A time with the integrator’s own unit, never an assumed one.</p>
 <p>The integration block used to print a hardcoded <code>ms</code>, so Jansen1995 — whose rate constants are per second and whose recipe declares 2.0 — reported a 2 ms run of a model that integrates for 2 s, with a 0.5 ms transient in place of 0.5 s.</p>
 </section>
 <section id="tvbo.utils.report.to_pdf" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.to_pdf">to_pdf</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb104"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb104-1"><a href="#cb104-1" aria-hidden="true" tabindex="-1"></a>utils.report.to_pdf(render, outputfile)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb103"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb103-1"><a href="#cb103-1" aria-hidden="true" tabindex="-1"></a>utils.report.to_pdf(render, outputfile)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Convert Markdown text to a PDF file via pandoc.</p>
 <p>Uses <code>pypandoc</code> with the <code>xelatex</code> PDF engine and a 3.5 cm page margin to render the given Markdown source and write the result to disk.</p>
 <section id="parameters-13" class="level4 doc-section doc-section-parameters">
@@ -6944,30 +6928,30 @@ window.Quarto = {
 </section>
 <section id="tvbo.utils.report.unit_latex" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.unit_latex">unit_latex</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb105"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb105-1"><a href="#cb105-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_latex(unit)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb104"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb104-1"><a href="#cb104-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_latex(unit)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A propagated unit expression as inline LaTeX, named where it has a name.</p>
 <p>Propagation yields <code>kilogram*meter**2/(1000*ampere*second**3)</code>; that is <code>mV</code>, and reads far better said that way. Only where no curated unit matches does the base-unit product itself get typeset. Upright roman either way — a unit is not a variable, and italic <code>mV</code> reads as <code>m</code> times <code>V</code>.</p>
 </section>
 <section id="tvbo.utils.report.unit_text" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.unit_text">unit_text</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb106"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb106-1"><a href="#cb106-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_text(unit)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb105"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb105-1"><a href="#cb105-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_text(unit)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Render a unit as inline LaTeX, or the empty marker when absent.</p>
 </section>
 <section id="tvbo.utils.report.unit_verdict_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.unit_verdict_table">unit_verdict_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb107"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb107-1"><a href="#cb107-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_verdict_table(verdicts)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb106"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb106-1"><a href="#cb106-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_verdict_table(verdicts)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Markdown table of each equation’s dimensional standing.</p>
 <p>Three-valued, because two of the three answers are not failures. <code>underdetermined</code> says the model does not declare enough to check, which is the honest answer for the 24 of 39 curated models that declare no units at all; reporting those as inconsistent would pressure invented declarations into the published record.</p>
 </section>
 <section id="tvbo.utils.report.unit_verdicts" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.unit_verdicts">unit_verdicts</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb108"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb108-1"><a href="#cb108-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_verdicts(model, strictness<span class="op">=</span><span class="st">'dimensional'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb107"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb107-1"><a href="#cb107-1" aria-hidden="true" tabindex="-1"></a>utils.report.unit_verdicts(model, strictness<span class="op">=</span><span class="st">'dimensional'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Every equation’s dimensional verdict, for the tables above.</p>
 <p>Resolved once per report: the check inlines every model function each time it runs, and both the verdict table and the derived-unit marking read it.</p>
 </section>
 <section id="tvbo.utils.report.unrendered_equations" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.unrendered_equations">unrendered_equations</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb109"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb109-1"><a href="#cb109-1" aria-hidden="true" tabindex="-1"></a>utils.report.unrendered_equations(source)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb108"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb108-1"><a href="#cb108-1" aria-hidden="true" tabindex="-1"></a>utils.report.unrendered_equations(source)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Display equations written by hand in a report body, as <code>(line, equation)</code>.</p>
 <p>An equation belongs in a report only if the code runs it, and it gets there by being rendered from the recipe — never typed. A typed one can drift from what executes, and the reader has no way to tell which they are looking at. Pang2023 carried the paper’s PDE, hand-set, above a section explaining that TVBO does not integrate that PDE.</p>
 <p>Executable cells are stripped first, so equations that :meth:<code>SimulationStudy.report</code> emits are not flagged: the check is for <code>$$…$$</code> typed into the prose.</p>
@@ -7028,19 +7012,19 @@ assert not bad, f"hand-written equations: {bad}"</code></pre>
 </section>
 <section id="tvbo.utils.report.value_of" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.value_of">value_of</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb111"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb111-1"><a href="#cb111-1" aria-hidden="true" tabindex="-1"></a>utils.report.value_of(obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb110"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb110-1"><a href="#cb110-1" aria-hidden="true" tabindex="-1"></a>utils.report.value_of(obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The <code>.value</code> of a recipe object, or the object itself when it is already a scalar.</p>
 </section>
 <section id="tvbo.utils.report.variant_parameter_table" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.variant_parameter_table">variant_parameter_table</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb112"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb112-1"><a href="#cb112-1" aria-hidden="true" tabindex="-1"></a>utils.report.variant_parameter_table(family)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb111"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb111-1"><a href="#cb111-1" aria-hidden="true" tabindex="-1"></a>utils.report.variant_parameter_table(family)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One table of every parameter the family’s variants change, not one table each.</p>
 <p>A study that varies a model across many experiments produces many two-row deltas — Mongillo2008 emitted twenty-one of them — and a page of two-row tables is not a readable Methods section. Collapsing them keeps the same information in one grid, and the <em>Variant</em> column carries what the separate captions used to.</p>
 <p>With only one variant that column has one value, repeated down the page to say what the sentence introducing the variant said a line earlier. It is left blank so :func:<code>md_table</code> drops it, which is also what stops a long model label from taking a third of the table’s width.</p>
 </section>
 <section id="tvbo.utils.report.variant_sentence" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.report.variant_sentence">variant_sentence</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb113"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb113-1"><a href="#cb113-1" aria-hidden="true" tabindex="-1"></a>utils.report.variant_sentence(variant, equations, baseline)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb112"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb112-1"><a href="#cb112-1" aria-hidden="true" tabindex="-1"></a>utils.report.variant_sentence(variant, equations, baseline)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The lead-in to a variant’s delta: who uses it, and what it changes.</p>
 <p>Replaces reprinting a near-identical system. Where the equations it redefines were themselves numbered, they are named by cross-reference, so the reader is pointed at the equation above rather than asked to diff two blocks by eye.</p>
 

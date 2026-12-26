@@ -4860,10 +4860,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="#tvbo.adapters.pyrates.PYRATES_SOLVERS">PYRATES_SOLVERS</a></td>
 <td></td>
 </tr>
-<tr class="even">
-<td><a href="#tvbo.adapters.pyrates.TVBO_TO_PYRATES_SOLVER">TVBO_TO_PYRATES_SOLVER</a></td>
-<td></td>
-</tr>
 </tbody>
 </table>
 </section>
@@ -4937,7 +4933,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Handles both integration and grid-search explorations in a single call, sharing YAML export / circuit load across both.</p>
 <section id="parameters" class="level6 doc-section doc-section-parameters">
 <h6 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h6>
-<p>solver : str, optional ODE solver: “euler”, “heun”, “scipy”. Defaults to mapped integration.method. inputs : dict, optional External inputs as {node/op/var: array} or will be auto-generated. outputs : list[str], optional Variables to monitor. If None, monitors all state variables. matrix_edge_threshold : int, optional For networks with N &gt; threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100. **kwargs Additional kwargs passed to circuit.run() / grid_search().</p>
+<p>solver : str, optional ODE solver: “euler”, “heun” or “scipy”, PyRates’ adaptive one. Defaults to integration.method. inputs : dict, optional External inputs as {node/op/var: array} or will be auto-generated. outputs : dict or list[str], optional Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables. matrix_edge_threshold : int, optional For networks with N &gt; threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100. **kwargs Additional kwargs passed to circuit.run() / grid_search().</p>
 </section>
 <section id="returns" class="level6 doc-section doc-section-returns">
 <h6 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns:</h6>

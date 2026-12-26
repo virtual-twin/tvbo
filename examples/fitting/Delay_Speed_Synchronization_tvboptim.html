@@ -4887,7 +4887,7 @@ window.Quarto = {
 
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Worked experiments</span></nav>
 <p>Transmission delays organize the synchronization of a brain network of coupled phase oscillators. Because the connectome carries <strong>tract lengths</strong>, tvbo lowers the delayed coupling onto a <code>DenseLengthGraph</code>: the backend derives <code>delays = lengths / conduction_speed</code> on every forward pass, so the conduction speed is a <em>live graph leaf</em>: the delay-domain twin of the coupling gain <span class="math inline">\(G\)</span>. Sweeping it varies the delays and traces out the non-monotonic synchronization resonance of Petkoski &amp; Jirsa (2019). The exploration is declared entirely in the <a href="https://github.com/virtual-twin/tvbo"><code>Delay_Speed_Synchronization</code></a> experiment; here we load it, run it, and confirm the generated code is <strong>byte-identical</strong> to a hand-written native tvboptim workflow.</p>
-<div id="facf22a0" class="cell" data-execution_count="1">
+<div id="7537da0e" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"8"</span>)</span>
@@ -4915,7 +4915,7 @@ window.Quarto = {
 <section id="byte-identical-to-native-tvboptim" class="level2">
 <h2 class="anchored" data-anchor-id="byte-identical-to-native-tvboptim">Byte-identical to native tvboptim</h2>
 <p>The declarative experiment and a hand-written tvboptim delayed-Kuramoto workflow, both built from the <em>same</em> normalized weights and tract lengths, produce a bit-for-bit identical trajectory. The tvbo path lowers the coupling onto a <code>DenseLengthGraph</code> and derives the delays; the native path does the same by hand.</p>
-<div id="bf201826" class="cell" data-execution_count="2">
+<div id="ec7e5c6f" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvboptim.experimental.network_dynamics <span class="im">import</span> Network, prepare</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvboptim.experimental.network_dynamics.coupling <span class="im">import</span> DelayedKuramotoCoupling</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvboptim.experimental.network_dynamics.dynamics.tvb <span class="im">import</span> Kuramoto</span>

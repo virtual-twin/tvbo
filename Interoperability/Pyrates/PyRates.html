@@ -5000,7 +5000,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="round-trip-1-tvbo-pyrates-tvbo">Round-Trip 1: TVBO → PyRates → TVBO</h2>
 <section id="step-1-define-model-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-1-define-model-in-tvbo">Step 1: Define Model in TVBO</h3>
-<div id="ef7fb835" class="cell" data-execution_count="1">
+<div id="9de93fda" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5084,13 +5084,13 @@ window.Quarto = {
 </section>
 <section id="step-2-export-to-pyrates-and-simulate" class="level3">
 <h3 class="anchored" data-anchor-id="step-2-export-to-pyrates-and-simulate">Step 2: Export to PyRates and Simulate</h3>
-<div id="600b2f07" class="cell" data-execution_count="2">
+<div id="c8dd2e0a" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shutil</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyrates <span class="im">import</span> CircuitTemplate, clear</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<div id="b6f43680" class="cell" data-execution_count="3">
+<div id="db905048" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Export TVBO model to PyRates format</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>os.makedirs(<span class="st">'_pyrates_vdp'</span>, exist_ok<span class="op">=</span><span class="va">True</span>)</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> <span class="bu">open</span>(<span class="st">'_pyrates_vdp/__init__.py'</span>, <span class="st">'w'</span>) <span class="im">as</span> f:</span>
@@ -5128,7 +5128,7 @@ def VanDerPol(
 </code></pre>
 </div>
 </div>
-<div id="ba961906" class="cell" data-execution_count="4">
+<div id="bc39a2fd" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Run in PyRates</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>T <span class="op">=</span> <span class="fl">100.0</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>step_size <span class="op">=</span> <span class="fl">1e-2</span></span>
@@ -5180,7 +5180,7 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 0.28196730700074113s.</code></pre>
+        ...finished after 0.27606862299944623s.</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
@@ -5193,7 +5193,7 @@ Simulation Progress
 </section>
 <section id="step-3-load-back-into-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-load-back-into-tvbo">Step 3: Load Back into TVBO</h3>
-<div id="90009550" class="cell" data-execution_count="5">
+<div id="5d56e799" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5267,7 +5267,7 @@ Simulation Progress
 </section>
 <section id="step-4-run-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-4-run-in-tvbo">Step 4: Run in TVBO</h3>
-<div id="d60e19f1" class="cell" data-execution_count="6">
+<div id="b89967b7" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5465,7 +5465,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 <h2 class="anchored" data-anchor-id="round-trip-2-pyrates-tvbo-pyrates">Round-Trip 2: PyRates → TVBO → PyRates</h2>
 <section id="step-1-load-pyrates-model-into-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-1-load-pyrates-model-into-tvbo">Step 1: Load PyRates Model into TVBO</h3>
-<div id="a6e12105" class="cell" data-execution_count="7">
+<div id="74222297" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5537,7 +5537,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </section>
 <section id="step-2-modify-in-tvbo-and-display-code" class="level3">
 <h3 class="anchored" data-anchor-id="step-2-modify-in-tvbo-and-display-code">Step 2: Modify in TVBO and Display Code</h3>
-<div id="724068fc" class="cell" data-execution_count="8">
+<div id="a15f19c2" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Modify parameter in TVBO</span></span>
@@ -5577,7 +5577,7 @@ def vdp(
 </section>
 <section id="step-3-run-in-tvbo" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-run-in-tvbo">Step 3: Run in TVBO</h3>
-<div id="77f9c986" class="cell" data-execution_count="9">
+<div id="39e8367f" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the modified model in TVBO</span></span>
@@ -5734,7 +5734,7 @@ def vdp(
 <p><span class="math display">\[X_{1} = X + dX_{0} \cdot dt + noise + stimulus \cdot dt\]</span> <span class="math display">\[dX = \frac{dt}{2} \cdot \left(dX_{0} + dX_{1}\right)\]</span></p>
 </div>
 </div>
-<div id="118ae617" class="cell" data-execution_count="10">
+<div id="7e01829f" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> exp.run().integration</span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>result.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -5754,7 +5754,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </section>
 <section id="step-4-export-back-to-pyrates" class="level3">
 <h3 class="anchored" data-anchor-id="step-4-export-back-to-pyrates">Step 4: Export Back to PyRates</h3>
-<div id="75a7ca70" class="cell" data-execution_count="11">
+<div id="2a82d1f0" class="cell" data-execution_count="11">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile</span>
 <span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> tempfile.TemporaryDirectory() <span class="im">as</span> tmpdir:</span>
@@ -5813,7 +5813,7 @@ vdp_circuit:
 <section id="loading-multi-operator-pyrates-files" class="level2">
 <h2 class="anchored" data-anchor-id="loading-multi-operator-pyrates-files">Loading Multi-Operator PyRates Files</h2>
 <p>PyRates files can contain multiple <code>OperatorTemplates</code>. Use <code>SimulationExperiment.from_pyrates()</code> to load all of them:</p>
-<div id="3115b04f" class="cell" data-execution_count="12">
+<div id="76a24d6d" class="cell" data-execution_count="12">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -6031,7 +6031,7 @@ r_{eff} &amp;= r_{in} u
 </div>
 <section id="run-tsodyks-markram-synapse-model" class="level3">
 <h3 class="anchored" data-anchor-id="run-tsodyks-markram-synapse-model">Run Tsodyks-Markram Synapse Model</h3>
-<div id="1d9141cb" class="cell" data-execution_count="13">
+<div id="459b36b9" class="cell" data-execution_count="13">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Run the Tsodyks-Markram model with constant presynaptic input</span></span>
@@ -6305,7 +6305,7 @@ Steady-state efficacy: 0.005</code></pre>
 <section id="pyrates-vs-tvbo-numerical-comparison" class="level2">
 <h2 class="anchored" data-anchor-id="pyrates-vs-tvbo-numerical-comparison">PyRates vs TVBO: Numerical Comparison</h2>
 <p>Let’s verify that both engines produce identical results:</p>
-<div id="f03a1efc" class="cell" data-execution_count="14">
+<div id="cfd5578a" class="cell" data-execution_count="14">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown, display</span>
 <span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -6442,7 +6442,7 @@ Simulation Progress
      (2) Processing output variables...
         ...finished.
      (3) Running the simulation...
-        ...finished after 0.4737588459993276s.</code></pre>
+        ...finished after 0.444161573999736s.</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>

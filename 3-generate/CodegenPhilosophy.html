@@ -4965,9 +4965,9 @@ Template   tvbo/templates/&lt;backend&gt;/    lay out the program around it</cod
 <div id="backends" class="cell-output cell-output-display cell-output-markdown" data-execution_count="2">
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 12%">
-<col style="width: 54%">
-<col style="width: 33%">
+<col style="width: 9%">
+<col style="width: 65%">
+<col style="width: 25%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -4979,12 +4979,12 @@ Template   tvbo/templates/&lt;backend&gt;/    lay out the program around it</cod
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">JAX</td>
-<td style="text-align: left;">GradientBasedOptimization, ODEIntegration, ParameterExploration, SDEIntegration</td>
+<td style="text-align: left;">DDEIntegration, GradientBasedOptimization, ODEIntegration, ParameterExploration, SDDEIntegration, SDEIntegration</td>
 <td style="text-align: left;">initial_conditions, noise_seed, parameters</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">tvboptim</td>
-<td style="text-align: left;">GradientBasedOptimization, ODEIntegration, SDEIntegration</td>
+<td style="text-align: left;">ConductionSpeedInference, DDEIntegration, GradientBasedOptimization, ODEIntegration, ParameterExploration, SDDEIntegration, SDEIntegration</td>
 <td style="text-align: left;">initial_conditions, noise_seed, parameters, subjects</td>
 </tr>
 <tr class="odd">
@@ -5008,12 +5008,17 @@ Template   tvbo/templates/&lt;backend&gt;/    lay out the program around it</cod
 <td style="text-align: left;">parameters</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">NumPy</td>
-<td style="text-align: left;">ODEIntegration, SDEIntegration</td>
+<td style="text-align: left;">Python (NumPy)</td>
+<td style="text-align: left;">DDEIntegration, ODEIntegration</td>
 <td style="text-align: left;">—</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Brian2</td>
+<td style="text-align: left;">EventDrivenIntegration, ODEIntegration, SDEIntegration</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">jNeuroML</td>
 <td style="text-align: left;">EventDrivenIntegration, ODEIntegration</td>
 <td style="text-align: left;">—</td>
 </tr>

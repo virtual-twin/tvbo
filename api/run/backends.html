@@ -4833,8 +4833,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
   <li><a href="#tvbo.run.backends.axis_kind_of" id="toc-tvbo.run.backends.axis_kind_of" class="nav-link" data-scroll-target="#tvbo.run.backends.axis_kind_of">axis_kind_of</a></li>
+  <li><a href="#tvbo.run.backends.backend_name" id="toc-tvbo.run.backends.backend_name" class="nav-link" data-scroll-target="#tvbo.run.backends.backend_name">backend_name</a></li>
   <li><a href="#tvbo.run.backends.effective_backend" id="toc-tvbo.run.backends.effective_backend" class="nav-link" data-scroll-target="#tvbo.run.backends.effective_backend">effective_backend</a></li>
   <li><a href="#tvbo.run.backends.list_backends" id="toc-tvbo.run.backends.list_backends" class="nav-link" data-scroll-target="#tvbo.run.backends.list_backends">list_backends</a></li>
+  <li><a href="#tvbo.run.backends.refuse_unoffered_method" id="toc-tvbo.run.backends.refuse_unoffered_method" class="nav-link" data-scroll-target="#tvbo.run.backends.refuse_unoffered_method">refuse_unoffered_method</a></li>
   <li><a href="#tvbo.run.backends.resolve_backend" id="toc-tvbo.run.backends.resolve_backend" class="nav-link" data-scroll-target="#tvbo.run.backends.resolve_backend">resolve_backend</a></li>
   </ul></li>
   </ul></li>
@@ -4853,7 +4855,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><code>run.backends</code></p>
 <p>What each backend can do, as the workflow planner reads it.</p>
 <p><code>BACKENDS</code> is the table <code>tvbo.run.workflow.plan</code> consults: <code>BackendSpec.vectorize_axes</code> decides which sweep axes stay inside one backend invocation (vmap, EnsembleProblem, batched solve) and which a workflow engine fans out as separate tasks, and <code>tvbo run --shard</code> slices only the axes a backend vectorises. It is a plain Python table, so importing it pulls in neither <code>rdflib</code> nor <code>owlready2</code>.</p>
-<p>Task and capability names are the <code>tvbo:SimulationTask</code> and <code>tvbo:BackendCapability</code> individuals of <code>ontology/tvb-o-axioms.ttl</code> (section 4.1). The table is written by hand rather than read from that file, and the ontology declares no vectorisable axes, so the ontology is the vocabulary here and not the source of the values.</p>
+<p>Task, capability and method names are the <code>tvbo:SimulationTask</code>, <code>tvbo:BackendCapability</code> and <code>tvbo:Integrator</code> individuals of <code>ontology/tvb-o-axioms.ttl</code> (section 4.1). The table is written by hand rather than read from that file, which declares no vectorisable axes; tasks, capabilities and methods are held to its statements by <code>tests/test_backend_methods.py</code>, so a backend that gains one states it in both.</p>
 <section id="attributes" class="level2">
 <h2 class="anchored" data-anchor-id="attributes">Attributes</h2>
 <table class="caption-top table">
@@ -4870,6 +4872,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="#tvbo.run.backends.BACKENDS">BACKENDS</a></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td><a href="#tvbo.run.backends.FIXED_STEP">FIXED_STEP</a></td>
 <td></td>
 </tr>
 </tbody>
@@ -4900,8 +4906,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    capabilities,</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    vectorize_axes<span class="op">=</span><span class="bu">frozenset</span>(),</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    aliases<span class="op">=</span>(),</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    methods<span class="op">=</span><span class="bu">frozenset</span>(),</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    solvers<span class="op">=</span><span class="bu">frozenset</span>(),</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Static description of a backend’s capabilities.</p>
+<p><em>methods</em> are the integration methods it steps by (<code>tvbo:integratesBy</code>) under their canonical names, none for a backend that integrates nothing forward, and <em>solvers</em> its engine’s own solvers that no tvbo method names, taken by the engine’s name.</p>
 <section id="methods" class="level4">
 <h4 class="anchored" data-anchor-id="methods">Methods</h4>
 <table class="caption-top table">
@@ -4917,6 +4926,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Whether a sweep axis of <em>axis_kind</em> (one of <code>AXIS_KINDS</code>) can stay inside one invocation of this backend.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.run.backends.BackendSpec.integrates_by">integrates_by</a></td>
+<td>Whether this backend steps by <em>method</em>, a canonical name: one of <code>methods</code> or <code>solvers</code>, any solver where it provides DifferentialEquations.jl’s, and any at all where it states none.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.run.backends.BackendSpec.supports_task">supports_task</a></td>
 <td>Whether this backend performs <em>task</em>, a <code>tvbo:SimulationTask</code> name.</td>
 </tr>
@@ -4927,9 +4940,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>run.backends.BackendSpec.can_vectorize(axis_kind)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Whether a sweep axis of <em>axis_kind</em> (one of <code>AXIS_KINDS</code>) can stay inside one invocation of this backend.</p>
 </section>
+<section id="tvbo.run.backends.BackendSpec.integrates_by" class="level5">
+<h5 class="anchored" data-anchor-id="tvbo.run.backends.BackendSpec.integrates_by">integrates_by</h5>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>run.backends.BackendSpec.integrates_by(method)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Whether this backend steps by <em>method</em>, a canonical name: one of <code>methods</code> or <code>solvers</code>, any solver where it provides DifferentialEquations.jl’s, and any at all where it states none.</p>
+</section>
 <section id="tvbo.run.backends.BackendSpec.supports_task" class="level5">
 <h5 class="anchored" data-anchor-id="tvbo.run.backends.BackendSpec.supports_task">supports_task</h5>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>run.backends.BackendSpec.supports_task(task)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>run.backends.BackendSpec.supports_task(task)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Whether this backend performs <em>task</em>, a <code>tvbo:SimulationTask</code> name.</p>
 </section>
 </section>
@@ -4950,12 +4968,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Classify an exploration axis by its dotted parameter path.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.run.backends.backend_name">backend_name</a></td>
+<td>The canonical key of the backend <em>name</em> names or is an alias of, or <em>name</em> itself where <code>BACKENDS</code> does not hold it.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.run.backends.effective_backend">effective_backend</a></td>
 <td>The backend that runs <em>experiment</em>: <em>requested</em> when given, else its declared <code>execution.backend</code>, else <code>tvboptim</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.run.backends.list_backends">list_backends</a></td>
 <td>Every registered backend, in registration order.</td>
+</tr>
+<tr class="odd">
+<td><a href="#tvbo.run.backends.refuse_unoffered_method">refuse_unoffered_method</a></td>
+<td>Raise where <em>backend</em> does not integrate by the method <em>experiment</em> declares, or takes by the schema’s default (<code>BackendSpec.integrates_by</code>), or by the <em>solver</em> a run asks for in its place: the one check the planner, <code>render</code> and the run path share. An experiment that writes its scheme out (<code>IntegratorBehaviour.states_own_scheme</code>) passes on a backend that steps by it, and a backend <code>BACKENDS</code> does not hold is not checked.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.run.backends.resolve_backend">resolve_backend</a></td>
@@ -4965,34 +4991,44 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 <section id="tvbo.run.backends.axis_kind_of" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.backends.axis_kind_of">axis_kind_of</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>run.backends.axis_kind_of(parameter_path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>run.backends.axis_kind_of(parameter_path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Classify an exploration axis by its dotted parameter path.</p>
 <section id="examples" class="level4 doc-section doc-section-examples">
 <h4 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h4>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"ReducedWongWang.G"</span>)</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co">'parameters'</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"integrator.noise_seed"</span>)</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co">'noise_seed'</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"initial_conditions.x"</span>)</span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co">'initial_conditions'</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"sample.subject_id"</span>)</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="co">'subjects'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"ReducedWongWang.G"</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co">'parameters'</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"integrator.noise_seed"</span>)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co">'noise_seed'</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"initial_conditions.x"</span>)</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a><span class="co">'initial_conditions'</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a><span class="op">&gt;&gt;&gt;</span> axis_kind_of(<span class="st">"sample.subject_id"</span>)</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="co">'subjects'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+</section>
+<section id="tvbo.run.backends.backend_name" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.run.backends.backend_name">backend_name</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>run.backends.backend_name(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The canonical key of the backend <em>name</em> names or is an alias of, or <em>name</em> itself where <code>BACKENDS</code> does not hold it.</p>
 </section>
 <section id="tvbo.run.backends.effective_backend" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.backends.effective_backend">effective_backend</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>run.backends.effective_backend(experiment, requested<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>run.backends.effective_backend(experiment, requested<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The backend that runs <em>experiment</em>: <em>requested</em> when given, else its declared <code>execution.backend</code>, else <code>tvboptim</code>.</p>
 <p>An explicit <code>--backend</code> wins for the whole run; otherwise each experiment self-selects (a spiking network declares <code>brian2</code>), so one study can mix a mean-field sweep and a spiking column and run each on the right engine.</p>
 </section>
 <section id="tvbo.run.backends.list_backends" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.backends.list_backends">list_backends</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>run.backends.list_backends()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>run.backends.list_backends()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Every registered backend, in registration order.</p>
+</section>
+<section id="tvbo.run.backends.refuse_unoffered_method" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.run.backends.refuse_unoffered_method">refuse_unoffered_method</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>run.backends.refuse_unoffered_method(experiment, backend, solver<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Raise where <em>backend</em> does not integrate by the method <em>experiment</em> declares, or takes by the schema’s default (<code>BackendSpec.integrates_by</code>), or by the <em>solver</em> a run asks for in its place: the one check the planner, <code>render</code> and the run path share. An experiment that writes its scheme out (<code>IntegratorBehaviour.states_own_scheme</code>) passes on a backend that steps by it, and a backend <code>BACKENDS</code> does not hold is not checked.</p>
 </section>
 <section id="tvbo.run.backends.resolve_backend" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.backends.resolve_backend">resolve_backend</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>run.backends.resolve_backend(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>run.backends.resolve_backend(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Look up a backend by canonical key or alias.</p>
 
 

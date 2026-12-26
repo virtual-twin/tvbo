@@ -4994,7 +4994,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="import-a-tvb-simulator" class="level3">
 <h3 class="anchored" data-anchor-id="import-a-tvb-simulator">Import a TVB Simulator</h3>
 <p>Convert a fully configured TVB <code>Simulator</code> into a tvbo <code>SimulationExperiment</code> — preserving the model, coupling, integrator, monitors, noise, and network:</p>
-<div id="3bbb74fb" class="cell" data-execution_count="1">
+<div id="6481de54" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics, SimulationExperiment, Network</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5026,11 +5026,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"TVB Simulator: </span><span class="sc">{</span>sim<span class="sc">.</span>model<span class="sc">.</span><span class="va">__class__</span><span class="sc">.</span><span class="va">__name__</span><span class="sc">}</span><span class="ss">, "</span></span>
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>      <span class="ss">f"</span><span class="sc">{</span>conn<span class="sc">.</span>weights<span class="sc">.</span>shape[<span class="dv">0</span>]<span class="sc">}</span><span class="ss"> regions, dt=</span><span class="sc">{</span>sim<span class="sc">.</span>integrator<span class="sc">.</span>dt<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>2026-12-25 06:04:47,323 - WARNING - tvb.basic.readers - File 'hemispheres' not found in ZIP.
+<pre><code>2026-12-26 05:55:32,692 - WARNING - tvb.basic.readers - File 'hemispheres' not found in ZIP.
 TVB Simulator: JansenRit, 76 regions, dt=0.1</code></pre>
 </div>
 </div>
-<div id="57bfefb8" class="cell" data-execution_count="2">
+<div id="df63ce5e" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment.from_tvb_simulator(sim)</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Model:      </span><span class="sc">{</span>exp<span class="sc">.</span>model<span class="sc">}</span><span class="ss">"</span>)</span>
@@ -5056,12 +5056,12 @@ Monitors:   ['Raw', 'TemporalAverage']</code></pre>
 </div>
 </div>
 <p>The imported experiment is a standard tvbo object — you can inspect the YAML representation, modify parameters, or re-export:</p>
-<div id="8fe30f16" class="cell" data-execution_count="3">
+<div id="7fadb832" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Show the YAML specification</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp.to_yaml()[:<span class="dv">1500</span>])</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"..."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>id: 152898687033324767169067504203800033553
+<pre><code>id: 313208526144861220493670799580854720943
 model: JansenRit
 part: main
 environment:
@@ -5155,7 +5155,7 @@ dynamics:
 <section id="export-a-dynamics-model-to-tvb" class="level3">
 <h3 class="anchored" data-anchor-id="export-a-dynamics-model-to-tvb">Export a Dynamics Model to TVB</h3>
 <p>Any tvbo <code>Dynamics</code> can be compiled into a TVB-compatible <code>Model</code> object. This uses Mako code generation to produce a TVB Model subclass:</p>
-<div id="b4c3e541" class="cell" data-execution_count="4">
+<div id="b849c437" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>dyn <span class="op">=</span> Dynamics.from_db(<span class="st">"JansenRit"</span>)</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>tvb_model <span class="op">=</span> dyn.execute(<span class="bu">format</span><span class="op">=</span><span class="st">"tvb"</span>)</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5169,7 +5169,7 @@ Parameters: ['A', 'B', 'J', 'a_1', 'a_2', 'a_3', 'a_4', 'a', 'b', 'mu', 'nu_max'
 </div>
 </div>
 <p>You can inspect the generated TVB model code:</p>
-<div id="b906fcfd" class="cell" data-execution_count="5">
+<div id="7b99e77f" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>code <span class="op">=</span> dyn.render_code(<span class="bu">format</span><span class="op">=</span><span class="st">"tvb"</span>)</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Show first 40 lines</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> line <span class="kw">in</span> code.splitlines()[:<span class="dv">40</span>]:</span>
@@ -5223,7 +5223,7 @@ class JansenRit(Model):
 <section id="define-and-run-a-simulation" class="level3">
 <h3 class="anchored" data-anchor-id="define-and-run-a-simulation">Define and Run a Simulation</h3>
 <p>A <code>SimulationExperiment</code> can also be defined from a YAML string — useful for sharing reproducible experiment specifications:</p>
-<div id="c5dded9b" class="cell" data-execution_count="6">
+<div id="1a8a9b23" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Define an experiment from YAML</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>exp2 <span class="op">=</span> SimulationExperiment.from_string(<span class="st">"""</span></span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="st">label: Quick JansenRit demo</span></span>
@@ -5316,7 +5316,7 @@ Figure&nbsp;1: Jansen-Rit simulation on 76-region TVB connectivity
 <section id="import-a-connectivity" class="level3">
 <h3 class="anchored" data-anchor-id="import-a-connectivity">Import a Connectivity</h3>
 <p>For connectome-only workflows, import TVB connectivity without a full simulator. See the <a href="../../Interoperability/TVB/Connectome.html">Connectome Round-Trip</a> page for the complete walkthrough including surface meshes and HDF5 persistence.</p>
-<div id="944a6edf" class="cell" data-execution_count="8">
+<div id="1825eadc" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvb.datatypes.connectivity <span class="im">import</span> Connectivity</span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>conn <span class="op">=</span> Connectivity.from_file()</span>
@@ -5326,11 +5326,11 @@ Figure&nbsp;1: Jansen-Rit simulation on 76-region TVB connectivity
 <span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>net<span class="sc">.</span>number_of_nodes<span class="sc">}</span><span class="ss"> regions, "</span></span>
 <span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>      <span class="ss">f"weights: [</span><span class="sc">{</span>net<span class="sc">.</span>weights_matrix<span class="sc">.</span><span class="bu">min</span>()<span class="sc">:.3f}</span><span class="ss">, </span><span class="sc">{</span>net<span class="sc">.</span>weights_matrix<span class="sc">.</span><span class="bu">max</span>()<span class="sc">:.3f}</span><span class="ss">]"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>2026-12-25 06:04:52,626 - WARNING - tvb.basic.readers - File 'hemispheres' not found in ZIP.
+<pre><code>2026-12-26 05:55:38,028 - WARNING - tvb.basic.readers - File 'hemispheres' not found in ZIP.
 76 regions, weights: [0.000, 3.000]</code></pre>
 </div>
 <div class="cell-output cell-output-stderr">
-<pre><code>/tmp/ipykernel_22005/444856751.py:8: DeprecationWarning: Network.weights_matrix is deprecated; use Network.matrix("weight") instead.
+<pre><code>/tmp/ipykernel_22014/444856751.py:8: DeprecationWarning: Network.weights_matrix is deprecated; use Network.matrix("weight") instead.
   f"weights: [{net.weights_matrix.min():.3f}, {net.weights_matrix.max():.3f}]")</code></pre>
 </div>
 </div>
@@ -5350,7 +5350,7 @@ Figure&nbsp;2: TVB default connectivity imported into tvbo
 </div>
 </div>
 <p>The round-trip is lossless:</p>
-<div id="303cfc6a" class="cell" data-execution_count="10">
+<div id="5bf2706b" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>conn2 <span class="op">=</span> net.execute(<span class="bu">format</span><span class="op">=</span><span class="st">"tvb"</span>)</span>

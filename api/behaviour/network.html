@@ -5523,7 +5523,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Prioritizes explicit nodes/edges representation over weight matrices. This allows proper visualization of heterogeneous networks with labeled nodes and typed edges.</p>
 <section id="parameters-5" class="level6 doc-section doc-section-parameters">
 <h6 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-5">Parameters</h6>
-<p>weight_threshold : float, default=0 Minimum weight for including an edge in the graph dt : float, optional The integration step of the run the graph is built for. time_unit : str, optional The clock <em>dt</em> is in. Both are passed on to <code>integrated_delays</code>, which a network that declares its delays (<code>declares_delays</code>) is read through.</p>
+<p>weight_threshold : float, default=0 Minimum weight for including an edge in the graph dt : float, optional The integration step of the run the graph is built for. time_unit : str, optional The clock <em>dt</em> is in. Both are passed on to <code>integrated_delays</code>, through which every delay is read that no explicit edge states itself. Tract lengths give a delay only where the connections are delayed (<code>connections_delayed</code>).</p>
 </section>
 <section id="returns-1" class="level6 doc-section doc-section-returns">
 <h6 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns:</h6>

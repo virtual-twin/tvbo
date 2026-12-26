@@ -4872,7 +4872,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="model-definition-inline-yaml-with-dynamics.from_string" class="level2">
 <h2 class="anchored" data-anchor-id="model-definition-inline-yaml-with-dynamics.from_string">Model Definition (Inline YAML with <code>Dynamics.from_string</code>)</h2>
-<div id="a4ec7bf2" class="cell" data-execution_count="1">
+<div id="bf5f1f1e" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>model_yaml <span class="op">=</span> <span class="st">"""</span></span>
@@ -4916,7 +4916,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="method-1-collocation-adaptive-mesh" class="level2">
 <h2 class="anchored" data-anchor-id="method-1-collocation-adaptive-mesh">Method 1: Collocation (Adaptive Mesh)</h2>
 <p>Orthogonal collocation with automatic mesh refinement:</p>
-<div id="b3052569" class="cell" data-execution_count="2">
+<div id="75ca9e19" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment, Continuation</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>po_collocation <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="st">name: tm_po_collocation</span></span>
@@ -5135,13 +5135,13 @@ po_results = (hopf_indices = hopf_indices, branches = po_branches, profiles = po
 </code></pre>
 </div>
 </div>
-<div id="7cd3b1a3" class="cell" data-execution_count="3">
+<div id="c9e726c1" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> exp.run(<span class="st">'bifurcationkit.jl'</span>)</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>result.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Detected IPython. Loading juliacall extension. See https://juliapy.github.io/PythonCall.jl/stable/compat/#IPython
-CT: 2.109837 seconds (2.47 M allocations: 134.941 MiB, 2.05% gc time, 99.91% compilation time)
-CT: 0.000038 seconds (138 allocations: 12.336 KiB)</code></pre>
+CT: 2.062709 seconds (2.47 M allocations: 134.759 MiB, 2.08% gc time, 99.91% compilation time)
+CT: 0.000033 seconds (138 allocations: 12.336 KiB)</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
@@ -5151,14 +5151,14 @@ CT: 0.000038 seconds (138 allocations: 12.336 KiB)</code></pre>
 </div>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 8.033830 seconds (9.66 M allocations: 2.191 GiB, 5.38% gc time, 93.04% compilation time)</code></pre>
+<pre><code>CT: 7.961945 seconds (9.65 M allocations: 2.190 GiB, 4.67% gc time, 92.70% compilation time)</code></pre>
 </div>
 </div>
 <details>
 <summary>
 Click to expand: Generated Julia code for collocation method
 </summary>
-<div id="fcb562df" class="cell" data-execution_count="4">
+<div id="b44ced03" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp.render_code(<span class="st">'bifurcationkit.jl'</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>using BifurcationKit
@@ -5344,7 +5344,7 @@ po_results = (hopf_indices = hopf_indices, branches = po_branches, profiles = po
 </section>
 <section id="method-2-trapezoid-finite-differences" class="level2">
 <h2 class="anchored" data-anchor-id="method-2-trapezoid-finite-differences">Method 2: Trapezoid (Finite Differences)</h2>
-<div id="db4630f8" class="cell" data-execution_count="5">
+<div id="de3212b6" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>po_trapezoid <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="st">name: tm_po_trapezoid</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: TsodyksMarkram</span></span>
@@ -5375,8 +5375,8 @@ po_results = (hopf_indices = hopf_indices, branches = po_branches, profiles = po
 <span id="cb10-28"><a href="#cb10-28" aria-hidden="true" tabindex="-1"></a>result_trap <span class="op">=</span> exp_trap.run(<span class="st">'bifurcationkit.jl'</span>)</span>
 <span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a>result_trap.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 0.934528 seconds (554.95 k allocations: 29.851 MiB, 99.84% compilation time)
-CT: 3.711416 seconds (5.23 M allocations: 1.422 GiB, 3.81% gc time, 36.32% compilation time)</code></pre>
+<pre><code>CT: 0.959506 seconds (555.04 k allocations: 29.847 MiB, 99.82% compilation time)
+CT: 3.777089 seconds (5.23 M allocations: 1.422 GiB, 3.63% gc time, 36.06% compilation time)</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
@@ -5390,7 +5390,7 @@ CT: 3.711416 seconds (5.23 M allocations: 1.422 GiB, 3.81% gc time, 36.32% compi
 <section id="method-3-standard-shooting" class="level2">
 <h2 class="anchored" data-anchor-id="method-3-standard-shooting">Method 3: Standard Shooting</h2>
 <p>Multiple ODE integrations:</p>
-<div id="344b6af6" class="cell" data-execution_count="6">
+<div id="3978ca42" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>po_shooting <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="st">name: tm_po_shooting</span></span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: TsodyksMarkram</span></span>
@@ -5609,8 +5609,8 @@ end
 
 po_results = (hopf_indices = hopf_indices, branches = po_branches, profiles = po_profiles)
 
-CT: 0.937423 seconds (554.94 k allocations: 29.864 MiB, 99.83% compilation time)
-CT: 10.490109 seconds (151.25 M allocations: 20.140 GiB, 18.07% gc time, 10.19% compilation time)</code></pre>
+CT: 0.945072 seconds (555.03 k allocations: 29.968 MiB, 99.83% compilation time)
+CT: 10.362884 seconds (151.25 M allocations: 20.140 GiB, 18.69% gc time, 10.24% compilation time)</code></pre>
 </div>
 <div class="cell-output cell-output-display">
 <div>
@@ -5624,7 +5624,7 @@ CT: 10.490109 seconds (151.25 M allocations: 20.140 GiB, 18.07% gc time, 10.19% 
 <section id="method-4-poincaré-shooting" class="level2">
 <h2 class="anchored" data-anchor-id="method-4-poincaré-shooting">Method 4: Poincaré Shooting</h2>
 <p>Reduced-dimension shooting:</p>
-<div id="d1556aeb" class="cell" data-execution_count="7">
+<div id="09b30be6" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>po_poincare <span class="op">=</span> <span class="st">"""</span></span>
 <span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a><span class="st">name: tm_po_poincare</span></span>
 <span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a><span class="st">dynamics: TsodyksMarkram</span></span>
@@ -5845,7 +5845,7 @@ end
 
 po_results = (hopf_indices = hopf_indices, branches = po_branches, profiles = po_profiles)
 
-CT: 0.968594 seconds (554.93 k allocations: 29.846 MiB, 99.82% compilation time)</code></pre>
+CT: 0.978453 seconds (555.03 k allocations: 29.851 MiB, 99.84% compilation time)</code></pre>
 </div>
 <div class="cell-output cell-output-stderr">
 <pre><code>┌ Warning: Verbosity toggle: max_iters 
@@ -5988,11 +5988,11 @@ CT: 0.968594 seconds (554.93 k allocations: 29.846 MiB, 99.82% compilation time)
 │      [61] eval
 │         @ ./Base_compiler.jl:149 [inlined]
 │      [62] pyjlmodule_seval(self::Module, expr::Py)
-│         @ PythonCall.JlWrap /opt/julia-depot/packages/PythonCall/trYos/src/JlWrap/module.jl:13
+│         @ PythonCall.JlWrap /opt/julia-depot/packages/PythonCall/cwH4g/src/JlWrap/module.jl:13
 │      [63] _pyjl_callmethod(f::Any, self_::Ptr{PythonCall.C.PyObject}, args_::Ptr{PythonCall.C.PyObject}, nargs::Int64)
-│         @ PythonCall.JlWrap /opt/julia-depot/packages/PythonCall/trYos/src/JlWrap/base.jl:65
+│         @ PythonCall.JlWrap /opt/julia-depot/packages/PythonCall/cwH4g/src/JlWrap/base.jl:66
 │      [64] _pyjl_callmethod(o::Ptr{PythonCall.C.PyObject}, args::Ptr{PythonCall.C.PyObject})
-│         @ PythonCall.JlWrap.Cjl /opt/julia-depot/packages/PythonCall/trYos/src/JlWrap/C.jl:84
+│         @ PythonCall.JlWrap.Cjl /opt/julia-depot/packages/PythonCall/cwH4g/src/JlWrap/C.jl:84
 └ @ Main none:134</code></pre>
 </div>
 </div>

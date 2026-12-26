@@ -4901,7 +4901,7 @@ window.Quarto = {
 <section id="code-generation" class="level2">
 <h2 class="anchored" data-anchor-id="code-generation">Code Generation</h2>
 <p>View the generated source code for any backend:</p>
-<div id="fe3f1e16" class="cell" data-execution_count="1">
+<div id="15c083c2" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics, SimulationExperiment</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_db(<span class="st">"Generic2dOscillator"</span>)</span>
@@ -4914,7 +4914,7 @@ window.Quarto = {
 </div>
 <section id="jax" class="level3">
 <h3 class="anchored" data-anchor-id="jax">JAX</h3>
-<div id="1b9eec37" class="cell" data-execution_count="2">
+<div id="0e0c030b" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(exp.render_code(<span class="st">'jax'</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>import logging
@@ -5231,7 +5231,7 @@ if __name__ == "__main__":
 </section>
 <section id="python-scipy" class="level3">
 <h3 class="anchored" data-anchor-id="python-scipy">Python (SciPy)</h3>
-<div id="ddd1291d" class="cell" data-execution_count="3">
+<div id="72c1e96c" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(model.render_code(<span class="st">'python'</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>import numpy as np
@@ -5287,7 +5287,7 @@ def Generic2dOscillator(
 </section>
 <section id="julia" class="level3">
 <h3 class="anchored" data-anchor-id="julia">Julia</h3>
-<div id="082bb4ea" class="cell" data-execution_count="4">
+<div id="4a056404" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(model.render_code(<span class="st">'julia'</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>function Generic2dOscillator!(dx, x, p, t = 0)
@@ -5424,7 +5424,7 @@ sol = solve(prob, Tsit5(); saveat=0.01)
 <h2 class="anchored" data-anchor-id="export-formats">Export Formats</h2>
 <section id="yaml" class="level3">
 <h3 class="anchored" data-anchor-id="yaml">YAML</h3>
-<div id="0782ca3a" class="cell" data-execution_count="5">
+<div id="fb91f2c8" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>yaml_str <span class="op">=</span> exp.to_yaml()</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(yaml_str[:<span class="dv">300</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
@@ -5461,7 +5461,7 @@ dynamics:
 <section id="model-reports" class="level2">
 <h2 class="anchored" data-anchor-id="model-reports">Model Reports</h2>
 <p>Generate formatted documentation of a model:</p>
-<div id="ef4a2a2f" class="cell" data-execution_count="6">
+<div id="13c05cd5" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown</span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> model.generate_report(<span class="bu">format</span><span class="op">=</span><span class="st">"markdown"</span>)</span>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>Markdown(report)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>

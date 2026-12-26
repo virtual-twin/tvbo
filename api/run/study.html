@@ -5246,7 +5246,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="#tvbo.run.study.study_id">study_id</a></td>
-<td>The name <em>owner</em>, the study (or lone experiment) at <em>spec</em>, records its containers under: for an experiment taken from a study, that study’s (:meth:<code>SimulationStudy.get_experiment</code>), else its <code>citekey</code>, else its <code>key</code>, else the spec’s stem; the <code>&lt;study&gt;</code> of <code>tvbo:ana/&lt;study&gt;/&lt;name&gt;</code>.</td>
+<td>The name <em>owner</em>, the study (or lone experiment) at <em>spec</em>, records its containers under: for an experiment taken from a study, that study’s (:meth:<code>SimulationStudy.get_experiment</code>), else its <code>citekey</code>, else its <code>key</code>, else the name the kit it is in states (:data:<code>tvbo.data.provenance.STUDY_FILE</code>), else the spec’s stem; the <code>&lt;study&gt;</code> of <code>tvbo:ana/&lt;study&gt;/&lt;name&gt;</code>.</td>
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.run.study.study_path_for">study_path_for</a></td>
@@ -5469,7 +5469,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.run.study.provenance_root">provenance_root</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>run.study.provenance_root(spec, out_dir, <span class="op">*</span>, base<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The root a recorded <code>used:</code> edge names its containers relative to.</p>
-<p>The STUDY the spec belongs to, even when <code>-o</code> sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: <em>out_dir</em> when the results were redirected, else <em>base</em>, the root the run writes into, which defaults to the spec’s own directory. <em>out_dir</em> is <code>-o</code> as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.</p>
+<p>The kit a spec of a workflow kit is in (:func:<code>tvbo.data.provenance.kit_of</code>), the one its files were staged from where a job runs a copy of them (:data:<code>tvbo.data.provenance.KIT_ROOT</code>), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when <code>-o</code> sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: <em>out_dir</em> when the results were redirected, else <em>base</em>, the root the run writes into, which defaults to the spec’s own directory. <em>out_dir</em> is <code>-o</code> as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.</p>
 </section>
 <section id="tvbo.run.study.rebuild_invalidated" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.rebuild_invalidated">rebuild_invalidated</h3>
@@ -5887,7 +5887,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.run.study.study_id" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.study_id">study_id</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb45"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>run.study.study_id(owner, spec)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The name <em>owner</em>, the study (or lone experiment) at <em>spec</em>, records its containers under: for an experiment taken from a study, that study’s (:meth:<code>SimulationStudy.get_experiment</code>), else its <code>citekey</code>, else its <code>key</code>, else the spec’s stem; the <code>&lt;study&gt;</code> of <code>tvbo:ana/&lt;study&gt;/&lt;name&gt;</code>.</p>
+<p>The name <em>owner</em>, the study (or lone experiment) at <em>spec</em>, records its containers under: for an experiment taken from a study, that study’s (:meth:<code>SimulationStudy.get_experiment</code>), else its <code>citekey</code>, else its <code>key</code>, else the name the kit it is in states (:data:<code>tvbo.data.provenance.STUDY_FILE</code>), else the spec’s stem; the <code>&lt;study&gt;</code> of <code>tvbo:ana/&lt;study&gt;/&lt;name&gt;</code>.</p>
 </section>
 <section id="tvbo.run.study.study_path_for" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.study_path_for">study_path_for</h3>

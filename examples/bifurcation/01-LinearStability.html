@@ -4936,7 +4936,7 @@ window.Quarto = {
 </table>
 <p>The line <span class="math inline">\(a = 0\)</span> is the simplest example of a <strong>bifurcation</strong> — the qualitative phase portrait changes there.</p>
 <p>We define the system inline as a TVBO <code>Dynamics</code>. <em>Only the YAML changes; all plotting calls are TVBO standard library:</em></p>
-<div id="5b9d6e6a" class="cell" data-execution_count="1">
+<div id="e5ce0282" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -4962,7 +4962,7 @@ window.Quarto = {
 <section id="a-family-of-solutions-across-a" class="level2">
 <h2 class="anchored" data-anchor-id="a-family-of-solutions-across-a">A family of solutions across <span class="math inline">\(a\)</span></h2>
 <p>Five values of <span class="math inline">\(a\)</span> from strongly damped to strongly amplified, all started at <span class="math inline">\(x_0 = 1\)</span> and integrated for 4 time units. Axis limits match the legacy slide (<code>ExpExample0Red.png</code>).</p>
-<div id="93435d6e" class="cell" data-execution_count="2">
+<div id="5ae23ab9" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>fig, ax <span class="op">=</span> plt.subplots(figsize<span class="op">=</span>(<span class="dv">5</span>, <span class="dv">4</span>))</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> a, color <span class="kw">in</span> <span class="bu">zip</span>([<span class="op">-</span><span class="fl">1.0</span>, <span class="op">-</span><span class="fl">0.5</span>, <span class="fl">0.0</span>, <span class="fl">0.5</span>, <span class="fl">1.0</span>], [<span class="st">"C0"</span>, <span class="st">"C1"</span>, <span class="st">"0.4"</span>, <span class="st">"C2"</span>, <span class="st">"C3"</span>]):</span>
@@ -4993,7 +4993,7 @@ window.Quarto = {
 <section id="reproducing-expexamplepert.png" class="level2">
 <h2 class="anchored" data-anchor-id="reproducing-expexamplepert.png">Reproducing <code>ExpExamplePert.png</code></h2>
 <p>Same system, but starting from a tiny perturbation <span class="math inline">\(\delta = 10^{-6}\)</span> applied at <span class="math inline">\(t = 1\)</span>. The qualitative behaviour is identical to the un-perturbed case: the only information that survives a small perturbation of an unstable trajectory is the <em>sign of <span class="math inline">\(a\)</span></em>. This motivates the local-flow / linearisation viewpoint explored in the next section.</p>
-<div id="de5a7ea6" class="cell" data-execution_count="3">
+<div id="c823bf39" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>tv <span class="op">=</span> np.linspace(<span class="dv">0</span>, <span class="dv">4</span>, <span class="dv">1000</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>n4 <span class="op">=</span> tv.size <span class="op">//</span> <span class="dv">4</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>delta <span class="op">=</span> <span class="fl">1e-6</span></span>
