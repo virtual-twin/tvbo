@@ -14,12 +14,12 @@ is_accessible_for_free: true
 backends:
   python:
     key: python
-    label: NumPy
+    label: Python (NumPy)
     aliases:
     - numpy
     performs:
     - ODEIntegration
-    - SDEIntegration
+    - DDEIntegration
     supports:
     - NumPyExecution
     - ExperimentEvents
@@ -27,6 +27,12 @@ backends:
     - NodeValues
     - DelayedCoupling
     - DeclaredDelays
+    - DelayHistoryBuffer
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
   gillespie:
     key: gillespie
     label: Gillespie

@@ -78,6 +78,12 @@ backends:
     - NodeValues
     - DelayedCoupling
     - DeclaredDelays
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
+    - Dopri5
+    - Tsit5
     vectorizes:
     - parameters
     - initial_conditions

@@ -146,5 +146,5 @@ def test_an_output_that_reads_the_network_input():
     data = _experiment(model=model).run("pyrates").integration.data
     x, flow = (np.asarray(data.sel(variable=name)).reshape(STEPS, -1) for name in ("x", "flow"))
     np.testing.assert_allclose(flow, [0.5, 1.0, 2.0] * (0.7 * np.tanh(x) @ WEIGHTS.T) + x, atol=1e-12)
-    with pytest.raises(NotImplementedError, match="delayed connection"):
+    with pytest.warns(UserWarning, match="output 'flow' of node .* is NaN: it reads c"):
         _experiment(model=model, steps=DELAYS["one step"]).run("pyrates")
