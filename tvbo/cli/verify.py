@@ -42,7 +42,7 @@ def _scan_meta_keys(target: Path) -> set[str]:
 
 
 def verify(
-    spec: str = typer.Argument(..., help="Path to a study YAML that nests `studies:`."),
+    spec: _common.SpecArg,
     results_root: Path = typer.Option(
         None,
         "--results-root",

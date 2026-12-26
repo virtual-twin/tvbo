@@ -1,0 +1,1 @@
+- **A command takes a study by its web address.** `tvbo run https://…/Study.yaml`, and likewise `info`, `export`, `save`, `verify`, `validate backend` and `workflow`, saves the file in the current directory and works on it there. A file of that name with other content is left as it is and the command stops.

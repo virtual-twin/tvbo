@@ -74,7 +74,7 @@ def schema(
 
 @app.command("backend", help="Check that the code generated for a model states the model's equations.")
 def backend(
-    model: str = typer.Argument(..., help="A Dynamics: path, `model:<name>` or a database name."),
+    model: _common.SpecArg,
     formats: list[str] = typer.Option(
         None, "--format", "-f", help="Code format to check; repeat for several. Every format a reader covers by default."
     ),

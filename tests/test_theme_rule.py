@@ -244,7 +244,7 @@ def test_auto_format_true_asks_for_the_curated_house_rule_and_false_switches_eve
 
 
 def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
-    """A themed figure loads no style sheet, so the curated theme states the type, lines, ticks and spines of bsplot's `tvbo` sheet itself; `auto_format: true` takes its axis rule alone."""
+    """A themed figure loads no style sheet, so the curated theme states the type, lines, ticks and spines of bsplot's `tvbo` sheet itself; `auto_format: true` takes its axis rule alone. The one face it adds is Liberation Sans, for a machine without the two the sheet names."""
     import bsplot as house
     import matplotlib as mpl
 
@@ -254,6 +254,7 @@ def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
         mpl.rcParams.update(bsplot.theme_rcparams(look))
         mpl.rcParams.update({param: scale * look["font_size"] for param, scale in bsplot.type_scales(look).items()})
         themed = dict(mpl.rcParams)
+        themed["font.sans-serif"] = [face for face in themed["font.sans-serif"] if face != "Liberation Sans"]
         house.style.use("tvbo")
         sheet = dict(mpl.rcParams)
     look_groups = ("axes", "xtick", "ytick", "font", "lines", "grid", "legend")
