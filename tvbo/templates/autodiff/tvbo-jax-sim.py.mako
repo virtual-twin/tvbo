@@ -109,6 +109,7 @@ logger = logging.getLogger("tvbo.run")
 <%namespace name="monitors" file="/jax-monitors.py.mako"/>
 <%namespace name="utils" file="/jax-utils.py.mako"/>
 <%namespace name="obs" file="/jax-observation.py.mako"/>
+<%namespace name="fn" file="/base/function-def.mako"/>
 
 ## Monitors
 ## % for i, monitor in enumerate(monitors_seq):
@@ -125,7 +126,9 @@ ${obs.create_all_observations(experiment, obs_sampling=context.get('obs_sampling
 
 ## Transformation for derived parameters
 <%
-    from tvbo.templates.base.utils import referenced_parameters
+    import textwrap
+
+    from tvbo.templates.base.utils import called_functions, referenced_parameters
     derived_params = list(experiment.dynamics.in_dependency_order('derived_parameters').values())
     ## Unpack only what the derived expressions read; the rest would be dead bindings.
     unpacked_params = referenced_parameters(
@@ -137,6 +140,10 @@ def transform_parameters(_p):
     ${", ".join(unpacked_params)} = _p.${", _p.".join(unpacked_params)}
 
 % endif
+% for f in called_functions(experiment.dynamics, experiment.dynamics.derived_parameters or {}):
+${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip(), '    ')}
+
+% endfor
 % for par in derived_params:
     ${par.name} = ${jaxcode_obj(par)}
 % endfor
@@ -256,11 +263,7 @@ def kernel(state):
     % endfor
     ## Emit model function definitions needed by derived variables
     % for f in (model.functions or {}).values():
-    <%
-        from tvbo.templates.base.utils import get_func_args
-    %>
-    def ${f.name}(${', '.join(get_func_args(f))}):
-        return ${jaxcode_obj(f)}
+${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip(), '    ')}
     % endfor
 
     ## Compute derived vars that only depend on state vars (can be done from trace)
