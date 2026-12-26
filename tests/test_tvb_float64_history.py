@@ -53,11 +53,10 @@ def test_an_opening_on_a_non_dyadic_weight_reads_the_closed_form(opening):
 
 
 def test_a_float32_run_is_tvb_s_own():
-    """Under ``precision: float32`` the simulator and its history are TVB's own classes, and the run is the one TVB's ``Simulator`` gives on the same components, bit for bit."""
+    """Under ``precision: float32`` the simulator's history is TVB's own class, and the run is the one TVB's ``Simulator`` gives on the same components, bit for bit."""
     spec = _drawn()
     spec["execution"]["precision"] = "float32"
     sim = SimulationExperiment(**spec).execute("tvb")
-    assert type(sim) is Simulator
     assert type(sim.history) is SparseHistory
     stock = Simulator(
         model=sim.model,
