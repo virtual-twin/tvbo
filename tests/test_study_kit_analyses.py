@@ -5,8 +5,12 @@ The rule runs ``tvbo run spec/study.yaml --analysis <name>`` from the kit's froz
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,9 +23,10 @@ import tvbo.datamodel.pydantic as P
 from tvbo import SimulationStudy
 from tvbo.adapters import figure_workflow as fw
 from tvbo.cli import app
-from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
+from tvbo.cli.workflow import STUDY_SPEC, _render_template, _resolve_kit_dir, _stage_reference_containers
 from tvbo.data.analysis_io import container_path
 from tvbo.run.study import results_root
+from tvbo.run.workflow import KIT_FILES
 
 pytestmark = pytest.mark.backend_jax
 
@@ -110,6 +115,14 @@ def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
 def kit(tmp_path_factory) -> Path:
     """The Snakemake kit of the study, emitted once."""
     return _emit_kit(tmp_path_factory.mktemp("study"), "KitLines", STUDY, STATS)
+
+
+def _planned(kit: Path) -> set[str]:
+    """The rules Snakemake would run in *kit*, by its own dry run, the default target aside."""
+    command = [sys.executable, "-m", "snakemake", "--cores", "1", "--dry-run"]
+    said = subprocess.run(command, cwd=kit, capture_output=True, text=True, timeout=120)
+    assert said.returncode == 0, said.stderr
+    return set(re.findall(r"^(\w+) +\d+$", said.stdout + said.stderr, re.M)) - {"all", "total"}
 
 
 def _profile(kit: Path) -> dict:
@@ -899,3 +912,64 @@ def test_a_table_whose_axis_a_result_of_the_kit_labels_is_refused(tmp_path):
     made = _emit(recipe, root / "kit")
     assert made.exit_code != 0
     assert "'grid'" in made.output and "labeller" in made.output and "labels" in made.output
+
+
+def test_snakemake_runs_a_kit_again_once_a_file_the_kit_carries_changed(tmp_path: Path, monkeypatch):
+    """The frozen spec names the study's module and not its content, so an edit of the module reaches the rules through the kit's file of what it carries: the experiment and the analyses run again once the module changed, however old the edited file is, and none does once the kit is emitted again unchanged."""
+    pytest.importorskip("snakemake")
+    monkeypatch.delitem(sys.modules, "stats", raising=False)  # another study's, which the emission would carry instead
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    recipe, module = tmp_path / "KitLines.yaml", tmp_path / "code" / "stats.py"
+    every = {"KitLines_exp_1", "KitLines_ana_mean", "KitLines_ana_report", "KitLines_ana_by_label"}
+    assert _planned(kit) == {"kit_files", *every}
+
+    results = kit / "derivatives" / "tvbo"
+    (results / "1").mkdir(parents=True)
+    written = set(re.findall(r'^        f"\{OUT_DIR\}/(\S+\.h5)",$', (kit / "Snakefile").read_text(), re.M))
+    now = time.time()
+    for made in (kit / KIT_FILES, *(results / name for name in written)):
+        made.write_text("made")
+        os.utime(made, (now, now))
+    assert _emit(recipe, kit).exit_code == 0
+    assert _planned(kit) == set()
+
+    module.write_text(STATS.replace("* 2", "* 20"), encoding="utf-8")
+    os.utime(module, (1, 1))
+    assert _emit(recipe, kit).exit_code == 0
+    assert _planned(kit) == {"kit_files", *every}
+
+
+def test_a_carried_file_whose_name_holds_a_brace_leaves_the_kit_runnable(tmp_path: Path):
+    """Snakemake reads a brace in an input's name as a wildcard and would refuse the whole Snakefile, so such a file is named in a warning and left out of the inputs."""
+    pytest.importorskip("snakemake")
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    (kit / "constants").mkdir(exist_ok=True)
+    (kit / "constants" / "w{1}.txt").write_text("1")
+    made = _emit(tmp_path / "KitLines.yaml", kit)
+    assert made.exit_code == 0 and "constants/w{1}.txt" in made.output
+    assert "kit_files" in _planned(kit)
+
+
+def test_an_archive_extracted_over_a_kit_makes_only_its_changed_files_newer(tmp_path: Path):
+    """An archive holds every file with the time of its emission, by which Snakemake would rerun a kit whose files are unchanged and miss a change emitted before the last results: over a kit already there, an unchanged file keeps its time and a changed one gets the current one."""
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    kept, changed = kit / "derivatives" / "tvbo" / "ana-staged_result.h5", kit / "code" / "stats.py"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("staged")
+    changed.write_text(STATS.replace("* 2", "* 20"), encoding="utf-8")
+    for f in (kept, changed):
+        os.utime(f, (1000, 1000))
+    archive = Path(shutil.make_archive(str(tmp_path / "sent"), "gztar", root_dir=kit.parent, base_dir=kit.name))
+    changed.write_text(STATS, encoding="utf-8")
+    for f in (kept, changed):
+        os.utime(f, (2000, 2000))
+    started = time.time()
+    assert _resolve_kit_dir(archive, force=True, dest_override=kit.parent) == kit
+    assert kept.stat().st_mtime == 2000
+    assert "* 20" in changed.read_text() and changed.stat().st_mtime >= started - 1
+
+
+def test_a_kit_that_carries_no_file_has_no_rule_for_them(tmp_path: Path):
+    """A study without a module, a dataset or an array of its own has nothing beside its frozen specs that a change of could make a result stale."""
+    kit = _emit_kit(tmp_path, "KitBare", STUDY.partition("analyses:")[0].replace("KitLines", "KitBare"), STATS)
+    assert "kit_files" not in (kit / "Snakefile").read_text()

@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Annotated, Any
@@ -534,15 +535,13 @@ def _bundle_modules(names, out_dir: Path, *, seen: set[str] | None = None) -> li
     A local module (:func:`_local_module`) is a study helper that must travel with the kit. Each is located by :func:`_module_file`, without importing it, so a module whose import fails at emit time (a dependency the emitting environment lacks) is still carried. It is still imported first, since a module may reach a helper of its own through a ``sys.path`` insert it runs on import; a failed import is reported with its error and with the warning that such helpers could not be followed; a name no module answers to is reported too, since the kit's run would fail on it. *seen* threads across calls so a study bundles its experiment callables and its figure ``code_modules`` into one ``code/`` without copying a shared helper twice.
     """
     import importlib
-    import shutil
 
     seen = seen if seen is not None else set()
     bundled: list[str] = []
     code_dir = out_dir / "code"
 
     def _copy(name: str, f: str) -> None:
-        code_dir.mkdir(exist_ok=True)
-        shutil.copy2(f, code_dir / Path(f).name)
+        _copy_into_bundle(Path(f), code_dir / Path(f).name)
         bundled.append(Path(f).name)
         seen.add(name)
 
@@ -611,22 +610,23 @@ def _bundle_request(items: list[str]) -> dict[str, str]:
     return {k: v.strip() for k, v in pairs}
 
 
-def _copy_into_bundle(src: Path, dst: Path, written: set[Path]) -> tuple[int, int, int]:
+def _copy_into_bundle(src: Path, dst: Path, written: set[Path] | None = None) -> tuple[int, int, int]:
     """Copy *src* (a file or a directory) to *dst*, keeping what is already there when identical; return ``(files, bytes, refreshed)``, the files copied, their size, and how many of them replaced a stale file.
 
-    *written* holds every file this emission has placed or found identical, and is added to. A file at *dst* whose content differs is told apart by it: one this emission wrote is a hard error, since two experiments of one kit would otherwise read different data under one name, and one an earlier emission left is stale and is overwritten.
+    *written* holds every file this emission has placed or found identical, and is added to. A file at *dst* whose content differs is told apart by it: one this emission wrote is a hard error, since two experiments of one kit would otherwise read different data under one name, and one an earlier emission left is stale and is overwritten; a call given none refuses nothing.
 
-    The copy gets a current modification time rather than the source's, so a cluster's scratch cleaner, which deletes by age, does not treat a dataset frozen today as expired.
+    The copy gets a current modification time rather than the source's, so Snakemake sees a changed file as newer than the results made from the one before, however old the source is, and a cluster's scratch cleaner, which deletes by age, does not treat a dataset frozen today as expired.
     """
     import filecmp
     import shutil
 
     pairs = [(f, dst / f.relative_to(src)) for f in sorted(src.rglob("*")) if f.is_file()] if src.is_dir() else [(src, dst)]
+    written = set() if written is None else written
     n_files = n_bytes = n_refreshed = 0
     for source, target in pairs:
         claimed = target.resolve()
         if target.exists():
-            if filecmp.cmp(source, target, shallow=False):
+            if target.samefile(source) or filecmp.cmp(source, target, shallow=False):
                 written.add(claimed)
                 continue
             if claimed in written:
@@ -1092,7 +1092,9 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
     _stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
 
     script_relpath = (
-        _freeze_backend_script(spec_path, _authoring_results(experiment), out_dir, plan.backend.name, plan.experiment_key)
+        _freeze_backend_script(
+            spec_path, _authoring_results(experiment), out_dir, plan.backend.name, plan.experiment_key, written
+        )
         if spec_relpath
         else None
     )
@@ -1397,10 +1399,9 @@ def _figure_base_dir(study, out_dir: Path) -> str:
     return str(Path(src).parent) if src else str(out_dir)
 
 
-def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
-    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers every emitted reader — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, ``_load_covariance`` for a sourced noise covariance and ``read_staged`` for an array bound with ``used:`` — because every baked path is an author-machine path that resolves nowhere else. All of them go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``. Returns the number staged."""
+def _bundle_script_artifacts(code: str, out_dir: Path, written: set[Path] | None = None) -> int:
+    """Copy every array a frozen backend script loads into the kit's ``constants/`` dir, so ``--rendered`` execution finds it on a node that lacks the author's files. Covers every emitted reader — ``_load_constant`` for a sourced/produced observer operator, ``_load_param`` for a sourced model or coupling parameter, ``_load_covariance`` for a sourced noise covariance and ``read_staged`` for an array bound with ``used:`` — because every baked path is an author-machine path that resolves nowhere else. All of them go through ``matrix_io.resolve_staged_path``, which looks a missing path up by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``, so two different arrays under one name are refused, within the script and among the files the emission has placed (*written*, :func:`_copy_into_bundle`). Returns the number staged."""
     import re
-    import shutil
 
     dest = out_dir / "constants"
     staged: dict[str, Path] = {}
@@ -1419,9 +1420,7 @@ def _bundle_script_artifacts(code: str, out_dir: Path) -> int:
                 "The kit resolves them by basename, so one would silently stand in for "
                 "the other. Rename one, or point both at the same file."
             )
-        dest.mkdir(parents=True, exist_ok=True)
-        if (dest / src.name).resolve() != src.resolve():  # not one the freeze already staged in the kit's constants/
-            shutil.copy2(src, dest / src.name)
+        _copy_into_bundle(src, dest / src.name, written)
         staged[src.name] = src.resolve()
     if missing:
         _common.warn(
@@ -1480,8 +1479,10 @@ def _authoring_results(experiment):
     return reference_results_root(source_dir=experiment._reference_context()["source_dir"])
 
 
-def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_name: str, key: str) -> str | None:
-    """Freeze the backend script of *spec_path*, a spec the kit froze, under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/``.
+def _freeze_backend_script(
+    spec_path: Path, results_root, out_dir: Path, backend_name: str, key: str, written: set[Path] | None = None
+) -> str | None:
+    """Freeze the backend script of *spec_path*, a spec the kit froze, under ``out_dir/scripts/<key>.<ext>``, staging every array it loads into ``constants/`` (:func:`_bundle_script_artifacts`, with *written* the emission's record of the files it has placed).
 
     The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry. A deliberate abort (:func:`_common.die`), such as two staged arrays under one name, stops the emission.
 
@@ -1508,7 +1509,7 @@ def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend
         path.write_text(code, encoding="utf-8")
         rel = str(path.relative_to(out_dir))
         _common.info(f"wrote {rel}")
-        staged = _bundle_script_artifacts(code, out_dir)
+        staged = _bundle_script_artifacts(code, out_dir, written)
         if staged:
             _common.info(f"staged {staged} producer constant(s) → constants/")
         return rel
@@ -1519,25 +1520,26 @@ def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend
         return None
 
 
-def _spec_stamps(out_dir: Path) -> dict[Path, tuple[str, int]]:
-    """Every file under the kit's ``spec/`` and its frozen figure declarations with its content digest and modification time in nanoseconds."""
+def _frozen_files(out_dir: Path) -> list[Path]:
+    """Every file an emission freezes again in the kit at *out_dir*: those under ``spec/`` and ``scripts/`` and the figure declarations."""
     from tvbo.adapters.figure_workflow import FIGURE_SPECS
+
+    return [f for top in ("spec", "scripts", FIGURE_SPECS) for f in (out_dir / top).rglob("*")]
+
+
+def _file_stamps(paths) -> dict[Path, tuple[str, int]]:
+    """Each of *paths* that is a file, with its content digest and modification time in nanoseconds."""
     from tvbo.data.provenance import digest_of
 
-    return {
-        f: (digest_of(f).value, f.stat().st_mtime_ns)
-        for root in (out_dir / "spec", out_dir / FIGURE_SPECS)
-        for f in root.rglob("*")
-        if f.is_file()
-    }
+    return {f: (digest_of(f).value, f.stat().st_mtime_ns) for f in paths if f.is_file()}
 
 
-def _keep_unchanged_spec_times(out_dir: Path, before: dict[Path, tuple[str, int]]) -> None:
-    """Give every spec file a re-emission rewrote with the same content its earlier modification time back, so Snakemake reruns only the rules whose spec changed."""
-    for f, (digest, _) in _spec_stamps(out_dir).items():
-        old_digest, old_time = before.get(f, (None, 0))
-        if digest == old_digest:
-            os.utime(f, ns=(old_time, old_time))
+def _keep_unchanged_times(before: dict[Path, tuple[str, int]]) -> None:
+    """Give every file of *before* (:func:`_file_stamps`) that was written again with the same content its earlier modification time back, and one whose content changed the current time, so Snakemake reruns exactly the rules that read a changed file."""
+    for f, (digest, _) in _file_stamps(before).items():
+        old_digest, old_time = before[f]
+        when = old_time if digest == old_digest else time.time_ns()
+        os.utime(f, ns=(when, when))
 
 
 def _rule_key(name) -> str:
@@ -1572,7 +1574,7 @@ def _refuse_kit_cells(experiment, frozen: Path, key: str, networks: list) -> Non
 
 @dataclass
 class _StudyKit:
-    """A study kit resolved for one engine (:func:`_study_kit`), whose engine's own files are still to be written: where it goes and whether it is only printed (*stdout*), its experiments' rules and plans, the analyses it runs and those it holds (*made*, :func:`_kit_analyses`), the study-level *block*, whether it carries a ``code/`` directory, the study's figure code_modules its rules import, its figures and their rule contexts, the plan its environment is written from (*head*), whether its jobs are timed, and the times of its frozen specs before it was written (:func:`_keep_unchanged_spec_times`)."""
+    """A study kit resolved for one engine (:func:`_study_kit`), whose engine's own files are still to be written: where it goes and whether it is only printed (*stdout*), its experiments' rules and plans, the analyses it runs and those it holds (*made*, :func:`_kit_analyses`), the study-level *block*, whether it carries a ``code/`` directory, the study's figure code_modules its rules import, its figures and their rule contexts, the plan its environment is written from (*head*), whether its jobs are timed, and the times of its frozen files before it was written (:func:`_keep_unchanged_times`)."""
 
     study: Any
     out_dir: Path
@@ -1618,7 +1620,7 @@ def _study_kit(
     if not stdout:
         out_dir.mkdir(parents=True, exist_ok=True)
         _write_study_name(out_dir, study or experiments[0], spec)
-    stamps = {} if stdout else _spec_stamps(out_dir)
+    stamps = {} if stdout else _file_stamps(_frozen_files(out_dir))
     parsed = _parse_overrides(override)
     # Run modifiers rather than workflow-block fields, so they leave the overrides before any plan or freeze reads them.
     max_iterations = parsed["merged"].pop("max_iterations", None)
@@ -1677,8 +1679,9 @@ def _study_kit(
             # Freeze the backend script that spec renders ALONGSIDE it, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _spec_only:
                 scripts_relpath = _freeze_backend_script(
-                    edir / "experiment.yaml", _authoring_results(exp), out_dir, plan.backend.name, key
+                    edir / "experiment.yaml", _authoring_results(exp), out_dir, plan.backend.name, key, written
                 )
+                inputs += [scripts_relpath] if scripts_relpath else []
                 _common.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
             elif _fanned_parameter:
                 _fanned = "axis(es) of whole-run cells" if _whole_run else "fanned parameter axis(es)"
@@ -1696,7 +1699,7 @@ def _study_kit(
                 "key": key,
                 "rule_name": ("exp_" + exp_rule) if study_rule == exp_rule else (study_rule + "_exp_" + exp_rule),
                 "spec_relpath": spec_relpath,
-                # The frozen spec files the rule declares as input, so Snakemake reruns it when one is edited; empty in --stdout mode, where no kit is written.
+                # The frozen spec files and the frozen script the rule declares as input, so Snakemake reruns it when one is edited; empty in --stdout mode, where no kit is written.
                 "inputs": inputs,
                 # Pre-rendered backend script (frozen alongside the spec); None in --stdout mode or if the render failed, in which case the rule always uses the spec.
                 "scripts_relpath": scripts_relpath,
@@ -1917,8 +1920,18 @@ def _emit_snakemake_study(**options) -> Path | None:
     """Emit the study kit of *options* (:func:`_study_kit`) as one Snakefile, a rule per experiment, gather, analysis and figure, with the SLURM profile that runs it; with ``stdout`` the Snakefile and the figure rules are printed and nothing is written."""
     kit = _study_kit("snakemake", **options)
     out_dir = kit.out_dir
+    held = [] if kit.stdout else _wf.carried_files(out_dir)
+    carried = [f for f in held if not {"{", "}"} & set(f)]
+    if len(carried) < len(held):
+        _common.warn(
+            f"Snakemake reads a brace in a file name as a wildcard, so no rule runs again when one of these changes; rename them: {', '.join(sorted({*held} - {*carried}))}"
+        )
+    if carried:
+        for ctx in kit.fig_ctxs:
+            ctx["inputs"].append({"raw": True, "value": repr(_wf.KIT_FILES)})
     text = _render_template(
         "snakemake/study.smk.mako",
+        carried=carried,
         exp_plans=kit.exp_plans,
         kit_analyses=kit.kit_analyses,
         study_spec=STUDY_SPEC,
@@ -1971,7 +1984,7 @@ def _emit_snakemake_study(**options) -> Path | None:
         _common.info(
             f"wrote {figure_workflow.FIGURE_RULES} + {sum(1 for c in kit.fig_ctxs if c['script'])} figure plot script(s) (run: `snakemake all_figures`)"
         )
-    _keep_unchanged_spec_times(out_dir, kit.stamps)
+    _keep_unchanged_times(kit.stamps)
     return out_dir
 
 
@@ -2034,7 +2047,7 @@ def _emit_nextflow_study(**options) -> Path | None:
     )
     (out_dir / "nextflow.config").write_text(config, encoding="utf-8")
     _common.info(f"wrote main.nf + nextflow.config ({len(processes)} process(es))")
-    _keep_unchanged_spec_times(out_dir, kit.stamps)
+    _keep_unchanged_times(kit.stamps)
     return out_dir
 
 
@@ -2830,7 +2843,7 @@ def _tar_extractall_safe(tar, dest: Path) -> None:
 def _resolve_kit_dir(kit: Path, force: bool = False, dest_override: Path | None = None) -> Path:
     """Resolve a kit path that may be a directory or a packaged archive.
 
-    A directory is returned as-is. A ``.tar.gz`` / ``.tgz`` / ``.tar`` / ``.zip`` archive is extracted into *dest_override* (default: next to itself) and the kit root inside it (the directory holding the engine artefact) is returned, so a shipped kit runs without a manual unzip. Point *dest_override* at a fresh directory to run a second copy in parallel without touching an in-progress kit's ``results/`` + ``logs/``. An already-extracted kit at the destination is reused rather than re-extracted, so a re-submit never clobbers an in-progress ``results/`` — unless *force*, which re-extracts a freshly re-uploaded archive over the stale kit files (Snakefile/spec/code/profile) while leaving ``results/`` and ``.snakemake/`` (not in the archive) untouched, so the run resumes anew.
+    A directory is returned as-is. A ``.tar.gz`` / ``.tgz`` / ``.tar`` / ``.zip`` archive is extracted into *dest_override* (default: next to itself) and the kit root inside it (the directory holding the engine artefact) is returned, so a shipped kit runs without a manual unzip. Point *dest_override* at a fresh directory to run a second copy in parallel without touching an in-progress kit's ``results/`` + ``logs/``. An already-extracted kit at the destination is reused rather than re-extracted, so a re-submit never clobbers an in-progress ``results/`` — unless *force*, which re-extracts a freshly re-uploaded archive over the stale kit files (Snakefile/spec/code/profile) while leaving ``results/`` and ``.snakemake/`` (not in the archive) untouched, so the run resumes anew; a file the archive holds unchanged keeps its modification time (:func:`_keep_unchanged_times`), so Snakemake keeps the results made from it.
     """
     if kit.is_dir():
         return kit
@@ -2855,8 +2868,10 @@ def _resolve_kit_dir(kit: Path, force: bool = False, dest_override: Path | None 
                 if d.is_dir() and _detect_engine_from_kit(d):
                     _common.info(f"kit already extracted → {d} (reusing; pass --force to re-extract)")
                     return d
+        stamps = _file_stamps(dest / n for n in names)
         # results/ and .snakemake/ are not in the archive, so they survive and the run resumes.
         arc.extractall(dest) if is_zip else _tar_extractall_safe(arc, dest)
+        _keep_unchanged_times(stamps)
     for t in tops:
         d = dest / t
         if d.is_dir() and _detect_engine_from_kit(d):

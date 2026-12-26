@@ -85,17 +85,14 @@ def _prelude(rule: dict, block: dict, bundled_code: bool) -> list[str]:
 def _reader(root: Path | None) -> Callable[[list[str]], list[str]]:
     """What spells the shell line naming the digest of the content of the kit's files a task reads, given the paths it reads by name, so that its script, and with it the task's hash, changes when one of them does and ``-resume`` runs it again.
 
-    The digest covers every file the kit at *root* carries under ``code/``, ``data/`` and ``constants/`` besides, since a frozen spec names the modules, the dataset and the arrays it reads and not their content. An array a task may itself have staged there (:data:`tvbo.data.param_io.STAGED_ARRAY`) is left out: its name holds its digest. It is no line where the kit is not written (*root* None).
+    The digest covers every file the kit at *root* carries besides (:func:`tvbo.run.workflow.carried_files`). It is no line where the kit is not written (*root* None).
     """
-    from tvbo.data.analysis_io import _tree_files
-    from tvbo.data.param_io import STAGED_ARRAY
     from tvbo.data.provenance import digest_of
 
     if root is None:
         return lambda paths: []
     digest = functools.cache(lambda path: digest_of(root / path).value)
-    held = (f for top in ("code", "data", "constants") for f in _tree_files(root / top) if not f.match(STAGED_ARRAY))
-    carried = {f.relative_to(root).as_posix() for f in held}
+    carried = set(_wf.carried_files(root))
 
     def reads(paths: list[str]) -> list[str]:
         found = sorted(carried.union(p for p in paths if (root / p).is_file()))
@@ -178,7 +175,7 @@ def _experiment(
     select = [f"--experiment={shlex.quote(ep['select'])}"] if ep.get("select") else []
     results = f"--results-root {shlex.quote(ep['reference_root'])}"
     prelude = _prelude(ep, block, bundled_code)
-    lines: list = [*reads([*(ep.get("inputs") or []), *filter(None, [ep.get("scripts_relpath")]), *staged]), *prelude]
+    lines: list = [*reads([*(ep.get("inputs") or []), *staged]), *prelude]
     if ep.get("scripts_relpath"):
         lines += _wf.code_source_lines(ep["scripts_relpath"], ep["code_source"])
     if ep.get("binds_arguments"):
