@@ -1,0 +1,1 @@
+- **A carried-on sweep records with the arguments its observation declares.** It called the function of a recorded observation bare, so `axis: 0`, which leaves a mean per node in the run, left one number over all nodes in the sweep, without a word. An argument the sweep does not hold, such as another observation, is refused by name.

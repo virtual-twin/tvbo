@@ -16,7 +16,7 @@ Both variants delegate to the ONE tvboptim primitive `_adiabatic_scan` (ramp the
 
 Every solve here takes the experiment's `get_solver(solver_kwargs=...)`, the run's solver with its declared clamp and noise covariance, on the forward-scan integrator settings `solver_kwargs` names.
 
-Resolution (axis→state-path, envelope signal → observe code, record → callable + source var index, segment/transient times, up/down/bidirectional → bothways) is done in the experiment template's context blocks; these defs only lay out code from that clean metadata. `_adiabatic_scan` is imported once at module top, gated by `has_warmstart`; `ExplorationResult`/`Bunch`/`jnp` are already in scope.
+Resolution (axis→state-path, envelope signal → observe code, record → its call on the settled rollout, segment/transient times, up/down/bidirectional → bothways) is done in the experiment template's context blocks; these defs only lay out code from that clean metadata. `_adiabatic_scan` is imported once at module top, gated by `has_warmstart`; `ExplorationResult`/`Bunch`/`jnp` are already in scope.
 </%doc>\
 <%!
 from tvbo.templates.tvboptim.utils import axis_keypath
@@ -68,7 +68,7 @@ from tvbo.templates.tvboptim.utils import axis_keypath
     _ws_observe = progress_ticker(${n_total_expr}, label="${expl['name']}")(_ws_observe)
     _ws_stats = {
 % for r in expl['warmstart_records']:
-        '${r['name']}': (lambda _a, _f=${r['call']}, _i=${r['var_idx']}: _f(_a[:, _i, :])),
+        '${r['name']}': (lambda _a: ${r['call']}),
 % endfor
 % if ws_analysis:
         # The settled state at each value, the same carry the scan feeds forward, seeds the analysis pass below.
@@ -93,7 +93,7 @@ ${lyapunov_map(a, path, dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
     return ExplorationResult(
         name='${expl['name']}',
         axes=[Bunch(name=${repr(str(label))}, explored_values=_ws_p, n=int(_ws_p.shape[0]), is_coupling=${bool(axis.get('is_coupling'))}, coupling_key=${repr(axis.get('coupling_key'))})],
-        observations={${', '.join(obs_pairs)}},
+        observations={${', '.join(obs_pairs)}}, observation_dims=_OBSERVATION_DIMS,
         observable='warmstart', dt=${dt}, n_up=int(_ws_res.n_up), strategy='warmstart',
     )
 % endif
@@ -112,7 +112,7 @@ ${lyapunov_map(a, path, dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
     _exps_${a['name']}, ${a['name']}_xi = jax.lax.map(
         progress_ticker(len(_lyap_pairs_${a['name']}[0]), label="${a['name']}")(_lyap_at_${a['name']}),
         _lyap_pairs_${a['name']})
-    ${a['name']}_lam = _exps_${a['name']}[:, 0]   # leading exponent lambda_1(value)
+    ${a['name']}_lam = _exps_${a['name']}${'[:, 0]' if int(a['n_exponents']) == 1 else ''}   # one exponent is a number per value, several keep their axis
 </%def>\
 ##
 <%doc>
@@ -159,7 +159,7 @@ ${lyapunov_map(a, path, dt, solver_kwargs, '_branch_p', '_branch_ic')}\
         name='${expl['name']}',
         # A flat ordered sequence rather than a grid, so indexing by branch position reassembles shards losslessly where a value repeats.
         axes=[Bunch(name='branch_point', explored_values=_branch_idx, n=int(_branch_idx.shape[0]))],
-        observations={${', '.join(obs_pairs)}},
+        observations={${', '.join(obs_pairs)}}, observation_dims=_OBSERVATION_DIMS,
         cell_coords={'branch_point': _branch_idx},
         # Declared, not inferred: `n` above is the sliced length, so a shard looks complete.
         is_shard=kwargs.get('shard') is not None or int(_branch_idx.shape[0]) < _n_cells,
