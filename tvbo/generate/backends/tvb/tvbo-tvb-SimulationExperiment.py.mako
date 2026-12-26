@@ -17,7 +17,6 @@ experiment = context['experiment']
 
 from tvbo.generate.backends.tvb.adapter import tvb_node_fields as _tvb_node_fields
 from tvbo.generate.printing.templater import time_dependent_equations
-from tvbo.specify.elaboration.values import initial_value as _initial_value
 from tvbo.specify.elaboration.connections import connections_delayed as _connections_delayed
 from tvbo.specify.methods.network import _holds_tract
 
@@ -30,16 +29,8 @@ _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.netw
 _undelayed = not _connections_delayed(experiment.network) and _holds_tract(experiment.network.lengths_matrix)
 _length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
-initial_conditions = np.array([
-    np.full((_n_reg,), _initial_value(v)) if np.isscalar(v.initial_value) or v.initial_value is None
-    else v.initial_value
-    for k, v in experiment.dynamics.state_variables.items()
-]).reshape(
-    1,
-    len(experiment.dynamics.state_variables),
-    (getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions),
-    1
-)
+_opening_state = experiment.opening_state().tolist()
+_node_parameters = {name: values.tolist() for name, values in experiment._node_parameter_arrays().items()}
 %>
 ######### Stimulus #########
 %if experiment.stimulation:
@@ -89,7 +80,27 @@ class ClockedSimulator(${_simulator}):
 
 %endif
 ######### Simulation #########
-def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, model_kwargs={}, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
+OPENING_STATE = np.array(${repr(_opening_state)})
+"""The declared state the simulation opens on, by state variable, node and mode."""
+
+NODE_PARAMETERS = {
+%for _name, _values in _node_parameters.items():
+    ${repr(_name)}: np.array(${repr(_values)}),
+%endfor
+}
+"""The model parameters the network's nodes set for themselves, one value per node."""
+
+
+class OpenedSimulator(${'ClockedSimulator' if _clocked else _simulator}):
+    """TVB's `Simulator`, opening on `OPENING_STATE` held over the longest delay where it is given no initial conditions, for which TVB would draw a state."""
+
+    def _configure_history(self, initial_conditions=None):
+        if self.initial_conditions is None:
+            self.initial_conditions = np.repeat(OPENING_STATE[None], self.connectivity.horizon, axis=0)
+        super()._configure_history(initial_conditions)
+
+
+def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, model_kwargs=NODE_PARAMETERS, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
 %if experiment.stimulation:
     from tvb.datatypes.patterns import StimuliRegion
     %if experiment.stimulation.weighting:
@@ -100,7 +111,7 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
         weight[${experiment.stimulation.regions}] = 1.0
     %endif
 %endif
-    simulator = ${'ClockedSimulator' if _clocked else _simulator}(
+    simulator = OpenedSimulator(
         model=_TVBO_MODEL_CLS(**model_kwargs),
         connectivity=connectivity,
         coupling=${'%s(**coupling_kwargs)' % _tvb_coupling.name if _tvb_coupling else 'Linear(**coupling_kwargs)'},
@@ -117,7 +128,6 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
                     **stimulus_kwargs
                 ),
         %endif
-        # random_state=self.random_state,
     )
     return simulator
 
@@ -133,8 +143,8 @@ def load_connectivity(weights_path, lengths_path):
     Returns:
         Connectivity: Configured TVB Connectivity object.
     """
-    weights = pd.read_csv(weights_path, header=None).values
-    lengths = pd.read_csv(lengths_path, header=None).values
+    weights = pd.read_csv(weights_path, header=None, float_precision="round_trip").values
+    lengths = pd.read_csv(lengths_path, header=None, float_precision="round_trip").values
 
     SC = Connectivity(
         weights=weights,
