@@ -24,6 +24,7 @@ root = run()
 | `area` | a series filled down to zero | values along `x` |
 | `bar` | one bar per `x` | values per category or bin |
 | `rule` | a line at each value the array holds | a threshold, a mean, a published number |
+| `sheet` | a surface over two parameters, in depth on a `line3d` panel and from above on a `cartesian` one | a 2-D array, each channel a quantity on its two dimensions |
 | `stream` | the model's own vector field on two state variables | the run's provenance |
 
 A `heatmap` panel draws a 2-D array and needs no `mark`. The descriptions are in [`MarkType`](../../datamodel/enums/MarkType.qmd).

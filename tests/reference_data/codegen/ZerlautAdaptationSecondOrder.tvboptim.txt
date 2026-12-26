@@ -152,24 +152,6 @@ class ZerlautAdaptationSecondOrder(AbstractDynamics):
         tau_w_i = params.tau_w_i
         weight_noise = params.weight_noise
 
-        E = state[0]
-        I = state[1]
-        C_ee = state[2]
-        C_ei = state[3]
-        C_ii = state[4]
-        W_e = state[5]
-        W_i = state[6]
-        ou_drift = state[7]
-
-        c_glob = (
-            jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
-        )
-        local_coupling = (
-            jnp.atleast_1d(coupling.local_coupling)[0]
-            if hasattr(coupling, "local_coupling")
-            else 0.0
-        )
-
         def muV(fe, fi, fe_ext, fi_ext, W, E_leak):
             return (
                 Q_e
@@ -472,6 +454,24 @@ class ZerlautAdaptationSecondOrder(AbstractDynamics):
                 )
                 / ((jnp.sqrt(2.0) * sigmaV(fe, fi, fe_ext, fi_ext, W, E_L_i)))
             ) / ((2.0 * T_V(fe, fi, fe_ext, fi_ext, W, E_L_i)))
+
+        E = state[0]
+        I = state[1]
+        C_ee = state[2]
+        C_ei = state[3]
+        C_ii = state[4]
+        W_e = state[5]
+        W_i = state[6]
+        ou_drift = state[7]
+
+        c_glob = (
+            jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
+        )
+        local_coupling = (
+            jnp.atleast_1d(coupling.local_coupling)[0]
+            if hasattr(coupling, "local_coupling")
+            else 0.0
+        )
 
         E_input_excitatory = jnp.where(
             jnp.less(
