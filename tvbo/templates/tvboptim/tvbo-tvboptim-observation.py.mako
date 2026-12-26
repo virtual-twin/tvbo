@@ -1353,7 +1353,8 @@ class ${class_name}(AbstractMonitor):
         _time = result.time[_skip:] if getattr(result, "time", None) is not None else None
         _n_out = _final.shape[0]
         _ts = ${_ts_code}
-        return NativeSolution(ts=_ts, ys=_final, dt=${observation_scalars(obs)['period']}, variable_names=_observed.variable_names)
+        _names = _kept_variable_names(result, slice(${state_idx}, ${state_idx} + 1), ${repr(obs['output_variable_name'])})
+        return NativeSolution(ts=_ts, ys=_final, dt=${observation_scalars(obs)['period']}, variable_names=_names)
 % else:
         return _observed
 % endif

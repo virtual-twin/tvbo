@@ -61,10 +61,10 @@ SIGNATURE = r"offset_loss\(pred, target, bias, weight\)"
 
 PRED, TARGET = "pred: {value: mean_x.data}", "target: {value: last_x.data}"
 
-DECLARED = '  offset_loss: {source_code: "jnp.mean((pred - target) ** 2) + weight * bias", arguments: {pred: {}, target: {}, bias: {value: 0.0}, weight: {value: 1.0}}}'
+DECLARED = '  offset_loss: {source_code: "jnp.mean((pred - target) ** 2) + weight * bias", arguments: {pred: {}, target: {}, bias: {value: 0.0}, weight: {value: 1.0}}, output_dims: {}}'
 """The loss declared under ``functions:``, whose generated definition takes the arguments without a value first."""
 
-LISTED = f"  listed_loss: {{callable: {{module: {MODULE}, name: offset_loss}}}}"
+LISTED = f"  listed_loss: {{callable: {{module: {MODULE}, name: offset_loss}}, output_dims: {{}}}}"
 """The module's loss under another name, listed under ``functions:``."""
 
 
