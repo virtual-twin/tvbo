@@ -165,6 +165,9 @@ jobs:
               tests/test_numerical_golden_corpus.py
               tests/test_tvboptim_experiments.py
               tests/functional/test_simulation_backends_tvboptim.py
+              tests/test_correlated_noise.py
+              tests/test_correlated_noise_codegen.py
+              tests/test_model_events_applied.py
           - shard: tvb
             paths: >-
               tests/test_tvb_comparison.py

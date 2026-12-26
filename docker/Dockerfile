@@ -47,8 +47,7 @@ ENV UV_SYSTEM_PYTHON=1 \
 COPY pyproject.toml /app/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install -r pyproject.toml --extra julia --extra pyrates --extra neuroml --extra neuron --extra tvb --extra docs --extra tvboptim --extra mesh --extra openminds --extra cuda \
-        jupyterlab uvicorn fastapi \
-        "tvboptim @ git+https://github.com/virtual-twin/tvboptim.git@main"
+        jupyterlab uvicorn fastapi
 
 # 2. Pre-warm the surface templates a `template:` figure panel draws, which bsplot fetches from templateflow as it renders — a docs run has no network to fetch them over, and a render failure does not fail the run, so the page fails later reading back a figure that was never drawn.
 ENV TEMPLATEFLOW_HOME="/opt/templateflow"
