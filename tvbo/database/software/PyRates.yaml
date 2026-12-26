@@ -69,6 +69,11 @@ backends:
     - NetworkXTopology
     - DelayHistoryBuffer
     - ExperimentEvents
+    integrates_by:
+    - Euler
+    - Heun
+    solvers:
+    - scipy
     vectorizes:
     - parameters
   pyrates-yaml:

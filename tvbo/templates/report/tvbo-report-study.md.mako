@@ -34,7 +34,7 @@ ${eqs.block(ltx, model, name)}
 % endfor
 </%def>\
 <%def name="derived(model, keys=None)">\
-<% items = report.model_equations(model, 'derived', derivative_notation, mul_symbol, reorder) %>\
+<% items = [pair for kind in ('derived', 'derived_parameters') for pair in report.model_equations(model, kind, derivative_notation, mul_symbol, reorder)] %>\
 % if items and (keys is None or any(n in keys for n, _ in items)):
 
 where
@@ -47,7 +47,7 @@ ${eqs.block(ltx, model, name)}
 % endif
 </%def>\
 <%def name="functions(model)">\
-% for name, ltx in report.model_functions(model, derivative_notation, mul_symbol, reorder):
+% for name, ltx in report.model_equations(model, 'functions', derivative_notation, mul_symbol, reorder):
 
 ${eqs.block(ltx, model, name)}
 % endfor
@@ -85,7 +85,7 @@ ${report.captioned(report.event_table(report.slot(family.base.model, 'events'), 
 % endif
 
 ${report.captioned(report.symbol_table(family.base.model, report.study_sweeps(family.experiments),
-                                       report.coupling_of(family.experiments), report.node_parameters(family.experiments), reorder),
+                                       report.coupling_of(family.experiments), report.node_parameters(family.experiments), eqs),
                    f"Symbols of the {family.label}, including those its coupling introduces.",
                    f"model-{name}", fmt, eqs)}\
 % for variant in family.variants:

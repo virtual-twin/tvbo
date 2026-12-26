@@ -25,7 +25,7 @@ from matplotlib.figure import Figure
 from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
-from tvbo.behaviour._runtime import YamlDocument, _dm
+from tvbo.behaviour._runtime import YamlDocument, _dm, fill_unstated
 from tvbo.data.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.data.registry import (
     carries,
@@ -42,7 +42,7 @@ from tvbo.data.registry import (
     told_apart,
 )
 from tvbo.parse.text import mathematical_values
-from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
+from tvbo.utils import connections_delayed, edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
 from tvbo.utils.pytree import Pytree, static_record, static_spec
 from tvbo.utils.source import constructing_as_written, current_source_dir
 from tvbo.utils.yaml_loader import resolve_edge_var_aliases
@@ -214,24 +214,6 @@ def _read_or_listed(source: str, listed: list) -> str:
 def _two_sources(first: str, second: str) -> str:
     """The refusal of a network that names both *first* and *second* as the source of its connectivity."""
     return f"This network names {first} and {second} as the source of its connectivity. A network is read from one source: drop one of the two."
-
-
-def _fill_unstated(mine, theirs) -> None:
-    """Give the layer entry *mine* every slot it does not state from *theirs*, the source's entry of the same layer; a keyed collection (``parameters``, ``events``) gains the keys it lacks.
-
-    The entry states the slots in its ``model_fields_set``, so a slot written at its default still wins. A slot filled here is left out of that set, as nobody wrote it, so the next source a rebuild loads fills it again.
-    """
-    for name in type(mine).model_fields:
-        own, other = getattr(mine, name), getattr(theirs, name)
-        if name == "label":
-            continue
-        if isinstance(own, dict) and isinstance(other, dict):
-            for key, value in other.items():
-                own.setdefault(key, value)
-            continue
-        if name not in mine.model_fields_set:
-            setattr(mine, name, other)
-            mine.__pydantic_fields_set__.discard(name)
 
 
 _LENGTH_TARGETS = ("length", "lengths")
@@ -1162,7 +1144,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
     def _keep_authored_edges(self, authored: list) -> None:
         """Put the edges this network *wrote* back over what its source loaded.
 
-        A source that replaces the edge list (a companion, a generator returning a network) would otherwise erase every entry beside it. Each entry is read by its kind. A layer entry that states where its matrix comes from (``used:`` / ``producer:``) is the network's layer of that name under every spelling (:meth:`_declares_layer`), so the source's entry of it is dropped, and so is the array the source made resident for it, which every lookup would otherwise serve first. A layer entry that only names its layer takes the place of the source's entry of that layer (:meth:`_answers_to`), keeping the slots it states and taking the others from it (:func:`_fill_unstated`); the matrix is the source's. A route is kept as written. The source keeps every other layer. An entry the source has no counterpart for keeps its place in ``edges``, or follows the source's edges where the source replaced the list.
+        A source that replaces the edge list (a companion, a generator returning a network) would otherwise erase every entry beside it. Each entry is read by its kind. A layer entry that states where its matrix comes from (``used:`` / ``producer:``) is the network's layer of that name under every spelling (:meth:`_declares_layer`), so the source's entry of it is dropped, and so is the array the source made resident for it, which every lookup would otherwise serve first. A layer entry that only names its layer takes the place of the source's entry of that layer (:meth:`_answers_to`), keeping the slots it states and taking the others from it (:func:`~tvbo.behaviour._runtime.fill_unstated`); the matrix is the source's. A route is kept as written. The source keeps every other layer. An entry the source has no counterpart for keeps its place in ``edges``, or follows the source's edges where the source replaced the list.
         """
         if not authored:
             return
@@ -1178,7 +1160,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             elif (owner := next((own for own in named if self._answers_to(own, edge)), None)) is None:
                 edges.append(edge)
             elif id(owner) not in placed:
-                _fill_unstated(owner, edge)
+                fill_unstated(owner, edge, [slot for slot in type(owner).model_fields if slot != "label"])
                 edges.append(owner)
                 placed.add(id(owner))
         held = {id(edge) for edge in edges}
@@ -4434,7 +4416,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         dt : float, optional
             The integration step of the run the graph is built for.
         time_unit : str, optional
-            The clock *dt* is in. Both are passed on to `integrated_delays`, which a network that declares its delays (`declares_delays`) is read through.
+            The clock *dt* is in. Both are passed on to `integrated_delays`, through which every delay is read that no explicit edge states itself. Tract lengths give a delay only where the connections are delayed (`connections_delayed`).
 
         Returns:
         -------
@@ -4463,7 +4445,8 @@ class NetworkBehaviour(YamlDocument, Pytree):
         # Priority 1: explicit nodes, unless the connections are in a matrix and no edge names two nodes, as a generated or stored connectome has them.
         nodes = getattr(self, "nodes", None)
         pair_edges = self._placed_edges()
-        D = self.integrated_delays(dt, time_unit) if self.lengths_matrix is not None or self.declares_delays() else None
+        tracts = connections_delayed(self) and self.lengths_matrix is not None
+        D = self.integrated_delays(dt, time_unit) if tracts or self.declares_delays() else None
 
         if nodes and (pair_edges or all(part is None for part in self._stored("weight"))):
             # Build graph from explicit node/edge representation
@@ -4480,18 +4463,17 @@ class NetworkBehaviour(YamlDocument, Pytree):
             # Only surviving edges count as declared: a reverse edge dropped for being too weak must not suppress the mirror and leave the pair one-directional.
             kept = [e for e in pair_edges if (edge_param(e, "weight") or 0.0) > weight_threshold]
             declared_pairs = {(e.source, e.target) for e in kept}
-            declared_delays = None if D is None else np.nan_to_num(np.asarray(D))
-            states_delay = declared_delays is None and any(edge_param(edge, "delay") for edge in kept)
-            on_clock = self.edge_delay_clock_factor(time_unit) if states_delay else 1.0
+            delays = None if D is None else np.nan_to_num(np.asarray(D))
+            on_clock = self.edge_delay_clock_factor(time_unit) if D is None and self.delay_source() == "edges" else 1.0
             index = self.node_index_map()
             for edge in kept:
                 source = edge.source
                 target = edge.target
                 weight = edge_param(edge, "weight") or 0.0
-                if declared_delays is None:
+                if delays is None:
                     delay = (edge_param(edge, "delay") or 0.0) * on_clock
                 else:
-                    delay = float(declared_delays[index.get(target, target), index.get(source, source)])
+                    delay = float(delays[index.get(target, target), index.get(source, source)])
 
                 edge_attrs = {
                     "weight": weight,
@@ -4503,10 +4485,10 @@ class NetworkBehaviour(YamlDocument, Pytree):
                 }
                 G.add_edge(source, target, **edge_attrs)
                 if not edge.directed and source != target and (target, source) not in declared_pairs:
-                    if declared_delays is not None:
+                    if delays is not None:
                         edge_attrs = {
                             **edge_attrs,
-                            "delay": float(declared_delays[index.get(source, source), index.get(target, target)]),
+                            "delay": float(delays[index.get(source, source), index.get(target, target)]),
                         }
                     G.add_edge(target, source, **edge_attrs)
 

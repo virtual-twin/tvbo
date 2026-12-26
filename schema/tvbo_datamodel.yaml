@@ -1,12 +1,12 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.11.0"
+version: "0.11.1"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
-last_updated_on: '2026-12-24T00:00:00Z'
+last_updated_on: '2026-12-25T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
@@ -305,10 +305,10 @@ enums:
         permissible_values:
             per_stage:
                 description: >-
-                    Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim's native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage's state and refuses it over a delayed one, whose history read it cannot shift to a stage's time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. tvboptim's diffrax solvers and PyRates integrate this way whatever is declared.
+                    Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim's native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage's state and refuses it over a delayed one, whose history read it cannot shift to a stage's time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. PyRates integrates this way whatever is declared.
             per_step:
                 description: >-
-                    Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. tvboptim's diffrax solvers and PyRates re-evaluate the coupling at every stage whatever is declared.
+                    Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.
                     
     WorkflowDistributeBy:
         description: >-
@@ -3484,7 +3484,7 @@ classes:
                 range: Integrator
                 inlined: true
                 description: >-
-                    Integration settings for optimization simulations (overrides experiment defaults). If specified, creates a fresh model_fn and state with prepare() before optimization. Can specify different duration, step_size, method than the experiment. If not specified, uses experiment-level integration settings.
+                    The integration of the simulations a fit runs, where it differs from the experiment's: its `method` and error tolerances, `duration`, `differentiation` and `coupling_evaluation`. The simulation the fit returns is run by it too. A slot left out is the experiment's, and so is the whole integration where none is stated. The step size, the settling window, the noise and the `block_size` are always the experiment's, so a fit that states another value for one is refused, and so is an integration on a fit that refines the points of an exploration, which it runs as the exploration did.
             # Loss specification - FunctionCall that references or inlines the loss function
             loss:
                 range: FunctionCall
@@ -4543,7 +4543,7 @@ classes:
                 range: CouplingStageEvaluation
                 ifabsent: string(per_step)
                 description: >-
-                    Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim's native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and tvboptim's diffrax solvers and PyRates always integrate per_stage, whatever is declared (CouplingStageEvaluation states each value's behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor.
+                    Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim's native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and PyRates always integrates per_stage, whatever is declared (CouplingStageEvaluation states each value's behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor.
 
     Differentiation:
         class_uri: tvbo:Differentiation
