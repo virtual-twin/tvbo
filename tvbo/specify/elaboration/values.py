@@ -157,8 +157,6 @@ def get_state_bounds(model: Any) -> tuple[list, list, bool]:
     if not model or not getattr(model, "state_variables", None):
         return bounds_lo, bounds_hi, False
 
-    from tvbo.specify.elaboration.values import domain_enforcement
-
     def _finite(b):
         """Whether a clamp bound is a finite real number (not None / ±inf).
 

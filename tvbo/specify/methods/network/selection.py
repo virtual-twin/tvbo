@@ -163,7 +163,7 @@ class NodeSelection:
         if not carried:
             raise ValueError("`node_selection` is declared on a network that carries no node to select from.")
         positions = self._selected_positions(selection, carried)
-        resident, store = self._resident(), getattr(self, "_store", None)
+        resident, store = self.resident_arrays(), getattr(self, "_store", None)
         routed = [str(slot_of(edge, "label")) for edge in self.edges or [] if is_route(edge)]
         if routed:
             raise ValueError(

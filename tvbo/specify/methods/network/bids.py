@@ -218,10 +218,10 @@ class BidsFiles:
         if read.lengths is not None:
             instance.set_array("edges/length", read.lengths)
         for measure, data in read.observations.items():
-            instance.set_array(f"edges/{measure}", data)
+            instance.set_array(measure, data)
         object.__setattr__(instance, "_bids_dir", str(bids_dir))
         object.__setattr__(instance, "_bids_measure_units", read.measure_units)
-        instance.name_atlas(read.atlas)
+        instance.set_atlas_name(read.atlas)
         return instance
 
     def load_from_bids(
@@ -273,10 +273,10 @@ class BidsFiles:
             self.number_of_regions = n_nodes
             if read.labels:
                 self.nodes = [datamodel_module().Node(id=i, label=read.labels[i]) for i in range(n_nodes)]
-            self.name_atlas(read.atlas)
+            self.set_atlas_name(read.atlas)
         if read.observations:
             for measure, data in read.observations.items():
-                self.set_array(f"edges/{measure}", data)
+                self.set_array(measure, data)
             existing = list(self.observational_measures or [])
             self.observational_measures = existing + [m for m in read.observations if m not in existing]
         object.__setattr__(self, "_bids_dir", str(bids_dir))

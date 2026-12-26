@@ -115,13 +115,13 @@ def test_a_callable_transform_reaches_the_kit():
     net.transforms = [
         Function(
             name="weight",
-            callable=CallableRef(module="tvbo.specify.elaboration.transforms", name="normalized_graph_laplacian"),
+            callable=CallableRef(module="tvbo.specify.elaboration.weight_transforms", name="normalized_graph_laplacian"),
         )
     ]
 
     transforms, const_env, _, _ = weight_transform_codegen(net)
     assert len(transforms) == 1
-    assert any(line.startswith("from tvbo.specify.elaboration.transforms import") for line in const_env)
+    assert any(line.startswith("from tvbo.specify.elaboration.weight_transforms import") for line in const_env)
     assert np.allclose(_apply_emitted(net, W), np.asarray(net.weights_matrix))
 
 

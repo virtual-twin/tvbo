@@ -150,7 +150,7 @@ def carry_through(network) -> dict:
             paths.extend(src.dataset_keys("nodes"))
         except (AttributeError, OSError, KeyError):
             pass
-    paths.extend(key for key in network._resident() if key.startswith("nodes/"))
+    paths.extend(key for key in network.resident_arrays() if key.startswith("nodes/"))
     paths.extend(declared_arrays(network))
     out = {}
     for path in dict.fromkeys(paths):

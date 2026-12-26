@@ -50,6 +50,7 @@ from tvbo.specify.methods.network.transforms import Transforms
 from tvbo.specify.methods.network.trials import Trials
 from tvbo.specify.pytree import LazyMaterializationWarning, Pytree, static_record, static_spec
 from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.files import curated_network_sidecar
 from tvbo.specify.sources.origin import constructing_as_written, current_source_dir
 from tvbo.specify.sources.yaml_loader import resolve_edge_var_aliases
 
@@ -118,7 +119,7 @@ class NetworkMethods(
         data = dict(data)
         iri = data.pop("iri", None)
         if iri:
-            path = cls._resolve_network_iri(iri)
+            path = curated_network_sidecar(iri)
             if path is None:
                 raise FileNotFoundError(no_curated_network_at(iri))
             beside = next((slot for slot in ("data_file", "edge_matrix_files", "bids_dir") if data.get(slot)), None)
@@ -663,7 +664,7 @@ class NetworkMethods(
 
         The difference between the two lists is the answer to "why did this script use 40 GB" — or why it did not.
         """
-        resident = sorted(self._resident())
+        resident = sorted(self.resident_arrays())
         lazy = sorted(set(self._lazy_paths()) - set(resident))
         parts = [self.__str__()]
         if resident:

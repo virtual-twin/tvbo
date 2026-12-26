@@ -4,6 +4,7 @@ import jax.numpy as jnp
 import jax.scipy as jsp
 
 from tvbo.specify.elaboration.connections import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name, transform_target
+from tvbo.specify.elaboration.transforms import edge_symbols, prepare, runtime_env, sourced_arguments
 from tvbo.specify.elaboration.trials import realised_trial, trial_seed
 from tvbo.specify.equations.text import mathematical_values
 from tvbo.specify.methods._runtime import datamodel_module
@@ -22,7 +23,7 @@ class Transforms:
         """
         refs: dict = {}
         for t in self.transforms_for(target):
-            for name, arg in self.sourced_arguments(t).items():
+            for name, arg in sourced_arguments(t).items():
                 if name in refs and refs[name] != arg.used:
                     raise ValueError(
                         f"the transforms on {target!r} declare the argument {name!r} twice with different `used:` references; "
@@ -86,8 +87,6 @@ class Transforms:
             for pname, pval in eq.parameters.items():
                 arg_values.setdefault(pname, getattr(pval, "value", pval))
 
-        from tvbo.specify.elaboration.transforms import prepare
-
         exp = parse_eq(eq)
         if exp is None:
             return None, {}
@@ -105,7 +104,7 @@ class Transforms:
 
         target = edge_label(transform_target(func)) or transform_target(func)
         own = set(self._matrix_names(target))
-        sourced = self.sourced_arguments(func)
+        sourced = sourced_arguments(func)
 
         def resolve(name):
             if str(name) in sourced:
@@ -178,7 +177,7 @@ class Transforms:
                 mod = importlib.import_module(c.module)
                 fn = getattr(mod, c.name)
                 kwargs = {str(name): getattr(arg, "value", None) for name, arg in keyed_items(func.arguments, "arguments")}
-                for name, arg in self.sourced_arguments(func).items():
+                for name, arg in sourced_arguments(func).items():
                     kwargs[name] = self._sourced(arg.used, f"transform {transform_target(func)!r}, argument {name!r}")
                 trial = realised_trial(self)
                 if trial is not None and kwargs.get("seed") is not None:
@@ -201,7 +200,6 @@ class Transforms:
         if exp is None:
             return M
         from tvbo.generate.printing.code import render_expression
-        from tvbo.specify.elaboration.transforms import edge_symbols, runtime_env
 
         with precision_of(M):
             env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp, masks), jnp, jsp)

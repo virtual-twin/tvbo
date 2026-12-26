@@ -1,5 +1,6 @@
 """Readers and helpers for any record: its collections, its plain form and what a value is written as."""
 
+import copy
 import json
 import keyword
 import numbers
@@ -329,3 +330,37 @@ def strip_private_yaml_keys(text: str) -> str:
             continue
         kept.append(line)
     return "\n".join(kept) + "\n"
+
+
+def shared_copy(record):
+    """A deep copy of *record* that holds the same arrays as *record*: a NumPy array, a JAX array or an xarray object it reaches through records, mappings and sequences is the copy's as well, everything else is copied."""
+    return copy.deepcopy(record, {id(value): value for value in everything_in(record) if _is_array(value)})
+
+
+def everything_in(record):
+    """Every value *record* reaches through records, mappings and sequences, itself included, once each."""
+    from pydantic import BaseModel
+
+    seen: set[int] = set()
+    pending = [record]
+    while pending:
+        value = pending.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        yield value
+        if isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, (list, tuple, set, frozenset)):
+            pending.extend(value)
+        elif isinstance(value, BaseModel):
+            pending.extend(vars(value).values())
+            pending.extend((value.__pydantic_private__ or {}).values())
+
+
+def _is_array(value) -> bool:
+    """Whether *value* is array data that a copy shares rather than duplicates."""
+    if isinstance(value, np.ndarray):
+        return True
+    module = type(value).__module__
+    return module.startswith(("jax", "jaxlib", "xarray"))

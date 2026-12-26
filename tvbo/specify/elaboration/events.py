@@ -17,8 +17,19 @@ def event_kind(event) -> str:
     return "stimulus" if "stimul" in kind else kind
 
 
+def driving_events(experiment: Any) -> dict[str, Any]:
+    """The events of the experiment that act on a state or an input of its model, stimuli and what a condition or a time triggers, by the key each is declared under."""
+    events = keyed_items(getattr(experiment, "events", None), "events")
+    return {str(key): event for key, event in events if event_kind(event) in ("stimulus", "continuous", "discrete")}
+
+
+def redraws_its_nodes(event) -> bool:
+    """Whether *event* draws the nodes it reaches anew for every trial, which a ``subset`` weight distribution declares."""
+    return str(getattr(event.weight_distribution, "name", None) or "").lower() == "subset"
+
+
 def resolve_events(experiment) -> None:
-    """Lower each event that drives the model (`tvbo.specify.elaboration.stimuli.driving_events`) to the fields code generation reads. Lowering a lowered event changes nothing.
+    """Lower each event that drives the model (`driving_events`) to the fields code generation reads. Lowering a lowered event changes nothing.
 
     - ``event_type`` takes the one spelling every backend compares against (`event_kind`).
     - ``target_variable`` becomes the event's ``name``, under which the generated code hands the signal to the model's equations.
@@ -31,7 +42,6 @@ def resolve_events(experiment) -> None:
         ValueError: A ``weight_parameter`` names no value, a ``weight_distribution`` cannot be sampled, or the weights are not one per node.
     """
     from tvbo.specify.elaboration.generators.procedural import draw
-    from tvbo.specify.elaboration.stimuli import driving_events
     from tvbo.specify.sources import param_io
 
     events = driving_events(experiment)
@@ -41,9 +51,7 @@ def resolve_events(experiment) -> None:
     rows = {str(node.label): row for row, node in enumerate(experiment.network.nodes or [])}
     source_file = getattr(experiment, "_source_file", None)
     source_dir = Path(source_file).parent if source_file else None
-    keys = {id(event): key for key, event in keyed_items(experiment.events, "events")}
-    for event in events:
-        key = keys[id(event)]
+    for key, event in events.items():
         event.event_type = event_kind(event)
         if event.target_variable:
             event.name = str(event.target_variable)
@@ -61,7 +69,7 @@ def resolve_events(experiment) -> None:
                 )
             weights = np.asarray(values).ravel()
         distribution = event.weight_distribution
-        if distribution is not None and str(distribution.name or "").lower() != "subset" and not len(weights):
+        if distribution is not None and not redraws_its_nodes(event) and not len(weights):
             try:
                 weights = draw(distribution, (len(nodes) or n_nodes,), seed=distribution.seed)
             except ValueError as exc:
@@ -75,6 +83,8 @@ def resolve_events(experiment) -> None:
             event.weights = [float(weight) for weight in weights]
         if nodes:
             event.nodes = nodes
+        if event.parameters is None:
+            event.parameters = {}
         for name, parameter in keyed_items(getattr(event.equation, "parameters", None), "parameters"):
             event.parameters.setdefault(name, parameter)  # in place: assigning a mapping turns the slot into a list
 

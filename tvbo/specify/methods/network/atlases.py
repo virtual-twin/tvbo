@@ -116,7 +116,7 @@ class AtlasRegions:
         narrow = {key: value for key, value in short_entities(getattr(self, "bids", None)).items() if key in ("seg", "scale")}
         return Atlas.of(atlas_data, **narrow)
 
-    def name_atlas(self, atlas: str | None) -> None:
+    def set_atlas_name(self, atlas: str | None) -> None:
         """Record *atlas*, the one a BIDS connectome was read with, as this network's parcellation where it states none, once the network holds the nodes read, so centres resolve from the atlas's entities by label; given at construction, a parcellation would resolve that atlas's normative connectome in place of the files read."""
         if atlas and self.parcellation is None:
             self.parcellation = parcellation_spec(atlas)

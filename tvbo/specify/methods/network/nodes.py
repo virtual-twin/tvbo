@@ -244,6 +244,11 @@ class NodeList:
                 )
         self._check_parents()
 
+    def check_node_parameters(self) -> None:
+        """Refuse an array declared per node whose length is not the node count, and a vocabulary whose ``parent`` or codes do not fit it."""
+        self._check_per_node_lengths()
+        self._check_parents()
+
     def _check_parents(self) -> None:
         """Refuse a vocabulary's ``parent`` that names no network parameter with ``levels``, or whose codes are not one per entry of the vocabulary, each ``-1`` or an entry of the vocabulary their ``levels`` names, naming the parameters, the counts and the codes outside, and a code that is no finite number with the entry it is given to. Entries listed by an array the network does not hold are left to whatever reads them; a network is checked when it is resolved and when it is saved."""
         params = self.parameters or {}

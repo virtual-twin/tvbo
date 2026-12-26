@@ -12,6 +12,22 @@ NETWORK_SIDECARS = (".yaml", ".yml", ".json")
 """The file types a network's sidecar is written in. A result container is HDF5, so one of these under ``iri`` names a network."""
 
 
+def curated_network_sidecar(iri: str) -> str | None:
+    """The YAML sidecar of the curated network *iri* addresses, or ``None`` when it addresses none.
+
+    An unscoped name or a ``networks/`` one addresses a network, a scope of another folder none (:func:`tvbo.explore.database.curated_key`). Only the registry's ``FileNotFoundError`` means no curated network: an IRI that several networks answer to raises, and so does a missing database.
+    """
+    from tvbo.explore.database import curated_key, resolve
+
+    local = curated_key(iri, "Network")
+    if local is None:
+        return None
+    try:
+        return str(resolve("Network", local))
+    except FileNotFoundError:
+        return None
+
+
 def network_file(iri, source_dir=None) -> Path | None:
     """The sidecar of the network an ``iri`` names, or ``None`` when it names something else.
 
@@ -23,9 +39,8 @@ def network_file(iri, source_dir=None) -> Path | None:
         if path.is_file():
             return path if path.suffix.lower() in NETWORK_SIDECARS else None
     from tvbo.explore.database import local_name
-    from tvbo.specify.datamodel import Network
 
-    curated = Network._resolve_network_iri(str(iri))
+    curated = curated_network_sidecar(str(iri))
     return Path(curated) if curated and Path(curated).stem.lower() == local_name(str(iri)).lower() else None
 
 

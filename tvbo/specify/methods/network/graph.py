@@ -45,7 +45,7 @@ class Graphs:
 
         out: dict[str, np.ndarray] = {}
         for name in measures:
-            m = _dense(self.array(f"edges/{name}"))
+            m = _dense(self.array(name))
             if m is not None:
                 out[name] = m
         return out

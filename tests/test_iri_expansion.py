@@ -134,11 +134,11 @@ def test_a_study_schema_term_written_in_full_is_not_a_retired_scope():
 
 @pytest.mark.backend_core
 def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
-    from tvbo.specify.datamodel import Network
+    from tvbo.specify.sources.files import curated_network_sidecar
 
-    assert Network._resolve_network_iri("tvbo:networks/none") is None
-    assert Network._resolve_network_iri("tvbo:atlases/DesikanKilliany") is None, "an atlas is not a network"
-    assert Network._resolve_network_iri("tvbo:DesikanKilliany") is not None
+    assert curated_network_sidecar("tvbo:networks/none") is None
+    assert curated_network_sidecar("tvbo:atlases/DesikanKilliany") is None, "an atlas is not a network"
+    assert curated_network_sidecar("tvbo:DesikanKilliany") is not None
 
 
 @pytest.mark.backend_core

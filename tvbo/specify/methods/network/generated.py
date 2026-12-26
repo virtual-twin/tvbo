@@ -1,17 +1,18 @@
 """A network its graph generator draws: which procedure or library function a name stands for and the network it returns."""
 
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import array_key
+from tvbo.specify.elaboration.generators.catalog import curated_binding, curated_entry, declared_defaults, library_weights
 from tvbo.specify.elaboration.trials import realised_trial, trial_seed
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.methods.network.layers import resident_form
 from tvbo.specify.methods.network.nodes import generated_positions
 from tvbo.specify.records import normalize_params
 from tvbo.specify.sources.code_source import source_dir_on_path
+from tvbo.specify.sources.csv_arrays import array_key
 
 
 class Generated:
@@ -32,44 +33,9 @@ class Generated:
             return False
         if getattr(gg, "builder", None) is not None:
             return True
-        if self._db_procedure_for(gg) is not None:
+        if curated_entry(gg.type).get("procedure") is not None:
             return True
-        return self.generator_binding(gg, "python") is not None or self.generator_binding(gg, "networkx") is not None
-
-    # Cache the curated GraphGenerator YAML entry by type so `_is_materialized` / `resolve` don't re-read+parse the same generator from disk on every network (a reservoir net resolves one per subnetwork). A missing entry is cached as None to avoid repeat lookups.
-    _GG_ENTRY_CACHE: ClassVar[dict[str, dict[str, Any] | None]] = {}
-
-    @classmethod
-    def _db_generator_entry(cls, gg) -> dict[str, Any] | None:
-        """Load and memoise the curated GraphGenerator YAML entry for `gg`.
-
-        Returns the raw entry dict (carrying ``procedure``, ``parameters``, ``bindings``, …), or None when the type matches no curated entry — so codegen-only / unknown generators don't trigger resolver errors at load. A type several entries answer to raises and caches nothing.
-        """
-        import yaml
-
-        from tvbo.explore.database import resolve as registry_resolve
-
-        gtype = getattr(gg, "type", None)
-        if not gtype:
-            return None
-        key = str(gtype)
-        if key in cls._GG_ENTRY_CACHE:
-            return cls._GG_ENTRY_CACHE[key]
-        try:
-            entry_path = registry_resolve("GraphGenerator", key)
-        except FileNotFoundError:
-            cls._GG_ENTRY_CACHE[key] = None
-            return None
-        with open(entry_path) as f:
-            entry = yaml.safe_load(f) or {}
-        cls._GG_ENTRY_CACHE[key] = entry
-        return entry
-
-    @classmethod
-    def generator_binding(cls, gg, library: str) -> dict[str, Any] | None:
-        """The binding of `gg`'s curated entry to *library*, if any: ``networkx``, which makes it a library generator (`tvbo.specify.elaboration.generators.catalog.library_weights`), or ``python``, for a generator its symbolic ``procedure:`` block (`_db_procedure_for`) cannot state."""
-        entry = cls._db_generator_entry(gg) or {}
-        return (entry.get("bindings") or {}).get(library) or None
+        return curated_binding(gg.type, "python") is not None or curated_binding(gg.type, "networkx") is not None
 
     @staticmethod
     def _callable_kwargs(fn, kwargs, defaults):
@@ -89,15 +55,6 @@ class Generated:
             return kwargs
         return {name: value for name, value in kwargs.items() if name in params or name not in defaults}
 
-    @classmethod
-    def _db_procedure_for(cls, gg):
-        """The typed ``procedure:`` DAG of `gg`'s curated entry, if any.
-
-        Read from the raw curated YAML and resolved by ``tvbo/specify/elaboration/generators/procedural.py``, which builds the SymPy tree and renders it through the printer tables — the same expressions every other backend emits from.
-        """
-        entry = cls._db_generator_entry(gg) or {}
-        return entry.get("procedure") or None
-
     def _resolve_from_graph_generator(self, source_dir: str | Path | None) -> None:
         """Materialise the GraphGenerator and copy its result onto self.
 
@@ -115,10 +72,8 @@ class Generated:
 
         The generator supplies the connectome, never the nodes a recipe declares: declared nodes keep their dynamics, parameters, labels and positions, a builder's `node_labels` fills only a label a declared node leaves unset, its `node_positions` only a position, and its per-node parameters only those a node does not declare. `node_positions` is an `(n_nodes, 2)` or `(n_nodes, 3)` array in the network's `distance_unit`, row `i` the position of the node whose weights are row `i`; a 2-D position lies at `z` = 0, and any other shape is refused (:func:`generated_positions`). Without declared nodes, a generated node keeps a positional label (`node_<i>`) unless the builder names it through a `node_labels` key. A motif whose nodes ARE particular regions (a PPC-PFC pair) has to be able to say so: every keyed selection downstream — an observation's node coord, a figure's `sel: {node: ...}` — resolves against these labels, and `node_0` forces the reader back to binding by index.
         """
-        from tvbo.specify.elaboration.generators.catalog import declared_defaults, library_weights
-
         gg = self.graph_generator
-        entry = self._db_generator_entry(gg) or {}
+        entry = curated_entry(gg.type)
 
         # Flatten the GraphGenerator's Parameter list to a plain kwargs dict, shared by the DAG and the Python-callable routes. The curated entry's declared defaults sit underneath, so an optional parameter a recipe omits resolves to the value the generator documents rather than to a NameError deep inside a step.
         defaults = declared_defaults(entry)
@@ -139,12 +94,12 @@ class Generated:
             kwargs.setdefault("seed", seed)
 
         cb = getattr(gg, "builder", None)
-        procedure = None if cb is not None else self._db_procedure_for(gg)
+        procedure = None if cb is not None else curated_entry(gg.type).get("procedure")
         library = (
             cb is None
             and procedure is None
-            and self.generator_binding(gg, "python") is None
-            and self.generator_binding(gg, "networkx") is not None
+            and curated_binding(gg.type, "python") is None
+            and curated_binding(gg.type, "networkx") is not None
         )
         trial = realised_trial(self)
         if trial is not None and kwargs.get("seed") is not None:
@@ -178,7 +133,7 @@ class Generated:
                 module_name = getattr(cb, "module", None)
                 func_name = getattr(cb, "name", None)
             else:
-                binding = self.generator_binding(gg, "python") or {}
+                binding = curated_binding(gg.type, "python") or {}
                 lib = binding.get("library") or ""
                 callable_name = binding.get("callable")
                 if not callable_name:

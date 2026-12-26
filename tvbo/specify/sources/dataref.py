@@ -98,7 +98,7 @@ def source_aliases(ref, *, results_root=None, datasets=None, source_dir=None, **
         if not network_companion_path(container).is_file():
             return {}
         network = frozen_network(container)
-    network.name_atlas(getattr(network.bids, "atlas", None))
+    network.set_atlas_name(getattr(network.bids, "atlas", None))
     return network.region_alias_map()
 
 

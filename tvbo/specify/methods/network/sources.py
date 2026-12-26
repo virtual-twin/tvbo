@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.explore.database import curated_key, local_name, record_name
+from tvbo.explore.database import local_name, record_name
 from tvbo.explore.database.networks import NETWORK_DIR
 from tvbo.specify.elaboration.trials import TRIAL, realised_per_trial
 from tvbo.specify.methods._runtime import datamodel_module
@@ -16,7 +16,7 @@ from tvbo.specify.methods.network.delays import default_conduction_speed, ensure
 from tvbo.specify.methods.network.edges import is_listed_edge, read_or_listed
 from tvbo.specify.records import is_unset, slot_of, to_dict
 from tvbo.specify.sources.csv_arrays import csv_link_slots, declared_arrays, file_slots, is_csv
-from tvbo.specify.sources.files import reference_from
+from tvbo.specify.sources.files import curated_network_sidecar, reference_from
 from tvbo.specify.sources.origin import current_source_dir
 
 if TYPE_CHECKING:
@@ -150,7 +150,7 @@ class Sources:
 
     def _holds_arrays(self) -> bool:
         """Whether connectivity is already attached: a resident edge matrix or a lazy array store."""
-        return any(k.startswith("edges/") for k in self._resident()) or getattr(self, "_store", None) is not None
+        return any(k.startswith("edges/") for k in self.resident_arrays()) or getattr(self, "_store", None) is not None
 
     def _named_source(self) -> str | None:
         """The source this network names for its connectivity, as the recipe spells it, or None.
@@ -170,7 +170,7 @@ class Sources:
         """Materialise this Network's connectivity from its declarative spec.
 
         Single source of truth for "given the YAML, populate the matrices".
-        Idempotent: a successful resolution sets ``self._resolved = True`` and subsequent calls are no-ops. Safe to call from ``Network.__init__``, ``Network.from_file``, and from ``SimulationExperiment.from_datamodel`` via a one-line hook.
+        Idempotent: a successful resolution sets ``self._resolved = True`` and subsequent calls are no-ops. Construction and ``from_file`` call it.
 
         Resolution order (first match wins):
 
@@ -254,22 +254,6 @@ class Sources:
         object.__setattr__(self, "_reference_cache", {})
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
-    @staticmethod
-    def _resolve_network_iri(iri: str) -> str | None:
-        """Resolve a curated-network IRI to its YAML sidecar path.
-
-        Resolves the network the IRI addresses (:func:`tvbo.explore.database.curated_key`: an unscoped name or a ``networks/`` one, while a scope of another folder addresses none) against the network registry. Returns the absolute sidecar path, or ``None`` when the IRI addresses no curated network; a network named by such an IRI is refused (:func:`no_curated_network_at`). Only the registry's ``FileNotFoundError`` means no curated network: an IRI that several networks answer to raises, and so does a missing database.
-        """
-        local = curated_key(iri, "Network")
-        if local is None:
-            return None
-        from tvbo.explore.database import resolve as registry_resolve
-
-        try:
-            return str(registry_resolve("Network", local))
-        except FileNotFoundError:
-            return None
-
     def _resolve_from_data_file(self, source_dir: str | Path | None) -> None:
         """Populate self from a companion .h5/.zarr sidecar referenced by ``self.data_file``."""
         data_file = Path(self.data_file)
@@ -296,13 +280,13 @@ class Sources:
         if store is not None:
             self._store = store
         self._take_unstated(loaded)
-        self._resident().update(loaded._resident())
+        self.resident_arrays().update(loaded.resident_arrays())
         self._take_declarations(loaded, with_arrays=False)
         for _, record, slot, _ in csv_link_slots(self):
             setattr(record, slot, None)  # the record data_file names holds its CSV links, and the store reads them
-        self._read_files_from(base)
+        self.note_file_folder(base)
 
-    def _read_files_from(self, folder: Path) -> None:
+    def note_file_folder(self, folder: Path) -> None:
         """Note that ``data_file``, as it names it now, and each CSV this network's records name were read relative to *folder*, which a record of this network written into another folder then names (:meth:`_naming_files_from`)."""
         object.__setattr__(self, "_files_read", (str(self.data_file), Path(folder).resolve()))
 
@@ -367,7 +351,7 @@ class Sources:
             v = getattr(loaded, cache, None)
             if v is not None:
                 object.__setattr__(self, cache, v)
-        self._resident().update(loaded._resident())
+        self.resident_arrays().update(loaded.resident_arrays())
         # Carry over the parcellation that from_bids inferred from the BIDS filenames, so the atlas resolves (and centres can be looked up by label) even when the source YAML named no parcellation.
         if getattr(self, "parcellation", None) is None:
             loaded_parc = getattr(loaded, "parcellation", None)
@@ -513,7 +497,7 @@ class Sources:
         ``source`` is resolved as (1) a curated-network IRI via the registry, (2) a path relative to ``source_dir``, or (3) an absolute path. The named measure is read from each node's ``parameters[measure]`` value.
         Returns the referenced network's node labels and the 1-D ``ndarray`` of their values, in its node order, or ``None`` when the source cannot be resolved.
         """
-        path = cls._resolve_network_iri(source)
+        path = curated_network_sidecar(source)
         if path is None:
             cand = Path(source)
             if not cand.is_absolute() and source_dir is not None:
@@ -522,9 +506,7 @@ class Sources:
         if path is None:
             return None
 
-        # from_file → load_network already resolves the network on construction; the explicit _resolve() is a harmless idempotent guard.
         net = cls.from_file(path)
-        net.resolve()
         vals = []
         for node in net.nodes or []:
             node_params = getattr(node, "parameters", None) or {}

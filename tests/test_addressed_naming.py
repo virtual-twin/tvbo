@@ -156,11 +156,8 @@ def test_a_models_own_functions_are_held_to_it_as_well():
         SimulationExperiment(**raw)
 
 
-def test_the_loader_that_skips_init_checks_too():
-    """`from_datamodel` builds through `cls.__new__`, so `__init__`'s checks never run.
-
-    Every `from_file` / `from_string` load takes that path. Without its own call the suite stays green while the entry point users actually use accepts the name.
-    """
+def test_a_conversion_from_the_datamodel_checks_too():
+    """`from_datamodel` holds the converted record to the names a built one is held to, also where the source took the name after its own construction."""
     from tvbo.specify import datamodel as tvbo_schema
 
     dm = tvbo_schema.SimulationExperiment(id=1, label="loader probe")

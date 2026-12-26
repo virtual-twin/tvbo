@@ -6,9 +6,12 @@ What is left here is the residue that no printer should ever emit. Graph constru
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cache
 from typing import Any
 
 import numpy as np
+
+from tvbo.specify.sources.files import curated_network_sidecar
 
 
 def load_matrix(source: str) -> np.ndarray:
@@ -16,14 +19,13 @@ def load_matrix(source: str) -> np.ndarray:
     # Local import avoids a circular dependency with classes.network.
     from tvbo.specify.datamodel import Network
 
-    resolved = Network._resolve_network_iri(source)
+    resolved = curated_network_sidecar(source)
     if resolved is not None:
         net = Network.from_file(resolved)
     elif str(source).endswith((".yaml", ".yml", ".h5")):
         net = Network.from_file(source)
     else:
         net = Network.from_db(source)
-    net.resolve()
 
     m = net.matrix("weight", format="dense")
     if m is not None:
@@ -33,13 +35,26 @@ def load_matrix(source: str) -> np.ndarray:
     raise RuntimeError(f"Could not extract a 2-D weights matrix from source {source!r}")
 
 
-def _load_generator_entry(name: str) -> dict:
+@cache
+def curated_entry(name: str | None) -> dict:
+    """The curated ``GraphGenerator`` entry *name*, as its YAML states it (``procedure``, ``parameters``, ``bindings``, …), empty where no curated generator has that name. Read once per process."""
     import yaml
 
-    from tvbo.explore.database import resolve as registry_resolve
+    from tvbo.explore.database import resolve
 
-    with open(registry_resolve("GraphGenerator", str(name))) as f:
+    if not name:
+        return {}
+    try:
+        path = resolve("GraphGenerator", str(name))
+    except FileNotFoundError:
+        return {}
+    with open(path) as f:
         return yaml.safe_load(f) or {}
+
+
+def curated_binding(name: str | None, library: str) -> dict[str, Any] | None:
+    """The binding of the curated generator *name* to *library*, if any: ``networkx``, which makes it a library generator (`library_weights`), or ``python``, for a generator its symbolic ``procedure:`` cannot express."""
+    return (curated_entry(name).get("bindings") or {}).get(library) or None
 
 
 def declared_defaults(entry: Mapping[str, Any]) -> dict:
@@ -92,8 +107,8 @@ def library_weights(generator: Any, n_nodes: int) -> np.ndarray:
     import networkx as nx
 
     name = str(generator.type)
-    entry = _load_generator_entry(name)
-    binding = (entry.get("bindings") or {}).get("networkx")
+    entry = curated_entry(name)
+    binding = curated_binding(name, "networkx")
     if not binding:
         raise ValueError(f"GraphGenerator {name!r} declares no `networkx` binding, so no graph can be built for it in Python.")
     declared = entry.get("parameters") or {}
@@ -143,7 +158,7 @@ def run_generator(name: str, params: dict, seed: int | None = None) -> dict:
     """
     from tvbo.specify.elaboration.generators.procedural import materialize
 
-    entry = _load_generator_entry(name)
+    entry = curated_entry(name)
     procedure = entry.get("procedure")
     if not procedure:
         raise ValueError(f"GraphGenerator {name!r} has no `procedure:` block to evaluate.")

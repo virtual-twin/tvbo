@@ -108,7 +108,6 @@ def bind(model, coupling) -> CouplingBinding:
     Raises:
         ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
-    from tvbo.specify.elaboration.coupling import parse_list_elements
     from tvbo.specify.equations.inlining import referenced
 
     incoming = _names(getattr(coupling, "incoming_states", None))
@@ -238,8 +237,6 @@ def wiring(model, couplings: Mapping[str, Any]) -> dict[str, Feed]:
     Raises:
         ValueError: Inputs name no coupling while several couplings are left for them, an input names no row of a coupling of several rows, or a coupling that gathers nothing has a post-expression that is not zero over an empty sum.
     """
-    from tvbo.specify.elaboration.coupling import is_local_coupling
-
     inputs = (
         {name: ci for name, ci in (getattr(model, "coupling_inputs", None) or {}).items() if not is_local_coupling(name, ci)}
         if model is not None
@@ -350,8 +347,6 @@ def get_coupling_terms(model):
 
 def gathered_state_indices(model, coupling=None):
     """Positions in ``model.state_variables`` of the states a node transmits through *coupling* (`tvbo.specify.elaboration.coupling.transmitted_states`), same order: the one order the delay history, the ``x_j`` gather and the history write-back share."""
-    from tvbo.specify.elaboration.coupling import transmitted_states
-
     order = list(model.state_variables.keys())
     return [order.index(name) for name in transmitted_states(model, coupling)]
 
@@ -364,8 +359,6 @@ def coupling_array_rows(model, couplings=None) -> dict[str, int]:
     Raises:
         ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
     """
-    from tvbo.specify.elaboration.coupling import transmitted_states, wiring
-
     if couplings is not None:
         return {name: feed.index for name, feed in wiring(model, couplings).items()}
     states = transmitted_states(model)
@@ -429,8 +422,6 @@ def coupling_bindings(model, coupling):
     Raises:
         ValueError: a local state the model does not declare, or a source state that is read but never transmitted — both of which would emit an unbound name.
     """
-    from tvbo.specify.elaboration.coupling import bind
-
     binding = bind(model, coupling)
     states = list(model.state_variables) if model is not None else list(binding.states)
     sv_index = {name: i for i, name in enumerate(states)}

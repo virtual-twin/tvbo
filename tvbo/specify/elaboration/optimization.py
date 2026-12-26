@@ -116,8 +116,6 @@ def refuse_unkept_history(algorithms: dict, explorations: dict, cohort_on_device
 
 def refuse_reserved_tracks(algorithms: dict) -> None:
     """Raise, naming the algorithm and the name, where an algorithm tracks an observation, a function or an update rule's target under a name its history keeps for a track of its own (:data:`tvbo.specify.elaboration.optimization.HISTORY_TRACKS`), which would replace that quantity's records."""
-    from tvbo.specify.elaboration.optimization import HISTORY_TRACKS
-
     for name, algorithm in algorithms.items():
         tracked = [
             *(getattr(o, "name", o) for o in as_list(getattr(algorithm, "observations", None))),

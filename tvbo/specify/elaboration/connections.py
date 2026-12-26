@@ -23,7 +23,7 @@ def connections_delayed(network) -> bool:
 
 
 def coupling_parameters_path(network, coupling) -> str:
-    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.elaboration.connections.hoist_coupling_parameters` keys them."""
+    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.methods.experiment.opening.Opening` keys them."""
     couplings = network_couplings(network)
     if len(couplings) <= 1:
         return "coupling"
@@ -55,13 +55,6 @@ FORMER_WEIGHT_NAMES = ("weights", "sc", "streamlinecount", "streamlinedensity")
 
 LENGTH_MEASURES = {"tractlength", "tractlengths", "length", "lengths", "tract_length", "tract_lengths"}
 """The names BEP017 and its readers give the measure of a tract length."""
-
-_NETWORK_EDGE_ALIASES = {
-    "weight": "weight",
-    "length": "length",
-    "lengths": "length",
-}
-"""Shortcuts for the canonical ``network.edges.<label>``, each resolving to a connectome matrix through ``Network.matrix()``: ``weight``, the weights' only name (register WT1), and ``length`` with its plural."""
 
 
 def edge_index(target, edges) -> int | None:
@@ -97,7 +90,7 @@ def edge_label(ref):
     r = ref[len("network.") :] if ref.startswith("network.") else ref
     if r.startswith("edges."):
         return r.split("edges.", 1)[1] or None
-    return _NETWORK_EDGE_ALIASES.get(r)
+    return "weight" if r == "weight" else "length" if r in LENGTH_TARGETS else None
 
 
 def transform_target(func):
@@ -137,11 +130,6 @@ def alias_group(name) -> tuple:
     return (str(name).lower(),)
 
 
-def array_key(name: str) -> str:
-    """The companion dataset path an array is kept under: ``weight`` is ``edges/weight``, a path is itself."""
-    return name if "/" in name else f"edges/{name}"
-
-
 def has_tract(lengths) -> bool:
     """Whether *lengths* hold a tract: some length above zero. An array that is not NumPy's cannot be looked at here and counts as holding one."""
     return lengths is not None and not (isinstance(lengths, np.ndarray) and not np.any(lengths > 0))
@@ -149,14 +137,3 @@ def has_tract(lengths) -> bool:
 
 class NoDelays(ValueError):
     """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
-
-
-def hoist_coupling_parameters(parameters, declared: int) -> None:
-    """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
-
-    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
-    """
-    network = parameters.get("network")
-    couplings = network.pop("coupling", None) if isinstance(network, dict) else None
-    if couplings:
-        parameters["coupling"] = next(iter(couplings.values())) if declared == 1 else couplings

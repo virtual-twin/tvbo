@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.specify.sources.csv_arrays import csv_links, declared_arrays, edge_name, is_array_file, template_edges
+from tvbo.specify.sources.csv_arrays import array_key, csv_links, declared_arrays, edge_name, is_array_file, template_edges
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ class LazyArrayStore:
     def holds(self, path: str) -> bool:
         """Whether the companion holds an array at *path* (``edges/weight``, ``nodes/parent_index``), from the file's header, or for a CSV companion from its links, without reading a value; a single-array companion holds its one edge matrix."""
         if self._reader.single:
-            return path == f"edges/{self.names[0]}"
+            return path == array_key(self.names[0])
         return self._reader.holds(path)
 
     def __getitem__(self, key: str):

@@ -3,9 +3,10 @@
 import numpy as np
 from jax import Array as JaxArray
 
-from tvbo.specify.elaboration.connections import array_key, edge_param
+from tvbo.specify.elaboration.connections import edge_param
 from tvbo.specify.methods._runtime import datamodel_module, fill_unstated
 from tvbo.specify.records import slot_of
+from tvbo.specify.sources.csv_arrays import array_key, layer_at
 
 
 def precision_of(M):
@@ -56,14 +57,6 @@ def two_sources(first: str, second: str) -> str:
     return f"This network names {first} and {second} as the source of its connectivity. A network is read from one source: drop one of the two."
 
 
-def edge_name(key: str) -> str | None:
-    """The edge a companion path names, or ``None`` where it names something else — the inverse of :func:`array_key`.
-
-    ``edges/weight`` is the ``weight`` edge; ``mesh/vertices`` and ``edges/weight/edge_parameters/length`` are not edge matrices, and a caller that reads the resident keys as edge names offers them as matrices nothing can serve.
-    """
-    return key[len("edges/") :] if key.startswith("edges/") and key.count("/") == 1 else None
-
-
 class EdgeList:
     """The edges a network lists, added, read as a matrix and kept beside a source."""
 
@@ -91,8 +84,8 @@ class EdgeList:
                 placed.add(id(owner))
         held = {id(edge) for edge in edges}
         self.edges = edges + [edge for edge in authored if id(edge) not in held]
-        resident = self._resident()
-        for key in [k for k in resident if self._declares_layer(declared, edge_name(k))]:
+        resident = self.resident_arrays()
+        for key in [k for k in resident if self._declares_layer(declared, layer_at(k))]:
             del resident[key]
 
     def placed_edges(self) -> list:
@@ -163,7 +156,7 @@ class EdgeList:
         These are kept under ``edges/<edge>/edge_parameters/<parameter>``, the path the companion writes them at.
         """
         out: dict[str, dict] = {}
-        for key, value in self._resident().items():
+        for key, value in self.resident_arrays().items():
             parts = key.split("/")
             if len(parts) == 4 and parts[0] == "edges" and parts[2] == "edge_parameters":
                 out.setdefault(parts[1], {})[parts[3]] = value

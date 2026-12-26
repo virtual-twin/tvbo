@@ -7,8 +7,10 @@ import re
 from typing import Any
 
 from tvbo.specify.elaboration.distributions import samples_over_time
-from tvbo.specify.elaboration.events import event_kind
-from tvbo.specify.records import keyed_items
+from tvbo.specify.elaboration.events import driving_events, event_kind, redraws_its_nodes
+from tvbo.specify.elaboration.nodes import dynamics_library, node_dynamics_name
+from tvbo.specify.equations.text import equation_texts
+from tvbo.specify.records import declared_names, keyed_items, shared_copy
 
 
 def write_out_stimuli(experiment):
@@ -18,9 +20,6 @@ def write_out_stimuli(experiment):
 
     An event that follows a state, plays a recording, or draws a parameter at each step or its regions for each trial stays an event, for a backend that integrates it as one.
     """
-    from tvbo.specify.elaboration.elaborate import shared_copy
-    from tvbo.specify.elaboration.nodes import dynamics_library
-
     if not any(map(is_equation_of_time, active_stimulus_events(experiment))):
         return experiment
     experiment = shared_copy(experiment)
@@ -51,8 +50,6 @@ def refuse_unread_stimuli(experiment) -> None:
     Raises:
         ValueError: Such an event, by its name and that of each model.
     """
-    from tvbo.specify.elaboration.nodes import dynamics_library
-
     models = dynamics_library(experiment).values()
     for event in active_stimulus_events(experiment) if models else ():
         if event_kind(event) != "stimulus":
@@ -70,9 +67,8 @@ def refuse_unread_stimuli(experiment) -> None:
 
 def is_equation_of_time(event) -> bool:
     """Whether the signal of *event* is one equation of the time, the same in every trial and with no parameter drawn at each step."""
-    redrawn = str(getattr(event.weight_distribution, "name", None) or "").lower() == "subset"
     drawn = any(samples_over_time(parameter.distribution) for parameter in event.parameters.values())
-    return stimulus_of_time(event) and event.equation is not None and not redrawn and not drawn
+    return stimulus_of_time(event) and event.equation is not None and not redraws_its_nodes(event) and not drawn
 
 
 def _weights(event, network) -> list[float]:
@@ -88,8 +84,6 @@ def _weights(event, network) -> list[float]:
 def _state_signal(experiment, event, models: list, default: str) -> str:
     """State the signal of *event* in each of *models* as `write_out_stimuli` describes it, and return the expression that reads it."""
     from tvbo.specify.datamodel import DerivedVariable, Parameter
-    from tvbo.specify.elaboration.elaborate import texts
-    from tvbo.specify.records import declared_names
 
     key = next(str(key) for key, declared in experiment.events.items() if declared is event)
     taken = {name for model in models for name in declared_names(model)}
@@ -105,9 +99,11 @@ def _state_signal(experiment, event, models: list, default: str) -> str:
     own = {str(parameter): named(parameter) for parameter in event.parameters}
     equation = copy.deepcopy(event.equation)
     equation.parameters = {}
-    for part, slot, text in texts(equation):
+    for part, slot, text in equation_texts(equation):
         setattr(part, slot, re.sub(r"(?<![\w.])[A-Za-z_]\w*\b(?!\s*\()", lambda symbol: own.get(symbol[0], symbol[0]), text))
-    called = {name: f for name, f in experiment.functions.items() if any(_calls(name, text) for *_, text in texts(equation))}
+    called = {
+        name: f for name, f in experiment.functions.items() if any(_calls(name, text) for *_, text in equation_texts(equation))
+    }
     weights = _weights(event, experiment.network)
     weight = named("weight") if set(weights) != {1.0} else None
     for model in models:
@@ -127,10 +123,8 @@ def _state_signal(experiment, event, models: list, default: str) -> str:
 
 def _drive(model, name: str, signal: str) -> None:
     """Add *signal*, an expression, to what *name* is in the equations of *model*, as `write_out_stimuli` describes it."""
-    from tvbo.specify.elaboration.elaborate import texts
-
     if name in model.state_variables:
-        for part, slot, text in texts(model.state_variables[name].equation):
+        for part, slot, text in equation_texts(model.state_variables[name].equation):
             if slot != "condition":
                 setattr(part, slot, f"{text} + {signal}")
     else:
@@ -143,7 +137,6 @@ def _drive(model, name: str, signal: str) -> None:
 def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], default: str) -> None:
     """Set the parameter *name* on each node of *network* that runs one of the *driven* models and has a weight."""
     from tvbo.specify.datamodel import Node, Parameter
-    from tvbo.specify.elaboration.nodes import node_dynamics_name
 
     network.nodes += [Node(id=row) for row in range(len(network.nodes), len(weights))]
     for node, weight in zip(network.nodes, weights, strict=True):
@@ -153,10 +146,8 @@ def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], def
 
 def _equations(model) -> list[tuple]:
     """The texts of *model*'s functions, derived variables and state equations, as `tvbo.specify.elaboration.elaborate.texts` gives them."""
-    from tvbo.specify.elaboration.elaborate import texts
-
     stated = [*model.functions.values(), *model.derived_variables.values(), *model.state_variables.values()]
-    return [text for variable in stated if variable.equation is not None for text in texts(variable.equation)]
+    return [text for variable in stated if variable.equation is not None for text in equation_texts(variable.equation)]
 
 
 def _read(name: str) -> str:
@@ -175,12 +166,6 @@ def stimulus_of_time(event) -> bool:
     return event_kind(event) == "stimulus" and not getattr(event, "dataLocation", None) and "data" not in names
 
 
-def driving_events(experiment: Any) -> list:
-    """The events of the experiment that act on a state or an input of its model: stimuli, and what a condition or a time triggers."""
-    events = keyed_items(getattr(experiment, "events", None), "events")
-    return [event for _, event in events if event_kind(event) in ("stimulus", "continuous", "discrete")]
-
-
 def active_stimulus_events(experiment: Any) -> list:
     """Return the events this experiment integrates as time-domain external inputs.
 
@@ -195,8 +180,7 @@ def active_stimulus_events(experiment: Any) -> list:
             if t:
                 targets.add(str(t))
 
-    analysed = {id(event) for key, event in keyed_items(getattr(experiment, "events", None), "events") if str(key) in targets}
-    active = [event for event in driving_events(experiment) if id(event) not in analysed]
+    active = [event for key, event in driving_events(experiment).items() if key not in targets]
 
     for ev in active:
         cn = str(ev.name) + "Input"

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from tvbo.specify.elaboration.elaborate import texts
+from tvbo.specify.equations.text import equation_texts
 from tvbo.specify.methods._runtime import Catalogued, datamodel_module
 
 
@@ -150,8 +150,8 @@ class CouplingMethods(Catalogued):
         post = str(filled.post_expression.rhs)
         if (
             scaling
-            and referenced([scaling], *(text for *_, text in texts(filled.pre_expression)))
-            and referenced([scaling], *(text for *_, text in texts(filled.post_expression)))
+            and referenced([scaling], *(text for *_, text in equation_texts(filled.pre_expression)))
+            and referenced([scaling], *(text for *_, text in equation_texts(filled.post_expression)))
         ):
             warnings.warn(
                 f"coupling {self.name!r} applies its global coupling scaling `{scaling}` twice, in its pre-expression and in its post-expression `{post}` (`{scaling} * gx` where a coupling declares none); keep `{scaling}` in one of the two.",
@@ -177,7 +177,8 @@ class CouplingMethods(Catalogued):
         parameters = keyed_items(self.parameters, "parameters")
         names = [str(name) for name, _ in parameters]
         starts = {
-            str(name): [text for *_, text in texts(getattr(parameter, "equation", None))] for name, parameter in parameters
+            str(name): [text for *_, text in equation_texts(getattr(parameter, "equation", None))]
+            for name, parameter in parameters
         }
         observed = [variable.equation for _, variable in keyed_items(getattr(self, "observed", None), "observed")]
         post = getattr(self, "post_expression", None)
@@ -190,7 +191,7 @@ class CouplingMethods(Catalogued):
             *observed,
         ]
         read = set(read_by_events) | set(
-            referenced(names, *(text for equation in expressions for *_, text in texts(equation)))
+            referenced(names, *(text for equation in expressions for *_, text in equation_texts(equation)))
         )
         frontier = read
         while frontier:

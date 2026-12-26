@@ -93,17 +93,15 @@ def _edge_delay_text(net, unit=None):
 
     A connectome states one conduction speed and derives delays from distance; a small circuit states the delay on the edge itself, and there the delay is what the backend integrates. Reading only the speed left the comparison table blank for exactly the studies whose experiments differ in nothing else -- eleven corticothalamic sweeps separated solely by their edge delay came out as eleven identical rows.
 
-    The edges are read only where they are the source the run integrates (`Network.delay_source`, for a network that can be asked), so a distance stated beside a delay delays nothing and the table does not report it.
+    The edges are read only where they are the source the run integrates (`Network.delay_source`), so a distance stated beside a delay delays nothing and the table does not report it.
 
     Read through :func:`tvbo.specify.elaboration.connections.edge_param`, the one reader every backend goes through, so the recipe may spell the delay as an ``Edge`` slot or as a ``parameters:`` entry and the table says the same thing either way.
     """
     from tvbo.specify.elaboration.connections import edge_param
 
-    source = getattr(net, "delay_source", None)
-    if callable(source) and source() != "edges":
+    if net.delay_source() != "edges":
         return ""
-    edges = slot_of(net, "edges", None) or []
-    delays = sorted({float(d) for d in (edge_param(e, "delay") for e in edges) if d is not None})
+    delays = sorted({float(d) for d in (edge_param(e, "delay") for e in net.edges or []) if d is not None})
     if not delays:
         return ""
     if len(delays) == 1:

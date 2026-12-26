@@ -4,9 +4,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import array_key
+from tvbo.specify.elaboration.transforms import sourced_arguments
 from tvbo.specify.methods._references import Referencing
-from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.csv_arrays import array_key
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Network
@@ -20,7 +20,7 @@ class References(Referencing):
 
         Per layer and on demand, so reading a layer the companion holds asks nothing of a layer that needs the run's subject, and reading the sourced one before a subject is bound raises there instead of returning a stand-in.
         """
-        resident = self._resident()
+        resident = self.resident_arrays()
         wanted = {str(name).lower() for name in names}
         for edge in self.edges or []:
             label = str(getattr(edge, "label", "") or "")
@@ -55,7 +55,7 @@ class References(Referencing):
             },
         )
         object.__setattr__(self, "_reference_cache", {})
-        resident = self._resident()
+        resident = self.resident_arrays()
         produced = {array_key(str(e.label)) for e in self.edges or [] if getattr(e, "producer", None) is not None and e.label}
         for key in self._sourced_keys() | produced:
             resident.pop(key, None)
@@ -63,7 +63,7 @@ class References(Referencing):
         object.__setattr__(self, "_producers_resolved", False)
         return self
 
-    def _binding(self) -> dict:
+    def reference_binding(self) -> dict:
         """What :meth:`bind_references` last named, or nothing."""
         try:
             return object.__getattribute__(self, "_reference_binding")
@@ -74,7 +74,7 @@ class References(Referencing):
         """Where an ``analysis`` or ``experiment`` reference of this network finds its container (:func:`tvbo.specify.sources.references.reference_results_root`): the bound results directory, else that of the study under *source_dir*, by default the bound one, else the one this network was loaded from."""
         from tvbo.specify.sources.references import reference_results_root
 
-        binding = self._binding()
+        binding = self.reference_binding()
         return reference_results_root(
             binding.get("results_root"), source_dir or binding.get("source_dir") or getattr(self, "_source_dir", None)
         )
@@ -94,7 +94,7 @@ class References(Referencing):
         held = cache.get(id(ref))
         if held is not None and held[0] is ref:  # an entry holds its reference, so a recycled id never answers for another
             return held[1]
-        binding = self._binding()
+        binding = self.reference_binding()
         whole_cohort = (
             f"network {what} reads cohort {getattr(ref, 'cohort', None)!r} with no subject bound, which is every member's array at once. "
             "A network holds one subject's: run it per subject, or call `bind_references(subject=...)`."
@@ -128,15 +128,6 @@ class References(Referencing):
         cache[id(ref)] = (ref, np.asarray(da.values))
         return cache[id(ref)][1]
 
-    @staticmethod
-    def sourced_arguments(func) -> dict:
-        """The arguments of the transform *func* declared with ``used:``, as ``{argument name: Argument}``."""
-        return {
-            str(key): arg
-            for key, arg in keyed_items(getattr(func, "arguments", None), "arguments")
-            if getattr(arg, "used", None) is not None
-        }
-
     def sources_layer(self, name: str) -> bool:
         """Whether the layer *name* is read through a ``used:`` reference, so it has no values until :meth:`bind_references` names the run."""
         names = self.layer_names(name)
@@ -152,7 +143,7 @@ class References(Referencing):
     def _own_references(self) -> list:
         """The ``used:`` references this network declares: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
-        return refs + [arg.used for t in self.transforms or [] for arg in self.sourced_arguments(t).values()]
+        return refs + [arg.used for t in self.transforms or [] for arg in sourced_arguments(t).values()]
 
     def declared_references(self) -> list:
         """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.selection.with_label_references`)."""

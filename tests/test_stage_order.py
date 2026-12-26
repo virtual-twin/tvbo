@@ -88,28 +88,36 @@ def test_every_exception_is_still_needed(file, target):
     assert (file, target) in {(f, t) for f, t, _, _ in FOUND}
 
 
-def _lines(*outside: str):
-    """Each line of the package's modules and templates that lie in none of the folders *outside*, after where it stands."""
-    for path in sorted([*ROOT.rglob("*.py"), *ROOT.rglob("*.mako")]):
+def _lines(*suffixes: str):
+    """Each line of the package's files of the types *suffixes*, but for the records' classes and methods themselves, after where it stands."""
+    for path in sorted(path for path in ROOT.rglob("*") if path.suffix in suffixes):
         file = path.relative_to(ROOT).as_posix()
-        if not file.startswith(outside):
+        if not file.startswith(("specify/methods/", "specify/datamodel/")):
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 yield f"{file}:{number}", line
 
 
 def test_only_the_datamodel_imports_from_methods():
-    """`specify/methods` holds what the records answer to, so everything else reaches it through a record."""
-    importing = re.compile(r"(from|import) tvbo\.specify\.methods|from tvbo\.specify import .*\bmethods\b")
-    found = [f"{at} {line.strip()}" for at, line in _lines("specify/methods/", "specify/datamodel/") if importing.search(line)]
+    """`specify/methods` holds what the records answer to, so everything else reaches it through a record, a curated YAML file that names a callable included."""
+    importing = re.compile(
+        r"(from|import) tvbo\.specify\.methods|from tvbo\.specify import .*\bmethods\b|(module|library): *['\"]?tvbo\.specify\.methods"
+    )
+    found = [f"{at} {line.strip()}" for at, line in _lines(".py", ".mako", ".yaml") if importing.search(line)]
     assert not found, "\n".join(found)
 
 
-def test_no_later_stage_calls_a_private_method_of_a_record():
+def test_no_module_calls_a_private_method_of_a_record():
+    """The hooks `specify/pytree.py` calls, `_pytree_leaves` and the like, are its own and the records fill them in."""
     private = set()
     for path in (ROOT / "specify" / "methods").rglob("*.py"):
-        private |= set(re.findall(r"^    def (_[a-z]\w*)", path.read_text(encoding="utf-8"), re.M))
-    called = re.compile(r"(?<!\bself)(?<!\bcls)\.(_[a-z]\w*)\(")
-    found = [f"{at} calls {name}" for at, line in _lines("specify/") for name in called.findall(line) if name in private]
+        private |= set(re.findall(r"^    def (_(?!pytree_)[a-z]\w*)", path.read_text(encoding="utf-8"), re.M))
+    named = re.compile(r"(?<!\bself)(?<!\bcls)\.(_[a-z]\w*)\(|getattr\(.*?, ['\"](_[a-z]\w*)['\"]")
+    found = [
+        f"{at} calls {name}"
+        for at, line in _lines(".py", ".mako")
+        for name in (called or read for called, read in named.findall(line))
+        if name in private
+    ]
     assert not found, "\n".join(found)
 
 

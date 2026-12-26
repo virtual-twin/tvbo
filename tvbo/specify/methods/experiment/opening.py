@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import NoDelays, hoist_coupling_parameters, network_couplings
+from tvbo.specify.elaboration.connections import NoDelays, network_couplings
 from tvbo.specify.elaboration.trials import drawing_from, realised_per_trial
 from tvbo.specify.elaboration.values import initial_value, stated_seed
 from tvbo.specify.pytree import Bunch, traverse_metadata
@@ -15,6 +15,17 @@ from tvbo.specify.units import time_unit_of
 
 if TYPE_CHECKING:
     from tvbo.run.results.timeseries import TimeSeries
+
+
+def _hoist_coupling_parameters(parameters, declared: int) -> None:
+    """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
+
+    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
+    """
+    network = parameters.get("network")
+    couplings = network.pop("coupling", None) if isinstance(network, dict) else None
+    if couplings:
+        parameters["coupling"] = next(iter(couplings.values())) if declared == 1 else couplings
 
 
 class Opening:
@@ -240,7 +251,7 @@ class Opening:
             callback_kwargs={"parameters": parameters},
             keys_to_exclude=keys_to_exclude,
         )
-        hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
+        _hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
         return parameters
 
     @property

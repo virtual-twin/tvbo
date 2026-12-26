@@ -196,17 +196,16 @@ def canonical_observation_ref(value: Any, observation_names: Any) -> Any:
     return rest if rest.split(".", 1)[0] in set(observation_names or ()) else value
 
 
-def populate_observation_from_iri(obs, functions_sink=None) -> bool:
-    """Fill an observation from the curated model its ``iri`` names, and collect its functions.
+def fill_curated_observation(obs, functions: dict) -> None:
+    """Fill *obs* from the curated model its ``iri`` names, where it names one, and add the functions the model's pipeline calls by name to *functions*, where one already there wins.
 
-    The filling itself is :meth:`IriEnrichable.enrich`, which every class the schema gives an ``iri`` carries: the curated record supervenes nowhere, so ``source``/``period`` overrides stay in force while the curated hemodynamic pipeline fills in.
+    The filling itself is :meth:`IriEnrichable.enrich`: what the observation states stays, the curated pipeline fills in. A curated model ships the helper functions its pipeline calls, an HRF kernel, a downsample, a convolution, and generated code reads those from ``experiment.functions``.
 
-    What is specific to an observation is where its ``functions`` go. A curated model ships the helper functions its pipeline calls by name — an HRF kernel, a downsample, a convolution — and codegen reads those from ``experiment.functions``, not from the observation. Given a ``functions_sink`` (a mutable name -> Function mapping) they are merged there instead, a function the experiment already declares winning.
-
-    Returns True if a curated model was found, False otherwise.
+    Raises:
+        LookupError: No curated record answers the ``iri`` and the observation declares no pipeline, class reference or dynamics of its own.
     """
     if not getattr(obs, "iri", None):
-        return False
+        return
     try:
         obs.enrich(source="database")
     except LookupError:
@@ -215,13 +214,9 @@ def populate_observation_from_iri(obs, functions_sink=None) -> bool:
                 f"Observation {getattr(obs, 'name', None)!r} names {obs.iri!r}, which no curated record answers, "
                 "and declares no pipeline, class reference or dynamics of its own; every backend would render it as something else."
             ) from None
-        return False
-
-    if functions_sink is not None:
-        for name, function in keyed_items(getattr(obs, "functions", None), "functions"):
-            if name not in functions_sink:
-                functions_sink[name] = function
-    return True
+        return
+    for name, function in keyed_items(getattr(obs, "functions", None), "functions"):
+        functions.setdefault(name, function)
 
 
 def fill_curated_observations(experiment) -> None:
@@ -231,7 +226,7 @@ def fill_curated_observations(experiment) -> None:
     declared = len(experiment.functions)
     for _, observation in keyed_items(experiment.observations, "observations"):
         if observation is not None:
-            populate_observation_from_iri(observation, functions_sink=experiment.functions)
+            fill_curated_observation(observation, experiment.functions)
     if len(experiment.functions) > declared:
         reject_unnamed_members(experiment)  # a curated model may key a function badly too
 

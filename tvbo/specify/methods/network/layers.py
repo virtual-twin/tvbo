@@ -10,16 +10,16 @@ from jax import Array as JaxArray
 from tvbo.specify.elaboration.connections import (
     FORMER_WEIGHT_NAMES,
     alias_group,
-    array_key,
     edge_param,
     is_delay_name,
     is_length_name,
     is_weight_name,
 )
-from tvbo.specify.methods.network.edges import declares_its_matrix, edge_name, is_route, is_template_edge
+from tvbo.specify.methods.network.edges import declares_its_matrix, is_route, is_template_edge
 from tvbo.specify.methods.network.sources import reading
 from tvbo.specify.records import slot_of
 from tvbo.specify.sources.companion_store import read_held, unheld_weight
+from tvbo.specify.sources.csv_arrays import array_key, layer_at
 
 
 def resident_form(data):
@@ -181,7 +181,7 @@ class Layers:
                 held.append(label)
         return held
 
-    def _resident(self) -> dict:
+    def resident_arrays(self) -> dict:
         """The arrays held in memory, keyed by companion dataset path. Consulting it resolves nothing."""
         try:
             d = object.__getattribute__(self, "_arrays")
@@ -200,7 +200,7 @@ class Layers:
             return []
         # A companion that has moved or gone is a thing `repr` reports, not a thing it raises over.
         try:
-            paths = [f"edges/{n}" for n in (getattr(store, "names", None) or [])]
+            paths = [array_key(n) for n in (getattr(store, "names", None) or [])]
         except (AttributeError, OSError, KeyError):
             paths = []
         for group in ("nodes", "mesh"):
@@ -223,14 +223,14 @@ class Layers:
 
         `arrays` is keyed by path and carries meshes and edge parameters besides, so every caller that means "the matrices this network holds" reads this instead of filtering the paths itself.
         """
-        return {name: value for key, value in self._get_arrays().items() if (name := edge_name(key)) is not None}
+        return {name: value for key, value in self._get_arrays().items() if (name := layer_at(key)) is not None}
 
     def set_array(self, path: str, data) -> None:
         """Hold ``data`` as the array at ``path`` (a bare name means an edge matrix).
 
         The one write into the resident set. A scipy sparse matrix is kept sparse; anything else becomes an ndarray. Declares no template edge — :meth:`set_matrix` does, for an edge matrix that should reach the sidecar.
         """
-        self._resident()[array_key(path)] = resident_form(data)
+        self.resident_arrays()[array_key(path)] = resident_form(data)
 
     def array(self, path: str):
         """The array at ``path``, resident or read from the companion on first use; ``None`` when there is neither.
@@ -238,7 +238,7 @@ class Layers:
         A bare name is an edge matrix; ``mesh/vertices`` or ``nodes/coordinates`` is any dataset the companion carries. What this reads is kept, so the residency `repr` reports is exactly what has been paid for. Reads come back in their stored format. A companion matrix of a layer an edge declares with ``used:`` or ``producer:``, under any spelling of its name (:meth:`_declares_layer`), is not this network's and is not read from the companion. A layer the companion holds and cannot read raises (:func:`read_held`), and so does a dataset it holds, such as one whose CSV is missing; a companion that cannot be opened holds nothing.
         """
         key = array_key(path)
-        if (name := edge_name(key)) is not None:
+        if (name := layer_at(key)) is not None:
             self._read_sourced_layers([name])
         resident = self._get_arrays()
         if key in resident:
@@ -267,7 +267,7 @@ class Layers:
         import copy as _copy
 
         out = _copy.copy(self)
-        object.__setattr__(out, "_arrays", dict(self._resident()))
+        object.__setattr__(out, "_arrays", dict(self.resident_arrays()))
         object.__setattr__(out, "_sourced_array_keys", set(self._sourced_keys()))  # what the copy reads is not read here
         for path in paths:
             if out.array(path) is not None:
@@ -281,7 +281,7 @@ class Layers:
 
     def _get_arrays(self) -> dict:
         """The resident arrays, with every ``producer:`` edge resolved into them once."""
-        d = self._resident()
+        d = self.resident_arrays()
         try:
             resolved = object.__getattribute__(self, "_producers_resolved")
         except AttributeError:
@@ -411,6 +411,14 @@ class Layers:
         if not (is_template_edge(mine) and is_template_edge(theirs)) or is_route(mine) != is_route(theirs):
             return False
         return bool(mine.label) and str(getattr(theirs, "label", "") or "").lower() in self.layer_names(mine.label)
+
+    def holds_layer(self, name: str) -> bool:
+        """Whether the network holds a matrix of the layer *name*, states it on its edges or declares where it comes from. `carries` also answers for weights nothing states, which `matrix` gives as zeros."""
+        return (
+            not {str(n).lower() for n in self.matrix_names}.isdisjoint(self._matrix_names(name))
+            or bool(self.placed_edges() and self.carries(name))
+            or self._declares_layer(self.edges or [], name)
+        )
 
     def _declares_layer(self, edges, name) -> bool:
         """Whether one of *edges* states where the layer *name* comes from (``used:`` / ``producer:``) under any name the layer goes by (:meth:`layer_names`), so a source's own layer of that name yields to it."""

@@ -244,7 +244,7 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
 
     from tvbo.generate.printing.code import render_expression
     from tvbo.specify.elaboration.connections import edge_label, transform_target
-    from tvbo.specify.elaboration.transforms import edge_symbols, emit_env
+    from tvbo.specify.elaboration.transforms import edge_symbols, emit_env, sourced_arguments
 
     _source_dir = getattr(network, "_source_dir", None)
     node_vectors = getattr(network, "node_parameter_vectors", {}) or {}
@@ -268,12 +268,8 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
             const_env.append(line)
             const_seen.add(name)
 
-    def _sourced(t) -> dict:
-        """The transform *t*'s own ``used:`` arguments, as the runtime binds them (:meth:`Network.sourced_arguments`)."""
-        return network.sourced_arguments(t) if hasattr(network, "sourced_arguments") else {}
-
     def _resolver(t):
-        sourced = _sourced(t)
+        sourced = sourced_arguments(t)
 
         def resolve(name: str) -> str:
             if name in sourced:
@@ -313,7 +309,7 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
         if c is not None:
             alias = "_tf_" + re.sub(r"\W", "_", f"{c.module}.{c.name}")
             _add_const(alias, f"from {c.module} import {c.name} as {alias}")
-            sourced = _sourced(t)
+            sourced = sourced_arguments(t)
             args = "".join(
                 f", {n}=_network_datum({str(n)!r})" if str(n) in sourced else f", {n}={getattr(a, 'value', None)!r}"
                 for n, a in keyed_items(getattr(t, "arguments", None), "arguments")

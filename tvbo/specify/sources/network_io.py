@@ -18,7 +18,7 @@ import numpy as np
 from tvbo.specify.records import to_dict
 from tvbo.specify.sources import yaml_loader as tvbo_yaml_loader
 from tvbo.specify.sources.companion_store import LazyArrayStore
-from tvbo.specify.sources.csv_arrays import edge_name, file_slots, template_edges
+from tvbo.specify.sources.csv_arrays import array_key, edge_name, file_slots, template_edges
 from tvbo.specify.sources.network_arrays import load_mesh, write_companion, write_csv_arrays
 from tvbo.specify.sources.network_sidecar import (
     carry_through,
@@ -67,7 +67,7 @@ def _unholdable(binary_format: str, dtype) -> bool:
 def _refuse_unholdable(network, sidecar_path: Path, binary_format: str, arrays: dict, edge_params: dict, carried: dict):
     """Refuse a save of arrays *binary_format* cannot hold (:func:`_unholdable`) before anything is written, naming the network and each array with its dtype and the formats that hold it."""
     every = {
-        **{f"edges/{name}": value for name, value in arrays.items()},
+        **{array_key(name): value for name, value in arrays.items()},
         **{
             f"edges/{layer}/edge_parameters/{name}": value
             for layer, params in edge_params.items()
@@ -209,7 +209,7 @@ def load_network(path):
             data_path = path.parent / data_file
             net._store = LazyArrayStore(data_path, meta_dict)
             net.data_file = data_file
-            net._read_files_from(path.parent)
+            net.note_file_folder(path.parent)
 
             load_mesh(net)
         else:
@@ -234,7 +234,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
 
     With ``binary_format="csv"`` every array an HDF5 companion would hold is written to a CSV of its own (:func:`write_csv_arrays`), which the sidecar names on the record of what it holds (:func:`_place_links`); the network's ``data_file`` names the first of them. ``binary_format="pconn"`` does the same and writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (``.pconn.nii``) instead, the format the HCP pipelines exchange a parcellated connectome in.
 
-    Every array is read, and an array declared per node whose length is not the node count refused (``Network._check_per_node_lengths``), as are a hierarchy of vocabularies that does not give each entry a parent (``Network._check_parents``) and an array the format cannot hold (:func:`_refuse_unholdable`), before anything is written. A text array is stored as text in every format (:func:`_as_stored`). The files are written beside the sidecar and moved onto their names once all are written (:func:`saving_into`), so a save that fails leaves the files it would have replaced as they were.
+    Every array is read, and an array declared per node whose length is not the node count refused (``Network.check_node_parameters``), as are a hierarchy of vocabularies that does not give each entry a parent (``Network._check_parents``) and an array the format cannot hold (:func:`_refuse_unholdable`), before anything is written. A text array is stored as text in every format (:func:`_as_stored`). The files are written beside the sidecar and moved onto their names once all are written (:func:`saving_into`), so a save that fails leaves the files it would have replaced as they were.
 
     Parameters
     ----------
@@ -293,9 +293,8 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     for name in unread:
         arrays.pop(name, None)  # a stored matrix under a layer read per run would stand in for it on reload
 
-    if hasattr(network, "_check_per_node_lengths"):
-        network._check_per_node_lengths()
-        network._check_parents()
+    if hasattr(network, "check_node_parameters"):
+        network.check_node_parameters()
     per_array = binary_format in ("csv", "pconn")
     stored_as = "csv" if per_array else binary_format
     _refuse_unholdable(network, sidecar_path, stored_as, arrays, edge_params, carried)

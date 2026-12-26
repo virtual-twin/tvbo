@@ -84,8 +84,8 @@ class PhenotypeMethods(YamlDocument):
             values = self.values if self._values_cache is not None or self._yaml_path else {}
         arrays = self._checked(values)
         object.__setattr__(self, "_yaml_path", str(path))
-        self._data_path.parent.mkdir(parents=True, exist_ok=True)
-        write_companion(self._data_path, self, arrays)
+        self.data_path.parent.mkdir(parents=True, exist_ok=True)
+        write_companion(self.data_path, self, arrays)
 
         meta = {"tvbo_class": "tvbo:Phenotype", **to_dict(self)}
         with open(path, "w") as f:
@@ -108,7 +108,7 @@ class PhenotypeMethods(YamlDocument):
         return arrays
 
     @property
-    def _data_path(self) -> Path:
+    def data_path(self) -> Path:
         """The companion, ``data_file`` resolved against the directory of the YAML this record was read from or written to."""
         if not self._yaml_path:
             raise RuntimeError("Phenotype has no companion path. Did you use from_file() or to_file()?")
@@ -120,7 +120,7 @@ class PhenotypeMethods(YamlDocument):
         from tvbo.specify.sources.phenotype_io import read_companion
 
         if self._values_cache is None:
-            object.__setattr__(self, "_values_cache", read_companion(self._data_path, self))
+            object.__setattr__(self, "_values_cache", read_companion(self.data_path, self))
         return self._values_cache
 
     def get(self, measure: str) -> np.ndarray:

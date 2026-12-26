@@ -336,4 +336,4 @@ class Delays:
 
     def delays_await_binding(self) -> bool:
         """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
-        return self.delays_read_references() and not self._binding()
+        return self.delays_read_references() and not self.reference_binding()

@@ -7,6 +7,7 @@ import numpy as np
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.julia.model import initial_state_draws
 from tvbo.specify.elaboration.coupling import is_list_expression, sent_states
+from tvbo.specify.elaboration.generators.catalog import curated_binding
 from tvbo.specify.elaboration.integration import declared_integration
 from tvbo.specify.elaboration.nodes import parse_node_parameters
 from tvbo.specify.elaboration.starts import StartKind, parameter_starts, refuse_second_definition, start_draw
@@ -268,7 +269,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         library = (
             generator is not None
             and getattr(generator, "builder", None) is None
-            and network.generator_binding(generator, "networkx") is not None
+            and curated_binding(generator.type, "networkx") is not None
         )
         weights = network.matrix("weight", format="dense")
         return None if weights is None else np.asarray(weights, dtype=float), library and not getattr(

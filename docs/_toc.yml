@@ -1620,6 +1620,8 @@ website:
                             href: api/specify/elaboration/trials.qmd
                           - text: "Values"
                             href: api/specify/elaboration/values.qmd
+                          - text: "Weight Transforms"
+                            href: api/specify/elaboration/weight_transforms.qmd
                           - section: "Graph Generators"
                             href: api/specify/elaboration/generators/index.qmd
                             contents:
