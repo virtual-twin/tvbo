@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Build AUTO-07p
 RUN git clone --depth 1 https://github.com/auto-07p/auto-07p /auto-07p \
     && cd /auto-07p && ./configure && make && uv pip install --system . \
+    && git rev-parse HEAD > REVISION \
     && rm -rf /auto-07p/.git /auto-07p/doc /auto-07p/demos
 
 # Install Quarto (multi-arch: detect amd64 vs arm64). Pinned rather than resolved from the releases API, which is unauthenticated and rate-limited: when it answers with nothing the version is empty, the URL it builds is a 404, and the failure reads as a broken download rather than a throttled lookup.

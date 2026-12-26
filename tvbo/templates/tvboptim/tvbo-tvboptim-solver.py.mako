@@ -22,7 +22,8 @@ Output:
 <%
 import jax.numpy as jnp
 
-from tvbo.adapters.tvboptim import model_event_resets, solver_class as _solver_class
+from tvbo.adapters.base import post_step_resets
+from tvbo.adapters.tvboptim import solver_source
 
 # Get integration and model from context
 if 'experiment' in context.keys():
@@ -34,8 +35,7 @@ else:
 
 from tvbo.utils import integration_method
 method = integration_method(integration.method if integration and integration.method else 'euler')
-solver_class = _solver_class(method)
-is_diffrax = solver_class == 'DiffraxSolver'
+solver_import, solver_class = solver_source(method, integration)
 dt = float(integration.step_size) if integration and integration.step_size else 0.1
 
 # Extract state variable bounds for BoundedSolver
@@ -49,19 +49,13 @@ noise_cov = get_noise_covariance(model, context.get('experiment'))
 state_bounds_lo_str = format_bounds_array(state_bounds_lo, 'jax')
 state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 
-# Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python
-# layer (shared with the experiment template). Diffrax has no such knobs.
-solver_kwargs_str = resolve_solver_kwargs(integration, dt, is_diffrax=is_diffrax)
+# Differentiation strategy -> native-solver kwargs, shared with the experiment template.
+solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 
 # The model's events act after each step through ModelEventSolver.
-model_resets = model_event_resets(model, solver_class)
+model_resets = post_step_resets(model, 'tvboptim')
 %>
-% if is_diffrax:
-import diffrax
-from tvboptim.experimental.network_dynamics.solvers import DiffraxSolver
-% else:
-from tvboptim.experimental.network_dynamics.solvers import ${solver_class}
-% endif
+${solver_import}
 % if has_state_bounds:
 from tvboptim.experimental.network_dynamics.solvers import BoundedSolver
 % endif
@@ -101,10 +95,9 @@ def get_solver(block_size=None):
 
     Returns the solver specified in integration metadata.
 
-    ``block_size`` (native solvers only) sets the nested-block-scan granularity so a
+    ``block_size`` sets the nested-block-scan granularity so a
     streaming reduction (``prepare(reduce=...)``) folds the observable in-carry instead
-    of materializing the trajectory; ``None`` keeps the default single scan. Ignored by
-    Diffrax solvers, which have no such knob.
+    of materializing the trajectory; ``None`` keeps the default single scan.
 % if has_state_bounds:
     Wrapped in BoundedSolver to enforce state variable domain constraints:
     % for i, sv_name in enumerate(model.state_variables.keys()):
@@ -112,20 +105,10 @@ def get_solver(block_size=None):
     % endfor
 % endif
     """
-% if is_diffrax:
-    % if method == 'Dopri5':
-    base_solver = DiffraxSolver(diffrax.Dopri5())
-    % elif method == 'Tsit5':
-    base_solver = DiffraxSolver(diffrax.Tsit5())
-    % else:
-    base_solver = DiffraxSolver(diffrax.Dopri5())
-    % endif
-% else:
     _solver_kwargs = dict(${solver_kwargs_str})
     if block_size is not None:
         _solver_kwargs['block_size'] = block_size
     base_solver = ${solver_class}(**_solver_kwargs)
-% endif
 % if has_state_bounds:
     # Wrap solver with BoundedSolver to enforce state variable domain constraints
     # Shape (n_states, 1) broadcasts with state array (n_states, n_nodes)

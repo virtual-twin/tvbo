@@ -3864,12 +3864,12 @@ def _adapt_tvb_bold_reference(class_info: dict[str, Any], obs: Any, dt: float) -
 # Solver / differentiation kwargs
 
 
-def resolve_solver_kwargs(integration: Any, dt: float, is_diffrax: bool = False) -> str:
+def resolve_solver_kwargs(integration: Any, dt: float) -> str:
     """Map the backend-neutral ``integration.differentiation`` strategy onto native-solver kwargs, returned as a ready-to-emit string (e.g. ``"grad_horizon=100, block_size=50"``).
 
-    ``truncation_window`` / ``checkpoint_interval`` are in ms of simulated time; the native JAX solver counts integration steps, so they are converted with ``dt``. Diffrax has no such knobs, so ``is_diffrax=True`` yields ``""``. Shared by the experiment and solver templates so the mapping lives in one place rather than being duplicated in both mako blocks.
+    ``truncation_window`` / ``checkpoint_interval`` are in ms of simulated time; the native JAX solver counts integration steps, so they are converted with ``dt``. Shared by the experiment and solver templates so the mapping lives in one place rather than being duplicated in both mako blocks.
     """
-    if integration is None or is_diffrax:
+    if integration is None:
         return ""
     kwargs = []
     # Coupling evaluation across integrator stages (backend-neutral -> native flag): per_stage recomputes the coupling every solver stage (accurate); per_step (the native default) holds it constant across stages. Only emit the non-default.

@@ -18,9 +18,13 @@ Anything outside this set (non-Poisson spike sources, constant-current inputs, a
 
 from __future__ import annotations
 
+import numpy as np
+
 from tvbo.adapters.base import (
     BaseAdapter,
     affect_assignments,
+    declared_node_count,
+    dense_matrix,
     dynamics_library,
     pure_resets,
     refuse_state_distribution,
@@ -36,7 +40,7 @@ from tvbo.adapters.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.codegen.code import render_expression
-from tvbo.utils import edge_param, initial_value, keyed_items, noise_sigma, normalize_params
+from tvbo.utils import edge_param, initial_value, keyed_items, network_couplings, noise_sigma, normalize_params
 from tvbo.utils.units import time_unit_factor
 
 # ── Brian2 role vocabulary ────────────────────────────────────────────
@@ -128,19 +132,46 @@ def _params(dyn):
     return out
 
 
-def _membrane_noise_sigma(sv):
-    """The Gaussian white-noise amplitude on a cell's state variable, as ``(value, unit)``.
+def _membrane_noise_sigma(nz):
+    """The Gaussian white-noise amplitude of the noise *nz* that drives a cell's state variable, as ``(value, unit)``.
 
     The standard-deviation scale σ of an additive Gaussian white-noise current (the Mongillo ``σ_ext·η(t)`` external drive), with the unit its declaration carries.
-    Returns None when the variable declares no noise.
+    Returns None when there is none.
     """
-    nz = getattr(sv, "noise", None)
     sigma = noise_sigma(nz)
     if not sigma:
         return None
     # The unit belongs to whichever spelling carried the value, not always `intensity`.
     source = normalize_params(getattr(nz, "parameters", None)).get("sigma") or getattr(nz, "intensity", None)
     return float(sigma), str(getattr(source, "unit", "") or "mV")
+
+
+def _refuse_unread_connections(network) -> None:
+    """Raise where *network* connects its nodes by what this backend does not read: a coupling function, a connectivity no edge states, or a delay on an edge.
+
+    The default coupling, which `elaborate` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
+    """
+    from tvbo.semantics.elaborate import is_default_coupling
+
+    if declared_node_count(network) < 2:
+        return
+    couplings = [name for name, coupling in network_couplings(network).items() if not is_default_coupling(coupling)]
+    if couplings:
+        raise NotImplementedError(
+            f"the brian2 backend connects cells by edges that each name a synapse in `dynamics` and evaluates no coupling function, so the coupling {', '.join(couplings)} would be accepted and ignored, its delays with it. "
+            "Declare the connections as edges with a synapse, or run the network on a backend that evaluates its coupling (tvboptim, tvb, jax, python, pyrates)."
+        )
+    weights, stated = dense_matrix(network, "weight"), network._edge_matrix(lambda *_: 1.0)
+    if weights is not None and np.any(weights if stated is None else np.where(stated, 0.0, weights)):
+        raise NotImplementedError(
+            "the brian2 backend connects cells by edges that each name a synapse in `dynamics`, so the connections this network holds as a weight matrix and states on no edge would be ignored. "
+            "Declare them as edges with a synapse, or run the network on a backend that reads the matrix (tvboptim, tvb, jax, python, pyrates)."
+        )
+    delayed = [f"{edge.source} to {edge.target}" for edge in network._placed_edges() if _edge_param(edge, "delay", 0.0)]
+    if delayed:
+        raise NotImplementedError(
+            f"the brian2 backend delivers every spike within the step it is fired in, so the `delay` on the edge from {', '.join(delayed)} would be ignored. Remove the delay, or run the network on a backend that integrates it."
+        )
 
 
 def _edge_weight(edge):
@@ -416,7 +447,7 @@ def _sparse_form(syn, sparams, edge_idx):
     }
 
 
-def _cell(dyn_name, dyn, ts_factor):
+def _cell(dyn_name, dyn, ts_factor, noise=None):
     """The Brian2 form of a cell population's own dynamics, read from its declaration under whatever names it uses.
 
     Every state variable's equation annotated with its unit, and held through the refractory period where the spike event resets it without reading it (`pure_resets`); the derived variables; the threshold and reset of its one event with a condition; the opening each state variable declares; the one noisy state variable; and the drive, named by its one coupling input. A cell that declares no unit on any state variable is unitless: its equations are per declared time unit, *ts_factor* ms.
@@ -458,7 +489,12 @@ def _cell(dyn_name, dyn, ts_factor):
         )
     assignments = affect_assignments(event)
     held = pure_resets(assignments)
-    noisy = {name: sigma for name, sv in svs.items() if (sigma := _membrane_noise_sigma(sv))}
+    targets = {str(target) for target in getattr(noise, "targets", None) or svs}
+    drives = {
+        name: noise if name in targets and noise_sigma(getattr(sv, "noise", None)) is None else getattr(sv, "noise", None)
+        for name, sv in svs.items()
+    }
+    noisy = {name: sigma for name, nz in drives.items() if (sigma := _membrane_noise_sigma(nz))}
     if len(noisy) > 1:
         raise NotImplementedError(
             f"Cell {dyn_name!r} declares noise on {sorted(noisy)}; the brian2 backend draws one white-noise term per cell."
@@ -637,6 +673,7 @@ class Brian2Adapter(BaseAdapter):
                 "opens each cell and each synapse at the initial value each of its state variables declares",
             )
         network = exp.network
+        _refuse_unread_connections(network)
         dyn_lib = getattr(network, "dynamics", None) or {}
         nodes = getattr(network, "nodes", None) or []
         edges = getattr(network, "edges", None) or []
@@ -680,7 +717,7 @@ class Brian2Adapter(BaseAdapter):
                     pulse_of_node[getattr(node, "id", 0)] = (dyn_name, dyn_obj)
                 continue
             # A cell population — ONE per node, so same-dynamics nodes in different areas stay separate (a two-area network keeps its two E pools distinct and its long-range projection connects only the right pair). The clean dynamics name is kept when a single node uses that dynamics; when several do, the node id disambiguates (ExcitatoryCell_2 / ExcitatoryCell_6) so the single-column output keys are unchanged.
-            cell = _cell(dyn_name, dyn_obj, ts_factor)
+            cell = _cell(dyn_name, dyn_obj, ts_factor, getattr(integration, "noise", None))
             base = safe_id(dyn_name)
             for node in gnodes:
                 node_id = getattr(node, "id", 0)

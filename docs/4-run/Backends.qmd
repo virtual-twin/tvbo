@@ -53,13 +53,30 @@ These integrate the model forward. Capabilities are the ones each backend's tool
 
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|
-| **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · StochasticSolver · CodeGen |
-| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · VectorizedRNG · CodeGen |
+| **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · DelayBuffer · StochasticSolver · CodeGen |
+| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
 | **`tvb`** | The Virtual Brain (NumPy) | reference results, DDE/SDDE, built-in models | NumPy · BuiltinModelLibrary · DelayBuffer · StochasticSolver |
 | **`pyrates`** | PyRates | symbolic/custom models, delays (DDE) | CodeGen · NetworkXTopology · DelayBuffer |
 | **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDDE | JuliaJIT · DiffEq · DelayBuffer · StochasticSolver · StiffSolver |
 | **`brian2`** (`brian`) | Brian2 | spiking / event-driven micro-scale | Spiking · EventDriven · CodeGen |
-| **`numpy`** / `python` | built-in NumPy | dependency-light quick runs | NumPy |
+| **`neuroml`** (`nml`, `lems`) | jNeuroML | NeuroML / LEMS export and run | Spiking · EventDriven · CodeGen |
+| **`python`** (`numpy`) | built-in NumPy | dependency-light quick runs | NumPy · DelayBuffer |
+
+### Integration methods
+
+A backend runs an experiment only by a method it offers. Any other, the default Heun included, stops before the run with the backends that offer it.
+
+| Backend | `integration.method` |
+|---|---|
+| `jax`, `tvb`, `python` | Euler, Heun, RungeKutta4thOrder, and any scheme the experiment writes out itself (`intermediate_expressions`, `update_expression`) |
+| `pyrates` | Euler, Heun, and `scipy`, PyRates' own adaptive solver, also as `exp.run("pyrates", solver="scipy")` |
+| `tvboptim` | Euler, Heun, RungeKutta4thOrder, Dopri5, Tsit5 |
+| `networkdynamics` | Euler, Heun, RungeKutta4thOrder, Dopri5, Dopri853, VODE, Identity, Tsit5, and any DifferentialEquations.jl solver by its own name |
+| `brian2`, `neuroml` | Euler |
+
+The record of the backend's tool states them (`integrates_by`), and the ontology repeats them (`tvbo:integratesBy`); a test holds the two equal.
+
+### Further targets
 
 Also reachable via `exp.run(format=…)` as forward/export targets (documented under [Interoperability](../Interoperability/index.qmd), not part of the planner capability matrix):
 
@@ -69,7 +86,6 @@ Also reachable via `exp.run(format=…)` as forward/export targets (documented u
 | `julia` (`diffeq`) | DifferentialEquations.jl | Julia solvers directly |
 | `cuda` | generated CUDA (PyCUDA) | GPU C kernels; parallel parameter sweeps, [see below](#the-cuda-backend) |
 | `pde` (`pde-fem`) | FEM PDE solver | surface / field neural PDEs |
-| `neuroml` (`nml`, `lems`) | NeuroML / LEMS | standards-compliant export + run |
 
 ### The `cuda` backend
 
@@ -119,7 +135,7 @@ axis.kind ∈ backend.vectorize_axes  →  vectorized inside one job
 | `networkdynamics` | `parameters` |
 | `bifurcationkit` | `parameters` |
 | `tvb` | *(none; everything fans out)* |
-| `numpy` | *(none)* |
+| `python` | *(none)* |
 
 **Worked example.** A study with two axes, `G` (size 11) and `noise_seed` (size 8):
 
