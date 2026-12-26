@@ -89,15 +89,16 @@ def _plan(experiment):
 
 def _kit_check(experiment, frozen) -> None:
     """The check a kit emitting *experiment* from the spec it froze, *frozen*, makes of every cell, given what its plan read of each cell, built once."""
-    _, networks = _read_cells(experiment, {}, "snakemake", [axis for axis in extract_axes(experiment) if axis.whole_run])
+    whole_run = [axis for axis in extract_axes(experiment) if axis.whole_run]
+    _, networks = _read_cells(experiment, {}, "snakemake", whole_run, backend=None)
     refuse_kit_cells(experiment, frozen, networks)
 
 
-def _kit(tmp_path, experiment, *args):
-    """What `tvbo workflow snakemake` says emitting a kit into `kit/` for *experiment* frozen under *tmp_path*."""
+def _kit(tmp_path, experiment, *args, engine="snakemake"):
+    """What `tvbo workflow <engine>` says emitting a kit into `kit/` for *experiment* frozen under *tmp_path*."""
     spec = tmp_path / "exp.yaml"
     spec.write_text(experiment.freeze_yaml(tmp_path), encoding="utf-8")
-    return runner.invoke(app, ["workflow", "snakemake", str(spec), "-o", str(tmp_path / "kit"), *args])
+    return runner.invoke(app, ["workflow", engine, str(spec), "-o", str(tmp_path / "kit"), *args])
 
 
 @pytest.fixture(scope="module")
@@ -222,6 +223,24 @@ def test_a_kit_pins_each_cell_on_its_backend_and_model_and_asks_for_no_backend(t
     assert f'f"{{OUT_DIR}}/9/dynamics={{{{dynamics}}}}/backend={{{{backend}}}}/{_STEM}.h5"' in cell
     assert "--pin=dynamics={wildcards.dynamics}" in cell and "--pin=execution.backend={wildcards.backend}" in cell
     assert "--backend" not in cell
+
+
+@pytest.mark.backend_tvboptim
+@pytest.mark.backend_tvb
+def test_a_nextflow_kit_pins_each_cell_on_its_backend_and_model_and_asks_for_no_backend(tmp_path):
+    said = _kit(
+        tmp_path,
+        _experiment(_axis(_BACKEND, "tvboptim", "tvb"), _axis("dynamics", {"iri": G2D}, {"iri": KURAMOTO})),
+        engine="nextflow",
+    )
+    assert said.exit_code == 0, said.output
+    pipeline = (tmp_path / "kit" / "main.nf").read_text()
+    cell = pipeline.split("process exp_exp_9 {", 1)[1].split("process exp_exp_9_gather {", 1)[0]
+    assert "--pin=dynamics=${dynamics}" in cell and "--pin=execution.backend=${backend}" in cell
+    assert "--backend" not in cell
+    assert (
+        f"exp_exp_9(channel.of('{G2D}', '{KURAMOTO}').combine(channel.of('tvboptim', 'tvb')), channel.value([]))" in pipeline
+    )
 
 
 def test_an_infinite_value_is_a_cell_which_a_kit_spells_as_python(tmp_path):
@@ -680,6 +699,11 @@ def test_a_boolean_axis_labels_its_cells_true_and_false(tmp_path):
     said = _kit(tmp_path, experiment)
     assert said.exit_code == 0, said.output
     assert "EXP_EXP_9_FIND_FIXPOINT = ['true', 'false']" in (tmp_path / "kit" / "Snakefile").read_text()
+    (tmp_path / "nextflow").mkdir()
+    said = _kit(tmp_path / "nextflow", experiment, engine="nextflow")
+    assert said.exit_code == 0, said.output
+    pipeline = (tmp_path / "nextflow" / "kit" / "main.nf").read_text()
+    assert "channel.of('true', 'false')" in pipeline and "find_fixpoint=true/" in pipeline
     pinned = copy.deepcopy(experiment)
     study_run.apply_axis_pins(pinned, [("execution.find_fixpoint", coerce_value("false"))])
     assert pinned.execution.find_fixpoint is False
@@ -728,6 +752,20 @@ def test_each_kit_cell_takes_the_gpu_its_own_accelerator_asks_for(tmp_path):
     assert """gres=lambda wildcards, attempt: {'cpu': "", 'gpu': "gpu:1"}[wildcards.accelerator]""" in cell
     assert "mem_mb=lambda wildcards, attempt: {'cpu': 8192 * attempt, 'gpu': 8192}[wildcards.accelerator]" in cell
     assert "--nv" in (tmp_path / "kit" / "profile" / "config.yaml").read_text()
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [
+        _axis("execution.accelerator", "cpu", "gpu"),
+        _axis("execution", {"accelerator": "cpu"}, {"accelerator": "gpu"}, explored_labels=["c", "g"]),
+    ],
+)
+def test_a_nextflow_kit_refuses_an_accelerator_axis_whose_cells_its_one_process_cannot_place_apart(axis):
+    with pytest.raises(
+        ValueError, match=r"sweeps execution.accelerator over whole runs.*a Nextflow process states one set of directives"
+    ):
+        plan(study_key="s", experiment=_experiment(axis), backend=None, engine="nextflow")
 
 
 class _Cell:

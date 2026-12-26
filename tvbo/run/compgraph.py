@@ -51,6 +51,7 @@ class CouplingTransforms(NamedTuple):
     post: Callable
     zero: np.ndarray
     inject: Callable
+    delayed: bool
 
 
 def coupling_transforms(model, coupling) -> CouplingTransforms:
@@ -120,13 +121,13 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
         signal[inputs] = rows[: len(inputs)]
         return signal
 
-    return CouplingTransforms(pre, post, zero, inject)
+    return CouplingTransforms(pre, post, zero, inject, bool(coupling.delayed))
 
 
 def compute_delayed_input_signal(node, G, dt):
     """Aggregate a node's afferent input at the start of the step its sources' traces end on.
 
-    Graph edges point in signal direction, so the afferents are the node's in-edges: each one pre-transforms the source's state one delay before the step (`delayed_state`) against the node's own, and weights it; the node's coupling (`coupling_transforms`) post-transforms the sum, an empty one for a node without afferents, and places it where the node's derivative function reads it. A node without a coupling receives zero input.
+    Graph edges point in signal direction, so the afferents are the node's in-edges: each one pre-transforms the source's state one delay before the step (`delayed_state`), or at it under a coupling that is not delayed, against the node's own, and weights it; the node's coupling (`coupling_transforms`) post-transforms the sum, an empty one for a node without afferents, and places it where the node's derivative function reads it. A node without a coupling receives zero input.
     """
     data = G.nodes[node]
     transforms = data.get("coupling")
@@ -135,7 +136,7 @@ def compute_delayed_input_signal(node, G, dt):
     gx = transforms.zero
     for neighbor in G.predecessors(node):
         edge = G[neighbor][node]
-        source = delayed_state(G.nodes[neighbor]["trace"], edge["delay"] / dt)
+        source = delayed_state(G.nodes[neighbor]["trace"], edge["delay"] / dt if transforms.delayed else 0)
         gx = gx + edge["weight"] * transforms.pre(source, data["state"])
     return transforms.inject(transforms.post(gx, data["state"]))
 

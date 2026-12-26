@@ -59,7 +59,7 @@ class GraphRunner:
         """Attach the coupling every node's afferent input goes through.
 
         Args:
-            coupling: A [`Coupling`](../classes/coupling.qmd#Coupling), which every node's input goes through, a node without afferents included; or ``None``, which leaves every node uncoupled.
+            coupling: A [`Coupling`](../classes/coupling.qmd#Coupling), which every node's input goes through, a node without afferents included, and without the edges' delays where it is declared ``delayed: false``; or ``None``, which leaves every node uncoupled.
 
         Raises:
             TypeError: *coupling* is neither.
