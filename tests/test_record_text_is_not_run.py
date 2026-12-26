@@ -15,6 +15,7 @@ from tvbo.explore.ontology import owl
 from tvbo.generate import formats as registry
 from tvbo.generate.backends.tvboptim.equations import resolve_step_expression
 from tvbo.generate.backends.tvboptim.kernels import kernel_sample_count
+from tvbo.generate.formats import code_in_record
 from tvbo.run.study.pins import apply_axis_pins
 from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
 from tvbo.specify.sources.ontology_text import get_range, read_number
@@ -396,7 +397,7 @@ CITES = {"iri", "bids_dir", "data_file", "path", "unit", "units", "output_variab
 def _with_prose(node, text):
     """*node*, a record, with *text* in every slot that may hold any."""
     if isinstance(node, BaseModel):
-        for slot, quoted in registry._slots(type(node)):
+        for slot, quoted in code_in_record._slots(type(node)):
             value = getattr(node, slot)
             if quoted and slot not in CITES and not isinstance(value, BaseModel) and slot not in SOURCE:
                 setattr(node, slot, [text] if "list[" in str(type(node).model_fields[slot].annotation) else text)
@@ -460,8 +461,8 @@ def test_an_equation_a_parser_reads_computes_with_a_variable_named_like_a_comman
 
 def test_every_function_of_the_array_vocabulary_can_be_called():
     """One named like a Python builtin, such as `any`, is refused unless `MATHEMATICAL_FUNCTIONS` lists it."""
-    for name in registry._equation_functions():
-        require_inert(f"{name}(x)", {"x"}, registry._equation_functions())
+    for name in code_in_record._equation_functions():
+        require_inert(f"{name}(x)", {"x"}, code_in_record._equation_functions())
 
 
 @pytest.mark.parametrize("comparison", ["<=", ">=", "==", "!="])
