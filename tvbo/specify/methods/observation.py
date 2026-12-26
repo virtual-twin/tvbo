@@ -233,33 +233,3 @@ def _declared_number(value, declared, default):
         return default
     named = declared.get(Symbol(str(value)))
     return default if named is None else named
-
-
-def populate_observation_from_iri(obs, functions_sink=None) -> bool:
-    """Fill an observation from the curated model its ``iri`` names, and collect its functions.
-
-    The filling itself is :meth:`IriEnrichable.enrich`, which every class the schema gives an ``iri`` carries: the curated record supervenes nowhere, so ``source``/``period`` overrides stay in force while the curated hemodynamic pipeline fills in.
-
-    What is specific to an observation is where its ``functions`` go. A curated model ships the helper functions its pipeline calls by name — an HRF kernel, a downsample, a convolution — and codegen reads those from ``experiment.functions``, not from the observation. Given a ``functions_sink`` (a mutable name -> Function mapping) they are merged there instead, a function the experiment already declares winning.
-
-    Returns True if a curated model was found, False otherwise.
-    """
-    if not getattr(obs, "iri", None):
-        return False
-    try:
-        obs.enrich(source="database")
-    except LookupError:
-        if not any(getattr(obs, slot, None) for slot in ("pipeline", "class_reference", "dynamics")):
-            raise LookupError(
-                f"Observation {getattr(obs, 'name', None)!r} names {obs.iri!r}, which no curated record answers, "
-                "and declares no pipeline, class reference or dynamics of its own; every backend would render it as something else."
-            ) from None
-        return False
-
-    if functions_sink is not None:
-        from tvbo.specify.records import keyed_items
-
-        for name, function in keyed_items(getattr(obs, "functions", None), "functions"):
-            if name not in functions_sink:
-                functions_sink[name] = function
-    return True

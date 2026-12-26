@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import jax.numpy as jnp
 from sympy import (
     Basic,
     Function,
@@ -191,7 +192,7 @@ def emit_env(symbols: Sequence[str], resolve, targets: Sequence[str] = ()) -> tu
     Args:
         symbols: The names to bind, from :func:`edge_symbols`.
         resolve: Callable mapping an edge-attribute name to the expression the emitted code calls it, or None for a name that is not an edge attribute.
-        targets: The names the transform's own target goes by on the network, lower-cased (``Network._layer_names``), as the runtime matches them. That attribute binds to the value flowing through the chain, so a second transform sees the first one's output; every other attribute binds once to the network's stored matrix.
+        targets: The names the transform's own target goes by on the network, lower-cased (``Network.layer_names``), as the runtime matches them. That attribute binds to the value flowing through the chain, so a second transform sees the first one's output; every other attribute binds once to the network's stored matrix.
 
     Returns:
         A ``(chained_lines, constant_lines)`` pair. ``chained_lines`` are re-emitted for each transform in a chain; ``constant_lines`` are bound once.
@@ -207,3 +208,28 @@ def emit_env(symbols: Sequence[str], resolve, targets: Sequence[str] = ()) -> tu
         label = str(edge_label(name) or name).lower()
         (chained if label in targets else constant).append(f"{name} = {source}")
     return chained, constant
+
+
+def graph_laplacian(M):
+    """Combinatorial graph Laplacian ``L = W - diag(rowsum(W))`` of a weight matrix.
+
+    A standard network primitive (diffusive coupling operator): every row of ``L`` sums to zero. Referenced declaratively from a `Network.transforms` entry via ``callable: {module: tvbo.specify.elaboration.transforms, name: graph_laplacian}`` — e.g. for a delay/diffusion-coupled Hopf network whose coupling matrix is the Laplacian of the (normalised) connectome. Cannot be expressed in the elementwise symbolic transform path because it needs a diagonal built from the row sums.
+    """
+    return M - jnp.diag(M.sum(axis=1))
+
+
+def normalized_graph_laplacian(M):
+    """Graph Laplacian of the max-normalised weight matrix: ``L(W / max(W))``.
+
+    The coupling operator for a diffusion-coupled network whose global coupling strength ``G`` is expressed in the max-normalised connectome scale (so ``G`` stays O(0.01–0.1) regardless of the raw streamline-count magnitude). Referenced via ``callable: {module: tvbo.specify.elaboration.transforms, name: normalized_graph_laplacian}``.
+    Equivalent to the reference two-liner ``W = W / W.max(); L = W - diag(W.sum(1))``.
+    """
+    return graph_laplacian(M / jnp.max(M))
+
+
+def max_row_sum_normalized(M):
+    """The weight matrix divided by its largest row sum, ``W / max(rowsum(W))``.
+
+    The normalisation the multiscale DBS network models used: the strongest total input any node receives becomes 1, so the global coupling ``G`` is expressed against the largest afferent load rather than against the largest single edge. Referenced via ``callable: {module: tvbo.specify.elaboration.transforms, name: max_row_sum_normalized}``. A row sum is not expressible in the elementwise symbolic transform path, which is why this is a callable.
+    """
+    return M / jnp.max(M.sum(axis=1))

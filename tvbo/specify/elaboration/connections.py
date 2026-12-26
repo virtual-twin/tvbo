@@ -5,12 +5,6 @@ import numpy as np
 from tvbo.specify.records import keyed_items, normalize_params
 
 
-def delay_declaration(network) -> str | None:
-    """How *network* declares its delays (`Network.delay_declaration`); ``None`` where it declares none or cannot be asked."""
-    declaration = getattr(network, "delay_declaration", None)
-    return declaration() if callable(declaration) else None
-
-
 def network_couplings(network) -> dict:
     """*network*'s couplings, keyed by the role each fills.
 
@@ -29,7 +23,7 @@ def connections_delayed(network) -> bool:
 
 
 def coupling_parameters_path(network, coupling) -> str:
-    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.methods.experiment.written.hoist_coupling_parameters` keys them."""
+    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.elaboration.connections.hoist_coupling_parameters` keys them."""
     couplings = network_couplings(network)
     if len(couplings) <= 1:
         return "coupling"
@@ -52,6 +46,15 @@ def edge_param(edge, name: str, default=None):
         return default
     return scalar if isinstance(scalar, (int, float)) else default
 
+
+LENGTH_TARGETS = ("length", "lengths")
+DELAY_TARGETS = ("delay", "delays")
+
+FORMER_WEIGHT_NAMES = ("weights", "sc", "streamlinecount", "streamlinedensity")
+"""Names a weight is often given that tvbo does not read as the weights (register WT1): a network that holds an edge of one of them and neither a ``weight`` edge nor a ``primary_weight`` is refused naming it, and so is a transform aimed at one no layer of the network has, since either would otherwise read as an unconnected network."""
+
+LENGTH_MEASURES = {"tractlength", "tractlengths", "length", "lengths", "tract_length", "tract_lengths"}
+"""The names BEP017 and its readers give the measure of a tract length."""
 
 _NETWORK_EDGE_ALIASES = {
     "weight": "weight",
@@ -105,13 +108,55 @@ def transform_target(func):
     return getattr(func, "output", None) or getattr(func, "name", None)
 
 
-def dense_matrix(network, name: str, dtype=float) -> np.ndarray | None:
-    """*network*'s edge matrix ``name`` as a dense array of ``dtype``, or ``None`` when it carries none.
+def is_weight_name(name) -> bool:
+    """Whether *name* is ``weight``, the edge a network's weights are read from unless its ``primary_weight`` names another (:meth:`Network._matrix_names`)."""
+    return str(name).lower() == "weight"
 
-    `Network.matrix` returns a matrix in its stored format, which may be sparse. A backend that integrates a dense connectome — TVB, CUDA, a Julia literal, a plot — says so through this one call rather than converting on its own, so "dense, this dtype, or None" is spelled once. A backend that can take the stored form reads `matrix` directly. A declared transform keeps the stored matrix's precision (`Network._apply_transform`).
+
+def is_length_name(name) -> bool:
+    """Whether *name* spells the tract-length property."""
+    low = str(name).lower()
+    return low in LENGTH_TARGETS or low in LENGTH_MEASURES
+
+
+def is_delay_name(name) -> bool:
+    """Whether *name* spells the conduction-delay property."""
+    return str(name).lower() in DELAY_TARGETS
+
+
+def alias_group(name) -> tuple:
+    """Every spelling of the edge property *name* names, canonical spellings first: the tract length has several, the delay has two, and every other name, ``weight`` among them, is its own.
+
+    The ONE place spellings are grouped. `Network.matrix` resolves a matrix through it and `Network.transforms_for` selects transforms through it, so a lookup and its transform cannot disagree about whether two names mean the same property. Which edge a network's weights are is the network's own declaration (:meth:`Network._matrix_names`).
+    Names are lowercase; callers match source keys case-insensitively.
     """
-    matrix = getattr(network, "matrix", None)
-    if not callable(matrix):
-        return None
-    m = matrix(name, format="dense")
-    return None if m is None else np.asarray(m, dtype=dtype)
+    if is_length_name(name):
+        return LENGTH_TARGETS + tuple(sorted(LENGTH_MEASURES.difference(LENGTH_TARGETS)))
+    if is_delay_name(name):
+        return DELAY_TARGETS
+    return (str(name).lower(),)
+
+
+def array_key(name: str) -> str:
+    """The companion dataset path an array is kept under: ``weight`` is ``edges/weight``, a path is itself."""
+    return name if "/" in name else f"edges/{name}"
+
+
+def has_tract(lengths) -> bool:
+    """Whether *lengths* hold a tract: some length above zero. An array that is not NumPy's cannot be looked at here and counts as holding one."""
+    return lengths is not None and not (isinstance(lengths, np.ndarray) and not np.any(lengths > 0))
+
+
+class NoDelays(ValueError):
+    """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
+
+
+def hoist_coupling_parameters(parameters, declared: int) -> None:
+    """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
+
+    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
+    """
+    network = parameters.get("network")
+    couplings = network.pop("coupling", None) if isinstance(network, dict) else None
+    if couplings:
+        parameters["coupling"] = next(iter(couplings.values())) if declared == 1 else couplings

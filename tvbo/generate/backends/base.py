@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import delay_declaration, dense_matrix, edge_label, network_couplings
+from tvbo.specify.elaboration.connections import edge_label, network_couplings
 from tvbo.specify.elaboration.integration import integration_method, integration_window, is_fixed_step
 from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, parse_node_parameters
 from tvbo.specify.elaboration.noise import state_noise_sigmas
@@ -91,8 +91,7 @@ def refuse_declared_delays(network, backend: str, delayed=None) -> None:
 
     A backend that derives its delays from tract lengths in its own code, or reads them off the explicit edges, integrates those whatever the network's ``delay`` layer or the transforms on it say, and reports success. *delayed* is the names of the delayed couplings, a bool, or ``None`` to read them off the network's own couplings; with none delayed nothing reads a delay and nothing is refused. An object without `declares_delays` is left to the caller.
     """
-    declared = delay_declaration(network)
-    if declared is None:
+    if not (getattr(network, "delay_declaration", None) and (declared := network.delay_declaration())):
         return
     if delayed is None:
         delayed = any(getattr(coupling, "delayed", False) for coupling in network_couplings(network).values())
@@ -199,8 +198,7 @@ class BaseAdapter:
 
         A coupling that gathers nothing (`tvbo.specify.elaboration.coupling.gathers_nothing`) is left out: it sums nothing, so a backend emits no code for it and the inputs it would feed read zero. The one place a backend asks what couplings an experiment has, so that a template never derives it: a template that reads the model itself is a second answer to a question this class already answers, and the two drift. A backend needing them keyed differently overrides this and calls up — see ``TvboptimAdapter``. Each coupling carries its post-expression, the default one where it declares none (`Coupling.fill_post_expression`), also when it was put on the network after the experiment was built, and one with a parameter that neither its expressions nor the experiment's events read is refused (`Coupling.refuse_unread`).
         """
-        from tvbo.specify.elaboration.coupling import gathers_nothing
-        from tvbo.specify.methods.coupling import fill_network_couplings
+        from tvbo.specify.elaboration.coupling import fill_network_couplings, gathers_nothing
 
         model = getattr(self.experiment, "dynamics", None)
         return OrderedDict(
@@ -312,9 +310,7 @@ class BaseAdapter:
         ``has_graph_generator`` is the question a backend actually asks, resolved once here: does this generator name a curated ``type``, whose entry's ``bindings:`` block builds the graph? A generator declared by a Python ``builder:`` has already run and left its result in the weight and length matrices, so a backend that treats the bare presence of a generator as "build the graph from its entry" raises on it instead of integrating the matrices it was handed.
         """
         network = self.experiment.network
-        n_nodes = getattr(network, "number_of_nodes", None) or getattr(
-            network, "number_of_regions", 1
-        )  # number_of_regions deprecated
+        n_nodes = getattr(network, "number_of_nodes", None) or 1
 
         graph_gen = getattr(network, "graph_generator", None)
         nodes = getattr(network, "nodes", None) or []
@@ -347,7 +343,7 @@ class BaseAdapter:
             return None
         from tvbo.specify.sources.array_formats import sender_row
 
-        W = dense_matrix(getattr(self.experiment, "network", None), "weight")
+        W = self.experiment.network.matrix("weight", format="dense")
         return sender_row(W) if W is not None and W.size > 1 else None
 
     # ── Per-node parameter parsing ───────────────────────────────────────

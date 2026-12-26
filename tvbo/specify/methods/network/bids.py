@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 import pandas as pd
 
+from tvbo.specify.elaboration.connections import LENGTH_MEASURES
 from tvbo.specify.methods._runtime import datamodel_module
-from tvbo.specify.methods.network.names import LENGTH_MEASURES
 
 
 def _discover_bids_measures(bids_dir, primary_weight: str | None = None) -> list[str]:
@@ -124,17 +124,6 @@ def _read_bids(bids_dir: Path, atlas, structural_measures, observational_measure
     )
 
 
-def parcellation_spec(atlas: str) -> dict:
-    """The parcellation an atlas name alone states: labelled by the name, over the atlas of that name."""
-    return {"label": atlas, "atlas": {"name": atlas}}
-
-
-def name_atlas(network, atlas: str | None) -> None:
-    """Record the atlas a BIDS connectome was read with as its parcellation, once the network holds the nodes read, so centres resolve from the atlas's entities by label; given at construction, a parcellation would resolve that atlas's normative connectome in place of the files read."""
-    if atlas and network.parcellation is None:
-        network.parcellation = parcellation_spec(atlas)
-
-
 def _declared_length_unit(measure_units: dict, length_measure) -> str | None:
     """The length measure's declared unit, if it really is a length.
 
@@ -232,7 +221,7 @@ class BidsFiles:
             instance.set_array(f"edges/{measure}", data)
         object.__setattr__(instance, "_bids_dir", str(bids_dir))
         object.__setattr__(instance, "_bids_measure_units", read.measure_units)
-        name_atlas(instance, read.atlas)
+        instance.name_atlas(read.atlas)
         return instance
 
     def load_from_bids(
@@ -284,7 +273,7 @@ class BidsFiles:
             self.number_of_regions = n_nodes
             if read.labels:
                 self.nodes = [datamodel_module().Node(id=i, label=read.labels[i]) for i in range(n_nodes)]
-            name_atlas(self, read.atlas)
+            self.name_atlas(read.atlas)
         if read.observations:
             for measure, data in read.observations.items():
                 self.set_array(f"edges/{measure}", data)

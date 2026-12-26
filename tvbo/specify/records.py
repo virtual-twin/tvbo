@@ -291,3 +291,41 @@ def jsonable(value):
     if hasattr(value, "__dict__"):
         return {k: v for k, v in value.__dict__.items() if not k.startswith("_")}
     return str(value)
+
+
+def schema_class_of(cls) -> str:
+    """The schema class *cls* is, which is not always what Python calls it.
+
+    Every table read here is keyed by the schema — the curated database's categories, the keyed collections — and a runtime subclass is still the schema class it extends, which the generated base names.
+    """
+    for base in cls.__mro__:
+        if base.__module__.startswith("tvbo.specify.datamodel."):
+            return base.__name__
+    return cls.__name__
+
+
+def fields(holder) -> dict:
+    """The datamodel fields of *holder*, a record or a record class; none for anything else."""
+    return getattr(holder if isinstance(holder, type) else type(holder), "model_fields", {})
+
+
+def strip_private_yaml_keys(text: str) -> str:
+    """Drop private/runtime keys (``_source_file``, a codegen ``_coupling_key`` on a Parameter, …) from a serialized YAML at any depth, so the spec round-trips through ``from_file``. A private key line and its whole value block go too. The value block includes deeper-indented lines and a block-sequence value whose ``-`` items YAML writes at the key's own indentation (not deeper); without that case a private list-valued cache (e.g. ``_model_labels_from_bids``) would leave its items orphaned as a bare list at the document root."""
+    import re as _re
+
+    key = _re.compile(r"^(\s*)_[A-Za-z]\w*\s*:")
+    kept, drop_indent = [], None
+    for line in text.splitlines():
+        if drop_indent is not None:
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip())
+            same_indent_seq_item = indent == drop_indent and (stripped == "-" or stripped.startswith("- "))
+            if stripped == "" or indent > drop_indent or same_indent_seq_item:
+                continue
+            drop_indent = None
+        m = key.match(line)
+        if m:
+            drop_indent = len(m.group(1))
+            continue
+        kept.append(line)
+    return "\n".join(kept) + "\n"

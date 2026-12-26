@@ -33,7 +33,7 @@ def refuse_network_references(experiment, parameter_networks) -> None:
     from tvbo.specify.sources.files import names_a_network
 
     package = Path(tvbo.__file__).resolve().parent
-    source_dir = experiment._reference_context().get("source_dir")
+    source_dir = experiment.reference_context().get("source_dir")
     frozen = {id(used) for used, _ in parameter_networks}
     named = []
     for ref in experiment.declared_references():

@@ -47,24 +47,6 @@ def _wire_nested(study, raw: dict | None) -> None:
     object.__setattr__(study, "_nested", wired)
 
 
-def hand_down_theme(study, inherited=None) -> None:
-    """Give every figure of *study*, and of the studies nested in it, the theme it is drawn in.
-
-    A study states its look once, in ``theme``, and each figure in its ``figures`` list takes it, whichever file the figure record was included from: a figure is drawn in the look of the study that prints it. A nested study that states no theme takes its parent's, so a paper's rule reaches the studies it aggregates, and one that states its own keeps it.
-    """
-    from tvbo.specify.records import as_list
-
-    theme = getattr(study, "theme", None) or inherited
-    figures = as_list(getattr(study, "figures", None))
-    if figures:
-        from tvbo.report.figures.theme import adopt_theme  # only a study that draws needs the figure adapter loaded
-
-        for figure in figures:
-            adopt_theme(figure, theme)
-    for child in as_list(getattr(study, "_nested", None) or getattr(study, "studies", None)):
-        hand_down_theme(child, theme)
-
-
 class SimulationStudyMethods(Catalogued):
     """A collection of related `SimulationExperiment`s with shared provenance.
 
@@ -178,11 +160,28 @@ class SimulationStudyMethods(Catalogued):
         raw_experiments = {e.get("id"): e for e in (raw.get("experiments") or []) if isinstance(e, dict)}
         object.__setattr__(study, "_raw_experiments", raw_experiments)
         _wire_nested(study, raw)
-        hand_down_theme(study)
+        study.hand_down_theme()
         for _, member in study.walk_studies():
             check_quantity_references(member)
             refuse_circular_bindings(member)
         return study
+
+    def hand_down_theme(self, inherited=None) -> None:
+        """Give every figure of this study, and of the studies nested in it, the theme it is drawn in, *inherited* where the study states none.
+
+        A study states its look once, in ``theme``, and each figure in its ``figures`` list takes it, whichever file the figure record was included from: a figure is drawn in the look of the study that prints it. A nested study that states no theme takes its parent's, so a paper's rule reaches the studies it aggregates, and one that states its own keeps it.
+        """
+        from tvbo.specify.records import as_list
+
+        theme = self.theme or inherited
+        figures = as_list(self.figures)
+        if figures:
+            from tvbo.report.figures.theme import adopt_theme  # only a study that draws needs the figure adapter loaded
+
+            for figure in figures:
+                adopt_theme(figure, theme)
+        for child in as_list(getattr(self, "_nested", None) or self.studies):
+            child.hand_down_theme(theme)
 
     def cite(self):
         """Return the formatted citation for this study.

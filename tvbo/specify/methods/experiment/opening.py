@@ -6,11 +6,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.methods.experiment.written import hoist_coupling_parameters, stated_seed
-from tvbo.specify.methods.network.delays import NoDelays
-from tvbo.specify.methods.network.trials import drawing_from, realised_per_trial
+from tvbo.specify.elaboration.connections import NoDelays, hoist_coupling_parameters, network_couplings
+from tvbo.specify.elaboration.trials import drawing_from, realised_per_trial
+from tvbo.specify.elaboration.values import initial_value, stated_seed
 from tvbo.specify.pytree import Bunch, traverse_metadata
 from tvbo.specify.records import keyed_items
 from tvbo.specify.units import time_unit_of
@@ -92,6 +90,7 @@ class Opening:
             A `SimulationState` carrying initial conditions, network, `dt`, step count, noise, and parameters.
         """
         from tvbo.run.results.state import SimulationState
+        from tvbo.specify.elaboration.nodes import node_parameter_arrays
 
         experiment = self.elaborate()
         parameters = experiment.get_parameters_collection(
@@ -103,7 +102,7 @@ class Opening:
         )
         # Wrap array-valued (per-mode) parameters as ndarrays so the JAX backend receives jnp arrays. Bare Python lists would survive convert_dtype's tree_map (which descends into the list and only converts the scalar elements, leaving a list[Array]) and then break `scalar * param` arithmetic in the generated dfun. Mirrors render_jax_default (tvboptim).
         experiment._arrayify_parameter_values(parameters)
-        for name, values in experiment._node_parameter_arrays().items():
+        for name, values in node_parameter_arrays(experiment.network, experiment.dynamics).items():
             parameters.dynamics[name] = values[:, None]  # a column over (node, mode), the state rows' layout
 
         network = experiment.network
@@ -128,12 +127,6 @@ class Opening:
             pass
         return state
 
-    def _node_parameter_arrays(self) -> dict[str, np.ndarray]:
-        """`tvbo.specify.elaboration.nodes.node_parameter_arrays` for this experiment's network and dynamics."""
-        from tvbo.specify.elaboration.nodes import node_parameter_arrays
-
-        return node_parameter_arrays(self.network, self.dynamics)
-
     def _arrayify_parameter_values(self, parameters: Bunch) -> None:
         """Every list among *parameters*, the nested ones of the dynamics and the couplings too, as an ``np.ndarray``: a per-mode vector or matrix arrives as nested lists, ``scalar * list`` raises in JAX, and an array is one leaf of the pytree where a list is one leaf per element."""
         from tvbo.specify.elaboration.values import is_array_valued
@@ -155,7 +148,7 @@ class Opening:
         n_trials = self._largest_n_trials()
         if not realised_per_trial(self.network) or n_trials < 2:
             return None
-        with drawing_from(stated_seed(self.execution)):
+        with drawing_from(stated_seed(self)):
             return self.network.trial_realisations(n_trials)
 
     def _delay_step(self) -> float | None:
@@ -163,7 +156,7 @@ class Opening:
         step = getattr(getattr(self, "integration", None), "step_size", None)
         return None if step is None else float(step)
 
-    def _clock(self) -> str:
+    def clock(self) -> str:
         """The time unit this experiment integrates in: the integration's, else the experiment's, else ms (`time_unit_of`)."""
         return time_unit_of(getattr(self, "integration", None), self)
 
@@ -172,11 +165,11 @@ class Opening:
 
         The one read behind the delay matrix a run hands its graph, the longest delay the history is sized by and the check that switches delayed logic off, so the three cannot disagree. Every network comes back on the integration's clock, whatever unit its source states.
         """
-        return self.network.integrated_delays(self._delay_step(), self._clock())
+        return self.network.integrated_delays(self._delay_step(), self.clock())
 
     def derived_delay_clock_factor(self) -> float:
         """`Network.derived_delay_clock_factor` on this experiment's integration clock: what a backend that divides tract length by conduction speed in its own code scales by."""
-        return self.network.derived_delay_clock_factor(self._clock())
+        return self.network.derived_delay_clock_factor(self.clock())
 
     @property
     def max_delay(self) -> float:
@@ -208,7 +201,7 @@ class Opening:
         from tvbo.specify.elaboration.values import run_seed
 
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
-        n_nodes = getattr(self.network, "number_of_nodes", None) or 1
+        n_nodes = self.network.number_of_nodes
         variables = self.dynamics.state_variables.values()
         if any(getattr(sv, "distribution", None) for sv in variables):
             state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self))

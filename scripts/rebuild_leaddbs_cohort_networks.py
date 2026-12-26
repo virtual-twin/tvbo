@@ -21,8 +21,8 @@ import numpy as np
 from scipy import sparse
 from scipy.stats import spearmanr
 
-from tvbo.specify.methods.network.connectome import connectome_from_tractogram, ensure_mrtrix
 from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
+from tvbo.specify.sources.mrtrix import connectome_from_tractogram, ensure_mrtrix
 
 NETWORKS = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks"
 ARCHIVE = Path.home() / "projects" / "TVB-O" / "_archive"

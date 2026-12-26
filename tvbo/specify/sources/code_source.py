@@ -1,5 +1,7 @@
 """Code a record names: where it is fetched from, how it becomes importable and what it needs installed."""
 
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -23,9 +25,6 @@ def register_recipe_code_paths(source_file, code_source=None) -> list:
     Registering at load time, once and left in place (callables resolve lazily during a run), lets ``tvbo run`` / ``tvbo workflow`` and notebooks load a recipe without a ``PYTHONPATH`` prefix. The dir goes to the front of ``sys.path`` (matching ``PYTHONPATH``) and is skipped when already present.
     Returns the paths newly inserted.
     """
-    import sys
-    from pathlib import Path
-
     entries = []
     if code_source is not None:
         resolved = resolve_code_source(code_source, source_file)
@@ -155,3 +154,23 @@ def referenced_files(recipe: Path, root: Path) -> set[Path]:
             bases = [path.parent] if tag == INCLUDE_TAG else [path.parent, root]
             queue.extend(c.resolve() for c in (b / value for b in bases) if "\n" not in value and _is_file(c))
     return found
+
+
+@contextmanager
+def source_dir_on_path(source_dir):
+    """Temporarily prepend ``source_dir`` to ``sys.path`` so modules living beside a study YAML (graph builders, transform callables) import by bare name.
+
+    Skips insertion when ``source_dir`` is falsy or already on the path, and only removes what it added.
+    """
+    src = str(Path(source_dir).resolve()) if source_dir else None
+    added = bool(src) and src not in sys.path
+    if added:
+        sys.path.insert(0, src)
+    try:
+        yield
+    finally:
+        if added:
+            try:
+                sys.path.remove(src)
+            except ValueError:
+                pass

@@ -6,7 +6,6 @@ import numpy as np
 
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.julia.model import initial_state_draws
-from tvbo.specify.elaboration.connections import dense_matrix
 from tvbo.specify.elaboration.coupling import is_list_expression, sent_states
 from tvbo.specify.elaboration.integration import declared_integration
 from tvbo.specify.elaboration.nodes import parse_node_parameters
@@ -262,16 +261,19 @@ class NetworkDynamicsAdapter(BaseAdapter):
     def connectome(self, ctx: dict) -> tuple[np.ndarray, bool]:
         """The weight matrix the template integrates, target-by-source, and whether it is the undirected graph of a library generator, whose edges pair into lines.
 
-        It is `Network.matrix("weight")` with its declared transforms, which holds whatever the network was built from: listed edges, a data file, a matrix, or a generator the `Network` resolves, a curated library generator (Barabási–Albert, Watts–Strogatz, …, one with a ``networkx`` binding) among them, built in Python by `tvbo.specify.methods.network.generators.catalog.library_weights` with its seed rather than by Graphs.jl's own random generators in the emitted script, so the graph is one Python chose and can name edge by edge.
+        It is `Network.matrix("weight")` with its declared transforms, which holds whatever the network was built from: listed edges, a data file, a matrix, or a generator the `Network` resolves, a curated library generator (Barabási–Albert, Watts–Strogatz, …, one with a ``networkx`` binding) among them, built in Python by `tvbo.specify.elaboration.generators.catalog.library_weights` with its seed rather than by Graphs.jl's own random generators in the emitted script, so the graph is one Python chose and can name edge by edge.
         """
         network = self.experiment.network
         generator = ctx["graph_gen"] if ctx["has_graph_generator"] else None
         library = (
             generator is not None
             and getattr(generator, "builder", None) is None
-            and network._db_binding_for(generator, "networkx") is not None
+            and network.generator_binding(generator, "networkx") is not None
         )
-        return dense_matrix(network, "weight"), library and not getattr(generator, "directed", False)
+        weights = network.matrix("weight", format="dense")
+        return None if weights is None else np.asarray(weights, dtype=float), library and not getattr(
+            generator, "directed", False
+        )
 
     def graph_layout(self, ctx: dict) -> dict:
         """The graph the template builds, a `SimpleDiGraph` in every form, and the weight and parameters of each of its edges in the order ``edges(g)`` visits them.

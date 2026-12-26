@@ -463,3 +463,40 @@ def coupling_evaluation_in_effect(integration, n_nodes: int) -> str | None:
     if method in SINGLE_STAGE_METHODS or n_nodes < 2:
         return None
     return str(declared_integration(integration, "coupling_evaluation"))
+
+
+def event_parameters(experiment) -> set[str]:
+    """The parameter names the events on *experiment*'s edges read or set, each one's ``condition_parameters`` and ``affect_parameters``.
+
+    An event is on the edges when it is declared in a listed edge's own ``events``, or declared on the experiment or in a node's own ``events`` with a ``target_component`` of ``all_edges``, ``edge_<n>`` for ``n`` from 1 to the number of listed edges, or the label of a listed edge, the components whose parameters are the coupling's. One targeting anything else, ``edge_0`` and an ``edge_<n>`` past the last listed edge included, names parameters of the dynamics or of the event itself, so it reads no coupling parameter. The grammar names the component and not the coupling, so on a network with several couplings an edge event's names count for each.
+    """
+    from tvbo.specify.elaboration.connections import edge_index
+    from tvbo.specify.records import keyed_items
+
+    network = getattr(experiment, "network", None)
+    edges = getattr(network, "edges", None) or []
+    nodes = getattr(network, "nodes", None) or []
+
+    def on_edges(event) -> bool:
+        target = event.target_component or ""
+        k = edge_index(target, edges)
+        return target == "all_edges" or (k is not None and 0 <= k < len(edges))
+
+    targeting = [
+        *keyed_items(getattr(experiment, "events", None), "events"),
+        *(item for node in nodes for item in keyed_items(node.events, "events")),
+    ]
+    declared = [event for _, event in targeting if on_edges(event)]
+    declared += [event for edge in edges for _, event in keyed_items(edge.events, "events")]
+    return {
+        str(name) for event in declared for name in [*(event.condition_parameters or []), *(event.affect_parameters or [])]
+    }
+
+
+def fill_network_couplings(experiment) -> dict:
+    """*experiment*'s network couplings keyed by the role each plays, each with its default post-expression where it declares none and refused when a parameter is read by none of its expressions and no event on the network's edges (`Coupling.fill_post_expression`, `Coupling.refuse_unread`); the experiment's own couplings are left as they are."""
+    from tvbo.specify.elaboration.connections import network_couplings
+
+    read_by_events = event_parameters(experiment)
+    couplings = network_couplings(getattr(experiment, "network", None))
+    return {key: coupling.fill_post_expression().refuse_unread(read_by_events) for key, coupling in couplings.items()}

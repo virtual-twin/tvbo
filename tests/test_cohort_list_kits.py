@@ -109,7 +109,7 @@ def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_pa
     rerun = SimulationExperiment.from_file(str(path))
     assert rerun.dataset_subject_ids() == ["04", "01"]
     rerun._active_subject = "01"
-    rerun._bind_network_references(results_root=study_path("results", root=tmp_path))
+    rerun.bind_network_references(results_root=study_path("results", root=tmp_path))
     np.testing.assert_allclose(rerun.network.matrix("weight", format="dense"), _expected("01")[0], rtol=1e-6)
 
 

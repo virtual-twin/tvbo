@@ -7,42 +7,19 @@ from typing import TYPE_CHECKING
 import numpy as np
 from jax import Array as JaxArray
 
-from tvbo.specify.elaboration.connections import edge_param
-from tvbo.specify.methods.network.edges import declares_its_matrix, edge_name, is_route, is_template_edge
-from tvbo.specify.methods.network.names import (
+from tvbo.specify.elaboration.connections import (
     FORMER_WEIGHT_NAMES,
     alias_group,
     array_key,
-    companion_name,
+    edge_param,
     is_delay_name,
     is_length_name,
     is_weight_name,
 )
+from tvbo.specify.methods.network.edges import declares_its_matrix, edge_name, is_route, is_template_edge
 from tvbo.specify.methods.network.sources import reading
 from tvbo.specify.records import slot_of
-
-
-def unheld_weight(name, store) -> KeyError:
-    """The error for a weight the sidecar declares as *name* and the companion *store* does not hold, which `matrix` raises rather than serve zeros and `save` rather than write a network without it."""
-    return KeyError(f"The sidecar declares the layer {name!r}, and {companion_name(store)} does not hold it.")
-
-
-def read_held(store, name):
-    """The layer *name* from the companion *store*, which holds it.
-
-    A layer the companion holds and cannot read, such as a group without its ``data``, raises ``OSError`` naming the layer and the companion, chained to the reader's error. h5py raises a ``KeyError`` for it, which a caller that takes a ``KeyError`` for an absent layer would read as one.
-    """
-    try:
-        return store[name]
-    except KeyError as exc:
-        raise OSError(f"{companion_name(store)} holds the layer {name!r}, and it cannot be read: {exc}") from exc
-
-
-class LazyMaterializationWarning(UserWarning):
-    """A `Network` entered a JAX transformation with arrays its companion offers still unread.
-
-    The solver then traces nothing and reads the connectome as a constant inside the trace. Set ``TVBO_JAX_STRICT`` to make it an error.
-    """
+from tvbo.specify.sources.companion_store import read_held, unheld_weight
 
 
 def resident_form(data):
@@ -96,26 +73,19 @@ class Layers:
     def weights_matrix(self) -> np.ndarray | JaxArray | None:
         """Deprecated: use ``matrix("weight")``."""
         _warn_superseded_accessor("weights_matrix", 'matrix("weight")')
-        return self._weights_matrix(apply_transforms=True)
+        return self.matrix("weight", format="dense")
 
     @property
     def raw_weights_matrix(self) -> np.ndarray | JaxArray | None:
         """Deprecated: use ``matrix("weight", apply_transforms=False)``."""
         _warn_superseded_accessor("raw_weights_matrix", 'matrix("weight", apply_transforms=False)')
-        return self._weights_matrix(apply_transforms=False)
-
-    def _weights_matrix(self, apply_transforms: bool = True) -> np.ndarray | JaxArray | None:
-        """Connection weights as a dense array — a thin wrapper over ``matrix("weight")``.
-
-        It adds nothing: the pytree payload, the edge-derived fallback and the unconnected zeros all live in `matrix` now. Kept only because the deprecated properties route through it; new callers should use `matrix` directly.
-        """
-        return self.matrix("weight", format="dense", apply_transforms=apply_transforms)
+        return self.matrix("weight", format="dense", apply_transforms=False)
 
     @property
     def weights(self):
         """Deprecated: use ``matrix("weight")``."""
         _warn_superseded_accessor("weights", 'matrix("weight")')
-        return self._weights_matrix(apply_transforms=True)
+        return self.matrix("weight", format="dense")
 
     @property
     def lengths_matrix(self) -> np.ndarray | JaxArray | None:
@@ -375,7 +345,7 @@ class Layers:
         spellings = set(self._matrix_names(name))
         if spellings & {str(n).lower() for n in self.matrix_names}:
             return True
-        placed = self._placed_edges()
+        placed = self.placed_edges()
         if "weight" in spellings:
             return bool(placed) or bool(self.nodes) or (self.number_of_nodes or 0) >= 1
         if not placed:
@@ -400,7 +370,7 @@ class Layers:
     def has_connectome(self) -> bool:
         """Whether anything is connected: a weight matrix in hand or on file, or explicit edges between nodes. A node set `matrix("weight")` answers with zeros is not."""
         spellings = set(self._matrix_names("weight"))
-        return bool(spellings & {str(n).lower() for n in self.matrix_names}) or bool(self._placed_edges())
+        return bool(spellings & {str(n).lower() for n in self.matrix_names}) or bool(self.placed_edges())
 
     def matrix_info(self, name: str):
         """Shape, dtype and storage format of one array, from the companion's header alone.
@@ -426,7 +396,7 @@ class Layers:
             raise KeyError(name)
         return store.info(name)
 
-    def _layer_names(self, name) -> tuple:
+    def layer_names(self, name) -> tuple:
         """The names the layer *name* goes by on this network, most specific first.
 
         The weights are the edge ``primary_weight`` names, then ``weight``, and that edge answers to ``weight`` as well, so one sidecar can carry several connectivity variants (band-specific reweightings, shuffled controls) and present one of them as the weights. Any other layer is spelled as :func:`alias_group` spells it. Every lookup of a layer goes through this: a matrix and its transforms (:meth:`_matrix_names`), a layer an edge declares or sources (:meth:`_declares_layer`, :meth:`sources_layer`) and a source's entry of a layer (:meth:`_answers_to`).
@@ -437,23 +407,23 @@ class Layers:
         return tuple(dict.fromkeys((primary or "weight", "weight")))
 
     def _answers_to(self, mine, theirs) -> bool:
-        """Whether the layer entry *mine* this network wrote and the entry *theirs* its source loaded are one layer: both template edges, both routes or neither, and one layer under any name it goes by (:meth:`_layer_names`)."""
+        """Whether the layer entry *mine* this network wrote and the entry *theirs* its source loaded are one layer: both template edges, both routes or neither, and one layer under any name it goes by (:meth:`layer_names`)."""
         if not (is_template_edge(mine) and is_template_edge(theirs)) or is_route(mine) != is_route(theirs):
             return False
-        return bool(mine.label) and str(getattr(theirs, "label", "") or "").lower() in self._layer_names(mine.label)
+        return bool(mine.label) and str(getattr(theirs, "label", "") or "").lower() in self.layer_names(mine.label)
 
     def _declares_layer(self, edges, name) -> bool:
-        """Whether one of *edges* states where the layer *name* comes from (``used:`` / ``producer:``) under any name the layer goes by (:meth:`_layer_names`), so a source's own layer of that name yields to it."""
+        """Whether one of *edges* states where the layer *name* comes from (``used:`` / ``producer:``) under any name the layer goes by (:meth:`layer_names`), so a source's own layer of that name yields to it."""
         if not name:
             return False
-        names = self._layer_names(name)
+        names = self.layer_names(name)
         return any(declares_its_matrix(e) and str(getattr(e, "label", "") or "").lower() in names for e in edges or [])
 
     def _matrix_names(self, name: str) -> tuple:
-        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`_layer_names`). Without a ``primary_weight`` the weights are ``weight``, and a network that holds no ``weight`` and an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`) is refused naming it."""
+        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`layer_names`). Without a ``primary_weight`` the weights are ``weight``, and a network that holds no ``weight`` and an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`) is refused naming it."""
         if is_weight_name(name) and not self.primary_weight:
             self._refuse_undeclared_weights()
-        return self._layer_names(name)
+        return self.layer_names(name)
 
     def _refuse_undeclared_weights(self) -> None:
         """Refuse a network that holds no ``weight`` edge, declares no ``primary_weight`` and holds an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`), which nothing would read as its weights."""
@@ -501,7 +471,7 @@ class Layers:
         """
         delay = is_delay_name(name)
         if apply_transforms or delay:
-            with reading(self, "delay" if delay else self._layer_names(name)[0]):
+            with reading(self, "delay" if delay else self.layer_names(name)[0]):
                 return self._matrix(name, format, apply_transforms, dt)
         return self._matrix(name, format, apply_transforms, dt)
 
@@ -511,7 +481,7 @@ class Layers:
         from scipy.sparse import coo_matrix, csr_matrix, lil_matrix
 
         delay = is_delay_name(name)
-        weights = "weight" in self._layer_names(name)
+        weights = "weight" in self.layer_names(name)
         mat, unheld = (self._delays(dt=dt, apply_transforms=apply_transforms)[0], None) if delay else self._stored(name)
         if mat is None:
             if weights:
@@ -524,7 +494,7 @@ class Layers:
         if mat is None and weights:
             if unheld is not None:
                 raise unheld_weight(unheld, getattr(self, "_store", None))
-            n = len(self.nodes) if self.nodes else (self.number_of_nodes or self.number_of_regions or 0)
+            n = len(self.nodes) if self.nodes else (self.number_of_nodes or 0)
             if n > 0:
                 mat, _unconnected = np.zeros((n, n), dtype=np.float64), True
 

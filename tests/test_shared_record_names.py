@@ -15,6 +15,7 @@ import yaml
 
 from tvbo import Network
 from tvbo.explore import database as registry
+from tvbo.specify.datamodel import Backend
 from tvbo.specify.datamodel import BrainAtlas as Atlas
 
 from .refusals import said
@@ -142,7 +143,7 @@ def test_an_ambiguous_network_iri_is_refused_by_network_loading():
 
 
 def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
-    from tvbo.specify.methods.network.generators.catalog import load_matrix
+    from tvbo.specify.elaboration.generators.catalog import load_matrix
 
     with pytest.raises(ValueError, match="Several curated networks"):
         load_matrix("tvbo:networks/Lobar")
@@ -150,7 +151,8 @@ def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
 
 @pytest.fixture
 def twin_database(tmp_path, monkeypatch):
-    """A database whose ``graph_generators/`` and ``models/`` each hold two records named ``Twin``."""
+    """A database whose ``graph_generators/`` and ``models/`` each hold two records named ``Twin``. The backends are listed from the curated one first, since they are listed once per process."""
+    Backend.every()
     for folder in ("graph_generators", "models"):
         for stem in ("TwinA", "TwinB"):
             (tmp_path / folder).mkdir(exist_ok=True)

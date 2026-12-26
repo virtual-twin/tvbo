@@ -9,7 +9,7 @@ import numpy as np
 
 from tvbo.generate.backends.base import edge_needs, refuse_declared_delays, require_edge_attributes
 from tvbo.specify import datamodel as tvbo_datamodel
-from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
+from tvbo.specify.elaboration.connections import connections_delayed
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Network
@@ -227,10 +227,10 @@ def to_tvb(network, time_unit: str | None = None):
 
     refuse_declared_delays(network, "tvb")
     require_edge_attributes(network, "tvb", edge_needs(network))
-    _weights = dense_matrix(network, "weight")
+    _weights = network.matrix("weight", format="dense")
     if _weights is None:
         raise ValueError(f"{network} carries no weight matrix, so there is no connectome to build a TVB Connectivity from.")
-    _lengths = dense_matrix(network, "length") if time_unit is None or connections_delayed(network) else None
+    _lengths = network.matrix("length", format="dense") if time_unit is None or connections_delayed(network) else None
     if _lengths is None:
         _lengths = np.zeros_like(_weights)
     cs_param = getattr(network, "conduction_speed", None)

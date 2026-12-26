@@ -137,7 +137,7 @@ def test_every_addressed_slot_is_held_to_the_same_rule(slot: str):
 def test_a_target_variable_is_a_name_too():
     """It becomes the event's name, so checking only the key it is filed under misses it.
 
-    `_resolve_events` replaces the name with `target_variable` when one is given, and that happens after construction — so a recipe keyed acceptably could still reach codegen carrying an unusable one.
+    `resolve_events` replaces the name with `target_variable` when one is given, and that happens after construction — so a recipe keyed acceptably could still reach codegen carrying an unusable one.
     """
     raw = yaml.safe_load(EVENT_RECIPE.format(name="drive"))
     raw["events"]["drive"]["target_variable"] = "flash burst"

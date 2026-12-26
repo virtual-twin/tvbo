@@ -4,6 +4,7 @@ What a record or a result offers its user, `experiment.run()` or `result.plot()`
 """
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,10 @@ SHORTCUTS = ("specify/methods/", "run/results/")
 EXCEPTIONS = {
     ("explore/platform.py", "specify"): "the platform client returns the records it loads",
     ("generate/formats/builtin.py", "share"): "the registry names every format, and openMINDS is written by its own module",
+    (
+        "specify/elaboration/generators/procedural.py",
+        "generate",
+    ): "a declared draw is evaluated as the numpy code printed for it",
     ("run/study/run.py", "report"): "a study's run draws its figures last",
     ("run/workflow/kit/figures.py", "report"): "a study's kit draws its figures last",
 }
@@ -81,6 +86,31 @@ def test_no_stage_imports_the_command_line_or_the_service():
 @pytest.mark.parametrize(("file", "target"), sorted(EXCEPTIONS))
 def test_every_exception_is_still_needed(file, target):
     assert (file, target) in {(f, t) for f, t, _, _ in FOUND}
+
+
+def _lines(*outside: str):
+    """Each line of the package's modules and templates that lie in none of the folders *outside*, after where it stands."""
+    for path in sorted([*ROOT.rglob("*.py"), *ROOT.rglob("*.mako")]):
+        file = path.relative_to(ROOT).as_posix()
+        if not file.startswith(outside):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                yield f"{file}:{number}", line
+
+
+def test_only_the_datamodel_imports_from_methods():
+    """`specify/methods` holds what the records answer to, so everything else reaches it through a record."""
+    importing = re.compile(r"(from|import) tvbo\.specify\.methods|from tvbo\.specify import .*\bmethods\b")
+    found = [f"{at} {line.strip()}" for at, line in _lines("specify/methods/", "specify/datamodel/") if importing.search(line)]
+    assert not found, "\n".join(found)
+
+
+def test_no_later_stage_calls_a_private_method_of_a_record():
+    private = set()
+    for path in (ROOT / "specify" / "methods").rglob("*.py"):
+        private |= set(re.findall(r"^    def (_[a-z]\w*)", path.read_text(encoding="utf-8"), re.M))
+    called = re.compile(r"(?<!\bself)(?<!\bcls)\.(_[a-z]\w*)\(")
+    found = [f"{at} calls {name}" for at, line in _lines("specify/") for name in called.findall(line) if name in private]
+    assert not found, "\n".join(found)
 
 
 def test_every_module_is_in_a_stage_or_stands_beside_them():

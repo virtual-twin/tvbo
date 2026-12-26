@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
+from tvbo.specify.elaboration.trials import random_seed
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.methods.network.edges import is_listed_edge, is_route
-from tvbo.specify.methods.network.trials import random_seed
 from tvbo.specify.records import slot_of
 from tvbo.specify.sources.csv_arrays import declared_arrays
 
@@ -20,7 +20,7 @@ class NodeSelection:
         if not getattr(self, "_declares_its_nodes", False) and self.number_of_nodes != getattr(self, "_count_set", None):
             object.__setattr__(self, "_stated_count", self.number_of_nodes or None)
 
-    def _draws_a_subset(self) -> bool:
+    def draws_a_subset(self) -> bool:
         """Whether this network's ``node_selection`` is the random subset of its source's nodes it drew for the count it states (:meth:`_keep_stated_count`), unchanged since, so a rebuild draws it again from the seed it is then given."""
         drawn = getattr(self, "_drawn", None)
         selection = getattr(self, "node_selection", None)
@@ -53,10 +53,10 @@ class NodeSelection:
     def _keep_stated_count(self) -> None:
         """Take the ``number_of_nodes`` this network states beside its source as the number of the source's nodes it keeps.
 
-        All of them when the count is the source's, or states none. A random subset of that many when it is smaller, drawn here from the ``execution.random_seed`` of the experiment building the network (:func:`drawing_from`), and kept as the ``node_selection`` that names the drawn nodes, so a save lists their labels and its reload keeps the same nodes. A rebuild draws again (:meth:`_draws_a_subset`), from the count and the seed it is given then, so a ``--set`` of either draws the subset it names. A larger count is refused, naming both. Beside a ``node_selection`` the network declares, or a drawn one changed since, nothing is drawn: the selection names the nodes itself.
+        All of them when the count is the source's, or states none. A random subset of that many when it is smaller, drawn here from the ``execution.random_seed`` of the experiment building the network (:func:`drawing_from`), and kept as the ``node_selection`` that names the drawn nodes, so a save lists their labels and its reload keeps the same nodes. A rebuild draws again (:meth:`draws_a_subset`), from the count and the seed it is given then, so a ``--set`` of either draws the subset it names. A larger count is refused, naming both. Beside a ``node_selection`` the network declares, or a drawn one changed since, nothing is drawn: the selection names the nodes itself.
         """
         selection, count = getattr(self, "node_selection", None), getattr(self, "_stated_count", None)
-        if (selection is None and count is None) or (selection is not None and not self._draws_a_subset()):
+        if (selection is None and count is None) or (selection is not None and not self.draws_a_subset()):
             return
         carried = [str(label) for label in self.node_labels]
         count = count or len(carried)

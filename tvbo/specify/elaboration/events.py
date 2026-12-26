@@ -1,11 +1,82 @@
-"""What a model's events do to its states, and which of them a backend can apply after a step."""
+"""What sets off an event, which nodes a stimulus reaches and how strongly, what a model's events do to its states, and which of them a backend can apply after a step."""
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.specify.records import keyed_items, normalize_params
+import numpy as np
+
+from tvbo.specify.records import as_list, keyed_items, normalize_params
+
+
+def event_kind(event) -> str:
+    """What sets off *event*, in one spelling: ``stimulus`` for a stimulation and for an event that states no type, else its type."""
+    kind = str(getattr(event, "event_type", None) or "stimulus")
+    return "stimulus" if "stimul" in kind else kind
+
+
+def resolve_events(experiment) -> None:
+    """Lower each event that drives the model (`tvbo.specify.elaboration.stimuli.driving_events`) to the fields code generation reads. Lowering a lowered event changes nothing.
+
+    - ``event_type`` takes the one spelling every backend compares against (`event_kind`).
+    - ``target_variable`` becomes the event's ``name``, under which the generated code hands the signal to the model's equations.
+    - A relative ``dataLocation`` is made absolute from the directory of the recipe, as a network's `data_file` is, since generated code runs from any working directory.
+    - ``target_regions``, labels or indices, becomes the node indices ``nodes``; ``all`` leaves them unset, or every node where there are weights to align.
+    - ``weights`` it does not state are read from ``weight_parameter``, else drawn from ``weight_distribution`` with the distribution's seed. A ``subset`` distribution stays as declared, since a stimulus draws its nodes anew for every trial.
+    - The parameters of its equation join its own.
+
+    Raises:
+        ValueError: A ``weight_parameter`` names no value, a ``weight_distribution`` cannot be sampled, or the weights are not one per node.
+    """
+    from tvbo.specify.elaboration.generators.procedural import draw
+    from tvbo.specify.elaboration.stimuli import driving_events
+    from tvbo.specify.sources import param_io
+
+    events = driving_events(experiment)
+    if not events:
+        return
+    n_nodes = experiment.network.number_of_nodes
+    rows = {str(node.label): row for row, node in enumerate(experiment.network.nodes or [])}
+    source_file = getattr(experiment, "_source_file", None)
+    source_dir = Path(source_file).parent if source_file else None
+    keys = {id(event): key for key, event in keyed_items(experiment.events, "events")}
+    for event in events:
+        key = keys[id(event)]
+        event.event_type = event_kind(event)
+        if event.target_variable:
+            event.name = str(event.target_variable)
+        if event.dataLocation and not Path(str(event.dataLocation)).is_absolute():
+            event.dataLocation = str(((source_dir or Path.cwd()) / str(event.dataLocation)).resolve())
+        nodes, weights = list(event.nodes or []), list(event.weights or [])
+        targets = [str(target) for target in as_list(event.target_regions)]
+        if targets and [target.lower() for target in targets] != ["all"]:
+            nodes = [int(rows.get(target, target)) for target in targets]
+        if event.weight_parameter is not None and not weights:
+            values = param_io.resolve(event.weight_parameter, source_dir=source_dir, context=experiment)
+            if values is None:
+                raise ValueError(
+                    f"event {key!r}: `weight_parameter` {str(event.weight_parameter.name or '<unnamed>')!r} declares no `value`, `source` or `producer`, so there is no weighting to read."
+                )
+            weights = np.asarray(values).ravel()
+        distribution = event.weight_distribution
+        if distribution is not None and str(distribution.name or "").lower() != "subset" and not len(weights):
+            try:
+                weights = draw(distribution, (len(nodes) or n_nodes,), seed=distribution.seed)
+            except ValueError as exc:
+                raise ValueError(f"event {key!r}: `weight_distribution` cannot be sampled: {exc}") from exc
+        if len(weights):
+            nodes = nodes or list(range(n_nodes))
+            if len(weights) != len(nodes):
+                raise ValueError(
+                    f"event {key!r} has {len(weights)} weights and targets {len(nodes)} node(s). A stimulus weighting is aligned with `nodes`, so the two must agree."
+                )
+            event.weights = [float(weight) for weight in weights]
+        if nodes:
+            event.nodes = nodes
+        for name, parameter in keyed_items(getattr(event.equation, "parameters", None), "parameters"):
+            event.parameters.setdefault(name, parameter)  # in place: assigning a mapping turns the slot into a list
 
 
 def affect_assignments(event) -> list[tuple[str, str]]:
@@ -93,6 +164,4 @@ def is_data_driven_event(event: Any) -> bool:
 
     Such an event is emitted as a ``DataInput`` subclass, so the module that holds it needs that import; a condition-triggered event keeps its own bespoke class whatever it carries.
     """
-    if str(getattr(event, "event_type", "stimulus")) in ("continuous", "discrete"):
-        return False
-    return bool(getattr(event, "dataLocation", None))
+    return event_kind(event) not in ("continuous", "discrete") and bool(getattr(event, "dataLocation", None))

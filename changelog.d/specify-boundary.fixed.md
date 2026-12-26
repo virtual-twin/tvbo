@@ -1,0 +1,2 @@
+- A network that keeps a random subset of its source's nodes and is realised per trial draws the subset from the experiment's `execution.random_seed`, as its build does; the realisations always drew it from seed 0.
+- The overview plot of a network draws a parameter stated on its edges target by source, as it draws the weights; it was transposed, and a network whose node ids are not its rows raised an `IndexError`.

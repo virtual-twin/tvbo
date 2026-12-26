@@ -534,7 +534,7 @@ def network_array(net, output: str, name: str):
     spellings = set(net._matrix_names(output))
     held = not output.startswith("nodes.") and (
         any(str(n).lower() in spellings for n in net.matrix_names)
-        or bool(net._placed_edges() and net.carries(output))
+        or bool(net.placed_edges() and net.carries(output))
         or net._declares_layer(
             net.edges or [], output
         )  # a layer declared with `used:` or `producer:` is read on demand and listed nowhere before

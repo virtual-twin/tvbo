@@ -226,7 +226,7 @@ def plot_graph(
 
     # Threshold edges
     if threshold_percentile > 0:
-        threshold_graph(G, network._weights_matrix(), threshold_percentile)
+        threshold_graph(G, network.matrix("weight", format="dense"), threshold_percentile)
 
     # Resolve node positions
     resolved_pos = resolve_positions(

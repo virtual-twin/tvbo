@@ -23,7 +23,7 @@ import numpy as np
 import yaml
 
 from tvbo.specify.datamodel import Network
-from tvbo.specify.methods.network.connectome import connectome_from_tractogram, ensure_mrtrix
+from tvbo.specify.sources.mrtrix import connectome_from_tractogram, ensure_mrtrix
 
 ROOT = Path(__file__).resolve().parent.parent
 ATLAS_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases"

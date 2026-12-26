@@ -82,3 +82,12 @@ def names_a_network(ref, source_dir=None) -> Path | None:
     if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")):
         return None
     return network_file(getattr(ref, "iri", None), source_dir)
+
+
+def reference_from(folder: Path, target: Path) -> str:
+    """*target* as a record in *folder* names it: relative to *folder*, or absolute when the two share no directory below the filesystem root, as on another volume or drive."""
+    try:
+        shared = os.path.commonpath([target, folder])
+    except ValueError:
+        return str(target)
+    return str(target) if shared == target.anchor else os.path.relpath(target, folder)

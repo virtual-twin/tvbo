@@ -1,6 +1,6 @@
 """``edge.source`` is a ``Node.id``, and the graph builders must read it as one.
 
-``Network.node_index_map`` is the authority: ``Node.id`` is a ``dcterms:identifier``, not a position, so a network may declare ``[{id: 1}, {id: 2}]`` and its edges then address nodes by those ids while the matrices stay indexed by declaration order. ``_edge_matrix`` resolves endpoints that way; ``graph`` and ``create_graph`` key their nodes by ``node.id`` and so must use the endpoint directly. Treating it as a position instead is invisible whenever the ids happen to equal the positions, which is every network in the database — hence these tests declare ids that do not.
+``Network.node_index_map`` is the authority: ``Node.id`` is a ``dcterms:identifier``, not a position, so a network may declare ``[{id: 1}, {id: 2}]`` and its edges then address nodes by those ids while the matrices stay indexed by declaration order. ``edge_matrix`` resolves endpoints that way; ``graph`` and ``create_graph`` key their nodes by ``node.id`` and so must use the endpoint directly. Treating it as a position instead is invisible whenever the ids happen to equal the positions, which is every network in the database — hence these tests declare ids that do not.
 """
 
 import numpy as np
@@ -41,7 +41,7 @@ def test_create_graph_agrees_with_the_graph_property():
 
 
 def test_the_weights_matrix_places_the_edge_where_the_graph_does():
-    """``_edge_matrix`` is target-by-source, so a 1 -> 2 edge lands at ``[1, 0]``."""
+    """``edge_matrix`` is target-by-source, so a 1 -> 2 edge lands at ``[1, 0]``."""
     W = _two_node_network(directed=True).weights_matrix
     assert W.shape == (2, 2)
     assert W[1, 0] == pytest.approx(0.75)

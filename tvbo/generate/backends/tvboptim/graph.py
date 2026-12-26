@@ -56,12 +56,12 @@ def length_clock_factor(experiment) -> float:
 
     The graph's ``lengths`` leaf holds lengths on that clock and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Every writer of the ``lengths`` leaf scales by this factor: `create_network`, a grid exploration axis on the tract lengths, and each trial's realisation of a network built anew per trial; a writer that does not (`_unscaled_writers`) is refused where the factor is not 1. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
-    from tvbo.specify.methods.network.trials import realised_per_trial
+    from tvbo.specify.elaboration.trials import realised_per_trial
 
     network = slot_of(experiment, "network", None)
     if not (realised_per_trial(network) or network_writers(experiment, ("length",))):
         return experiment.derived_delay_clock_factor()
-    factor = network.length_over_speed_factor(experiment._clock())
+    factor = network.length_over_speed_factor(experiment.clock())
     _refuse_unscaled(
         experiment,
         "lengths",
@@ -75,7 +75,7 @@ def length_clock_factor(experiment) -> float:
 def edge_delay_clock_factor(experiment) -> float:
     """The factor that brings a delay stated on an edge, in the network's time unit, onto the integration's clock (`Network.edge_delay_clock_factor`), which the graph's ``delays`` leaf is on; a grid exploration axis on ``network.edges.delay`` is scaled by it, and a writer that does not scale (`_unscaled_writers`) is refused where it is not 1."""
     network = experiment.network
-    factor = network.edge_delay_clock_factor(experiment._clock())
+    factor = network.edge_delay_clock_factor(experiment.clock())
     _refuse_unscaled(
         experiment,
         "delays",
@@ -127,7 +127,7 @@ def refuse_unrenderable_declared_delays(experiment) -> None:
     The emitted graph of such a network holds the stated delays themselves, computed once before it is built. A declared delay (`Network.declares_delays`) is read here once as the experiment integrates it (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network that declares its delays and is built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed or tract length, would write a graph leaf that does not exist and move nothing, whether the delays are declared or stated on the edges. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that states no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
     """
     from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.methods.network.trials import realised_per_trial
+    from tvbo.specify.elaboration.trials import realised_per_trial
 
     network = slot_of(experiment, "network", None)
     states_delays = slot_of(network, "states_delays", None)
@@ -205,7 +205,7 @@ def _callable_wants(ref, argument: str, source_dir=None) -> bool:
     """
     import importlib
 
-    from tvbo.specify.methods.network.sources import source_dir_on_path
+    from tvbo.specify.sources.code_source import source_dir_on_path
 
     try:
         with source_dir_on_path(source_dir):
@@ -256,7 +256,7 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
     else:
         raw = network.matrix("weight", apply_transforms=False) if hasattr(network, "matrix") else None
         n_nodes = None if raw is None else raw.shape[0]
-    weight_names = network._layer_names("weight")
+    weight_names = network.layer_names("weight")
     transforms: list[tuple[str, list[str]]] = []
     const_env: list[str] = []
     const_seen: set[str] = set()
@@ -269,8 +269,8 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
             const_seen.add(name)
 
     def _sourced(t) -> dict:
-        """The transform *t*'s own ``used:`` arguments, as the runtime binds them (:meth:`Network._sourced_arguments`)."""
-        return network._sourced_arguments(t) if hasattr(network, "_sourced_arguments") else {}
+        """The transform *t*'s own ``used:`` arguments, as the runtime binds them (:meth:`Network.sourced_arguments`)."""
+        return network.sourced_arguments(t) if hasattr(network, "sourced_arguments") else {}
 
     def _resolver(t):
         sourced = _sourced(t)
@@ -498,7 +498,7 @@ def collect_used_argument_arrays(experiment: Any) -> dict[str, list]:
 
     from tvbo.specify.sources import dataref
 
-    context = experiment._reference_context() if hasattr(experiment, "_reference_context") else {}
+    context = experiment.reference_context() if hasattr(experiment, "reference_context") else {}
     arrays: dict[str, list] = {}
     for obs_name, obs in keyed_items(slot_of(experiment, "observations", None), "observations"):
         for index, step in enumerate(as_list(slot_of(obs, "pipeline", None))):

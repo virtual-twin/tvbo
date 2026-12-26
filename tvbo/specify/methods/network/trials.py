@@ -1,64 +1,11 @@
 """A network drawn anew for every trial, and the seed each draw takes."""
 
-from contextlib import contextmanager
-from contextvars import ContextVar
-
 import numpy as np
 
-from tvbo.specify.elaboration.connections import transform_target
-from tvbo.specify.methods._runtime import datamodel_module
-from tvbo.specify.methods.network.names import is_length_name
+from tvbo.specify.elaboration.connections import is_length_name, transform_target
+from tvbo.specify.elaboration.trials import realised_per_trial, realising
 from tvbo.specify.methods.network.nodes import same_node_data
 from tvbo.specify.records import keyed_items, normalize_params
-
-_RANDOM_SEED: ContextVar[int | None] = ContextVar("tvbo_network_random_seed", default=None)
-
-
-TRIAL: ContextVar[int | None] = ContextVar("tvbo_network_trial", default=None)
-
-
-@contextmanager
-def drawing_from(seed: int | None):
-    """Within the block, a network that keeps a random subset of its source's nodes draws it from *seed*, the ``execution.random_seed`` of the experiment building it. ``None`` states nothing, so the block sees whatever an enclosing one stated."""
-    if seed is None:
-        yield
-        return
-    token = _RANDOM_SEED.set(int(seed))
-    try:
-        yield
-    finally:
-        _RANDOM_SEED.reset(token)
-
-
-def random_seed() -> int:
-    """The seed a network's random subset is drawn from: the one :func:`drawing_from` states, else the ``random_seed`` an experiment's ``execution`` defaults to."""
-    seed = _RANDOM_SEED.get()
-    return datamodel_module().ExecutionConfig.model_fields["random_seed"].default if seed is None else seed
-
-
-def realised_per_trial(network) -> bool:
-    """Whether *network* is built anew for each trial of an ``n_trials`` ensemble (``realisation: trial``)."""
-    return "trial" in str(getattr(network, "realisation", None) or "")
-
-
-def trial_seed(seed: int, trial: int) -> int:
-    """The seed a seeded part of a network realised per trial is called with for trial *trial*: numpy's `SeedSequence` of the declared *seed* and the trial index, a 32-bit integer that depends on that pair alone, never on the other trials or the order they run in."""
-    return int(np.random.SeedSequence([int(seed), int(trial)]).generate_state(1)[0])
-
-
-@contextmanager
-def _realising(trial: int):
-    """Within the block, a network realised per trial builds the realisation of trial *trial*."""
-    token = TRIAL.set(int(trial))
-    try:
-        yield
-    finally:
-        TRIAL.reset(token)
-
-
-def realised_trial(network) -> int | None:
-    """The trial whose realisation *network* builds: the one :func:`_realising` names, else trial 0, which the base run integrates and a result freezes beside it; None on a network built once per run."""
-    return (TRIAL.get() or 0) if realised_per_trial(network) else None
 
 
 class Trials:
@@ -67,7 +14,7 @@ class Trials:
     def trial_realisations(self, n_trials: int) -> dict[str, np.ndarray | None]:
         """The weights and tract lengths of this network as realised for each trial ``0 .. n_trials - 1``, stacked on a leading trial axis, as an exploration hands them to its trials.
 
-        Each realisation is this network resolved again within :func:`_realising`, so its generator and its seeded transforms run as the network's own build runs them, each with the seed :func:`trial_seed` derives from its declared one and the trial. Outside that block the network is trial 0's realisation, and it is resolved once more afterwards to be that again. ``weights`` holds the matrix the graph integrates, transforms applied. ``lengths`` is ``None`` when every realisation keeps trial 0's tract lengths, so a stack that would repeat one matrix is not held.
+        Each realisation is this network resolved again within :func:`realising`, so its generator and its seeded transforms run as the network's own build runs them, each with the seed :func:`trial_seed` derives from its declared one and the trial. Outside that block the network is trial 0's realisation, and it is resolved once more afterwards to be that again. ``weights`` holds the matrix the graph integrates, transforms applied. ``lengths`` is ``None`` when every realisation keeps trial 0's tract lengths, so a stack that would repeat one matrix is not held.
 
         Raises:
             ValueError: The network is built once per run; nothing in it is seeded, so every trial would integrate one network; or a realisation changes a node's label, position or parameters, which every trial shares.
@@ -83,9 +30,9 @@ class Trials:
         weights, lengths = [], []
         try:
             for trial in range(n_trials):
-                with _realising(trial):
+                with realising(trial):
                     self.invalidate_resolution()
-                    self._resolve(source_dir=source_dir)
+                    self.resolve(source_dir=source_dir)
                     record = self._node_record()
                     if record != nodes and not same_node_data(record, nodes):
                         changed = next(
@@ -99,7 +46,7 @@ class Trials:
                     lengths.append(self.matrix("length", format="dense"))
         finally:
             self.invalidate_resolution()
-            self._resolve(source_dir=source_dir)
+            self.resolve(source_dir=source_dir)
         varied = lengths[0] is not None and any(not np.array_equal(np.asarray(m), np.asarray(lengths[0])) for m in lengths[1:])
         return {
             "weights": np.stack(weights),

@@ -324,3 +324,24 @@ class NodeSelectedStore:
     def _what(self, key: str) -> str:
         """How an error names one stored array: its path and the companion that holds it."""
         return f"`{key}` in {Path(self._path).name}"
+
+
+def companion_name(store) -> str:
+    """The file name of the companion *store* reads, for an error to name."""
+    return getattr(getattr(store, "_path", None), "name", "its companion")
+
+
+def unheld_weight(name, store) -> KeyError:
+    """The error for a weight the sidecar declares as *name* and the companion *store* does not hold, which `matrix` raises rather than serve zeros and `save` rather than write a network without it."""
+    return KeyError(f"The sidecar declares the layer {name!r}, and {companion_name(store)} does not hold it.")
+
+
+def read_held(store, name):
+    """The layer *name* from the companion *store*, which holds it.
+
+    A layer the companion holds and cannot read, such as a group without its ``data``, raises ``OSError`` naming the layer and the companion, chained to the reader's error. h5py raises a ``KeyError`` for it, which a caller that takes a ``KeyError`` for an absent layer would read as one.
+    """
+    try:
+        return store[name]
+    except KeyError as exc:
+        raise OSError(f"{companion_name(store)} holds the layer {name!r}, and it cannot be read: {exc}") from exc

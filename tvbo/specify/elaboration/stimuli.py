@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from tvbo.specify.elaboration.distributions import samples_over_time
+from tvbo.specify.elaboration.events import event_kind
 from tvbo.specify.records import keyed_items
 
 
@@ -19,7 +20,6 @@ def write_out_stimuli(experiment):
     """
     from tvbo.specify.elaboration.elaborate import shared_copy
     from tvbo.specify.elaboration.nodes import dynamics_library
-    from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
     if not any(map(is_equation_of_time, active_stimulus_events(experiment))):
         return experiment
@@ -52,11 +52,10 @@ def refuse_unread_stimuli(experiment) -> None:
         ValueError: Such an event, by its name and that of each model.
     """
     from tvbo.specify.elaboration.nodes import dynamics_library
-    from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
     models = dynamics_library(experiment).values()
     for event in active_stimulus_events(experiment) if models else ():
-        if "stimul" not in str(event.event_type):
+        if event_kind(event) != "stimulus":
             continue
         for model in models:
             if event.name in model.derived_variables or event.name in model.derived_parameters:
@@ -78,12 +77,9 @@ def is_equation_of_time(event) -> bool:
 
 def _weights(event, network) -> list[float]:
     """What the signal of *event* is multiplied by at each node of *network*, in declaration order."""
-    from tvbo.specify.elaboration.nodes import declared_node_count
-
-    count = declared_node_count(network)
     if not event.nodes:
-        return [1.0] * count
-    weights = [0.0] * count
+        return [1.0] * network.number_of_nodes
+    weights = [0.0] * network.number_of_nodes
     for row, weight in zip(event.nodes, event.weights or [1.0] * len(event.nodes), strict=True):
         weights[int(row)] = float(weight)
     return weights
@@ -175,9 +171,14 @@ def _calls(name: str, text: str) -> bool:
 
 def stimulus_of_time(event) -> bool:
     """Whether *event* is a stimulus whose signal is an equation of time: not triggered by a state condition, and read neither from a recording (`dataLocation`) nor from another run's output (a `data` parameter)."""
-    kind = str(getattr(event, "event_type", None) or "stimulus").lower()
     names = {str(getattr(p, "name", None) or key) for key, p in keyed_items(getattr(event, "parameters", None), "parameters")}
-    return "stimul" in kind and not getattr(event, "dataLocation", None) and "data" not in names
+    return event_kind(event) == "stimulus" and not getattr(event, "dataLocation", None) and "data" not in names
+
+
+def driving_events(experiment: Any) -> list:
+    """The events of the experiment that act on a state or an input of its model: stimuli, and what a condition or a time triggers."""
+    events = keyed_items(getattr(experiment, "events", None), "events")
+    return [event for _, event in events if event_kind(event) in ("stimulus", "continuous", "discrete")]
 
 
 def active_stimulus_events(experiment: Any) -> list:
@@ -186,12 +187,6 @@ def active_stimulus_events(experiment: Any) -> list:
     Selects stimulus/continuous/discrete events from ``experiment.events``, excluding any event that a ``fisher`` analysis observation names as its ``target``: that event is metadata for the linear-response computation (stimulated variable, node mask, swept amplitude) and is never integrated in time, so it must not emit an ExternalInput class.
     Raises ``ValueError`` when an active event's name cannot spell the ``<name>Input`` class the stimulus template emits for it, which would otherwise land as a syntax error in the generated module rather than as a message about the recipe.
     """
-    items = keyed_items(getattr(experiment, "events", None), "events")
-
-    def _is_input(ev):
-        et = str(getattr(ev, "event_type", "stimulus") or "stimulus").lower()
-        return ("stimul" in et) or (et in ("continuous", "discrete"))
-
     targets = set()
     for _name, obs in keyed_items(getattr(experiment, "observations", None), "observations"):
         an = getattr(obs, "analysis", None)
@@ -200,7 +195,8 @@ def active_stimulus_events(experiment: Any) -> list:
             if t:
                 targets.add(str(t))
 
-    active = [ev for k, ev in items if _is_input(ev) and str(k) not in targets]
+    analysed = {id(event) for key, event in keyed_items(getattr(experiment, "events", None), "events") if str(key) in targets}
+    active = [event for event in driving_events(experiment) if id(event) not in analysed]
 
     for ev in active:
         cn = str(ev.name) + "Input"

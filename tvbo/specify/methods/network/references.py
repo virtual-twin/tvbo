@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from tvbo.specify.elaboration.connections import array_key
 from tvbo.specify.methods._references import Referencing
-from tvbo.specify.methods.network.names import array_key
 from tvbo.specify.records import keyed_items
 
 if TYPE_CHECKING:
@@ -129,7 +129,7 @@ class References(Referencing):
         return cache[id(ref)][1]
 
     @staticmethod
-    def _sourced_arguments(func) -> dict:
+    def sourced_arguments(func) -> dict:
         """The arguments of the transform *func* declared with ``used:``, as ``{argument name: Argument}``."""
         return {
             str(key): arg
@@ -139,7 +139,7 @@ class References(Referencing):
 
     def sources_layer(self, name: str) -> bool:
         """Whether the layer *name* is read through a ``used:`` reference, so it has no values until :meth:`bind_references` names the run."""
-        names = self._layer_names(name)
+        names = self.layer_names(name)
         return any(
             str(getattr(edge, "label", "") or "").lower() in names and getattr(edge, "used", None) is not None
             for edge in self.edges or []
@@ -152,7 +152,7 @@ class References(Referencing):
     def _own_references(self) -> list:
         """The ``used:`` references this network declares: its layers' in edge order, then its transform arguments'."""
         refs = [edge.used for edge in self.edges or [] if getattr(edge, "used", None) is not None]
-        return refs + [arg.used for t in self.transforms or [] for arg in self._sourced_arguments(t).values()]
+        return refs + [arg.used for t in self.transforms or [] for arg in self.sourced_arguments(t).values()]
 
     def declared_references(self) -> list:
         """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.selection.with_label_references`)."""

@@ -25,20 +25,27 @@ def elaborate(experiment):
     Raises:
         ValueError: A LaTeX formula cannot be read, a transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, a stimulus drives nothing any model reads, or the delays of a network that declares them cannot be read.
     """
+    from tvbo.specify.elaboration.events import resolve_events
+    from tvbo.specify.elaboration.observations import fill_curated_observations, refuse_unknown_measures
+    from tvbo.specify.elaboration.optimization import (
+        refuse_undefined_losses,
+        refuse_unhonoured_controls,
+        refuse_unobservable_iterates,
+    )
     from tvbo.specify.elaboration.stimuli import refuse_unread_stimuli
 
     elaborated = shared_copy(experiment)
     _spell_out_latex(elaborated)
-    elaborated._fill_curated_observations()
+    fill_curated_observations(elaborated)
     _resolve_coupling(elaborated)
     elaborated.integration.enrich()
     _fill_parameters_only_nodes_state(elaborated)
-    elaborated._resolve_events()
+    resolve_events(elaborated)
     refuse_unread_stimuli(elaborated)
-    elaborated._validate_network_observations()
-    elaborated._validate_trajectory_observations()
-    elaborated._validate_optimization_losses()
-    elaborated._validate_fit_controls()
+    refuse_unknown_measures(elaborated)
+    refuse_unobservable_iterates(elaborated)
+    refuse_undefined_losses(elaborated)
+    refuse_unhonoured_controls(elaborated)
     _resolve_delay_flags(elaborated)
     return elaborated
 
@@ -154,23 +161,19 @@ def _resolve_delay_flags(experiment) -> None:
 
     The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
     """
-    from tvbo.specify.datamodel import Network
-    from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.methods.network.delays import NoDelays
+    from tvbo.specify.elaboration.connections import NoDelays, network_couplings
 
     network = experiment.network
-    conn = network if isinstance(network, Network) else Network.from_datamodel(network)
-    conn.refuse_transforms_without_a_layer()
+    network.refuse_transforms_without_a_layer()
 
     must_read = False
     try:
-        step, clock = experiment._delay_step(), experiment._clock()
-        if conn.delays_await_binding() or network_writers(experiment, ("length", "delay")):
+        if network.delays_await_binding() or network_writers(experiment, ("length", "delay")):
             return
         integrates_delays = any(coup.delayed for coup in network_couplings(network).values())
-        must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
+        must_read = network.delays_read_references() or (integrates_delays and network.delay_source() is not None)
         try:
-            delays = conn.integrated_delays(step, clock)
+            delays = experiment.network_delays()
         except NoDelays:
             delays = None
         except Exception:
@@ -263,7 +266,9 @@ def _spell_out_latex(experiment) -> None:
 
 
 def texts(equation) -> list[tuple]:
-    """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text."""
+    """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text; none for no equation."""
+    if equation is None:
+        return []
     return [
         (part, slot, text)
         for part in (equation, *(equation.conditionals or []))

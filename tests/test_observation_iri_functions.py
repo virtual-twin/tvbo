@@ -5,7 +5,7 @@ An observation model whose pipeline calls helper functions by name (an HRF kerne
 """
 
 from tvbo.specify import datamodel as dm
-from tvbo.specify.methods.observation import populate_observation_from_iri
+from tvbo.specify.elaboration.observations import populate_observation_from_iri
 
 
 def test_bold_tvb_pipeline_steps_are_function_calls():

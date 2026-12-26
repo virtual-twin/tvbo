@@ -1,6 +1,5 @@
 """Where a network that names a source takes its nodes and layers from: a file, a BIDS folder, a parcellation, another network."""
 
-import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -10,13 +9,14 @@ import numpy as np
 
 from tvbo.explore.database import curated_key, local_name, record_name
 from tvbo.explore.database.networks import NETWORK_DIR
+from tvbo.specify.elaboration.trials import TRIAL, realised_per_trial
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.methods.network.catalogue import normative_layers, normative_network
 from tvbo.specify.methods.network.delays import default_conduction_speed, ensure_conduction_speed
 from tvbo.specify.methods.network.edges import is_listed_edge, read_or_listed
-from tvbo.specify.methods.network.trials import TRIAL, realised_per_trial
 from tvbo.specify.records import is_unset, slot_of, to_dict
 from tvbo.specify.sources.csv_arrays import csv_link_slots, declared_arrays, file_slots, is_csv
+from tvbo.specify.sources.files import reference_from
 from tvbo.specify.sources.origin import current_source_dir
 
 if TYPE_CHECKING:
@@ -43,35 +43,6 @@ def reading(network, layer: str):
         yield
     finally:
         _READING.reset(token)
-
-
-@contextmanager
-def source_dir_on_path(source_dir):
-    """Temporarily prepend ``source_dir`` to ``sys.path`` so modules living beside a study YAML (graph builders, transform callables) import by bare name.
-
-    Skips insertion when ``source_dir`` is falsy or already on the path, and only removes what it added.
-    """
-    src = str(Path(source_dir).resolve()) if source_dir else None
-    added = bool(src) and src not in os.sys.path
-    if added:
-        os.sys.path.insert(0, src)
-    try:
-        yield
-    finally:
-        if added:
-            try:
-                os.sys.path.remove(src)
-            except ValueError:
-                pass
-
-
-def reference_from(folder: Path, target: Path) -> str:
-    """*target* as a record in *folder* names it: relative to *folder*, or absolute when the two share no directory below the filesystem root, as on another volume or drive."""
-    try:
-        shared = os.path.commonpath([target, folder])
-    except ValueError:
-        return str(target)
-    return str(target) if shared == target.anchor else os.path.relpath(target, folder)
 
 
 def _vocabularies_from(name: str | None, parameters: dict) -> list[str]:
@@ -137,7 +108,7 @@ class Sources:
     def settle(self, source_dir: str | Path | None = None) -> None:
         """Give this network what it runs with, from what it declares; idempotent, and a no-op once resolved.
 
-        ``number_of_nodes`` and the nodes list are made to agree, a count alone making up placeholder nodes; an ``edge_matrix_files`` matrix fixes the count and loads as the weight layer; a network declaring no ``conduction_speed`` takes the default; the connectivity is materialised by `_resolve` against *source_dir*, the directory of the recipe being loaded when none is given, which also applies the nodes declared by ``label``; and a network with no nodes, no count and no source is a single node, a runtime default the record itself never states. A network a loader read with a companion attached takes that single node before resolving, so a sidecar that lists no node beside a companion storing more is refused as listing none. The count the network states beside its source, unless it lists its own nodes, is kept as the number of the source's nodes it keeps (`_keep_stated_count`).
+        ``number_of_nodes`` and the nodes list are made to agree, a count alone making up placeholder nodes; an ``edge_matrix_files`` matrix fixes the count and loads as the weight layer; a network declaring no ``conduction_speed`` takes the default; the connectivity is materialised by `resolve` against *source_dir*, the directory of the recipe being loaded when none is given, which also applies the nodes declared by ``label``; and a network with no nodes, no count and no source is a single node, a runtime default the record itself never states. A network a loader read with a companion attached takes that single node before resolving, so a sidecar that lists no node beside a companion storing more is refused as listing none. The count the network states beside its source, unless it lists its own nodes, is kept as the number of the source's nodes it keeps (`_keep_stated_count`).
         """
         if getattr(self, "_resolved", False):
             return
@@ -154,7 +125,7 @@ class Sources:
         source_dir = str(source_dir) if source_dir else current_source_dir()
         if source_dir:
             object.__setattr__(self, "_source_dir", source_dir)
-        self._resolve(source_dir=source_dir)
+        self.resolve(source_dir=source_dir)
         if not self.nodes and not self.number_of_nodes:
             self._one_placeholder_node()
 
@@ -173,7 +144,7 @@ class Sources:
     def _is_materialized(self) -> bool:
         """Return True when this Network already carries connectivity data.
 
-        A Network is "materialized" if it has cached weight matrices, a lazy array store (h5 companion), or an edge it lists between two of its own nodes. A layer entry only names, sources or produces a layer and a route runs to another network, so a network whose edges are all of those holds no connectivity and its source still loads. Used by ``_resolve`` to short-circuit when no further loading is required.
+        A Network is "materialized" if it has cached weight matrices, a lazy array store (h5 companion), or an edge it lists between two of its own nodes. A layer entry only names, sources or produces a layer and a route runs to another network, so a network whose edges are all of those holds no connectivity and its source still loads. Used by ``resolve`` to short-circuit when no further loading is required.
         """
         return self._holds_arrays() or any(is_listed_edge(e) for e in getattr(self, "edges", None) or [])
 
@@ -195,7 +166,7 @@ class Sources:
             return f"`graph_generator: {getattr(self.graph_generator, 'type', None) or getattr(self.graph_generator, 'name', None)}`"
         return None
 
-    def _resolve(self, source_dir: str | Path | None = None) -> None:
+    def resolve(self, source_dir: str | Path | None = None) -> None:
         """Materialise this Network's connectivity from its declarative spec.
 
         Single source of truth for "given the YAML, populate the matrices".
@@ -266,12 +237,12 @@ class Sources:
         object.__setattr__(self, "_count_set", self.number_of_nodes)
 
     def invalidate_resolution(self) -> None:
-        """Drop everything ``_resolve`` materialised, so the next access rebuilds it.
+        """Drop everything ``resolve`` materialised, so the next access rebuilds it.
 
         Resolution is idempotent and latches, which is what stops a network being rebuilt on every access — and what makes a spec edited AFTER load silently inert. A caller that changes the declaration (a ``--set`` on a graph_generator parameter, a swapped parcellation) has to say so, or the run reports the new value and integrates the old matrix. A node selection this object applied is taken back (:meth:`_undo_node_selection`), so the rebuild selects again from what the source delivers; a random subset it drew leaves the count the network states, from which the rebuild draws again (:meth:`_keep_stated_count`). What the ``used:`` references read is dropped with the rest, so they are read again for the nodes the rebuild keeps. A ``number_of_nodes`` written on the network since it was resolved, before or after this call, is the count the rebuild keeps (:meth:`_take_written_count`).
         """
         self._take_written_count()
-        drawn = self._draws_a_subset()
+        drawn = self.draws_a_subset()
         self._undo_node_selection()
         if drawn:
             self.number_of_nodes = self._stated_count  # the count it states, from which the rebuild draws again
@@ -411,7 +382,7 @@ class Sources:
     def _resolve_from_parcellation(self) -> None:
         """Populate self from a parcellation + tractogram normative DB lookup.
 
-        The curated network the database holds for them and the network's other BIDS entities (:func:`normative_network`) gives the weights, the lengths and the labelled, positioned nodes, and each array it declares as its own, with its declaration (:meth:`_take_declarations`), such as each Schaefer2018 parcel's functional network. Each node's hemisphere then comes from its atlas's terminology (:meth:`_declare_hemispheres`). So the network describes itself as the atlas does, and a save of it reads back without the atlas. A lookup that matches no curated network is refused, naming the entities and what the database holds nearest (:func:`no_curated_network_with`), and so is one that matches several, naming them and the entities that tell them apart (:func:`_several_curated_networks_with`), and a parcellation that names no atlas. It runs only on a network that lists no nodes of its own (:meth:`_resolve`), so the nodes it finds are at most the placeholders of a count, which the curated network's replace.
+        The curated network the database holds for them and the network's other BIDS entities (:func:`normative_network`) gives the weights, the lengths and the labelled, positioned nodes, and each array it declares as its own, with its declaration (:meth:`_take_declarations`), such as each Schaefer2018 parcel's functional network. Each node's hemisphere then comes from its atlas's terminology (:meth:`_declare_hemispheres`). So the network describes itself as the atlas does, and a save of it reads back without the atlas. A lookup that matches no curated network is refused, naming the entities and what the database holds nearest (:func:`no_curated_network_with`), and so is one that matches several, naming them and the entities that tell them apart (:func:`_several_curated_networks_with`), and a parcellation that names no atlas. It runs only on a network that lists no nodes of its own (:meth:`resolve`), so the nodes it finds are at most the placeholders of a count, which the curated network's replace.
         """
         parc = self.parcellation
         atlas = slot_of(parc, "atlas")
@@ -503,7 +474,7 @@ class Sources:
             if isinstance(sub, datamodel_module().Network) and getattr(sub, "_resolved", False):
                 continue
             if isinstance(sub, datamodel_module().Network):
-                sub._resolve(source_dir=source_dir)
+                sub.resolve(source_dir=source_dir)
                 continue
             # dict or datamodel Network → build the enhanced subclass, which resolves its graph_generator during construction; `to_dict` states an enum by its text, which the constructor reads back.
             spec = sub if isinstance(sub, dict) else to_dict(sub)
@@ -553,7 +524,7 @@ class Sources:
 
         # from_file → load_network already resolves the network on construction; the explicit _resolve() is a harmless idempotent guard.
         net = cls.from_file(path)
-        net._resolve()
+        net.resolve()
         vals = []
         for node in net.nodes or []:
             node_params = getattr(node, "parameters", None) or {}

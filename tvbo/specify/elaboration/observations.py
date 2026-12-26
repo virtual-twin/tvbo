@@ -14,7 +14,9 @@ from typing import Any
 
 import numpy as np
 
+from tvbo.specify.elaboration.names import reject_unnamed_members
 from tvbo.specify.elaboration.values import parameter_value, to_numeric
+from tvbo.specify.records import keyed_items
 
 
 def tvb_iround(value: float) -> int:
@@ -192,3 +194,57 @@ def canonical_observation_ref(value: Any, observation_names: Any) -> Any:
         return value
     rest = value.split(".", 1)[1]
     return rest if rest.split(".", 1)[0] in set(observation_names or ()) else value
+
+
+def populate_observation_from_iri(obs, functions_sink=None) -> bool:
+    """Fill an observation from the curated model its ``iri`` names, and collect its functions.
+
+    The filling itself is :meth:`IriEnrichable.enrich`, which every class the schema gives an ``iri`` carries: the curated record supervenes nowhere, so ``source``/``period`` overrides stay in force while the curated hemodynamic pipeline fills in.
+
+    What is specific to an observation is where its ``functions`` go. A curated model ships the helper functions its pipeline calls by name — an HRF kernel, a downsample, a convolution — and codegen reads those from ``experiment.functions``, not from the observation. Given a ``functions_sink`` (a mutable name -> Function mapping) they are merged there instead, a function the experiment already declares winning.
+
+    Returns True if a curated model was found, False otherwise.
+    """
+    if not getattr(obs, "iri", None):
+        return False
+    try:
+        obs.enrich(source="database")
+    except LookupError:
+        if not any(getattr(obs, slot, None) for slot in ("pipeline", "class_reference", "dynamics")):
+            raise LookupError(
+                f"Observation {getattr(obs, 'name', None)!r} names {obs.iri!r}, which no curated record answers, "
+                "and declares no pipeline, class reference or dynamics of its own; every backend would render it as something else."
+            ) from None
+        return False
+
+    if functions_sink is not None:
+        for name, function in keyed_items(getattr(obs, "functions", None), "functions"):
+            if name not in functions_sink:
+                functions_sink[name] = function
+    return True
+
+
+def fill_curated_observations(experiment) -> None:
+    """Fill each observation that names a curated model by ``iri`` from that model, and add the helper functions its pipeline calls to ``functions``, where one the experiment already declares wins."""
+    if experiment.functions is None:
+        experiment.functions = {}
+    declared = len(experiment.functions)
+    for _, observation in keyed_items(experiment.observations, "observations"):
+        if observation is not None:
+            populate_observation_from_iri(observation, functions_sink=experiment.functions)
+    if len(experiment.functions) > declared:
+        reject_unnamed_members(experiment)  # a curated model may key a function badly too
+
+
+def refuse_unknown_measures(experiment) -> None:
+    """Hold every ``network.observations.<measure>`` an observation references to the network's ``observational_measures``, where it declares any: names only, no data load, so a measure the network lacks is refused by name instead of failing as a ``NameError`` in generated JAX."""
+    measures = experiment.network_observation_measures
+    declared = set(getattr(experiment.network, "observational_measures", None) or [])
+    for name, measure in measures.items():
+        if declared and measure not in declared:
+            raise ValueError(
+                f"Observation '{name}' sources 'network.observations."
+                f"{measure}', but network '{getattr(experiment.network, 'label', '?')}' "
+                f"declares observational_measures={sorted(declared)}. "
+                f"Add '{measure}' to the network or fix the observation source."
+            )

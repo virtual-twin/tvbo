@@ -9,23 +9,18 @@ from tvbo.specify.records import keyed_items
 def stimulus_waveforms(experiment) -> dict:
     """``{name: expression in t}`` for every stimulus of *experiment* that is one signal in time.
 
-    The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.specify.elaboration.stimuli.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, a condition-triggered (``continuous``/``discrete``) event fires on the state and a data-driven one (``dataLocation``) is already a file, so both are left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
+    The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.specify.elaboration.stimuli.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, one whose signal is no equation of time (:func:`~tvbo.specify.elaboration.stimuli.stimulus_of_time`), triggered by the state or played from a recording, is left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
     """
     from sympy import Symbol
 
-    from tvbo.specify.elaboration.events import is_data_driven_event
-    from tvbo.specify.elaboration.stimuli import active_stimulus_events
+    from tvbo.specify.elaboration.stimuli import active_stimulus_events, stimulus_of_time
     from tvbo.specify.equations.expression import parse_eq
 
     t = Symbol("t")
     waveforms = {}
     for event in active_stimulus_events(experiment):
         rhs = getattr(getattr(event, "equation", None), "rhs", None)
-        if (
-            rhs is None
-            or is_data_driven_event(event)
-            or str(getattr(event, "event_type", "")).lower() in ("continuous", "discrete")
-        ):
+        if rhs is None or not stimulus_of_time(event):
             continue
         values = {
             str(k): float(p.value)

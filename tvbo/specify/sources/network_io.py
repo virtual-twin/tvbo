@@ -111,12 +111,12 @@ def _as_stored(value, binary_format: str):
 
 
 def _name_files_from(sidecar: Path, meta: dict) -> None:
-    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.csv_arrays.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.methods.network.sources.reference_from``), which is how every reader of a sidecar takes a companion to be named."""
+    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.csv_arrays.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.sources.files.reference_from``), which is how every reader of a sidecar takes a companion to be named."""
     for record, slot in file_slots(meta):
         name = record.get(slot)
         if isinstance(name, str) and name.startswith("bids:"):
-            from tvbo.specify.methods.network.sources import reference_from
             from tvbo.specify.sources.bids import bids_uri_path  # deferred: the BIDS adapter is slow to import
+            from tvbo.specify.sources.files import reference_from
 
             record[slot] = reference_from(sidecar.resolve().parent, bids_uri_path(name, sidecar))
 
@@ -251,7 +251,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     sidecar_ext = ".json" if sidecar_format == "json" else ".yaml"
     sidecar_path = yaml_path.with_suffix(sidecar_ext)
 
-    from tvbo.specify.methods.network.layers import read_held, unheld_weight
+    from tvbo.specify.sources.companion_store import read_held, unheld_weight
 
     # Every edge matrix, resident or still in the source companion (the resident one wins), keyed by edge name for the writer. Read under one open handle, and read BEFORE the companion is opened for writing: a save onto the network's own companion truncates it, and everything still lazy would be gone. A layer declared with `used:` is never read from the companion, under any spelling of its name: once frozen the companion holds no matrix for it, and its value is the one its binding read, if any. A layer the companion holds is read, and an error reading it is raised (`read_held`); a declared layer it does not hold is carried as in memory, declared and with no matrix, except a weight with nothing in memory either, which is refused below as `matrix()` refuses it.
     store = getattr(network, "_store", None)
@@ -273,7 +273,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     # Save the generic `weight`/`length` keys under the edges the network declares for them — see this function's docstring.
     primary = str(network.primary_weight or "weight")
     if arrays:
-        from tvbo.specify.methods.network.names import LENGTH_MEASURES
+        from tvbo.specify.elaboration.connections import LENGTH_MEASURES
 
         names = [edge_name(te) for te in template_edges(meta.get("edges", []))]
         nameset = set(names)

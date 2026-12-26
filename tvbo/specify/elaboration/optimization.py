@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.records import as_list
+from tvbo.specify.records import as_list, keyed_items
 
 
 def optimization_stages(optimization: Any) -> list:
@@ -344,4 +344,67 @@ def parse_free_param(free: Any, couplings: dict, model: Any = None) -> dict:
 
 
 HISTORY_TRACKS = ("stage", "wall_time")
-"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.specify.elaboration.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
+"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`refuse_reserved_tracks`), and the convergence summary leaves them out."""
+
+
+def refuse_unobservable_iterates(experiment) -> None:
+    """Hold each optimization's ``trajectory_observations`` to what can be observed at the saved iterates of a fit.
+
+    They are evaluated at the saved iterates of a single-stage fit, so the experiment has to fit in one stage and the optimization must not refine the front of an exploration, whose seeds each run a fit of their own; and each must name an observation the experiment declares.
+    """
+    optimizations = keyed_items(experiment.optimizations, "optimizations")
+    if not any(getattr(optimization, "trajectory_observations", None) for _, optimization in optimizations):
+        return
+    n_stages = sum(len(optimization_stages(optimization)) for _, optimization in optimizations)
+    fronts = {
+        str(name)
+        for name, exploration in keyed_items(experiment.explorations, "explorations")
+        if str(getattr(exploration, "strategy", None) or "grid") == "nsga2"
+    }
+    declared = [str(name) for name, _ in keyed_items(experiment.observations, "observations")]
+    for name, optimization in optimizations:
+        observed = [str(o) for o in (getattr(optimization, "trajectory_observations", None) or [])]
+        if not observed:
+            continue
+        seed = seed_name(optimization)
+        if seed in fronts or n_stages > 1:
+            raise ValueError(
+                f"optimization {name!r}: trajectory_observations {observed!r} are observed at the saved iterates of a single-stage fit; "
+                f"{f'it refines the front of exploration {seed!r}' if seed in fronts else f'the experiment fits in {n_stages} stages'}, so drop them or fit in one stage."
+            )
+        unknown = [o for o in observed if o not in declared]
+        if unknown:
+            raise ValueError(
+                f"trajectory_observations names {', '.join(map(repr, unknown))}, which the experiment does not declare; its observations are {', '.join(declared) or 'none'}."
+            )
+
+
+def refuse_undefined_losses(experiment) -> None:
+    """Hold each optimization's loss to calling a name the generated code defines.
+
+    A loss whose ``callable`` names its ``module`` is imported from it; any other loss calls a Function the experiment declares under ``functions:``. A loss naming neither is refused here, naming the optimization and the missing function, rather than generated into a ``loss_fn`` that raises ``NameError`` on its first evaluation.
+    """
+    declared = {str(name) for name, _ in keyed_items(experiment.functions, "functions")}
+    for name, optimization in keyed_items(experiment.optimizations, "optimizations"):
+        loss = getattr(optimization, "loss", None)
+        if not loss:
+            continue
+        callee, module = loss_callee(loss)
+        if module is None and callee not in declared:
+            raise ValueError(
+                f"optimization {name!r}: its loss calls {callee!r}, which no `functions:` entry declares and no `callable: {{module: ...}}` imports; declare {callee!r} under `functions:` or name the module on the loss's `callable:`."
+            )
+
+
+def refuse_unhonoured_controls(experiment) -> None:
+    """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`refuse_unhonoured_fit_controls`)."""
+    explorations = {str(name): exploration for name, exploration in keyed_items(experiment.explorations, "explorations")}
+    algorithms = {str(name): algorithm for name, algorithm in keyed_items(experiment.algorithms, "algorithms")}
+    for name, algorithm in algorithms.items():
+        refuse_nonpositive_budget(f"algorithm {name!r}", getattr(algorithm, "wall_time_budget", None))
+    refuse_budget_under_a_trace(algorithms, explorations, experiment.dataset_on_device())
+    refuse_unkept_history(algorithms, explorations, experiment.dataset_on_device())
+    refuse_reserved_tracks(algorithms)
+    optimizations = keyed_items(experiment.optimizations, "optimizations")
+    for name, optimization in optimizations:
+        refuse_unhonoured_fit_controls(str(name), optimization, explorations, algorithms, len(optimizations))

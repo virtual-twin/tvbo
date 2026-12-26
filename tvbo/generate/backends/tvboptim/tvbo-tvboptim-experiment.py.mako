@@ -1159,7 +1159,7 @@ for expl in exploration_list:
     explorations.append(exp_info)
 
 # A network built anew for each trial gives every trial of an ensemble its own weights, and its own tract lengths where they vary, which the run stacks on the host (SimulationExperiment.network_realisations).
-from tvbo.specify.methods.network.trials import realised_per_trial as _realised_per_trial
+from tvbo.specify.elaboration.trials import realised_per_trial as _realised_per_trial
 trial_network = _realised_per_trial(network) and any(_x['n_trials'] > 1 for _x in explorations)
 if trial_network and use_sparse:
     raise ValueError(

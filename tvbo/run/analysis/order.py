@@ -35,7 +35,7 @@ def dependencies(analysis, source_dir=None, targets=None) -> dict:
                 exps.add(str(eid))
     for _, net in networks_read(analysis, source_dir, targets).values():
         anas.update(net.referenced_analyses())
-        for exp in net._referenced("experiment"):
+        for exp in net.referenced("experiment"):
             exps.update({exp, experiment_id(exp) or exp})
     return {"experiments": exps, "analyses": anas}
 
@@ -69,7 +69,7 @@ def used_cohorts(analysis, datasets, source_dir=None) -> dict:
             "members": cohort_members(dataset, cohort, source_dir),
         }
     for _, net in networks_read(analysis, source_dir).values():
-        for cohort_id in net._referenced("cohort"):
+        for cohort_id in net.referenced("cohort"):
             if cohort_id not in out:
                 dataset, cohort = find_cohort(datasets, cohort_id)
                 out[cohort_id] = {

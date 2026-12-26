@@ -126,7 +126,7 @@ class Catalogued(YamlDocument):
     @classmethod
     def _database_category(cls) -> str:
         """The registry category this class is looked up in: `CATEGORY`, else its schema class."""
-        from tvbo.specify.methods._enrich import schema_class_of
+        from tvbo.specify.records import schema_class_of
 
         return cls.CATEGORY or schema_class_of(cls)
 

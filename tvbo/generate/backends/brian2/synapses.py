@@ -6,7 +6,7 @@ import numpy as np
 
 from tvbo.generate.backends.brian2.units import DIMENSIONLESS_UNITS, unit_of
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
+from tvbo.specify.elaboration.connections import edge_param, network_couplings
 from tvbo.specify.elaboration.events import affect_assignments
 from tvbo.specify.elaboration.nodes import declared_node_count
 from tvbo.specify.elaboration.populations import nml_type
@@ -40,13 +40,13 @@ def refuse_unread_connections(network) -> None:
             f"the brian2 backend connects cells by edges that each name a synapse in `dynamics` and evaluates no coupling function, so the coupling {', '.join(couplings)} would be accepted and ignored, its delays with it. "
             "Declare the connections as edges with a synapse, or run the network on a backend that evaluates its coupling (tvboptim, tvb, jax, python, pyrates)."
         )
-    weights, stated = dense_matrix(network, "weight"), network._edge_matrix(lambda *_: 1.0)
+    weights, stated = network.matrix("weight", format="dense"), network.edge_matrix(lambda *_: 1.0)
     if weights is not None and np.any(weights if stated is None else np.where(stated, 0.0, weights)):
         raise NotImplementedError(
             "the brian2 backend connects cells by edges that each name a synapse in `dynamics`, so the connections this network holds as a weight matrix and states on no edge would be ignored. "
             "Declare them as edges with a synapse, or run the network on a backend that reads the matrix (tvboptim, tvb, jax, python, pyrates)."
         )
-    delayed = [f"{edge.source} to {edge.target}" for edge in network._placed_edges() if edge_parameter(edge, "delay", 0.0)]
+    delayed = [f"{edge.source} to {edge.target}" for edge in network.placed_edges() if edge_parameter(edge, "delay", 0.0)]
     if delayed:
         raise NotImplementedError(
             f"the brian2 backend delivers every spike within the step it is fired in, so the `delay` on the edge from {', '.join(delayed)} would be ignored. Remove the delay, or run the network on a backend that integrates it."
