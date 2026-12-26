@@ -67,6 +67,15 @@ backends:
     - Noise
     - NoisePerState
     - NetworkSimulation
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
+    - Dopri5
+    - Dopri853
+    - VODE
+    - Identity
+    - Tsit5
     vectorizes:
     - parameters
 modules:
