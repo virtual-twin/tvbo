@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import dense_matrix
 from tvbo.specify.elaboration.values import initial_value, is_array_valued
 from tvbo.specify.records import keyed_items
 
@@ -25,8 +24,6 @@ def node_dynamics_name(node, default_dyn_name):
 
 def group_nodes_by_dynamics(nodes, default_dyn_name):
     """Group nodes by their ``Dynamics`` name, preserving first-encounter order."""
-    from collections import OrderedDict
-
     groups = OrderedDict()
     for node in nodes:
         groups.setdefault(node_dynamics_name(node, default_dyn_name), []).append(node)
@@ -121,13 +118,13 @@ def get_node_param_overrides(network: Any, n_nodes: int, dyn_param_defaults: dic
 
 
 def declared_node_count(network) -> int:
-    """How many nodes a network declares, whichever of the equivalent forms declared them.
+    """How many nodes a network connects, 1 where it is an isolated node: the question whether anything couples. Its size is ``number_of_nodes``.
 
-    A matrix-only or parcellation-only connectome must not read as a single node, so every form `to_yaml_with_network` accepts is consulted: an explicit count, explicit node objects, edges, a data file, a parcellation, or a weight matrix with more than one entry. A network declaring none of them, or no network at all, is one node.
+    A matrix-only or parcellation-only connectome must not read as an isolated node, so every form `to_yaml_with_network` accepts is consulted: an explicit count, explicit node objects, edges, a data file, a parcellation, or a weight matrix with more than one entry. One node with an edge to itself counts as two. A network declaring none of them, or no network at all, is one node.
     """
     if network is None:
         return 1
-    count = int(getattr(network, "number_of_nodes", None) or getattr(network, "number_of_regions", None) or 0)
+    count = int(getattr(network, "number_of_nodes", None) or 0)
     if count > 1:
         return count
     nodes = getattr(network, "nodes", None) or []
@@ -135,16 +132,14 @@ def declared_node_count(network) -> int:
         return len(nodes)
     if getattr(network, "edges", None) or getattr(network, "data_file", None) or getattr(network, "parcellation", None):
         return max(count, 2)
-    weights = dense_matrix(network, "weight")
-    if weights is not None and weights.size > 1:
+    weights = network.matrix("weight") if callable(getattr(network, "matrix", None)) else None
+    if weights is not None and weights.shape[0] > 1:
         return int(weights.shape[0])
     return max(count, 1)
 
 
 def node_parameter_arrays(network, dynamics) -> dict[str, np.ndarray]:
     """``{parameter: (n_nodes,) values}`` for each of *dynamics*' own parameters a declared node of *network* sets, one row per node in declaration order, the connectome matrices' order (`Network.node_index_map`); every other node keeps the dynamics' value. The values are the tvboptim backend's reader's (`get_node_param_overrides`), one per row."""
-    from tvbo.specify.elaboration.nodes import get_node_param_overrides
-
     n_nodes = getattr(network, "number_of_nodes", None) or 0
     defaults = {name: float(p.value) for name, p in dynamics.parameters.items() if np.isscalar(p.value)}
     overrides = get_node_param_overrides(network, n_nodes, defaults) if n_nodes else {}
@@ -153,8 +148,6 @@ def node_parameter_arrays(network, dynamics) -> dict[str, np.ndarray]:
 
 def node_initial_states(network, dynamics, states) -> np.ndarray:
     """*states*, an ``(n_state_variables, n_nodes)`` initial state of *dynamics* with one column per node of *network* in declaration order (`Network.node_index_map`), with each state a declared node sets for itself (``nodes: [{state: {x: {value: 2.0}}}]``) in that node's column. The values are the tvboptim backend's reader's (`get_node_state_overrides`), one per row; every entry no node declares is kept, so a sampled initial state survives."""
-    from tvbo.specify.elaboration.nodes import get_node_state_overrides
-
     states = np.array(states, dtype=float)
     names = list(dynamics.state_variables)
     defaults = [initial_value(sv) for sv in dynamics.state_variables.values()]
@@ -188,8 +181,6 @@ def node_declared_parameters(network) -> set[str]:
 
 def nodes_stating_values(experiment) -> dict[str, list[str]]:
     """The nodes of *experiment*'s network that set a parameter or an initial state of their dynamics to another value than it has, by label, each with the names it sets."""
-    from tvbo.specify.elaboration.nodes import node_dynamics_name
-
     models = dynamics_library(experiment)
     stating = {}
     for node in getattr(getattr(experiment, "network", None), "nodes", None) or []:
@@ -209,3 +200,8 @@ def nodes_stating_values(experiment) -> dict[str, list[str]]:
 def parse_node_parameters(node) -> dict:
     """The value each parameter *node*, a node or an edge, states for itself, by name."""
     return {str(name): parameter.value for name, parameter in keyed_items(getattr(node, "parameters", None), "parameters")}
+
+
+def label_or_id(label, node_id) -> str:
+    """The label a node goes by: its own, else ``node_<id>``."""
+    return str(label) if label is not None else f"node_{node_id}"

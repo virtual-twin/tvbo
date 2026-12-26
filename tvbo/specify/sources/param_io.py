@@ -362,7 +362,7 @@ def read_artifact(path: Any, key: str | None = None) -> Any:
 def _reference_context(context: Any, ref: Any, where: str) -> dict:
     """What the producer argument reference *ref* resolves against, as keyword arguments of :func:`tvbo.specify.sources.dataref.resolve_dataref`.
 
-    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment._reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. The array is laid out on the network's own nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`). Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
+    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment.reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. The array is laid out on the network's own nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`). Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
     """
     from tvbo.specify.sources.node_order import reconcile_mode
     from tvbo.specify.sources.references import is_local_ref, reference_results_root
@@ -373,10 +373,10 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
         )
     net = context.network if hasattr(context, "network") else context
     is_network = hasattr(net, "reference_results_root")
-    if hasattr(context, "_reference_context"):
-        refs = context._reference_context()
+    if hasattr(context, "reference_context"):
+        refs = context.reference_context()
     else:
-        binding = net._binding() if is_network else {}
+        binding = net.reference_binding() if is_network else {}
         refs = {key: binding.get(key) for key in ("subject", "session", "datasets")}
         refs["source_dir"] = binding.get("source_dir") or getattr(net, "_source_dir", None)
     if is_network:

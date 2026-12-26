@@ -876,7 +876,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from tvbo.specify.methods.network.connectome import ensure_mrtrix, tck2connectome_commands
+    from tvbo.specify.sources.mrtrix import ensure_mrtrix, tck2connectome_commands
 
     args = parse_args()
 

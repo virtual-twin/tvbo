@@ -53,9 +53,9 @@ def network_settings(network) -> dict[str, Any]:
     speed = getattr(network, "conduction_speed", None)
     speed = 1.0 if speed is None else float(getattr(speed, "value", speed))
     code, constants, needs_lengths, needs_network = weight_transform_codegen(network)
-    reads_run_data = hasattr(network, "sourced_transform_arguments") and bool(network.sourced_transform_arguments("weight"))
+    reads_run_data = bool(network.sourced_transform_arguments("weight"))
     return {
-        "n_nodes": getattr(network, "number_of_nodes", None) or getattr(network, "number_of_regions", 1),
+        "n_nodes": network.number_of_nodes,
         "built_speed": speed,
         "conduction_speed": "jnp.inf" if speed == float("inf") else speed,
         "weight_transform_jax": code,

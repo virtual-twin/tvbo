@@ -291,7 +291,7 @@ class Dataset:
         """
         listed = self._dataset_subjects()
         cohort_ids = self.per_subject_cohorts() if listed else []
-        context = self._reference_context() if cohort_ids else {}
+        context = self.reference_context() if cohort_ids else {}
         datasets = context.get("datasets", [])
         members = {
             c: tuple(_cohort.cohort_members(*_cohort.find_cohort(datasets, c), context.get("source_dir"))) for c in cohort_ids
@@ -321,7 +321,7 @@ class Dataset:
         ds = getattr(self, "dataset", None)
         if ds is None:
             return []
-        listed = _cohort.dataset_subjects(ds, self._reference_context()["source_dir"])
+        listed = _cohort.dataset_subjects(ds, self.reference_context()["source_dir"])
         if listed:
             return list(listed)
         targets = self.dataset_observation_targets
@@ -421,7 +421,7 @@ class Dataset:
 
     def reference_cohort_files(self, subject=None) -> dict:
         """``{member: [sidecar, …]}``: the files the experiment's ``cohort`` references (:meth:`declared_references`) read in a run of *subject*, one per distinct file, each found under its cohort's dataset by the reference's ``query`` and filed under the member it is read for (:func:`tvbo.specify.sources.cohort.members_read`)."""
-        context = self._reference_context()
+        context = self.reference_context()
         files: dict = {}
         for ref in self.declared_references():
             if not getattr(ref, "cohort", None):
@@ -441,7 +441,7 @@ class Dataset:
 
         A kit carries no study, so each cohort moves into the dataset the frozen experiment keeps, holding only the members the kit's runs read (:func:`tvbo.specify.sources.cohort.members_read`, over the fan-out's subjects or the one run that has none), since only their files travel, in the order they are first read. Its description records how the study's cohort admits its members, when it does not type them (:func:`tvbo.specify.sources.cohort.admission`), and how many it has. The members are typed on the returned record whichever way the study states them; a kit writes those the study keeps in a file or admits by a rule to a file of its own (:func:`tvbo.specify.sources.cohort.lists_from_file`). Empty for an experiment that reads no cohort.
         """
-        context = self._reference_context()
+        context = self.reference_context()
         datasets, source_dir = context["datasets"], context["source_dir"]
         read: dict = {}
         references = self.declared_references()

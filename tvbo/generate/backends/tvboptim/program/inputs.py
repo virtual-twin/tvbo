@@ -10,7 +10,7 @@ from tvbo.generate.backends.tvboptim.starts import draw_expression
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.specify.elaboration.distributions import samples_over_time
-from tvbo.specify.elaboration.events import is_data_driven_event
+from tvbo.specify.elaboration.events import event_kind, is_data_driven_event
 from tvbo.specify.elaboration.starts import StartKind, event_draws_over_time, start_draw
 from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
@@ -112,7 +112,7 @@ _DESCRIPTIONS = {
 
 def _signal(event, parameters) -> tuple[str, str]:
     """What the signal of *event* comes from, as its kind and in words."""
-    if str(event.event_type or "stimulus") in ("continuous", "discrete"):
+    if event_kind(event) in ("continuous", "discrete"):
         return "triggered", "triggered by a condition"
     recorded = parameters.get("data")
     if recorded is not None and getattr(recorded, "used", None) is None:

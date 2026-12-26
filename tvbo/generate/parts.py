@@ -158,7 +158,7 @@ PARTS: dict[str, Part] = {
 
 def kind_of(part) -> str:
     """The class of the schema *part* is."""
-    from tvbo.specify.methods._enrich import schema_class_of
+    from tvbo.specify.records import schema_class_of
 
     return schema_class_of(type(part))
 

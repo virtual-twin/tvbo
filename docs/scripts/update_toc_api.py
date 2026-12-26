@@ -45,6 +45,7 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "pyrates_bifurcation": "PyRates (Bifurcation)",
     "modelingtoolkit": "ModelingToolkit",
     "networkdynamics": "NetworkDynamics",
+    "mrtrix": "MRtrix",
     "neuroml": "NeuroML",
     "openminds": "openMINDS",
     "fhir": "FHIR",

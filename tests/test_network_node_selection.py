@@ -667,12 +667,12 @@ def test_a_rebuild_selects_again_and_follows_a_changed_selection(stored):
     net = Network(data_file=str(stored.with_suffix(".h5")), node_selection={"drop": ["B"]})
     assert net.node_labels == ["A", "C", "D"]
     net.invalidate_resolution()
-    net._resolve()
+    net.resolve()
     assert net.node_labels == ["A", "C", "D"] and [int(n.id) for n in net.nodes] == [0, 1, 2]
     np.testing.assert_array_equal(_dense(net, "weight"), _sub(W, ["A", "C", "D"]))
     net.node_selection.drop = ["A", "D"]
     net.invalidate_resolution()
-    net._resolve()
+    net.resolve()
     assert net.node_labels == ["B", "C"]
     np.testing.assert_array_equal(_dense(net, "length"), _sub(LENGTH, ["B", "C"]))
 
@@ -693,7 +693,7 @@ def test_a_rebuild_reads_a_referenced_layer_again_for_the_new_selection(stored):
     for drop, kept in ((["C"], ["A", "B", "D"]), (["A", "D"], ["B", "C"])):
         net.node_selection.drop = drop
         net.invalidate_resolution()
-        net._resolve()
+        net.resolve()
         assert net.node_labels == kept
         np.testing.assert_array_equal(_dense(net, "weight"), _sub(W, kept))
         np.testing.assert_array_equal(_dense(net, "length"), _sub(LENGTH, kept))

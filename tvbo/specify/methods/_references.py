@@ -4,11 +4,15 @@ from __future__ import annotations
 
 
 class Referencing:
-    """The cohorts and analyses the ``used:`` references of a record (`declared_references`) read, in declaration order."""
+    """The experiments, cohorts and analyses the ``used:`` references of a record (`declared_references`) read, in declaration order."""
 
     def _referenced(self, where: str) -> list[str]:
-        """The distinct names the references give for *where*, ``cohort`` or ``analysis``."""
+        """The distinct names the references give for *where*, ``experiment``, ``cohort`` or ``analysis``."""
         return list(dict.fromkeys(str(name) for ref in self.declared_references() if (name := getattr(ref, where, None))))
+
+    def referenced_experiments(self) -> list[str]:
+        """The experiments whose results a reference reads."""
+        return self._referenced("experiment")
 
     def referenced_cohorts(self) -> list[str]:
         """The cohorts a reference names, whichever of their members it reads: the ones a kit has to carry."""

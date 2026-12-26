@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from tvbo.specify.elaboration.nodes import label_or_id
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.records import is_unset, normalize_params, slot_of, to_dict
 from tvbo.specify.sources.csv_arrays import declared_arrays, named_entries
@@ -54,11 +55,6 @@ def generated_positions(positions, n_nodes: int) -> list:
         )
     xyz = arr if arr.shape[1] == 3 else np.column_stack([arr, np.zeros(n_nodes)])
     return [datamodel_module().Coordinate(x=float(x), y=float(y), z=float(z)) for x, y, z in xyz]
-
-
-def label_or_id(label, node_id) -> str:
-    """The label a node goes by: its own, else ``node_<id>``."""
-    return str(label) if label is not None else f"node_{node_id}"
 
 
 class NodeList:
@@ -246,6 +242,11 @@ class NodeList:
                 raise ValueError(
                     f"The parameter {param.name!r} gives its values as codes into the vocabulary {levels!r} (`levels`), and the network has no parameter {levels!r}. A vocabulary is a network parameter whose `value` or `measure` lists its entries."
                 )
+        self._check_parents()
+
+    def check_node_parameters(self) -> None:
+        """Refuse an array declared per node whose length is not the node count, and a vocabulary whose ``parent`` or codes do not fit it."""
+        self._check_per_node_lengths()
         self._check_parents()
 
     def _check_parents(self) -> None:

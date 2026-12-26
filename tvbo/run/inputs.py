@@ -12,7 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 import xarray as xr
 
-from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.exploration import axis_points, axis_references
 from tvbo.specify.records import as_list, keyed_items
 
@@ -97,11 +97,11 @@ INPUTS = {
     "weights": _weights,
     "distances": lambda experiment, *_: experiment.network.distances,
     "delays": _delays,
-    "connection_weights": lambda experiment, *_: dense_matrix(experiment.network, "weight"),
+    "connection_weights": lambda experiment, *_: np.asarray(experiment.network.matrix("weight", format="dense"), dtype=float),
     "connection_delays": _connection_delays,
     "region_labels": lambda experiment, *_: experiment.network.node_labels or None,
     "transform_network": lambda experiment, *_: experiment.network,
-    "connectivity": lambda experiment, *_: experiment.network.execute("tvb", time_unit=experiment._clock()),
+    "connectivity": lambda experiment, *_: experiment.network.execute("tvb", time_unit=experiment.clock()),
     "simulation_state": _simulation_state,
     "u0": _opening_field,
     "network_observations": _network_observations,
@@ -211,7 +211,7 @@ def _source_state(experiment, results_root=None, *, branch: bool):
 
     def _final(ds, sv):
         what = f"initial_state.from_experiment: '{sv}_final' of source experiment {source_id}"
-        return on_node_order(ds[_final_key(ds, sv)], None, experiment._node_order, what)
+        return on_node_order(ds[_final_key(ds, sv)], None, experiment.node_order, what)
 
     ds = xr.open_dataset(src_h5, engine="h5netcdf")
     try:
@@ -363,7 +363,7 @@ def sourced_parameters(experiment, results_root=None):
             spec,
             results_root=results_root,
             fallback_experiment=fallback,
-            **experiment._reference_context(),
+            **experiment.reference_context(),
         )
         out[pname] = jnp.asarray(_fit_declared_shape(np.asarray(da.values), declared_shapes.get(pname), pname, spec, n_nodes))
 
@@ -382,7 +382,7 @@ def sourced_parameters(experiment, results_root=None):
                     da = da.isel({d: settle})  # settle swept dims to the operating point
                 da = da.load()
                 if any(d in da.coords for d in node_dims):
-                    labels, amap = experiment._node_order()
+                    labels, amap = experiment.node_order()
                     da = reconcile_by_label(da, amap, labels, node_dims=node_dims)
                 out[pname] = jnp.asarray(da.values)
         finally:
@@ -407,7 +407,7 @@ def sourced_stimuli(experiment, results_root=None):
         ref = getattr(params.get("data"), "used", None)
         if ref is None:
             continue
-        context = experiment._reference_context()
+        context = experiment.reference_context()
         if "channel" in params:
             context["node_order"] = None
         da = _dref.resolve_dataref(ref, results_root=results_root, **context)
@@ -464,7 +464,7 @@ def sourced_loss_arguments(experiment, results_root=None, taken=()):
     from tvbo.specify.sources.references import is_local_ref
 
     refs: dict = {}
-    for name, ref in experiment._loss_references():
+    for name, ref in experiment.loss_references():
         if is_local_ref(ref):
             raise ValueError(
                 f"loss argument {name!r} reads one of this experiment's own outputs through `used:`; declare it as `value: observations.<name>`."
@@ -479,10 +479,10 @@ def sourced_loss_arguments(experiment, results_root=None, taken=()):
 
 
 def _resolved(experiment, ref, results_root=None):
-    """Resolve one ``used:`` DataRef to its labelled array, laid out on the model's nodes by name (:meth:`SimulationExperiment._reference_context`)."""
+    """Resolve one ``used:`` DataRef to its labelled array, laid out on the model's nodes by name (:meth:`SimulationExperiment.reference_context`)."""
     from tvbo.specify.sources import dataref as _dref
 
-    return _dref.resolve_dataref(ref, results_root=results_root, **experiment._reference_context())
+    return _dref.resolve_dataref(ref, results_root=results_root, **experiment.reference_context())
 
 
 def axis_reference(experiment, ref, results_root=None):
@@ -494,8 +494,8 @@ def axis_reference(experiment, ref, results_root=None):
     from tvbo.specify.sources.node_order import on_node_order, reconcile_mode
     from tvbo.specify.sources.references import reference_text
 
-    da = _dref.resolve_dataref(ref, results_root=results_root, reconcile=False, **experiment._reference_context())
+    da = _dref.resolve_dataref(ref, results_root=results_root, reconcile=False, **experiment.reference_context())
     mode = reconcile_mode(ref)
     if mode is None and da.ndim < 2:
         return da
-    return on_node_order(da, mode, experiment._node_order, reference_text(ref))
+    return on_node_order(da, mode, experiment.node_order, reference_text(ref))

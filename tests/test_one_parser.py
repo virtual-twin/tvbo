@@ -20,7 +20,7 @@ PARSED_ELSEWHERE = {
     "tvbo/specify/elaboration/axis_pairing.py": 1,
     "tvbo/specify/elaboration/axis_rules.py": 2,
     "tvbo/generate/backends/pyrates/circuit.py": 2,
-    "tvbo/specify/methods/network/generators/procedural.py": 1,
+    "tvbo/specify/elaboration/generators/procedural.py": 1,
     "tvbo/specify/sources/ontology_text.py": 1,
     "tvbo/generate/backends/pde/tvbo-pde-fem.py.mako": 1,
     "tvbo/specify/elaboration/observation_axes.py": 1,

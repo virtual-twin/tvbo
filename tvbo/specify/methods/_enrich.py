@@ -11,27 +11,10 @@ The mixin is deliberately not named ``*Behaviour``: that name attaches a class b
 
 from __future__ import annotations
 
+from tvbo.specify.records import fields, is_unset, keyed_items, schema_class_of
+
 #: Consulted in order; each names a ``_from_<source>(key) -> bool`` reader.
 SOURCES = ("database", "ontology")
-
-#: The container types a slot may hold; anything else is a value, array included.
-_CONTAINERS = (dict, list, tuple)
-
-
-def unset(value) -> bool:
-    """Whether *value* is a gap: nothing, or a container holding nothing."""
-    return value is None or (isinstance(value, _CONTAINERS) and not value)
-
-
-def schema_class_of(cls) -> str:
-    """The schema class *cls* is, which is not always what Python calls it.
-
-    Every table read here is keyed by the schema — the curated database's categories, the keyed collections — and a runtime subclass is still the schema class it extends, which the generated base names.
-    """
-    for base in cls.__mro__:
-        if base.__module__.startswith("tvbo.specify.datamodel."):
-            return base.__name__
-    return cls.__name__
 
 
 class IriEnrichable:
@@ -102,17 +85,16 @@ class IriEnrichable:
         """
         from tvbo.specify.datamodel.dialect import stated_nulls
         from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
-        from tvbo.specify.records import keyed_items
 
         collections = KEYED_COLLECTIONS.get(schema_class_of(type(self)), {})
         stated = stated_nulls(self)
-        for slot in slots(type(self)):
+        for slot in fields(self):
             theirs = getattr(other, slot, None)
-            if unset(theirs) or slot in stated:
+            if is_unset(theirs) or slot in stated:
                 continue
             mine = getattr(self, slot, None)
             if slot not in collections:
-                if unset(mine):
+                if is_unset(mine):
                     setattr(self, slot, theirs)
                 continue
             if mine is None:
@@ -121,8 +103,3 @@ class IriEnrichable:
             for member, value in keyed_items(theirs, slot):
                 if member not in mine:
                     mine[member] = value
-
-
-def slots(cls) -> tuple[str, ...]:
-    """*cls*'s schema slots, and none for a class that is not a generated model, so a caller handed a plain mapping reads no slots rather than meeting an ``AttributeError``."""
-    return tuple(getattr(cls, "model_fields", ()))

@@ -604,7 +604,7 @@ def test_configure_raises_what_a_bound_length_layer_cannot_read(
     assert experiment.integration.delayed
     assert experiment.max_delay == 0.0 and experiment.horizon == 1
     experiment._active_subject = subject
-    experiment._bind_network_references(results_root=results)
+    experiment.bind_network_references(results_root=results)
     with pytest.raises(error, match=message):
         experiment = experiment.elaborate()
 
@@ -748,7 +748,7 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
     rerun = SimulationExperiment.from_file(str(spec_dir / "experiment.yaml"))
     assert rerun.dataset_subject_ids() == ["04", "01"]
     rerun._active_subject = "01"
-    rerun._bind_network_references(results_root=out / "derivatives/tvbo")
+    rerun.bind_network_references(results_root=out / "derivatives/tvbo")
     np.testing.assert_allclose(rerun.network.matrix("weight", format="dense"), _expected("01")[0], rtol=1e-6)
     np.testing.assert_array_equal(rerun.network.matrix("length", format="dense"), _expected("01")[1])
 
@@ -903,7 +903,7 @@ def test_a_kit_carries_the_cohort_and_each_members_file_a_reference_reads(root, 
     rerun = SimulationExperiment.from_file(str(spec_dir / "experiment.yaml"))
     rerun._active_subject = "01"
     (ref,) = rerun.declared_references()
-    read = dataref.resolve_dataref(ref, **rerun._reference_context())
+    read = dataref.resolve_dataref(ref, **rerun.reference_context())
     np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
@@ -959,7 +959,7 @@ def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it
     staged_dir = tmp_path / "kit/derivatives/tvbo"
     assert stage_reference_containers(experiment, staged_dir) == ["toy_mean"]
 
-    experiment._bind_network_references(staged_dir)
+    experiment.bind_network_references(staged_dir)
 
     assert experiment.network.reference_results_root() == staged_dir
 
@@ -1040,7 +1040,7 @@ def test_a_kit_carries_a_pinned_members_file_once_and_every_subject_reads_it(roo
     (ref,) = rerun.declared_references()
     for subject in LISTED:
         rerun._active_subject = subject
-        read = dataref.resolve_dataref(ref, **rerun._reference_context())
+        read = dataref.resolve_dataref(ref, **rerun.reference_context())
         np.testing.assert_array_equal(read.values, _raw("01")[0][::-1, ::-1])  # on the model's nodes, which come reversed
 
 
@@ -1066,7 +1066,7 @@ def test_a_group_kit_carries_every_member_a_whole_cohort_read_takes(root, tmp_pa
     rerun = SimulationExperiment.from_file(str(path))
     assert rerun.dataset_subject_ids() == []
     (ref,) = rerun.declared_references()
-    stack = dataref.resolve_dataref(ref, **rerun._reference_context())
+    stack = dataref.resolve_dataref(ref, **rerun.reference_context())
     assert list(stack.subject.values) == MEMBERS
     np.testing.assert_array_equal(stack.sel(node_i=LABELS, node_j=LABELS).values, _stack(0))
 
@@ -1086,7 +1086,7 @@ def test_a_group_run_on_one_pinned_members_connectome_plans_and_travels(root, re
     bundle, frozen, path = _frozen_kit(experiment, tmp_path / "kit")
     assert sorted(p.name for p in (tmp_path / "kit/data/toy_sc").iterdir()) == ["sub-02"]
     rerun = SimulationExperiment.from_file(str(path))
-    rerun._bind_network_references(results_root=results)
+    rerun.bind_network_references(results_root=results)
     np.testing.assert_array_equal(rerun.network.matrix("weight", format="dense"), _raw("02")[0][::-1, ::-1])
 
 
@@ -1212,11 +1212,11 @@ def test_held_lengths_masked_through_a_reference_keep_their_delay_flags_until_bo
     assert experiment.integration.delayed
     assert experiment.network.reads_references("length") and not experiment.network.reads_references("weight")
 
-    experiment._bind_network_references(results_root=results)
+    experiment.bind_network_references(results_root=results)
     experiment = experiment.elaborate()
     assert experiment.integration.delayed
 
-    experiment._bind_network_references(results_root=tmp_path / "nowhere")
+    experiment.bind_network_references(results_root=tmp_path / "nowhere")
     with pytest.raises((FileNotFoundError, LookupError)):
         experiment = experiment.elaborate()
 

@@ -160,7 +160,7 @@ def test_declaring_the_network_again_gives_the_same_realisations(load):
 
 
 def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builders):
-    from tvbo.specify.methods.network.trials import trial_seed
+    from tvbo.specify.elaboration.trials import trial_seed
 
     experiment = load(_spec())
     realised = experiment.network_realisations()
@@ -172,7 +172,7 @@ def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builder
 
 
 def test_a_seeded_shuffle_per_trial_permutes_the_base_network(load, builders):
-    from tvbo.specify.methods.network.trials import trial_seed
+    from tvbo.specify.elaboration.trials import trial_seed
 
     base = builders.fixed()["weights"]
     realised = load(_spec("fixed", seed=None, transforms=SHUFFLE)).network_realisations()["weights"]
@@ -181,6 +181,19 @@ def test_a_seeded_shuffle_per_trial_permutes_the_base_network(load, builders):
         np.testing.assert_array_equal(lane != 0, base != 0)
         np.testing.assert_array_equal(np.sort(lane[lane != 0]), np.sort(base[base != 0]))
         np.testing.assert_array_equal(lane, builders.shuffle(base, seed=trial_seed(7, k)))
+
+
+@pytest.mark.filterwarnings("ignore:.*keeps 5 of its 87 nodes")
+def test_every_realisation_keeps_the_subset_the_experiments_seed_draws(load):
+    """A network cut to a random subset of its source's nodes keeps the ones its build drew from `execution.random_seed`, in every trial and after the realisations are drawn."""
+    spec = yaml.safe_load(_spec(seed=None, transforms=SHUFFLE))
+    del spec["network"]["graph_generator"]
+    spec["network"]["iri"] = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat"
+    spec["network"]["number_of_nodes"] = 5
+    experiment = load(yaml.safe_dump(spec))
+    kept, base = list(experiment.network.node_labels), np.asarray(experiment.network.matrix("weight", format="dense"))
+    np.testing.assert_array_equal(experiment.network_realisations()["weights"][0], base)
+    assert list(experiment.network.node_labels) == kept
 
 
 def test_each_trial_integrates_its_own_realisation(load):
@@ -300,7 +313,7 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
 
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):
     """Written as a result's provenance writes it (``freeze_yaml`` under ``get_network_stem``) and read as a reference to the run's network reads it (``network_companion_path``, ``load_network``)."""
-    from tvbo.specify.methods.network.trials import realised_per_trial, trial_seed
+    from tvbo.specify.elaboration.trials import realised_per_trial, trial_seed
     from tvbo.specify.sources.network_io import load_network
     from tvbo.specify.sources.result_records import network_companion_path
 

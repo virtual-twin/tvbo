@@ -15,6 +15,7 @@ import os
 import numpy as np
 
 from tvbo.specify.methods._runtime import Catalogued, datamodel_module
+from tvbo.specify.records import fields, is_unset
 from tvbo.specify.sources.array_formats import read_array
 
 logger = logging.getLogger(__name__)
@@ -37,14 +38,12 @@ class BrainAtlasMethods(Catalogued):
 
         Accepts a record of one, its name, or nothing — which means ``wholebrain``, as does a record that names none and anything this cannot read slots off at all. A record's other stated slots come along, and one whose metadata is already loaded is not read again. A name is matched in any case, and one several atlases share, ``Schaefer2018``, is refused naming them and the entities that tell them apart unless the BIDS *entities* (``seg="7Networks", scale="100"``) narrow it to one (:func:`tvbo.explore.database.resolve`). This is the constructor the runtime uses when it wants the atlas itself rather than a reference to one.
         """
-        from tvbo.specify.methods._enrich import slots, unset
-
         if atlas is None:
             return cls(name=WHOLEBRAIN)._loaded(entities)
         if isinstance(atlas, str):
             return cls(name=atlas)._loaded(entities)
         stated = {
-            slot: value for slot in slots(type(atlas)) if slot != "name" and not unset(value := getattr(atlas, slot, None))
+            slot: value for slot in fields(atlas) if slot != "name" and not is_unset(value := getattr(atlas, slot, None))
         }
         built = cls(name=str(getattr(atlas, "name", None) or WHOLEBRAIN).replace("-", ""), **stated)
         if getattr(atlas, "_metadata_loaded", False):

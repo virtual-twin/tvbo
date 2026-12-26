@@ -386,7 +386,7 @@ class TestPytree:
     ):
         import jax
 
-        from tvbo.specify.methods.network.layers import LazyMaterializationWarning
+        from tvbo.specify.pytree import LazyMaterializationWarning
         from tvbo.specify.sources.network_io import load_network
 
         path, _, _ = companion

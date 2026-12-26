@@ -16,6 +16,7 @@ from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
 
 from tvbo.report.plot.network import plot_graph, plot_graph_brain
+from tvbo.specify.elaboration.connections import edge_param
 from tvbo.specify.records import normalize_params
 
 
@@ -45,7 +46,7 @@ def plot_weights(network, ax: Axes, cmap: str = "magma", log: bool = False) -> A
     plt.colorbar(im, ax=ax)
     ```
     """
-    return _draw_matrix(ax, network._weights_matrix(), "weight", cmap, log)
+    return _draw_matrix(ax, network.matrix("weight", format="dense"), "weight", cmap, log)
 
 
 def plot_lengths(network, ax: Axes, cmap: str = "magma") -> AxesImage:
@@ -199,7 +200,7 @@ def plot_overview(
     for (left, right), prop in zip(axs, edge_properties, strict=True):
         matrix = network.matrix(prop, format="dense")
         if matrix is None:
-            matrix = network._matrix_from_explicit_edges(prop)
+            matrix = network.edge_matrix(lambda edge, *_, name=prop: edge_param(edge, name))
         if matrix is None:
             matrix = np.zeros((1, 1))
         log = prop == "weight" and log_weights

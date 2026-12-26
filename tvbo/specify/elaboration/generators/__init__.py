@@ -1,7 +1,7 @@
 """TVBO graph generators — declarative typed DAGs, one resolver.
 
 A curated ``GraphGenerator`` under ``tvbo/explore/database/graph_generators/`` is defined by its ``procedure:`` block: an ordered DAG of typed steps whose options are schema fields.
-:mod:`tvbo.specify.methods.network.generators.procedural` resolves that DAG to SymPy and renders it through the printer tables in ``tvbo/generate/printing/code.py``, so eager construction at ``Network`` load time and emitted backend source are the same expressions rendered twice. There are no per-generator Python materialisers.
+:mod:`tvbo.specify.elaboration.generators.procedural` resolves that DAG to SymPy and renders it through the printer tables in ``tvbo/generate/printing/code.py``, so eager construction at ``Network`` load time and emitted backend source are the same expressions rendered twice. There are no per-generator Python materialisers.
 
 Two kinds of generator sit outside the DAG, both through the standard ``bindings`` slot: library wrappers (Graphs.jl / NetworkX families, TVB-Optim's random delay graph) and the documented Callable exception below, for a construction the backend-independent primitive set genuinely cannot express.
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from tvbo.specify.methods.network.generators.catalog import library_weights, load_matrix, run_generator
+from tvbo.specify.elaboration.generators.catalog import library_weights, load_matrix, run_generator
 
 
 def random_reservoir(

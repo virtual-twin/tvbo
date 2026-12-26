@@ -44,6 +44,14 @@ def test_the_elaborated_record_states_the_incoming_states_and_the_delay_flags():
     assert coupling.delayed is False
 
 
+def test_an_event_whose_parameters_are_left_empty_takes_those_of_its_equation():
+    experiment = SimulationExperiment.from_string(
+        "id: 1\nlabel: stimulated\ndynamics: {iri: 'tvbo:Generic2dOscillator'}\n"
+        "events: {I: {parameters: , equation: {rhs: amp, parameters: {amp: {value: 2.0}}}}}\n"
+    )
+    assert list(experiment.elaborate().events["I"].parameters) == ["amp"]
+
+
 def test_the_record_elaborated_is_left_as_it_was():
     experiment = _flagged()
     before = experiment.model_dump()

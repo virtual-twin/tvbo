@@ -26,5 +26,5 @@ parameters:
 # The documented Callable exception to the typed-DAG rule: a masked extract, a permutation and a scatter are not expressible in the backend-independent primitive set, and `M[M != 0]` cannot survive expression parsing at all because the comparison evaluates to a plain Python `True` before a tree is built. Rather than bend the printer vocabulary around one generator, the algorithm stays ordinary Python reached through the standard python binding.
 bindings:
   python:
-    library: tvbo.specify.methods.network.generators
+    library: tvbo.specify.elaboration.generators
     callable: weight_shuffle

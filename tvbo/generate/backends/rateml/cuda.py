@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from tvbo.generate.backends.base import edge_needs, require_edge_attributes
-from tvbo.specify.elaboration.connections import dense_matrix
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import SimulationExperiment
@@ -98,11 +97,11 @@ def run_cuda(
 
     # Network data from experiment
     require_edge_attributes(experiment.network, "cuda", edge_needs(experiment.network))
-    weights = dense_matrix(experiment.network, "weight", dtype=np.float32)
-    lengths = dense_matrix(experiment.network, "length", dtype=np.float32)
+    weights = np.asarray(experiment.network.matrix("weight", format="dense"), dtype=np.float32)
+    lengths = experiment.network.matrix("length", format="dense")
     if lengths is None:
         lengths = np.zeros_like(weights)
-    lengths = np.asarray(experiment.network.lengths_on_clock(lengths, experiment._clock()), dtype=np.float32)
+    lengths = np.asarray(experiment.network.lengths_on_clock(lengths, experiment.clock()), dtype=np.float32)
     n_node = weights.shape[0]
     n_states = len(experiment.dynamics.state_variables)
 

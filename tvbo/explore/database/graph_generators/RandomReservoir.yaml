@@ -16,7 +16,7 @@ parameters:
       Distribution the non-zero weights are drawn from. Overrides the standard
       Normal that the `raw` step declares as its default.
 
-# Typed DAG: each step is a named intermediate carrying its options as schema fields, which is what lets it lower straight onto a backend-native primitive — the resolver in tvbo/specify/methods/network/generators/procedural.py builds the SymPy tree and the printer tables in tvbo/generate/printing/code.py render it per backend, so eager numpy construction and emitted JAX are the same expressions rendered twice.
+# Typed DAG: each step is a named intermediate carrying its options as schema fields, which is what lets it lower straight onto a backend-native primitive — the resolver in tvbo/specify/elaboration/generators/procedural.py builds the SymPy tree and the printer tables in tvbo/generate/printing/code.py render it per backend, so eager numpy construction and emitted JAX are the same expressions rendered twice.
 procedure:
   steps:
     raw:

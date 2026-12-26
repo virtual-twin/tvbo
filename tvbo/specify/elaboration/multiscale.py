@@ -133,7 +133,7 @@ def flatten_reservoir(
     ``max_flat_nodes`` caps the flat node count ``R·n`` before the dense ``(R·n)²`` float64 ``W_global`` is allocated. Because memory grows quadratically, a full-``n`` reservoir over a whole-brain SC can exhaust RAM (this lowering has OOM-crashed a machine). Exceeding the cap raises with the projected allocation size; pass a larger value — or ``None`` to disable — once the memory is known to be available.
     """
     # Local imports keep this module import-light.
-    from tvbo.specify.methods.network.generators import catalog
+    from tvbo.specify.elaboration.generators import catalog
 
     net = exp["network"]
     subnet = _pluck(net, "node_template", "subnetwork")
@@ -245,7 +245,7 @@ def _macro_weights(net: dict):
     Applied by `Network` itself, which runs a declared `transforms:` entry through `tvbo.specify.elaboration.transforms`, so a transform means here exactly what it means on every backend however it is written — ``weight / max(weight)``, a masked reduction, or a callable. The network read here holds the weights alone, so it keeps the weight transforms alone: one the recipe declares on another layer has no layer to rewrite here.
     """
     from tvbo.specify.datamodel import Network
-    from tvbo.specify.methods.network.generators import catalog
+    from tvbo.specify.elaboration.generators import catalog
 
     network = Network.from_matrix(weights=catalog.load_matrix(net["iri"]), transforms=net.get("transforms") or [])
     network.transforms = network.transforms_for("weight")
@@ -302,7 +302,7 @@ def _gain_param_name(coupling_spec: dict) -> str:
 def _project_weights(subnet: dict, n: int) -> np.ndarray:
     """Materialise the per-unit downward projection W_in from the sc_drive edge; an edge that spells its parent with ``..`` is refused, as the dialect refuses it at load (:func:`tvbo.specify.datamodel.dialect.refuse_dotted_parent`)."""
     from tvbo.specify.datamodel.dialect import refuse_dotted_parent
-    from tvbo.specify.methods.network.generators import procedural
+    from tvbo.specify.elaboration.generators import procedural
 
     for edge in subnet.get("edges") or []:
         refuse_dotted_parent(edge)

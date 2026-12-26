@@ -22,7 +22,7 @@ def kit_dataset_id(experiment) -> str:
     if cohorts:
         from tvbo.specify.sources.cohort import find_cohort
 
-        return str(slot_of(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
+        return str(slot_of(find_cohort(experiment.reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
     return "dataset"
 
 

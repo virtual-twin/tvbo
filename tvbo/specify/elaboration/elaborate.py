@@ -10,7 +10,32 @@ import warnings
 
 import numpy as np
 
-from tvbo.specify.elaboration.nodes import parse_node_parameters
+from tvbo.specify.elaboration.connections import NoDelays, edge_label, network_couplings
+from tvbo.specify.elaboration.coupling import (
+    PLACEHOLDERS,
+    bind,
+    coupling_function,
+    get_coupling_terms,
+    is_local_coupling,
+    transmitted_states,
+)
+from tvbo.specify.elaboration.events import resolve_events
+from tvbo.specify.elaboration.nodes import (
+    declared_node_count,
+    dynamics_library,
+    group_nodes_by_dynamics,
+    parse_node_parameters,
+)
+from tvbo.specify.elaboration.observations import fill_curated_observations, refuse_unknown_measures
+from tvbo.specify.elaboration.optimization import (
+    refuse_undefined_losses,
+    refuse_unhonoured_controls,
+    refuse_unobservable_iterates,
+)
+from tvbo.specify.elaboration.stimuli import refuse_unread_stimuli
+from tvbo.specify.equations.latex import from_latex, states_latex
+from tvbo.specify.equations.text import equation_texts
+from tvbo.specify.records import as_list, everything_in, keyed_items, shared_copy
 
 
 class DeviatingCouplingWarning(UserWarning):
@@ -25,20 +50,18 @@ def elaborate(experiment):
     Raises:
         ValueError: A LaTeX formula cannot be read, a transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, a stimulus drives nothing any model reads, or the delays of a network that declares them cannot be read.
     """
-    from tvbo.specify.elaboration.stimuli import refuse_unread_stimuli
-
     elaborated = shared_copy(experiment)
     _spell_out_latex(elaborated)
-    elaborated._fill_curated_observations()
+    fill_curated_observations(elaborated)
     _resolve_coupling(elaborated)
     elaborated.integration.enrich()
     _fill_parameters_only_nodes_state(elaborated)
-    elaborated._resolve_events()
+    resolve_events(elaborated)
     refuse_unread_stimuli(elaborated)
-    elaborated._validate_network_observations()
-    elaborated._validate_trajectory_observations()
-    elaborated._validate_optimization_losses()
-    elaborated._validate_fit_controls()
+    refuse_unknown_measures(elaborated)
+    refuse_unobservable_iterates(elaborated)
+    refuse_undefined_losses(elaborated)
+    refuse_unhonoured_controls(elaborated)
     _resolve_delay_flags(elaborated)
     return elaborated
 
@@ -64,10 +87,6 @@ def _resolve_coupling(experiment) -> None:
     Raises:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
     """
-    from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.elaboration.coupling import get_coupling_terms, transmitted_states
-    from tvbo.specify.elaboration.nodes import declared_node_count
-
     dynamics = getattr(experiment, "dynamics", None)
     network = experiment.network
     for coupling in network_couplings(network).values():
@@ -98,8 +117,6 @@ def _resolve_coupling(experiment) -> None:
 
 def _state_rows_read(model, couplings) -> None:
     """State, as its ``state``, the first row of a network's one coupling for each input of *model* that names none: on an isolated node no row receives anything from another node, so which one an input reads is no question to its author."""
-    from tvbo.specify.elaboration.coupling import bind, is_local_coupling
-
     if len(couplings) != 1:
         return
     rows = bind(model, *couplings.values()).row_names
@@ -110,8 +127,6 @@ def _state_rows_read(model, couplings) -> None:
 
 def _fill_parameters_only_nodes_state(experiment) -> None:
     """Give a parameter its model leaves without a value the first node's, where every node running the model sets one: the nodes' values are read as departures from the model's, which a parameter without one has nothing to depart from."""
-    from tvbo.specify.elaboration.nodes import dynamics_library, group_nodes_by_dynamics
-
     models = dynamics_library(experiment)
     for name, nodes in group_nodes_by_dynamics(
         getattr(experiment.network, "nodes", None) or [], next(iter(models), None)
@@ -125,10 +140,6 @@ def _fill_parameters_only_nodes_state(experiment) -> None:
 
 def _report_deviating_couplings(experiment) -> None:
     """Warn for each model of *experiment*, its nodes' own ones included, that a network of several nodes couples only through other functions than the one the model requires."""
-    from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.elaboration.coupling import coupling_function
-    from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library
-
     declared = network_couplings(experiment.network)
     if not declared or declared_node_count(experiment.network) < 2:
         return
@@ -154,23 +165,17 @@ def _resolve_delay_flags(experiment) -> None:
 
     The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
     """
-    from tvbo.specify.datamodel import Network
-    from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.methods.network.delays import NoDelays
-
     network = experiment.network
-    conn = network if isinstance(network, Network) else Network.from_datamodel(network)
-    conn.refuse_transforms_without_a_layer()
+    network.refuse_transforms_without_a_layer()
 
     must_read = False
     try:
-        step, clock = experiment._delay_step(), experiment._clock()
-        if conn.delays_await_binding() or network_writers(experiment, ("length", "delay")):
+        if network.delays_await_binding() or network_writers(experiment, ("length", "delay")):
             return
         integrates_delays = any(coup.delayed for coup in network_couplings(network).values())
-        must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
+        must_read = network.delays_read_references() or (integrates_delays and network.delay_source() is not None)
         try:
-            delays = conn.integrated_delays(step, clock)
+            delays = experiment.network_delays()
         except NoDelays:
             delays = None
         except Exception:
@@ -189,8 +194,6 @@ def _resolve_delay_flags(experiment) -> None:
 
 def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda exploration: True) -> list[str]:
     """The exploration axes and fitted parameters of *experiment* that write one of the network's *attributes*, an edge attribute such as ``length`` or a network scalar such as ``conduction_speed``, each named for a message; the axes only of the explorations *sweeps* admits."""
-    from tvbo.specify.elaboration.connections import edge_label
-    from tvbo.specify.records import as_list, keyed_items
 
     def writes(ref) -> bool:
         ref = str(ref)
@@ -212,69 +215,25 @@ def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda explo
     return named
 
 
-def shared_copy(record):
-    """A deep copy of *record* that holds the same arrays as *record*: a NumPy array, a JAX array or an xarray object it reaches through records, mappings and sequences is the copy's as well, everything else is copied."""
-    return copy.deepcopy(record, {id(value): value for value in _reached(record) if _is_array(value)})
-
-
-def _reached(record):
-    """Every value *record* reaches through records, mappings and sequences, itself included, once each."""
-    from pydantic import BaseModel
-
-    seen: set[int] = set()
-    pending = [record]
-    while pending:
-        value = pending.pop()
-        if id(value) in seen:
-            continue
-        seen.add(id(value))
-        yield value
-        if isinstance(value, dict):
-            pending.extend(value.values())
-        elif isinstance(value, (list, tuple, set, frozenset)):
-            pending.extend(value)
-        elif isinstance(value, BaseModel):
-            pending.extend(vars(value).values())
-            pending.extend((value.__pydantic_private__ or {}).values())
-
-
 def _spell_out_latex(experiment) -> None:
     """Write every equation of *experiment* that is stated in LaTeX as the expression it states (`from_latex`), so what reads an equation's text after this reads one language. A model's equations are read against the names that model declares, every other equation against all the names of the experiment."""
     from tvbo.specify.datamodel import Dynamics, Equation, Function, StateVariable
-    from tvbo.specify.elaboration.coupling import PLACEHOLDERS
-    from tvbo.specify.equations.latex import from_latex, states_latex
 
     def stated_in_latex(value) -> bool:
-        return isinstance(value, Equation) and bool(value.latex or any(states_latex(text) for *_, text in texts(value)))
+        return isinstance(value, Equation) and bool(
+            value.latex or any(states_latex(text) for *_, text in equation_texts(value))
+        )
 
-    everything = list(_reached(experiment))
+    everything = list(everything_in(experiment))
     if not any(stated_in_latex(value) for value in everything):
         return
     for scope in (*(value for value in everything if isinstance(value, Dynamics)), experiment):
-        reached = list(_reached(scope))
+        reached = list(everything_in(scope))
         functions = {str(value.name) for value in reached if isinstance(value, Function)}
         states = {str(value.name) for value in reached if isinstance(value, StateVariable)}
         names = {key for value in reached if isinstance(value, dict) for key in value if isinstance(key, str)} - functions
         names |= {f"{state}{end}" for state in states for end in ("_i", "_j")} | {*PLACEHOLDERS, "gx", "t"}
         for equation in filter(stated_in_latex, reached):
-            for part, slot, text in texts(equation):
+            for part, slot, text in equation_texts(equation):
                 setattr(part, slot, from_latex(text, names, functions))
             equation.latex = False
-
-
-def texts(equation) -> list[tuple]:
-    """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text."""
-    return [
-        (part, slot, text)
-        for part in (equation, *(equation.conditionals or []))
-        for slot in ("rhs", "expression", "condition")
-        if (text := getattr(part, slot, None))
-    ]
-
-
-def _is_array(value) -> bool:
-    """Whether *value* is array data that a copy shares rather than duplicates."""
-    if isinstance(value, np.ndarray):
-        return True
-    module = type(value).__module__
-    return module.startswith(("jax", "jaxlib", "xarray"))

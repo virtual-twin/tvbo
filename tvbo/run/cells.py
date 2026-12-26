@@ -16,7 +16,6 @@ import numpy as np
 
 from tvbo.specify.elaboration.exploration import (
     cell_values,
-    fields,
     keyed_collection,
     pin_scope,
     record_class,
@@ -27,6 +26,7 @@ from tvbo.specify.elaboration.exploration import (
     slot_type,
     takes_numbers,
 )
+from tvbo.specify.records import fields
 
 _SWEEP_SLOTS = (
     "observable",

@@ -360,4 +360,4 @@ def si_quantities(result) -> tuple[np.ndarray, dict[str, np.ndarray]]:
             course = data.sel(variable=variable, node=node)
             if course.notnull().any():
                 courses[f"{node}/{variable}"] = course.values * float(unit_multiplier(units.get(variable, "dimensionless")))
-    return data.time.values * float(unit_multiplier(result.source._clock())), courses
+    return data.time.values * float(unit_multiplier(result.source.clock())), courses

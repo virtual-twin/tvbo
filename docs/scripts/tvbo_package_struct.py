@@ -59,7 +59,7 @@ SECTION_TITLES: dict[str, str] = {
     "tvbo.specify.methods.dynamics": "Dynamics",
     "tvbo.specify.methods.experiment": "Experiment",
     "tvbo.specify.methods.network": "Network",
-    "tvbo.specify.methods.network.generators": "Graph Generators",
+    "tvbo.specify.elaboration.generators": "Graph Generators",
     "tvbo.specify.sources": "Sources",
     "tvbo.specify.units": "Units",
 }

@@ -3,6 +3,11 @@
 from typing import Any
 
 
+def parcellation_spec(atlas: str) -> dict:
+    """The parcellation an atlas name alone states: labelled by the name, over the atlas of that name."""
+    return {"label": atlas, "atlas": {"name": atlas}}
+
+
 class AtlasRegions:
     """The atlas a network's regions come from and the names each region answers to."""
 
@@ -110,3 +115,8 @@ class AtlasRegions:
         atlas_data = parc.atlas if parc and hasattr(parc, "atlas") else None  # type: ignore[attr-defined]
         narrow = {key: value for key, value in short_entities(getattr(self, "bids", None)).items() if key in ("seg", "scale")}
         return Atlas.of(atlas_data, **narrow)
+
+    def set_atlas_name(self, atlas: str | None) -> None:
+        """Record *atlas*, the one a BIDS connectome was read with, as this network's parcellation where it states none, once the network holds the nodes read, so centres resolve from the atlas's entities by label; given at construction, a parcellation would resolve that atlas's normative connectome in place of the files read."""
+        if atlas and self.parcellation is None:
+            self.parcellation = parcellation_spec(atlas)

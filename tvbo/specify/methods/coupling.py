@@ -9,52 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from tvbo.specify.equations.text import equation_texts
 from tvbo.specify.methods._runtime import Catalogued, datamodel_module
-
-
-def event_parameters(experiment) -> set[str]:
-    """The parameter names the events on *experiment*'s edges read or set, each one's ``condition_parameters`` and ``affect_parameters``.
-
-    An event is on the edges when it is declared in a listed edge's own ``events``, or declared on the experiment or in a node's own ``events`` with a ``target_component`` of ``all_edges``, ``edge_<n>`` for ``n`` from 1 to the number of listed edges, or the label of a listed edge, the components whose parameters are the coupling's. One targeting anything else, ``edge_0`` and an ``edge_<n>`` past the last listed edge included, names parameters of the dynamics or of the event itself, so it reads no coupling parameter. The grammar names the component and not the coupling, so on a network with several couplings an edge event's names count for each.
-    """
-    from tvbo.specify.elaboration.connections import edge_index
-    from tvbo.specify.records import keyed_items
-
-    network = getattr(experiment, "network", None)
-    edges = getattr(network, "edges", None) or []
-    nodes = getattr(network, "nodes", None) or []
-
-    def on_edges(event) -> bool:
-        target = event.target_component or ""
-        k = edge_index(target, edges)
-        return target == "all_edges" or (k is not None and 0 <= k < len(edges))
-
-    targeting = [
-        *keyed_items(getattr(experiment, "events", None), "events"),
-        *(item for node in nodes for item in keyed_items(node.events, "events")),
-    ]
-    declared = [event for _, event in targeting if on_edges(event)]
-    declared += [event for edge in edges for _, event in keyed_items(edge.events, "events")]
-    return {
-        str(name) for event in declared for name in [*(event.condition_parameters or []), *(event.affect_parameters or [])]
-    }
-
-
-def _texts(equation) -> list:
-    """The right-hand side of *equation* and each branch's condition and expression, none for no equation."""
-    if equation is None:
-        return []
-    branches = equation.conditionals or []
-    return [equation.rhs, *(part for branch in branches for part in (branch.condition, branch.expression))]
-
-
-def fill_network_couplings(experiment) -> dict:
-    """*experiment*'s network couplings keyed by the role each plays, each with its default post-expression where it declares none and refused when a parameter is read by none of its expressions and no event on the network's edges (`Coupling.fill_post_expression`, `Coupling.refuse_unread`); the experiment's own couplings are left as they are."""
-    from tvbo.specify.elaboration.connections import network_couplings
-
-    read_by_events = event_parameters(experiment)
-    couplings = network_couplings(getattr(experiment, "network", None))
-    return {key: coupling.fill_post_expression().refuse_unread(read_by_events) for key, coupling in couplings.items()}
 
 
 class CouplingMethods(Catalogued):
@@ -194,8 +150,8 @@ class CouplingMethods(Catalogued):
         post = str(filled.post_expression.rhs)
         if (
             scaling
-            and referenced([scaling], *_texts(filled.pre_expression))
-            and referenced([scaling], *_texts(filled.post_expression))
+            and referenced([scaling], *(text for *_, text in equation_texts(filled.pre_expression)))
+            and referenced([scaling], *(text for *_, text in equation_texts(filled.post_expression)))
         ):
             warnings.warn(
                 f"coupling {self.name!r} applies its global coupling scaling `{scaling}` twice, in its pre-expression and in its post-expression `{post}` (`{scaling} * gx` where a coupling declares none); keep `{scaling}` in one of the two.",
@@ -220,7 +176,10 @@ class CouplingMethods(Catalogued):
 
         parameters = keyed_items(self.parameters, "parameters")
         names = [str(name) for name, _ in parameters]
-        starts = {str(name): _texts(getattr(parameter, "equation", None)) for name, parameter in parameters}
+        starts = {
+            str(name): [text for *_, text in equation_texts(getattr(parameter, "equation", None))]
+            for name, parameter in parameters
+        }
         observed = [variable.equation for _, variable in keyed_items(getattr(self, "observed", None), "observed")]
         post = getattr(self, "post_expression", None)
         if post is None:
@@ -231,11 +190,13 @@ class CouplingMethods(Catalogued):
             getattr(self, "coupling_function", None),
             *observed,
         ]
-        read = set(read_by_events) | set(referenced(names, *(text for equation in expressions for text in _texts(equation))))
+        read = set(read_by_events) | set(
+            referenced(names, *(text for equation in expressions for *_, text in equation_texts(equation)))
+        )
         frontier = read
         while frontier:
-            texts = [text for name in frontier for text in starts.get(name, [])]
-            frontier = set(referenced([name for name in names if name not in read], *texts))
+            reached = [text for name in frontier for text in starts.get(name, [])]
+            frontier = set(referenced([name for name in names if name not in read], *reached))
             read |= frontier
         unread = [name for name in names if name not in read]
         if unread:

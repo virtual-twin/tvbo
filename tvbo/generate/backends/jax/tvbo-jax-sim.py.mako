@@ -88,7 +88,7 @@ c_vars = ${utils.array_input(np.array(cvar))}.astype(jnp.int32)
 ## TODO: provide def kernel_n(state, noise) for explicitly providing noise, ...
 def ${"integrated" if n_transient else "kernel"}(state):
     # problem dimensions
-    n_nodes = ${getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions}
+    n_nodes = ${experiment.network.number_of_nodes}
     n_svar = ${len(experiment.dynamics.state_variables)}
     n_modes = ${experiment.dynamics.number_of_modes}
 ## nh slices the delay history; emitted elsewhere it would be a binding nothing reads.

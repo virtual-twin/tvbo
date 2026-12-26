@@ -16,10 +16,11 @@ def features(experiment) -> dict[str, list[str]]:
 
     A model rendered on its own carries only its own events, which are part of the model, so the events it names need nothing; an event without an affect, a condition that only marks a spike, changes no trajectory and needs nothing either.
     """
+    from tvbo.specify.elaboration.events import event_kind
     from tvbo.specify.elaboration.nodes import dynamics_library, nodes_stating_values
     from tvbo.specify.elaboration.starts import StartKind, parameter_starts
     from tvbo.specify.elaboration.stimuli import is_equation_of_time
-    from tvbo.specify.methods.network.trials import realised_per_trial
+    from tvbo.specify.elaboration.trials import realised_per_trial
     from tvbo.specify.records import keyed_items
 
     needed: dict[str, list[str]] = {}
@@ -37,8 +38,10 @@ def features(experiment) -> dict[str, list[str]]:
         need(StartKind.TRIAL, "`network.realisation: trial`")
     if hasattr(experiment, "dynamics"):
         for name, event in keyed_items(getattr(experiment, "events", None), "events"):
-            kind = str(event.event_type or "stimulus").lower()
-            capability = "Stimuli" if "stimul" in kind else "PresetTimeEvents" if kind == "preset_time" else "ExperimentEvents"
+            kind = event_kind(event)
+            capability = (
+                "Stimuli" if kind == "stimulus" else "PresetTimeEvents" if kind == "preset_time" else "ExperimentEvents"
+            )
             stated = "" if capability != "Stimuli" or is_equation_of_time(event) else ", whose signal is no equation of time"
             need(capability, f"event {str(name)!r}{stated}")
         if getattr(experiment, "stimulation", None):
@@ -73,7 +76,7 @@ RUN_NEEDS = frozenset(
 
 def _run_needs(experiment, need) -> None:
     """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
-    from tvbo.specify.elaboration.connections import delay_declaration, network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, node_dynamics_name
     from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
     from tvbo.specify.records import keyed_items
@@ -112,7 +115,7 @@ def _run_needs(experiment, need) -> None:
     delayed = [str(key) for key, coupling in network_couplings(network).items() if getattr(coupling, "delayed", False)]
     for key in delayed:
         need("DelayedCoupling", f"coupling {key!r}")
-    if delayed and (declared := delay_declaration(network)):
+    if delayed and (declared := network.delay_declaration()):
         need("DeclaredDelays", f"the delays the network declares, by {declared}")
 
 

@@ -11,8 +11,8 @@ from tvbo.generate.backends.tvboptim.program.observed import called_modules, out
 from tvbo.generate.backends.tvboptim.program.sweep_axes import builder_modules, sweep_axes
 from tvbo.specify.elaboration.optimization import layout
 from tvbo.specify.elaboration.shapes import terms_dims
+from tvbo.specify.elaboration.trials import realised_per_trial
 from tvbo.specify.elaboration.values import iter_parameter_values
-from tvbo.specify.methods.network.trials import realised_per_trial
 from tvbo.specify.records import as_list, safe_name
 
 

@@ -5,13 +5,8 @@ from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import edge_param
 from tvbo.specify.methods._runtime import datamodel_module, fill_unstated
-from tvbo.specify.methods.network.names import array_key
 from tvbo.specify.records import slot_of
-
-
-def has_tract(lengths) -> bool:
-    """Whether *lengths* hold a tract: some length above zero. An array that is not NumPy's cannot be looked at here and counts as holding one."""
-    return lengths is not None and not (isinstance(lengths, np.ndarray) and not np.any(lengths > 0))
+from tvbo.specify.sources.csv_arrays import array_key, layer_at
 
 
 def precision_of(M):
@@ -62,14 +57,6 @@ def two_sources(first: str, second: str) -> str:
     return f"This network names {first} and {second} as the source of its connectivity. A network is read from one source: drop one of the two."
 
 
-def edge_name(key: str) -> str | None:
-    """The edge a companion path names, or ``None`` where it names something else — the inverse of :func:`array_key`.
-
-    ``edges/weight`` is the ``weight`` edge; ``mesh/vertices`` and ``edges/weight/edge_parameters/length`` are not edge matrices, and a caller that reads the resident keys as edge names offers them as matrices nothing can serve.
-    """
-    return key[len("edges/") :] if key.startswith("edges/") and key.count("/") == 1 else None
-
-
 class EdgeList:
     """The edges a network lists, added, read as a matrix and kept beside a source."""
 
@@ -97,25 +84,25 @@ class EdgeList:
                 placed.add(id(owner))
         held = {id(edge) for edge in edges}
         self.edges = edges + [edge for edge in authored if id(edge) not in held]
-        resident = self._resident()
-        for key in [k for k in resident if self._declares_layer(declared, edge_name(k))]:
+        resident = self.resident_arrays()
+        for key in [k for k in resident if self._declares_layer(declared, layer_at(k))]:
             del resident[key]
 
-    def _placed_edges(self) -> list:
+    def placed_edges(self) -> list:
         """The edges that connect two nodes. An edge with no endpoints is a template edge naming a companion matrix, not a connection."""
         return [e for e in (self.edges or []) if e.source is not None and e.target is not None]
 
-    def _edge_matrix(self, value_of, fill: float = 0.0) -> np.ndarray | None:
+    def edge_matrix(self, value_of, fill: float = 0.0) -> np.ndarray | None:
         """Build one connectome matrix from the explicit edges.
 
         The single place where an edge becomes matrix entries: endpoints are resolved from ``Node.id`` through :meth:`node_index_map` and bounds-checked once here, so every connectome matrix reads the same connectome.
         ``value_of(edge, i, j)`` supplies the entry (``None`` skips the edge) and receives the resolved indices; the raw ids stay on ``edge`` for callers that need them. Matrices are target-by-source — an edge source -> target is stored at ``[target, source]``, the coupling convention backends expect — and undirected edges are mirrored. ``None`` when the network declares no edge that actually connects two nodes.
         """
         # Endpointless entries are TEMPLATE edges: they name a matrix carried in the companion file, they are not connections. Select before allocating, or a template-only network (any connectome loaded from `data_file:`) builds a dense N x N of `fill` and then scans it — 8.4 GB and a 1e9-element pass for a 32k-vertex mesh, to return a matrix with nothing in it.
-        placed = self._placed_edges()
+        placed = self.placed_edges()
         if not placed:
             return None
-        n = self.number_of_nodes or self.number_of_regions or 1
+        n = self.number_of_nodes or 1
         index_map = self.node_index_map()
         M = np.full((n, n), fill, dtype=np.float64)
         for edge in placed:
@@ -133,7 +120,7 @@ class EdgeList:
 
     def _weights_from_edges(self) -> np.ndarray | None:
         """Connectome weights from the explicit edges; an edge with no weight counts as 1."""
-        return self._edge_matrix(lambda edge, i, j: edge_param(edge, "weight", 1.0))
+        return self.edge_matrix(lambda edge, i, j: edge_param(edge, "weight", 1.0))
 
     def _compute_euclidean_distance(self, i: int, j: int) -> float | None:
         """Compute Euclidean distance between two nodes from their positions."""
@@ -161,36 +148,7 @@ class EdgeList:
                 d = self._compute_euclidean_distance(edge.source, edge.target)
             return 0.0 if d is None else d
 
-        return self._edge_matrix(length)
-
-    def _matrix_from_explicit_edges(self, param_name: str) -> np.ndarray | None:
-        """Build a dense N×N matrix from explicit (source/target) edge parameters.
-
-        Returns None if no explicit edges carry the requested parameter.
-        """
-        explicit = [
-            e for e in (self.edges or []) if getattr(e, "source", None) is not None and getattr(e, "target", None) is not None
-        ]
-        if not explicit:
-            return None
-        n = self.number_of_nodes or 0
-        if n == 0:
-            return None
-        mat = np.zeros((n, n))
-        found_any = False
-        for e in explicit:
-            params = getattr(e, "parameters", None) or {}
-            p = params.get(param_name) if hasattr(params, "get") else None
-            if p is None:
-                continue
-            val = getattr(p, "value", None)
-            if val is None:
-                continue
-            mat[int(e.source), int(e.target)] = float(val)
-            if not e.directed:
-                mat[int(e.target), int(e.source)] = float(val)
-            found_any = True
-        return mat if found_any else None
+        return self.edge_matrix(length)
 
     def edge_parameter_arrays(self) -> dict[str, dict]:
         """``{edge: {parameter: matrix}}`` for every edge-parameter matrix, resident or in the companion.
@@ -198,7 +156,7 @@ class EdgeList:
         These are kept under ``edges/<edge>/edge_parameters/<parameter>``, the path the companion writes them at.
         """
         out: dict[str, dict] = {}
-        for key, value in self._resident().items():
+        for key, value in self.resident_arrays().items():
             parts = key.split("/")
             if len(parts) == 4 and parts[0] == "edges" and parts[2] == "edge_parameters":
                 out.setdefault(parts[1], {})[parts[3]] = value

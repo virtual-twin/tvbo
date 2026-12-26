@@ -92,8 +92,7 @@ def keyed_entry(owner, collection: str, key: str, value):
     """
     from tvbo.specify.datamodel.dialect import STATED_NULLS, fold_aliases, lift_shortcuts, restate_nulls
     from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
-    from tvbo.specify.methods._enrich import schema_class_of
-    from tvbo.specify.records import deep_merge, record_dict
+    from tvbo.specify.records import deep_merge, record_dict, schema_class_of
 
     schema_class = schema_class_of(type(owner))
     identifier = KEYED_COLLECTIONS.get(schema_class, {}).get(collection)
@@ -121,7 +120,7 @@ def keyed_entry(owner, collection: str, key: str, value):
 
 def record_for_slot(holder, leaf: str, value):
     """*value* as the datamodel record the slot *leaf* of *holder* holds, built as a recipe builds it, its ``iri`` expanded before its nulls apply, when *value* is a mapping and the slot holds one record class (:func:`~tvbo.specify.datamodel.dialect.slot_record`), such as ``node_selection`` or ``graph_generator``; any other value unchanged, a keyed collection included."""
-    from tvbo.specify.methods._enrich import schema_class_of
+    from tvbo.specify.records import schema_class_of
 
     if not isinstance(value, dict):
         return value
@@ -145,7 +144,7 @@ def _invalidate_on_path(chain: list):
 def seed_redraws_network(experiment, segs: list[str]) -> bool:
     """Whether the override path *segs* sets the ``execution.random_seed`` *experiment*'s network drew a random subset of its source's nodes from."""
     network = getattr(experiment, "network", None)
-    return segs in (["execution"], ["execution", "random_seed"]) and network is not None and network._draws_a_subset()
+    return segs in (["execution"], ["execution", "random_seed"]) and network is not None and network.draws_a_subset()
 
 
 def _invalidate_drawn_network(experiment, segs: list[str]):
@@ -158,12 +157,12 @@ def _invalidate_drawn_network(experiment, segs: list[str]):
 
 def rebuild_invalidated(objects, experiment=None) -> None:
     """Resolve again each object an override invalidated (:func:`apply_overrides`), from the directory of the recipe it was loaded from, so the run receives what the overridden declaration builds. A network that keeps a random subset of its source's nodes draws it from the ``execution.random_seed`` of *experiment*, as its build did."""
-    from tvbo.specify.methods.experiment.written import stated_seed
-    from tvbo.specify.methods.network.trials import drawing_from
+    from tvbo.specify.elaboration.trials import drawing_from
+    from tvbo.specify.elaboration.values import stated_seed
 
     with drawing_from(stated_seed(experiment)):
         for obj in objects:
-            obj._resolve(source_dir=getattr(obj, "_source_dir", None))
+            obj.resolve(source_dir=getattr(obj, "_source_dir", None))
 
 
 def apply_max_iterations(experiment, n: int | None) -> None:

@@ -11,9 +11,9 @@ from tvbo.generate.backends.tvboptim.literals import get_param_info, render_jax_
 from tvbo.generate.parts import entry
 from tvbo.generate.printing.functions import generate_function
 from tvbo.specify.elaboration.distributions import resolve_distribution, samples_over_time
+from tvbo.specify.elaboration.events import driving_events
 from tvbo.specify.elaboration.outputs import get_mode_layout, get_recorded_variable_names
 from tvbo.specify.elaboration.shapes import dynamics_sizes
-from tvbo.specify.elaboration.stimuli import driving_events
 from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.equations.inlining import referenced_parameters
 
@@ -51,7 +51,7 @@ def dynamics_class(model, experiment=None, all_couplings=None, settle=None, rand
     inputs = list(model.coupling_inputs or {})
     channels = dict.fromkeys(inputs, 1) if experiment is None else coupling_input_channels(model, all_couplings)
     reads = {} if experiment is None else coupling_input_reads(model, all_couplings)
-    external = [] if experiment is None else [str(event.name) for event in driving_events(experiment)]
+    external = [] if experiment is None else [str(event.name) for event in driving_events(experiment).values()]
     injected = {name: f"_ext_{name}" for name in external if name in states}
 
     def input_value(name) -> str:

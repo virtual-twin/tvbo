@@ -45,7 +45,7 @@ class Graphs:
 
         out: dict[str, np.ndarray] = {}
         for name in measures:
-            m = _dense(self.array(f"edges/{name}"))
+            m = _dense(self.array(name))
             if m is not None:
                 out[name] = m
         return out
@@ -69,7 +69,7 @@ class Graphs:
         """
         G = nx.MultiDiGraph()
 
-        W = self._weights_matrix()
+        W = self.matrix("weight", format="dense")
 
         # Step 1: Add nodes (prefer explicit nodes, fall back to matrix size)
         if self.nodes:
@@ -134,7 +134,7 @@ class Graphs:
                     held.add(lbl)
             layers = {}
             for name in sorted(held, key=lambda n: (n not in ("weight", "length"), n)):
-                layers.setdefault(self._layer_names(name), name)
+                layers.setdefault(self.layer_names(name), name)
             matrix_names = layers.values()
 
             # Materialize all available matrices as dense arrays.
@@ -283,7 +283,7 @@ class Graphs:
             Nodes have 'label' and 'dynamics' attributes when available.
             Edges have 'source_var', 'target_var' attributes when available.
             Edges point in signal direction (source to target). Stored matrices are receiver-row (``W[i, j]`` couples node ``j`` into node ``i``), so matrix entries are emitted as edges ``j -> i``.
-            Explicit pair edges declared with ``directed: false`` (the schema default) are mirrored into both directions, matching their expansion in ``_edge_matrix``; an explicitly declared reverse edge takes precedence over the mirror.
+            Explicit pair edges declared with ``directed: false`` (the schema default) are mirrored into both directions, matching their expansion in ``edge_matrix``; an explicitly declared reverse edge takes precedence over the mirror.
 
         Examples:
         --------
@@ -302,7 +302,7 @@ class Graphs:
 
         # Priority 1: explicit nodes, unless the connections are in a matrix and no edge names two nodes, as a generated or stored connectome has them.
         nodes = getattr(self, "nodes", None)
-        pair_edges = self._placed_edges()
+        pair_edges = self.placed_edges()
         tracts = connections_delayed(self) and self.lengths_matrix is not None
         D = self.integrated_delays(dt, time_unit) if tracts or self.declares_delays() else None
 
@@ -353,7 +353,7 @@ class Graphs:
             return G
 
         # Priority 2: Fall back to weight matrix representation
-        W = self._weights_matrix()
+        W = self.matrix("weight", format="dense")
         N_regions = self.number_of_regions
 
         if N_regions is None or W is None:
