@@ -30,12 +30,12 @@ from tvboptim.experimental.network_dynamics.solvers import Euler
 from tvbo.data.types import SimulationResult
 
 
-def get_solver(block_size=None, solver_kwargs=None):
-    """Configured solver, wrapped as every solve of this experiment needs it (a declared clamp, the model's events, a noise covariance). ``block_size`` (native solvers only) sets the nested-block-scan granularity so a streaming reduction (``prepare(reduce=...)``) folds the observable in-carry instead of materializing the trajectory; ``None`` keeps the single scan. ``solver_kwargs`` replaces the run's own integrator settings, for a sweep or analysis solve that drops the differentiation window."""
+def get_solver(block_size=None, solver_kwargs=None, solver_class=Euler):
+    """Configured solver, wrapped as every solve of this experiment needs it (a declared clamp, the model's events, a noise covariance). ``block_size`` sets the nested-block-scan granularity so a streaming reduction (``prepare(reduce=...)``) folds the observable in-carry instead of materializing the trajectory; ``None`` keeps the single scan. ``solver_kwargs`` replaces the run's own integrator settings, for a sweep or analysis solve that drops the differentiation window; a fit that states its own integration replaces them and ``solver_class``."""
     _solver_kwargs = dict() if solver_kwargs is None else dict(solver_kwargs)
     if block_size is not None:
         _solver_kwargs["block_size"] = block_size
-    base_solver = Euler(**_solver_kwargs)
+    base_solver = solver_class(**_solver_kwargs)
     solver = base_solver
     return solver
 
@@ -392,9 +392,10 @@ def run_simulation(
     t0: float = 0.0,
     t_transient: float = 0.0,
     run_main: bool = True,
+    solver=None,
     **kwargs,
 ) -> Bunch:
-    solver = get_solver(block_size=None)
+    solver = solver or get_solver(block_size=None)
 
     def _open_window(_st):
         """The initial condition a scan opens from: sampled defaults, declared per-node overrides, then any supplied operating point."""
