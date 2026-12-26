@@ -388,10 +388,11 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
     """A study run renders its declarative `figures:` via the same path as `tvbo figure render`: base = the spec file's dir, output = the figures directory the layout record names — so the one-command result is interchangeable with a follow-up `tvbo figure render`."""
     seen = {}
 
-    def _fake_render(figures, base_dir, out_dir):
+    def _fake_render(figures, base_dir, out_dir, origins):
         seen["figures"] = list(figures)
         seen["base"] = Path(base_dir)
         seen["out"] = Path(out_dir)
+        seen["origins"] = origins
         return [Path(out_dir) / "f.png"]
 
     monkeypatch.setattr(study_run, "render_figures", _fake_render)
@@ -407,6 +408,7 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
     assert seen["figures"] == list(study.figures)
     assert seen["base"] == tmp_path  # spec dir, not the results out-dir
     assert seen["out"] == study_path("figures", root=tmp_path)
+    assert seen["origins"] == {}  # every figure is written in the spec itself
 
 
 def test_render_study_figures_no_figures_is_a_no_op(monkeypatch, tmp_path: Path):

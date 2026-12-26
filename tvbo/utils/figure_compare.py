@@ -284,7 +284,7 @@ def _pane_image(images) -> np.ndarray | None:
 def image_row(panes: Sequence[Pane], width: float = 6.7, fontsize: float = 8):
     """A one-row figure holding *panes* at a COMMON height, widths following their aspect.
 
-    Equal heights with aspect-proportional widths is what makes an A/B honest: neither side is stretched to match the other, and the row fills *width* inches exactly, so the pair lands on a report's text block without letterboxing. Returns ``(fig, axes)`` so a caller can annotate before saving.
+    Equal heights with aspect-proportional widths is what makes an A/B honest: neither side is stretched to match the other, and the row fills *width* inches exactly, so the pair lands on a report's text block without letterboxing; the headings stand above it in a strip of their own. Returns ``(fig, axes)`` so a caller can annotate before saving.
 
     Built on `matplotlib.figure.Figure` rather than `pyplot`, so calling this from a notebook (a Quarto report is one) neither switches the global backend nor leaks a figure into pyplot's registry.
 
@@ -294,7 +294,9 @@ def image_row(panes: Sequence[Pane], width: float = 6.7, fontsize: float = 8):
 
     arrays = [_pane_image(p.images) for p in panes]
     ratios = [a.shape[1] / a.shape[0] if a is not None else _PLACEHOLDER_ASPECT for a in arrays]
-    fig = Figure(figsize=(width, width / sum(ratios)))
+    lines = max(pane.title.count("\n") for pane in panes) + 1
+    height, heading = width / sum(ratios), (1.2 * lines * fontsize + 8) / 72 if fontsize else 0
+    fig = Figure(figsize=(width, height + heading))
     axes = fig.subplots(1, len(panes), squeeze=False, gridspec_kw={"width_ratios": ratios})[0]
     for ax, array, pane in zip(axes, arrays, panes, strict=True):
         if array is not None:
@@ -304,7 +306,7 @@ def image_row(panes: Sequence[Pane], width: float = 6.7, fontsize: float = 8):
         if fontsize:
             ax.set_title(pane.title, fontsize=fontsize)
         ax.set_axis_off()
-    fig.subplots_adjust(left=0, right=1, bottom=0, top=0.93, wspace=0.02)
+    fig.subplots_adjust(left=0, right=1, bottom=0, top=height / (height + heading), wspace=0.02)
     return fig, axes
 
 

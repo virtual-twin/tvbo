@@ -1,0 +1,2 @@
+- **A comparison with the published figure always shows the figure on disk.** `tvbo figure render` and `tvbo run` compose the comparison of every figure they draw anew, where the published original is on the machine, and remove the one of a figure that fails to draw. Before, only `tvbo figure ab` and the internal report composed them, so a comparison could show an earlier figure.
+- The headings above a comparison of wide figures are no longer cut off, and a study that states a `key` and no authors is credited by it.

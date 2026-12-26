@@ -18,10 +18,10 @@ from . import _common
 app = typer.Typer(name="figure", no_args_is_help=True)
 
 
-def _load_figures(spec_path: Path) -> tuple[list, str]:
-    """Resolve *spec_path* to ``(figures, kind)``.
+def _load_figures(spec_path: Path) -> tuple[list, object | None]:
+    """Resolve *spec_path* to its figures and the study that holds them.
 
-    A spec with a top-level ``panels:`` (and no study markers) is a standalone ``Figure``; otherwise it is loaded as a ``SimulationStudy`` and its ``figures`` slot is returned. *kind* is ``"figure"`` or ``"study"`` so the caller can phrase the empty case correctly.
+    A spec with a top-level ``panels:`` (and no study markers) is a standalone ``Figure``; otherwise it is loaded as a ``SimulationStudy`` and its ``figures`` slot is returned. The study is ``None`` for a standalone figure.
     """
     from tvbo.utils import as_list, yaml_loader
 
@@ -34,13 +34,13 @@ def _load_figures(spec_path: Path) -> tuple[list, str]:
         from tvbo import datamodel as dm
 
         figure = yaml_loader.load(str(spec_path), dm.Figure)
-        return [figure], "figure"
+        return [figure], None
 
     import tvbo
 
     loader = tvbo.SimulationStudy
     study = loader.from_file(str(spec_path))
-    return as_list(getattr(study, "figures", None)), "study"
+    return as_list(getattr(study, "figures", None)), study
 
 
 def figure_origins(spec_path: Path) -> dict[str, Path]:
@@ -107,14 +107,15 @@ def render(
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
     out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)
 
-    figures, kind = _load_figures(spec_path)
+    figures, study = _load_figures(spec_path)
     if not figures:
-        detail = "study has an empty `figures:` list" if kind == "study" else "spec has no panels"
+        detail = "study has an empty `figures:` list" if study is not None else "spec has no panels"
         _common.info(f"{spec_path.name}: no figures to render ({detail}).")
         return
 
     figures = _select(figures, name, spec_path)
-    _study_run.render_figures(figures, base, out_dir, None if base_dir else figure_origins(spec_path))
+    origins = None if base_dir else figure_origins(spec_path)
+    render_with_comparisons(study, figures, base, out_dir, origins)
 
 
 def _select(figures, name: str | None, spec_path: Path) -> list:
@@ -277,13 +278,7 @@ def ab(
 
     An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
     """
-    import os
-    from unittest import mock
-
-    import matplotlib
-
     import tvbo
-    from tvbo.utils.report import report_figure
     from tvbo.utils.study_layout import study_path
 
     spec_path = Path(spec).expanduser()
@@ -294,39 +289,17 @@ def ab(
     figures = _select(list(study.figures or []), figure, spec_path)
     origins = figure_origins(spec_path)
     rendered = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
-    stage = out.expanduser().resolve() if out else None
-
-    pairs, own, failed = [], [], []
-    for fig in figures:
-        theirs = reference_image_for(fig, origins.get(fig.name, base))
-        if theirs is None:
-            own.append(fig)
-            continue
-        try:
-            image = _study_run.figure_outputs(fig, rendered)[1]
-            pairs.append((fig, theirs, _study_run.figure_still(fig, image) or image))
-        except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
-            failed.append(f"{fig.name}: {type(error).__name__}: {error}")
+    originals = _published_originals(figures, base, origins)
+    own = [fig for fig in figures if fig.name not in originals]
     if figure and own:
         _common.die(
             f"{', '.join(f.name for f in own)} declares no `reference_image:`: there is no published figure to compose it with."
         )
-    if not pairs and not failed:
+    if not originals:
         _common.die(f"{spec_path.name}: no figure declares a `reference_image:`; there is nothing to compose.")
-
-    staged = []
-    with mock.patch.dict(os.environ, {"QUARTO_DOCUMENT_FILE": "report_internal.qmd"}), matplotlib.rc_context():
-        matplotlib.rcdefaults()  # after the lookups above, which load bsplot's style sheet into the process
-        for fig, theirs, ours in pairs:
-            if not theirs.is_file():
-                failed.append(f"{fig.name}: reference_image {theirs} does not exist")
-            elif not ours.is_file():
-                failed.append(f"{fig.name}: not rendered ({ours}); run `tvbo figure render` first")
-            else:
-                try:
-                    staged.append(report_figure(ours, theirs, stage=stage, credit=_credit(fig, study)))
-                except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
-                    failed.append(f"{fig.name}: {ours.name} cannot be composed ({type(error).__name__}: {error})")
+    staged, failed = compose_comparisons(
+        study, figures, originals, base, rendered, out.expanduser().resolve() if out else None
+    )
     for path in staged:
         _common.info(f"wrote {path}")
     for fig in own:
@@ -338,15 +311,89 @@ def ab(
         raise typer.Exit(code=1)
 
 
+def _published_originals(figures, base: Path, origins: dict[str, Path] | None = None) -> dict[str, Path]:
+    """``{figure name: published original}`` for every one of *figures* that names one, on disk or not."""
+    named = {fig.name: reference_image_for(fig, (origins or {}).get(fig.name, base)) for fig in figures}
+    return {name: image for name, image in named.items() if image is not None}
+
+
+def compose_comparisons(
+    study, figures, originals: dict[str, Path], base: Path, rendered: Path, stage: Path | None = None
+) -> tuple[list[Path], list[str]]:
+    """Set every one of *figures* that has an entry in *originals* beside it, and return the composites and a line per failure.
+
+    The one composition behind ``tvbo figure ab``, ``tvbo figure render`` and a study run, so a composite always shows the figure on disk: each is removed before it is composed anew, and one whose figure is missing stays removed. One whose published original is not on this machine is kept, since nothing here can compose it again. A *stage* of ``None`` is the restricted figure directory of the study at *base*.
+    """
+    import os
+    from unittest import mock
+
+    import matplotlib
+
+    from tvbo.utils.report import composite_path, report_figure
+    from tvbo.utils.study_layout import study_path
+
+    stage = stage or study_path("figures_restricted", root=base)
+    staged, failed, pairs = [], [], []
+    for fig in figures:
+        if fig.name not in originals:
+            continue
+        try:
+            image = _study_run.figure_outputs(fig, rendered)[1]
+            pairs.append((fig, originals[fig.name], _study_run.figure_still(fig, image) or image))
+        except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
+            failed.append(f"{fig.name}: {type(error).__name__}: {error}")
+    with mock.patch.dict(os.environ, {"QUARTO_DOCUMENT_FILE": "report_internal.qmd"}), matplotlib.rc_context():
+        matplotlib.rcdefaults()  # after the lookups above, which load bsplot's style sheet into the process
+        for fig, theirs, ours in pairs:
+            if not theirs.is_file():
+                failed.append(f"{fig.name}: reference_image {theirs} does not exist")
+                continue
+            composite_path(ours, stage).unlink(missing_ok=True)
+            if not ours.is_file():
+                failed.append(f"{fig.name}: not rendered ({ours}); run `tvbo figure render` first")
+                continue
+            try:
+                staged.append(report_figure(ours, theirs, stage=stage, credit=_credit(fig, study)))
+            except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
+                failed.append(f"{fig.name}: {ours.name} cannot be composed ({type(error).__name__}: {error})")
+    return staged, failed
+
+
+def render_with_comparisons(study, figures, base: Path, out_dir: Path, origins: dict[str, Path] | None = None) -> None:
+    """Render *figures* and compose their comparisons anew, also when some fail to draw, so none shows an earlier figure than the one on disk.
+
+    Only a study's own figures directory has comparisons, so a standalone figure (*study* ``None``) and a render into another *out_dir* leave them alone, and so does a figure whose published original is not on this machine.
+    """
+    try:
+        _study_run.render_figures(figures, base, out_dir, origins)
+    finally:
+        if study is not None:
+            _refresh_comparisons(study, figures, base, out_dir, origins)
+
+
+def _refresh_comparisons(study, figures, base: Path, out_dir: Path, origins: dict[str, Path] | None) -> None:
+    """Compose the comparisons of the *figures* just drawn into *out_dir* and report each one written or failed."""
+    from tvbo.utils.study_layout import study_path
+
+    if out_dir != study_path("figures", root=base):
+        return
+    here = {name: image for name, image in _published_originals(figures, base, origins).items() if image.is_file()}
+    staged, failed = compose_comparisons(study, figures, here, base, out_dir)
+    for path in staged:
+        _common.info(f"wrote {path}")
+    for line in failed:
+        typer.echo(f"no comparison of {line}", err=True)
+
+
 def _credit(figure, study) -> str:
     """The attribution printed over a published original: the figure's own ``provenance.how_to_acknowledge`` and ``license`` where it states them, else the reproduced study's first author (``et al.`` for several) and year, else its citation key."""
     provenance = getattr(figure, "provenance", None)
-    stated = [str(text) for text in getattr(provenance, "how_to_acknowledge", None) or []]
+    stated = [str(text).strip() for text in getattr(provenance, "how_to_acknowledge", None) or []]
     if stated:
         license = getattr(provenance, "license", None)
         return "; ".join(stated) + (f", {license}" if license else "")
     authors = [str(a) for a in study.authors or []]
-    who = authors[0] + (" et al." if len(authors) > 1 else "") if authors else study.citekey or "the authors"
+    who = authors[0] + (" et al." if len(authors) > 1 else "") if authors else study.key or study.citekey or "the authors"
     return f"{who} {study.year} (c)" if authors and study.year else f"{who} (c)"
 
 
