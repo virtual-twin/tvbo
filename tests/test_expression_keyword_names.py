@@ -13,7 +13,8 @@ from tvbo.generate.printing import functions as function_code
 from tvbo.generate.printing.code import get_printer, render_expression
 from tvbo.run.analysis.renderers import render
 from tvbo.specify.datamodel import Analysis, Dynamics, Function, SimulationExperiment
-from tvbo.specify.equations.expression import array_syntax, parse_eq
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 KEYWORDS_AS_NAMES = sorted(set(keyword.kwlist) - {"True", "False", "None"})
 """Every Python keyword but the three constants, each of which `x + <keyword>` reads as a name."""

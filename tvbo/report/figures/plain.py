@@ -53,12 +53,3 @@ def arg_dict(coll) -> dict:
         return {}
     items = coll.items() if isinstance(coll, dict) else [(a.name, a) for a in coll]
     return {key: as_plain(getattr(arg, "value", arg)) for key, arg in items}
-
-
-def plain_items(coll):
-    """Yield ``(key, value)`` from a keyed dict or a list of keyed objects."""
-    if coll is None:
-        return []
-    if isinstance(coll, dict):
-        return list(coll.items())
-    return [(getattr(v, "panel_key", None) or getattr(v, "name", i), v) for i, v in enumerate(coll)]

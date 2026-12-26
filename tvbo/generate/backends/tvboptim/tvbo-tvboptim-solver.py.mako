@@ -81,7 +81,8 @@ def _load_covariance(path, key):
     A packed kit stages this artifact into its own ``constants/`` dir, so when the author's
     absolute path is absent (a frozen kit run on another machine) the file is resolved by
     basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``."""
-    from tvbo.specify.sources.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
 
     return LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key)
 

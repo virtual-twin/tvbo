@@ -352,7 +352,7 @@ def _split_one_scalar_unit(obj: dict) -> None:
     match = _SCALAR_WITH_UNIT.match(value.strip())
     if not match:
         return
-    from tvbo.specify.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     unit = normalize_unit(match.group(2))
     if not unit:

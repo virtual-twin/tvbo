@@ -185,7 +185,7 @@ class CouplingMethods(Catalogued):
         """
         import warnings
 
-        from tvbo.specify.equations.expression import referenced
+        from tvbo.specify.equations.inlining import referenced
 
         scaling = self.global_scaling()
         filled = self
@@ -215,7 +215,7 @@ class CouplingMethods(Catalogued):
         Raises:
             ValueError: a parameter of the coupling is read by none of its expressions and none of those events.
         """
-        from tvbo.specify.equations.expression import referenced
+        from tvbo.specify.equations.inlining import referenced
         from tvbo.specify.records import keyed_items
 
         parameters = keyed_items(self.parameters, "parameters")

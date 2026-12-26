@@ -1,12 +1,10 @@
 """The order equations are computed in, and the values read into them."""
 
 import logging
-from collections import deque
 
 import sympy as sp
-from sympy.core.symbol import symbols
 
-from tvbo.specify.equations.text import sympify
+from tvbo.common.ordering import in_reading_order
 
 logger = logging.getLogger(__name__)
 
@@ -51,61 +49,10 @@ def dependency_tree(equations, through_functions: bool = False):
     return G
 
 
-def build_dependency_graph(eq_dict):
-    # DEPRECATED #TODO: remove
-    """Builds a directed graph of dependencies from the eq_dict using SymPy."""
-    graph = {}
-    symbol_dict = {var: symbols(var) for var in eq_dict.keys()}  # Create a dictionary of SymPy symbols
-
-    for var, expr in eq_dict.items():
-        graph[var] = set()
-        parsed_expr = sympify(expr, locals=symbol_dict, evaluate=False)
-        for atom in parsed_expr.atoms():
-            if atom in symbol_dict.values() and atom != symbol_dict[var]:
-                graph[var].add(str(atom))
-
-    return graph
-
-
-def topological_sort(graph):
-    """Performs topological sorting on the dependency graph."""
-    in_degree = {u: 0 for u in graph}
-    for u in graph:
-        for v in graph[u]:
-            in_degree[v] += 1
-
-    queue = deque([u for u in graph if in_degree[u] == 0])
-    sorted_order = []
-
-    while queue:
-        u = queue.popleft()
-        sorted_order.append(u)
-        for v in graph[u]:
-            in_degree[v] -= 1
-            if in_degree[v] == 0:
-                queue.append(v)
-
-    if len(sorted_order) != len(graph):
-        raise ValueError("Circular dependency detected or unresolved dependencies remain")
-
-    return sorted_order
-
-
-def sort_equations_by_dependencies(equations):
-    """Return equations ordered so each is defined before it is used.
-
-    Builds a dependency graph over the equation names, topologically sorts it and returns a new dictionary in dependency-respecting order.
-
-    Args:
-        equations: Mapping of variable names to their expression strings.
-
-    Returns:
-        A new dictionary with the same items ordered by dependency.
-    """
-    graph = build_dependency_graph(equations)
-    sorted_vars = topological_sort(graph)
-    sorted_vars.reverse()
-    return {var: equations[var] for var in sorted_vars}
+def sort_equations_by_dependencies(equations: dict[str, sp.Expr]) -> dict[str, sp.Expr]:
+    """*equations* by name, each after those it reads and otherwise in the order given (`tvbo.common.ordering.in_reading_order`)."""
+    reads = {name: {str(symbol) for symbol in expression.free_symbols} - {name} for name, expression in equations.items()}
+    return {name: equations[name] for name in in_reading_order(reads)}
 
 
 def substitute_function_in_state_equations(sv_eqs, funcs):

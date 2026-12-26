@@ -146,7 +146,7 @@ classes:
                 description: >-
                     Optional named reduction applied to the sourced array after ``sel``,
                     before ``reconcile`` — a registered ``fn(da) -> da`` (the same
-                    ``bsplot.register_transform`` registry a figure ``Layer.transform``
+                    ``tvbo.report.figures.register_transform`` registry a figure ``Layer.transform``
                     uses). Handles a selection a label ``sel`` cannot express on its own,
                     e.g. picking the operating point (endpoint) out of a branch-restart
                     container keyed by ordinal. Presentation/selection only — prefer a

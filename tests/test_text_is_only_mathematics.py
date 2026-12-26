@@ -13,7 +13,8 @@ import tvbo
 from tvbo.explore.database import DATABASE_ROOT
 from tvbo.generate import formats as registry
 from tvbo.specify.datamodel import SimulationExperiment
-from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.text import NotMathematicsError, parse_expr, require_mathematics, sympify
 
 PACKAGE = Path(tvbo.__file__).parent

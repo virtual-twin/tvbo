@@ -19,7 +19,8 @@ from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS, resolve_axis
 from tvbo.specify.elaboration.axis_labels import Unlabelled
 from tvbo.specify.elaboration.axis_rules import axis_symbols, expression_axes, expression_dims
 from tvbo.specify.elaboration.observation_axes import equation_dims
-from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
 
 from .hold_experiment import hold_experiment
 

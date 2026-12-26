@@ -3,7 +3,7 @@
 
 """LaTeX read as TVBO's own expression language.
 
-[`from_latex`](latex.qmd#from_latex) writes a formula as the text [`parse_eq`](expression.qmd#parse_eq) reads, so a LaTeX equation means what the same equation written out does. LaTeX alone cannot say whether ``S(x)`` applies a function or multiplies, or whether ``ab`` is one name or two; the names the caller declares decide both.
+[`from_latex`](latex.qmd#tvbo.specify.equations.latex.from_latex) writes a formula as the text [`parse_eq`](expression.qmd#tvbo.specify.equations.expression.parse_eq) reads, so a LaTeX equation means what the same equation written out does. LaTeX alone cannot say whether ``S(x)`` applies a function or multiplies, or whether ``ab`` is one name or two; the names the caller declares decide both.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def states_latex(text: str) -> bool:
 
 
 def from_latex(formula: str, names: Collection[str] = (), functions: Collection[str] = ()) -> str:
-    r"""*formula* as an expression [`parse_eq`](expression.qmd#parse_eq) reads.
+    r"""*formula* as an expression [`parse_eq`](expression.qmd#tvbo.specify.equations.expression.parse_eq) reads.
 
     A subscript is part of its name, braces dropped (``V_{th}`` is ``V_th``), but one that holds the index of a ``\sum`` around it indexes the name. Letters written together are the product of their letters where *names* declares each letter and not the whole, and one name otherwise. A name before a parenthesis applies the function it is in *functions* and multiplies otherwise; an upright one that *names* does not declare (``\operatorname{welch}(x)``) applies. ``e`` is Euler's number unless declared. A ``cases`` environment is a ``Piecewise`` whose last branch may state ``\text{otherwise}``.
 

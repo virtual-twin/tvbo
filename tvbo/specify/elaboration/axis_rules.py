@@ -430,7 +430,7 @@ def _called(node, calls: Calls) -> bool:
 
 def combines(node, calls: Calls | None = None) -> bool:
     """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where neither *calls* nor :data:`_RULES` has a rule for it and it is one SymPy defines or one of :data:`_ELEMENTWISE`, since a function known by its name alone may move or drop an axis."""
-    from tvbo.specify.equations.expression import ARRAY_FUNCTIONS
+    from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
 
     if not node.args or isinstance(node, (sp.Symbol, sp.Indexed, sp.Piecewise)) or _called(node, calls or {}):
         return False

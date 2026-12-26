@@ -22,12 +22,13 @@ from tvbo.specify.datamodel.pydantic import version as schema_version
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.bids import bids_uri, level_path, map_scalars
-from tvbo.specify.sources.matrix_io import file_slots
+from tvbo.specify.sources.csv_arrays import file_slots
 from tvbo.specify.sources.network_io import load_network
 from tvbo.specify.sources.network_sidecar import CONNECTIVITY_SLOTS
 from tvbo.specify.sources.references import experiment_id
 from tvbo.specify.sources.result_records import sidecar_path
-from tvbo.specify.units import time_unit_of, unit_to_symbol
+from tvbo.specify.units import time_unit_of
+from tvbo.specify.units.spellings import unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
 """The value of `ModelFormat` for descriptions that are TVB-O records serialized as JSON."""

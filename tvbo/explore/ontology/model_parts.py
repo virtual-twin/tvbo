@@ -209,7 +209,6 @@ def get_model_parameters(NMM, return_as_dict=True) -> dict[str, owlready2.ThingC
     return {replace_suffix(p).replace(f"_{NMM.name}", ""): p for k, p in parameters.items()}
 
 
-# TODO: add at least only_global in docstring
 def get_model_coupling_terms(
     NMM, only_global=True, return_as_dict=True
 ) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
@@ -359,8 +358,6 @@ def get_default_values(NMM, tvb_name=False, class_as_key=False) -> dict[str, flo
     """
     if isinstance(NMM, str):
         NMM = get_model(NMM)
-    # TODO: suff not used, remove?
-    get_model_suffix(NMM)
     values = dict()
     parameters = get_model_parameters(NMM)
     parameters.update(get_model_constants(NMM))

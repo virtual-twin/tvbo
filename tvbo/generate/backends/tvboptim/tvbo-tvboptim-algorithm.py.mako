@@ -190,7 +190,7 @@ from tvbo.specify.elaboration.connections import network_couplings
 coupling_param_to_key = coupling_param_keys(network_couplings(experiment.network), coupling_input_wiring(model, context['all_couplings'])[1])
 
 import re as _re_sym
-from tvbo.specify.equations.expression import referenced
+from tvbo.specify.equations.inlining import referenced
 model_param_names = list(model.parameters.keys()) if model and getattr(model, 'parameters', None) else []
 
 def rule_state_params(rule_rhs, target_name, observations, rule_params_dict):
@@ -629,8 +629,7 @@ def run_${algo_name}(
     # monitor class is the CamelCase of the observation name and is emitted for
     # all observations, so this is gated only by membership in
     # source_observations_needed (already filtered to real observations), not by
-    # the presence of a pipeline. (Previously the pipeline gate left raw-source
-    # monitors like `_bold_monitor` undefined -> UnboundLocalError.)
+    # the presence of a pipeline.
     source_monitors = []
     for src_obs in source_observations_needed:
         src_class = monitor_class_name(src_obs)

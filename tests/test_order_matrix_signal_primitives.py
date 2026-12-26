@@ -17,7 +17,9 @@ from tvbo.generate.printing.code import get_printer, render_expression
 from tvbo.generate.printing.verbatim import render_verbatim
 from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS
 from tvbo.specify.elaboration.axis_rules import axis_symbols, expression_dims
-from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, array_syntax, parse_eq
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 FORMATS = ["jax", "numpy"]
 TVN = ("time", "variable", "node")

@@ -517,13 +517,13 @@ def _column_labels(net, spellings: set) -> list[str] | None:
 def network_array(net, output: str, name: str):
     """*output* of the network *net* as a labelled ``DataArray``, as the network delivers it; *name* is how an error names the network.
 
-    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on the axes the parameter's ``dims`` name, or on placeholder axes (:func:`~tvbo.specify.elaboration.outputs.placeholder_dims`) where it names none; one the companion does not hold, and one held on another number of axes than ``dims`` names, are refused, naming where the parameter declares it.
+    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.specify.sources.csv_arrays.declared_arrays`), runs over no nodes and comes back as stored, on the axes the parameter's ``dims`` name, or on placeholder axes (:func:`~tvbo.specify.elaboration.outputs.placeholder_dims`) where it names none; one the companion does not hold, and one held on another number of axes than ``dims`` names, are refused, naming where the parameter declares it.
     """
     import numpy as np
     import xarray as xr
 
     from tvbo.specify.elaboration.outputs import placeholder_dims
-    from tvbo.specify.sources.matrix_io import declared_arrays
+    from tvbo.specify.sources.csv_arrays import declared_arrays
     from tvbo.specify.sources.param_io import NODE_MEASURES, resolve_network_node
 
     labels = [str(lbl) for lbl in net.node_labels]

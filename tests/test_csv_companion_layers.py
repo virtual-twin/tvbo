@@ -575,7 +575,7 @@ def test_every_curated_network_reads_back_from_csv_as_from_hdf5(tmp_path, name):
     back = {fmt: Network.from_file(str(tmp_path / fmt / "n.yaml")) for fmt in ("h5", "csv")}
     _assert_same_arrays(_companion_arrays(back["csv"]), _companion_arrays(back["h5"]))
     assert back["csv"].node_labels == back["h5"].node_labels
-    from tvbo.specify.sources.matrix_io import declared_arrays
+    from tvbo.specify.sources.csv_arrays import declared_arrays
 
     declared = {
         fmt: {path: (scope, param.name, param.levels) for path, (scope, param) in declared_arrays(b).items()}

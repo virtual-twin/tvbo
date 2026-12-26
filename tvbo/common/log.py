@@ -57,7 +57,7 @@ _MANAGED = "_tvbo_managed_handler"
 LevelLike = int | str | None
 
 logger = logging.getLogger(LOGGER_NAME)
-# Library default: silent unless an entry point or the embedding app configures a handler. This replaces the old package-wide ``logging.disable(CRITICAL)``, which muted every logger in the process (tvbo's own included).
+# Library default: silent unless an entry point or the embedding app configures a handler.
 logger.addHandler(logging.NullHandler())
 
 

@@ -407,7 +407,7 @@ class Layers:
 
         ``name`` is an edge matrix (``"weight"``) or any dataset path the companion carries (``"mesh/vertices"``). A user-set array answers from the object in hand. Raises ``KeyError`` when nothing by that name exists.
         """
-        from tvbo.specify.sources.matrix_io import ArrayInfo
+        from tvbo.specify.sources.companion_store import ArrayInfo
 
         key = array_key(name)
         arrays = self._get_arrays()

@@ -13,7 +13,8 @@ from tvbo.generate.printing.lems import LEMSPrinter
 from tvbo.generate.printing.python import Brian2Printer, JaxPrinter, NumPyPrinter, PythonCodePrinter, TVBEquationPrinter
 from tvbo.specify.datamodel import Equation
 from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
-from tvbo.specify.equations.expression import inline_functions, parse_eq
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.inlining import inline_functions
 
 _PRINTERS = {
     "numpy": NumPyPrinter,

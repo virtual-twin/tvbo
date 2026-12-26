@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from tvbo.report.figures.layers import SHARED_SCALE, PrintedLabel
-from tvbo.report.figures.plain import enum_value, plain_items
+from tvbo.report.figures.plain import enum_value
+from tvbo.specify.records import keyed_items
 
 
 def keyed_panels(figure) -> dict:
     """``{key panel: [panels it keys]}`` for every ``kind: legend`` panel that names ``panels``, refused where one is unknown, draws no marks of its own, or stands beside entries typed by hand."""
-    panels = dict(plain_items(figure.panels))
+    panels = dict(keyed_items(figure.panels, "panels"))
     keyed = {}
     for key, panel in panels.items():
         legend = getattr(panel, "legend", None)

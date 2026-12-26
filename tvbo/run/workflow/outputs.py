@@ -47,7 +47,7 @@ def shard_label(index: int) -> str:
 
 
 def gathers(ep: dict) -> bool:
-    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are. An analysis rule states it as ``gathers`` (:func:`tvbo.run.workflow.kit.study._kit_analyses`)."""
+    """Whether the experiment's jobs each write a part of one result, which a gather job then assembles: a sweep fanned over some of its axes or cut into shards, each job sweeping the rest, or the cells of an exploration whose every cell is a whole run (``ep["whole_run"]``). A per-subject fan-out writes one result per subject and gathers nothing, and any other fan over every axis leaves each job its base run alone, which holds none of the exploration's output a run of the whole sweep writes, so its cells stay as they are. An analysis rule states it as ``gathers`` (:func:`tvbo.run.workflow.kit.analyses.kit_analyses`)."""
     if "gathers" in ep:
         return ep["gathers"]
     return (
@@ -111,7 +111,7 @@ def fan_expand_kwargs(ep: dict) -> str:
 def rule_output_expr(ep: dict) -> str:
     """A Snakemake input expression naming ALL of *ep*'s output files through its rule, so a reading rule plugs into the experiment's rule instead of restating where it writes.
 
-    A group run, a cohort and an analysis are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`), an analysis's fanned cells included, is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. A container the kit stages, which no rule makes (``rule_name`` None, a ``table:`` conversion run when the kit was built, :func:`tvbo.run.workflow.kit.study._kit_analyses`), is its file under the kit's ``OUT_DIR``. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
+    A group run, a cohort and an analysis are ``rules.<rule>.output``; a sweep whose jobs are gathered (:func:`gathers`), an analysis's fanned cells included, is its gather rule's output, the one container a reader opens; a per-subject fan-out is the ``expand()`` of that rule's output pattern over its wildcard-value lists, so the reader waits for every subject. A container the kit stages, which no rule makes (``rule_name`` None, a ``table:`` conversion run when the kit was built, :func:`tvbo.run.workflow.kit.analyses.kit_analyses`), is its file under the kit's ``OUT_DIR``. Snakemake resolves ``rules.<rule>`` when the reading rule is parsed, so the experiment's rule must be defined first, as it is for the figure rules ``rules/figures.smk`` adds at the end of the Snakefile.
     """
     if ep.get("rule_name") is None:
         return f'f"{{OUT_DIR}}/{ep["output"]}"'

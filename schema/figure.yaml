@@ -459,7 +459,7 @@ classes:
       code_modules:
         range: string
         multivalued: true
-        description: "Importable module names whose import registers this figure's custom panels / transforms (via bsplot.register_panel / register_transform). The emitted plot.py imports them, so a study ships its bespoke figure code in its code_source instead of in core tvbo. The modules must be importable when the figure renders (loading the study puts its code/ dir on the path)."
+        description: "Importable module names whose import registers this figure's custom panels / transforms (via tvbo.report.figures.register_panel / register_transform). The emitted plot.py imports them, so a study ships its bespoke figure code in its code_source instead of in core tvbo. The modules must be importable when the figure renders (loading the study puts its code/ dir on the path)."
       share_x:
         range: string
         multivalued: true

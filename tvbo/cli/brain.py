@@ -9,6 +9,7 @@ import typer
 
 from tvbo.cli import _common
 from tvbo.report.plot import portrait as _portrait
+from tvbo.report.plot.portrait_assets import build_asset, build_logo_asset
 
 
 def brain(
@@ -33,7 +34,7 @@ def brain(
     if background not in _portrait.THEMES:
         raise typer.BadParameter(f"--bg must be one of {', '.join(_portrait.THEMES)}")
     if save_logo is not None:
-        _common.logger.info(f"wrote {_portrait.build_logo_asset(out=save_logo) and save_logo}")
+        _common.logger.info(f"wrote {build_logo_asset(out=save_logo) and save_logo}")
         return
     text = _spec_text(spec)
     cortex_path = _portrait.ASSET
@@ -41,7 +42,7 @@ def brain(
     if render or save_asset is not None:
         target = save_asset or (Path(typer.get_app_dir("tvbo")) / "cortex_ascii.txt")
         _common.logger.info(f"rendering {hemi} {view} with bsplot …")
-        _portrait.build_asset(hemi=hemi, view=view, out=target)
+        build_asset(hemi=hemi, view=view, out=target)
         _common.logger.info(f"wrote {target}")
         cortex_path = target
 

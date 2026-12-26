@@ -56,7 +56,7 @@ def _bids_measure_units(bids_dir, measures) -> dict:
     """
     import json
 
-    from tvbo.specify.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     bids_dir = Path(bids_dir)
     units = {}

@@ -63,7 +63,7 @@ def from_fhir(bundle: dict | str | os.PathLike, *, dataset_id: str, subject_syst
     """
     from tvbo.specify.datamodel import Phenotype
     from tvbo.specify.datamodel.pydantic import Dataset, Subject
-    from tvbo.specify.units import unit_from_ucum
+    from tvbo.specify.units.spellings import unit_from_ucum
 
     entries = [e for e in _load(bundle).get("entry", []) if "resource" in e]
     patients: dict[str, str] = {}
@@ -306,7 +306,7 @@ def _group(cohort, member_refs: list[str]) -> dict:
 
 def _quantity_unit(unit) -> dict:
     """The unit part of a ``valueQuantity``: the unit as written and, when the curated unit has one, its UCUM code."""
-    from tvbo.specify.units import unit_to_ucum
+    from tvbo.specify.units.spellings import unit_to_ucum
 
     if not unit:
         return {}

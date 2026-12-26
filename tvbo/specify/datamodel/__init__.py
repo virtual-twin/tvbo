@@ -8,7 +8,7 @@ Usage:
 
 from tvbo.specify.datamodel.pydantic import *  # noqa: F401, F403
 from tvbo.specify.datamodel.pydantic import UnitEnum
-from tvbo.specify.units import normalize_unit as _normalize_unit
+from tvbo.specify.units.names import normalize_unit as _normalize_unit
 
 
 def _unit_from_alias(cls, value):

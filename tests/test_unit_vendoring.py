@@ -16,15 +16,8 @@ import yaml
 from sympy import Integer, Rational, simplify
 from sympy.physics import units as sympy_units
 
-from tvbo.specify.units import (
-    unit_dimensions,
-    unit_expression,
-    unit_facts,
-    unit_from_ucum,
-    unit_multiplier,
-    unit_to_si_factor,
-    unit_to_ucum,
-)
+from tvbo.specify.units import unit_dimensions, unit_expression, unit_facts, unit_multiplier, unit_to_si_factor
+from tvbo.specify.units.spellings import unit_from_ucum, unit_to_ucum
 
 REPO = Path(__file__).resolve().parents[1]
 

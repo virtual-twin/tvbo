@@ -84,7 +84,7 @@ def name_items(collection):
 
 def unit_text(unit):
     """Render a unit as inline LaTeX, or the empty marker when absent."""
-    from tvbo.specify.units import unit_to_latex
+    from tvbo.specify.units.spellings import unit_to_latex
 
     unit_ltx = unit_to_latex(unit) if unit else ""
     return "$" + unit_ltx + "$" if unit_ltx else ""
@@ -192,7 +192,8 @@ def unit_latex(unit):
     """
     from sympy import latex
 
-    from tvbo.specify.units import unit_named, unit_to_latex
+    from tvbo.specify.units import unit_named
+    from tvbo.specify.units.spellings import unit_to_latex
 
     if unit is None:
         return ""
@@ -274,7 +275,7 @@ def speed_text(conduction_speed):
 
     A speed is not a time: routing it through :func:`time_text` prints "3 mm_per_ms" or, where the unit is undeclared, the seconds default applied to a velocity.
     """
-    from tvbo.specify.units import unit_to_symbol
+    from tvbo.specify.units.spellings import unit_to_symbol
 
     value = slot_of(conduction_speed, "value", None)
     if not value:

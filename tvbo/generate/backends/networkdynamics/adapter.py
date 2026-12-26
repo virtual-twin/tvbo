@@ -163,7 +163,7 @@ def coupling_split(coupling, model) -> dict:
     """
     import re
 
-    from tvbo.specify.equations.expression import referenced
+    from tvbo.specify.equations.inlining import referenced
 
     declared = {str(name): getattr(p, "value", None) for name, p in (coupling.parameters or {}).items()}
     pre = _rhs(coupling.pre_expression) or "x_j - x_i"

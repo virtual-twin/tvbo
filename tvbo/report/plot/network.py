@@ -120,6 +120,147 @@ def _make_mappable(vals, cmap):
     return cm.ScalarMappable(norm=norm, cmap=cmap)
 
 
+# The network as nodes and links
+
+
+def plot_graph(
+    network,
+    ax: Axes | None = None,
+    node_cmap: str | Any = "viridis",
+    edge_cmap: str | Any = "viridis",
+    node_colors: str = "in-strength",
+    node_size: str | float = 8,
+    threshold_percentile: float = 0,
+    pos_scaling: float = 1,
+    node_labels: bool = True,
+    edge_labels: bool = True,
+    log_in_strength: bool = True,
+    node_size_scaling: float = 0,
+    edge_color: str = "weight",
+    pos: str | dict[int, list[float]] = "spring",
+    plot_brain: str | None = None,
+    edge_kwargs: dict[str, Any] | None = None,
+    node_kwargs: dict[str, Any] | None = None,
+    fontsize: float = 12,
+    format: str = "networkx",
+) -> Figure | cm.ScalarMappable:
+    """Visualize connectome as network graph.
+
+    Drawn by :func:`plot_graph_networkx` or :func:`plot_graph_bsplot`, as *format* says.
+
+    Parameters
+    ----------
+    network : Network
+        The network to draw.
+    ax : matplotlib.axes.Axes, optional
+        Axes to plot on. If None, creates new figure
+    node_cmap : str or Colormap, default="viridis"
+        Colormap for node colors
+    edge_cmap : str or Colormap, default="viridis"
+        Colormap for edge colors
+    node_colors : str, default="in-strength"
+        Node coloring scheme: "in-strength" or "node"
+    node_size : str or float, default="in-strength"
+        Node size scheme: "in-strength" or numeric value
+    threshold_percentile : float, default=0
+        Only show edges above this percentile of weights
+    pos_scaling : float, default=1
+        Scaling factor for spring layout positions
+    node_labels : bool, default=True
+        Whether to show node index labels
+    edge_labels : bool, default=True
+        Whether to show edge weight labels
+    log_in_strength : bool, default=True
+        Use log scale for in-strength calculations
+    node_size_scaling : float, default=100
+        Scaling factor for node sizes
+    edge_color : str, default="weight"
+        Edge attribute to use for coloring
+    pos : str or dict, default="spring"
+        Node positions: "spring" for automatic layout or dict of positions
+    plot_brain : str, optional
+        Brain view for anatomical layout: "horizontal", "sagittal", or "coronal"
+    edge_kwargs : dict, optional
+        Additional arguments passed to nx.draw_networkx_edges
+    node_kwargs : dict, optional
+        Additional arguments passed to nx.draw_networkx_nodes
+    fontsize : float, default=8
+        Font size for labels
+    format : str, default="networkx"
+        Plotting format: "networkx" for standard plotting, "bsplot" for fancy node/edge plotting with text boxes and curved edges.
+
+    Returns:
+    -------
+    Figure or ScalarMappable
+        Figure if ax is None, otherwise ScalarMappable for colorbar
+
+    Examples:
+    --------
+    ```python
+    import matplotlib.pyplot as plt
+    sc = Network(parcellation={"atlas": {"name": "DesikanKilliany"}})
+
+    # Simple graph
+    fig, ax = plt.subplots(figsize=(10, 10))
+    mappable = sc.plot_graph(ax, threshold_percentile=75)
+    plt.colorbar(mappable, ax=ax)
+
+    # Anatomical layout
+    fig, ax = plt.subplots()
+    sc.plot_graph(ax, plot_brain="horizontal", node_labels=False)
+    ```
+    """
+    G = network.graph
+
+    # Threshold edges
+    if threshold_percentile > 0:
+        threshold_graph(G, network._weights_matrix(), threshold_percentile)
+
+    # Resolve node positions
+    resolved_pos = resolve_positions(
+        G,
+        pos,
+        network=network,
+        plot_brain=plot_brain,
+    )
+
+    if format == "bsplot":
+        return plot_graph_bsplot(
+            G,
+            ax=ax,
+            node_cmap=node_cmap,
+            edge_cmap=edge_cmap,
+            node_color_by=node_colors,
+            log_in_strength=log_in_strength,
+            pos=resolved_pos,
+            node_labels=node_labels,
+            edge_labels=edge_labels,
+            fontsize=fontsize,
+        )
+
+    else:
+        fig = plot_graph_networkx(
+            G,
+            ax=ax,
+            node_cmap=node_cmap,
+            edge_cmap=edge_cmap,
+            node_color_by=node_colors,
+            node_size_by=node_size,
+            node_size_scaling=node_size_scaling,
+            log_in_strength=log_in_strength,
+            edge_color_by=edge_color,
+            pos=resolved_pos,
+            node_labels=node_labels,
+            edge_labels=edge_labels,
+            fontsize=fontsize,
+            edge_kwargs=edge_kwargs,
+            node_kwargs=node_kwargs,
+        )
+        if ax is not None:
+            ax.axis("off")
+        return fig
+
+
 # 1.  NetworkX native
 
 

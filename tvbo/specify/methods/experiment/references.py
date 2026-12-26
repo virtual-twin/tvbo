@@ -21,7 +21,7 @@ from tvbo.specify.sources import cohort as _cohort
 
 def _unit_name(unit) -> str:
     """*unit*, an enum member or its text, as the curated name it normalises to, else as written."""
-    from tvbo.specify.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     text = str(getattr(unit, "value", unit))
     return normalize_unit(text) or text

@@ -15,7 +15,6 @@ This module contains functions for representing ontology-based structures as gra
 
 """
 
-# TODO: review the commented code in this file
 import re
 from itertools import count
 from typing import Any
@@ -174,8 +173,7 @@ def onto2graph(
     return nx_graph
 
 
-# TODO: add_object_properties is not used, remove it?
-def owl2nx_digraph(onto="default", add_object_properties: bool = True, object2string: bool = True) -> nx.MultiDiGraph:
+def owl2nx_digraph(onto="default", object2string: bool = True) -> nx.MultiDiGraph:
     """Convert an ontology into a NetworkX directed graph.
 
     The function generates a directed graph (`DiGraph`) where:

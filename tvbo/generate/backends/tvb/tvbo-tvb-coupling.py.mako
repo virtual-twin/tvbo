@@ -3,7 +3,7 @@
     from tvbo.generate.printing.code import render_expression
     from tvbo.specify.elaboration.coupling import coupling_bindings
     from tvbo.generate.printing.template_helpers import docstring_text
-    from tvbo.specify.equations.expression import referenced
+    from tvbo.specify.equations.inlining import referenced
 
     # Generic pycode - pass parameters on each call. Use the 'numpy' format: TVB coupling
     # pre/post operate on ARRAYS (history states), so functions must be numpy (np.sin), not

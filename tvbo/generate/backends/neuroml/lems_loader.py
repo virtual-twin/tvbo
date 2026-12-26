@@ -27,10 +27,9 @@ def lems_model_info(model):
     """
     model_definition = model.description
     derivatives = model.component_types["derivatives"]
-    # TODO: dpms not used, remove?
     params = {
         k: dict(
-            description=v.symbol,  # v.description,  # TODO: fix hack
+            description=v.symbol,
             symbol=k,
             value=read_number(v.value) if v.value else v.numeric_value,
             range=get_range(v.dimension),
@@ -55,7 +54,6 @@ def lems_model_info(model):
             "value": v.value,
             "select": v.select,
             "required": v.required,
-            # "symbol": v.symbol,
         }
         for k, v in derivatives.dynamics.derived_variables.items()
     }

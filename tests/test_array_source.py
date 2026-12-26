@@ -10,7 +10,8 @@ import pytest
 from scipy import sparse
 
 from tvbo.specify.sources import matrix_io
-from tvbo.specify.sources.matrix_io import LazyArrayStore, write_matrix
+from tvbo.specify.sources.companion_store import LazyArrayStore
+from tvbo.specify.sources.matrix_io import write_matrix
 
 h5py = pytest.importorskip("h5py")
 

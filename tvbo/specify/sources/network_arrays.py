@@ -5,7 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.specify.sources.matrix_io import MESH_FIELDS, auto_format, create_ds, edge_name, template_edges, write_matrix
+from tvbo.specify.sources.csv_arrays import MESH_FIELDS, edge_name, template_edges
+from tvbo.specify.sources.matrix_io import auto_format, create_ds, write_matrix
 
 
 def _write_dimension_labels(dataset, meta: dict, column_labels: list[str]):
@@ -183,9 +184,9 @@ def _csv_entities(path: str) -> list[str]:
 def write_csv_arrays(
     network, sidecar_path: Path, into: Path, meta: dict, arrays: dict, edge_params: dict, carried: dict, *, pconn: bool
 ) -> dict:
-    """Write every array an HDF5 companion would hold to a file of its own in *into*, named for the sidecar at *sidecar_path*, and return the links :func:`_place_links` names them by. The file is a CSV, or with *pconn* a CIFTI-2 parcellated connectivity file (``.pconn.nii``, :func:`~tvbo.specify.sources.matrix_io.write_pconn`) for each dense float32 or float64 matrix under ``edges/`` that has a row and a column for each node, when every node has a label to name its parcel by.
+    """Write every array an HDF5 companion would hold to a file of its own in *into*, named for the sidecar at *sidecar_path*, and return the links :func:`_place_links` names them by. The file is a CSV, or with *pconn* a CIFTI-2 parcellated connectivity file (``.pconn.nii``, :func:`~tvbo.specify.sources.cifti_arrays.write_pconn`) for each dense float32 or float64 matrix under ``edges/`` that has a row and a column for each node, when every node has a label to name its parcel by.
 
-    The arrays are what :func:`_write_edges`, :func:`_write_nodes` and :func:`_write_mesh` store, written to an HDF5 file in memory and read back, so the CSVs hold the arrays an HDF5 save holds, at the same dtype and sparse format; a sparse matrix is written as one line per stored entry and never as the dense matrix (:func:`~tvbo.specify.sources.matrix_io.write_csv_array`). The coordinates are left out when every node has a position, which the sidecar then holds them as. A file takes the sidecar's name with the entities of :func:`_csv_entities`: before the suffix of a BIDS name, where BEP017 places ``meas-`` in a relationship matrix's name (``exp-1_network.yaml`` gives ``exp-1_meas-weight_network.csv``), and at the end of any other name (``n.yaml`` gives ``n_nodes-parentindex.csv``). Declared layers come first, so the first file is the first declared layer's.
+    The arrays are what :func:`_write_edges`, :func:`_write_nodes` and :func:`_write_mesh` store, written to an HDF5 file in memory and read back, so the CSVs hold the arrays an HDF5 save holds, at the same dtype and sparse format; a sparse matrix is written as one line per stored entry and never as the dense matrix (:func:`~tvbo.specify.sources.csv_arrays.write_csv_array`). The coordinates are left out when every node has a position, which the sidecar then holds them as. A file takes the sidecar's name with the entities of :func:`_csv_entities`: before the suffix of a BIDS name, where BEP017 places ``meas-`` in a relationship matrix's name (``exp-1_network.yaml`` gives ``exp-1_meas-weight_network.csv``), and at the end of any other name (``n.yaml`` gives ``n_nodes-parentindex.csv``). Declared layers come first, so the first file is the first declared layer's.
 
     Refused before any file is written, naming each: an array that is not 1-D or 2-D, which a CSV holds as no rows; a sparse layer that is not a row for each node by a column for each node or for each of its ``dimension_labels``, the shape it reads back at; and arrays whose names give one file name.
     """
@@ -194,7 +195,9 @@ def write_csv_arrays(
     import h5py
     from scipy import sparse
 
-    from tvbo.specify.sources.matrix_io import PCONN_SUFFIX, read_dataset_values, read_matrix, write_csv_array, write_pconn
+    from tvbo.specify.sources.cifti_arrays import PCONN_SUFFIX, write_pconn
+    from tvbo.specify.sources.csv_arrays import write_csv_array
+    from tvbo.specify.sources.matrix_io import read_dataset_values, read_matrix
 
     held = {}
     with h5py.File(io.BytesIO(), "w") as f:

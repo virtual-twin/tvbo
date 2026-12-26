@@ -1,6 +1,6 @@
 """FastAPI application exposing the TVBO ontology and simulation experiment endpoints.
 
-Defines the top-level `app`, wires in the network, dynamics, and experiment sub-routers, and provides ontology search/query endpoints plus routes to configure and run [`SimulationExperiment`](/api/classes/experiment.qmd) instances.
+Defines the top-level `app`, wires in the network, dynamics, and experiment sub-routers, and provides ontology search/query endpoints plus routes to configure and run [`SimulationExperiment`](/api/specify/methods/experiment/index.qmd) instances.
 """
 
 from fastapi import Body, FastAPI, Path, Query

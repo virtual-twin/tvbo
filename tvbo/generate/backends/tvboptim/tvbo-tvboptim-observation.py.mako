@@ -24,7 +24,7 @@ state_names = list(model.state_variables.keys()) if model else ['x']
 # Recorded variable layout (states + auxiliaries-in-VOI). Matches solution.variable_names
 # produced by tvboptim >= 0.2.7 and the dfun's VARIABLES_OF_INTEREST tuple.
 _, _recorded_aux, var_names = get_recorded_variable_names(model, experiment) if model else ([], [], ['x'])
-# The window, resolved once by integration_window. Read from the render context, which an <%include> carries -- unlike the including template's local bindings, which is why this used to be a second derivation rather than a lookup.
+# The window, resolved once by integration_window. Read from the render context, which an <%include> carries, unlike the including template's local bindings.
 dt = settle['dt']
 _transient_time = settle['transient_time']
 n_transient = settle['n_transient']
@@ -465,7 +465,7 @@ def _reduction_${name}(s_var=${s_idx}, dt=${repr(dt)}, skip=0, progress=False, s
 </%def>\
 <%def name="render_run_reduction(red, name, s_idx, dt)">\
 <%doc>
-    A reducer recipe read out once over the run (`emit_kind: run`, utils._resolve_run_stream), such as the phase locking value. Its `add` folds one sample of the source at a time, every sample from the transient `skip` on, and its `emit` is read out at finalize, so the carry is the recipe's state and never a trajectory. Every state starts at zero in the shape `add` gives it from a zero scalar, which `jax.eval_shape` finds without computing anything, so a node-by-node accumulator needs no declared shape.
+    A reducer recipe read out once over the run (`emit_kind: run`), such as the phase locking value. Its `add` folds one sample of the source at a time, every sample from the transient `skip` on, and its `emit` is read out at finalize, so the carry is the recipe's state and never a trajectory. Every state starts at zero in the shape `add` gives it from a zero scalar, which `jax.eval_shape` finds without computing anything, so a node-by-node accumulator needs no declared shape.
 </%doc>\
 <%
     _acc = ", ".join(red['states'])
@@ -962,7 +962,8 @@ def _load_constant(path, key):
     Read once when the reducer is built, so it is captured as a concrete constant in the traced update and never re-read per step. Reuses tvbo's array store, so an h5 or zarr companion is read the same way the network is. A packed kit stages these constants into its own ``constants/`` dir, so when the author's absolute path is absent (a frozen kit run on another machine) the file is resolved by basename under ``$TVBO_CONSTANTS_DIR`` or the run dir's ``constants/``."""
     import numpy as np
 
-    from tvbo.specify.sources.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
     values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
     return values if values.dtype.kind in "OSU" else jnp.asarray(values)
 

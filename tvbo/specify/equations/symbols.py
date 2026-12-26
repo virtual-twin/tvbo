@@ -3,9 +3,7 @@
 Parsing an expression is not a pure function of its text. `"beta * x"` is a product of two symbols in a model that declares a parameter `beta`, and a call to SymPy's beta function in one that does not; `"I"` is a state variable in one model and the imaginary unit in another.
 The namespace handed to the parser decides, so it is part of the input.
 
-TVBO used to keep that namespace in a single dict imported from `sympy.abc._clash1` and mutated in place — by this package at import, by the ontology loader per equation, by the stimulus code per stimulus, and by SymPy's own `auto_symbol`, which rewrites its `local_dict` as a side effect of parsing. Every parse therefore saw a namespace that depended on which parses had already run, in that interpreter, in that order. Two consequences followed: a model could parse differently depending on import order, and any other library in the process that used `sympy.abc._clash1` silently got TVBO's names.
-
-[`SymbolContext`](#tvbo.specify.equations.symbols.SymbolContext) replaces it. A context is frozen, so it cannot pick up names from a previous parse, and it is never handed to SymPy directly — [`parse`](#tvbo.specify.equations.symbols.SymbolContext.parse) passes a private copy, absorbing the mutation. Deriving a namespace is explicit and returns a new context rather than editing a shared one.
+[`SymbolContext`](#tvbo.specify.equations.symbols.SymbolContext) holds it. A context is frozen, so it cannot pick up names from a previous parse, and it is never handed to SymPy directly — [`parse`](#tvbo.specify.equations.symbols.SymbolContext.parse) passes a private copy, absorbing the mutation. Deriving a namespace is explicit and returns a new context rather than editing a shared one.
 
 Nothing here is a default that applies "unless overridden": a caller states the namespace it means. The only shared piece is [`BUILTIN_SHADOW`](#tvbo.specify.equations.symbols.BUILTIN_SHADOW), which covers the names SymPy would otherwise resolve to its own objects.
 """

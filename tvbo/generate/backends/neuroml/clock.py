@@ -21,7 +21,8 @@ def _lems_time_unit(experiment):
     Raises:
         ValueError: If the unit is not one LEMS names (`s`, `ms`, `us`): emitting the clock in another unit would rescale every time of the run.
     """
-    from tvbo.specify.units import normalize_unit, time_unit_of
+    from tvbo.specify.units import time_unit_of
+    from tvbo.specify.units.names import normalize_unit
 
     declared = str(time_unit_of(getattr(experiment, "network", None), getattr(experiment, "integration", None), experiment))
     unit = normalize_unit(declared) or declared

@@ -23,8 +23,8 @@ from tvbo.run.study_manifest import analysis_fingerprint, stale_or_missing_analy
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref
-from tvbo.specify.sources.array_formats import import_table
 from tvbo.specify.sources.result_records import sidecar_path
+from tvbo.specify.sources.table_files import import_table
 
 pytest.importorskip("openpyxl")
 

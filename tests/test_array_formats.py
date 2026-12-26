@@ -13,8 +13,6 @@ from scipy import sparse
 from tvbo.specify.sources import matrix_io
 from tvbo.specify.sources.array_formats import (
     CANONICAL_EDGE_DIMS,
-    MatH5Store,
-    TextStore,
     array_format_for,
     declare,
     is_symmetric,
@@ -23,6 +21,8 @@ from tvbo.specify.sources.array_formats import (
     resolve_array_format,
     sender_row,
 )
+from tvbo.specify.sources.array_stores import MatH5Store
+from tvbo.specify.sources.table_files import TextStore
 
 from .array_files import write_arrays
 
@@ -166,7 +166,7 @@ def test_sender_row_is_the_named_transpose():
 
 
 def test_a_companion_in_any_format_feeds_the_lazy_store(tmp_path):
-    from tvbo.specify.sources.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     meta = {"edges": [{"label": "weight"}]}
     for kind in ("npz", "mat"):
@@ -180,7 +180,7 @@ def test_a_companion_in_any_format_feeds_the_lazy_store(tmp_path):
 
 
 def test_a_data_file_in_no_array_format_fails_on_read_not_on_load(tmp_path):
-    from tvbo.specify.sources.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     store = LazyArrayStore(tmp_path / "other.yaml", {})
     with pytest.raises(OSError, match=r"other\.yaml is not an array store"):

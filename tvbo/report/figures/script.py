@@ -21,7 +21,7 @@ from tvbo.report.figures.layers import (
 from tvbo.report.figures.limits import shared_colour_limits
 from tvbo.report.figures.marks import box_mark, outline_cells
 from tvbo.report.figures.panels import FIXED_EXTENT_KINDS, resolve_drawable
-from tvbo.report.figures.plain import enum_value, plain_items
+from tvbo.report.figures.plain import enum_value
 from tvbo.report.figures.rows import backdrop, connector, row_groups, row_tree
 from tvbo.report.figures.theme import (
     letter_case,
@@ -33,6 +33,7 @@ from tvbo.report.figures.theme import (
     theme_spec,
     type_scales,
 )
+from tvbo.specify.records import keyed_items
 
 _TEMPLATE = "tvbo-bsplot-figure.py.mako"
 
@@ -297,7 +298,8 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     keys = keyed_panels(figure)
     keyed = {source for sources in keys.values() for source in sources}
     panels = [
-        resolve_drawable(panel, key, base_dir, animation, keyed=key in keyed) for key, panel in plain_items(figure.panels)
+        resolve_drawable(panel, key, base_dir, animation, keyed=key in keyed)
+        for key, panel in keyed_items(figure.panels, "panels")
     ]
     _theme_reach(panels, theme)
     label_units(panels, theme.get("unit_format"), base_dir)

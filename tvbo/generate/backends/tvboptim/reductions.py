@@ -47,7 +47,7 @@ def _partition_group_count(pdef: dict[str, Any], gather: str) -> int:
             pass
     lazy = pdef.get("lazy")
     if lazy:
-        from tvbo.specify.sources.matrix_io import LazyArrayStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
 
         path, key = lazy
         return int(LazyArrayStore(Path(path), {}).info(key).shape[0])
@@ -62,7 +62,7 @@ def holds_text(pdef: dict[str, Any]) -> bool:
     lazy = pdef.get("lazy")
     if not lazy:
         return False
-    from tvbo.specify.sources.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     path, key = lazy
     return LazyArrayStore(Path(path), {}).info(key).dtype.kind in "OSU"

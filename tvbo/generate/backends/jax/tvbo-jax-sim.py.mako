@@ -113,7 +113,7 @@ ${obs.create_all_observations(experiment, obs_sampling=context.get('obs_sampling
 
 ## Transformation for derived parameters
 <%
-    from tvbo.specify.equations.expression import referenced_parameters
+    from tvbo.specify.equations.inlining import referenced_parameters
     derived_params = list(experiment.dynamics.in_dependency_order('derived_parameters').values())
     ## Unpack only what the derived expressions read; the rest would be dead bindings.
     unpacked_params = referenced_parameters(

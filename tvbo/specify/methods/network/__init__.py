@@ -28,13 +28,13 @@ from tvbo.specify.methods.network.catalogue import (
     Catalogue,
 )
 from tvbo.specify.methods.network.delays import Delays
-from tvbo.specify.methods.network.drawn import Drawn
 from tvbo.specify.methods.network.edges import (
     EdgeList,
     is_template_edge,
     two_sources,
 )
 from tvbo.specify.methods.network.generated import Generated
+from tvbo.specify.methods.network.graph import Graphs
 from tvbo.specify.methods.network.layers import (
     Layers,
     LazyMaterializationWarning,
@@ -90,7 +90,7 @@ class NetworkMethods(
     BidsFiles,
     Catalogue,
     AtlasRegions,
-    Drawn,
+    Graphs,
     Shared,
     Pytree,
 ):

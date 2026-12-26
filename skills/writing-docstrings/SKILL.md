@@ -276,13 +276,13 @@ Don't take that as permission to skip docstrings. An empty entry is worse than n
 To link to another generated page, use the `qmd` extension:
 
 ```python
-"""See [`SimulationExperiment`](../classes/experiment.qmd) for the host object."""
+"""See [`SimulationExperiment`](../specify/methods/experiment/index.qmd) for the host object."""
 ```
 
 Paths are relative to the current `.qmd` file under `docs/api/`. To link to a *member* on another page:
 
 ```python
-"""See [`SimulationExperiment.run`](../classes/experiment.qmd#tvbo.specify.datamodel.SimulationExperiment.run)."""
+"""See [`SimulationExperiment.run`](../specify/methods/experiment/index.qmd#tvbo.specify.methods.experiment.SimulationExperimentMethods.run)."""
 ```
 
 Quartodoc emits anchor IDs as `{full.qualified.path}` — use that as the URL fragment.
@@ -324,4 +324,4 @@ Run before any PR that touches the API.
 - `writing-code` — general coding discipline
 - `running-simulations`, `writing-models` — example skills with concise, link-rich content
 - The quartodoc rendering tests show what good output looks like: open
-  `docs/api/report/document/report.qmd` for the rendered form of `tvbo/report/document/report.py`'s docstrings.
+  `docs/api/report/document/index.qmd` for the rendered form of `tvbo/report/document/__init__.py`'s docstrings.

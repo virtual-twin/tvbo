@@ -81,7 +81,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         # Or fully declarative exp = SimulationExperiment( dynamics={"iri": "tvbo:ReducedWongWangExcInh"}, network={"parcellation": {"atlas": {"iri": "tvbo:DesikanKilliany"}}, "tractogram":   {"iri": "tvbo:dTOR"}, "coupling":     {"long_range": {"iri": "tvbo:Linear"}}}, integration={"method": "Heun", "duration": 10_000, "noise": None}, )
         ```
 
-    See the [Simulation experiments](/2-specify/SimulationExperiments.qmd) page for the full constructor surface and the [`running-simulations`](../../../skills/running-simulations/SKILL.md) skill for backend choices.
+    See the [Simulation experiments](/2-specify/SimulationExperiments.qmd) page for the full constructor surface and the `running-simulations` skill for backend choices.
     """
 
     COLLECTION = "experiments"
@@ -213,7 +213,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
     def from_tvb_simulator(cls, tvb_simulator):
         """Build a `SimulationExperiment` from a configured TVB `Simulator`.
 
-        Delegates to the [TVB adapter](../adapters/tvb.qmd) to capture the simulator's model, connectivity, coupling, integrator, and monitors, then constructs an equivalent experiment from that datamodel.
+        Delegates to the [TVB adapter](../../../generate/backends/tvb/adapter.qmd) to capture the simulator's model, connectivity, coupling, integrator, and monitors, then constructs an equivalent experiment from that datamodel.
 
         Args:
             tvb_simulator: A configured `tvb.simulator.simulator.Simulator`.
@@ -567,7 +567,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
 
-        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.specify.datamodel.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
+        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.specify.datamodel.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../../../run/results/experiment.qmd).
 
         Args:
             format: Backend identifier selecting how to run the experiment. When omitted, it is resolved from the experiment's declared ``execution.backend`` (e.g. a spiking model that sets ``brian2``), falling back to ``tvboptim``.
@@ -732,7 +732,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
     def get_network_stem(self):
         """BIDS basename for the frozen connectome companion beside a result.
 
-        The result's own stem with ``_network`` in place of ``_result``: one suffix, which is all BIDS allows. The companion was previously ``<stem>_result_network``, two suffixes and no legal reading.
+        The result's own stem with ``_network`` in place of ``_result``: one suffix, which is all BIDS allows.
         """
         return f"{self.get_result_stem().rsplit('_', 1)[0]}_network"
 

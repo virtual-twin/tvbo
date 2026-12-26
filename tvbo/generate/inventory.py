@@ -2,7 +2,7 @@
 
 TVBO depends on a framework through the names its generated code imports, calls, subclasses and passes as keywords. That set, the join between TVBO and each framework, is what a framework release can break, and it is small: dozens of names per backend, against the hundreds of thousands of lines a framework holds. [`inventory`](#tvbo.generate.inventory.inventory) reads it off generated source.
 
-The readers share nothing with the emitters, as in [`backend_check`](../analysis/backend_check.qmd): Python is read with `ast`, Julia with tree-sitter. A Julia file brings names in with `using`, which exports them unqualified, so a Julia call is recorded against the packages the file loads and resolved to one of them only against that package's own export list.
+The readers share nothing with the emitters, as in `tvbo.generate.readers`: Python is read with `ast`, Julia with tree-sitter. A Julia file brings names in with `using`, which exports them unqualified, so a Julia call is recorded against the packages the file loads and resolved to one of them only against that package's own export list.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def _external(module: str) -> bool:
 
 def python_symbols(code: str) -> set[EmittedSymbol]:
     """The third-party names a generated Python module imports, reads, calls, subclasses and passes keywords to."""
-    from tvbo.generate.backend_check import dotted
+    from tvbo.generate.readers.python import dotted
 
     tree = ast.parse(code)
     bound: dict[str, str] = {}
@@ -197,7 +197,7 @@ def julia_symbols(code: str) -> set[EmittedSymbol]:
 
     Calls to functions the file defines itself, and to the `Base` functions in `JULIA_BASE`, are left out.
     """
-    from tvbo.generate.backend_check import julia_parser
+    from tvbo.generate.readers.julia import julia_parser
 
     root = julia_parser().parse(code.encode()).root_node
     loaded: list[str] = []

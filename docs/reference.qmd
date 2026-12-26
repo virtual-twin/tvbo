@@ -9,13 +9,13 @@ The most important classes for specifying and running a simulation:
 
 | Class | Purpose | Data Model | API |
 |-------|---------|-----------|-----|
-| `SimulationExperiment` | Top-level experiment specification | [schema](datamodel/classes/SimulationExperiment.qmd) | [api](api/classes/experiment.qmd) |
-| `Dynamics` | Neural mass model (ODE / rate equations) | [schema](datamodel/classes/Dynamics.qmd) | [api](api/classes/dynamics.qmd) |
-| `Network` | Brain network (nodes, weights, delays) | [schema](datamodel/classes/Network.qmd) | [sim](api/classes/network.qmd) · [plot](api/report/plot/network.qmd) |
+| `SimulationExperiment` | Top-level experiment specification | [schema](datamodel/classes/SimulationExperiment.qmd) | [api](api/specify/methods/experiment/index.qmd) |
+| `Dynamics` | Neural mass model (ODE / rate equations) | [schema](datamodel/classes/Dynamics.qmd) | [api](api/specify/methods/dynamics/index.qmd) |
+| `Network` | Brain network (nodes, weights, delays) | [schema](datamodel/classes/Network.qmd) | [sim](api/specify/methods/network/index.qmd) · [plot](api/report/plot/network.qmd) |
 | `Coupling` | Inter-node coupling function | [schema](datamodel/classes/Coupling.qmd) | — |
 | `Integrator` | Numerical integrator (Euler, Heun, …) | [schema](datamodel/classes/Integrator.qmd) | — |
-| `Noise` | Stochastic noise specification | [schema](datamodel/classes/Noise.qmd) | [api](api/classes/noise.qmd) |
-| `ObservationModel` | Maps state variables to observables | [schema](datamodel/classes/Observation.qmd) | [api](api/classes/observation.qmd) |
+| `Noise` | Stochastic noise specification | [schema](datamodel/classes/Noise.qmd) | [api](api/specify/methods/noise.qmd) |
+| `ObservationModel` | Maps state variables to observables | [schema](datamodel/classes/Observation.qmd) | [api](api/specify/methods/observation.qmd) |
 | `Parameter` | Model parameter with units + shape | [schema](datamodel/classes/Parameter.qmd) | — |
 | `StateVariable` | ODE state variable definition | [schema](datamodel/classes/StateVariable.qmd) | — |
 | `LossFunction` | Symbolic loss for model fitting | [schema](datamodel/classes/LossFunction.qmd) | — |
@@ -31,20 +31,20 @@ The most commonly called functions and classes:
 
 | Module | What it provides |
 |--------|-----------------|
-| [experiment](api/classes/experiment.qmd) | `SimulationExperiment` — load, configure, run, and render code |
-| [dynamics](api/classes/dynamics.qmd) | `Dynamics` — load neural mass models from YAML / ontology |
+| [experiment](api/specify/methods/experiment/index.qmd) | `SimulationExperiment` — load, configure, run, and render code |
+| [dynamics](api/specify/methods/dynamics/index.qmd) | `Dynamics` — load neural mass models from YAML / ontology |
 | [network\_io](api/specify/sources/network_io.qmd) | Network construction helpers and I/O |
-| [noise](api/classes/noise.qmd) | `Noise` runtime class |
-| [observation](api/classes/observation.qmd) | Observation model utilities |
+| [noise](api/specify/methods/noise.qmd) | `Noise` runtime class |
+| [observation](api/specify/methods/observation.qmd) | Observation model utilities |
 | [code](api/generate/printing/code.qmd) | Code generation (JAX, Julia, …) |
 | [main](api/api/main.qmd) | REST API (`RunExperimentRequest`, `RunExperimentResponse`) |
-| [bifurcation](api/run/analysis/bifurcation.qmd) | Bifurcation analysis result containers |
+| [bifurcation](api/run/runtimes/auto.qmd) | Bifurcation analysis result containers |
 
 ## Backends (Code Generation)
 
 | Backend | Adapter | Interoperability docs |
 |---------|---------|----------------------|
-| **tvboptim** (JAX) | [experiment.render\_code('jax')](api/classes/experiment.qmd) | [tvboptim docs](Interoperability/tvboptim/index.qmd) |
+| **tvboptim** (JAX) | [experiment.render\_code('jax')](api/specify/methods/experiment/index.qmd) | [tvboptim docs](Interoperability/tvboptim/index.qmd) |
 | **PyRates** | [pyrates](api/generate/backends/pyrates/adapter.qmd) · [export](api/generate/backends/pyrates/circuit.qmd) | [PyRates docs](Interoperability/Pyrates/index.qmd) |
 | **NetworkDynamics.jl** | [networkdynamics](api/generate/backends/networkdynamics/adapter.qmd) | [NetworkDynamics docs](Interoperability/NetworkDynamics.jl/index.qmd) |
 | **BifurcationKit.jl** | [bifurcationkit](api/generate/backends/bifurcationkit/adapter.qmd) | [BifurcationKit docs](Interoperability/BifurcationKit.jl/index.qmd) |

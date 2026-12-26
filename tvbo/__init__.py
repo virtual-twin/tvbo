@@ -140,7 +140,7 @@ _LOGGING_EXPORTS = (
 __all__ = sorted({*_LAZY_IMPORTS, *_LOGGING_EXPORTS, "clean_temp", "ROOT", "tempdir"})
 """The public surface of `tvbo`, and what SemVer covers.
 
-Names not listed here are internal, whatever their spelling — including the stdlib modules (`os`, `shutil`, `tempfile`, `warnings`, `logging`) that `import tvbo` binds as a side effect of its own setup and that used to be the bulk of what `dir(tvbo)` returned.
+Names not listed here are internal, whatever their spelling — including the stdlib modules (`os`, `shutil`, `tempfile`, `warnings`, `logging`) that `import tvbo` binds as a side effect of its own setup.
 """
 
 

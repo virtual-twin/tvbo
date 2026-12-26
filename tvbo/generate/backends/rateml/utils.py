@@ -13,7 +13,8 @@ from sympy import Derivative, Expr
 
 from tvbo.generate.printing.python import PythonCodePrinter
 from tvbo.generate.printing.reserved import CKeywordsMixin
-from tvbo.specify.equations.expression import function_bodies, inline_functions
+from tvbo.specify.equations.expression import function_bodies
+from tvbo.specify.equations.inlining import inline_functions
 
 KERNEL_NAMES = frozenset(
     "i_step n_node nh n_step n_work_items dt weights lengths params_pwi state_pwi tavg_pwi id size params state tavg rec_speed_dt crndst sqrt_dt "

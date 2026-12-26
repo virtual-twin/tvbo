@@ -83,7 +83,7 @@ def _figure_bindings(figure) -> list:
 
 
 def _kit_analysis_name(used, made: dict) -> str | None:
-    """The name of the kit analysis a ``used`` edge names, among *made* (name to rule, :func:`tvbo.run.workflow.kit.study._kit_analyses`), or ``None``: by its short ``analysis:`` form, or by the IRI its container is recorded under (``tvbo:ana/<study>/<name>``), compared as :func:`tvbo.specify.sources.references.iri_scope` reads it, so an analysis of the same name in another study is not taken for it."""
+    """The name of the kit analysis a ``used`` edge names, among *made* (name to rule, :func:`tvbo.run.workflow.kit.analyses.kit_analyses`), or ``None``: by its short ``analysis:`` form, or by the IRI its container is recorded under (``tvbo:ana/<study>/<name>``), compared as :func:`tvbo.specify.sources.references.iri_scope` reads it, so an analysis of the same name in another study is not taken for it."""
     from tvbo.specify.sources.references import iri_scope
 
     name = getattr(used, "analysis", None)
@@ -235,7 +235,7 @@ def _activation_lines(block: dict) -> list[str]:
 def figure_contexts(
     figures, base_dir=".", workflow=None, exp_plans=None, bundled_code=False, records=None, kit_analyses=None, profile=None
 ) -> list[dict]:
-    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.run.workflow.kit.study._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``, and *profile* is the block the kit's profile takes its defaults from (:func:`_figure_block`). Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
+    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.run.workflow.kit.analyses.kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``, and *profile* is the block the kit's profile takes its defaults from (:func:`_figure_block`). Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile."""
     keys = {ep["key"]: ep for ep in (exp_plans or [])}
     made = kit_analyses or {}
     return [

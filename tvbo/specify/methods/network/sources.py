@@ -16,7 +16,7 @@ from tvbo.specify.methods.network.delays import default_conduction_speed, ensure
 from tvbo.specify.methods.network.edges import is_listed_edge, read_or_listed
 from tvbo.specify.methods.network.trials import TRIAL, realised_per_trial
 from tvbo.specify.records import is_unset, slot_of, to_dict
-from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv
+from tvbo.specify.sources.csv_arrays import csv_link_slots, declared_arrays, file_slots, is_csv
 from tvbo.specify.sources.origin import current_source_dir
 
 if TYPE_CHECKING:
@@ -337,7 +337,7 @@ class Sources:
 
     @contextmanager
     def _naming_files_from(self, folder: Path | None):
-        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.specify.sources.matrix_io.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
+        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.specify.sources.csv_arrays.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
         read = getattr(self, "_files_read", None)
         named = []
         if folder is not None and read is not None and read[0] == str(self.data_file):
@@ -479,7 +479,7 @@ class Sources:
         self._declare_hemispheres()
 
     def _take_declarations(self, source: "Network", *, with_arrays: bool) -> None:
-        """Declare here each array *source* declares as its own (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), and the vocabulary each one's ``levels`` names with the vocabularies above it (:func:`_vocabularies_from`), wherever this network declares no parameter of that name; with *with_arrays*, also hold each such array, read from *source*, for a network that keeps none of *source*'s store."""
+        """Declare here each array *source* declares as its own (:func:`~tvbo.specify.sources.csv_arrays.declared_arrays`), and the vocabulary each one's ``levels`` names with the vocabularies above it (:func:`_vocabularies_from`), wherever this network declares no parameter of that name; with *with_arrays*, also hold each such array, read from *source*, for a network that keeps none of *source*'s store."""
         import copy
 
         vocabularies = source.parameters or {}

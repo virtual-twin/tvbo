@@ -9,7 +9,7 @@ import numpy as np
 
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.records import is_unset, normalize_params, slot_of, to_dict
-from tvbo.specify.sources.matrix_io import declared_arrays, named_entries
+from tvbo.specify.sources.csv_arrays import declared_arrays, named_entries
 
 
 def same_node_data(a, b) -> bool:
@@ -293,7 +293,7 @@ class NodeList:
         return None if held is None else list(np.asarray(held))
 
     def _check_per_node_lengths(self) -> None:
-        """Refuse an array declared on ``node_template`` (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`) whose length, from the array in hand or the companion's header, is not the node count, naming the array, its length and the count. Node ``i`` takes its entry ``i``, so an array of another length gives some node another's value or none. An array the network declares on itself, such as a vocabulary, runs over no nodes and has no length rule, and a declared array the network does not hold is left to whatever reads it."""
+        """Refuse an array declared on ``node_template`` (:func:`~tvbo.specify.sources.csv_arrays.declared_arrays`) whose length, from the array in hand or the companion's header, is not the node count, naming the array, its length and the count. Node ``i`` takes its entry ``i``, so an array of another length gives some node another's value or none. An array the network declares on itself, such as a vocabulary, runs over no nodes and has no length rule, and a declared array the network does not hold is left to whatever reads it."""
         n = len(self.nodes or [])
         for path, (scope, param) in declared_arrays(self).items():
             if scope != "node":

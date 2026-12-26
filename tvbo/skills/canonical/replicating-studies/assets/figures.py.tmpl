@@ -3,7 +3,7 @@
 Registered with TVBO's bsplot figure system via ``@register_panel`` /
 ``@register_transform``. A ``Figure`` in ``<Study>.yaml`` refers to these by name and
 lists this module in its ``code_modules:``, so the generated ``plot_<name>.py`` imports it and
-dispatches the panels. Each panel reads its resolved layers with ``tvbo.report.figures.containers.load_layer``.
+dispatches the panels. Each panel reads its resolved layers with ``tvbo.report.figures.load_layer``.
 
 Reach for a callable ONLY when a ``cartesian``/``heatmap`` grammar panel genuinely can't do
 the job — a twin axis, a connectome/brain-surface, a merge of two experiments' outputs, a
@@ -13,8 +13,7 @@ This module lives flat in ``code/`` (importable by the zero-config ``code/`` con
 ``code_source`` needed; loading the study puts ``code/`` on the path). Keep the same file for
 every figure's bespoke panels — do NOT scatter per-figure ``plot_*.py`` scripts.
 """
-from tvbo.report.figures.containers import load_layer
-from tvbo.report.figures.registry import register_panel, register_transform
+from tvbo.report.figures import load_layer, register_panel, register_transform
 
 
 # ---------------------------------------------------------------------------- transforms

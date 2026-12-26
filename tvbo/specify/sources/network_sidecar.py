@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml as _yaml
 
 from tvbo.specify.records import to_dict
-from tvbo.specify.sources.matrix_io import (
+from tvbo.specify.sources.csv_arrays import (
     MESH_FIELDS,
     csv_link_slots,
     declared_arrays,
@@ -138,7 +138,7 @@ def write_v07_sidecar(network, sidecar_path: Path, sidecar_format: str, data_fil
 def carry_through(network) -> dict:
     """The mesh, per-node and declared datasets a re-save copies across, read while the source companion is still readable.
 
-    ``save_network`` opens the destination with truncation, and a network saved back onto its own companion would then find every lazy dataset gone — silently, because a missing mesh is indistinguishable from a network that never had one. Carried are the mesh, the node mapping, every ``nodes/<name>`` dataset the companion holds or the network holds in memory, and every array the network declares as its own (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), wherever its path.
+    ``save_network`` opens the destination with truncation, and a network saved back onto its own companion would then find every lazy dataset gone — silently, because a missing mesh is indistinguishable from a network that never had one. Carried are the mesh, the node mapping, every ``nodes/<name>`` dataset the companion holds or the network holds in memory, and every array the network declares as its own (:func:`~tvbo.specify.sources.csv_arrays.declared_arrays`), wherever its path.
     """
     if not hasattr(network, "array"):
         return {}
@@ -163,7 +163,7 @@ def carry_through(network) -> dict:
 def _place_links(meta: dict, links: dict | None, n_nodes: int) -> None:
     """Name each CSV of a CSV save on the sidecar record of the array it holds, once every CSV link is off the records, which is all an HDF5 or Zarr save does: its companion holds each array under its path.
 
-    *links* maps each array's path to its CSV's ``file``, ``dtype``, ``shape`` and sparse ``format`` (:func:`_write_csv_arrays`). A layer's CSV becomes its template edge's ``data_file``, with the layer's dtype unless float64 and its format unless dense; an edge parameter's the parameter's ``source``, with its dtype unless float64; a mesh array's the ``mesh`` field :data:`~tvbo.specify.sources.matrix_io.MESH_FIELDS` names; and any other array's the ``source`` of the parameter that declares it (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), with its ``shape`` and its dtype unless float64. An array no record declares is declared with the least the save knows: a template edge for a layer, and otherwise a parameter named by the last part of its path, whose ``measure`` is that path, on ``node_template`` when the array has a row for each of the *n_nodes* nodes and on the network when it has not. A name another parameter already has is refused, naming both.
+    *links* maps each array's path to its CSV's ``file``, ``dtype``, ``shape`` and sparse ``format`` (:func:`_write_csv_arrays`). A layer's CSV becomes its template edge's ``data_file``, with the layer's dtype unless float64 and its format unless dense; an edge parameter's the parameter's ``source``, with its dtype unless float64; a mesh array's the ``mesh`` field :data:`~tvbo.specify.sources.csv_arrays.MESH_FIELDS` names; and any other array's the ``source`` of the parameter that declares it (:func:`~tvbo.specify.sources.csv_arrays.declared_arrays`), with its ``shape`` and its dtype unless float64. An array no record declares is declared with the least the save knows: a template edge for a layer, and otherwise a parameter named by the last part of its path, whose ``measure`` is that path, on ``node_template`` when the array has a row for each of the *n_nodes* nodes and on the network when it has not. A name another parameter already has is refused, naming both.
     """
     for _, record, slot, _ in csv_link_slots(meta):
         record.pop(slot)

@@ -650,7 +650,8 @@ def _load_constant(path, key):
     """
     import numpy as np
 
-    from tvbo.specify.sources.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
 
     values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
     return values if values.dtype.kind in "OSU" else jnp.asarray(values)

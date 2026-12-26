@@ -6,7 +6,7 @@ from typing import Any
 from tvbo.generate.backends.tvboptim.literals import get_param_info, shape_ndim
 from tvbo.specify.elaboration.coupling import bind, is_list_expression, parse_list_elements, wiring
 from tvbo.specify.elaboration.outputs import get_mode_layout
-from tvbo.specify.equations.expression import referenced
+from tvbo.specify.equations.inlining import referenced
 
 
 def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1) -> dict[str, Any]:

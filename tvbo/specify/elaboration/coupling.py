@@ -109,7 +109,7 @@ def bind(model, coupling) -> CouplingBinding:
         ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
     from tvbo.specify.elaboration.coupling import parse_list_elements
-    from tvbo.specify.equations.expression import referenced
+    from tvbo.specify.equations.inlining import referenced
 
     incoming = _names(getattr(coupling, "incoming_states", None))
     local = _names(getattr(coupling, "local_states", None))

@@ -7,7 +7,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from tvbo.specify.records import slot_of
-from tvbo.specify.sources.matrix_io import edge_name, template_edges
+from tvbo.specify.sources.csv_arrays import edge_name, template_edges
 
 
 def relmat_entities(network) -> dict:

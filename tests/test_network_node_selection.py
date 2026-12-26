@@ -20,7 +20,7 @@ pytest.importorskip("jax")
 from tvbo import Network, SimulationExperiment  # noqa: E402
 from tvbo.run.study.overrides import rebuild_invalidated  # noqa: E402
 from tvbo.specify.datamodel import Dataset  # noqa: E402
-from tvbo.specify.sources import matrix_io  # noqa: E402
+from tvbo.specify.sources.companion_store import NodeSelectedStore  # noqa: E402
 from tvbo.specify.sources.matrix_io import write_matrix  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
@@ -350,7 +350,7 @@ def test_a_sparse_layer_and_an_edge_parameter_are_restricted_in_their_format(sto
 def test_a_recipe_selects_from_a_stored_network_it_names(stored):
     """The form a recipe writes: the network names its companion and the nodes to leave out."""
     net = Network(data_file=str(stored.with_suffix(".h5")), node_selection={"drop": ["C"]})
-    assert net.node_labels == ["A", "B", "D"] and isinstance(net._store, matrix_io.NodeSelectedStore)
+    assert net.node_labels == ["A", "B", "D"] and isinstance(net._store, NodeSelectedStore)
     np.testing.assert_array_equal(_dense(net, "length"), _sub(LENGTH, ["A", "B", "D"]))
 
 
@@ -572,7 +572,7 @@ def test_a_saved_selection_is_the_selected_network_and_says_how_it_was_derived(s
     with h5py.File(tmp_path / "saved.h5") as h:
         assert h["edges/weight"].attrs["shape"].tolist() == [3, 3] and h["nodes/gain"].shape == (3,)
     back = Network.from_file(str(tmp_path / "saved.yaml"))
-    assert back.node_labels == kept and not isinstance(back._store, matrix_io.NodeSelectedStore)
+    assert back.node_labels == kept and not isinstance(back._store, NodeSelectedStore)
     for layer, full in (("weight", W), ("length", LENGTH)):
         np.testing.assert_array_equal(_dense(back, layer), _sub(full, kept))
     np.testing.assert_array_equal(np.asarray(back.array("nodes/gain")), GAIN[_ix(kept)])

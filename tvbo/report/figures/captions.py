@@ -9,9 +9,9 @@ from pathlib import Path
 from tvbo.report.figures.blocks import fill_fields
 from tvbo.report.figures.containers import load_layer, load_scalar
 from tvbo.report.figures.layers import PrintedLabel, UsedOnly, resolve_layer
-from tvbo.report.figures.plain import as_plain, enum_value, plain_items
+from tvbo.report.figures.plain import as_plain, enum_value
 from tvbo.report.figures.theme import letter_case, resolve_colors, theme_spec
-from tvbo.specify.records import as_list
+from tvbo.specify.records import as_list, keyed_items
 
 
 def format_fields(text: str, layer: dict) -> str:
@@ -167,7 +167,7 @@ def _caption_annotations(panel, base_dir) -> list[tuple]:
     sentences = []
     owners = [
         panel,
-        *(inset for _, inset in plain_items(getattr(panel, "insets", None))),
+        *as_list(getattr(panel, "insets", None)),
         *(getattr(panel, "cells", None) or []),
     ]
     for owner, a in ((o, a) for o in owners for a in getattr(o, "annotations", None) or []):
@@ -239,7 +239,7 @@ def mosaic_layout(layout: str):
 
 def panel_layout_order(figure) -> list[str]:
     """Panel keys in reading order — first appearance in the ``layout`` mosaic, then any declared panel the mosaic omits, so a caption walks panels the way a reader meets them."""
-    declared = [k for k, _ in plain_items(figure.panels)]
+    declared = [k for k, _ in keyed_items(figure.panels, "panels")]
     layout = getattr(figure, "layout", None)
     if not layout:
         return declared
@@ -333,7 +333,7 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
 
     Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
     """
-    spec_by_key = {k: p for k, p in plain_items(figure.panels)}
+    spec_by_key = {k: p for k, p in keyed_items(figure.panels, "panels")}
     case = theme_spec(figure).get("panel_number_case")  # the drawn letter's case, so `(A)` in the caption is `A` on the panel
     lead: list[str] = []
     label = getattr(figure, "label", None)

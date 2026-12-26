@@ -6,7 +6,7 @@ Extracts Python logic from Mako templates for cleaner, testable code.
 import re
 from typing import Any
 
-from tvbo.specify.equations.expression import referenced
+from tvbo.specify.equations.inlining import referenced
 
 
 def docstring_text(text) -> str:

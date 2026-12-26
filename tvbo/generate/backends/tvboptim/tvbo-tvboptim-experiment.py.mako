@@ -1482,7 +1482,8 @@ def _load_param(path, key, device=True):
     A packed kit stages these artifacts by basename, so an absent author path is resolved
     against ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/``.
     """
-    from tvbo.specify.sources.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.companion_store import LazyArrayStore
+    from tvbo.specify.sources.matrix_io import resolve_staged_path
     _arr = LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key)
     return jnp.asarray(_arr) if device else _arr
 

@@ -7,8 +7,6 @@ import re
 import numpy as np
 import sympy as sp
 from sympy import IndexedBase, Symbol
-from sympy.core.basic import Basic
-from sympy.core.symbol import symbols
 
 from tvbo.explore.ontology import owl as ontology
 from tvbo.explore.ontology.loading import onto
@@ -21,12 +19,9 @@ from tvbo.explore.ontology.model_parts import (
     get_model_suffix,
 )
 from tvbo.specify.equations.dependencies import sort_equations_by_dependencies
-from tvbo.specify.equations.symbols import BUILTIN_SHADOW, SymbolContext
+from tvbo.specify.equations.symbols import BUILTIN_SHADOW
 
 logger = logging.getLogger(__name__)
-
-
-coupling_variables = ["lrc", "short_range_coupling", "coupling", "lc_0", "c_0", "lc_1"]
 
 
 def add_spaces_around_operators(expression):
@@ -161,7 +156,6 @@ def sub_equation(eq, model):
                 c_rhs = search[0]
             else:
                 raise ValueError(f"Could not find {eq} in {model}")
-        # TODO: duplicated below, could a small method be created instead?
         symb = c_rhs.symbol.first()
         if s.name.endswith("cond"):
             sub.update({s.name: sp.symbols(s.name.replace("cond", "_{cond}"))})
@@ -174,32 +168,16 @@ def sub_equation(eq, model):
 lambda_symbol = sp.symbols("lambda")
 
 
-def sympify_value(v, acronym="", evaluate=False):
-    """Parse a metadata equation's value into a SymPy expression.
+def sympify_value(v):
+    """The value of the ontology equation *v* as a SymPy expression, unevaluated.
 
-    Collects the equation's referenced functions, parameters and state variables as symbols (stripping `acronym` from their labels), normalises NumPy prefixes and coupling terms, adds operator spacing and parses the result.
-
-    Args:
-        v: A metadata equation individual exposing `has_function`,
-            `has_parameter`, `has_state_variable`, `value` and `label`.
-        acronym: Model acronym to strip from the collected symbol names.
-        evaluate: Accepted for API symmetry; the expression is always parsed unevaluated.
-
-    Returns:
-        The parsed SymPy expression.
+    The functions, parameters and state variables the equation names are read as symbols, NumPy prefixes are dropped and coupling terms take their one spelling.
 
     Raises:
-        ValueError: If the equation string cannot be parsed.
+        ValueError: The equation cannot be parsed.
     """
-    eq_parameters = v.has_function + v.has_parameter + v.has_state_variable
-
-    # Create a dictionary of symbols
-    symbols_dict = {
-        (str(s.label.first().replace(acronym, "")) if s.label.first() else s.name.replace(acronym, "")): Symbol(
-            str(s.label.first().replace(acronym, "") if s.label.first() else s.name.replace(acronym, "")),
-        )
-        for s in eq_parameters
-    }
+    named = (str(s.label.first() or s.name) for s in v.has_function + v.has_parameter + v.has_state_variable)
+    symbols_dict = {name: Symbol(name) for name in named}
     v = v.value.first()
     v = v.replace("numpy.", "").replace("np.", "") if v else ""
     v = unify_coupling_terms(v)
@@ -218,33 +196,12 @@ def sympify_value(v, acronym="", evaluate=False):
     return eq
 
 
-def set_specific_symbols_to_zero(
-    equation,
-    symbols_to_zero=coupling_variables,
-):
-    """Substitute the given symbols with zero in an equation.
-
-    Replaces every symbol named in `symbols_to_zero` with `0`, for example to drop coupling contributions for isolated-node dynamics. A SymPy expression is substituted as it is; a string is parsed in a scope of exactly the names it mentions, so `e`, `I` and `beta` stay the model's symbols rather than sympy's constants.
-
-    Args:
-        equation: The SymPy expression, or the equation string, to modify.
-        symbols_to_zero: Names of the symbols to set to zero; defaults to the module-level coupling variable names.
-
-    Returns:
-        The SymPy expression with the listed symbols replaced by zero.
-    """
-    if not isinstance(equation, Basic):
-        names = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(equation)))
-        equation = SymbolContext.auto(names).parse(str(equation), evaluate=False)
-    return equation.subs({symbols(name): 0 for name in symbols_to_zero})
-
-
 ONTOLOGY_SCOPE = BUILTIN_SHADOW.extend(E=IndexedBase("E"), F=IndexedBase("F"))
 """Namespace for equations read out of the OWL ontology.
 
 `E` and `F` are indexed there — an ontology equation writes `E[i]` for a population's
 input — so they are bound to `IndexedBase` rather than left to
-[`BUILTIN_SHADOW`](../parse/symbols.qmd#BUILTIN_SHADOW), which would make them symbols.
+[`BUILTIN_SHADOW`](../equations/symbols.qmd#tvbo.specify.equations.symbols.BUILTIN_SHADOW), which would make them symbols.
 Everything else an ontology equation names is declared per equation by
 [`sympify_value`](#tvbo.specify.sources.ontology_text.sympify_value) from that equation's own
 parameters, functions and state variables.

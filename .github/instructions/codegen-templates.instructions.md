@@ -1,44 +1,44 @@
 ---
-applyTo: tvbo/generate/printing/**,tvbo/generate/backends/**,tvbo/generate/backends/**
+applyTo: tvbo/generate/**
 ---
 
 # Code Generation
 
-TVBO compiles a YAML/Python `Dynamics` spec into runnable code for one of several backends. Two moving parts:
+`tvbo.generate` writes a specification as a program of the tool asked for, and `tvbo.run` executes that program in the runtime of its language. The program is the whole run: what `render(format)` returns can be saved, sent and run without TVBO's adapters.
 
-## 1. Templates — `tvbo/generate/backends/`
+```text
+experiment ── tvbo.generate (tool) ──> program ── tvbo.run (runtime) ──> results
+```
 
-Per-backend template trees:
+## Where things are
 
-- `generic_python/`, `autodiff/`, `pyrates/`, `julia/`, `modelingtoolkit/`, `networkdynamics/`, `neuroml/`, `numcont/`, `pde/`, `rateml/`, `modules/`, `base/`
+- `tvbo/generate/backends/<tool>/` — one folder per tool, holding its adapter (`adapter.py`, extending `BaseAdapter` in `backends/base.py`), the modules that resolve what its templates print, and the Mako templates themselves.
+- `tvbo/generate/printing/` — the printers that write a SymPy expression as code of a language (`code.py`, `julia.py`, `lems.py`, `fortran.py`), and the partials several tools share.
+- `tvbo/generate/formats/` — the registry: each format names the function that writes it, its file extension and its `language`, which picks the runtime.
+- `tvbo/generate/templates.py` — `lookup`, the one Mako lookup; a template is named by its file name.
+- `tvbo/generate/readers/` and `backend_check.py` — read emitted code back as SymPy and compare it with the specification.
 
-Templates render with **Mako**. Black is used to post-format Python output (see `dependencies` in `pyproject.toml`). When adding a new template, copy the closest sibling directory and adjust — don't invent a new engine.
+Templates render with **Mako**, the only template engine in the package.
 
-## 2. Dispatch — `tvbo/generate/printing/`
+## What a program must do
 
-- `templater.py` — locates the right template tree for a backend.
-- `code.py`, `functions.py`, `pyrates.py`, `lems.py`, `cuda.py` — backend-specific glue between the `Dynamics` AST and the templates.
-
-The entry point a user typically hits is `SimulationExperiment(dynamics=...).render('jax')`.
-
-## 3. Adapters — `tvbo/generate/backends/`
-
-Adapters wrap *external* simulators (TVB, Julia, NeuroML, PyRates, BifurcationKit, ModelingToolkit, NetworkDynamics, openMINDS, tvboptim). The contract lives in `tvbo/generate/backends/base.py`.
+- A Python program defines `run_experiment(**inputs)`, whose parameters say what it can be handed, and returns what it recorded.
+- A Julia program leaves what it recorded in `recorded`.
+- `tvbo.run.results.build.experiment_result(recorded, experiment)` turns that into the `ExperimentResult`, so no backend labels its own output.
 
 ## Adding a backend
 
-1. Add the adapter under `tvbo/generate/backends/<backend>.py` extending the base class.
-2. Add the template tree under `tvbo/generate/backends/<backend>/`.
-3. Register a `backend_<backend>` pytest marker (see the `tests-and-backends` skill).
-4. Wire dispatch in `tvbo/generate/printing/templater.py`.
-5. Ensure the optional dependency lives in `pyproject.toml` under `[project.optional-dependencies]`.
+1. Add `tvbo/generate/backends/<tool>/` with an adapter extending `BaseAdapter`, and its templates.
+2. Register the format in `tvbo/generate/formats/builtin.py` with its `language`.
+3. State what the tool can and cannot run in its curated `SimulationTool` record under `tvbo/explore/database/`; what the record does not list is refused by name before any code is written.
+4. Register a `backend_<tool>` pytest marker (see the `tests-and-backends` skill).
+5. Put the optional dependency in `pyproject.toml` under `[project.optional-dependencies]`.
 
 ## Slim templates — resolution in the adapter, code *structure* in Mako
 
 Two separate concerns, two separate homes — don't merge them:
 
-**1. Resolution / parsing → the Python adapter layer** (`tvbo/generate/backends/<backend>.py`
-`prepare_context()`, or a helper it owns such as `tvbo/generate/backends/tvboptim/utils.py`).
+**1. Resolution / parsing → the Python adapter layer** (`prepare_context()` in `tvbo/generate/backends/<tool>/adapter.py`, or a helper it owns such as `tvbo/generate/backends/tvboptim/keypaths.py`).
 Turn stringly-typed metadata into clean, typed context ONCE: resolve dotted refs to state paths, decode transforms, compute bounds, look up observation names. `source:
 [network.observations.X]` is resolved at load into typed data, not re-parsed in template + utils + runtime. Pure functions returning small strings/dicts (e.g.
 `resolve_solver_kwargs`, `resolve_optimizer_mode`) are ideal — testable in isolation.
@@ -88,7 +88,6 @@ Two live examples. tvboptim fixed exactly the collection bug above inside its ow
 
 ## Common pitfalls
 
-- **Don't mix Mako and Jinja2** in the same template tree — pick the one the sibling uses.
-- **Don't hard-code paths** inside templates; pass them through the templater.
+- **Don't hard-code paths** inside templates; name the template to `lookup`.
 - **Don't cram processing into `<% %>` blocks** — see "Slim templates" above.
-- Generated code must round-trip through `black` cleanly (Python backends).
+- Generated Python is formatted by `tvbo.generate.printing.style`, so a template needs correct indentation, not pretty line lengths.

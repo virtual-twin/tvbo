@@ -281,7 +281,7 @@ def _inline(expression, bodies):
     """
     if not bodies:
         return expression
-    from tvbo.specify.equations.expression import inline_functions
+    from tvbo.specify.equations.inlining import inline_functions
 
     return inline_functions(expression, bodies)
 

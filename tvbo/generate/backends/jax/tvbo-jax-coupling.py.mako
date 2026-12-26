@@ -18,7 +18,7 @@ if _has_coupling:
 
     from tvbo.specify.elaboration.coupling import is_list_expression
     from tvbo.specify.elaboration.coupling import coupling_bindings
-    from tvbo.specify.equations.expression import referenced
+    from tvbo.specify.equations.inlining import referenced
     _b = coupling_bindings(model, coupling)
     vec_states, cvar_names, _cvar_index, _sv_index = (
         _b['vec_states'], _b['cvar_names'], _b['cvar_index'], _b['sv_index'])

@@ -13,7 +13,8 @@ import re
 import pytest
 import sympy as sp
 
-from tvbo.specify.units import _LEGACY_TO_ENUM, _UNIT_EQUIVALENTS, normalize_unit, unit_expression
+from tvbo.specify.units import unit_expression
+from tvbo.specify.units.names import _LEGACY_TO_ENUM, _UNIT_EQUIVALENTS, normalize_unit
 
 pytestmark = pytest.mark.backend_core
 

@@ -647,7 +647,7 @@ def canonicalize_units(cls_name: str, data: dict) -> dict:
 
     ``mV/ms`` and ``mV_per_ms`` are one unit, and the published record spells it one way. An uncurated unit stays as written: the open slot records it, `normalize_unit` answers ``None`` for it, and a dimensional check involving it reports ``underdetermined`` rather than guessing.
     """
-    from tvbo.specify.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     for slot in UNIT_SLOTS.get(cls_name, ()):
         unit = data.get(slot)

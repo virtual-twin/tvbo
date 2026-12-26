@@ -18,7 +18,7 @@ import textwrap
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.parts import entry
 from tvbo.specify.elaboration.shapes import dynamics_sizes
-from tvbo.specify.equations.expression import referenced_parameters
+from tvbo.specify.equations.inlining import referenced_parameters
 from tvbo.specify.elaboration.distributions import resolve_distribution, samples_over_time
 from tvbo.generate.backends.tvboptim.literals import get_param_info, render_jax_default
 from tvbo.specify.elaboration.outputs import get_recorded_variable_names, get_mode_layout

@@ -90,7 +90,7 @@ def _dfun_symbols(model, inline_functions=False):
     f = _unfolded(model, {v: rhs[v] for v in svs})
     if inline_functions:
         from tvbo.specify.equations.expression import function_bodies
-        from tvbo.specify.equations.expression import inline_functions as inline
+        from tvbo.specify.equations.inlining import inline_functions as inline
 
         bodies = function_bodies(model)
         f = {v: inline(expr, bodies) for v, expr in f.items()} if bodies else f

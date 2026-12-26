@@ -338,7 +338,7 @@ class TestFromTvbZip:
 
 class TestLazyArrayStore:
     def test_lazy_no_load_on_init(self):
-        from tvbo.specify.sources.matrix_io import LazyArrayStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
 
         # Should not crash even with nonexistent path — no I/O on init
         store = LazyArrayStore(Path("/fake/path.h5"), {"edges": []})
@@ -348,7 +348,8 @@ class TestLazyArrayStore:
         """Build an HDF5, wrap in LazyArrayStore, verify lazy load."""
         import h5py
 
-        from tvbo.specify.sources.matrix_io import LazyArrayStore, write_matrix
+        from tvbo.specify.sources.companion_store import LazyArrayStore
+        from tvbo.specify.sources.matrix_io import write_matrix
 
         with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:
             path = Path(f.name)
@@ -371,8 +372,8 @@ class TestLazyArrayStore:
         """A ``.zarr`` directory answers what an HDF5 companion does: names and headers with no value read, one edge and its parameters on access in their stored format, per-node datasets by path, and one handle held across a ``with`` block."""
         zarr = pytest.importorskip("zarr")
         from tvbo.specify.sources import matrix_io
-        from tvbo.specify.sources.array_formats import ZarrStore
-        from tvbo.specify.sources.matrix_io import LazyArrayStore
+        from tvbo.specify.sources.array_stores import ZarrStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
         from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = sparse.random(4, 4, density=0.5, format="csr", random_state=0)
@@ -468,7 +469,7 @@ class TestEdgeParametersRoundTrip:
         """Edge parameters survive HDF5 write → read through the store the loader uses."""
         import h5py
 
-        from tvbo.specify.sources.matrix_io import LazyArrayStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
         from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = np.random.rand(4, 4).astype("float32")

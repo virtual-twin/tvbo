@@ -82,7 +82,7 @@ def test_an_alias_keeps_the_spelling_the_tool_asked_for(lems):
 
     The two are separate entries because they are separate questions: what the quantity *is* (concentration, from QUDT) and what this backend *writes*. A tool's key is therefore left exactly as the tool spells it, which is also why `mM` and `mol_per_m3` can both appear in one vocabulary.
     """
-    from tvbo.specify.units import normalize_unit
+    from tvbo.specify.units.names import normalize_unit
 
     assert normalize_unit("mM") == "mol_per_m3"
     assert lems.symbol_of("mM") == "mM"

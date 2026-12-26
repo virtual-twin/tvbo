@@ -13,7 +13,8 @@ from tvbo.specify.datamodel import OutputDims
 from tvbo.specify.elaboration.axis_rules import expression_dims
 from tvbo.specify.elaboration.optimization import fitted_dims
 from tvbo.specify.elaboration.shapes import EDGE_DIMS, declared_output_dims, shape_dims
-from tvbo.specify.equations.expression import array_syntax, parse_eq
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 NODES = SimpleNamespace(network=SimpleNamespace(node_labels=["A", "B", "C"]), dynamics=None, coupling=None)
 

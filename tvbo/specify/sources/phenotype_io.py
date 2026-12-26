@@ -43,7 +43,7 @@ def _write_bids(path: Path, phenotype, values: Mapping) -> None:
     import pandas as pd
 
     from tvbo.specify.datamodel.dialect import expand_curie
-    from tvbo.specify.units import unit_to_ucum
+    from tvbo.specify.units.spellings import unit_to_ucum
 
     sidecar = {}
     for spec in phenotype.measure_specs or []:

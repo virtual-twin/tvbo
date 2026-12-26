@@ -440,7 +440,8 @@ def ${func.name}(${signature}):
         raise ValueError(f"LossFunction {func.name} has no equation.rhs")
 
     # Parse to check for indexed aggregation and extract free symbols
-    from tvbo.specify.equations.expression import parse_eq, Mean
+    from tvbo.specify.equations.expression import parse_eq
+    from tvbo.specify.equations.array_functions import Mean
     from sympy import Sum, Product, Symbol
 
     parsed = parse_eq(rhs, parameters=argument_names(func), functions=list(uf.keys()))

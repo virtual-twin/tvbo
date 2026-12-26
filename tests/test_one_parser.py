@@ -15,7 +15,7 @@ CALL = re.compile(r"\b(?:sympify|parse_expr)\(")
 PARSED_ELSEWHERE = {
     "tvbo/run/analysis/first_order.py": 1,
     "tvbo/run/runtimes/pyrates.py": 1,
-    "tvbo/generate/backend_check.py": 1,
+    "tvbo/generate/readers/python.py": 1,
     "tvbo/specify/units/check.py": 1,
     "tvbo/specify/elaboration/axis_pairing.py": 1,
     "tvbo/specify/elaboration/axis_rules.py": 2,

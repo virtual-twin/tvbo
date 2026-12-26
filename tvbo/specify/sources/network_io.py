@@ -17,12 +17,8 @@ import numpy as np
 
 from tvbo.specify.records import to_dict
 from tvbo.specify.sources import yaml_loader as tvbo_yaml_loader
-from tvbo.specify.sources.matrix_io import (
-    LazyArrayStore,
-    edge_name,
-    file_slots,
-    template_edges,
-)
+from tvbo.specify.sources.companion_store import LazyArrayStore
+from tvbo.specify.sources.csv_arrays import edge_name, file_slots, template_edges
 from tvbo.specify.sources.network_arrays import load_mesh, write_companion, write_csv_arrays
 from tvbo.specify.sources.network_sidecar import (
     carry_through,
@@ -115,7 +111,7 @@ def _as_stored(value, binary_format: str):
 
 
 def _name_files_from(sidecar: Path, meta: dict) -> None:
-    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.matrix_io.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.methods.network.sources.reference_from``), which is how every reader of a sidecar takes a companion to be named."""
+    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.csv_arrays.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.methods.network.sources.reference_from``), which is how every reader of a sidecar takes a companion to be named."""
     for record, slot in file_slots(meta):
         name = record.get(slot)
         if isinstance(name, str) and name.startswith("bids:"):

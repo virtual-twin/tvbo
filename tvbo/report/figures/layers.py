@@ -314,7 +314,7 @@ def _shown_unit(layer, channel, values: bool, base_dir) -> str | None:
 
 def label_units(drawables, unit_format: str | None, base_dir) -> None:
     """Put the unit of what each axis and colour bar shows behind its label, in place, across panels, insets and grid cells: the theme's ``unit_format`` of the unit's symbol, from the first layer drawn on the axis (:func:`_shown_unit`). An empty label stays empty, and each label of a custom drawer takes the unit of the first layer that encodes its channel. The layers a custom drawer is handed carry the same text as ``unit_text``, by channel, for the axes the drawer makes itself."""
-    from tvbo.specify.units import unit_to_symbol
+    from tvbo.specify.units.spellings import unit_to_symbol
 
     def text(layer, channel, values=False):
         symbol = unit_to_symbol(_shown_unit(layer, channel, values, base_dir)) if unit_format else ""

@@ -11,7 +11,8 @@ import sympy as sp
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.axis_labels import Unlabelled
 from tvbo.specify.elaboration.axis_rules import expression_axes, expression_dims
-from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
 
 jax = pytest.importorskip("jax")
 jax.config.update("jax_enable_x64", True)

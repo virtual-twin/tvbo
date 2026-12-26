@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from tvbo.specify.elaboration.integration import integration_window
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.units import DECLARING_SLOTS, normalize_unit, time_unit_of
+from tvbo.specify.units import DECLARING_SLOTS, time_unit_of
+from tvbo.specify.units.names import normalize_unit
 
 _KEEPS_UNIT = frozenset({"none", "mean", "median", "std", "first", "last", "window"})
 """The aggregations whose result is in the unit of what they aggregate; a variance is in its square and a first passage is a time."""

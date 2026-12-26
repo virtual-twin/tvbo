@@ -3,7 +3,7 @@
 Attached to the generated classes by name (``IntegratorMethods`` -> ``Integrator``).
 Only schema fields are ever stored; everything derived from the ontology is a property, so an integrator can be serialized at any point without carrying runtime state.
 
-Population from the ontology is NOT done at construction. It is :meth:`IntegratorMethods.enrich`, called explicitly and idempotent, so that resolving an integrator against the ontology stays an act the caller asks for rather than the cost of naming one. The wrapper this replaces called it from ``__init__``, which meant it ran for a directly constructed integrator and not for a loaded one; the loaded path compensated with its own call, and that call is now the only one.
+Population from the ontology is NOT done at construction. It is :meth:`IntegratorMethods.enrich`, called explicitly and idempotent, so that resolving an integrator against the ontology stays an act the caller asks for rather than the cost of naming one.
 
 A mixin *can* hook construction — see :mod:`tvbo.specify.methods` on validators and ``model_post_init``. This one deliberately does not.
 """

@@ -14,7 +14,7 @@ Output:
 </%doc>
 <%
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.equations.expression import referenced
+from tvbo.specify.equations.inlining import referenced
 from tvbo.specify.elaboration.coupling import parse_list_elements
 from tvbo.generate.backends.tvboptim.literals import get_param_info
 from tvbo.generate.backends.tvboptim.couplings import normalize_coupling_aliases, resolve_coupling_spec, coupling_rows_read

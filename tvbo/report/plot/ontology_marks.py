@@ -564,7 +564,6 @@ def draw_custom_nodes(
             for node in G.nodes()
         ]
 
-    # TODO: buffer_factor not used, remove?
     texts = {}  # To store the text objects
     bbox_pad = 0.3  # Padding for the bounding box
     for i, (node, position) in enumerate(pos.items()):

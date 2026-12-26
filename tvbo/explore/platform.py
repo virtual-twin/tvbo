@@ -25,7 +25,7 @@ class TVBOPlatformError(RuntimeError):
 class TVBOPlatform:
     """Client for the TVBO platform REST API.
 
-    Wraps an authenticated `requests` session against a TVBO platform instance, exposing helpers to list, fetch, load, and push saved models and experiments. Load helpers return live `tvbo` objects (a `Dynamics` or a [SimulationExperiment](/api/classes/experiment.qmd)); push helpers accept YAML text, a `dict`, or a `tvbo` object and serialize it for upload.
+    Wraps an authenticated `requests` session against a TVBO platform instance, exposing helpers to list, fetch, load, and push saved models and experiments. Load helpers return live `tvbo` objects (a `Dynamics` or a [SimulationExperiment](/api/specify/methods/experiment/index.qmd)); push helpers accept YAML text, a `dict`, or a `tvbo` object and serialize it for upload.
 
     Args:
         base_url: Base URL of the platform (a trailing slash is stripped).
@@ -162,7 +162,7 @@ class TVBOPlatform:
     def load_experiment(self, experiment_id: int):
         """Load an experiment from the platform into a `SimulationExperiment`.
 
-        Fetches the experiment's YAML and parses it via [SimulationExperiment.from_string](/api/classes/experiment.qmd).
+        Fetches the experiment's YAML and parses it via [SimulationExperiment.from_string](/api/specify/methods/experiment/index.qmd).
 
         Args:
             experiment_id: Identifier of the experiment to load.

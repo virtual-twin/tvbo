@@ -334,7 +334,7 @@ def _module_source_digest(module: str) -> str:
 
 def _read_source(path: Path, measure: str | None) -> Any:
     """Read ``measure`` out of a binary store, or the whole array when it holds one."""
-    from tvbo.specify.sources.matrix_io import LazyArrayStore
+    from tvbo.specify.sources.companion_store import LazyArrayStore
 
     store = LazyArrayStore(path, {})
     if measure:

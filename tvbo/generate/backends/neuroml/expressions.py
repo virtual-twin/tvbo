@@ -9,7 +9,8 @@ from sympy import Eq, Piecewise, S, Symbol, piecewise_fold
 from tvbo.generate.backends.neuroml.clock import on_the_measurement_clock
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.lems import LEMSPrinter
-from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
+from tvbo.specify.equations.expression import function_bodies, parse_eq
+from tvbo.specify.equations.inlining import inline_functions
 
 _COMPARISONS = {"!=": ".neq.", ">=": ".geq.", "<=": ".leq.", "==": ".eq.", ">": ".gt.", "<": ".lt."}
 _WRITTEN_IN_LEMS = re.compile(r"\.(gt|lt|geq|leq|eq|neq)\.", re.IGNORECASE)

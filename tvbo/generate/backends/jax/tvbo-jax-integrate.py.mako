@@ -15,7 +15,7 @@ stochastic = experiment.run_noise is not None
 is_delayed = experiment.horizon > 1
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 
-from tvbo.specify.equations.expression import referenced_parameters
+from tvbo.specify.equations.inlining import referenced_parameters
 read_parameters = [str(name) for name in referenced_parameters(model)]
 
 # Identify output derived vars that depend on dfun arguments (must compute in integrate)
@@ -86,7 +86,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     ${'=' * len(integration.method) + '='*len(" Integration")}
     """
 <%
-    from tvbo.specify.equations.expression import referenced
+    from tvbo.specify.equations.inlining import referenced
     _scheme = "\n".join(
         [str(integration.update_expression.equation.rhs)]
         + [str(s.equation.rhs) for s in integration.intermediate_expressions.values()]

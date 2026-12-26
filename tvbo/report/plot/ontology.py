@@ -163,12 +163,6 @@ def hierarchy_pos(
     return _hierarchy_pos(G, root, width, vert_gap, hor_gap, vert_loc, xcenter)
 
 
-# DEPRECATED FUNCTIONS #
-
-
-# TODO: either return g or modify it in place ("nx.relabel_nodes(g, relabel, copy=False)")
-
-
 # Graph Plotting Model #
 
 

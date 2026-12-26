@@ -268,7 +268,7 @@ def _import_bids(path, **kwargs):
 
 
 def _import_table(path, variables=None):
-    from tvbo.specify.sources.array_formats import import_table
+    from tvbo.specify.sources.table_files import import_table
 
     return import_table(path, variables)
 

@@ -141,7 +141,8 @@ def _equation_functions() -> frozenset[str]:
 
     from tvbo.generate.backends.pde.utils import OPERATOR_NAMES
     from tvbo.generate.printing.array_names import MODULE_ARRAY_FUNCTIONS
-    from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, CHOICES
+    from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+    from tvbo.specify.equations.python_syntax import CHOICES
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
     named = {*ARRAY_FUNCTIONS, *CHOICES, *MODULE_ARRAY_FUNCTIONS, *OPERATOR_NAMES, *elementwise}

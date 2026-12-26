@@ -9,7 +9,7 @@ from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.methods.network.edges import is_listed_edge, is_route
 from tvbo.specify.methods.network.trials import random_seed
 from tvbo.specify.records import slot_of
-from tvbo.specify.sources.matrix_io import declared_arrays
+from tvbo.specify.sources.csv_arrays import declared_arrays
 
 
 class NodeSelection:
@@ -141,7 +141,7 @@ class NodeSelection:
     def _apply_node_selection(self, generated: bool = False, recorded: list[str] | None = None) -> None:
         """Restrict this network to the nodes its ``node_selection`` keeps, once (``NodeSelection``).
 
-        Runs after the source has delivered nodes and arrays and before a declared node, a template, a transform or a reference reads them, so everything downstream sees the selected network only; nothing has been read through ``used:`` or computed by a ``producer:`` yet, since both are read on first access. The kept nodes stay in their order and are renumbered from 0 on copies, so node and edge objects a caller passed in keep their own numbering; an edge listed between two nodes is renumbered with them and goes when either of its nodes goes; every resident edge matrix, edge-parameter matrix and ``nodes/<name>`` array is cut to the kept nodes, but an array the network declares as a network parameter (a vocabulary, :func:`~tvbo.specify.sources.matrix_io.declared_arrays`), and the companion store is read through :class:`~tvbo.specify.sources.matrix_io.NodeSelectedStore` from here on.
+        Runs after the source has delivered nodes and arrays and before a declared node, a template, a transform or a reference reads them, so everything downstream sees the selected network only; nothing has been read through ``used:`` or computed by a ``producer:`` yet, since both are read on first access. The kept nodes stay in their order and are renumbered from 0 on copies, so node and edge objects a caller passed in keep their own numbering; an edge listed between two nodes is renumbered with them and goes when either of its nodes goes; every resident edge matrix, edge-parameter matrix and ``nodes/<name>`` array is cut to the kept nodes, but an array the network declares as a network parameter (a vocabulary, :func:`~tvbo.specify.sources.csv_arrays.declared_arrays`), and the companion store is read through :class:`~tvbo.specify.sources.companion_store.NodeSelectedStore` from here on.
 
         The selection is then marked ``applied`` and stays on the record, so a save, a kit or a dump states how the network was derived. One that arrives marked ``applied`` beside nodes that are already the selected ones (a save, a kit) selects nothing again; beside a source that delivers the nodes it drops (a dumped record naming the unselected companion, a curated network, an atlas) it is applied again by label, and the nodes it then keeps have to be *recorded*, the ones the record lists: a record that lists a node the selection leaves out is refused as marked ``applied`` by hand, and any other difference as written from a source that has changed since. On a graph *generated* by this resolution it is refused: a generator builds as many nodes as ``number_of_nodes`` states, which after a selection is the kept count, so the graph that was selected from cannot be built again. Refused, beside what :meth:`_selected_positions` refuses: a network carrying a mesh or a route to another network, whose arrays run over more than these nodes, and a node declared by label that the selection drops.
         """
@@ -183,7 +183,7 @@ class NodeSelection:
             )
         import copy
 
-        from tvbo.specify.sources.matrix_io import NodeSelectedStore, select_edge_nodes, select_node_entries
+        from tvbo.specify.sources.companion_store import NodeSelectedStore, select_edge_nodes, select_node_entries
 
         nodes, edges, n = list(self.nodes), list(self.edges or []), len(carried)
         undo = {"nodes": nodes, "edges": edges, "number_of_nodes": self.number_of_nodes}
