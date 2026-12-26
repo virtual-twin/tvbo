@@ -1,5 +1,7 @@
 """Functional tests for Julia-based backends."""
 
+from pathlib import Path
+
 import pytest
 
 from tests.functional.simulation_backends_shared import (
@@ -57,6 +59,15 @@ class TestJuliaBackends:
 
         result = exp.run("networkdynamics")
         _assert_timeseries(result, model)
+
+    @pytest.mark.backend_networkdynamics
+    def test_an_edge_output_has_the_times_of_the_run(self):
+        """The course of each line's flow is sampled where the states are, the state the run opens on left out of both."""
+        docs = Path(__file__).parents[2] / "docs/Interoperability/NetworkDynamics.jl"
+        result = SimulationExperiment.from_file(str(docs / "yaml/diffusion.yaml")).run("networkdynamics")
+        flow = result.edge_data["coupling"]
+        assert flow.dims == ("time", "edge")
+        assert flow.time.values.tolist() == result.integration.data.time.values.tolist()
 
     @pytest.mark.backend_mtk
     @pytest.mark.parametrize("model_file", COUPLED_MODEL_FILES, ids=COUPLED_MODEL_IDS)

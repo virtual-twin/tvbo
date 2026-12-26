@@ -951,12 +951,10 @@ def resolve_model_output_indices(model: Any, experiment: Any = None) -> tuple[li
 def format_channel_index(indices: list[int], n_channels: int) -> str:
     """Render axis-1 channel indices as the narrowest correct index expression.
 
-    A single channel yields a scalar index (dropping the variable dimension); a contiguous run yields a slice, so the common all-auxiliaries case emits the same ``n_states:`` slice as before; anything else yields an explicit index list, which preserves the declared output order under advanced indexing. An empty selection yields ``:`` (all channels) rather than raising.
+    A contiguous run yields a slice, a single channel included, so the variable dimension stays, so the common all-auxiliaries case emits the same ``n_states:`` slice as before; anything else yields an explicit index list, which preserves the declared output order under advanced indexing. An empty selection yields ``:`` (all channels) rather than raising.
     """
     if not indices:
         return ":"
-    if len(indices) == 1:
-        return str(indices[0])
     lo, hi = indices[0], indices[-1] + 1
     if indices == list(range(lo, hi)):
         return f"{lo}:" if hi == n_channels else f"{lo}:{hi}"
@@ -3031,6 +3029,13 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
     return ("variable", "node")
 
 
+def _monitor_dims(obs: Any) -> tuple:
+    """The axes a TVB monitor (``class_reference``) records on every backend, those of the trajectory it samples: a monitor that averages the nodes or projects them onto sensors keeps the axis at its own width."""
+    monitor = get_attr(obs, "class_reference")
+    records = str(get_attr(monitor, "module")) == "tvb.simulator.monitors" and not is_streaming(obs)
+    return TRAJECTORY_DIMS if records else ()
+
+
 class ObservationAxes(NamedTuple):
     """What :func:`observation_axes` follows: each observation's axis names, the axes each pipeline step reads as its input, and each step's :class:`LaidEquation`."""
 
@@ -3042,7 +3047,7 @@ class ObservationAxes(NamedTuple):
 def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) -> ObservationAxes:
     """Every observation's axis names, keyed by observation name, for each whose axes are known and are not a scalar's; for each observation with a pipeline the axes each of its steps reads as its input, ``None`` where unknown; and for each such observation each step's equation where its operands are laid by name (:class:`LaidEquation`), ``None`` for any other step.
 
-    An observation's own ``dims:`` wins wherever it is declared. Otherwise :func:`reduction_dims` names the axes of its reduction, :func:`_aggregation_dims` those of a post-scan aggregation, :func:`_network_dims` those of a matrix bound from the network, and :func:`_analysis_dims` those of each output an analysis writes. Every other observation is followed through the functions it computes (:func:`_followed_axes`): from :data:`TRAJECTORY_DIMS` over the model trajectory, from its sources' axes when it derives from other observations, each argument carrying the axes of what it binds, a recorded model variable its own column of the window, ``(time, node)``. A step nothing here can follow leaves the observation absent, for its author to declare.
+    An observation's own ``dims:`` wins wherever it is declared. Otherwise :func:`reduction_dims` names the axes of its reduction, :func:`_aggregation_dims` those of a post-scan aggregation, :func:`_network_dims` those of a matrix bound from the network, :func:`_monitor_dims` those of a TVB monitor, and :func:`_analysis_dims` those of each output an analysis writes. Every other observation is followed through the functions it computes (:func:`_followed_axes`): from :data:`TRAJECTORY_DIMS` over the model trajectory, from its sources' axes when it derives from other observations, each argument carrying the axes of what it binds, a recorded model variable its own column of the window, ``(time, node)``. A step nothing here can follow leaves the observation absent, for its author to declare.
 
     Every pipeline and equation is followed once, after every observation it reads (:func:`_observations_read`), so another observation can read its named outputs and the code renders each equation step on the axes of what it reads, its operands combined by name as they are followed here (:func:`laid_equation`); one met again along a cycle reads as unknown. Where a declared observation's axes are followed, their rank must be the declaration's: a declaration names the axes, it cannot add or drop one, and one that does is refused here, naming the observation and both, rather than when its value is labelled after the run. A step or an equation the follower refuses raises, naming its observation, whether or not the observation's axes are declared.
 
@@ -3060,6 +3065,7 @@ def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) 
             reduction_dims(reductions.get(n) if reductions is not None else resolve_reduction(o, experiment))
             or _aggregation_dims(o, obs_by_name)
             or _network_dims(o)
+            or _monitor_dims(o)
         )
         if d:
             known[n] = d
@@ -3099,6 +3105,15 @@ def observation_axes(experiment: Any, reductions: dict[str, Any] | None = None) 
 def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) -> dict[str, tuple]:
     """Every observation's axis names, keyed by observation name, for each whose axes are known and are not a scalar's (:func:`observation_axes`)."""
     return observation_axes(experiment, reductions).dims
+
+
+def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mapping[str, tuple]) -> tuple | None:
+    """The axes of the ``observable:`` of *exploration*, as the template parses it, or None where nothing declares them: those *dims* gives the observation it names, else those the function it calls declares in ``output_dims`` on the observations passed to it."""
+    if exploration.get("observable"):
+        return dims.get(exploration["observable"])
+    declared = get_attr(functions_by_name(experiment).get(str(exploration.get("observable_func"))), "output_dims")
+    passed = {a["name"]: dims.get(a.get("obs")) for a in exploration.get("observable_args", ())}
+    return None if declared is None else declared_output_dims(declared, passed)
 
 
 def _partition_group_count(pdef: dict[str, Any], gather: str) -> int:
@@ -4257,7 +4272,7 @@ def render_recorded_observable(
 ) -> str:
     """Render the body of an exploration ``observable_fn`` that records a `record:` list.
 
-    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
+    Each recorded name resolves to one of three sources: an ``analysis`` diagnostic (Lyapunov, gradients) from ``compute_analysis_observations``; a raw model channel — a state variable or a recorded auxiliary/derived variable in ``recorded_var_names`` — read from ``result.data`` at its channel index; or a declared observation from ``compute_all_observations``. The observable returns a ``Bunch`` of the named values, each with its samples' times (:func:`tvbo.data.types.sampled`), which the exploration stacks over the grid into one array per name. Kept in the adapter (not the template) so the same routing serves any backend. Returns the function-body string (8-space indented for ``def observable_fn(s):`` inside the exploration function). With ``hands_opening`` the cell runs its own settle and returns the settled state its window opened from as a third value; the analysis diagnostics are then taken on that state with the cell's settle, as the main run takes them on its own. Without it the cell runs no settle, so the state it is given is the one its window opens from.
     """
     analysis_set = set(analysis_names)
     channel = {n: i for i, n in enumerate(recorded_var_names or [])}
@@ -4282,11 +4297,9 @@ def render_recorded_observable(
         if n in analysis_set:
             entries.append(f"{n}=_an_obs.{n}")
         elif n in channel:
-            entries.append(f"{n}=result.data[:, {channel[n]}, ...]")
+            entries.append(f"{n}=ObservationResult(ys=result.data[:, {channel[n]}, ...], ts=result.ts)")
         else:
-            entries.append(
-                f"{n}=getattr(_all_obs, '{n}').data if hasattr(getattr(_all_obs, '{n}', None), 'data') else getattr(_all_obs, '{n}')"
-            )
+            entries.append(f"{n}=sampled(_all_obs.{n})")
     lines.append(f"return Bunch({', '.join(entries)})")
     return "\n".join(f"        {ln}" for ln in lines)
 

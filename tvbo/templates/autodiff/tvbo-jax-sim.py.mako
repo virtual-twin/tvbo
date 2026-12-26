@@ -343,35 +343,20 @@ def run_experiment(state):
     ``SimulationResult`` / ``ExperimentResult`` objects directly, without any
     post-hoc ``from_timeseries`` transformation in the Python caller.
     """
-    from tvbo.data.types import SimulationResult, ExperimentResult, _to_dataarray
+    from tvbo.data.types import SimulationResult, ExperimentResult, trajectory
 
     ts = kernel(state)
 
-    # ── Integration result ─────────────────────────────────────────────────
-    ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
-    integration_da = _to_dataarray(
-        ts.data,
-        raw_time=ts.time,
-        state_names=ld.get("State Variable"),
-        nodes=list(ts.space_labels),
-    )
+    def _window(ts):
+        ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
+        return trajectory(ts.data, ts.time, ld.get("State Variable"), list(ts.space_labels), modes=${experiment.dynamics.number_of_modes})
 
-    # ── Observations ───────────────────────────────────────────────────────
-    observations = {}
-% if hasattr(experiment, 'observations') and experiment.observations:
-% for obs_name in experiment.observations.keys():
-    _obs_ts = ${obs_name}(ts)
-    _obs_ld = _obs_ts.labels_dimensions if isinstance(_obs_ts.labels_dimensions, dict) else {}
-    observations['${obs_name}'] = SimulationResult(data=_to_dataarray(
-        _obs_ts.data,
-        raw_time=_obs_ts.time,
-        state_names=_obs_ld.get("State Variable"),
-        nodes=list(_obs_ts.space_labels),
-    ))
+    observations = {
+% for obs_name in experiment.observations or {}:
+        '${obs_name}': SimulationResult(data=_window(${obs_name}(ts))),
 % endfor
-% endif
-
-    integration = SimulationResult(data=integration_da, observations=observations)
+    }
+    integration = SimulationResult(data=_window(ts), observations=observations)
     return ExperimentResult(integration=integration, name=${repr(experiment.label or "")})
 % endif
 

@@ -108,20 +108,18 @@ has_model_output = bool(model_output_vars)
 # Each declared output resolves to its channel in the recorded ordering, so the position follows the layout rather than the kind.
 from tvbo.templates.tvboptim.utils import (
     resolve_model_output_indices, format_channel_index, get_recorded_variable_names,
-    state_only_recorded_aux, state_only_derived_var_names, get_output_channels,
+    state_only_recorded_aux, state_only_derived_var_names, get_output_channels, observable_dims, TRAJECTORY_DIMS,
 )
 model_output_indices, model_output_names = resolve_model_output_indices(model, experiment)
 _, _, _recorded_var_names = get_recorded_variable_names(model, experiment)
-# The record=True channels a single run presents, which a sweep cell without an output returns under the same names.
+# The record=True channels a single run presents.
 _output_idx, _output_names, _record_subset = get_output_channels(model, experiment)
 # State-only recorded derived variables to realign post-solve (single-mode only).
 _state_only_aux = state_only_recorded_aux(model, experiment) if n_modes == 1 else []
 # Bound as locals in the realign, in dependency order, so a recorded auxiliary can reach the intermediates it is built from.
 _state_only_derived = state_only_derived_var_names(model) if _state_only_aux else []
-model_output_channel_index = (
-    format_channel_index(model_output_indices, len(_recorded_var_names))
-    if model_output_indices else ''
-)
+# The channels a sweep cell without an observable returns: the model's outputs, else those a single run presents.
+_cell_indices, _cell_names = (model_output_indices, model_output_names) if model_output_indices else (_output_idx, _output_names)
 
 # Extract state variable bounds (for BoundedSolver)
 # Uses SymPy oo so code printers emit the correct backend literal
@@ -1388,7 +1386,7 @@ import numpyro
 import numpyro.distributions as dist
 % endif
 % if has_explorations:
-from tvbo.data.types import _stacked_to_dataarray as _stacked_to_dataarray
+from tvbo.data.types import cells_to_grid, label_cells, sampled
 % endif
 <% _staged_arrays = getattr(experiment, 'staged_arrays', list)() %>\
 % if _staged_arrays:
@@ -2604,25 +2602,20 @@ def _windowed_corr(_reduce, *_args, **_kw):
     return _reduce(*_args, **_kw)
 
 
+% if has_explorations:
 UNRECORDED_OBSERVATIONS = ${repr(sorted(unrecorded_observation_names))}
 
 
 def keep_recorded(obs):
     """Drop the observations declared ``record: false`` from one grid point's bundle.
 
-    They are computed, because what the recipe does keep is derived from them, but they are
-    not stacked over the sweep: an intermediate trajectory is typically an order of magnitude
-    larger than every deliverable together, and the sweep returns one per cell. Filtering
-    here rather than at save time is what keeps it out of the gather. A filter that would
-    empty the bundle is ignored, so a recipe marking everything unrecorded still returns
-    something to package.
+    They are computed, because what the recipe does keep is derived from them, but they are not stacked over the sweep: an intermediate trajectory is typically an order of magnitude larger than every deliverable together, and the sweep returns one per cell. Filtering here rather than at save time is what keeps it out of the gather. A filter that would empty the bundle is ignored, so a recipe marking everything unrecorded still returns something to package.
     """
-    if not UNRECORDED_OBSERVATIONS:
-        return obs
-    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS}
-    return Bunch(**kept) if kept else obs
+    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS} or obs
+    return Bunch(**{k: sampled(v) for k, v in kept.items()})
 
 
+% endif
 def compute_all_observations(result, state, only=None, network_obs=None, precomputed=None, analysis_names=None, network=None, settle=None):
     # ``only`` restricts computation to the named observations, keeping a non-jittable one out of the trace; ``precomputed`` seeds values folded in-carry elsewhere so derived observations need no trajectory.
     obs = Bunch()
@@ -3090,14 +3083,11 @@ def run_optimization(
 
 <%def name="map_trials(mode, batch, arrays)">\
         # Exploration.parallel_mode maps the trials: vmap batches them all, pmap shards them over devices, and lax_map or auto runs them in sequence, parallel_batch_size at a time (default 1).
-% if mode == 'vmap':
-        trial_results = jax.vmap(_run_trial)(${', '.join(arrays)})
-% elif mode == 'pmap':
-        trial_results = jax.pmap(_run_trial)(${', '.join(arrays)})
-% elif len(arrays) == 1:
-        trial_results = jax.lax.map(_run_trial, ${arrays[0]}, batch_size=${batch if batch else 1})
+        _of_cell = lambda *_trial: _run_trial(s, *_trial)
+% if mode in ('vmap', 'pmap'):
+        trial_results = jax.${mode}(_of_cell)(${', '.join(arrays)})
 % else:
-        trial_results = jax.lax.map(lambda args: _run_trial(*args), (${', '.join(arrays)}), batch_size=${batch if batch else 1})
+        trial_results = jax.lax.map(lambda _trial: _of_cell(*_trial), (${', '.join(arrays)},), batch_size=${batch if batch else 1})
 % endif
 </%def>\
 <%def name="folded_cells(names, block_size)">\
@@ -3146,8 +3136,8 @@ def run_optimization(
     )
     # Every path returns a Bunch, so both must be unpacked at packaging time rather than passed as a raw array.
     returns_bunch = bundles_observations or bool(expl.get('record'))
-    # With no observable, output or observation a cell returns the channels a single run presents, so the grid names them as that run does.
-    returns_trajectory = obs_type != 'function_call' and not obs_name and not returns_bunch and not has_model_output
+    # With no observable and no observation a cell returns its trajectory, under the names a single run gives it.
+    returns_trajectory = obs_type != 'function_call' and not obs_name and not returns_bunch
     # When every recorded observable is a dynamics observer they fold into the integrator carry, dropping peak memory from O(batch·n_time·n_node) to O(batch·block·n_node); an element-slot axis, injected noise or a wired algorithm forces the post-scan path.
     _rec_stream = [r for r in expl['record'] if r not in analysis_observation_names]
     _all_recorded_streaming = bool(_rec_stream) and all(
@@ -3591,51 +3581,24 @@ ${folded_cells(_base_stream_names, _base_bs)}
         def observable_fn(s):
             return keep_recorded(compute_all_observations(None, s, precomputed=_folded(s)))
 % endif
-% elif has_model_output and model_output_indices:
-    # ``model_output_channel_index`` is a scalar for one output, dropping the variable dim, or a slice for several.
+% else:
+    # No observable and no observation: the cell returns the channels of its trajectory.
     @jax.jit
     def observable_fn(s):
         result, _ = _expl_cell(s)
-        return result.data[:, ${model_output_channel_index}, ...]
-% else:
-    # No observable, model output or observation: the cell returns the record=True channels a single run presents, a list index keeping the variable dim.
-    @jax.jit
-    def observable_fn(s):
-        result, _ = _expl_cell(s)
-% if _record_subset:
-        return result.data[:, ${_output_idx}]
-% else:
-        return result.data
-% endif
-% endif
-% elif is_derived_obs:
-    # ${obs_name} is a derived observation - use compute_all_observations
-    @jax.jit
-    def observable_fn(s):
-        result, settle = _expl_cell(s)
-        all_obs = compute_all_observations(result, s, settle=settle)
-% if output_key:
-        obs_result = getattr(all_obs, '${obs_name}', None)
-        if hasattr(obs_result, '${output_key}'):
-            return obs_result.${output_key}
-        elif isinstance(obs_result, dict):
-            return obs_result['${output_key}']
-        else:
-            return obs_result
-% else:
-        obs_result = getattr(all_obs, '${obs_name}', None)
-        return obs_result.data if hasattr(obs_result, 'data') else obs_result
+        return result.data[:, ${format_channel_index(_cell_indices, len(_recorded_var_names))}]
 % endif
 % else:
     @jax.jit
     def observable_fn(s):
         result, settle = _expl_cell(s)
+% if is_derived_obs:
+        # ${obs_name} is computed from other observations, so it has no monitor of its own.
+        obs_result = getattr(compute_all_observations(result, s, settle=settle), '${obs_name}', None)
+% else:
         obs_result = _warmed(${obs_class}(), settle)(result)
-% if output_key:
-        return obs_result['${output_key}'] if isinstance(obs_result, dict) else obs_result.data
-% else:
-        return obs_result.data
 % endif
+        return sampled(obs_result, ${repr(output_key)})
 % endif
 % endif
 
@@ -3715,15 +3678,19 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % if _trial_cell_starts and not _on_seed_axis:
     _run_seed = ${random_seed} if kwargs.get('random_seed') is None else kwargs['random_seed']
 % endif
-% if expl.get('n_trials', 1) > 1 and stochastic_param_info:
+% if expl.get('n_trials', 1) > 1 and (stochastic_param_info or sv_distribution_info):
 <%
     _sp_names = list(stochastic_param_info.keys())
     _n_sp = len(_sp_names)
-    _trial_noises = _trial_indices + [f'_trial_noises_{sp}' for sp in _sp_names]
+    # What tells one trial of the ensemble from the next: the name a trial reads it by, and the array that holds it per trial.
+    _trial_names = _trial_index + [f'_tn_{sp}' for sp in _sp_names] + (['ic'] if sv_distribution_info else [])
+    _trial_arrays = _trial_indices + [f'_trial_noises_{sp}' for sp in _sp_names] + (['_trial_ics'] if sv_distribution_info else [])
+    _pmode = str(expl.get('parallel_mode') or 'auto').lower()
+    _pbatch = expl.get('parallel_batch_size')
 %>\
-    # === Trial parallelization: ${expl['n_trials']} trials via jax.vmap ===
-    # One noise realization per trial, vmapped over trials on the same device.
     _n_trials = ${expl['n_trials']}
+% if stochastic_param_info:
+    # One realization of every random input per trial.
     # Sized over the whole integrated window, settle included, which is what `test_the_draw_spans_the_settle_and_the_window` pins: the dynamics index the draw from the settle's start, so a trial's settle reads the leading rows and its measured window the rows after them.
     _n_steps_stoch = int(${settle['total_duration']} / ${dt}) + 2
     _trial_keys = jax.random.split(jax.random.key(${stochastic_param_info[_sp_names[0]]['seed']}), _n_trials)
@@ -3743,57 +3710,9 @@ ${folded_cells(_base_stream_names, _base_bs)}
 %>\
     _trial_noises_${_sp_name} = jax.vmap(lambda k: ${_noise_gen})(_trial_keys)
     % endfor
-
-    _base_trial_observable = observable_fn
-
-<%
-    _pmode_s = str(expl.get('parallel_mode') or 'auto').lower()
-    _pbatch_s = expl.get('parallel_batch_size')
-%>\
-% if has_host_pipeline_obs or _rec_host:
-    # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
-    def observable_fn(s):
-        def _run_trial(${', '.join(_trial_index + [f'_tn_{sp}' for sp in _sp_names])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-    % for _sp_name in _sp_names:
-            s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
-    % endfor
-            return _base_trial_observable(s)
-        _trial_outs = [_run_trial(${', '.join(_trial_index + [f'_trial_noises_{sp}[_ti]' for sp in _sp_names])}) for _ti in range(_n_trials)]
-        trial_results = jax.tree.map(lambda *_xs: jnp.stack([jnp.asarray(_x) for _x in _xs]), *_trial_outs)
-% else:
-    @jax.jit
-    def observable_fn(s):
-        def _run_trial(${', '.join(_trial_index + [f'_tn_{sp}' for sp in _sp_names])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-    % for _sp_name in _sp_names:
-            s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
-    % endfor
-            return _base_trial_observable(s)
-${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % endif
-    % if expl.get('average') == 'trials':
-        return jax.tree.map(lambda _l: jnp.mean(_l, axis=0), trial_results)  # per-leaf so a Bunch of streamed observables averages over trials (jnp.mean fails on a Bunch)
-    % else:
-        return trial_results
-    % endif
-% endif
-
-% if expl.get('n_trials', 1) > 1 and sv_distribution_info:
-    # === IC-based trial parallelization: ${expl['n_trials']} trials ===
+% if sv_distribution_info:
     # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
-    _n_trials = ${expl['n_trials']}
-
     def _sample_ics(i, seed=None):
         ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
     % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
@@ -3809,52 +3728,47 @@ ${map_trials(_pmode_s, _pbatch_s, _trial_noises)}\
 % else:
     _trial_ics = jax.vmap(_sample_ics)(jnp.arange(_n_trials))  # (n_trials, n_states, n_nodes)
 % endif
+% endif
 
-    _base_ic_observable = observable_fn
+    _base_trial_observable = observable_fn
 
-<%
-    _pmode = str(expl.get('parallel_mode') or 'auto').lower()
-    _pbatch = expl.get('parallel_batch_size')
-%>\
+    def _run_trial(s, ${', '.join(_trial_names)}):
+% if _trial_cell_starts:
+        ${_trial_starts}
+% endif
+% if _trial_cell_network:
+        _on_trial_network(s, _ti)
+% endif
+% for _sp_name in _sp_names:
+        s.dynamics._stoch_${_sp_name} = _tn_${_sp_name}
+% endfor
+% if sv_distribution_info:
+        s.initial_state.dynamics = ic
+        s = _refill_history(s)
+% endif
+        return _base_trial_observable(s)
+
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
     def observable_fn(s):
-    % if _seed_opens:
+% if sv_distribution_info and _seed_opens:
         _trial_ics = _cell_trial_ics(s)
-    % endif
-        def _run_trial(${', '.join(_trial_index + ['ic'])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-            s.initial_state.dynamics = ic
-            return _base_ic_observable(_refill_history(s))
-        _trial_outs = [_run_trial(${', '.join(_trial_index + ['_trial_ics[_ti]'])}) for _ti in range(_n_trials)]
+% endif
+        _trial_outs = [_run_trial(s, *_trial) for _trial in zip(${', '.join(_trial_arrays)})]
         trial_results = jax.tree.map(lambda *_xs: jnp.stack([jnp.asarray(_x) for _x in _xs]), *_trial_outs)
 % else:
     @jax.jit
     def observable_fn(s):
-    % if _seed_opens:
+% if sv_distribution_info and _seed_opens:
         _trial_ics = _cell_trial_ics(s)
-    % endif
-        def _run_trial(${', '.join(_trial_index + ['ic'])}):
-    % if _trial_cell_starts:
-            ${_trial_starts}
-    % endif
-    % if _trial_cell_network:
-            _on_trial_network(s, _ti)
-    % endif
-            s.initial_state.dynamics = ic
-            return _base_ic_observable(_refill_history(s))
-${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
 % endif
-    % if expl.get('average') == 'trials':
+${map_trials(_pmode, _pbatch, _trial_arrays)}\
+% endif
+% if expl.get('average') == 'trials':
         return jax.tree.map(lambda _l: jnp.mean(_l, axis=0), trial_results)  # per-leaf so a Bunch of streamed observables averages over trials (jnp.mean fails on a Bunch)
-    % else:
+% else:
         return trial_results
-    % endif
+% endif
 % endif
 
 <%
@@ -4048,8 +3962,12 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
     _grid_cells = ${timed(expl['name'], '[observable_fn(_expl_state)]')}
 % endif
 % endif
+% if has_axes:
     # Tree-aware stack, for array and pytree returns alike; a parallel run is already stacked on device, so this reshapes it rather than gathering cell by cell.
     _stacked = stack_grid_cells(_grid_cells)
+% else:
+    (_stacked,) = _grid_cells
+% endif
 
 % if expl['algorithms']:
     # The tuning's own non-finite guard cannot branch while traced, so a batched sweep asserts it here instead, where every cell is concrete.
@@ -4110,26 +4028,29 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
     _cell_coords = cell_coordinates(grid_state, "${expl['mode']}", _cells, _axis_label_by_id)
 % endif
 
-% if returns_bunch:
-    # observable_fn returned a Bunch of reduced observations.
-    # No raw trajectory to attach; wrap each observation as xr.DataArray.
-    _stacked_results = None
-    _stacked_ts = None
-    _observations_xr = {}
-    # Node labels ride along so a swept observation's node axis is selectable by label, exactly as an unswept one's is.
+<%
+    # The trials of the ensemble axis a cell's value carries: none where they are averaged, or where nothing tells them apart.
+    _ensemble = expl['n_trials'] if expl.get('n_trials', 1) > 1 and expl.get('average') != 'trials' and (
+        stochastic_param_info or sv_distribution_info or has_noise or subset_mask_events or trial_bank_events or _trial_cell_starts or _trial_cell_network
+    ) else 1
+%>\
     _node_labels = getattr(getattr(_network, 'graph', None), 'region_labels', None)
+    _observations_xr = {}
+% if returns_bunch:
+    _dims_of = dict.fromkeys(${repr([r for r in expl.get('record') or [] if r in _recorded_var_names])}, ("time", "node")) | _OBSERVATION_DIMS
     for _obs_key, _obs_val in _stacked.items():
-        if str(_obs_key).startswith('_'):
+        if _obs_val is None or str(_obs_key).startswith('_'):
             continue
-        _arr = getattr(_obs_val, 'ys', getattr(_obs_val, 'data', _obs_val))
-        _ts = getattr(_obs_val, 'ts', None)
-        _observations_xr[_obs_key] = _stacked_to_dataarray(
-            _arr, _axes_info, intrinsic_ts=_ts,
-            n_trials=${expl.get('n_trials', 1)}, name=str(_obs_key),
-            cell_coords=_cell_coords,
-            dims=_OBSERVATION_DIMS.get(str(_obs_key)),
-            nodes=_node_labels,
-        )
+        _dims, _times = _dims_of.get(str(_obs_key)) or (), None
+% if _stream_stamps:
+        if "time" in _dims and not hasattr(_obs_val, "ts"):
+            # A streamed observation is the reducer's bare value, stamped by the period it folded on.
+            _times = _stream_times(str(_obs_key), _obs_val.shape[list(_dims).index("time") - len(_dims)], ${dt})
+% endif
+        _observations_xr[_obs_key] = cells_to_grid(label_cells(
+            _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
+            dims=_dims, times=_times, nodes=_node_labels, n_trials=${_ensemble},
+        ), _axes_info)
 % if trial_reduced_dict:
 <%
     if has_axes:
@@ -4171,10 +4092,7 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
             _tr_extra.append((str(_an), _av))
     _tr_kw = ''.join(f", {an}={av!r}" for an, av in _tr_extra)
 %>\
-    # Drops only the axis-less exploration's leading cell, so a one-node source keeps the stage's (n_trials, ...) contract.
     _tr_src_arr = np.asarray(_observations_xr['${_tr_src}'].data)
-    if _tr_src_arr.ndim > 1 and _tr_src_arr.shape[0] == 1:
-        _tr_src_arr = _tr_src_arr[0]
     _tr_out = ${_tr_mod}.${_tr_name}(${(_tr_src_arg + '=') if _tr_src_arg else ''}_tr_src_arr${_tr_kw})
     _observations_xr.update(_host_reduced_to_observations('${_trn}', _tr_out))
 % endfor
@@ -4190,17 +4108,23 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
             f"observation bundle (declare `record:` or observations without an `observable`)."
         )
 %>\
-    _stacked_results = _stacked
-    _stacked_ts = None
-    _observations_xr = {}
 % endif
 
+<%
+    _obs_label = obs_name or (', '.join(model_output_names) if has_model_output else obs_func)
+    _cell_dims = TRAJECTORY_DIMS if returns_trajectory else observable_dims(expl, experiment, _obs_dims)
+%>\
     return ExplorationResult(
         name='${expl['name']}',
 % if has_axes:
         grid=grid,
 % endif
-        results=_stacked_results,
+% if not returns_bunch:
+        results=_stacked,
+        dims=${repr(_cell_dims)},
+        nodes=_node_labels,
+        n_trials=${_ensemble},
+% endif
         axes=_axes_info,
 % if has_axes:
         cell_coords=_cell_coords,
@@ -4210,18 +4134,12 @@ ${map_trials(_pmode, _pbatch, _trial_indices + ['_trial_ics'])}\
         is_shard=kwargs.get('shard') is not None or len(grid) < _n_cells,
         cell_count=(len(grid), _n_cells),
 % endif
-<% _obs_label = obs_name if obs_name else (', '.join(model_output_names) if has_model_output else obs_func) %>\
         observable='${_obs_label}',
         dt=${dt},
-        # A swept cell integrates the measured window alone, so these results are the analogue of `.data`, not `.full`, opening at t=0 like every other measured window.
-        transient_time=0.0,
-        output_names=${model_output_names if has_model_output and not obs_name else _output_names if returns_trajectory else []},
+        output_names=${_cell_names if returns_trajectory else []},
         observations=_observations_xr,
-% if expl.get('n_trials', 1) > 1:
-        n_trials=${expl['n_trials']},
 % if expl.get('average'):
         average='${expl["average"]}',
-% endif
 % endif
     )
 % endif

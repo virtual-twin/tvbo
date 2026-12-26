@@ -152,3 +152,19 @@ def test_a_declared_output_keeps_its_names_and_order(dynamics, names):
     spec = _with(**dynamics)
     for k, cell in zip(KS, _swept_cells(spec), strict=True):
         _assert_cell_is_run_alone(cell, _alone(_with(spec, k=k)), names)
+
+
+def test_an_ensemble_draws_its_inputs_and_its_openings_together():
+    """A random input and a random initial state are both one draw per trial, so the ensemble has one trial axis and each trial opens and is driven apart from the others."""
+    spec = _with(k=0.0)
+    spec["dynamics"]["state_variables"]["x"]["distribution"] = {"name": "Uniform", "domain": {"lo": 1.0, "hi": 2.0}}
+    spec["dynamics"]["parameters"]["drive"] = {
+        "value": 0.0,
+        "distribution": {"name": "Uniform", "domain": {"lo": 0.0, "hi": 1.0}, "axis": "time"},
+    }
+    spec["dynamics"]["state_variables"]["y"]["equation"]["rhs"] = "drive - y"
+    grid = _grid(spec, {"n_trials": N_TRIALS})
+    assert grid.dims == ("trial", "time", "variable", "node")
+    for name in ("x", "y"):
+        course = grid.sel(variable=name).values.reshape(N_TRIALS, -1)
+        assert len(np.unique(course, axis=0)) == N_TRIALS

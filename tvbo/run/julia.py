@@ -107,29 +107,8 @@ def solution_to_dataarray(
     xr.DataArray
         Dims ``(time, variable, node[, mode])`` with coords.
     """
-    import xarray as xr
+    from tvbo.data.types import trajectory
 
-    n_sv = len(sv_names)
-    if n_modes > 1:
-        # Flat (node, sv, mode) blocks -> (time, variable, node, mode).
-        data = u.T.reshape(len(t), n_nodes, n_sv, n_modes).transpose(0, 2, 1, 3)
-        return xr.DataArray(
-            data=data,
-            dims=["time", "variable", "node", "mode"],
-            coords={
-                "time": np.asarray(t),
-                "variable": list(sv_names),
-                "node": [str(i) for i in range(n_nodes)],
-                "mode": list(range(n_modes)),
-            },
-        )
-    data = u.T.reshape(len(t), n_nodes, n_sv).transpose(0, 2, 1)
-    return xr.DataArray(
-        data=data,
-        dims=["time", "variable", "node"],
-        coords={
-            "time": np.asarray(t),
-            "variable": list(sv_names),
-            "node": [str(i) for i in range(n_nodes)],
-        },
-    )
+    # Flat (node, variable, mode) blocks -> (time, variable, node[, mode]).
+    data = u.T.reshape(len(t), n_nodes, len(sv_names), n_modes).transpose(0, 2, 1, 3)
+    return trajectory(data, t, sv_names, range(n_nodes), n_modes)

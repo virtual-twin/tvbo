@@ -65,7 +65,7 @@ def test_unknown_output_is_rejected_at_construction():
 @pytest.mark.parametrize(
     "indices, n_channels, expected",
     [
-        ([2], 4, "2"),  # single channel drops the variable dim
+        ([2], 4, "2:3"),  # a single channel keeps the variable dim
         ([2, 3], 4, "2:"),  # contiguous to the end -> open slice
         ([0, 1], 2, "0:"),
         ([0, 1], 4, "0:2"),  # contiguous, bounded

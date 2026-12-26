@@ -172,7 +172,7 @@ def test_a_sample_before_the_event_sees_the_state_before_it(death):
     alive = []
     for seed in range(400):
         death.execution.random_seed = seed
-        alive.append(GillespieAdapter(death).run().integration.data.sel(variable="X"))
+        alive.append(GillespieAdapter(death).run().integration.data.sel(variable="X").isel(node=0))
     alive = xr.concat(alive, dim="seed").mean("seed")
 
     np.testing.assert_allclose(alive.values, np.exp(-alive["time"].values), atol=0.1)
@@ -180,6 +180,6 @@ def test_a_sample_before_the_event_sees_the_state_before_it(death):
 
 def test_a_slow_variable_is_sampled_at_the_sample_time(death):
     """``y' = 1`` from 0 is the clock itself, whatever the events: every sample reads its own time, not the time of the next event."""
-    y = death.run(format="gillespie").integration.data.sel(variable="y")
+    y = death.run(format="gillespie").integration.data.sel(variable="y").isel(node=0)
 
     np.testing.assert_allclose(y.values, y["time"].values, rtol=0, atol=1e-12)
