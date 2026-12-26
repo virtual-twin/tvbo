@@ -76,7 +76,7 @@ def run(
     targets: bool = typer.Option(
         False,
         "--targets",
-        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run score them on their own.",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
     ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(

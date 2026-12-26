@@ -3917,6 +3917,18 @@
     
 
 
+    <!-- https://w3id.org/tvbo/spread -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/spread">
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>spread</rdfs:label>
+        <skos:definition>The standard deviation of this study&apos;s number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study&apos;s own does.</skos:definition>
+        <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
+        <skos:notation>spread</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
     <!-- https://w3id.org/tvbo/spring -->
 
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/spring">
@@ -24147,6 +24159,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/size"/>
+                <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/z"/>
                 <owl:allValuesFrom rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
             </owl:Restriction>
@@ -24165,6 +24183,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/size"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/z"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -24178,6 +24202,12 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/detail"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/size"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -31789,6 +31819,7 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
                     <rdf:Description rdf:about="https://w3id.org/tvbo/MarkType#line"/>
                     <rdf:Description rdf:about="https://w3id.org/tvbo/MarkType#rule"/>
                     <rdf:Description rdf:about="https://w3id.org/tvbo/MarkType#scatter"/>
+                    <rdf:Description rdf:about="https://w3id.org/tvbo/MarkType#sheet"/>
                     <rdf:Description rdf:about="https://w3id.org/tvbo/MarkType#stream"/>
                 </owl:unionOf>
             </owl:Class>
@@ -31807,6 +31838,7 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/MarkType#line"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/MarkType#rule"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/MarkType#scatter"/>
+        <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/MarkType#sheet"/>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/MarkType#stream"/>
     </owl:Class>
     
@@ -45966,6 +45998,12 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:subClassOf>
             <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/spread"/>
+                <owl:allValuesFrom rdf:resource="https://w3id.org/tvbo/TargetReading"/>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/published"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
@@ -45973,6 +46011,12 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/reproduced"/>
+                <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/spread"/>
                 <owl:minCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">0</owl:minCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -45985,6 +46029,12 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:subClassOf>
             <owl:Restriction>
                 <owl:onProperty rdf:resource="https://w3id.org/tvbo/reproduced"/>
+                <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
+            </owl:Restriction>
+        </rdfs:subClassOf>
+        <rdfs:subClassOf>
+            <owl:Restriction>
+                <owl:onProperty rdf:resource="https://w3id.org/tvbo/spread"/>
                 <owl:maxCardinality rdf:datatype="http://www.w3.org/2001/XMLSchema#nonNegativeInteger">1</owl:maxCardinality>
             </owl:Restriction>
         </rdfs:subClassOf>
@@ -48265,7 +48315,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Timing</rdfs:label>
-        <skos:definition>The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration&apos;s name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run&apos;s result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument&apos;s `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell&apos;s in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell&apos;s machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record&apos;s labels alone (`coordinate`) holds to no class, and a figure layer&apos;s `transform`, which reads the whole array before the reference&apos;s `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run&apos;s part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration&apos;s cell computes its observable inside the compiled program, so an observation&apos;s cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo&apos;s own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver&apos;s process, which calls every step in order before it calls the first again, timed from the call&apos;s start until what it returned is ready, so the interpreter&apos;s start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation&apos;s process, its start-up, imports and input reading included, as the kernel reports it for that process once it exits, and no device memory is recorded. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one records no baseline.</skos:definition>
+        <skos:definition>The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration&apos;s name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run&apos;s result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument&apos;s `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell&apos;s in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell&apos;s machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record&apos;s labels alone (`coordinate`) holds to no class, and a figure layer&apos;s `transform`, which reads the whole array before the reference&apos;s `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run&apos;s part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration&apos;s cell computes its observable inside the compiled program, so an observation&apos;s cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo&apos;s own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver&apos;s process, which calls every step in order before it calls the first again, timed from the call&apos;s start until what it returned is ready, so the interpreter&apos;s start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation&apos;s process, its start-up, imports and input reading included, and no device memory is recorded. On Linux it is read from the process while it runs, at its start and every 20 ms, so of a process shorter than that it may be little more than its size at its start; an evaluation that ended before any reading is left out, and the peak is not a number when all of them did. Elsewhere it is what the kernel reports once the process has exited. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak, read the same way, is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one, or one whose `null` evaluations all ended before any reading, records no baseline.</skos:definition>
         <skos:exactMatch rdf:resource="https://w3id.org/tvbo/Timing"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>Timing</skos:notation>
@@ -52912,6 +52962,18 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>scatter (mark type)</rdfs:label>
         <skos:definition>Points (fixed points, special points, per-node profiles).</skos:definition>
         <skos:notation>scatter</skos:notation>
+    </owl:Class>
+    
+
+
+    <!-- https://w3id.org/tvbo/MarkType#sheet -->
+
+    <owl:Class rdf:about="https://w3id.org/tvbo/MarkType#sheet">
+        <rdfs:subClassOf rdf:resource="https://w3id.org/tvbo/MarkType"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label>sheet (mark type)</rdfs:label>
+        <skos:definition>A surface given by two parameters, the two dimensions of the layer&apos;s output: every channel names a quantity on them, the output itself included, and `color` shades it. A `line3d` panel draws it at `x`, `y` and `z`, a `cartesian` one from above at `x` and `y`, later entries over earlier ones where it folds. Distinct from a heatmap, whose cells stand on a regular grid.</skos:definition>
+        <skos:notation>sheet</skos:notation>
     </owl:Class>
     
 
@@ -68393,7 +68455,7 @@ is the dyadic map with symbolic dynamics given by binary shift.</terms:descripti
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CakanObermayer">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6308"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6315"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -68441,7 +68503,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
         <rdfs:label>CakanObermayer</rdfs:label>
         <skos:prefLabel xml:lang="en">Cakan-Obermayer ALN</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6308">
+    <rdf:Description rdf:nodeID="genid6315">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68565,7 +68627,7 @@ bifurcation route to chaos. [^Chua2007]</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6309"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6316"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68594,7 +68656,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6309">
+    <rdf:Description rdf:nodeID="genid6316">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68606,7 +68668,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/CoombesByrne2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6310"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6317"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68626,7 +68688,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\star)/(1+W^\star)$ and $W= \pi 
         <rdfs:label>CoombesByrne2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Coombes-Byrne 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6310">
+    <rdf:Description rdf:nodeID="genid6317">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68780,7 +68842,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/DumontGutkin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6311"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6318"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68817,7 +68879,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>DumontGutkin</rdfs:label>
         <skos:prefLabel xml:lang="en">Dumont-Gutkin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6311">
+    <rdf:Description rdf:nodeID="genid6318">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -68829,8 +68891,8 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6312"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6313"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6319"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6320"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -68877,11 +68939,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
         <rdfs:label>Epileptor</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6312">
+    <rdf:Description rdf:nodeID="genid6319">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6313">
+    <rdf:Description rdf:nodeID="genid6320">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -68893,7 +68955,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor2D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6314"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6321"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -68932,7 +68994,7 @@ Note:
         <rdfs:label>Epileptor2D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 2D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6314">
+    <rdf:Description rdf:nodeID="genid6321">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -68973,7 +69035,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Epileptor5D">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6315"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6322"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69033,7 +69095,7 @@ Note:
         <rdfs:label>Epileptor5D</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor 5D</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6315">
+    <rdf:Description rdf:nodeID="genid6322">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69149,7 +69211,7 @@ Note:
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/EpileptorRestingState">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/PhenomenologicalModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6316"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6323"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69213,7 +69275,7 @@ This model, its motivation and derivation can be found in the published article 
         <rdfs:label>EpileptorRestingState</rdfs:label>
         <skos:prefLabel xml:lang="en">Epileptor (resting-state)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6316">
+    <rdf:Description rdf:nodeID="genid6323">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69284,7 +69346,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SD">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6317"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6324"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69329,7 +69391,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SD</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic depression)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6317">
+    <rdf:Description rdf:nodeID="genid6324">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -69341,7 +69403,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/GastSchmidtKnosche_SF">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6318"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6325"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69369,7 +69431,7 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>GastSchmidtKnosche_SF</rdfs:label>
         <skos:prefLabel xml:lang="en">Gast-Schmidt-Knosche (synaptic facilitation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6318">
+    <rdf:Description rdf:nodeID="genid6325">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -69381,8 +69443,8 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Generic2dOscillator">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6319"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6320"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6326"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6327"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Excitable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -69413,11 +69475,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
         <rdfs:label>Generic2dOscillator</rdfs:label>
         <skos:prefLabel xml:lang="en">Generic 2-D oscillator</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6319">
+    <rdf:Description rdf:nodeID="genid6326">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6320">
+    <rdf:Description rdf:nodeID="genid6327">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -69945,7 +70007,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/Jansen1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6321"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6328"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -69983,7 +70045,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>ModelJansen1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (single column)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6321">
+    <rdf:Description rdf:nodeID="genid6328">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -69995,7 +70057,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6322"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6329"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -70040,7 +70102,7 @@ rich strange attractors.</terms:description>
         <rdfs:label>JansenRit</rdfs:label>
         <skos:prefLabel xml:lang="en">Jansen-Rit</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6322">
+    <rdf:Description rdf:nodeID="genid6329">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70052,7 +70114,7 @@ rich strange attractors.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/JansenRit1995">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6323"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6330"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -70086,7 +70148,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
         <rdfs:label>JansenRit1995</rdfs:label>
         <skos:prefLabel>Jansen-Rit Neural Mass Model (1995)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6323">
+    <rdf:Description rdf:nodeID="genid6330">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70098,7 +70160,7 @@ This is the single-column model of Jansen &amp; Rit (1995), Biol. Cybern. 73, 35
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/KIonEx">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6324"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6331"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bursting"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -70187,7 +70249,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
         <rdfs:label>KIonEx</rdfs:label>
         <skos:prefLabel xml:lang="en">K-ion exchange</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6324">
+    <rdf:Description rdf:nodeID="genid6331">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
@@ -70268,7 +70330,7 @@ vector field.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/LarterBreakspear">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6325"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6332"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Chaotic"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
@@ -70345,7 +70407,7 @@ Note:
         <rdfs:label>LarterBreakspear</rdfs:label>
         <skos:prefLabel xml:lang="en">Larter-Breakspear</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6325">
+    <rdf:Description rdf:nodeID="genid6332">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -70616,8 +70678,8 @@ bursts separated by quiescent phases.</terms:description>
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/MontbrioPazoRoxin">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6326"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6327"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6333"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6334"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -70641,11 +70703,11 @@ bursts separated by quiescent phases.</terms:description>
         <rdfs:label>MontbrioPazoRoxin</rdfs:label>
         <skos:prefLabel xml:lang="en">Montbrio-Pazo-Roxin</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6326">
+    <rdf:Description rdf:nodeID="genid6333">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6327">
+    <rdf:Description rdf:nodeID="genid6334">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71403,7 +71465,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu &gt; 0.</t
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/SupHopf">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/GenericDynamicalSystem"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6328"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6335"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71424,7 +71486,7 @@ This normal form has a supercritical bifurcation at &apos;a=0&apos; with &apos;a
         <rdfs:label>SupHopf</rdfs:label>
         <skos:prefLabel xml:lang="en">Supercritical Hopf</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6328">
+    <rdf:Description rdf:nodeID="genid6335">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SupercriticalHopf"/>
     </rdf:Description>
@@ -71658,8 +71720,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/WilsonCowan">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6329"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6330"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6336"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6337"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Bistable"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
@@ -71726,13 +71788,13 @@ Note:
         <rdfs:label>WilsonCowan</rdfs:label>
         <skos:prefLabel xml:lang="en">Wilson-Cowan</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6329">
-        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
-    </rdf:Description>
-    <rdf:Description rdf:nodeID="genid6330">
+    <rdf:Description rdf:nodeID="genid6336">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+    </rdf:Description>
+    <rdf:Description rdf:nodeID="genid6337">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     
 
@@ -71763,7 +71825,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/MeanFieldModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6331"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6338"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Quiescent"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
@@ -71883,7 +71945,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZerlautAdaptationFirstOrder</rdfs:label>
         <skos:prefLabel xml:lang="en">Zerlaut (first-order adaptation)</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6331">
+    <rdf:Description rdf:nodeID="genid6338">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -71987,7 +72049,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/ZetterbergJansen">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Dynamics"/>
         <rdf:type rdf:resource="https://w3id.org/tvbo/NeuralMassModel"/>
-        <tvbo:exhibitsBifurcation rdf:nodeID="genid6332"/>
+        <tvbo:exhibitsBifurcation rdf:nodeID="genid6339"/>
         <tvbo:exhibitsRegime rdf:resource="https://w3id.org/tvbo/Oscillatory"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/FixedPoint"/>
         <tvbo:hasAttractor rdf:resource="https://w3id.org/tvbo/LimitCycle"/>
@@ -72035,7 +72097,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.</terms
         <rdfs:label>ZetterbergJansen</rdfs:label>
         <skos:prefLabel xml:lang="en">Zetterberg-Jansen</skos:prefLabel>
     </owl:NamedIndividual>
-    <rdf:Description rdf:nodeID="genid6332">
+    <rdf:Description rdf:nodeID="genid6339">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
         <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
@@ -102865,14 +102927,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -102886,14 +102948,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.m-2</qudt:ucumCode>
@@ -102922,14 +102984,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>kg.s-1</qudt:ucumCode>
@@ -102985,14 +103047,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-2L4I0M2H0T-9D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV2.ms-3</qudt:ucumCode>
@@ -103006,14 +103068,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.ms-1</qudt:ucumCode>
@@ -103123,14 +103185,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/NanoS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>nS.mV-1</qudt:ucumCode>
@@ -103232,14 +103294,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroA"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uA.cm-2</qudt:ucumCode>
