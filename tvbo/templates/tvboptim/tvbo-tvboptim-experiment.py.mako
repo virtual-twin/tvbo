@@ -189,9 +189,10 @@ for ck, cobj in all_couplings.items():
                 all_coupling_param_shapes[(_to_ci_key(ck), p.name)] = str(p.shape)
 
 # Integration metadata
-from tvbo.adapters.tvboptim import solver_class as _solver_class
+from tvbo.adapters.base import post_step_resets
+from tvbo.adapters.tvboptim import solver_source
 method = integration.method or 'euler'
-solver_class = _solver_class(method)
+solver_import, solver_class = solver_source(method, integration)
 dt = settle['dt']
 # Seconds per model time unit, which puts analytic-frequency diagnostics on a physical Hz axis.
 from tvbo.utils.units import time_unit_of, unit_to_si_factor
@@ -512,29 +513,16 @@ learning_rate = optimization_stages[0]['learning_rate'] if optimization_stages e
 max_steps = optimization_stages[0]['max_iterations'] if optimization_stages else 100
 optimizer_hyperparams = optimization_stages[0]['hyperparameters'] if optimization_stages else {}
 
-# Optimization integration settings (overrides experiment defaults if specified)
-# If optimization has its own integration, we need fresh prepare() before optimization
-opt_integration = None
-opt_has_custom_integration = False
-opt_solver_class = solver_class  # Default to experiment-level
-opt_dt = dt
-opt_t1 = t1_default
-opt_has_state_bounds = has_state_bounds
-opt_state_bounds_lo = state_bounds_lo
-opt_state_bounds_hi = state_bounds_hi
-
-if optim_list and optim_list[0].integration:
-    opt_integration = optim_list[0].integration
-    opt_has_custom_integration = True
-    # Override integration settings from optimization.integration
-    opt_method = opt_integration.method or method
-    opt_solver_class = _solver_class(opt_method)
-    opt_dt = float(opt_integration.step_size) if opt_integration.step_size else dt
-    opt_t1 = float(opt_integration.duration) if opt_integration.duration else t1_default
+# The integration of the fit's own solves, None where it runs the experiment's.
+opt_integration = experiment.fit_integration(optim_list[0]) if optim_list else None
+if opt_integration is not None:
+    opt_dt, opt_t1 = float(opt_integration.step_size), float(opt_integration.duration)
+    opt_solver_import, opt_solver_class = solver_source(opt_integration.method, opt_integration)
+    opt_solver = f"get_solver(block_size={solver_block}, solver_kwargs=dict({resolve_solver_kwargs(opt_integration, opt_dt)}), solver_class={opt_solver_class})"
+    opt_mode = resolve_optimizer_mode(opt_integration)
 
 # The model's events act after each step of every solve through ModelEventSolver in get_solver().
-from tvbo.adapters.tvboptim import model_event_resets
-model_resets = model_event_resets(model, solver_class, opt_solver_class)
+model_resets = post_step_resets(model, 'tvboptim')
 
 # Check if optimization depends on an algorithm (copy that algorithm's result state)
 # If no depends_on, optimization starts from FRESH network defaults (not algorithm results)
@@ -1235,6 +1223,8 @@ for _opt in optim_list:
 has_nsga2 = any(e.get('strategy') == 'nsga2' for e in explorations)
 has_warmstart = any(e.get('sweep_seeding') == 'from_previous' for e in explorations)
 has_refine = len(refine_infos) > 0
+if has_refine and opt_integration is not None:
+    raise NotImplementedError(f"optimization {optim_list[0].name!r} refines the points of an exploration, which runs at the experiment's integration, and states an integration of its own. Leave it out.")
 refine_info = list(refine_infos.values())[0] if refine_infos else None
 if timing:
     from tvbo.templates.tvboptim.utils import refuse_untimed_parts
@@ -1325,7 +1315,10 @@ from tvboptim.experimental.network_dynamics.graph import DenseGraph, SparseGraph
 % if use_sparse:
 from jax.experimental.sparse import BCOO
 % endif
-from tvboptim.experimental.network_dynamics.solvers import ${solver_class}
+${solver_import}
+% if opt_integration is not None and opt_solver_import != solver_import:
+${opt_solver_import}
+% endif
 % if has_state_bounds:
 from tvboptim.experimental.network_dynamics.solvers import BoundedSolver
 % endif
@@ -1486,12 +1479,12 @@ def _load_param(path, key, device=True):
 ${events.apply_model_events(model, model_resets)}
 
 % endif
-def get_solver(block_size=None, solver_kwargs=None):
-    """Configured solver, wrapped as every solve of this experiment needs it (a declared clamp, the model's events, a noise covariance). ``block_size`` (native solvers only) sets the nested-block-scan granularity so a streaming reduction (``prepare(reduce=...)``) folds the observable in-carry instead of materializing the trajectory; ``None`` keeps the single scan. ``solver_kwargs`` replaces the run's own integrator settings, for a sweep or analysis solve that drops the differentiation window."""
+def get_solver(block_size=None, solver_kwargs=None, solver_class=${solver_class}):
+    """Configured solver, wrapped as every solve of this experiment needs it (a declared clamp, the model's events, a noise covariance). ``block_size`` sets the nested-block-scan granularity so a streaming reduction (``prepare(reduce=...)``) folds the observable in-carry instead of materializing the trajectory; ``None`` keeps the single scan. ``solver_kwargs`` replaces the run's own integrator settings, for a sweep or analysis solve that drops the differentiation window; a fit that states its own integration replaces them and ``solver_class``."""
     _solver_kwargs = dict(${solver_kwargs_str}) if solver_kwargs is None else dict(solver_kwargs)
     if block_size is not None:
         _solver_kwargs['block_size'] = block_size
-    base_solver = ${solver_class}(**_solver_kwargs)
+    base_solver = solver_class(**_solver_kwargs)
 % if has_state_bounds:
     solver = BoundedSolver(
         base_solver,
@@ -2096,10 +2089,7 @@ def _realign_state_auxiliaries(sol, params):
     _base_stream_names = _base_plan['names']
     _raw_obs = [n for n in observation_names
                 if n not in network_observation_names and n not in derived_observation_names]
-    # `reduce` rides the native block scan, so the solver family is part of every stream gate rather than an assumption.
-    _native_scan = str(solver_class) in ('Euler', 'Heun', 'RungeKutta4')
     _base_stream = (bool(_base_stream_names)
-                    and _native_scan
                     and set(_raw_obs) == set(_base_stream_names)
                     and set(derived_observation_names) <= set(_base_plan['deliverables']))
     _base_bs = _base_plan['period_in_steps'] or streaming_block_size([])
@@ -2201,9 +2191,10 @@ def run_simulation(
     t0: float = 0.0,
     t_transient: float = ${transient_time},
     run_main: bool = True,
+    solver=None,
     **kwargs,
 ) -> Bunch:
-    solver = get_solver(block_size=${solver_block})
+    solver = solver or get_solver(block_size=${solver_block})
     % if has_noise:
     # A live runtime PRNG leaf, so a runtime random_seed wins over the codegen default ${random_seed}; jnp.asarray coerces an array- or tracer-valued seed instead of raising.
     _rs = kwargs.get('random_seed')
@@ -2489,7 +2480,7 @@ def _rebuilt_on(network, graph, history=_OWN_HISTORY):
 % if (has_explorations or has_algorithms) and has_transient:
 <%
     # A settle folds to its tail wherever blocking cannot change it: on the block grain the base run already draws its settle noise on, or with no noise to draw.
-    _settle_folds = _native_scan and (solver_block != 'None' or not has_noise)
+    _settle_folds = solver_block != 'None' or not has_noise
     _settle_block = (solver_block if solver_block != 'None' else repr(block_size)) if _settle_folds else solver_block
 %>
 
@@ -3155,8 +3146,7 @@ def run_optimization(
     _element_axes_present = any(ax.get('element_idx') is not None for ax in expl['axes'])
     _seed_axis_present = any(ax.get('is_seed') for ax in expl['axes'])
     _cells_can_stream = (
-        _native_scan
-        and not stochastic_param_info
+        not stochastic_param_info
         and not _element_axes_present
         and not _seed_axis_present
         and not expl.get('algorithms')
@@ -4344,7 +4334,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 
 ## Consumed by every algorithm, and by optimization unless it refines or integrates its own.
-<% _needs_initial_state = bool(algorithms_list) or (has_optimization and not has_refine and (opt_depends_on or not opt_has_custom_integration)) %>\
+<% _needs_initial_state = bool(algorithms_list) or (has_optimization and not has_refine and (opt_depends_on or opt_integration is None)) %>\
 % if _needs_initial_state:
     # Starting point for the algorithms and optimization below, before either modifies `state`.
     initial_state = copy.deepcopy(state)
@@ -4977,13 +4967,12 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             # Refine reuses the base run's own model_fn — the same window, settle included — so the loss is byte-identical to the one Stage 0 evaluated.
             _opt_model_fn = model_fn
 % else:
-% if opt_has_custom_integration:
+% if opt_integration is not None:
             # Prepare fresh model_fn and state for optimization
-            # Optimization has custom integration settings: ${opt_solver_class} dt=${opt_dt} t1=${opt_t1}
             _log(f"  Preparing optimization model (t1=${opt_t1}ms, dt=${opt_dt}ms, solver=${opt_solver_class})")
 % if opt_depends_on:
             # Use existing network (with history updated from algorithms)
-            opt_model_fn, opt_state = prepare(network, get_solver(block_size=${solver_block}), t0=${scan_t0}, t1=${opt_t1}, dt=${opt_dt})
+            opt_model_fn, opt_state = prepare(network, ${opt_solver}, t0=${scan_t0}, t1=${opt_t1}, dt=${opt_dt})
             # Copy parameter values from initial_state (result of algorithms or simulation)
             # optimization.depends_on: ${opt_depends_on}
             current_state = copy.deepcopy(opt_state)
@@ -5005,7 +4994,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             opt_network = create_network(weights, ${weight_transform_distances_arg}${weight_transform_network_arg}${start_seed_arg}region_labels=region_labels, noise_sigma=${getattr(network, 'noise_sigma', 0.01) or 0.01})
             % endif
             # This network is fresh, so it settles its own: `run_simulation` runs the settle, warm-starts through `update_history` and hands back the measured-window model, without materialising a base trajectory nobody reads.
-            _opt_sim = run_simulation(opt_network, t1=${opt_t1}, dt=${opt_dt}, t_transient=${transient_time}, run_main=False, random_seed=kwargs.get('random_seed'))
+            _opt_sim = run_simulation(opt_network, t1=${opt_t1}, dt=${opt_dt}, t_transient=${transient_time}, run_main=False, solver=${opt_solver}, random_seed=kwargs.get('random_seed'))
             opt_model_fn, opt_state = _opt_sim.model_fn, _opt_sim.state
             current_state = copy.deepcopy(opt_state)
 % endif
@@ -5124,7 +5113,7 @@ stage_lr = stage['learning_rate']
             )
 
             # Run simulation with fitted parameters from this stage
-            _post_${stage_name} = _run_compiled(model_fn, _fitted_${stage_name})
+            _post_${stage_name} = _run_compiled(_opt_model_fn, _fitted_${stage_name})
             _post_${stage_name}_obs = compute_all_observations(_post_${stage_name}, _fitted_${stage_name})
 
             # Use OptimizationResult for each stage
@@ -5196,7 +5185,7 @@ stage_lr = stage['learning_rate']
             )
             _starts = starts_result(_fitted_lanes, _lane_record, ${repr(_paths)}, _start_values, ${_si['repetitions']})
             fitted_params = select_lane(_fitted_lanes, ${repr(_paths)}, _starts.selected_lane${', key=_lane_keys[_starts.selected_lane]' if has_noise else ''})   # simulated under the noise its fit integrated with
-            post_optimization = _run_compiled(model_fn, fitted_params)
+            post_optimization = _run_compiled(_opt_model_fn, fitted_params)
             post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
             _opt_name = '${loss_functions[0]["opt_name"] if loss_functions else "optimization"}'
             _opt_result = OptimizationResult(
@@ -5238,7 +5227,7 @@ stage_lr = stage['learning_rate']
             )
 
             # Run final simulation with fitted parameters
-            post_optimization = _run_compiled(model_fn, fitted_params)
+            post_optimization = _run_compiled(_opt_model_fn, fitted_params)
 
             # Compute ALL observations from post-optimization simulation
             post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
@@ -5261,7 +5250,7 @@ stage_lr = stage['learning_rate']
             )
 
 % if trajectory_observations:
-            _iterate_model_fn = model_fn  # traced under jax.lax.map, so compiled with the batch
+            _iterate_model_fn = _opt_model_fn  # traced under jax.lax.map, so compiled with the batch
             def _observe_iterate(_s):
                 return compute_all_observations(_iterate_model_fn(_s), _s, only=${set_literal(trajectory_closure)})
 

@@ -1299,6 +1299,10 @@ def volume_panel(fig, ax, ctx):
     if view not in ("sagittal", "coronal", "horizontal"):
         raise ValueError(f"volume panel: view {view!r} is not one of sagittal, coronal, horizontal.")
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
+    under = opts.get("under_color")
+    if under is not None:
+        # The layer on top paints the low regions, so a translucent colour lies on the page and not on the scale's lowest colour.
+        cmap = matplotlib.colormaps.get_cmap(cmap).with_extremes(under="none")
     bsplot.glass_brain(
         nib.Nifti1Image(painted, img.affine),
         ax=ax,
@@ -1310,13 +1314,13 @@ def volume_panel(fig, ax, ctx):
         edgecolor=opts.get("outline_color"),
         clip_on=False,
     )
-    if opts.get("under_color") is not None and vmin is not None and (low := painted < vmin).any():
+    if under is not None and vmin is not None and (low := painted < vmin).any():
         # bsplot fits an image to the voxels it holds, so the layer on top spans the whole brain and is transparent outside the low regions.
         bsplot.volume.plot_slice(
             nib.Nifti1Image(_np.where(_np.isnan(painted), _np.nan, 1.0 + low), img.affine),
             ax=ax,
             view=view,
-            cmap=matplotlib.colors.ListedColormap(["none", opts["under_color"]]),
+            cmap=matplotlib.colors.ListedColormap(["none", under]),
             vmin=1.0,
             vmax=2.0,
             intensity_projection="max",
