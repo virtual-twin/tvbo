@@ -1,0 +1,1 @@
+- **A sweep keeps every Lyapunov exponent its analysis asks for.** A warm-started sweep and a restart along a recorded branch computed the `n_exponents` a Lyapunov analysis declares and stored the first alone; more than one keep an axis of their own beside the swept value.

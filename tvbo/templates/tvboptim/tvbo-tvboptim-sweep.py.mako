@@ -112,7 +112,7 @@ ${lyapunov_map(a, path, dt, solver_kwargs, '_ws_p', '_ws_seed_states')}\
     _exps_${a['name']}, ${a['name']}_xi = jax.lax.map(
         progress_ticker(len(_lyap_pairs_${a['name']}[0]), label="${a['name']}")(_lyap_at_${a['name']}),
         _lyap_pairs_${a['name']})
-    ${a['name']}_lam = _exps_${a['name']}[:, 0]   # leading exponent lambda_1(value)
+    ${a['name']}_lam = _exps_${a['name']}${'[:, 0]' if int(a['n_exponents']) == 1 else ''}   # one exponent is a number per value, several keep their axis
 </%def>\
 ##
 <%doc>
