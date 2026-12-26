@@ -40,7 +40,7 @@ is_accessible_for_free: true
 backends:
   neuroml:
     key: neuroml
-    label: NeuroML
+    label: jNeuroML
     aliases:
     - nml
     performs:
@@ -50,6 +50,9 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
   lems:
     key: lems
     label: LEMS
@@ -60,6 +63,9 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
 units:
   s:
     unit: s
