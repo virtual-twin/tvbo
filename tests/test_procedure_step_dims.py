@@ -118,3 +118,14 @@ def test_a_step_that_reduces_one_named_axis_keeps_the_others_without_declaring_d
     assert out["o"].dims == ("delay_condition",)
     np.testing.assert_array_equal(out["o"]["delay_condition"].values, ["none", "delayed"])
     np.testing.assert_allclose(out["o"].values, [2.0, 5.0])
+
+
+def test_a_step_lays_its_operands_in_the_order_the_analysis_declares_them():
+    """`ravel` reads the axes by position, so their order is the same in every process, whatever order Python hashes the names in."""
+    names = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+    arrays = {name: xr.DataArray(np.arange(2.0) + 3 * k, dims=[f"axis_{name}"]) for k, name in enumerate(names)}
+    pairs = list(zip(names[::2], names[1::2], strict=True)) + list(zip(names[:4], names[4:], strict=True))
+    steps = {f"{a}_{b}": {"equation": {"rhs": f"ravel({b} * {a})"}, "dims": ["entry"]} for a, b in pairs}
+    out = analysis_io._render(_procedure({}, steps), arrays)
+    for a, b in pairs:
+        np.testing.assert_array_equal(out[f"{a}_{b}"].values, np.outer(arrays[a], arrays[b]).ravel())
