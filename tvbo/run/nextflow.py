@@ -250,8 +250,10 @@ def processes(
     code_modules: list[str],
     bundled_code: bool,
     root: Path | None = None,
+    *,
+    results_dir: str,
 ) -> list[dict]:
-    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose files each task's hash holds (:func:`_reader`), None where no kit is written.
+    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose files each task's hash holds (:func:`_reader`), None where no kit is written; *results_dir* is the directory under it the processes write their results to.
 
     An experiment that reads the result of another waits for every task of that one, a per-subject run included, where a Snakemake kit starts a subject's run once that subject's source has run.
 
@@ -260,23 +262,22 @@ def processes(
     """
     by_key = {ep["key"]: ep for ep in exp_plans}
     by_output = {rule["output"]: rule for rule in made.values()}
-    kit_out = exp_plans[0]["out_dir"] if exp_plans else "results"
 
     def producers(keys, outputs) -> list[str]:
         rules = [by_key[k] for k in keys if k in by_key] + [by_output[o] for o in outputs if o in by_output]
         return [p for p in map(_wf.producing_rule, rules) if p]
 
     def staged(outputs) -> list[str]:
-        return [f"{kit_out}/{o}" for o in outputs if o in by_output and not _wf.producing_rule(by_output[o])]
+        return [f"{results_dir}/{o}" for o in outputs if o in by_output and not _wf.producing_rule(by_output[o])]
 
     reads = _reader(root)
     found = []
     for ep in exp_plans:
         after = producers(ep.get("depends_on") or [], ep.get("analyses") or [])
-        found += _experiment(ep, kit_out, after, staged(ep.get("analyses") or []), code_modules, bundled_code, reads)
+        found += _experiment(ep, results_dir, after, staged(ep.get("analyses") or []), code_modules, bundled_code, reads)
     for name, ap in kit_analyses.items():
         after = producers(ap["experiments"], ap["analyses"])
-        found += _analysis(name, ap, study_spec, kit_out, after, staged(ap["analyses"]), code_modules, bundled_code, reads)
+        found += _analysis(name, ap, study_spec, results_dir, after, staged(ap["analyses"]), code_modules, bundled_code, reads)
     found += [_figure(ctx, staged(ctx["analyses"]), reads) for ctx in figures]
     named = {p["name"]: p for p in found}
     try:

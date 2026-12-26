@@ -19,7 +19,7 @@ from tvbo.data.dataref import experiment_id as _experiment_id
 from tvbo.run import workflow as _wf
 from tvbo.templates import lookup
 from tvbo.utils import as_list, deep_merge, sanitize_name, yaml_loader
-from tvbo.utils.study_layout import study_path
+from tvbo.utils.study_layout import relpath, study_path
 
 _RULE_TEMPLATE = "tvbo-figure-rule.smk.mako"
 
@@ -157,9 +157,9 @@ def _spec_relpath(name: str) -> Path:
     return FIGURE_SPECS / f"{name}.yaml"
 
 
-def _kit_out(exp_plans) -> str | None:
-    """The results directory the kit's experiments write to, as the first plan declares it, or ``None`` without one."""
-    return (exp_plans[0].get("out_dir") if exp_plans else None) or None
+def _kit_out(exp_plans, results_dir: str | None) -> str | None:
+    """The directory the kit's rules write their results to: *results_dir* when given, else the one the first of *exp_plans* declares, or ``None`` without either."""
+    return results_dir or (exp_plans[0].get("out_dir") if exp_plans else None) or None
 
 
 def figure_records(study_file) -> dict[str, dict]:
@@ -226,7 +226,7 @@ def _figure_context(
         "threads": int(block.get("cpus_per_task") or block.get("cores") or 1),
         "block": block,
         "resources": _wf.rule_resources(block),
-        "container": _wf.resolve_container_ref(_spec.get("container")),
+        **_wf.container_settings(_spec, block),
         # Activation runs in the rule shell before plot.py, exactly as the experiment rules do: a fresh compute-node shell inherits nothing, so `modules`/`venv` must be put in place or `python`/`bsplot` is the wrong (system) interpreter and the render fails.
         "activation": _activation_lines(block),
         "env": block.get("env") or [],
@@ -251,13 +251,14 @@ def figure_contexts(
     kit_analyses=None,
     profile=None,
     engine="snakemake",
+    results_dir: str | None = None,
 ) -> list[dict]:
-    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``, and *profile* is the block the kit's profile takes its defaults from and *engine* the kit's engine (:func:`_figure_block`). Public so the study emitter can read the figure outputs it must add to the default target before it renders the kit."""
+    """Per-figure template contexts (fan-aware inputs). ``exp_plans`` are the emitter's per-experiment dicts and ``kit_analyses`` the rule of each analysis it runs or stages by name (:func:`tvbo.cli.workflow._kit_analyses`); without them (author-time render) inputs fall back to the author's own result containers. ``records`` (:func:`figure_records`) names the figures whose declaration the kit freezes, so their rule runs ``tvbo figure render``, and *profile* is the block the kit's profile takes its defaults from and *engine* the kit's engine (:func:`_figure_block`). *results_dir* is the directory the kit's rules write to, the first experiment plan's when not given. Public so the study emitter can read the figure outputs it must add to the default target before it renders the kit."""
     keys = {ep["key"]: ep for ep in (exp_plans or [])}
     made = kit_analyses or {}
+    kit_out = _kit_out(exp_plans, results_dir)
     return [
-        _figure_context(f, base_dir, workflow, keys, bundled_code, records, _kit_out(exp_plans), made, profile, engine)
-        for f in figures
+        _figure_context(f, base_dir, workflow, keys, bundled_code, records, kit_out, made, profile, engine) for f in figures
     ]
 
 
@@ -327,8 +328,17 @@ FIGURE_RULES = Path("rules") / "figures.smk"
 """Where a kit keeps its figure rules, relative to the Snakefile that includes them (Snakemake's standard layout puts included rule files in ``rules/``)."""
 
 
-def freeze_figures(figures, base_dir, out_dir, contexts: list[dict], records=None, exp_plans=None, kit_analyses=None) -> None:
-    """Freeze into the kit at *out_dir* what the render rules of *figures*, whose rule contexts are *contexts* (:func:`figure_contexts`), read: each figure's declaration among *records* under :data:`FIGURE_SPECS`, and the self-contained ``plot.py`` of each figure whose rule runs one, reading the containers the kit's own rules write (:func:`_kit_containers`) for *exp_plans* and *kit_analyses*.
+def freeze_figures(
+    figures,
+    base_dir,
+    out_dir,
+    contexts: list[dict],
+    records=None,
+    exp_plans=None,
+    kit_analyses=None,
+    results_dir: str | None = None,
+) -> None:
+    """Freeze into the kit at *out_dir* what the render rules of *figures*, whose rule contexts are *contexts* (:func:`figure_contexts`), read: each figure's declaration among *records* under :data:`FIGURE_SPECS`, and the self-contained ``plot.py`` of each figure whose rule runs one, reading the containers the kit's own rules write (:func:`_kit_containers`) for *exp_plans* and *kit_analyses* in *results_dir*, the first experiment plan's when not given.
 
     A figure whose rule runs ``tvbo figure render`` on its declaration gets no script here: that command writes the same ``figures/scripts/plot_<name>.py`` as it renders. Each ``plot_<name>.py`` is ``bsplot.render_code(figure, base_dir, outfile=…)`` with ``outfile`` set to the rule's declared ``output`` (``figures/<name>.<fmt>``), so running ``python figures/scripts/plot_<name>.py`` from the kit root produces exactly what the rule promises. The kit mirrors the local render layout — image in ``figures/``, script in ``figures/scripts/`` — so a cluster run and a laptop run put the same artefact in the same place.
     """
@@ -340,7 +350,7 @@ def freeze_figures(figures, base_dir, out_dir, contexts: list[dict], records=Non
         spec.parent.mkdir(parents=True, exist_ok=True)
         spec.write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), encoding="utf-8")
     keys = {ep["key"]: ep for ep in (exp_plans or [])}
-    kit_out = _kit_out(exp_plans) or "results"
+    kit_out = _kit_out(exp_plans, results_dir) or relpath("results")
     made = kit_analyses or {}
     for figure, ctx in zip(figures, contexts, strict=True):
         if ctx["script"] is None:
@@ -363,8 +373,9 @@ def write_figure_kit(
     records=None,
     contexts: list[dict] | None = None,
     kit_analyses=None,
+    results_dir: str | None = None,
 ) -> Path:
-    """Freeze a figure workflow kit to disk: what the render rules read (:func:`freeze_figures`) and the ``.smk`` snippet of the rules; *contexts* are the rule contexts :func:`figure_contexts` gives for these arguments, when the caller has already built them, and *kit_analyses* the rule of each analysis the kit runs or stages by name.
+    """Freeze a figure workflow kit to disk: what the render rules read (:func:`freeze_figures`) and the ``.smk`` snippet of the rules; *contexts* are the rule contexts :func:`figure_contexts` gives for these arguments, when the caller has already built them, and *kit_analyses* the rule of each analysis the kit runs or stages by name, which write to *results_dir*, the first experiment plan's when not given.
 
     Layout::
 
@@ -378,8 +389,10 @@ def write_figure_kit(
     """
     out_dir = Path(out_dir)
     if contexts is None:
-        contexts = figure_contexts(figures, base_dir, workflow, exp_plans, bundled_code, records, kit_analyses)
-    freeze_figures(figures, base_dir, out_dir, contexts, records, exp_plans, kit_analyses)
+        contexts = figure_contexts(
+            figures, base_dir, workflow, exp_plans, bundled_code, records, kit_analyses, results_dir=results_dir
+        )
+    freeze_figures(figures, base_dir, out_dir, contexts, records, exp_plans, kit_analyses, results_dir)
     rules = emit_figure_rules(
         figures,
         base_dir,
