@@ -374,7 +374,7 @@ jobs:
               run: |
                   pytest -v --tb=short -n auto --dist=loadscope \
                       --timeout=600 --timeout-method=thread \
-                      tests/test_model_loading.py tests/test_graph.py \
+                      tests/test_model_loading.py \
                       tests/functional/test_dynamics_basic.py
 
     # Sharded so one heavy backend cannot OOM or outlive the runner watchdog; pytest-timeout turns hangs into tracebacks.
@@ -394,7 +394,6 @@ jobs:
                     - shard: core
                       paths: >-
                           tests/test_model_loading.py
-                          tests/test_graph.py
                           tests/test_package_structure.py
                           tests/test_network_io.py
                           tests/functional/test_dynamics_basic.py
@@ -453,7 +452,6 @@ jobs:
                           --ignore=tests/test_behaviour_mixin_discovery.py
                           --ignore=tests/test_spec_gaps.py
                           --ignore=tests/test_model_loading.py
-                          --ignore=tests/test_graph.py
                           --ignore=tests/test_package_structure.py
                           --ignore=tests/test_network_io.py
                           --ignore=tests/functional/test_dynamics_basic.py

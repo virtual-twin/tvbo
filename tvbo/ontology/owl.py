@@ -942,10 +942,6 @@ def get_class_properties(cls):
     return prop
 
 
-# Model Comparison #
-# Parameter Properties #
-
-
 def read_number(text: str) -> int | float:
     """The number *text* states: a literal as written, else the value of an arithmetic of constants such as `pi * 2.0`, read as mathematics and never run as Python.
 
