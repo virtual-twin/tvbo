@@ -15,13 +15,25 @@ from functools import lru_cache
 import sympy.printing.fortran as spf
 import sympy.printing.julia as spj
 import sympy.printing.numpy as spn
-from sympy import Float, Function, N, S, Symbol, latex
+from sympy import Abs, Basic, Float, Function, Indexed, N, Piecewise, S, Symbol, false, latex, oo, sqrt, true
+from sympy.core.function import AppliedUndef
+from sympy.logic.boolalg import Boolean
 from sympy.printing import StrPrinter
 from sympy.printing.codeprinter import CodePrinter, PrintMethodNotImplementedError
 from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
-from tvbo.codegen.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, broadcast_by_name, dims_reader, is_static, named_axis
+from tvbo.codegen.dims import (
+    MODULE_REDUCTIONS,
+    NAME_ARGUMENTS,
+    broadcast_by_name,
+    counts_from_end,
+    dims_reader,
+    is_static,
+    may_count_from_end,
+    named_axis,
+)
+from tvbo.codegen.indices import IndexNotationMixin
 from tvbo.datamodel import Equation
 from tvbo.parse.expression import parse_eq
 from tvbo.utils import keyed_items
@@ -248,8 +260,13 @@ def _afp_concatenate(p, expr):
     return p._cat([p._print(a) for a in arrays], axis)
 
 
+def _operand(p, x):
+    """The array *x* as *p* prints it, in brackets where it binds looser than a call: a ``.shape`` or an index written after it would else belong to its last factor alone."""
+    return p.parenthesize(x, PRECEDENCE["Func"], strict=True)
+
+
 def _afp_window_mean(p, expr):
-    return p._window_mean(p._print(expr.args[0]), p._print(expr.args[1]))
+    return p._window_mean(_operand(p, expr.args[0]), p._print(expr.args[1]))
 
 
 def _afp_subsample(p, expr):
@@ -268,19 +285,19 @@ def _afp_slice_axis(p, expr):
     a = expr.args
     step = a[4] if len(a) > 4 else None
     return p._slice_axis(
-        p._print(a[0]), _literal_axis(p, a[0], a[1], "slice_axis(x, axis, start, stop[, step])"), a[2], a[3], step
+        _operand(p, a[0]), _literal_axis(p, a[0], a[1], "slice_axis(x, axis, start, stop[, step])"), a[2], a[3], step
     )
 
 
 def _afp_slice_from(p, expr):
     """``slice_from(x, axis, start)`` -> open-ended slice of one axis (to the end)."""
     a = expr.args
-    return p._slice_from(p._print(a[0]), _literal_axis(p, a[0], a[1], "slice_from(x, axis, start)"), a[2])
+    return p._slice_from(_operand(p, a[0]), _literal_axis(p, a[0], a[1], "slice_from(x, axis, start)"), a[2])
 
 
 def _shape_of(p, x, axis, signature):
-    """The length of *x* along *axis* as *p* prints it; an operand that binds looser than a call is parenthesised, since ``.shape`` would bind to its last factor alone."""
-    return p._shape(p.parenthesize(x, PRECEDENCE["Func"], strict=True), _literal_axis(p, x, axis, signature))
+    """The length of *x* along *axis* as *p* prints it."""
+    return p._shape(_operand(p, x), _literal_axis(p, x, axis, signature))
 
 
 def _afp_shape(p, expr):
@@ -301,10 +318,58 @@ def _afp_ravel(p, expr):
 
 def _afp_reduction(p, expr):
     """``name(x[, axis])``, a module reduction (:data:`tvbo.codegen.dims.MODULE_REDUCTIONS`): an axis given by the name of one of the operand's axes is printed as its position, as :func:`_afp_axis` prints it (:func:`tvbo.codegen.dims.named_axis`), and every other call as the printer's own function table prints it, any other name in the axis's place being a variable."""
+    if (selection := _selection(expr.args[0])) is not None:
+        return _of_selection(p, expr, *selection)
     if named_axis(expr, p._operand_dims) is None:
         return super(_ArrayFunctionPrinterMixin, p)._print_Function(expr)
     name = expr.func.__name__
     return _afp_axis(name, 1, f"{name}(x[, axis])")(p, expr)
+
+
+_NEUTRAL = {"sum": S.Zero, "prod": S.One, "min": oo, "max": -oo, "any": false, "all": true}
+"""What an entry a mask leaves out counts as in each reduction but the mean, whose count of entries the mask changes too. The extremum of nothing is thereby infinite, which no reader takes for a value."""
+
+
+def _selection(x):
+    """``(x, mask)`` of a selection, ``take_where(x, mask)`` or the ``x[mask]`` SymPy's own parser reads where the text is no Python expression; ``None`` where *x* is none."""
+    if getattr(x.func, "__name__", None) == "take_where":
+        return x.args
+    if isinstance(x, Indexed) and len(x.indices) == 1 and _is_condition(x.indices[0]):
+        return x.base.label, x.indices[0]
+    return None
+
+
+def _is_condition(x) -> bool:
+    """Whether *x* is a truth value by its form; a bare symbol, which SymPy counts as one too, is not."""
+    return isinstance(x, Boolean) and not x.is_Symbol
+
+
+def _of_selection(p, expr, x, mask):
+    """A reduction of the entries of *x* that *mask* keeps, over every entry of *x*, those *mask* leaves out standing as :data:`_NEUTRAL`, and a mean by the module's own ``where=``."""
+    name, rest = expr.func.__name__, expr.args[1:]
+    if name == "mean":
+        return f"{p._print(expr.func(x, *rest)).removesuffix(')')}, where={p._print(mask)})"
+    return p._print(expr.func(Function("where")(mask, x, _NEUTRAL[name]), *rest))
+
+
+def _afp_norm(p, expr):
+    """``norm(x[, axis])`` -> ``sqrt(sum(abs(x)**2[, axis]))``, over the entries a selection keeps."""
+    x, *rest = _afp_arity(expr, range(1, 3), "norm(x[, axis])")
+    x, *mask = _selection(x) or (x,)
+    squares = Function("take_where")(Abs(x) ** 2, *mask) if mask else Abs(x) ** 2
+    return p._print(sqrt(Function("sum")(squares, *rest)))
+
+
+def _afp_where(p, expr):
+    """``where(c, a, b)`` -> ``_where3``."""
+    return p._where3(*map(p._print, _afp_arity(expr, 3, "where(condition, a, b)")))
+
+
+def _afp_selected(p, expr):
+    """A selection no reduction reads, which has no shape to write."""
+    raise ValueError(
+        f"`{expr.args[0]}` is selected by `{expr.args[1]}` outside a reduction, and how many entries that keeps depends on the data."
+    )
 
 
 def _afp_diag(p, expr):
@@ -329,7 +394,7 @@ def _afp_node_mean(p, expr):
 
 def _afp_transpose(p, expr):
     """``transpose(X)`` -> *X* with its axes reversed; an operand that binds looser than a call (a product, a power) is parenthesised, since ``.T`` would bind to its last factor alone."""
-    return p._transpose(p.parenthesize(expr.args[0], PRECEDENCE["Func"], strict=True))
+    return p._transpose(_operand(p, expr.args[0]))
 
 
 def _afp_broadcast_axes(p, expr):
@@ -379,14 +444,15 @@ def _literal_axis(p, operand, axis, signature, name="axis"):
     return resolve_axis(axis, known, signature, name)
 
 
-def _afp_forward(primitive, arity, signature):
+def _afp_forward(primitive, arity, signature, attached=False):
     """Build the handler for a primitive that prints its *arity* arguments and hands them to the printer method *primitive*.
 
-    What the operation means is documented on that method, which is also what a backend overrides; *signature* names the call in the arity error.
+    What the operation means is documented on that method, which is also what a backend overrides; *signature* names the call in the arity error. A method that writes a ``.shape`` or an index after an argument has them *attached* (:func:`_operand`).
     """
 
     def handler(p, expr):
-        return getattr(p, primitive)(*map(p._print, _afp_arity(expr, arity, signature)))
+        args = _afp_arity(expr, arity, signature)
+        return getattr(p, primitive)(*(_operand(p, arg) if attached else p._print(arg) for arg in args))
 
     handler.__name__ = f"_afp_{signature.split('(')[0]}"
     handler.__doc__ = f"``{signature}`` -> ``{primitive}``."
@@ -544,6 +610,9 @@ _ARRAY_FUNCTION_PRINTERS = {
     "positions": _afp_positions,
     "ravel": _afp_ravel,
     **dict.fromkeys(MODULE_REDUCTIONS, _afp_reduction),
+    "norm": _afp_norm,
+    "where": _afp_where,
+    "take_where": _afp_selected,
     "global_mean": _afp_global_mean,
     "node_mean": _afp_node_mean,
     "transpose": _afp_transpose,
@@ -554,8 +623,8 @@ _ARRAY_FUNCTION_PRINTERS = {
     "diag": _afp_diag,
     "zero_diagonal": _afp_forward("_zero_diagonal", 1, "zero_diagonal(M)"),
     "matmul": _afp_forward("_matmul", 2, "matmul(A, B)"),
-    "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)"),
-    "sampled_convolve": _afp_forward("_sampled_convolve", 3, "sampled_convolve(X, k, s)"),
+    "strided_convolve": _afp_forward("_strided_convolve", 3, "strided_convolve(X, k, s)", attached=True),
+    "sampled_convolve": _afp_forward("_sampled_convolve", 3, "sampled_convolve(X, k, s)", attached=True),
     "convolve": _afp_forward("_convolve", 2, "convolve(x, k)"),
     "take": _afp_forward("_gather", 2, "take(x, idx)"),
     "scatter_sum": _afp_forward("_scatter_sum", 3, "scatter_sum(values, index, size)"),
@@ -614,6 +683,7 @@ _JULIA_HANDLED_OPS = {
     "matmul",
     "global_mean",
     "node_mean",
+    "where",
 }
 
 
@@ -1038,15 +1108,34 @@ class _ArrayFunctionPrinterMixin:
             lo = "" if start is None else self._print(start)
             hi = "" if stop is None else self._print(stop)
             parts.append(f"{lo}:{hi}" if step is None else f"{lo}:{hi}:{self._print(step)}")
-        return f"{self._print(base)}[{', '.join(parts)}]"
+        return f"{_operand(self, base)}[{', '.join(parts)}]"
+
+    def _bound(self, base, axis, bound):
+        """A bound of a slice, a negative one (:func:`tvbo.codegen.dims.counts_from_end`) counted from the end of the axis and, as in numpy, no further than its first entry."""
+        size = self._shape(base, axis)
+        if counts_from_end(bound):
+            return f"max({size} - {self._print(-bound)}, 0)"
+        if may_count_from_end(bound):
+            return self._from_either_end(self._print(bound), size)
+        return self._print(bound)
+
+    def _stop(self, base, axis, bound):
+        """The upper :meth:`_bound` of a slice, as in numpy no further than the end of the axis."""
+        code, size = self._bound(base, axis, bound), self._shape(base, axis)
+        inside = code == size or counts_from_end(bound) or may_count_from_end(bound)
+        return code if inside else f"min({code}, {size})"
+
+    def _from_either_end(self, bound, size):
+        """A *bound* whose sign its value tells, as numpy reads it."""
+        return f"(lambda _b: max({size} + _b, 0) if _b < 0 else min(_b, {size}))({bound})"
 
     def _slice_axis(self, base, axis, start, stop, step=None):
-        rng = f"{self._afn('arange')}({self._print(start)}, {self._print(stop)}"
+        rng = f"{self._afn('arange')}({self._bound(base, axis, start)}, {self._stop(base, axis, stop)}"
         rng += f", {self._print(step)})" if step is not None else ")"
         return f"{self._afn('take')}({base}, {self._int_index(rng, start, stop, step)}, axis={axis})"
 
     def _slice_from(self, base, axis, start):
-        rng = f"{self._afn('arange')}({self._print(start)}, {self._shape(base, axis)})"
+        rng = f"{self._afn('arange')}({self._bound(base, axis, start)}, {self._shape(base, axis)})"
         return f"{self._afn('take')}({base}, {self._int_index(rng, start)}, axis={axis})"
 
     def _int_index(self, rng, *bounds):
@@ -1191,10 +1280,10 @@ class NumPyPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionP
         return formatted[1:] if not self._module and formatted.startswith(".") else formatted
 
 
-class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
+class JaxPrinter(IndexNotationMixin, _PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
     """JAX code printer for TVBO symbolic expressions.
 
-    Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. When broadcasting inference is enabled it analyzes the index usage of indexed subexpressions to insert explicit axes so that `jnp` operations broadcast correctly.
+    Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. Index notation is laid on whole arrays by the names of the indices ([`IndexNotationMixin`](indices.qmd)).
 
     Args:
         settings: Printer settings forwarded to the SymPy base printer.
@@ -1211,8 +1300,6 @@ class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPri
         self._kf.update({"gamma": "jsp.special.gamma"})
         super().__init__(settings=settings)
         self.known_functions.update(_qualify(module, _MODULE_ARRAY_FUNCTIONS))
-        # Context for broadcasting inference
-        self._index_context = None  # Set by top-level print to enable broadcasting
 
     def _scatter_sum(self, values, index, size):
         """``scatter_sum`` as an ``.at[index].add`` on fresh zeros, which adds a slot named twice as ``numpy.add.at`` does and stays functional under tracing."""
@@ -1244,190 +1331,6 @@ class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPri
             (scale,) = params
             return f"({scale} * {rnd}.exponential({key}, {shape_arg}))"
         raise ValueError(f"jax sampler for distribution {distribution!r} is not defined.")
-
-    def _analyze_indices(self, expr):
-        """Analyze all indexed expressions to build index context.
-
-        Returns a dict mapping index symbols to their position (axis), the maximum dimensionality found, and Sum reduction info.
-
-        Example: For expr containing a[i,j], b[i,j], rmse[i]:
-        - index_positions = {i: 0, j: 1}
-        - max_dims = 2
-
-        For Sum(f(a[i,j]), (j, 0, m-1)) - the result has only index i.
-        """
-        from sympy import Indexed, Sum, preorder_traversal
-
-        index_positions = {}  # {index_symbol: axis_position}
-        max_dims = 0
-        sum_reduced_indices = set()  # Indices that are reduced by Sum
-
-        for sub_expr in preorder_traversal(expr):
-            if isinstance(sub_expr, Sum):
-                # Track which indices are being summed over
-                for limit in sub_expr.limits:
-                    sum_reduced_indices.add(limit[0])
-            elif isinstance(sub_expr, Indexed):
-                indices = sub_expr.indices
-                # Only count indices that are NOT reduced by a Sum
-                [idx for idx in indices if idx not in sum_reduced_indices]
-                max_dims = max(max_dims, len(indices))
-                for pos, idx in enumerate(indices):
-                    if idx not in index_positions:
-                        index_positions[idx] = pos
-
-        return {"positions": index_positions, "max_dims": max_dims, "reduced": sum_reduced_indices}
-
-    def _print_with_broadcasting(self, expr):
-        """Print expression with automatic broadcasting inference.
-
-        Analyzes index usage across the entire expression and generates appropriate broadcasting (e.g., [:, None]) for lower-dimensional terms.
-        """
-        # Analyze the full expression to understand index context
-        self._index_context = self._analyze_indices(expr)
-        try:
-            return self._print(expr)
-        finally:
-            self._index_context = None
-
-    def _print_Indexed(self, expr):
-        """Print indexed expression with automatic broadcasting.
-
-        A concrete component index (`x_j[1]`) prints as written, with or without an index context. When index context is set:
-        - a[i,j] in a 2D context -> a (no change needed)
-        - rmse[i] in a 2D context -> rmse[:, None] (broadcast over missing j dimension)
-
-        The key insight: if rmse[i] appears alongside a[i,j], then:
-        - i is at axis 0 for both
-        - j is at axis 1, but rmse doesn't have it
-        - So rmse needs [:, None] to broadcast correctly
-        """
-        base_name = self._print(expr.base)
-        indices = expr.indices
-
-        if all(getattr(index, "is_Integer", False) for index in indices):
-            return f"{base_name}[{', '.join(str(int(index)) for index in indices)}]"
-        if self._index_context is None:
-            return base_name
-
-        max_dims = self._index_context["max_dims"]
-        index_positions = self._index_context["positions"]
-
-        # If this indexed expr has the same dimensionality as max, no broadcasting needed
-        if len(indices) >= max_dims:
-            return base_name
-
-        covered_axes = set()  # broadcasting dims are added for the axes this expr does not cover
-        for idx in indices:
-            if idx in index_positions:
-                covered_axes.add(index_positions[idx])
-
-        # Build slice notation: [:, None, :, None, ...] where : is for axes we have, None is for axes we're missing
-        slices = []
-        for axis in range(max_dims):
-            if axis in covered_axes:
-                slices.append(":")
-            else:
-                slices.append("None")
-
-        return f"{base_name}[{', '.join(slices)}]"
-
-    def _print_Sum(self, expr):
-        """Convert SymPy Sum to jnp.sum for array operations.
-
-        Handles patterns with single, multi-index, or nested sums:
-
-        Single index (full reduction):
-        - Sum(x[i], (i, 0, n-1)) -> jnp.sum(x)
-        - Sum(x[i]*y[i], (i, 0, n-1)) -> jnp.sum(x*y)
-
-        Multi-index (partial reduction - row/column-wise):
-        - Sum(a[i,j], (j, 0, m-1)) -> jnp.sum(a, axis=1)  # sum over j (cols), keep i (rows)
-        - Sum((a[i,j] - b[i,j])**2, (j, 0, m-1)) -> jnp.sum((a - b)**2, axis=1)
-
-        Nested sums (full reduction over multiple indices):
-        - Sum(a[i,j], (i, 0, n-1), (j, 0, m-1)) -> jnp.sum(a)  # full reduction
-
-        The dummy index position determines the axis: for a[i,j], i=axis0, j=axis1.
-        Summing over j means axis=1. The remaining index i yields the output shape.
-        """
-        from sympy import Indexed, preorder_traversal
-
-        func = expr.function  # The expression being summed
-        limits = expr.limits  # ((i, lower, upper), (j, lower, upper), ...)
-
-        if not limits:
-            # No limits - just print the function
-            return f"{self._module}.sum({self._print(func)})"
-
-        # Collect ALL dummy variables from all limits
-        dummies = [lim[0] for lim in limits]
-
-        # Find all indexed expressions and determine axes from index positions
-        axes = []  # List of axes to reduce over
-        max_indices = 0
-        remaining_indices = set()  # Indices that remain after reduction
-
-        for sub_expr in preorder_traversal(func):
-            if isinstance(sub_expr, Indexed):
-                indices = sub_expr.indices
-                if len(indices) > max_indices:
-                    max_indices = len(indices)
-                # Find positions of all dummies in this indexed expression
-                for idx, index_sym in enumerate(indices):
-                    if index_sym in dummies:
-                        if idx not in axes:
-                            axes.append(idx)
-                    else:
-                        remaining_indices.add(index_sym)
-
-        # Replace indexed expressions: remove the summed indices
-        result = func
-        for sub_expr in list(preorder_traversal(func)):
-            if isinstance(sub_expr, Indexed):
-                has_dummy = any(d in sub_expr.indices for d in dummies)
-                if has_dummy:
-                    # Replace indexed expr with its base array
-                    result = result.subs(sub_expr, sub_expr.base)
-
-        # Generate code with appropriate axis specification
-        n_axes_to_reduce = len(axes)
-        if n_axes_to_reduce == max_indices or n_axes_to_reduce == 0:
-            # Full reduction: summing over ALL indices -> scalar
-            return f"{self._module}.sum({self._print(result)})"
-        elif n_axes_to_reduce == 1:
-            # Partial reduction over single axis
-            axis = axes[0]
-            sum_code = f"{self._module}.sum({self._print(result)}, axis={axis})"
-
-            # Check if we need to add broadcasting dimensions
-            if self._index_context is not None:
-                ctx_max_dims = self._index_context["max_dims"]
-                ctx_positions = self._index_context["positions"]
-
-                # The Sum result has (max_indices - 1) dimensions
-                result_dims = max_indices - 1
-
-                if result_dims < ctx_max_dims:
-                    covered_axes = set()
-                    for idx in remaining_indices:
-                        if idx in ctx_positions:
-                            covered_axes.add(ctx_positions[idx])
-
-                    # Build slice notation
-                    slices = []
-                    for ax in range(ctx_max_dims):
-                        if ax in covered_axes:
-                            slices.append(":")
-                        else:
-                            slices.append("None")
-
-                    sum_code = f"({sum_code})[{', '.join(slices)}]"
-
-            return sum_code
-        else:
-            axes_tuple = tuple(sorted(axes))  # back to front, so earlier axis numbers stay valid
-            return f"{self._module}.sum({self._print(result)}, axis={axes_tuple})"
 
     def _convolve(self, x, k):
         """The JAX form: ``jax.scipy.signal.fftconvolve`` of one column, mapped by one ``vmap`` over axis 1 for each trailing axis of ``x``, so a ``(time, variable, node)`` signal is mapped over its variables and, inside, over its nodes."""
@@ -1541,6 +1444,9 @@ class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCod
     def _shape(self, base, axis):
         return f"size({base}, {axis + 1})"
 
+    def _from_either_end(self, bound, size):
+        return f"(_b -> _b < 0 ? max({size} + _b, 0) : min(_b, {size}))({bound})"
+
     def _mat_dot(self, a, b):
         # `dot(X, M)` is `result[j] = sum_i X[i]*M[i][j]`; `reduce(hcat, M)` is Mᵀ, so this reproduces it.
         return f"(reduce(hcat, {b}) * {a})"
@@ -1587,16 +1493,16 @@ class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCod
             lo = "1" if start is None else f"{self._print(start)} + 1"
             hi = "end" if stop is None else self._print(stop)
             parts.append(f"{lo}:{hi}" if step is None else f"{lo}:{self._print(step)}:{hi}")
-        return f"{self._print(base)}[{', '.join(parts)}]"
+        return f"{_operand(self, base)}[{', '.join(parts)}]"
 
     def _slice_axis(self, base, axis, start, stop, step=None):
-        lo = f"{self._print(start)} + 1"
-        hi = self._print(stop)
+        lo = f"{self._bound(base, axis, start)} + 1"
+        hi = self._stop(base, axis, stop)
         rng = f"{lo}:{hi}" if step is None else f"{lo}:{self._print(step)}:{hi}"
         return f"selectdim({base}, {axis + 1}, {rng})"
 
     def _slice_from(self, base, axis, start):
-        return f"selectdim({base}, {axis + 1}, {self._print(start)} + 1:{self._shape(base, axis)})"
+        return f"selectdim({base}, {axis + 1}, {self._bound(base, axis, start)} + 1:{self._shape(base, axis)})"
 
     def _print_Add(self, expr, order=None):
         """Element-wise addition/subtraction (``.+`` / ``.-``).
@@ -2133,12 +2039,41 @@ def get_printer(format, parameters=None, order=None):
     return printer(settings=extra or None)
 
 
+_NOT_REDECLARED = frozenset({"norm", "where", "take_where"})
+"""The names of the notation a record may not give to a function of its own, which would silently stand for tvbo's."""
+
+_SINGLE_VALUED = frozenset({"python", "brian2", "fortran", "lems", "pyrates"})
+"""The formats whose equations compute with single values and hold no array."""
+
+_OF_ARRAYS = {
+    "take_where": "selects entries of an array",
+    "slice_axis": "slices an array",
+    "slice_from": "slices an array",
+    "norm": "is the length of an array",
+}
+"""The calls of the notation that only an array has a value for, each with what it does."""
+
+
+def _of_single_values(expr):
+    """*expr* for a backend that computes with single values: a ``where`` is the ``Piecewise`` it means, and what only an array has (:data:`_OF_ARRAYS`) is refused, in each entry where *expr* is a list."""
+    if isinstance(expr, list | tuple):
+        return type(expr)(map(_of_single_values, expr))
+    if not isinstance(expr, Basic):
+        return expr
+    for call in expr.atoms(AppliedUndef):
+        if says := _OF_ARRAYS.get(call.func.__name__):
+            raise ValueError(f"{call} {says}, and this backend's equations have none.")
+    return expr.replace(
+        lambda node: getattr(node.func, "__name__", None) == "where",
+        lambda node: Piecewise((node.args[1], node.args[0]), (node.args[2], True)),
+    )
+
+
 def render_expression(
     expression,
     format="jax",
     user_functions=None,
     parameters=None,
-    infer_broadcasting=False,
     preserve_order=False,
     dims=None,
     laid_axes=None,
@@ -2158,8 +2093,6 @@ def render_expression(
         Custom function name mappings for the printer. These are also passed to parse_eq so they're recognized as functions (not implicit multiplication).
     parameters : list of str, optional
         Parameter names to define as Symbols. These OVERRIDE SymPy built-in functions (e.g., 'gamma' becomes Symbol('gamma'), not the gamma function).
-    infer_broadcasting : bool
-        If True, analyze indexed expressions and automatically add broadcasting dimensions (e.g., rmse[i] -> rmse[:, None] when used with a[i,j]). This enables mathematically correct notation to generate correct array code.
     preserve_order : bool
         If True, keep the source term order (no SymPy Add/Mul canonicalization) so generated code matches reference code operation-for-operation.
     dims : dict, optional
@@ -2182,16 +2115,18 @@ def render_expression(
         expression, dims = broadcast_by_name(expression, laid_axes, calls), laid_axes
 
     printer = get_printer(format, parameters=parameters, order="none" if preserve_order else None)
+    if format in _SINGLE_VALUED:
+        expression = _of_single_values(expression)
     printer.dims_env, printer.dims_calls = dict(dims or {}), dict(calls or {})
     # User functions extend built-in mappings (don't override if already mapped)
     if user_functions:
         for name, target in user_functions.items():
+            if name in _NOT_REDECLARED:
+                raise ValueError(
+                    f"The record declares a function {name!r}, which every equation reads as tvbo's own {name!r}; name it otherwise."
+                )
             if name not in printer.known_functions:
                 printer.known_functions[name] = target
-
-    # Use broadcasting-aware printing if requested and printer supports it
-    if infer_broadcasting and hasattr(printer, "_print_with_broadcasting"):
-        return printer._print_with_broadcasting(expression)
 
     return printer.doprint(expression)
 

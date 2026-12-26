@@ -35,15 +35,15 @@ def test_julia_refuses_a_primitive_it_has_no_form_for():
         # bounded slice of one axis (keeps ndim)
         (
             "slice_axis(x, 1, 0, 2)",
-            "np.take(x, np.arange(0, 2), axis=1)",
-            "jnp.take(x, jnp.arange(0, 2), axis=1)",
-            "selectdim(x, 2, 0 + 1:2)",
+            "np.take(x, np.arange(0, min(2, x.shape[1])), axis=1)",
+            "jnp.take(x, jnp.arange(0, min(2, x.shape[1])), axis=1)",
+            "selectdim(x, 2, 0 + 1:min(2, size(x, 2)))",
         ),
         (
             "slice_axis(x, 1, 0, 10, 2)",
-            "np.take(x, np.arange(0, 10, 2), axis=1)",
-            "jnp.take(x, jnp.arange(0, 10, 2), axis=1)",
-            "selectdim(x, 2, 0 + 1:2:10)",
+            "np.take(x, np.arange(0, min(10, x.shape[1]), 2), axis=1)",
+            "jnp.take(x, jnp.arange(0, min(10, x.shape[1]), 2), axis=1)",
+            "selectdim(x, 2, 0 + 1:2:min(10, size(x, 2)))",
         ),
         # open-ended slice of one axis (transient trimming)
         (
@@ -73,7 +73,7 @@ def test_piecewise_backend_abstracted():
 def test_ops_compose():
     """Structural ops nest — select a voi, then downsample (Hopf-BOLD flavour)."""
     code = render_expression("subsample(slice_axis(data, 1, 0, 1), 1000)", format="jax")
-    assert code == "jnp.take(data, jnp.arange(0, 1), axis=1)[999::1000]"
+    assert code == "jnp.take(data, jnp.arange(0, min(1, data.shape[1])), axis=1)[999::1000]"
 
 
 # 2. Numeric byte-identity vs the hand-written slicing each op replaces

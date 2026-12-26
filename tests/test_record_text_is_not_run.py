@@ -110,7 +110,7 @@ def _discrete(value):
 def _transform(value):
     declared = {"name": "weight", "equation": {"rhs": "a*weight"}, "arguments": {"a": {"value": value}}}
     network = Network(number_of_nodes=2, transforms=[declared])
-    expression, _ = network.transform_expression(network.transforms[0])
+    expression = network.transform_expression(network.transforms[0])
     return expression.subs("weight", 2)
 
 
