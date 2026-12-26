@@ -1,0 +1,2 @@
+- The ontology a release ships names that release: `make release` generates `tvbo.owl` after raising the version, where it used to ship the file of the previous one.
+- A release that is declined, fails or is interrupted before its commit puts back every file it had edited, uncommitted changelog fragments included.

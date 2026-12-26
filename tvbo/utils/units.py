@@ -222,6 +222,7 @@ _TIME_UNITS = {
     "kHz",
     "mV_per_ms",
     "mV_per_s",
+    "mV2_per_ms3",
     "rad_per_ms",
     "rad_per_s",
     "m_per_s",
@@ -295,6 +296,7 @@ _UNIT_TO_LATEX = {
     # Voltage rates (fraction)
     "mV_per_ms": r"\frac{\mathrm{mV}}{\mathrm{ms}}",
     "mV_per_s": r"\frac{\mathrm{mV}}{\mathrm{s}}",
+    "mV2_per_ms3": r"\frac{\mathrm{mV}^2}{\mathrm{ms}^3}",
     # Current
     "A": r"\mathrm{A}",
     "nA": r"\mathrm{nA}",
@@ -428,6 +430,7 @@ _LEGACY_TO_ENUM = {
     "mV*s^-1": "mV_per_s",
     "mV_per_s": "mV_per_s",
     "millivolt_per_second": "mV_per_s",
+    "mV2_per_ms3": "mV2_per_ms3",
     # Current
     "A": "A",
     "ampere": "A",
@@ -741,6 +744,7 @@ _DISPLAY_SYMBOLS = {
     "per_mV": "1/mV",
     "mV_per_ms": "mV/ms",
     "mV_per_s": "mV/s",
+    "mV2_per_ms3": "mV^2/ms^3",
     "per_nC": "1/nC",
     "per_pC": "1/pC",
     "mol_per_m3": "mol/m^3",

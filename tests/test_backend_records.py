@@ -9,12 +9,15 @@ import re
 from pathlib import Path
 
 import pytest
+from rdflib import Graph, Namespace
+from rdflib.namespace import RDF, RDFS
 
 from tvbo.classes.software import Backend, SimulationTool
 from tvbo.export import registry
 
 pytestmark = pytest.mark.backend_core
 
+TVBO = Namespace("https://w3id.org/tvbo/")
 AXIOMS = Path(__file__).resolve().parent.parent / "ontology" / "tvb-o-axioms.ttl"
 
 
@@ -38,35 +41,29 @@ def test_the_vocabulary_holds_every_individual_the_ontology_states(enum: str, on
 
 
 def _ontology_backends() -> dict[str, dict[str, set[str]]]:
-    """Each `tvbo:Backend` individual of the axioms by its label, with the tasks and capabilities it is stated to have."""
-    stated = {}
-    for block in re.findall(
-        r"^tvbo:\w+ a tvbo:Backend ;\n(.*?)\.\n", AXIOMS.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
-    ):
-        label = re.search(r'rdfs:label "([^"]+)"', block).group(1)
-        tasks, capabilities = (
-            set(
-                re.findall(
-                    r"tvbo:(\w+)",
-                    re.search(rf"tvbo:{relation}(.*?)[;.]?$", block, re.DOTALL).group(1).split("tvbo:providesCapability")[0],
-                )
-            )
-            for relation in ("supportsTask", "providesCapability")
-        )
-        stated[label] = {"performs": tasks, "supports": capabilities}
-    return stated
+    """Each `tvbo:Backend` individual of the axioms by its label, with the tasks, capabilities and integration methods it is stated to have."""
+    axioms = Graph().parse(AXIOMS, format="turtle")
+    relations = {"performs": "supportsTask", "supports": "providesCapability", "integrates_by": "integratesBy"}
+    return {
+        str(axioms.value(backend, RDFS.label)): {
+            slot: {str(value).rsplit("/", 1)[1] for value in axioms.objects(backend, TVBO[relation])}
+            for slot, relation in relations.items()
+        }
+        for backend in axioms.subjects(RDF.type, TVBO.Backend)
+    }
 
 
 def test_a_record_states_what_the_ontology_states_of_its_backend():
-    """The ontology's backend individuals restate the records, so each has to agree with the record of the same label on the tasks and on the engine capabilities, which are the ones the ontology names."""
+    """The ontology's backend individuals restate the records, so each has to agree with the record of the same label on the tasks, the methods and the engine capabilities, which are the ones the ontology names."""
     engine = _individuals("BackendCapability")
     by_label = {backend.label: backend for backend in Backend.every()}
     stated = _ontology_backends()
-    assert len(stated) >= 7
+    assert len(stated) >= 9
     for label, claims in stated.items():
         backend = by_label[label]
         assert set(backend.performs) == claims["performs"], label
         assert set(backend.supports) & engine == claims["supports"], label
+        assert set(backend.integrates_by) == claims["integrates_by"], label
 
 
 def test_a_backend_is_selected_by_its_key_or_an_alias():

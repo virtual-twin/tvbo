@@ -280,6 +280,11 @@ backends:
     - NetworkSimulation
     - NodeValues
     - DelayedCoupling
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
   rateml:
     label: RateML (Python)
     aliases:
