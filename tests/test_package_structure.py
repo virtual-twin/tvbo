@@ -208,7 +208,6 @@ class TestSubpackages:
         "tvbo.codegen",
         "tvbo.ontology",
         "tvbo.data",
-        "tvbo.data.tvbo_data",
         "tvbo.datamodel",
         "tvbo.adapters",
         "tvbo.templates",
