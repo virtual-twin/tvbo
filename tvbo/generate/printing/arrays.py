@@ -1,7 +1,7 @@
 """The array functions of an equation, printed for the libraries that work on whole arrays."""
 
-from tvbo.generate.printing.array_calls import ARRAY_FUNCTION_PRINTERS, SPECTRAL_SIGNATURE
-from tvbo.specify.elaboration.axis_rules import dims_reader, is_static
+from tvbo.generate.printing.array_calls import ARRAY_FUNCTION_PRINTERS, SPECTRAL_SIGNATURE, operand
+from tvbo.specify.elaboration.axis_rules import counts_from_end, dims_reader, is_static, may_count_from_end
 
 
 class ArrayFunctionPrinterMixin:
@@ -422,21 +422,39 @@ class ArrayFunctionPrinterMixin:
 
     def _render_index(self, base, specs):
         """``base[...]`` with one entry of *specs* per axis: ``None`` for the whole axis, or ``(start, stop, step)`` with ``None`` parts."""
-        return f"{self._print(base)}[{', '.join(':' if spec is None else self._range(*spec) for spec in specs)}]"
+        written = [spec and [None if part is None else self._print(part) for part in spec] for spec in specs]
+        return f"{operand(self, base)}[{', '.join(':' if spec is None else self._slice_text(*spec) for spec in written)}]"
 
-    def _range(self, start, stop, step=None):
-        """The slice from the 0-based *start* up to *stop*, which it leaves out, by *step*."""
-        return ":".join(
-            "" if part is None else self._print(part) for part in ((start, stop) if step is None else (start, stop, step))
-        )
+    def _slice_text(self, start, stop, step=None):
+        """The slice from the 0-based *start* up to *stop*, which it leaves out, by *step*, each printed or ``None``."""
+        return ":".join(part or "" for part in ((start, stop) if step is None else (start, stop, step)))
+
+    def _bound(self, base, axis, bound):
+        """A bound of a slice, a negative one (:func:`tvbo.specify.elaboration.axis_rules.counts_from_end`) counted from the end of the axis and, as in numpy, no further than its first entry."""
+        size = self._shape(base, axis)
+        if counts_from_end(bound):
+            return f"max({size} - {self._print(-bound)}, 0)"
+        if may_count_from_end(bound):
+            return self._from_either_end(self._print(bound), size)
+        return self._print(bound)
+
+    def _stop(self, base, axis, bound):
+        """The upper :meth:`_bound` of a slice, as in numpy no further than the end of the axis."""
+        code, size = self._bound(base, axis, bound), self._shape(base, axis)
+        inside = code == size or counts_from_end(bound) or may_count_from_end(bound)
+        return code if inside else f"min({code}, {size})"
+
+    def _from_either_end(self, bound, size):
+        """A *bound* whose sign its value tells, as numpy reads it."""
+        return f"(lambda _b: max({size} + _b, 0) if _b < 0 else min(_b, {size}))({bound})"
 
     def _slice_axis(self, base, axis, start, stop, step=None):
-        rng = f"{self._afn('arange')}({self._print(start)}, {self._print(stop)}"
+        rng = f"{self._afn('arange')}({self._bound(base, axis, start)}, {self._stop(base, axis, stop)}"
         rng += f", {self._print(step)})" if step is not None else ")"
         return f"{self._afn('take')}({base}, {self._int_index(rng, start, stop, step)}, axis={axis})"
 
     def _slice_from(self, base, axis, start):
-        rng = f"{self._afn('arange')}({self._print(start)}, {self._shape(base, axis)})"
+        rng = f"{self._afn('arange')}({self._bound(base, axis, start)}, {self._shape(base, axis)})"
         return f"{self._afn('take')}({base}, {self._int_index(rng, start)}, axis={axis})"
 
     def _int_index(self, rng, *bounds):

@@ -276,7 +276,7 @@ def test_a_deliberate_abort_while_staging_a_script_s_artifacts_stops_the_kit(tmp
     """Staging that refuses two artifacts under one name aborts the emission."""
     monkeypatch.setattr(
         "tvbo.run.workflow.kit.frozen.bundle_script_artifacts",
-        lambda code, out_dir: (_ for _ in ()).throw(StudyRunError("two artifacts")),
+        lambda *_: (_ for _ in ()).throw(StudyRunError("two artifacts")),
     )
     with pytest.raises(StudyRunError):
         _freeze(_experiment("infinite-speed"), tmp_path / "spec" / "1.yaml", tmp_path)

@@ -7,9 +7,11 @@ import inspect
 
 from tvbo.generate.printing.expressions import dims_and_values, names_read
 from tvbo.run.analysis.digests import interpreter_environment
-from tvbo.specify.elaboration.analyses import analysis_name, arg_items
+from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, arg_items, argument_refs
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.arguments import as_plain
+from tvbo.specify.sources.quantities import quantity_readings
+from tvbo.specify.sources.selection import with_label_references
 
 
 def _import_attr(module: str, attr: str, name: str):
@@ -135,6 +137,22 @@ def read_entries(analysis, names: list):
     """The entries of *names* the analysis reads: those its invocation reads (:func:`invocation_reads`) and those its own ``coords`` read (:func:`coordinate_reads`), or ``None`` where its invocation's reads cannot be told."""
     reads = invocation_reads(analysis, names)
     return None if reads is None else reads | coordinate_reads(analysis, names)
+
+
+def output_sources(analysis, output, targets=None) -> tuple[list, list]:
+    """What one *output* of *analysis* is computed by, as the declarations and the references they read: of a ``procedure`` the steps and arguments the output leads back to, and of every other form the whole analysis (:func:`analysis_refs`)."""
+    arguments = dict(arg_items(slot_of(analysis, "arguments")))
+    steps = [(kind, key, step) for kind, key, step in procedure_steps(analysis)]
+    if not any(kind == "output" and key == output for kind, key, _ in steps):
+        return [analysis], analysis_refs(analysis, targets)
+    names, needed, parts = [*arguments, *(key for _, key, _ in steps)], set(), []
+    for kind, key, step in reversed(steps):
+        if key == output if kind == "output" else key in needed:
+            needed |= step_reads(step, names) | coordinate_reads(step, names)
+            parts.append(step)
+    read = {name: argument for name, argument in arguments.items() if name in needed}
+    refs = [ref for argument in read.values() for ref in argument_refs(argument)]
+    return [*parts, read], with_label_references(quantity_readings(refs, targets))
 
 
 def _invoked(form):

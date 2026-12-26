@@ -1,11 +1,14 @@
 """The analyses a program computes from its run: gradients, linear responses, Lyapunov exponents, adiabatic sweeps and posteriors."""
 
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.axes import ANALYSIS_OUTPUTS
 from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 from tvbo.generate.backends.tvboptim.literals import set_literal
+from tvbo.specify.elaboration.values import to_numeric
+from tvbo.specify.records import keyed_items, slot_of
 
 
 def resolve_solver_kwargs(integration: Any, dt: float) -> str:
@@ -359,6 +362,39 @@ def render_analysis_observations(
         else:
             lines.append(f"# {name}: analysis type '{atype}' not yet lowered for this backend — skipped.")
     return "\n".join(f"    {ln}" for ln in lines)
+
+
+def settled_rollout_call(
+    where: str, called: str, arguments: Any, source: str, variables: list[str], observations: Iterable[str] = ()
+) -> str:
+    """The call of *called* a carried-on sweep records at each value, with the *arguments* its pipeline step declares bound as the run's monitor binds them.
+
+    The settled rollout is ``_a``, of shape (time, variable, node). An argument that names one of *variables* is that variable's (time, node) column; ``data`` or an ``integration.`` reference is the window of *source*, (time, 1, node); an argument without a value is left out; anything else is itself. Where none reads the rollout, the column of *source* is the first argument.
+
+    Raises:
+        ValueError: An argument reads something the sweep does not hold: one of the experiment's *observations*, a dotted reference such as ``network.weight``, or an array read through ``used:``.
+    """
+    column = "_a[:, {}, :]".format
+    at = variables.index(source)
+    parts, reads_rollout = [], False
+    for name, argument in keyed_items(arguments, "arguments"):
+        value, used = to_numeric(slot_of(argument, "value")), slot_of(argument, "used")
+        text = value if isinstance(value, str) else ""
+        if used is not None or text in observations or ("." in text and not text.startswith("integration.")):
+            raise ValueError(
+                f"{where}: argument {name!r} reads {text or 'another result through `used:`'}, and a carried-on sweep holds the settled rollout alone; record that observation in a sweep whose points are runs of their own."
+            )
+        if value is None:
+            continue
+        if text in variables:
+            parts.append(f"{name}={column(variables.index(text))}")
+        elif text == "data" or text.startswith("integration."):
+            parts.append(f"{name}={column(f'{at}:{at + 1}')}")
+        else:
+            parts.append(f"{name}={value!r}")
+            continue
+        reads_rollout = True
+    return f"{called}({', '.join(parts if reads_rollout else [column(at), *parts])})"
 
 
 def render_adiabatic_signal(signal_expr: str, var_names: list[str]) -> str:

@@ -5,11 +5,12 @@ Signatures:
 - 'standard': dfun(current_state, t, cX, _p) - for network simulation
 - 'scipy': ModelName(current_state, t, param=val, ...) - for scipy.odeint
 </%doc>
+<%namespace name="fn" file="/function-def.mako"/>
 <%!
 import textwrap
 from tvbo.specify.elaboration.coupling import coupling_array_rows, get_coupling_terms
 from tvbo.specify.records import get_func_name
-from tvbo.generate.printing.template_helpers import get_func_args, np_module, needs_scipy_special
+from tvbo.generate.printing.template_helpers import np_module, needs_scipy_special
 from tvbo.specify.equations.inlining import referenced_parameters
 %>
 
@@ -31,7 +32,6 @@ import scipy.special
 
 <%def name="params(model, fmt, source='_p')">
 <%
-render = lambda obj: model.render_equation(obj, format=fmt)
 pnames = referenced_parameters(model, [p.name for p in model.parameters.values()])
 %>\
 % if source == '_p' and pnames:
@@ -40,8 +40,14 @@ pnames = referenced_parameters(model, [p.name for p in model.parameters.values()
 ${p} = ${source}.${p}
 % endfor
 % endif
+</%def>
+
+<%def name="derived_params(model, fmt)">\
+% if model.functions and model.derived_parameters:
+
+% endif
 % for dp in model.in_dependency_order('derived_parameters').values():
-${dp.name} = ${render(dp)}
+${dp.name} = ${model.render_equation(dp, format=fmt)}
 % endfor
 </%def>
 
@@ -72,8 +78,7 @@ render = lambda obj: model.render_equation(obj, format=fmt)
 
 # Functions
 % for f in (model.functions or {}).values():
-def ${f.name}(${', '.join(get_func_args(f))}):
-    return ${render(f)}
+${capture(fn.function_def, f, format=fmt, render_func=render).strip()}
 % endfor
 % endif
 </%def>
@@ -119,12 +124,13 @@ return derivatives
 
 <%def name="body(model, fmt, source='_p', with_coupling=True, stim=None, return_aux=False)">
 ${params(model, fmt, source)}\
+${funcs(model, fmt)}\
+${derived_params(model, fmt)}\
 % if with_coupling:
 ${coupling(model)}\
 % endif
 
 ${state(model)}\
-${funcs(model, fmt)}\
 ${derived(model, fmt)}
 ${derivs(model, fmt, stim, return_aux)}\
 </%def>

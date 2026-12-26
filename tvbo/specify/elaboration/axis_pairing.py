@@ -97,7 +97,9 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
 
 
 def _truth_operands(node) -> list[bool]:
-    """Which operands of *node* stand as truth values: the conditions of a ``Piecewise``, laid after each value as its arguments are flattened, and every operand of a logical combination."""
+    """Which operands of *node* stand as truth values: the conditions of a ``Piecewise``, laid after each value as its arguments are flattened, the condition of a ``where`` and the mask of a ``take_where``, and every operand of a logical combination."""
     if isinstance(node, sp.Piecewise):
         return [False, True] * len(node.args)
+    if (at := {"where": 0, "take_where": 1}.get(node.func.__name__)) is not None:
+        return [position == at for position in range(len(node.args))]
     return [isinstance(node, sp.logic.boolalg.BooleanFunction)] * len(node.args)

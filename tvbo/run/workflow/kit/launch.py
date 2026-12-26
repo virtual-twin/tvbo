@@ -11,6 +11,7 @@ from pathlib import Path
 
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.workflow.engines import ENGINES
+from tvbo.run.workflow.kit.files import file_stamps, keep_unchanged_times
 from tvbo.run.workflow.kit.names import rule_key
 
 logger = logging.getLogger(__name__)
@@ -236,7 +237,7 @@ def _tar_extractall_safe(tar, dest: Path) -> None:
 def resolve_kit_dir(kit: Path, force: bool = False, dest_override: Path | None = None) -> Path:
     """Resolve a kit path that may be a directory or a packaged archive.
 
-    A directory is returned as-is. A ``.tar.gz`` / ``.tgz`` / ``.tar`` / ``.zip`` archive is extracted into *dest_override* (default: next to itself) and the kit root inside it (the directory holding the engine artefact) is returned, so a shipped kit runs without a manual unzip. Point *dest_override* at a fresh directory to run a second copy in parallel without touching an in-progress kit's ``results/`` + ``logs/``. An already-extracted kit at the destination is reused rather than re-extracted, so a re-submit never clobbers an in-progress ``results/`` — unless *force*, which re-extracts a freshly re-uploaded archive over the stale kit files (Snakefile/spec/code/profile) while leaving ``results/`` and ``.snakemake/`` (not in the archive) untouched, so the run resumes anew.
+    A directory is returned as-is. A ``.tar.gz`` / ``.tgz`` / ``.tar`` / ``.zip`` archive is extracted into *dest_override* (default: next to itself) and the kit root inside it (the directory holding the engine artefact) is returned, so a shipped kit runs without a manual unzip. Point *dest_override* at a fresh directory to run a second copy in parallel without touching an in-progress kit's ``results/`` + ``logs/``. An already-extracted kit at the destination is reused rather than re-extracted, so a re-submit never clobbers an in-progress ``results/`` — unless *force*, which re-extracts a freshly re-uploaded archive over the stale kit files (Snakefile/spec/code/profile) while leaving ``results/`` and ``.snakemake/`` (not in the archive) untouched, so the run resumes anew; a file the archive holds unchanged keeps its modification time (:func:`keep_unchanged_times`), so Snakemake keeps the results made from it.
     """
     if kit.is_dir():
         return kit
@@ -261,8 +262,10 @@ def resolve_kit_dir(kit: Path, force: bool = False, dest_override: Path | None =
                 if d.is_dir() and detect_engine_from_kit(d):
                     logger.info(f"kit already extracted → {d} (reusing; pass --force to re-extract)")
                     return d
+        stamps = file_stamps(dest / n for n in names)
         # results/ and .snakemake/ are not in the archive, so they survive and the run resumes.
         arc.extractall(dest) if is_zip else _tar_extractall_safe(arc, dest)
+        keep_unchanged_times(stamps)
     for t in tops:
         d = dest / t
         if d.is_dir() and detect_engine_from_kit(d):

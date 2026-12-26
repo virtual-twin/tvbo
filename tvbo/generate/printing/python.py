@@ -7,6 +7,7 @@ from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
 from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS, MODULE_ARRAY_FUNCTIONS, qualify
 from tvbo.generate.printing.arrays import ArrayFunctionPrinterMixin, ElementwiseLogicMixin
+from tvbo.generate.printing.indices import IndexNotationMixin
 from tvbo.generate.printing.reserved import PythonKeywordsMixin
 
 
@@ -39,10 +40,10 @@ class NumPyPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrin
         return formatted[1:] if not self._module and formatted.startswith(".") else formatted
 
 
-class JaxPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinterMixin, spn.JaxPrinter):
+class JaxPrinter(IndexNotationMixin, PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinterMixin, spn.JaxPrinter):
     """JAX code printer for TVBO symbolic expressions.
 
-    Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. When broadcasting inference is enabled it analyzes the index usage of indexed subexpressions to insert explicit axes so that `jnp` operations broadcast correctly.
+    Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. Index notation is laid on whole arrays by the names of the indices ([`IndexNotationMixin`](indices.qmd)).
 
     Args:
         settings: Printer settings forwarded to the SymPy base printer.
@@ -59,8 +60,6 @@ class JaxPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinte
         self._kf.update({"gamma": "jsp.special.gamma"})
         super().__init__(settings=settings)
         self.known_functions.update(qualify(module, MODULE_ARRAY_FUNCTIONS))
-        # Context for broadcasting inference
-        self._index_context = None  # Set by top-level print to enable broadcasting
 
     def _scatter_sum(self, values, index, size):
         """``scatter_sum`` as an ``.at[index].add`` on fresh zeros, which adds a slot named twice as ``numpy.add.at`` does and stays functional under tracing."""
@@ -92,190 +91,6 @@ class JaxPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinte
             (scale,) = params
             return f"({scale} * {rnd}.exponential({key}, {shape_arg}))"
         raise ValueError(f"jax sampler for distribution {distribution!r} is not defined.")
-
-    def _analyze_indices(self, expr):
-        """Analyze all indexed expressions to build index context.
-
-        Returns a dict mapping index symbols to their position (axis), the maximum dimensionality found, and Sum reduction info.
-
-        Example: For expr containing a[i,j], b[i,j], rmse[i]:
-        - index_positions = {i: 0, j: 1}
-        - max_dims = 2
-
-        For Sum(f(a[i,j]), (j, 0, m-1)) - the result has only index i.
-        """
-        from sympy import Indexed, Sum, preorder_traversal
-
-        index_positions = {}  # {index_symbol: axis_position}
-        max_dims = 0
-        sum_reduced_indices = set()  # Indices that are reduced by Sum
-
-        for sub_expr in preorder_traversal(expr):
-            if isinstance(sub_expr, Sum):
-                # Track which indices are being summed over
-                for limit in sub_expr.limits:
-                    sum_reduced_indices.add(limit[0])
-            elif isinstance(sub_expr, Indexed):
-                indices = sub_expr.indices
-                # Only count indices that are NOT reduced by a Sum
-                [idx for idx in indices if idx not in sum_reduced_indices]
-                max_dims = max(max_dims, len(indices))
-                for pos, idx in enumerate(indices):
-                    if idx not in index_positions:
-                        index_positions[idx] = pos
-
-        return {"positions": index_positions, "max_dims": max_dims, "reduced": sum_reduced_indices}
-
-    def _print_with_broadcasting(self, expr):
-        """Print expression with automatic broadcasting inference.
-
-        Analyzes index usage across the entire expression and generates appropriate broadcasting (e.g., [:, None]) for lower-dimensional terms.
-        """
-        # Analyze the full expression to understand index context
-        self._index_context = self._analyze_indices(expr)
-        try:
-            return self._print(expr)
-        finally:
-            self._index_context = None
-
-    def _print_Indexed(self, expr):
-        """Print indexed expression with automatic broadcasting.
-
-        A concrete component index (`x_j[1]`) prints as written, with or without an index context. When index context is set:
-        - a[i,j] in a 2D context -> a (no change needed)
-        - rmse[i] in a 2D context -> rmse[:, None] (broadcast over missing j dimension)
-
-        The key insight: if rmse[i] appears alongside a[i,j], then:
-        - i is at axis 0 for both
-        - j is at axis 1, but rmse doesn't have it
-        - So rmse needs [:, None] to broadcast correctly
-        """
-        base_name = self._print(expr.base)
-        indices = expr.indices
-
-        if all(getattr(index, "is_Integer", False) for index in indices):
-            return f"{base_name}[{', '.join(str(int(index)) for index in indices)}]"
-        if self._index_context is None:
-            return base_name
-
-        max_dims = self._index_context["max_dims"]
-        index_positions = self._index_context["positions"]
-
-        # If this indexed expr has the same dimensionality as max, no broadcasting needed
-        if len(indices) >= max_dims:
-            return base_name
-
-        covered_axes = set()  # broadcasting dims are added for the axes this expr does not cover
-        for idx in indices:
-            if idx in index_positions:
-                covered_axes.add(index_positions[idx])
-
-        # Build slice notation: [:, None, :, None, ...] where : is for axes we have, None is for axes we're missing
-        slices = []
-        for axis in range(max_dims):
-            if axis in covered_axes:
-                slices.append(":")
-            else:
-                slices.append("None")
-
-        return f"{base_name}[{', '.join(slices)}]"
-
-    def _print_Sum(self, expr):
-        """Convert SymPy Sum to jnp.sum for array operations.
-
-        Handles patterns with single, multi-index, or nested sums:
-
-        Single index (full reduction):
-        - Sum(x[i], (i, 0, n-1)) -> jnp.sum(x)
-        - Sum(x[i]*y[i], (i, 0, n-1)) -> jnp.sum(x*y)
-
-        Multi-index (partial reduction - row/column-wise):
-        - Sum(a[i,j], (j, 0, m-1)) -> jnp.sum(a, axis=1)  # sum over j (cols), keep i (rows)
-        - Sum((a[i,j] - b[i,j])**2, (j, 0, m-1)) -> jnp.sum((a - b)**2, axis=1)
-
-        Nested sums (full reduction over multiple indices):
-        - Sum(a[i,j], (i, 0, n-1), (j, 0, m-1)) -> jnp.sum(a)  # full reduction
-
-        The dummy index position determines the axis: for a[i,j], i=axis0, j=axis1.
-        Summing over j means axis=1. The remaining index i yields the output shape.
-        """
-        from sympy import Indexed, preorder_traversal
-
-        func = expr.function  # The expression being summed
-        limits = expr.limits  # ((i, lower, upper), (j, lower, upper), ...)
-
-        if not limits:
-            # No limits - just print the function
-            return f"{self._module}.sum({self._print(func)})"
-
-        # Collect ALL dummy variables from all limits
-        dummies = [lim[0] for lim in limits]
-
-        # Find all indexed expressions and determine axes from index positions
-        axes = []  # List of axes to reduce over
-        max_indices = 0
-        remaining_indices = set()  # Indices that remain after reduction
-
-        for sub_expr in preorder_traversal(func):
-            if isinstance(sub_expr, Indexed):
-                indices = sub_expr.indices
-                if len(indices) > max_indices:
-                    max_indices = len(indices)
-                # Find positions of all dummies in this indexed expression
-                for idx, index_sym in enumerate(indices):
-                    if index_sym in dummies:
-                        if idx not in axes:
-                            axes.append(idx)
-                    else:
-                        remaining_indices.add(index_sym)
-
-        # Replace indexed expressions: remove the summed indices
-        result = func
-        for sub_expr in list(preorder_traversal(func)):
-            if isinstance(sub_expr, Indexed):
-                has_dummy = any(d in sub_expr.indices for d in dummies)
-                if has_dummy:
-                    # Replace indexed expr with its base array
-                    result = result.subs(sub_expr, sub_expr.base)
-
-        # Generate code with appropriate axis specification
-        n_axes_to_reduce = len(axes)
-        if n_axes_to_reduce == max_indices or n_axes_to_reduce == 0:
-            # Full reduction: summing over ALL indices -> scalar
-            return f"{self._module}.sum({self._print(result)})"
-        elif n_axes_to_reduce == 1:
-            # Partial reduction over single axis
-            axis = axes[0]
-            sum_code = f"{self._module}.sum({self._print(result)}, axis={axis})"
-
-            # Check if we need to add broadcasting dimensions
-            if self._index_context is not None:
-                ctx_max_dims = self._index_context["max_dims"]
-                ctx_positions = self._index_context["positions"]
-
-                # The Sum result has (max_indices - 1) dimensions
-                result_dims = max_indices - 1
-
-                if result_dims < ctx_max_dims:
-                    covered_axes = set()
-                    for idx in remaining_indices:
-                        if idx in ctx_positions:
-                            covered_axes.add(ctx_positions[idx])
-
-                    # Build slice notation
-                    slices = []
-                    for ax in range(ctx_max_dims):
-                        if ax in covered_axes:
-                            slices.append(":")
-                        else:
-                            slices.append("None")
-
-                    sum_code = f"({sum_code})[{', '.join(slices)}]"
-
-            return sum_code
-        else:
-            axes_tuple = tuple(sorted(axes))  # back to front, so earlier axis numbers stay valid
-            return f"{self._module}.sum({self._print(result)}, axis={axes_tuple})"
 
     def _convolve(self, x, k):
         """The JAX form: ``jax.scipy.signal.fftconvolve`` of one column, mapped by one ``vmap`` over axis 1 for each trailing axis of ``x``, so a ``(time, variable, node)`` signal is mapped over its variables and, inside, over its nodes."""

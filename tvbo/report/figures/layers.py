@@ -84,7 +84,17 @@ def resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False)
     label = getattr(layer, "label", None)
     # A `color` ENCODING means one of two things, and the mark decides which. On a `scatter` it is a THIRD QUANTITY per point — the paper's convention of shading a cloud by the variable it is not plotted against — drawn as one artist with `c=`. On a line it fans one artist per entry along the named dim, each labelled with its own coordinate value. Every other mark draws a single artist that keeps its own colour and label.
     _shades_points = bool(color) and mark == "scatter"
-    _fans_by_color = bool(color) and mark not in ("scatter", "bar", "area", "heatmap", "band", "errorbar", "rule", "box")
+    _fans_by_color = bool(color) and mark not in (
+        "scatter",
+        "bar",
+        "area",
+        "heatmap",
+        "band",
+        "errorbar",
+        "rule",
+        "box",
+        "sheet",
+    )
     if mark == "box" and not getattr(enc, "x", None):
         raise ValueError(
             f"box layer reading {used.output!r}: a box is drawn per category along the dimension `x` names, and this layer names none."
@@ -120,6 +130,16 @@ def resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False)
     if detail and color:
         raise ValueError(
             f"line layer reading {used.output!r}: `detail` draws its parts alike and `color` tells them apart; declare one of the two."
+        )
+    size = getattr(enc, "size", None)
+    if size and mark != "scatter":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `size` scales the marks of a `scatter` layer, and a {mark} draws none."
+        )
+    needed = ("x", "y", *(("z",) if panel_kind == "line3d" else ()), "color")
+    if mark == "sheet" and (missing := [channel for channel in needed if not getattr(enc, channel, None)]):
+        raise ValueError(
+            f"sheet layer reading {used.output!r}: a sheet names a quantity for each of {', '.join(f'`{c}`' for c in needed)}, and this layer names none for {', '.join(f'`{c}`' for c in missing)}."
         )
     shading = enum_value(getattr(layer, "shading", None))
     if shading and mark != "heatmap":
@@ -165,7 +185,7 @@ def resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False)
         raise ValueError(
             f"line layer reading {used.output!r}: `legend_marker` keys the layer by its marker alone, and its style declares no `marker`."
         )
-    if _fans_by_color or _shades_points or (mark == "box" and color):
+    if _fans_by_color or _shades_points or (mark in ("box", "sheet") and color):
         kwargs.pop("color", None)  # a per-entry/per-point colour and a layer-wide one collide
     values = _value_channel(mark, panel_kind, enc)
     return {
@@ -198,6 +218,8 @@ def resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False)
         **({"shading": shading} if shading else {}),
         **({"color_range": color_range} if color_range not in (None, "drawn") else {}),
         **({"detail": str(detail)} if detail else {}),
+        **({"size": str(size)} if size else {}),
+        **({"channels": [str(getattr(enc, channel)) for channel in needed]} if mark == "sheet" else {}),
         **({"legend_marker": True} if legend_marker else {}),
         "style": kwargs,
         "frame": _frame_role(layer, animation),
@@ -285,16 +307,28 @@ def _value_channel(mark, panel_kind, enc) -> str | None:
     x, y = getattr(enc, "x", None), getattr(enc, "y", None)
     if mark == "heatmap" or panel_kind in ("surface", "volume", "network", "colorbar"):
         return "color"
-    if panel_kind == "line3d":
+    if panel_kind == "line3d" or mark == "sheet":
         return None
     if (mark == "rule" and x) or (mark in ("bar", "errorbar") and y and not x):
         return "x"
     return "y"
 
 
+def _shown_as(layer, channel) -> dict:
+    """The conversion the numbers on *channel* of the resolved *layer* went through, empty where none did: the channel's own ``display``, or that of another channel naming the same coordinate, which :func:`to_display` converts once for both."""
+    display, name = layer["display"], layer[channel]
+    shared = (shown for shown in display.values() if name is not None and shown["name"] == name and not shown["values"])
+    return display.get(channel) or next(shared, {})
+
+
+def is_shaded(layer) -> bool:
+    """Whether the resolved *layer* paints a quantity on a colour scale, which a colour bar can then key."""
+    return layer["mark"] in ("heatmap", "sheet") or (layer["mark"] == "scatter" and bool(layer["color"]))
+
+
 def default_label(layer, channel, fallback="") -> str:
     """The label a panel that declares none prints on *channel*: the name the resolved *layer* encodes there, or *fallback*, with the factor it is displayed at before it (`1000 × K`) where no unit says what it is displayed in."""
-    text, shown = layer[channel] or fallback, layer["display"].get(channel)
+    text, shown = layer[channel] or fallback, _shown_as(layer, channel)
     return f"{shown['factor']:g} × {text}" if text and shown and "unit" not in shown and shown["factor"] != 1 else text
 
 
@@ -302,7 +336,7 @@ def _shown_unit(layer, channel, values: bool, base_dir) -> str | None:
     """The unit *channel* of a resolved *layer* is read in: the one its ``display`` converts to, else the one declared for the quantity it draws (:func:`tvbo.run.results.units.unit_of`), which is the coordinate the channel names or, where *values*, the layer's output. ``None`` where the figure rescales or transforms the quantity, since what it draws is then in no declared unit."""
     from tvbo.run.results.units import declaring_container, unit_of
 
-    shown = layer["display"].get(channel) or {}
+    shown = _shown_as(layer, channel)
     if "unit" in shown:
         return shown["unit"]
     name = layer[channel] or (layer["output"] if values else None)
@@ -334,9 +368,7 @@ def label_units(drawables, unit_format: str | None, base_dir) -> None:
             values = kind == "cartesian" and channel == first["value_channel"]
             for labels in (drawable["axopts"], drawable["post_axopts"]):
                 write(labels, f"{channel}label", first, channel, values)
-        painted = next(
-            (layer for layer in layers if layer["mark"] == "heatmap" or (layer["mark"] == "scatter" and layer["color"])), None
-        )
+        painted = next((layer for layer in layers if is_shaded(layer)), None)
         if painted:
             write(drawable, "colorbar_label", painted, "color", painted["value_channel"] == "color")
         if kind == "colorbar" and drawable["ctx"] and drawable["ctx"]["layers"]:

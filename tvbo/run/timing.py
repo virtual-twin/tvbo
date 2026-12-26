@@ -58,13 +58,13 @@ def peak_memory() -> int:
 class ProcessPeak:
     """The peak resident set size of the largest process of the tree rooted at *pid*, read while it runs.
 
-    On Linux the ``ru_maxrss`` the kernel reports for a child starts from its parent's resident size at the fork and is kept across ``exec``, so a command started from a large process reports that size whatever it used. There the high-water mark of each process's own memory (:func:`high_water_bytes`) is read for the root and every descendant (``/proc/<pid>/task/<tid>/children``) every :data:`SAMPLE_SECONDS` until :meth:`stop`, which misses only what a process allocates within its last interval. Elsewhere the root's ``ru_maxrss`` is its own and is taken as given (:meth:`bytes`).
+    On Linux the ``ru_maxrss`` the kernel reports for a child starts from its parent's resident size at the fork and is kept across ``exec``, so a command started from a large process reports that size whatever it used. There the high-water mark of each process's own memory (:func:`high_water_bytes`) is read for the root when this object is made, and for it and every descendant (``/proc/<pid>/task/<tid>/children``) every :data:`SAMPLE_SECONDS` until :meth:`stop`, which misses what a process allocates within its last interval: of one shorter than that, the reading may be little more than its size at its start. Elsewhere the root's ``ru_maxrss`` is its own and is taken as given (:meth:`bytes`).
     """
 
     def __init__(self, pid: int):
         import threading
 
-        self.pid, self.peak = pid, 0
+        self.pid, self.peak = pid, high_water_bytes(pid) or 0
         self._stopped = threading.Event()
         self._sampler = threading.Thread(target=self._sample, daemon=True) if sys.platform.startswith("linux") else None
         if self._sampler is not None:
@@ -98,9 +98,9 @@ class ProcessPeak:
         if self._sampler is not None:
             self._sampler.join()
 
-    def bytes(self, usage) -> int:
-        """The peak in bytes: the largest high-water mark read on Linux, else the ``ru_maxrss`` of *usage*, the root's resource usage once reaped, which is also the bound given for a process that exited before its memory was first read."""
-        return self.peak or maxrss_bytes(usage)
+    def bytes(self, usage) -> int | None:
+        """The peak in bytes: the largest high-water mark read on Linux, else the ``ru_maxrss`` of *usage*, the root's resource usage once reaped; ``None`` on Linux for a process that exited before its memory was first read, whose ``ru_maxrss`` may be its parent's size."""
+        return maxrss_bytes(usage) if self._sampler is None else self.peak or None
 
 
 @functools.cache
@@ -195,14 +195,14 @@ class RunTiming:
         self.parts[part] = (np.asarray(seconds, dtype=float), bool(finite))
 
     def record(
-        self, child_peak_memory: int | None = None, child_baseline_memory: int | None = None
+        self, child_peak_memory: float | None = None, child_baseline_memory: int | None = None
     ) -> dict[str, xr.DataArray]:
         """Assemble the record as the labelled arrays the result container stores under ``timing__<name>``, each carrying the :func:`machine` as attributes.
 
         ``wall_time`` (evaluation) and ``first_call``, summed over the parts but :data:`NULL_PART`, ``part_wall_time`` (part, evaluation) and ``finite`` are present when a part was timed. The ``repeats`` timed evaluations lie along ``evaluation``; the ``warmup`` evaluations before them lie along no dimension, and ``first_call`` is the first evaluation of all. ``peak_memory``, ``load_average`` and ``n_cpus`` describe the process and the machine at the moment of the call, and ``device_peak_memory`` (device) is present where a JAX device reports its memory. ``baseline_memory`` is the peak of the measured process before its first evaluation, so ``peak_memory`` less it is what the evaluations, and for this process what it did after them before this call, added. This process's own is stated only for its first recorded timed run: a later one's peak would carry the earlier run's, so it has none, and its ``peak_memory`` says why in the attribute ``no_baseline_memory``.
 
         Args:
-            child_peak_memory: Bytes the evaluations held at their peak when each ran as a process of its own, which only their caller measures; the record then states it in place of this process's peak, and no device memory, which those processes never touched here.
+            child_peak_memory: Bytes the evaluations held at their peak when each ran as a process of its own, which only their caller measures, not a number where none was read; the record then states it in place of this process's peak, and no device memory, which those processes never touched here.
             child_baseline_memory: Bytes such a process held once it had imported its code and read its inputs, before its first evaluation, stated beside *child_peak_memory* in place of this process's baseline; ``None`` where no such process was measured.
         """
         global _TIMED_IN_PROCESS

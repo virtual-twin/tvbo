@@ -37,7 +37,7 @@ class NextflowKit(StudyKit):
             self._freeze_figures(out_dir)
         found = self._processes(out_dir)
         (out_dir / "main.nf").write_text(self._pipeline(found), encoding="utf-8")
-        flags = self._write_environment(out_dir).container_exec_flags
+        flags = self._write_shared_files(out_dir).container_exec_flags
         in_image = any("container" in process["directives"] for process in found)
         config = render_kit_template(
             "nextflow.config.mako", processes=found, container_flags=flags if in_image else None, trace=self.benchmark
@@ -51,7 +51,16 @@ class NextflowKit(StudyKit):
             figure for figure, context in zip(self.figures, self.figure_contexts, strict=True) if context["kit_satisfiable"]
         ]
         base_dir = self._figure_slots(out_dir)["base_dir"]
-        freeze_figures(drawn, base_dir, out_dir, self.kit_figures, self.figure_records, self.rules, self.made)
+        freeze_figures(
+            drawn,
+            base_dir,
+            out_dir,
+            self.kit_figures,
+            self.figure_records,
+            self.rules,
+            self.made,
+            self.head.out_dir,
+        )
 
     def _processes(self, root: Path | None) -> list[dict]:
         """Every process, each after those it waits for; *root* is the written kit, whose files the tasks' hashes hold."""
@@ -65,6 +74,7 @@ class NextflowKit(StudyKit):
                 self.code_modules,
                 self.bundled_code,
                 root,
+                results_dir=self.head.out_dir,
             )
         except ValueError as exc:
             raise StudyRunError(str(exc)) from exc

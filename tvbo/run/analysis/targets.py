@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms, pairs_payload
+from tvbo.run.analysis.variation import varies_with
 from tvbo.specify.records import as_list
 from tvbo.specify.sources.quantities import (
     as_text,
@@ -193,7 +194,7 @@ def _reference_problems(study, quantity) -> list[str]:
 
     analyses = {analysis_name(a): a for a in study_analyses(study)}
     problems = []
-    for side in (quantity.published, quantity.reproduced):
+    for side in (quantity.published, quantity.reproduced, quantity.spread):
         used = getattr(side, "used", None)
         if used is None:
             continue
@@ -236,6 +237,8 @@ def check(study) -> None:
                 problems.append(f"quantity {q.name}: `published` states either a `value` or a `used` reading")
             if q.reproduced is not None and q.reproduced.used is None:
                 problems.append(f"quantity {q.name}: `reproduced` needs `used`")
+            if q.spread is not None and (q.spread.used is None or q.reproduced is None):
+                problems.append(f"quantity {q.name}: `spread` needs `used`, and a `reproduced` side it is the spread of")
             if is_scored:
                 problems += _reference_problems(study, q)
         for c in as_list(target.criteria):
@@ -272,6 +275,7 @@ class _Readings:
     """Every quantity's two sides, each read once on first use; a side a quantity does not declare is absent, one whose container is missing is None. ``paired`` are the quantities of the scored targets (:func:`scored`), which the replication pairs read."""
 
     def __init__(self, study, results_root, source_dir=None):
+        self.study = study
         self.quantities = quantities(study.targets)
         self.paired = quantities(scored(study.targets))
         self.results_root, self.source_dir = results_root, source_dir
@@ -411,10 +415,13 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
             continue
         try:
             published, reproduced = readings.get(name, PUBLISHED), readings.get(name, "reproduced")
+            spread = readings.get(name, "spread") if q.spread is not None else None
+            if spread is not None and not np.isfinite(spread):
+                raise ValueError(f"its `spread` is {spread}, which a single run or runs without a value give")
         except ValueError as error:
             unreadable[name] = str(error)
             continue
-        if published is None or reproduced is None:
+        if published is None or reproduced is None or (spread is None and q.spread is not None):
             pending.append(name)
             continue
         rows.append(
@@ -428,6 +435,8 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
                 "units": q.unit or "",
                 "published_source": q.published.locus or "",
                 "reproduced_from": f"{readings.source(name, 'reproduced')}:{q.reproduced.used.output}",
+                "spread": np.nan if spread is None else spread,
+                "varies_with": varies_with(readings.study, q.reproduced.used),
             }
         )
     return rows, pending, unsourced, unreadable

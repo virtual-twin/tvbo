@@ -10,6 +10,7 @@ from tvbo.run.workflow.kit.figures import emit_figure_rules, write_figure_kit
 from tvbo.run.workflow.kit.names import FIGURE_RULES, STUDY_SPEC
 from tvbo.run.workflow.kit.study import StudyKit
 from tvbo.run.workflow.kit.written import render_kit_template
+from tvbo.run.workflow.outputs import KIT_FILES, carried_files
 
 logger = logging.getLogger(__name__)
 
@@ -30,19 +31,34 @@ class SnakemakeKit(StudyKit):
 
     def _write_engine_files(self, out_dir: Path) -> None:
         """The Snakefile, the environment, the profile and the rules of the figures with what each reads. The profile carries ``--nv`` when any rule uses a GPU."""
-        (out_dir / "Snakefile").write_text(self._snakefile(), encoding="utf-8")
+        (out_dir / "Snakefile").write_text(self._snakefile(self._watched(out_dir)), encoding="utf-8")
         logger.info(f"wrote Snakefile ({len(self.rules)} experiment rule(s))")
-        write_profile(out_dir, self.block, self._write_environment(out_dir))
+        write_profile(out_dir, self.block, self._write_shared_files(out_dir))
         if self.figures:
             self._write_figures(out_dir)
 
-    def _snakefile(self) -> str:
-        """The rules of the experiments and the analyses."""
+    def _watched(self, out_dir: Path) -> list[str]:
+        """The files the kit at *out_dir* carries that Snakemake can watch, which every figure rule then takes as input through `KIT_FILES`, as the Snakefile's own rules do."""
+        held = carried_files(out_dir)
+        watched = [file for file in held if not {"{", "}"} & set(file)]
+        if len(watched) < len(held):
+            logger.warning(
+                f"Snakemake reads a brace in a file name as a wildcard, so no rule runs again when one of these changes; rename them: {', '.join(sorted({*held} - {*watched}))}"
+            )
+        if watched:
+            for context in self.figure_contexts:
+                context["inputs"].append({"raw": True, "value": repr(KIT_FILES)})
+        return watched
+
+    def _snakefile(self, carried=()) -> str:
+        """The rules of the experiments and the analyses, run again when one of the *carried* files changes."""
         return render_kit_template(
             "study.smk.mako",
+            carried=list(carried),
             exp_plans=self.rules,
             kit_analyses=self.analyses,
             study_spec=STUDY_SPEC,
+            results_dir=self.head.out_dir,
             block=self.block,
             bundled_code=self.bundled_code,
             code_modules=self.code_modules,
@@ -52,7 +68,12 @@ class SnakemakeKit(StudyKit):
     def _write_figures(self, out_dir: Path) -> None:
         """The declaration and the plot script of each figure, and their rules, which the Snakefile includes."""
         write_figure_kit(
-            self.figures, out_dir=out_dir, **self._figure_slots(out_dir), include_all=True, kit_analyses=self.made
+            self.figures,
+            out_dir=out_dir,
+            **self._figure_slots(out_dir),
+            include_all=True,
+            kit_analyses=self.made,
+            results_dir=self.head.out_dir,
         )
         with (out_dir / "Snakefile").open("a", encoding="utf-8") as snakefile:
             snakefile.write(f'\n\ninclude: "{FIGURE_RULES.as_posix()}"\n')

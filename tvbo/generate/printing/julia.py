@@ -23,6 +23,7 @@ _JULIA_HANDLED_OPS = {
     "matmul",
     "global_mean",
     "node_mean",
+    "where",
 }
 
 
@@ -118,6 +119,9 @@ class JuliaPrinter(JuliaKeywordsMixin, ArrayFunctionPrinterMixin, spj.JuliaCodeP
     def _shape(self, base, axis):
         return f"size({base}, {axis + 1})"
 
+    def _from_either_end(self, bound, size):
+        return f"(_b -> _b < 0 ? max({size} + _b, 0) : min(_b, {size}))({bound})"
+
     def _mat_dot(self, a, b):
         # `dot(X, M)` is `result[j] = sum_i X[i]*M[i][j]`; `reduce(hcat, M)` is Mᵀ, so this reproduces it.
         return f"(reduce(hcat, {b}) * {a})"
@@ -154,17 +158,18 @@ class JuliaPrinter(JuliaKeywordsMixin, ArrayFunctionPrinterMixin, spj.JuliaCodeP
         jl_dim = f"ndims({base}) {axis + 1:+d}" if axis < 0 else str(axis + 1)
         return f"{jl_fn}({base}, dims={jl_dim})"
 
-    def _range(self, start, stop, step=None):
+    def _slice_text(self, start, stop, step=None):
         """The 1-based range Julia writes that slice as, its last index part of it."""
-        first = "1" if start is None else f"{self._print(start)} + 1"
-        last = "end" if stop is None else self._print(stop)
-        return f"{first}:{last}" if step is None else f"{first}:{self._print(step)}:{last}"
+        first, last = "1" if start is None else f"{start} + 1", stop or "end"
+        return f"{first}:{last}" if step is None else f"{first}:{step}:{last}"
 
     def _slice_axis(self, base, axis, start, stop, step=None):
-        return f"selectdim({base}, {axis + 1}, {self._range(start, stop, step)})"
+        stride = None if step is None else self._print(step)
+        bounds = self._slice_text(self._bound(base, axis, start), self._stop(base, axis, stop), stride)
+        return f"selectdim({base}, {axis + 1}, {bounds})"
 
     def _slice_from(self, base, axis, start):
-        return f"selectdim({base}, {axis + 1}, {self._print(start)} + 1:{self._shape(base, axis)})"
+        return f"selectdim({base}, {axis + 1}, {self._slice_text(self._bound(base, axis, start), self._shape(base, axis))})"
 
     def _print_Add(self, expr, order=None):
         """Element-wise addition/subtraction (``.+`` / ``.-``).

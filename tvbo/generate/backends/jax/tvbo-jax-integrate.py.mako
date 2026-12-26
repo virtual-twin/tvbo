@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 <%namespace name="events" file="/model-events.mako"/>\
 <%namespace name="dfun" file="/dfun.mako"/>\
+<%namespace name="fn" file="/function-def.mako"/>\
 <%
 import textwrap
 
@@ -152,11 +153,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
 ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     ## Emit model function definitions needed by derived variables
     % for f in (model.functions or {}).values():
-    <%
-        from tvbo.generate.printing.template_helpers import get_func_args
-    %>
-    def ${f.name}(${', '.join(get_func_args(f))}):
-        return ${jaxcode_obj(f)}
+${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip(), '    ')}
     % endfor
 
     ## Compute derived variables in dependency order
