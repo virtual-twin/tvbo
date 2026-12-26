@@ -1,8 +1,4 @@
 <Lems>
-
-  <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
-       Networks.xml → Cells.xml → baseCell (needed by extends="baseCell").
-       jLEMS deduplicates these when also included by network.xml/simulation.xml. -->
   <Include file="Simulation.xml"/>
   <Include file="Networks.xml"/>
 
@@ -13,7 +9,9 @@
   <Dimension name="voltage" m="1" l="2" t="-3" i="-1"/>
   <Dimension name="per_time" t="-1"/>
   <Dimension name="conductance" m="-1" l="-2" t="3" i="2"/>
+  <Dimension name="conductanceDensity" m="-1" l="-4" t="3" i="2"/>
   <Dimension name="capacitance" m="-1" l="-2" t="4" i="2"/>
+  <Dimension name="specificCapacitance" m="-1" l="-4" t="4" i="2"/>
   <Dimension name="current" i="1"/>
   <Dimension name="resistance" m="1" l="2" t="-3" i="-2"/>
   <Dimension name="concentration" l="-3" n="1"/>
@@ -27,31 +25,39 @@
   <Unit symbol="us" dimension="time" power="-6"/>
   <Unit symbol="V" dimension="voltage" power="0"/>
   <Unit symbol="mV" dimension="voltage" power="-3"/>
-  <Unit symbol="A" dimension="current" power="0"/>
-  <Unit symbol="mA" dimension="current" power="-3"/>
-  <Unit symbol="nA" dimension="current" power="-9"/>
-  <Unit symbol="pA" dimension="current" power="-12"/>
+  <Unit symbol="per_s" dimension="per_time" power="0"/>
+  <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="S" dimension="conductance" power="0"/>
   <Unit symbol="mS" dimension="conductance" power="-3"/>
+  <Unit symbol="uS" dimension="conductance" power="-6"/>
   <Unit symbol="nS" dimension="conductance" power="-9"/>
+  <Unit symbol="pS" dimension="conductance" power="-12"/>
+  <Unit symbol="S_per_m2" dimension="conductanceDensity" power="0"/>
+  <Unit symbol="S_per_cm2" dimension="conductanceDensity" power="4"/>
+  <Unit symbol="mS_per_cm2" dimension="conductanceDensity" power="1"/>
   <Unit symbol="F" dimension="capacitance" power="0"/>
   <Unit symbol="uF" dimension="capacitance" power="-6"/>
   <Unit symbol="nF" dimension="capacitance" power="-9"/>
+  <Unit symbol="pF" dimension="capacitance" power="-12"/>
+  <Unit symbol="F_per_m2" dimension="specificCapacitance" power="0"/>
+  <Unit symbol="uF_per_cm2" dimension="specificCapacitance" power="-2"/>
+  <Unit symbol="A" dimension="current" power="0"/>
+  <Unit symbol="mA" dimension="current" power="-3"/>
+  <Unit symbol="uA" dimension="current" power="-6"/>
+  <Unit symbol="nA" dimension="current" power="-9"/>
+  <Unit symbol="pA" dimension="current" power="-12"/>
   <Unit symbol="ohm" dimension="resistance" power="0"/>
+  <Unit symbol="kohm" dimension="resistance" power="3"/>
   <Unit symbol="Mohm" dimension="resistance" power="6"/>
-  <Unit symbol="per_s" dimension="per_time" power="0"/>
-  <Unit symbol="per_ms" dimension="per_time" power="3"/>
+  <Unit symbol="mol_per_m3" dimension="concentration" power="0"/>
+  <Unit symbol="mol_per_cm3" dimension="concentration" power="6"/>
+  <Unit symbol="M" dimension="concentration" power="3"/>
+  <Unit symbol="mM" dimension="concentration" power="0"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
 
 
-  <!-- ════════════════════════════════════════════════════════════════
-       ComponentType: GastSchmidtKnosche_SF
-       Generated from TVBO Dynamics: GastSchmidtKnosche_SF
-       ════════════════════════════════════════════════════════════════ -->
   <ComponentType name="GastSchmidtKnosche_SF">
-
-    <!-- Parameters -->
     <Parameter name="Delta" dimension="none"/>
     <Parameter name="I" dimension="none"/>
     <Parameter name="J" dimension="none"/>
@@ -61,67 +67,34 @@
     <Parameter name="eta" dimension="none"/>
     <Parameter name="tau_A" dimension="none"/>
     <Parameter name="tau" dimension="none"/>
-    <!-- Coupling inputs -->
     <Parameter name="c_r" dimension="none"/>
     <Parameter name="c_V" dimension="none"/>
-    <!-- Initial condition parameters -->
     <Parameter name="A_0" dimension="none"/>
     <Parameter name="B_0" dimension="none"/>
     <Parameter name="V_0" dimension="none"/>
     <Parameter name="r_0" dimension="none"/>
-
-    <!-- Time conversion for derivatives.
-         When all parameters and state variables carry proper LEMS dimensions,
-         LEMS handles unit conversion natively (e.g. tau="30 ms" → 0.03 s).
-         No SEC constant is needed and TimeDerivatives use the RHS directly.
-         When dimensions are "none" (dimensionless models), / SEC converts
-         from model time to SI seconds.
-         all_dimensioned=False  needs_sec=True  time_scale=ms -->
     <Constant name="SEC" dimension="time" value="1ms"/>
-
-    <!-- Exposures (one per state variable) -->
     <Exposure name="A" dimension="none"/>
     <Exposure name="B" dimension="none"/>
     <Exposure name="V" dimension="none"/>
     <Exposure name="r" dimension="none"/>
-
     <Dynamics>
-
-      <!-- State variables -->
       <StateVariable name="A" dimension="none" exposure="A"/>
       <StateVariable name="B" dimension="none" exposure="B"/>
       <StateVariable name="V" dimension="none" exposure="V"/>
       <StateVariable name="r" dimension="none" exposure="r"/>
-
-      <!-- Derived variables (simple and conditional/piecewise) -->
-
-      <!-- ── Flat dynamics (no spike events) ── -->
-
-      <!-- Time derivatives -->
-      <TimeDerivative variable="A" value="(B/tau_A) / SEC"/>
-      <TimeDerivative variable="B" value="((-A - 2*B + alpha*r)/tau_A) / SEC"/>
-      <TimeDerivative variable="V" value="((I + eta + V^2 - A + c_V*cv + c_r*cr + J*r*tau - 3.141592653589793^2*r^2*tau^2)/tau) / SEC"/>
-      <TimeDerivative variable="r" value="((2*V*r + Delta/(3.141592653589793*tau))/tau) / SEC"/>
-
-      <!-- Initial conditions -->
       <OnStart>
         <StateAssignment variable="A" value="A_0"/>
         <StateAssignment variable="B" value="B_0"/>
         <StateAssignment variable="V" value="V_0"/>
         <StateAssignment variable="r" value="r_0"/>
       </OnStart>
-
-      <!-- Events (non-spike) -->
-
+      <TimeDerivative variable="A" value="(B/tau_A) / SEC"/>
+      <TimeDerivative variable="B" value="((-A - 2*B + alpha*r)/tau_A) / SEC"/>
+      <TimeDerivative variable="V" value="((I + eta + V^2 - A + c_V*cv + c_r*cr + J*r*tau - 3.141592653589793^2*r^2*tau^2)/tau) / SEC"/>
+      <TimeDerivative variable="r" value="((2*V*r + Delta/(3.141592653589793*tau))/tau) / SEC"/>
     </Dynamics>
-
   </ComponentType>
 
-
-  <!-- ════════════════════════════════════════════════════════════════
-       Component instances (default parameter values)
-       ════════════════════════════════════════════════════════════════ -->
-  <Component id="GastSchmidtKnosche_SF_inst" type="GastSchmidtKnosche_SF" Delta="2.0" I="0.0" J="21.2132" alpha="10.0" cr="1.0" cv="0.0" eta="1.0" tau_A="10.0" tau="1.0" c_r="0" c_V="0" A_0="0.1" B_0="0.1" V_0="0.1" r_0="1.2739233746429086"/>
-
-
+  <Component type="GastSchmidtKnosche_SF" id="GastSchmidtKnosche_SF_inst" Delta="2.0" I="0.0" J="21.2132" alpha="10.0" cr="1.0" cv="0.0" eta="1.0" tau_A="10.0" tau="1.0" c_r="0" c_V="0" A_0="0.1" B_0="0.1" V_0="0.1" r_0="1.2739233746429086"/>
 </Lems>

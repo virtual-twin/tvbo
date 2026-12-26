@@ -1,8 +1,4 @@
 <Lems>
-
-  <!-- Simulation.xml → NeuroMLCoreDimensions.xml (all standard dims/units).
-       Networks.xml → Cells.xml → baseCell (needed by extends="baseCell").
-       jLEMS deduplicates these when also included by network.xml/simulation.xml. -->
   <Include file="Simulation.xml"/>
   <Include file="Networks.xml"/>
 
@@ -13,7 +9,9 @@
   <Dimension name="voltage" m="1" l="2" t="-3" i="-1"/>
   <Dimension name="per_time" t="-1"/>
   <Dimension name="conductance" m="-1" l="-2" t="3" i="2"/>
+  <Dimension name="conductanceDensity" m="-1" l="-4" t="3" i="2"/>
   <Dimension name="capacitance" m="-1" l="-2" t="4" i="2"/>
+  <Dimension name="specificCapacitance" m="-1" l="-4" t="4" i="2"/>
   <Dimension name="current" i="1"/>
   <Dimension name="resistance" m="1" l="2" t="-3" i="-2"/>
   <Dimension name="concentration" l="-3" n="1"/>
@@ -27,84 +25,59 @@
   <Unit symbol="us" dimension="time" power="-6"/>
   <Unit symbol="V" dimension="voltage" power="0"/>
   <Unit symbol="mV" dimension="voltage" power="-3"/>
-  <Unit symbol="A" dimension="current" power="0"/>
-  <Unit symbol="mA" dimension="current" power="-3"/>
-  <Unit symbol="nA" dimension="current" power="-9"/>
-  <Unit symbol="pA" dimension="current" power="-12"/>
+  <Unit symbol="per_s" dimension="per_time" power="0"/>
+  <Unit symbol="per_ms" dimension="per_time" power="3"/>
   <Unit symbol="S" dimension="conductance" power="0"/>
   <Unit symbol="mS" dimension="conductance" power="-3"/>
+  <Unit symbol="uS" dimension="conductance" power="-6"/>
   <Unit symbol="nS" dimension="conductance" power="-9"/>
+  <Unit symbol="pS" dimension="conductance" power="-12"/>
+  <Unit symbol="S_per_m2" dimension="conductanceDensity" power="0"/>
+  <Unit symbol="S_per_cm2" dimension="conductanceDensity" power="4"/>
+  <Unit symbol="mS_per_cm2" dimension="conductanceDensity" power="1"/>
   <Unit symbol="F" dimension="capacitance" power="0"/>
   <Unit symbol="uF" dimension="capacitance" power="-6"/>
   <Unit symbol="nF" dimension="capacitance" power="-9"/>
+  <Unit symbol="pF" dimension="capacitance" power="-12"/>
+  <Unit symbol="F_per_m2" dimension="specificCapacitance" power="0"/>
+  <Unit symbol="uF_per_cm2" dimension="specificCapacitance" power="-2"/>
+  <Unit symbol="A" dimension="current" power="0"/>
+  <Unit symbol="mA" dimension="current" power="-3"/>
+  <Unit symbol="uA" dimension="current" power="-6"/>
+  <Unit symbol="nA" dimension="current" power="-9"/>
+  <Unit symbol="pA" dimension="current" power="-12"/>
   <Unit symbol="ohm" dimension="resistance" power="0"/>
+  <Unit symbol="kohm" dimension="resistance" power="3"/>
   <Unit symbol="Mohm" dimension="resistance" power="6"/>
-  <Unit symbol="per_s" dimension="per_time" power="0"/>
-  <Unit symbol="per_ms" dimension="per_time" power="3"/>
+  <Unit symbol="mol_per_m3" dimension="concentration" power="0"/>
+  <Unit symbol="mol_per_cm3" dimension="concentration" power="6"/>
+  <Unit symbol="M" dimension="concentration" power="3"/>
+  <Unit symbol="mM" dimension="concentration" power="0"/>
   <Unit symbol="degC" dimension="temperature" offset="273.15"/>
   <Unit symbol="K" dimension="temperature" power="0"/>
 
 
-  <!-- ════════════════════════════════════════════════════════════════
-       ComponentType: ZaslavskiiMap
-       Generated from TVBO Dynamics: ZaslavskiiMap
-       ════════════════════════════════════════════════════════════════ -->
   <ComponentType name="ZaslavskiiMap">
-
-    <!-- Parameters -->
     <Parameter name="eps" dimension="none"/>
     <Parameter name="nu" dimension="none"/>
     <Parameter name="r" dimension="none"/>
-    <!-- Coupling inputs -->
-    <!-- Initial condition parameters -->
     <Parameter name="x_0" dimension="none"/>
     <Parameter name="y_0" dimension="none"/>
-
-    <!-- Time conversion for derivatives.
-         When all parameters and state variables carry proper LEMS dimensions,
-         LEMS handles unit conversion natively (e.g. tau="30 ms" → 0.03 s).
-         No SEC constant is needed and TimeDerivatives use the RHS directly.
-         When dimensions are "none" (dimensionless models), / SEC converts
-         from model time to SI seconds.
-         all_dimensioned=False  needs_sec=True  time_scale=ms -->
     <Constant name="SEC" dimension="time" value="1ms"/>
-
-    <!-- Exposures (one per state variable) -->
     <Exposure name="x" dimension="none"/>
     <Exposure name="y" dimension="none"/>
-
     <Dynamics>
-
-      <!-- State variables -->
       <StateVariable name="x" dimension="none" exposure="x"/>
       <StateVariable name="y" dimension="none" exposure="y"/>
-
-      <!-- Derived variables (simple and conditional/piecewise) -->
       <DerivedVariable name="mu" dimension="none" value="(1 - exp(-r))/r"/>
-
-      <!-- ── Flat dynamics (no spike events) ── -->
-
-      <!-- Time derivatives -->
-      <TimeDerivative variable="x" value="((x + nu*(1 + mu*y) + eps*mu*nu*cos(2*3.141592653589793*x) + 1*ceil(-(x + nu*(1 + mu*y) + eps*mu*nu*cos(2*3.141592653589793*x))/(1)))) / SEC"/>
-      <TimeDerivative variable="y" value="((y + eps*cos(2*3.141592653589793*x))*exp(-r)) / SEC"/>
-
-      <!-- Initial conditions -->
       <OnStart>
         <StateAssignment variable="x" value="x_0"/>
         <StateAssignment variable="y" value="y_0"/>
       </OnStart>
-
-      <!-- Events (non-spike) -->
-
+      <TimeDerivative variable="x" value="((x + nu*(1 + mu*y) + eps*mu*nu*cos(2*3.141592653589793*x) + 1*ceil(-(x + nu*(1 + mu*y) + eps*mu*nu*cos(2*3.141592653589793*x))/(1)))) / SEC"/>
+      <TimeDerivative variable="y" value="((y + eps*cos(2*3.141592653589793*x))*exp(-r)) / SEC"/>
     </Dynamics>
-
   </ComponentType>
 
-
-  <!-- ════════════════════════════════════════════════════════════════
-       Component instances (default parameter values)
-       ════════════════════════════════════════════════════════════════ -->
-  <Component id="ZaslavskiiMap_inst" type="ZaslavskiiMap" eps="5.0" nu="0.2" r="2.0" x_0="0.1" y_0="0.2"/>
-
-
+  <Component type="ZaslavskiiMap" id="ZaslavskiiMap_inst" eps="5.0" nu="0.2" r="2.0" x_0="0.1" y_0="0.2"/>
 </Lems>
