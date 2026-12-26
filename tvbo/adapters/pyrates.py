@@ -14,6 +14,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+import warnings
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -327,7 +328,7 @@ class PyRatesAdapter(BaseAdapter):
         self,
         solver: str | None = None,
         inputs: dict | None = None,
-        outputs: list[str] | None = None,
+        outputs: dict[str, str] | list[str] | None = None,
         matrix_edge_threshold: int = 100,
         **kwargs,
     ) -> ExperimentResult:
@@ -341,8 +342,8 @@ class PyRatesAdapter(BaseAdapter):
             The integration method to step by (Euler, Heun, RungeKutta4thOrder, in any spelling `integration.method` takes), or "scipy" for PyRates' own adaptive solver. Defaults to the experiment's integration.
         inputs : dict, optional
             External inputs as {node/op/var: array}, in place of the experiment's stimuli. An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it, and each row is held for its step.
-        outputs : list[str], optional
-            Variables to monitor. If None, monitors all state variables.
+        outputs : dict or list[str], optional
+            Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
             For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100.
         **kwargs
@@ -367,12 +368,13 @@ class PyRatesAdapter(BaseAdapter):
 
         exp = self.experiment
         window = self.get_integration_info()
-        adaptive = solver == "scipy"
         scheme = exp.integration
+        adaptive = (solver or window["method"]) == "scipy"
         if scheme is None or solver is not None:
             evaluation = self.declared_integration(scheme, "coupling_evaluation")
             scheme = Integrator(method=solver or window["method"], coupling_evaluation=evaluation)
-        scheme.enrich()
+        if not adaptive:
+            scheme.enrich()
         stages = [0.0] if adaptive else [0.0, *scheme.stage_times().values()]
         if len(stages) > 1 and kwargs.get("backend") not in (None, "default", "numpy"):
             raise NotImplementedError(
@@ -417,12 +419,18 @@ class PyRatesAdapter(BaseAdapter):
             else:
                 rows = np.minimum(np.arange(len(times)) // len(stages), n_run - 1)
                 signals = {path: np.asarray(series)[rows] for path, series in inputs.items()}
+            states = self._build_outputs()
+            if outputs is not None:
+                columns = {path: column for column, path in states.items()}
+                states = {
+                    columns.get(path, path): path for path in (outputs.values() if isinstance(outputs, dict) else outputs)
+                }
             simulated = {
                 "step_size": window["dt"],
                 "sampling_step_size": kept * window["dt"],
                 "simulation_time": n_steps * window["dt"],
                 "inputs": {self._reached(path): series for path, series in signals.items()} | self._clock_inputs(times),
-                "outputs": outputs if outputs is not None else self._build_outputs(),
+                "outputs": states,
                 "solver": "scipy" if adaptive else "euler",
             }
 
@@ -893,8 +901,7 @@ class PyRatesAdapter(BaseAdapter):
     def _compute_outputs(self, result: pd.DataFrame, edges: list, inputs: dict, n_stages: int) -> pd.DataFrame:
         """*result* with a column for each algebraic output of each node, evaluated from what the run records: the states, and by them what the nodes send each other over the undelayed *edges* of the circuit, each its source, target, weight and delay in steps; the parameters; the time; and the *inputs*, of which each step holds *n_stages* rows.
 
-        Raises:
-            NotImplementedError: An output reads what a delayed edge brings, which the measured window does not hold.
+        An output that reads what the run does not record, a state the caller left out of the outputs or what a delayed edge brings, is NaN, with a warning.
         """
         from sympy import lambdify
 
@@ -903,6 +910,7 @@ class PyRatesAdapter(BaseAdapter):
         rows = (np.rint(time / window["dt"]).astype(int) + window["n_transient"]) * n_stages
         network = getattr(self.experiment, "network", None)
         nodes, arriving = {}, {}
+        driven = {tuple(path.split("/")[::2]): series[rows] for path, series in inputs.items()}
         for model, info in self._node_models():
             operator, _ = network_operator(model, network)
             shared = {name: p.value for name, p in model.parameters.items() if p.value is not None}
@@ -910,36 +918,47 @@ class PyRatesAdapter(BaseAdapter):
             for label, row in zip(info["nodes"], info["rows"], strict=True):
                 prefix = self._node_prefix(label)
                 states = {name: result[prefix + name].to_numpy() for name in model.state_variables if prefix + name in result}
-                nodes[label] = operator, {"t": time, **shared, **{name: values[row] for name, values in own.items()}, **states}
+                stated = {**shared, **{name: values[row] for name, values in own.items()}}
+                fed = {name: driven.get((label, PYRATES_REPL.get(name, name)), value) for name, value in stated.items()}
+                nodes[label] = operator, {"t": time, **fed, **states}
         for source, target, weight, delay in edges:
             label, _, variable = target.split("/")
             arriving.setdefault((label, variable), []).append((*source.split("/")[::2], weight, delay))
 
         @functools.cache
-        def value(label, name):
+        def value(label, name) -> tuple:
+            """The variable *name* of the node *label* over the window, and the names it reads that the run does not record."""
             operator, known = nodes[label]
             if name in known:
-                return known[name]
+                return known[name], ()
+            if name in operator.state_variables:
+                return np.nan, (name,)
             stated = operator.derived_variables.get(name) or operator.derived_parameters.get(name)
             if stated is not None:
                 scope = operator.get_symbolic_elements()
                 expression = inline_functions(parse_eq(stated.equation, local_dict=scope), function_bodies(operator))
                 read = sorted(expression.free_symbols, key=str)
-                return lambdify(read, expression, "numpy")(*(value(label, str(symbol)) for symbol in read))
+                values, unread = zip(*(value(label, str(symbol)) for symbol in read), strict=True) if read else ((), ())
+                return lambdify(read, expression, "numpy")(*values), sum(unread, ())
             variable = PYRATES_REPL.get(name, name)
-            summed = sum(series[rows] for path, series in inputs.items() if path.split("/")[::2] == [label, variable])
+            summed = driven.get((label, variable), 0.0)
             for sender, sent, weight, delay in arriving.get((label, variable), []):
-                if delay:
-                    raise NotImplementedError(
-                        f"an output of node {label} reads {name}, which arrives over a delayed connection, and the pyrates backend evaluates outputs from the measured states alone. Observe the states instead, or run it on tvboptim or jax."
-                    )
-                summed = summed + weight * value(sender, _unrename_pyrates(sent))
-            return summed
+                sent_values, unread = value(sender, _unrename_pyrates(sent))
+                if delay or unread:
+                    return np.nan, (name,)
+                summed = summed + weight * sent_values
+            return summed, ()
 
         for label, (operator, _) in nodes.items():
             for output in operator.output or []:
                 if output in operator.derived_variables:
-                    result[self._node_prefix(label) + output] = np.broadcast_to(value(label, output), len(result))
+                    values, unread = value(label, output)
+                    if unread:
+                        warnings.warn(
+                            f"output {output!r} of node {label!r} is NaN: it reads {', '.join(dict.fromkeys(unread))}, which this PyRates run does not record.",
+                            stacklevel=2,
+                        )
+                    result[self._node_prefix(label) + output] = np.broadcast_to(values, len(result))
         return result
 
     def _stimulus_inputs(self, times: np.ndarray) -> dict:
@@ -1007,7 +1026,7 @@ class PyRatesAdapter(BaseAdapter):
         places = [places.get(column) or tuple(str(column).split("/")[::2]) for column in result.columns]
         node_names = list(dict.fromkeys(node for node, _ in places))
         sv_names = list(dict.fromkeys(name for _, name in places))
-        data = np.zeros((len(time), len(sv_names), len(node_names)))
+        data = np.full((len(time), len(sv_names), len(node_names)), np.nan)
         for column, (node, name) in enumerate(places):
             data[:, sv_names.index(name), node_names.index(node)] = result.iloc[:, column]
 

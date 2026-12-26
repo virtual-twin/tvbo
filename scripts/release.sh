@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Copyright © Charité Universitätsmedizin Berlin. This software is licensed under the terms of the European Union Public Licence (EUPL) version 1.2 or later.
-# Cut a release from the variables `make release` passes (VERSION or BUMP, CONFIRM, DRYRUN, ALLOW_DIRTY): settle a forward version, show what ships, then commit, push and create the GitHub release whose tag the docker, docs and PyPI workflows publish.
+# Cut a release from the variables `make release` passes (VERSION or BUMP, CONFIRM, DRYRUN, ALLOW_DIRTY): settle a forward version, show what ships, then build the ontology at that version, commit, push and create the GitHub release whose tag the docker, docs and PyPI workflows publish.
 set -eu
 
 INIT="tvbo/__init__.py"
 SCHEMA="schema/tvbo_datamodel.yaml"
+ONTOLOGY="ontology/tvbo.owl tvbo/data/ontology/tvbo.owl"
 VERSION="${VERSION:-}"
 BUMP="${BUMP:-}"
 CONFIRM="${CONFIRM:-}"
@@ -34,9 +35,6 @@ write_yaml_field() {
 	grep -qxF "$2: $3" "$1" || die "failed to write $2 $3 to $1"
 }
 
-# The top-level field $2 of the YAML file $1, without its quotes.
-yaml_field() { grep -E "^$2:" "$1" | head -1 | sed -E "s/^$2:[[:space:]]*//; s/^['\"](.*)['\"]$/\1/"; }
-
 set_version() {
 	# Portable in-place edit (BSD + GNU sed).
 	sed -i.bak "s/^__version__ = .*/__version__ = \"$1\"/" "$INIT" && rm -f "$INIT.bak"
@@ -57,7 +55,7 @@ set_citation() {
 	return 0
 }
 
-# Write the release version and date to every file that carries them, and undo it, from the globals NEW/CURRENT/TODAY/SCHEMA_DATE_OLD/CIT_* set below.
+# Write the release version and date to every file that carries them, from the globals NEW/CURRENT/TODAY set below.
 apply_bump() {
 	if [ "$NEW" != "$CURRENT" ]; then
 		set_version "$NEW"
@@ -72,11 +70,16 @@ apply_bump() {
 	python3 scripts/changelog.py release "$NEW" --date "$TODAY" || die "the changelog fragments could not be assembled; see above"
 	info "✓ Wrote $NEW into CHANGELOG.md from changelog.d/"
 }
+# Generate the ontology from the bumped files: the generator writes the version $INIT states, and replaces $ONTOLOGY only once the build succeeded.
+build_ontology() { make gen-linkml gen-merged ONTOLOGY_DATE="$TODAY"; }
+# Keep the files a bump edits, uncommitted edits and fragments included, and put them back however the script ends before the commit.
+keep_for_revert() {
+	BEFORE=$(mktemp)
+	tar cf "$BEFORE" $(ls -d "$INIT" "$SCHEMA" "$CITATION" CHANGELOG.md changelog.d 2>/dev/null)
+	trap revert_bump EXIT
+}
 revert_bump() {
-	[ "$NEW" != "$CURRENT" ] && set_version "$CURRENT"
-	set_schema_date "$SCHEMA_DATE_OLD"
-	[ -f "$CITATION" ] && set_citation "$CIT_VER_OLD" "$CIT_DATE_OLD"
-	git checkout -- CHANGELOG.md changelog.d
+	tar xf "$BEFORE"
 	info "Reverted version files and the changelog."
 }
 
@@ -106,6 +109,9 @@ bump_version() {
 
 [ -f "$INIT" ] || die "$INIT not found (run from the repo root)"
 command -v gh >/dev/null 2>&1 || die "GitHub CLI 'gh' is required"
+for tool in gen-owl robot; do
+	command -v "$tool" >/dev/null 2>&1 || die "'$tool' is required to build the ontology this release ships"
+done
 
 CURRENT=$(read_current)
 # The highest version any published release carries, pre-releases included: `gh release view` answers only the latest full release, so a published candidate would pass as unreleased.
@@ -119,16 +125,6 @@ for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName --jq '
 done
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
 TODAY=$(date +%F)
-
-# The schema's last_updated_on, captured so an abort can restore it exactly.
-SCHEMA_DATE_OLD=$(yaml_field "$SCHEMA" last_updated_on)
-[ -n "$SCHEMA_DATE_OLD" ] || die "$SCHEMA declares no last_updated_on, the date the release stamps"
-# Original CITATION.cff fields, captured so an abort can restore them exactly.
-CIT_VER_OLD="" CIT_DATE_OLD=""
-if [ -f "$CITATION" ]; then
-	CIT_VER_OLD=$(yaml_field "$CITATION" version)
-	CIT_DATE_OLD=$(yaml_field "$CITATION" date-released)
-fi
 
 # --- Decide the target version -------------------------------------------------
 if [ -n "$VERSION" ] && [ -n "$BUMP" ]; then
@@ -200,16 +196,16 @@ python3 scripts/changelog.py check >/dev/null || { python3 scripts/changelog.py 
 info "Changelog of $NEW (from CHANGELOG.md's Unreleased and changelog.d/):"
 python3 scripts/changelog.py preview | sed 's/^/  /'
 info ""
-# The release commit holds only the version bump, so other tracked changes block it unless ALLOW_DIRTY=1 commits them all.
+# The release commit holds only the version bump and what is generated from it, so other tracked changes block it unless ALLOW_DIRTY=1 commits them all.
 DIRTY=$(git status --porcelain --untracked-files=no 2>/dev/null || true)
 if [ "$ALLOW_DIRTY" = "1" ]; then
 	info "Changes that will be committed (ALLOW_DIRTY=1, git add -A):"
 	git status --short 2>/dev/null | sed 's/^/  /' || true
 else
 	if [ -f "$CITATION" ]; then
-		info "Release commit will contain only the version bump ($INIT + $SCHEMA + $CITATION) and CHANGELOG.md assembled from changelog.d/."
+		info "Release commit will contain only the version bump ($INIT + $SCHEMA + $CITATION), the ontology built at it, and CHANGELOG.md assembled from changelog.d/."
 	else
-		info "Release commit will contain only the version bump ($INIT + $SCHEMA) and CHANGELOG.md assembled from changelog.d/."
+		info "Release commit will contain only the version bump ($INIT + $SCHEMA), the ontology built at it, and CHANGELOG.md assembled from changelog.d/."
 	fi
 	if [ -n "$DIRTY" ]; then
 		info "Uncommitted tracked changes that BLOCK the release (commit or stash first):"
@@ -234,12 +230,12 @@ if [ -n "$DIRTY" ] && [ "$ALLOW_DIRTY" != "1" ]; then
 	die "working tree not clean — commit or stash the tracked changes listed above first (or pass ALLOW_DIRTY=1 to include them in the release commit)"
 fi
 
-# --- Apply version bump to all version files (revert cleanly on abort) ---------
+# --- Apply version bump to all version files (reverted on abort) ---------------
+keep_for_revert
 apply_bump
 
 if [ "$CONFIRM" != "yes" ]; then
 	if [ ! -t 0 ]; then
-		revert_bump
 		die "no interactive terminal for confirmation — run in a terminal, or pass CONFIRM=yes (e.g. 'make release BUMP=patch CONFIRM=yes')"
 	fi
 	printf "Release %s? This will commit, push and tag. [y/N] " "$TAG"
@@ -247,18 +243,20 @@ if [ "$CONFIRM" != "yes" ]; then
 	case "$ans" in
 	[Yy] | [Yy][Ee][Ss]) ;;
 	*)
-		revert_bump
 		die "aborted — nothing committed or pushed"
 		;;
 	esac
 fi
 
 # --- Release -------------------------------------------------------------------
+info "Building the ontology at $NEW …"
+build_ontology || die "the ontology could not be built; nothing committed or pushed"
+trap - EXIT
 info "Creating GitHub ${PRERELEASE:+pre-}release $TAG …"
 if [ "$ALLOW_DIRTY" = "1" ]; then
 	git add -A
 else
-	git add "$INIT" "$SCHEMA" CHANGELOG.md changelog.d
+	git add "$INIT" "$SCHEMA" CHANGELOG.md changelog.d $ONTOLOGY
 	[ -f "$CITATION" ] && git add "$CITATION"
 fi
 git commit -m "Release $TAG" || true

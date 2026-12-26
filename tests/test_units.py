@@ -20,6 +20,9 @@ from tvbo.utils.units import normalize_unit, unit_to_symbol
         ("mM", "mol_per_m3"),
         ("µF/cm²", "uF_per_cm2"),
         ("nS/mV", "nS_per_mV"),
+        ("mV^2/ms^3", "mV2_per_ms3"),
+        ("mV²/ms³", "mV2_per_ms3"),
+        ("mV**2*ms**-3", "mV2_per_ms3"),
     ],
 )
 def test_normalize_unit_aliases(raw, canonical):

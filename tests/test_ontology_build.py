@@ -11,6 +11,8 @@ from linkml_runtime.utils.schemaview import SchemaView
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS, VOID, XSD
 
+import tvbo
+
 REPO = Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / "scripts" / "ontology"
 
@@ -414,6 +416,15 @@ def test_a_module_header_becomes_the_description_of_a_part_of_the_merged_ontolog
 def test_the_merged_ontology_holds_no_term_the_owl_api_minted_for_a_parse_error():
     for path in ("ontology/tvbo.owl", "tvbo/data/ontology/tvbo.owl"):
         assert "org.semanticweb.owlapi/error" not in (REPO / path).read_text(encoding="utf-8")
+
+
+def test_the_merged_ontology_states_the_version_of_the_package_it_ships_in(merged):
+    """`make gen-merged` reads the version from the package, and `scripts/release.sh` runs it after raising that version."""
+    ontology = URIRef("https://w3id.org/tvbo/tvbo.owl")
+
+    assert str(merged.value(ontology, OWL.versionInfo)) == tvbo.__version__
+    assert str(merged.value(ontology, OWL.versionIRI)) == f"https://w3id.org/tvbo/{tvbo.__version__}/tvbo.owl"
+    assert (REPO / "tvbo/data/ontology/tvbo.owl").read_bytes() == (REPO / "ontology/tvbo.owl").read_bytes()
 
 
 def test_the_merged_ontology_describes_every_iri_of_its_namespace_that_it_mentions(merged):
