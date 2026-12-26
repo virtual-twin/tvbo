@@ -249,6 +249,10 @@ class StudyKit:
         """The analyses as rules, and the containers the kit reads and does not write staged into *out_dir*. An analysis writes into the results of the kit, so it is a rule only where every experiment reads from there and the study is a file its analyses can be frozen from."""
         referenced = [list(getattr(e, "referenced_analyses", list)()) for e in self.experiments]
         one_root = all(rule["reference_root"] == self.rules[0]["out_dir"] for rule in self.rules)
+        if not one_root and getattr(self.study, "analyses", None):
+            logger.warning(
+                "the kit leaves out every analysis: its experiments write into different directories, and an analysis rule reads one. Give them one `workflow.out_dir`."
+            )
         if one_root and getattr(self.study, "_source_file", None):
             self.analyses, self.tables = kit_analyses(
                 self.study,

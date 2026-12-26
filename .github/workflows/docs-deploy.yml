@@ -126,12 +126,12 @@ jobs:
                               dpkg -i /tmp/quarto.deb && rm /tmp/quarto.deb
                           fi
                           quarto --version
-                          # Regenerate the ontology artefacts; ROBOT ships in the image, with apt as the fallback.
+                          # Regenerate the ontology artefacts with the ROBOT release ci.yml and publish-pypi.yml use; `-f` stops at an error page, which would be run as the script.
                           if ! command -v robot >/dev/null 2>&1; then
                               apt-get update
                               apt-get install -y --no-install-recommends default-jre-headless
-                              curl -sSL -o /usr/local/bin/robot https://raw.githubusercontent.com/ontodev/robot/master/bin/robot
-                              curl -sSL -o /usr/local/bin/robot.jar https://github.com/ontodev/robot/releases/latest/download/robot.jar
+                              curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/robot https://raw.githubusercontent.com/ontodev/robot/v1.9.6/bin/robot
+                              curl -fsSL --retry 5 --retry-all-errors -o /usr/local/bin/robot.jar https://github.com/ontodev/robot/releases/download/v1.9.6/robot.jar
                               chmod +x /usr/local/bin/robot
                           fi
                           # An isolated venv, because the image ships runtime deps only and the schema-gen toolchain must not perturb the runtime the Quarto cells import. It holds the package, whose registry the A-box generator reads, and its `ontology` extra, what `make gen-merged` imports besides, and not the `docs` extra, which would drag quarto, jupyter and mne in here and defeat the isolation.

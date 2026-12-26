@@ -233,22 +233,28 @@ def spec_reads_transform(spec_dir: Path) -> bool:
 
 
 def freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
-    """Freeze the study's analyses as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
+    """Freeze the study's analyses, and the targets whose quantities they read, as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
 
-    The frozen study holds the analyses alone, every one of them, so a rule finds each transient analysis it recomputes: an analysis rule reads every experiment container from the results directory, so it needs no experiment, and the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names. The file a ``table:`` converts stays behind: the kit carries the container its conversion wrote (:func:`stage_table_conversions`), and no rule opens the ``source`` the frozen declaration names.
+    The frozen study holds every analysis, so a rule finds each transient one it recomputes. It holds no experiment, since an analysis rule reads every experiment container from the results directory; the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names. The file a ``table:`` converts stays behind: the kit carries the container its conversion wrote (:func:`stage_table_conversions`), and no rule opens the ``source`` the frozen declaration names.
     """
     import yaml
 
+    from tvbo.specify.elaboration.analyses import analysis_refs, study_analyses
     from tvbo.specify.sources import yaml_loader
+    from tvbo.specify.sources.quantities import quantities
 
-    declared = yaml_loader.load_as_dict(str(study._source_file)).get("analyses")
+    declared = yaml_loader.load_as_dict(str(study._source_file))
+    read = {str(ref.quantity) for a in study_analyses(study) for ref in analysis_refs(a) if ref.quantity is not None}
+    owners = {str(target.id) for name, (target, _) in quantities(study.targets).items() if name in read}
+    targets = [t for t in declared.get("targets") or [] if str(t["id"]) in owners]
     citekey = getattr(study, "citekey", None)
     record = {
         "tvbo_class": "tvbo:SimulationStudy",
         "key": str(study_key),
         **({"citekey": str(citekey)} if citekey else {}),
         "title": str(study.title or study_key),
-        "analyses": declared,
+        "analyses": declared.get("analyses"),
+        **({"targets": targets} if targets else {}),
     }
     text = yaml.safe_dump(record, sort_keys=False)
     study_spec = out_dir / STUDY_SPEC

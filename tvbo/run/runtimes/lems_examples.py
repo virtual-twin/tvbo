@@ -44,6 +44,11 @@ def lems_examples_dir() -> Path:
     return examples
 
 
+def read_neuroml_example(name: str) -> str:
+    """The text of the NeuroML example *name*, such as ``NML2_FullCell.nml``, in the same repository."""
+    return (lems_examples_dir().parent / "examples" / name).read_text(encoding="utf-8")
+
+
 @contextlib.contextmanager
 def _lems_directory_lock(cwd: Path):
     """Serialise runs sharing a LEMS example directory.
