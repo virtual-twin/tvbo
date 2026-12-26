@@ -53,9 +53,9 @@ def cfun(weights, history, current_state, p, delay_indices, t):
 % for cvar_idx, name in enumerate(cvar_names):
     % if has_delay:
         % if small_dt:
-    history[${cvar_idx}, delay_indices[0].T + t, delay_indices[1]],
+    history[${cvar_idx}, delay_indices[0] + t, delay_indices[1]],
         % else:
-    history[${cvar_idx}, delay_indices[0].T, delay_indices[1]],
+    history[${cvar_idx}, delay_indices[0], delay_indices[1]],
         % endif
     % else:
         % if not scalar_pre:

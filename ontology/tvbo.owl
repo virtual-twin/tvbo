@@ -22,7 +22,7 @@
      xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#"
      xmlns:readable="http://uri.interlex.org/tgbugs/uris/readable/">
     <owl:Ontology rdf:about="https://w3id.org/tvbo/tvbo.owl">
-        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.11.1/tvbo.owl"/>
+        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.11.2/tvbo.owl"/>
         <terms:bibliographicCitation>https://doi.org/10.1101/2025.11.19.689211</terms:bibliographicCitation>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-5266-7235"/>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-8227-8476"/>
@@ -32,17 +32,17 @@
         <terms:description xml:lang="en">TVB-O, The Virtual Brain Ontology, describes large-scale brain network models and their simulation: neural mass and neural field models with their parameters, state variables and equations, coupling functions, connectomes and brain atlases, integrators and noise, observation models, and the simulation experiments and studies that combine them. Every model, network and experiment curated in the TVB-O database is an individual of the ontology at https://w3id.org/tvbo/&lt;collection&gt;/&lt;name&gt;.</terms:description>
         <terms:issued rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2025-11-20</terms:issued>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-25</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-26</terms:modified>
         <terms:rights xml:lang="en">TVB-O&apos;s original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository&apos;s LICENSE and README.</terms:rights>
         <terms:title xml:lang="en">The Virtual Brain Ontology</terms:title>
-        <pav:version>0.11.1</pav:version>
+        <pav:version>0.11.2</pav:version>
         <vann:preferredNamespacePrefix>tvbo</vann:preferredNamespacePrefix>
         <vann:preferredNamespaceUri>https://w3id.org/tvbo/</vann:preferredNamespaceUri>
         <schema:maintainer rdf:resource="https://orcid.org/0000-0002-2599-0165"/>
         <rdfs:label xml:lang="en">The Virtual Brain Ontology (TVB-O)</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o-axioms.ttl"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o.shacl.ttl"/>
-        <owl:versionInfo>0.11.1</owl:versionInfo>
+        <owl:versionInfo>0.11.2</owl:versionInfo>
     </owl:Ontology>
     
 
@@ -1389,7 +1389,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/coupling_evaluation">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>coupling evaluation</rdfs:label>
-        <skos:definition>Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim&apos;s native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and tvboptim&apos;s diffrax solvers and PyRates always integrate per_stage, whatever is declared (CouplingStageEvaluation states each value&apos;s behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor.</skos:definition>
+        <skos:definition>Backend-neutral numerical treatment of the network coupling term across the stages of a multi-stage integrator (Heun, RK4, ...): re-evaluated at every stage (per_stage, standard ODE accuracy) or computed once per step and held across the stages (per_step, the TVB scheme). A single-stage method (Euler) and a single node integrate the same system under both. tvboptim&apos;s native solvers, NetworkDynamics.jl and the jax backend honour both values, the jax backend per_stage over an undelayed coupling only; TVB and the Python graph runner integrate per_step and refuse per_stage, and PyRates always integrates per_stage, whatever is declared (CouplingStageEvaluation states each value&apos;s behaviour). per_stage is required to match reference integrators for stiff, chaotic or multistable systems, where the frozen-coupling error can select a different trajectory or attractor.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>coupling_evaluation</skos:notation>
     </owl:ObjectProperty>
@@ -2478,6 +2478,18 @@
         <skos:definition>Sub-axes drawn inside this panel after its own body — the zoom windows, corner thumbnails and small key maps papers place over a plot. Declaring them keeps a panel that needs one from becoming a custom callable, which would take its whole interior out of the grammar.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>insets</skos:notation>
+    </owl:ObjectProperty>
+    
+
+
+    <!-- https://w3id.org/tvbo/integratesBy -->
+
+    <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/integratesBy">
+        <rdfs:domain rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <rdfs:range rdf:resource="https://w3id.org/tvbo/Integrator"/>
+        <rdfs:comment xml:lang="en">The backend steps an experiment by the named integration method when the experiment declares it. A backend that states methods refuses every other one before a run; one that provides DifferentialEquations.jl integrators also takes any solver of that library by its own name.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">integrates by</rdfs:label>
     </owl:ObjectProperty>
     
 
@@ -50732,7 +50744,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:label>per stage (coupling stage evaluation)</rdfs:label>
         <skos:altLabel>per_stage</skos:altLabel>
         <skos:altLabel>recompute_coupling_per_stage</skos:altLabel>
-        <skos:definition>Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim&apos;s native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage&apos;s state and refuses it over a delayed one, whose history read it cannot shift to a stage&apos;s time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. tvboptim&apos;s diffrax solvers and PyRates integrate this way whatever is declared.</skos:definition>
+        <skos:definition>Re-evaluate the coupling at every integrator stage, as part of the vector field: standard ODE integration, and what a reference integrator of a stiff, chaotic or multistable network computes. tvboptim&apos;s native solvers honour it as recompute_coupling_per_stage=True, NetworkDynamics.jl integrates this way natively, and the jax backend re-evaluates an undelayed coupling at each stage&apos;s state and refuses it over a delayed one, whose history read it cannot shift to a stage&apos;s time. TVB and the Python graph runner compute the coupling once per step, so they refuse it wherever it changes the system integrated: a multi-stage method over more than one node. PyRates integrates this way whatever is declared.</skos:definition>
         <skos:notation>per_stage</skos:notation>
         <skos:prefLabel xml:lang="en">per-stage coupling evaluation</skos:prefLabel>
         <skos:scopeNote xml:lang="en">Re-evaluate the network coupling term at every stage of a multi-stage integrator. Costlier, but the coupling seen by each stage is consistent with that stage&apos;s state; the difference from per-step matters for stiff or chaotic coupled networks.</skos:scopeNote>
@@ -50748,7 +50760,7 @@ Named for the entity rather than for the experiment because an analysis containe
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>per step (coupling stage evaluation)</rdfs:label>
         <skos:altLabel>per_step</skos:altLabel>
-        <skos:definition>Evaluate the coupling once per integration step and hold it across the step&apos;s stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim&apos;s native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex&apos;s summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. tvboptim&apos;s diffrax solvers and PyRates re-evaluate the coupling at every stage whatever is declared.</skos:definition>
+        <skos:definition>Evaluate the coupling once per integration step and hold it across the step&apos;s stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim&apos;s native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex&apos;s summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.</skos:definition>
         <skos:notation>per_step</skos:notation>
         <skos:prefLabel xml:lang="en">per-step coupling evaluation</skos:prefLabel>
         <skos:scopeNote xml:lang="en">Evaluate the network coupling once per integration step and hold it frozen across the integrator&apos;s stages. The default, and the classic TVB treatment.</skos:scopeNote>
@@ -62552,11 +62564,13 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Brian2">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/CodeGeneration"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/NumPyExecution"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/SpikingSimulation"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/EventDrivenIntegration"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ODEIntegration"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/SDEIntegration"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">Brian2</rdfs:label>
     </owl:NamedIndividual>
@@ -62676,6 +62690,17 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <rdfs:comment xml:lang="en">Forward integration of a delay differential equation (e.g. long-range axonal delays).</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">DDE integration</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/DeclaredScheme -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/DeclaredScheme">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/BackendCapability"/>
+        <rdfs:comment xml:lang="en">Steps by the update expression an integrator writes out itself, whatever its method is called.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Declared integration scheme</rdfs:label>
     </owl:NamedIndividual>
     
 
@@ -63048,14 +63073,21 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/JAX">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/RungeKutta4thOrder"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/Autodiff"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/CodeGeneration"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DeclaredScheme"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/GPUSupport"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/JITCompilation"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/VectorizedRNG"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/DDEIntegration"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/GradientBasedOptimization"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ODEIntegration"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ParameterExploration"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/SDDEIntegration"/>
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/SDEIntegration"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">JAX</rdfs:label>
@@ -63160,6 +63192,14 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/NetworkDynamics">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/Tsit5"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Dopri5"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Dopri853"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Identity"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/RungeKutta4thOrder"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/VODE"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DiffEqIntegrators"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/JuliaJIT"/>
@@ -63290,6 +63330,8 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/PyRates">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/CodeGeneration"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/NetworkXTopology"/>
@@ -63297,6 +63339,24 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ODEIntegration"/>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label xml:lang="en">PyRates</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
+    <!-- https://w3id.org/tvbo/PythonBackend -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/PythonBackend">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/RungeKutta4thOrder"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DeclaredScheme"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/NumPyExecution"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/DDEIntegration"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ODEIntegration"/>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Python (NumPy)</rdfs:label>
     </owl:NamedIndividual>
     
 
@@ -63496,7 +63556,11 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/TVB">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/RungeKutta4thOrder"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/BuiltinModelLibrary"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DeclaredScheme"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/NumPyExecution"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/StochasticSolver"/>
@@ -63526,6 +63590,17 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     <!-- https://w3id.org/tvbo/Torus -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Torus"/>
+    
+
+
+    <!-- https://w3id.org/tvbo/Tsit5 -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/Tsit5">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Integrator"/>
+        <rdfs:comment xml:lang="en">Tsitouras&apos;s adaptive Runge-Kutta pair of orders 5 and 4, which a backend supplies as a solver of its own.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">Tsit5</rdfs:label>
+    </owl:NamedIndividual>
     
 
 
@@ -63633,6 +63708,22 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
     
 
 
+    <!-- https://w3id.org/tvbo/jNeuroML -->
+
+    <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/jNeuroML">
+        <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/CodeGeneration"/>
+        <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/SpikingSimulation"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/EventDrivenIntegration"/>
+        <tvbo:supportsTask rdf:resource="https://w3id.org/tvbo/ODEIntegration"/>
+        <rdfs:comment xml:lang="en">The reference simulator of LEMS and NeuroML files.</rdfs:comment>
+        <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
+        <rdfs:label xml:lang="en">jNeuroML</rdfs:label>
+    </owl:NamedIndividual>
+    
+
+
     <!-- https://w3id.org/tvbo/neuroml -->
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/neuroml">
@@ -63670,10 +63761,10 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <terms:description>Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.</terms:description>
         <terms:isPartOf rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-25</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-26</terms:modified>
         <terms:publisher rdf:resource="https://www.thevirtualbrain.org/"/>
         <terms:title>The Virtual Brain Ontology</terms:title>
-        <pav:version>0.11.1</pav:version>
+        <pav:version>0.11.2</pav:version>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>tvb-datamodel</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/abox"/>
@@ -63697,6 +63788,11 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/tvboptim">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Backend"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/Tsit5"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Dopri5"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Euler"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/Heun"/>
+        <tvbo:integratesBy rdf:resource="https://w3id.org/tvbo/integrators/RungeKutta4thOrder"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/Autodiff"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/CodeGeneration"/>
         <tvbo:providesCapability rdf:resource="https://w3id.org/tvbo/DelayHistoryBuffer"/>
@@ -101662,14 +101758,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/S"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>S.cm-2</qudt:ucumCode>
@@ -101719,14 +101815,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/KiloGM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>kg.s-1</qudt:ucumCode>
@@ -101761,14 +101857,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliS"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mS.cm-2</qudt:ucumCode>
@@ -101782,14 +101878,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-2L4I0M2H0T-9D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV2.ms-3</qudt:ucumCode>
@@ -101803,14 +101899,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.ms-1</qudt:ucumCode>
@@ -101824,14 +101920,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliV"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mV.s-1</qudt:ucumCode>
@@ -101845,14 +101941,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mm.ms-1</qudt:ucumCode>
@@ -101866,14 +101962,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-3</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.cm-3</qudt:ucumCode>
@@ -101885,12 +101981,6 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
     <rdf:Description rdf:about="https://w3id.org/tvbo/UnitEnum#mol_per_m_per_A_per_s">
         <qudt:conversionMultiplier rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:conversionMultiplier>
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0"/>
-        <qudt:hasFactorUnit>
-            <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
-            </rdf:Description>
-        </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
@@ -101907,6 +101997,12 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
                 <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+            </rdf:Description>
+        </qudt:hasFactorUnit>
+        <qudt:hasFactorUnit>
+            <rdf:Description>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/A"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -102008,14 +102104,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>

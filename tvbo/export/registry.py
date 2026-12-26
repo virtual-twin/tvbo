@@ -70,8 +70,10 @@ class ExportFormat:
     model_events: bool = False
     # Whether a run on this backend writes the timing record an experiment declares under `execution.timing` (`refuse_unhonoured_timing`).
     timing: bool = False
-    # How this backend draws a noise the experiment declares: "per_state" an amplitude per state variable, "shared" one amplitude for every state variable it drives, "none" no noise at all (`refuse_undrawn_noise`); None leaves it unchecked.
+    # How this backend draws a noise the experiment declares: "per_state" an amplitude per state variable, "shared" one amplitude for every state variable it drives, "own" only the amplitude a state variable declares itself, "none" no noise at all (`refuse_undrawn_noise`); None leaves it unchecked.
     noise: str | None = None
+    # Whether the file it writes says by which method to integrate (`tvbo.run.backends.refuse_unoffered_method`).
+    states_method: bool = True
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -254,15 +256,40 @@ def noise_backends(*draws: str) -> str:
 
 
 def refuse_undrawn_noise(experiment, key: str) -> None:
-    """Raise where the backend *key* draws no noise (`ExportFormat.noise`, else `RUN_ONLY_NOISE`) and a noise of *experiment* drives a state variable (`SimulationExperiment.noise_driven`), which the backend would integrate without it: the one check `render` and the run path share."""
+    """Raise where the backend *key* would integrate *experiment* without a noise it declares, by how it draws noise (`ExportFormat.noise`, else `RUN_ONLY_NOISE`): one that draws none refuses a noise that drives a state variable (`SimulationExperiment.noise_driven`), and one that draws a state variable's own refuses the amplitude ``integration.noise`` declares for the whole run. The one check `render` and the run path share."""
     fmt = _REGISTRY.get(key.lower())
     draws = RUN_ONLY_NOISE.get(key.lower()) if fmt is None else fmt.noise
+    name = key if fmt is None else fmt.key
     driven = getattr(experiment, "noise_driven", None) if draws == "none" else None
     if driven:
         raise NotImplementedError(
-            f"the {key if fmt is None else fmt.key} backend draws no noise, so the noise this experiment declares on {', '.join(driven)} would be dropped. "
+            f"the {name} backend draws no noise, so the noise this experiment declares on {', '.join(driven)} would be dropped. "
             f"Run it on a backend that draws noise ({noise_backends('per_state', 'shared')})."
         )
+    if draws == "own":
+        dropped = _states_driven_by_the_run(experiment)
+        if dropped:
+            raise NotImplementedError(
+                f"the {name} backend draws only the noise a state variable declares itself, so the one `integration.noise` declares on {', '.join(dropped)} would be dropped. "
+                f"Declare `noise` on the state variable, or run it on a backend that draws the integration's noise ({noise_backends('per_state', 'shared')})."
+            )
+
+
+def _states_driven_by_the_run(experiment) -> list[str]:
+    """The state variables of *experiment*'s models that take their amplitude from ``integration.noise``, having declared none of their own."""
+    from tvbo.adapters.base import dynamics_library
+    from tvbo.utils import noise_sigma
+
+    noise = getattr(getattr(experiment, "integration", None), "noise", None)
+    if not noise_sigma(noise):
+        return []
+    targets = {str(target) for target in getattr(noise, "targets", None) or []}
+    return [
+        str(name)
+        for model in dynamics_library(experiment).values()
+        for name, state in (getattr(model, "state_variables", None) or {}).items()
+        if noise_sigma(getattr(state, "noise", None)) is None and (not targets or str(name) in targets)
+    ]
 
 
 _QUOTED = frozenset(
@@ -464,6 +491,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     """
     from tvbo.adapters.base import dynamics_library
     from tvbo.codegen.code import refuse_reserved_names
+    from tvbo.run.backends import refuse_unoffered_method
     from tvbo.run.cells import refuse_unexpanded_run_cells
     from tvbo.utils import keyed_items
 
@@ -479,6 +507,8 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     refuse_unapplied_model_events(experiment, fmt.key)
     refuse_unhonoured_timing(experiment, fmt.key)
     refuse_undrawn_noise(experiment, fmt.key)
+    if fmt.states_method:
+        refuse_unoffered_method(experiment, fmt.key)
     if fmt.parameter_starts is not None:
         refuse_unexpanded_run_cells(experiment)
     refuse_code_in_record(experiment, fmt.key)

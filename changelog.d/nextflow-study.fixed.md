@@ -1,0 +1,1 @@
+- **A figure's render rule runs in the image its study names, resolved as every other rule's is.** `container: tvbo`, or a registry reference written without a transport, reached the figure rule as written, so Singularity read it as a local file; it now pulls the image the experiment rules pull.
