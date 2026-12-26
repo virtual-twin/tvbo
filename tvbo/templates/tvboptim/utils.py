@@ -95,7 +95,7 @@ def observation_closure(observations: Mapping, roots: Iterable[str]) -> set:
             for argument in (getattr(stage, "arguments", None) or {}).values():
                 if getattr(argument, "value", None) is None:
                     continue
-                value = str(argument.value)
+                value = str(canonical_observation_ref(argument.value, observations))
                 base = value.split(".", 1)[0]
                 if value in observations:
                     found.add(value)
@@ -3756,7 +3756,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
     A ``reduce: streaming`` observation (currently HRF-Volterra BOLD) is folded into the integrator carry via ``prepare(reduce=...)`` in the algorithm post-tuning evaluation, so the full-length fit trajectory is never materialised (the memory bomb an FC group fit hits at the paper's real per-stage duration). This resolves, once for the whole experiment:
 
     - ``names``: the streaming observations to fold (empty => no streaming post-eval; the materialise path is unchanged, so every non-opted-in experiment is untouched);
-    - ``deliverables``: the derived observations computable from the streamed values plus the static network observations ALONE — i.e. WITHOUT the raw trajectory (the FC family: ``fc`` from streamed ``bold``, then ``fc_corr``/``fc_rmse`` from ``fc`` and the empirical target). Observations that need the raw trajectory (e.g. a post-scan ``mean`` over a state variable) are intentionally absent — at fit scale they cannot be materialised anyway;
+    - ``deliverables``: the derived observations computable from the streamed values, the static network observations and the analyses ALONE — i.e. WITHOUT the raw trajectory (the FC family: ``fc`` from streamed ``bold``, then ``fc_corr``/``fc_rmse`` from ``fc`` and the empirical target). Observations that need the raw trajectory (e.g. a post-scan ``mean`` over a state variable) are intentionally absent — at fit scale they cannot be materialised anyway;
     - ``period_in_steps``: the block-size unit — a multiple of every reducer's ``ds_steps * tr_stride`` — so BOLD TR boundaries align to integrator block boundaries (a partial-TR block would misalign the reducer's slot writing).
 
     Observation AXIS NAMES are not part of this plan: they describe every observation an experiment declares, streamed or materialised, so :func:`observation_dims` answers that independently and the caller asks it directly.
@@ -3785,8 +3785,8 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         s0 = str(get_attr(s[0], "name", s[0])) if s else ""
         return s0.startswith("network.observations.") or s0.startswith("dataset.subject")
 
-    # Transitive closure of derived observations reachable from the streamed values and the static (trajectory-free) network observations: a derived obs is computable iff every observation it sources is already available.
-    available = set(streaming) | {str(n) for n, o in obs_by_name.items() if _is_static_source(o)}
+    # Transitive closure of derived observations reachable from the streamed values, the static (trajectory-free) network observations and the analyses, which run their own solves: a derived obs is computable iff every observation it sources is already available.
+    available = set(streaming) | {str(n) for n, o in obs_by_name.items() if _is_static_source(o) or get_attr(o, "analysis")}
     deliverables: list[str] = []
     changed = True
     while changed:
@@ -4037,6 +4037,31 @@ def _analysis_wrt_access(wrt: list[str], coupling_keys: set[str], external_keys:
     return resolve_config_access(wrt[0], coupling_keys, external_keys) if wrt else None
 
 
+LINEAR_RESPONSE_TYPES = frozenset({"covariance", "psd", "fisher", "stability"})
+"""The analysis types evaluated on the model linearised at its operating point."""
+
+
+def linear_responses(observations: Mapping, names: Iterable[str]) -> list[str]:
+    """The linear-response analyses that *names* read, sorted."""
+    return sorted(
+        name
+        for name in observation_closure(observations, names)
+        if str(getattr(getattr(observations.get(name), "analysis", None), "type", None)) in LINEAR_RESPONSE_TYPES
+    )
+
+
+def refuse_unread_by_linear_response(subject: str, varied: list[str], analyses: list[str]) -> None:
+    """Refuse *subject* where it varies quantities the linear response behind *analyses* does not read, so that a value constant along them is never taken for a result.
+
+    Raises:
+        ValueError: Naming what is varied and the analyses that would not follow it.
+    """
+    if varied and analyses:
+        raise ValueError(
+            f"{subject} varies {varied}, which the linear response behind {analyses} does not follow: it reads the parameters of the model and the connection weights only. Vary a parameter of the model instead, such as a gain on its coupling input."
+        )
+
+
 def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
     """Resolve the linear-response analysis observations (covariance / psd / fisher) into the spec the ``lr_analysis_block`` Mako orchestrator emits — resolution only, no code strings. Provides the operating-point symbol layout (:func:`linear_response_context`), each observable's parameters, the Fisher stimulus (event → per-node target ``nodes`` + a heterogeneous-variable linearisation context), and — for a constraint-defined (Deco FIC) operating point — the unfolded constraint expression. The template owns the structure and orchestration.
 
@@ -4165,6 +4190,7 @@ def render_analysis_observations(
     op_constraint: dict[str, Any] | None = None,
     external_keys: set[str] = frozenset(),
     has_noise: bool = True,
+    asks_for: Callable[[list[str]], str] = lambda names: "",
 ) -> str:
     """Render the body of the generated ``compute_analysis_observations()`` function.
 
@@ -4178,8 +4204,7 @@ def render_analysis_observations(
     lines: list[str] = ["_observed_value = lambda _v: jnp.squeeze(getattr(_v, 'data', _v))"]
 
     # Linear-response analysis (covariance / psd / fisher): all share ONE deterministic operating point, so the whole block — vector field, Jacobian, operating point (a noise-off settle, or a constraint solve for a Deco-FIC-style tuned parameter), and each observable's linear algebra — is emitted by ONE Mako orchestrator (``lr_analysis_block``): the template owns the structure AND its orchestration (partial choice, ordering, per-observable loop). Python only RESOLVES the spec (``_lr_analysis_spec``) — no Python string-emit of code bodies.
-    _LR_TYPES = {"covariance", "psd", "fisher", "stability"}
-    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in _LR_TYPES}
+    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in LINEAR_RESPONSE_TYPES}
     if _lr_obs and model is None:
         lines += [f"# {n}: {str(a.analysis.type)} analysis needs the model threaded — skipped." for n, a in _lr_obs.items()]
     elif _lr_obs:
@@ -4211,7 +4236,7 @@ def render_analysis_observations(
     for name, aobs in analysis_obs.items():
         an = aobs.analysis
         atype = str(getattr(an, "type", "") or "")
-        if atype in _LR_TYPES:
+        if atype in LINEAR_RESPONSE_TYPES:
             continue  # linear-response types are emitted together by lr_analysis_block (above)
         params = analysis_settings(an, name)
         target = str(getattr(an, "target", None) or "loss")
@@ -4243,7 +4268,7 @@ def render_analysis_observations(
                 f"_asolve_{name}, _ = prepare(network, get_solver(solver_kwargs=dict({gradient_kwargs})), {window})",
                 f"def _grad_of_{name}(_p):",
                 f"    _gs = eqx.tree_at(lambda _s: _s.{access}, state, _p)",
-                f"    return _observed_value(compute_all_observations(_asolve_{name}(_gs), _gs, settle=settle).{target})",
+                f"    return _observed_value(compute_all_observations(_asolve_{name}(_gs), _gs, settle=settle{asks_for([target])}).{target})",
                 f"obs.{name} = {GRADIENT_TRANSFORMS[mode]}(_grad_of_{name})(state.{access})",
             ]
         elif atype == "finite_difference":
@@ -4266,7 +4291,7 @@ def render_analysis_observations(
                     f"_g0_{gid} = state.{access}",
                     f"def _fd_{gid}(_key):",
                     "    _cs = eqx.tree_at(lambda _s: _s.noise.key, state, _key)",
-                    f"    _loss_at = lambda _g: _observed_value(compute_all_observations(_asolve_{gid}(eqx.tree_at(lambda _s: _s.{access}, _cs, _g)), _cs, settle=settle).{target})",
+                    f"    _loss_at = lambda _g: _observed_value(compute_all_observations(_asolve_{gid}(eqx.tree_at(lambda _s: _s.{access}, _cs, _g)), _cs, settle=settle{asks_for([target])}).{target})",
                     f"    return (_loss_at(_g0_{gid} + _delta_{gid}) - _loss_at(_g0_{gid} - _delta_{gid})) / (2.0 * _delta_{gid})",
                     f"{arr} = jax.lax.map(_fd_{gid}, _keys_{gid})",
                 ]
@@ -4325,19 +4350,21 @@ def render_recorded_observable(
     # A declared observation is a recorded name that is neither an analysis diagnostic nor a raw model channel; only those need compute_all_observations.
     obs_names = [n for n in record_names if n not in analysis_set and n not in channel]
     lines = ["result, settle, _opened = _expl_cell(s)" if hands_opening else "result, settle = _expl_cell(s)"]
-    if obs_names:
-        # Restrict the per-cell computation to the recorded observations and their closure (passed by the caller), so non-recorded — possibly non-jittable — observations never execute inside this jitted observable.
-        if only_obs is not None:
-            _only = [n for n in only_obs if n not in channel]
-            lines.append(f"_all_obs = compute_all_observations(result, s, only={set_literal(_only)}, settle=settle)")
-        else:
-            lines.append("_all_obs = compute_all_observations(result, s, settle=settle)")
-    if any(n in analysis_set for n in record_names):
+    sourced = analysis_set & set(only_obs or ())
+    if sourced or analysis_set & set(record_names):
         lines.append(
             "_an_obs = compute_analysis_observations(_opened, _network, settle=settle)"
             if hands_opening
             else "_an_obs = compute_analysis_observations(s, _network)"
         )
+    if obs_names:
+        # Restrict the per-cell computation to the recorded observations and their closure (passed by the caller), so non-recorded — possibly non-jittable — observations never execute inside this jitted observable.
+        if only_obs is not None:
+            _only = [n for n in only_obs if n not in channel]
+            _handed = ", precomputed=_an_obs" if sourced else ""
+            lines.append(f"_all_obs = compute_all_observations(result, s, only={set_literal(_only)}, settle=settle{_handed})")
+        else:
+            lines.append("_all_obs = compute_all_observations(result, s, settle=settle)")
     entries = []
     for n in record_names:
         if n in analysis_set:
@@ -4388,8 +4415,91 @@ def dist_expr(dist_obj: Any) -> str:
     return f"dist.{name}({', '.join(str(v) for v in p.values())})"
 
 
+_POPULATION_MONTE_CARLO_SETTINGS = {
+    "threshold_quantile": float,
+    "kernel_scale": float,
+    "max_generations": int,
+    "min_acceptance_rate": float,
+}
+"""The numeric settings `Inference.parameters` gives a population Monte Carlo sampler, each with its type; `initial_threshold` stands apart because it may name an observation."""
+
+
+def sampler_name(inf: Any) -> str:
+    """The sampler inference *inf* declares, `nuts` where it names none."""
+    return str(getattr(inf, "sampler", None) or "nuts").lower()
+
+
+def resolve_population_monte_carlo(
+    inf: Any, observations: Mapping, coupling_keys: set[str], external_keys: set[str]
+) -> dict[str, Any]:
+    """One `sampler: population_monte_carlo` inference resolved for `population_monte_carlo_body`.
+
+    Raises:
+        ValueError: Naming the inference and the declaration it lacks or cannot use: no prior, no `distance`, a `likelihood`, an observation that is not declared, or a setting the sampler does not read.
+    """
+    name = str(getattr(inf, "name", "inference"))
+    refuse = f"inference {name!r} declares sampler: population_monte_carlo"
+    priors = getattr(inf, "priors", None) or {}
+    distance = getattr(inf, "distance", None)
+    if not priors:
+        raise ValueError(f"{refuse} and no `priors`, so it has no parameter to infer.")
+    if distance is None:
+        raise ValueError(
+            f"{refuse} and no `distance`; name the scalar observation that measures how far the model lies from the data."
+        )
+    if getattr(inf, "likelihood", None) is not None:
+        raise ValueError(
+            f"{refuse} and a `likelihood`, which a likelihood-free sampler does not read; drop it, or declare `sampler: nuts`."
+        )
+
+    def needs(observation: str) -> str:
+        if observation not in observations:
+            raise ValueError(
+                f"{refuse} and reads the observation {observation!r}, which the experiment does not declare (declared: {sorted(observations)})."
+            )
+        return set_literal(sorted(observation_closure(observations, [observation])))
+
+    accesses = {str(key): resolve_config_access(str(key), coupling_keys, external_keys) for key in priors}
+    refuse_unread_by_linear_response(
+        f"inference {name!r}",
+        [key for key, access in accesses.items() if not access.startswith(("dynamics.", "graph.weights", "initial_state."))],
+        linear_responses(observations, [str(distance)]),
+    )
+    declared = dict(iter_parameter_values(getattr(inf, "parameters", None)))
+    threshold = declared.pop("initial_threshold", None)
+    threshold_observation = None
+    unknown = sorted(set(declared) - set(_POPULATION_MONTE_CARLO_SETTINGS))
+    if unknown:
+        raise ValueError(
+            f"{refuse} and the parameters {unknown}, which it does not read; it reads {['initial_threshold', *_POPULATION_MONTE_CARLO_SETTINGS]}."
+        )
+    settings = {setting: _POPULATION_MONTE_CARLO_SETTINGS[setting](value) for setting, value in declared.items()}
+    if threshold is not None:
+        try:
+            settings["initial_threshold"] = float(threshold)
+        except ValueError:
+            threshold_observation = str(threshold)
+    return {
+        "name": name,
+        "priors": [(key, access, dist_expr(getattr(priors[key], "distribution", None))) for key, access in accesses.items()],
+        "distance": str(distance),
+        "distance_needs": needs(str(distance)),
+        "threshold_observation": threshold_observation,
+        "threshold_needs": needs(threshold_observation) if threshold_observation else None,
+        "settings": {setting: literal_code(value) for setting, value in settings.items()},
+        "num_samples": int(inf.num_samples),
+        "seed": int(inf.seed),
+        "n_parallel": getattr(getattr(inf, "execution", None), "batch_size", None) or "auto",
+    }
+
+
 def render_inference(
-    inf: Any, coupling_keys: set[str], external_keys: set[str], derived_names: set[str], network_obs_names: set[str]
+    inf: Any,
+    coupling_keys: set[str],
+    external_keys: set[str],
+    derived_names: set[str],
+    network_obs_names: set[str],
+    asks_for: Callable[[list[str]], str] = lambda names: "",
 ) -> str:
     """Render the body of one Bayesian inference (numpyro NUTS/MCMC), 8-space indented.
 
@@ -4404,11 +4514,17 @@ def render_inference(
     predicted = str((getattr(lik, "predicted", None) or [source])[0])
     sigma = getattr(lik, "sigma", None)
     noise_family = str(getattr(lik, "name", None) or "Normal")
-    sampler = str(getattr(inf, "sampler", None) or "nuts").lower()
+    sampler = sampler_name(inf)
     if sampler != "nuts":
         raise ValueError(
             f"inference {name!r} declares sampler={sampler!r}; the tvboptim backend "
-            f"emits numpyro NUTS only. Declare `sampler: nuts`, or add the mapping."
+            f"draws posteriors with `nuts` and `population_monte_carlo`. Declare one of them, or add the mapping."
+        )
+    if lik is None:
+        raise ValueError(f"inference {name!r} declares sampler: nuts and no `likelihood`, which it scores every draw with.")
+    if getattr(inf, "distance", None) is not None or getattr(inf, "parameters", None):
+        raise ValueError(
+            f"inference {name!r} declares sampler: nuts and a `distance` or `parameters`, which it does not read; `population_monte_carlo` does."
         )
     n_warmup = int(getattr(inf, "num_warmup", None) or 1000)
     n_samples = int(getattr(inf, "num_samples", None) or 1000)
@@ -4423,7 +4539,7 @@ def render_inference(
         if obs in network_obs_names:
             return [f"{indent}{target} = {obs}"]
         tmp = f"_oa{target}"
-        acc = f"compute_all_observations(model_fn({cfg}), {cfg}, settle=result_transient).{obs}"
+        acc = f"compute_all_observations(model_fn({cfg}), {cfg}, settle=result_transient{asks_for([obs])}).{obs}"
         if obs in derived_names:
             return [f"{indent}{target} = {acc}"]
         return [f"{indent}{tmp} = {acc}", f"{indent}{target} = {tmp}.data if hasattr({tmp}, 'data') else {tmp}"]

@@ -90,11 +90,18 @@ ${self.lr_network_inputs(ctx)}\
 </%def>\
 <%def name="lr_fixed_point(out, p, vf, jac, dt, n_settle, n_newton, prefix='_lr_', ind='')">\
 <%doc>
-    Settle the noise-free vector field `vf` from `_lr_x0` under the parameters `p` and bind the result to `out`, then polish it with `n_newton` Newton steps on the symbolic Jacobian `jac` (none when `n_newton` is 0). The settle reaches the right basin; Newton removes its O(dt) residual, so the fixed point matches an fsolve solve, which matters near a bifurcation and under stimulus, where the covariance and Fisher information are sensitive to sub-percent error in it. `prefix` names the emitted step functions and `ind` is the caller's indentation.
+    Settle the noise-free vector field `vf` from `_lr_x0` under the parameters `p` and bind the result to `out`, for `n_settle` steps or until it is at rest, then polish it with `n_newton` Newton steps on the symbolic Jacobian `jac` (none when `n_newton` is 0). At rest means that the distance to the fixed point, as a Newton step measures it, is below 1e-6 of the largest state value; that distance grows where the Jacobian nears singularity, so a state that merely slows down next to a vanished fixed point is not taken for one. The distance must also stay that small under `n_settle` further steps of the linearised model, so a state next to an unstable fixed point settles on until it has left it. Both are measured after 1000 steps and at every doubling of them. The settle reaches the right basin; Newton removes its O(dt) residual, so the fixed point matches an fsolve solve, which matters near a bifurcation and under stimulus, where the covariance and Fisher information are sensitive to sub-percent error in it. `prefix` names the emitted step functions and `ind` is the caller's indentation.
 </%doc>\
-${ind}def ${prefix}settle(_x, _):
-${ind}    return _x + ${dt} * ${vf}(_x, _lr_weights, ${p}), None
-${ind}${out} = jax.lax.scan(${prefix}settle, _lr_x0, None, length=${n_settle})[0]
+${ind}def ${prefix}settle(_carry):
+${ind}    _x, _done, _ = _carry
+${ind}    _total = jnp.clip(2 * _done, 1000, ${n_settle})
+${ind}    _x = jax.lax.fori_loop(_done, _total, lambda _, _y: _y + ${dt} * ${vf}(_y, _lr_weights, ${p}), _x)
+${ind}    _J = ${jac}(_x, _lr_weights, ${p})
+${ind}    _off = jnp.linalg.solve(_J, ${vf}(_x, _lr_weights, ${p}).reshape(-1))
+${ind}    _near = lambda _v: jnp.abs(_v).max() <= 1e-6 * jnp.maximum(jnp.abs(_x).max(), jnp.abs(_lr_x0).max())
+${ind}    _later = lambda: jax.lax.fori_loop(0, ${int(n_settle).bit_length()}, lambda _, _m: _m @ _m, jnp.eye(_J.shape[0]) + ${dt} * _J) @ _off
+${ind}    return _x, _total, jax.lax.cond(_near(_off), lambda: _near(_later()), lambda: False)
+${ind}${out} = jax.lax.while_loop(lambda _c: ~_c[2] & (_c[1] < ${n_settle}), ${prefix}settle, (_lr_x0, 0, False))[0]
 % if n_newton:
 ${ind}def ${prefix}newton(_x, _):
 ${ind}    _f = ${vf}(_x, _lr_weights, ${p})
@@ -277,7 +284,7 @@ ${self.lr_lyapunov('_A', '_Qn', ' ' * 8)}\
     Orchestrator: emit the WHOLE linear-response analysis block from a resolved spec. This keeps the code structure AND its orchestration (which partials, in what order, the operating-point choice, the per-observable loop) in the template — Python only RESOLVES the spec (symbols, params, stimulus, constraint) via linear_response._lr_analysis_spec. `spec` fields: ctx, op_constraint, constraint_expr, time_scale, obs (list of per-observable dicts). Emitted once; every covariance/ psd/fisher observable shares the single operating point (_lr_A / _lr_params).
 </%doc>\
 <% ctx = spec['ctx'] %>\
-_lr_weights = jnp.asarray(network.graph.weights)
+_lr_weights = jnp.asarray(state.graph.weights)
 _lr_params = state.dynamics
 _lr_x0 = jnp.broadcast_to(jnp.reshape(jnp.asarray(state.initial_state.dynamics), (${ctx['n_sv']}, -1)), (${ctx['n_sv']}, _lr_weights.shape[0]))
 ${self.lr_vf(ctx)}\

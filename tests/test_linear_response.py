@@ -188,3 +188,51 @@ def test_settle_step_never_exceeds_the_recipes_own_integration_step(dt, expected
 
     spec = _lr_analysis_spec({}, _model(), {}, None, 1.0, dt)
     assert spec["settle_dt"] == expected
+
+
+def _settled(rate, x0, n_settle=200000):
+    """The fixed point the emitted settle finds for one node of ``dx/dt = rate(x)``, and the steps it took."""
+    import types as _types
+
+    jax = pytest.importorskip("jax")
+    jnp = jax.numpy
+    jax.config.update("jax_enable_x64", True)
+    steps = []
+    body = _render("lr_fixed_point", out="_fp", p="None", vf="_vf", jac="_jac", dt=0.1, n_settle=n_settle, n_newton=8)
+    lax = _types.SimpleNamespace(**{name: getattr(jax.lax, name) for name in ("scan", "fori_loop", "cond")})
+    lax.while_loop = lambda *args: steps.append(out := jax.lax.while_loop(*args)) or out
+    ns = {
+        "jnp": jnp,
+        "jax": _types.SimpleNamespace(lax=lax),
+        "_lr_x0": jnp.array([[x0]]),
+        "_lr_weights": None,
+        "_vf": lambda x, _w, _p: rate(x),
+        "_jac": lambda x, _w, _p: jax.vmap(jax.grad(rate))(x[0])[None],
+    }
+    exec(compile(body, "<settle>", "exec"), ns)
+    return float(ns["_fp"][0, 0]), int(steps[0][1])
+
+
+def test_the_settle_ends_once_the_state_is_at_rest():
+    fixed_point, steps = _settled(lambda x: 3.0 - x, x0=0.0)
+    assert fixed_point == pytest.approx(3.0, abs=1e-12)
+    assert steps == 1000
+
+
+def test_a_state_that_only_slows_down_is_not_taken_for_a_fixed_point():
+    """Next to a fold that has just vanished the state all but stops at 0 for thousands of steps, then moves on to the one fixed point there is, near 10."""
+    fixed_point, steps = _settled(lambda x: 1e-6 + x**2 - 0.1 * x**3, x0=-1.0)
+    assert fixed_point == pytest.approx(10.0, abs=1e-4)
+    assert 30000 < steps < 200000
+
+
+def test_the_settle_takes_its_full_length_where_nothing_comes_to_rest():
+    _, steps = _settled(lambda x: 1.0 + 0.0 * x, x0=0.0, n_settle=5000)
+    assert steps == 5000
+
+
+def test_a_state_next_to_an_unstable_fixed_point_settles_on_until_it_has_left_it():
+    """The state opens a billionth away from the unstable fixed point 0, which it leaves at the rate 0.01, for the stable one at 1."""
+    fixed_point, steps = _settled(lambda x: 0.01 * (x - x**3), x0=1e-9)
+    assert fixed_point == pytest.approx(1.0, abs=1e-9)
+    assert steps > 1000

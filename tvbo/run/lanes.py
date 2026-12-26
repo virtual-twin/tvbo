@@ -206,9 +206,12 @@ def run_lanes(
 
     with computing_at(experiment._declares_x64()):
         ns = experiment.execute("tvboptim") if namespace is None else namespace
-        model_fn, state = settle(experiment, ns, build_network(experiment, ns))
+        network = build_network(experiment, ns)
+        model_fn, state = settle(experiment, ns, network)
         obs_fn = jax.jit(
-            lambda st: tuple(ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st), name)) for name in names)
+            lambda st: tuple(
+                ns._obs_data(getattr(ns.compute_all_observations(model_fn(st), st, network=network), name)) for name in names
+            )
         )
 
         def sweep(values: dict[str, np.ndarray]) -> list[np.ndarray]:

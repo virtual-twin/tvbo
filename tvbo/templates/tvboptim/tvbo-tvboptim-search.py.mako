@@ -8,7 +8,7 @@ monolithic experiment template and inserted only when the strategy is present:
     <%namespace name="search" file="tvbo-tvboptim-search.py.mako"/>
     ...
     % if expl['strategy'] == 'nsga2':
-    ${search.nsga2_body(expl)}
+    ${search.nsga2_body(expl, hands_network)}
     % endif
 
 Resolution (axis→state-path, log10 decode, free-param bounds, metric observations) is done in the experiment template's context blocks (`exp_info['nsga2_axes']`, `refine_infos`); these defs only lay out the code from that clean metadata. The heavy imports (`_np`, `_Problem`, `_NSGA2`, `_pymoo_minimize`, `_HV`) and `device_split` live at the top of the generated module gated by `has_nsga2`; `DataAxis`/`Space`/`ParallelExecution` (has_explorations) and `Parameter`/`BoundedParameter` (has_optimization) are reused. Each `ParallelExecution` takes its pmap and vmap widths from `device_split` at run time, so a declared width runs on the devices that process has.
@@ -27,7 +27,7 @@ def axis_value(expr, transform, col):
     return "10.0 ** %s" % idx if transform == 'log10' else idx
 %>\
 ##
-<%def name="nsga2_body(expl)">\
+<%def name="nsga2_body(expl, hands_network)">\
 <%
     ga = expl['ga']
     axes = expl['nsga2_axes']
@@ -50,7 +50,7 @@ def axis_value(expr, transform, col):
         _space = Space(_batch, mode='zip')
         @jax.jit
         def _obj_fn(_s):
-            _oa = compute_all_observations(model_fn(_s), _s)
+            _oa = compute_all_observations(model_fn(_s), _s${hands_network})
             return Bunch(${obj_bunch})
         _n_pmap, _n_vmap = device_split(${repr(expl['n_parallel'])}, _X.shape[0])
         # One gather for the whole population: the execution already returns it stacked, and pulling it apart per individual costs a device round trip each, once per generation.
@@ -83,7 +83,7 @@ def axis_value(expr, transform, col):
     )
 </%def>\
 ##
-<%def name="refine_body(refine)">\
+<%def name="refine_body(refine, hands_network)">\
 <%
     n = refine['n_nodes']
     fc = obs_acc('_oa', refine['fc_obs'])
@@ -125,7 +125,7 @@ def axis_value(expr, transform, col):
 % endif
 % endfor
                 _final, _ = _refine_opt.run(_s, max_steps=${refine['max_steps']}, chunk_size=${refine['max_steps']}, mode='${refine['opt_mode']}')
-                _oa = compute_all_observations(model_fn(_final), _final)
+                _oa = compute_all_observations(model_fn(_final), _final${hands_network})
                 return Bunch(${', '.join(rets)})
             _n_pmap, _n_vmap = device_split(${refine['n_workers']}, len(_pareto_X))
             _refine_rows = list(ParallelExecution(_optimize_from_seed, Space(_seed, mode='zip'), n_pmap=_n_pmap, n_vmap=_n_vmap).run())
@@ -141,7 +141,7 @@ def axis_value(expr, transform, col):
             fitted_params.${fp['path']} = jnp.asarray(_refine_rows[_starts.selected_lane].${fp['name']}_final)
 % endfor
             post_optimization = _run_compiled(model_fn, fitted_params)
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
             stage_results['${refine['name']}'] = OptimizationResult(
                 name='${refine['name']}',
                 state=fitted_params,

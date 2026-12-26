@@ -2011,7 +2011,7 @@ class OptimizationResult:
 
 
 class InferenceResult:
-    """Result of Bayesian inference (MCMC posterior over parameters).
+    """Result of Bayesian inference (posterior over parameters).
 
     Attributes:
     ----------
@@ -2021,25 +2021,34 @@ class InferenceResult:
         Posterior samples keyed by parameter dotted-name (the ``priors`` keys), each an array of length ``num_samples`` (× ``num_chains``).
     diagnostics : dict
         Sampler diagnostics (per-parameter ``mean``/``std``/``r_hat``/``n_eff`` etc., as returned by ``numpyro.diagnostics.summary``).
+    weights : array or None
+        Normalised weight of each draw, None where the draws count equally.
+    distance : array or None
+        Distance to the data of each draw of a likelihood-free sampler.
+    history : dict
+        What a sampler that works in generations recorded per generation, keyed by quantity.
     """
 
-    def __init__(self, name=None, posterior=None, diagnostics=None, **kwargs):
+    def __init__(self, name=None, posterior=None, diagnostics=None, weights=None, distance=None, history=None, **kwargs):
         self.name = name
         self.posterior = posterior or {}
         self.diagnostics = diagnostics or {}
+        self.weights = weights
+        self.distance = distance
+        self.history = history or {}
         self._extras = kwargs
 
     def mean(self):
-        """Posterior mean per parameter."""
-        import numpy as _np
-
-        return {k: float(_np.asarray(v).mean()) for k, v in self.posterior.items()}
+        """Posterior mean per parameter, weighted where the draws carry weights."""
+        return {k: float(np.average(np.asarray(v), weights=self.weights)) for k, v in self.posterior.items()}
 
     def std(self):
-        """Posterior standard deviation per parameter."""
-        import numpy as _np
-
-        return {k: float(_np.asarray(v).std()) for k, v in self.posterior.items()}
+        """Posterior standard deviation per parameter, weighted where the draws carry weights."""
+        mean = self.mean()
+        return {
+            k: float(np.average((np.asarray(v) - mean[k]) ** 2, weights=self.weights) ** 0.5)
+            for k, v in self.posterior.items()
+        }
 
     def __repr__(self):
         return f"InferenceResult(name={self.name!r}, params={list(self.posterior)})"
@@ -3260,11 +3269,20 @@ class ExperimentResult:
 
         # A posterior joins the container like every other kind, bound as `inference__<name>__posterior__<param>` with its diagnostics per parameter; its parameters share ONE chain of draws, so those axes are bound by name rather than positionally, without which a joint plot of two marginals is an outer product rather than a scatter.
         _draw_dims = {1: ("draw",), 2: ("chain", "draw")}
+        of_inference: dict[str, dict] = {name: {} for name in self.inferences or {}}
         for inf_name, inf in (self.inferences or {}).items():
             for param, samples in (getattr(inf, "posterior", None) or {}).items():
                 da = _numeric_da(_san(param), samples, dims=_draw_dims.get(np.ndim(samples)))
                 if da is not None:
-                    data_vars[f"inference__{_san(inf_name)}__posterior__{_san(param)}"] = da
+                    of_inference[inf_name][f"posterior__{_san(param)}"] = da
+            per_draw = {"weights": getattr(inf, "weights", None), "distance": getattr(inf, "distance", None)}
+            for quantity, values in per_draw.items():
+                if values is not None:
+                    of_inference[inf_name][quantity] = _numeric_da(quantity, values, dims=("draw",))
+            for quantity, values in (getattr(inf, "history", None) or {}).items():
+                of_inference[inf_name][f"history__{_san(quantity)}"] = _numeric_da(
+                    _san(quantity), values, dims=("generation",)
+                )
             for param, stats in (getattr(inf, "diagnostics", None) or {}).items():
                 if not hasattr(stats, "items"):
                     continue
@@ -3272,6 +3290,13 @@ class ExperimentResult:
                     da = _numeric_da(_san(stat), value)
                     if da is not None:
                         data_vars[f"inference__{_san(inf_name)}__diagnostics__{_san(param)}__{_san(stat)}"] = da
+        # Inferences whose axes differ in length keep an axis of their own each, still shared by all variables of one inference, so a draw stays beside its weight.
+        lengths = {(dim, size) for arrays in of_inference.values() for da in arrays.values() for dim, size in da.sizes.items()}
+        contested = [dim for dim in ("chain", "draw", "generation") if sum(name == dim for name, _ in lengths) > 1]
+        for inf_name, arrays in of_inference.items():
+            prefix = f"inference__{_san(inf_name)}__"
+            for quantity, da in arrays.items():
+                data_vars[prefix + quantity] = da.rename({dim: prefix + dim for dim in contested if dim in da.dims})
 
         def _tracked_dims(shape, declared):
             """Axis names for one per-iteration record: the iteration it was taken at, then the axes of the value itself.

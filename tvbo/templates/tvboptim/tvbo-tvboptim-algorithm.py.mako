@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-<%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
-<%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
+<%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values. `reads_analysis` says an observation is computed from an analysis, which that evaluation then takes on the network its caller hands over.</%doc>
+<%page args="stream_plan=None, own_settle=False, memory_monitors=(), reads_analysis=False"/>\
 <%
 from tvbo.codegen import render_expression
 from tvbo.templates.tvboptim.utils import (
@@ -16,6 +16,8 @@ from tvbo.codegen.templater import canonical_observation_ref as _canonical_obser
 _pp = stream_plan if stream_plan is not None else streaming_post_eval_plan(experiment)
 _pp_names = _pp['names']
 _pp_deliverables = _pp['deliverables']
+# An analysis settles from the state it is given, so it takes the opening the evaluated window ran from, not the one the tuning stopped at.
+_evaluated = '_post_state if post_state is not None else state' if reads_analysis else 'state'
 
 # Define jaxcode locally
 _exp_functions = experiment.functions or {}
@@ -530,6 +532,9 @@ def run_${algo_name}(
 % endfor
     post_model_fn: Callable = None,
     post_state: Any = None,
+% if reads_analysis:
+    network: Any = None,  # what the analyses behind the post-tuning observations are evaluated on
+% endif
     run_post_tuning: bool = True,  # set False when called as a nested inner loop
 % if wall_time_budget is not None:
     evaluate_on_stop: bool = False,  # evaluate the tuned model when the budget stops this call, as a staged caller asks of every stage
@@ -974,7 +979,7 @@ def run_${algo_name}(
                 ${repr(_pp_names)}, _streamed if isinstance(_streamed, (tuple, list)) else (_streamed,))}
             post_tuning = None
             post_tuning_observations = compute_all_observations(
-                None, state,
+                None, ${'_post_state, network=network' if reads_analysis else 'state'},
                 only=${set_literal(list(_pp_names) + list(_pp_deliverables))}, precomputed=_stream_vals,
 % if external_inputs:
                 network_obs={${', '.join("'%s': %s" % (n, n) for n in external_inputs)}},
@@ -1002,10 +1007,10 @@ def run_${algo_name}(
 % if external_inputs:
         # Scores against this call's `${', '.join(external_inputs)}`, since the module-level default would score a per-subject run against the wrong target.
         post_tuning_observations = compute_all_observations(
-            post_tuning, state,
-            network_obs={${', '.join("'%s': %s" % (n, n) for n in external_inputs)}}${', settle=_post_settle' if own_settle else ''})
+            post_tuning, ${_evaluated},
+            network_obs={${', '.join("'%s': %s" % (n, n) for n in external_inputs)}}${', settle=_post_settle' if own_settle else ''}${', network=network' if reads_analysis else ''})
 % else:
-        post_tuning_observations = compute_all_observations(post_tuning, state${', settle=_post_settle' if own_settle else ''})
+        post_tuning_observations = compute_all_observations(post_tuning, ${_evaluated}${', settle=_post_settle' if own_settle else ''}${', network=network' if reads_analysis else ''})
 % endif
 % endif
     else:

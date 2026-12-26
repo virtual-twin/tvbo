@@ -3,12 +3,13 @@
 <%namespace name="fn" file="/base/function-def.mako"/>
 <%namespace name="const" file="/base/constants.mako"/>
 <%namespace name="search" file="tvbo-tvboptim-search.py.mako"/>
+<%namespace name="inference" file="tvbo-tvboptim-inference.py.mako"/>\
 <%namespace name="sweep" file="tvbo-tvboptim-sweep.py.mako"/>
 <%namespace name="lyap" file="tvbo-tvboptim-lyapunov.py.mako"/>\
 <%namespace name="compact" file="tvbo-tvboptim-compact-coupling.py.mako"/>\
 <%namespace name="delay_carry" file="tvbo-tvboptim-delay-carry.py.mako"/>\
 <%namespace name="events" file="/base/model-events.mako"/>\
-<%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)">\
+<%def name="forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observation_names)">\
 <% from tvbo.templates.tvboptim.utils import monitor_class_name %>\
         observations = Bunch()
 % for obs_name in observation_names:
@@ -22,8 +23,12 @@
 % endif
 % endfor
 
+% if analysis_observation_names:
+        # Analysis observations operate on the solve or the loss, not on result.data.
+        observations.update(compute_analysis_observations(state, network, settle=result_transient))
+% endif
         # Seeded with the traced values above, so a derived observation reads what a fit would, not an eager recomputation.
-        _all_obs = compute_all_observations(result, state, settle=result_transient, precomputed={_n: observations[_n] for _n in ${repr(sorted(n for n in traced_observation_names if n in observation_names))}})
+        _all_obs = compute_all_observations(result, state, settle=result_transient, precomputed={_n: observations[_n] for _n in ${repr(sorted(set(traced_observation_names) & set(observation_names) | set(analysis_observation_names)))}})
 % for obs_name in sorted(derived_observation_names):
         observations.${obs_name} = _all_obs.${obs_name}
 % endfor
@@ -216,7 +221,7 @@ time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, sampler_name, resolve_population_monte_carlo, linear_responses, refuse_unread_by_linear_response, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -428,6 +433,7 @@ has_optimization = len(optim_list) > 0
 # === Bayesian inference metadata ===
 inference_list = list(experiment.inferences.values()) if getattr(experiment, 'inferences', None) else []
 has_inference = len(inference_list) > 0
+has_population_monte_carlo = any(sampler_name(_inf) == 'population_monte_carlo' for _inf in inference_list)
 
 # === Algorithm metadata (FIC, etc.) ===
 # Schema: experiment.algorithms is multivalued dict
@@ -598,6 +604,17 @@ for _trn, _tro in trial_reduced_dict.items():
 observations = {n: o for n, o in _all_observations.items() if not _is_derived(o, experiment) and n not in analysis_observation_names and n not in trial_reduced_names}
 derived_observations_dict = {n: o for n, o in _all_observations.items() if _is_derived(o, experiment) and n not in analysis_observation_names and n not in trial_reduced_names}
 derived_observation_names = set(derived_observations_dict.keys())
+# The analyses a derived observation reads, evaluated ahead of it, and the derived observations that read them.
+sourced_analyses = sorted(observation_closure(_all_observations, derived_observation_names) & analysis_observation_names)
+analysis_readers = sorted(n for n in derived_observation_names if observation_closure(_all_observations, [n]) & analysis_observation_names)
+hands_network = ', network=network' if sourced_analyses else ''
+
+
+def asks_for(names):
+    """The argument that restricts `compute_all_observations` to what *names* read, so a caller that holds no network reaches no analysis it does not need; empty where no observation reads one."""
+    return f", only={set_literal(observation_closure(_all_observations, names))}" if sourced_analyses else ''
+
+
 # `record: false` marks an observation the recipe computes but does not keep: evaluated per grid point for its dependents, dropped before the sweep stacks the bundle.
 unrecorded_observation_names = {n for n, o in _all_observations.items() if getattr(o, 'record', None) is False}
 
@@ -1398,6 +1415,9 @@ from tvbo.run.timing import RunTiming
 % endif
 % if has_inference:
 from tvbo.data.types import InferenceResult
+% if has_population_monte_carlo:
+from tvbo.templates.tvboptim.population_monte_carlo import population_monte_carlo
+% endif
 import numpyro
 import numpyro.distributions as dist
 % endif
@@ -2288,6 +2308,9 @@ def run_simulation(
             reduce=_stream_reduction(${repr(_base_stream_names)}, dt, settle=_settle_rows(result_transient)),
         )
         _stream_vals = dict(zip(${repr(_base_stream_names)}, ${timed('integration', '_run_compiled(_stream_fn, state)')}))
+% if analysis_observations_dict:
+        _stream_vals.update(compute_analysis_observations(state, network, settle=result_transient))
+% endif
         observations = Bunch(**_stream_vals)
         _all_obs = compute_all_observations(
             None, state, only=${repr(sorted(derived_observation_names))}, precomputed=_stream_vals)
@@ -2304,13 +2327,7 @@ def run_simulation(
         % if _state_only_aux:
         result = _realign_state_auxiliaries(result, network.params.dynamics)
         % endif
-${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
-% endif
-
-        # Analysis observations (operate on the solve/loss, not result.data)
-% if analysis_observations_dict:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=result_transient).items():
-            observations[_an_name] = _an_val
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observation_names)}
 % endif
 
     return Bunch(
@@ -2493,7 +2510,7 @@ def _rebuilt_on(network, graph, history=_OWN_HISTORY):
         history=getattr(network, "_history", None) if history is _OWN_HISTORY else history,
         external_input=network.externals,
     )
-% if (has_explorations or has_algorithms) and has_transient:
+% if (has_explorations or has_algorithms or has_population_monte_carlo) and has_transient:
 <%
     # A settle folds to its tail wherever blocking cannot change it: on the block grain the base run already draws its settle noise on, or with no noise to draw.
     _settle_folds = solver_block != 'None' or not has_noise
@@ -2691,6 +2708,22 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 % endif
 % endfor
 
+% if analysis_observations_dict:
+    # Analyses asked for by name and those the derived observations below read, unless the caller handed them in `precomputed`.
+    _asked = {_n for _n in ${repr(sorted(analysis_observation_names))} if _n in (analysis_names or ()) or _n in (only or ())}
+% if sourced_analyses:
+    if only is None or not ${set_literal(analysis_readers)}.isdisjoint(only):
+        _asked |= ${set_literal(sourced_analyses)}
+% endif
+    _asked -= set(obs)
+    if _asked:
+        if network is None:
+            raise ValueError(f"the observations ${analysis_readers} read the analyses {sorted(_asked)}, which are evaluated on the network; this path hands compute_all_observations no `network`")
+        _analyses = compute_analysis_observations(state, network, settle=settle)
+        for _an_name in _asked:
+            obs[_an_name] = _analyses[_an_name]
+
+% endif
     # Derived observations in dependency order: one whose source is itself derived must follow it, or its `hasattr(obs, src)` guard is false and it is silently skipped.
 % for dobs_name in sorted_derived_obs_names:
 <% dobs = derived_observations_dict[dobs_name] %>\
@@ -2884,14 +2917,6 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
 % endif
 % endif
 % endfor
-% if analysis_observations_dict:
-
-    # Evaluated at this call's state, so a per-cell observable records the diagnostic at each swept operating point.
-    if analysis_names:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=settle).items():
-            if _an_name in analysis_names:
-                obs[_an_name] = _an_val
-% endif
 
     return obs
 
@@ -2924,12 +2949,12 @@ def compute_analysis_observations(state, network, settle=None):
             }
             break
 %>
-${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=_op_constraint, external_keys=external_input_keys, has_noise=has_noise)}
+${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_default, dt, solver_kwargs_str, model=model, time_si_factor=time_si_factor, events=(dict(experiment.events) if experiment.events else {}), op_constraint=_op_constraint, external_keys=external_input_keys, has_noise=has_noise, asks_for=asks_for)}
     return obs
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors, reads_analysis=bool(sourced_analyses)"/>
 
 
 % if has_optimization:
@@ -3177,13 +3202,23 @@ def run_optimization(
     )
     _use_stream = obs_type != 'function_call' and not obs_name and _all_recorded_streaming and _cells_can_stream   # a recorded list that streams whole needs no materialised observation beside it
     _stream_names = _rec_stream
-    # A cell that settles under its own values and records an analysis observation hands on the state its window opened from, which is where that observation is taken.
-    _cell_hands_opening = has_transient and not _use_stream and any(r in analysis_observation_names for r in expl['record'])
+    # What a cell's observable reads, None where it bundles every declared observation.
+    _cell_reads = expl['record'] or [a['obs'] for a in obs_args if a.get('obs')] or ([obs_name] if obs_name else None if bundles_observations else [])
+    _cell_reads_analysis = bool(sourced_analyses) if _cell_reads is None else bool(observation_closure(_all_observations, _cell_reads) & analysis_observation_names)
+    refuse_unread_by_linear_response(
+        f"exploration {expl['name']!r}",
+        [ax['name'] for ax in expl['axes'] if ax.get('is_coupling') or ax.get('is_noise') or ax.get('external_key') or (ax.get('is_network') and ax.get('graph_leaf') != 'weights')],
+        linear_responses(_all_observations, derived_observation_names & set(derived_observation_names if _cell_reads is None else _cell_reads)),
+    )
+    # A cell that settles under its own values and reads an analysis observation hands on the state its window opened from, which is where that observation is taken.
+    _cell_hands_opening = has_transient and not _use_stream and _cell_reads_analysis
+    _cell_result = 'result, settle, _opened' if _cell_hands_opening else 'result, settle'
+    _cell_observations = f"compute_all_observations(result, {'_opened' if _cell_hands_opening else 's'}, settle=settle{asks_for(_cell_reads) if _cell_reads else ''}{', network=_network' if _cell_reads_analysis else ''})"
     _stream_bs = streaming_block_size([_reductions.get(r) for r in _rec_stream], declared=expl.get('block_size'))
     # A sweep bundling every declared observation, or scoring a function of them, streams the base run's set whenever the base run does, so each cell's values are the ones the base run reports.
     _bundle_fully_stream = bundles_observations and _base_stream and not stochastic_param_info and not _element_axes_present and not analysis_observation_names
     # A streamed observation folds to its bare value, so a function reading another of its outputs keeps the materialise path, where the monitor result carries it.
-    _call_stream = (obs_type == 'function_call' and _base_stream and _cells_can_stream
+    _call_stream = (obs_type == 'function_call' and _base_stream and _cells_can_stream and not _cell_reads_analysis
                     and not any(a.get('obs') in _base_stream_names and a.get('key') not in (None, 'data') for a in obs_args))
     # prepare() sizes the delay buffer once from the base graph, so every axis that can lengthen a delay is read here, outside jit. A swept weight feeds no delay.
     _speed_axes = [ax for ax in expl['axes'] if ax.get('is_network') and ax.get('graph_leaf') == 'speed']
@@ -3316,7 +3351,7 @@ def ${expl['name']}(state, model_fn, settle=None${', opening=None' if has_transi
 % endif
 
 % if expl['strategy'] == 'nsga2':
-${search.nsga2_body(expl)}\
+${search.nsga2_body(expl, ', network=_network' if sourced_analyses else '')}\
 % elif expl.get('branch_seed'):
 ${sweep.branch_analysis_body(expl, dt, warmstart_solver_kwargs)}\
 % elif expl['sweep_seeding'] == 'from_previous':
@@ -3531,13 +3566,13 @@ ${render_recorded_observable(expl['record'], derived_observation_names, network_
 %>
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
+        ${_cell_result} = _expl_cell(s)
 % for obs in sorted(simulated_obs):
         _${obs} = _warmed(${monitor_class_name(obs)}(), settle)(result)
 % endfor
 % if needs_all_obs:
         # Compute all observations to get derived observations
-        _all_obs = compute_all_observations(result, s, settle=settle)
+        _all_obs = ${_cell_observations}
 % endif
 <%
     def _call_args(streamed):
@@ -3589,13 +3624,13 @@ ${folded_cells(_call_folded, _base_bs)}
     # Host pipeline callables cannot trace under jit: jit only the solves.
     _expl_cell_jit = jax.jit(_expl_cell)
     def observable_fn(s):
-        result, settle = _expl_cell_jit(s)
-        return keep_recorded(compute_all_observations(result, s, settle=settle))
+        ${_cell_result} = _expl_cell_jit(s)
+        return keep_recorded(${_cell_observations})
 % else:
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
-        return keep_recorded(compute_all_observations(result, s, settle=settle))
+        ${_cell_result} = _expl_cell(s)
+        return keep_recorded(${_cell_observations})
 % endif
 % if _bundle_fully_stream:
     if _network is not None:
@@ -3626,8 +3661,8 @@ ${folded_cells(_base_stream_names, _base_bs)}
     # ${obs_name} is a derived observation - use compute_all_observations
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
-        all_obs = compute_all_observations(result, s, settle=settle)
+        ${_cell_result} = _expl_cell(s)
+        all_obs = ${_cell_observations}
 % if output_key:
         obs_result = getattr(all_obs, '${obs_name}', None)
         if hasattr(obs_result, '${output_key}'):
@@ -3643,7 +3678,7 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % else:
     @jax.jit
     def observable_fn(s):
-        result, settle = _expl_cell(s)
+        ${_cell_result} = _expl_cell(s)
         obs_result = _warmed(${obs_class}(), settle)(result)
 % if output_key:
         return obs_result['${output_key}'] if isinstance(obs_result, dict) else obs_result.data
@@ -4418,13 +4453,7 @@ def run_experiment(
         observations = sim_result.observations
 % else:
     if run_main and result is not None:
-${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names)}
-
-        # Analysis observations (operate on the solve/loss, not result.data)
-% if analysis_observations_dict:
-        for _an_name, _an_val in compute_analysis_observations(state, network, settle=result_transient).items():
-            observations[_an_name] = _an_val
-% endif
+${forward_observations(observation_names, network_observation_names, derived_observation_names, traced_observation_names, analysis_observation_names)}
     else:
         observations = None
 % endif
@@ -4880,6 +4909,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endfor
                         post_model_fn=post_model_fn,
                         post_state=post_state,
+% if sourced_analyses:
+                        network=network,
+% endif
 % if algo_needs_buffers:
 % for src_obs in algo_source_obs_needed:
                         ${src_obs}_buffer=_stage_${src_obs}_buffer,
@@ -4968,6 +5000,9 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endfor
                     post_model_fn=post_model_fn,
                     post_state=post_state,
+% if sourced_analyses:
+                    network=network,
+% endif
 % if algo_needs_buffers:
 % for src_obs in algo_source_obs_needed:
 % if has_deps:
@@ -5036,6 +5071,15 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                 main_result.observations = Bunch()
             for _an_name, _an_val in compute_analysis_observations(algo_result.state, network, settle=result_transient).items():
                 main_result.observations[_an_name] = _an_val
+% if sourced_analyses:
+            # An observation that reads an analysis may read the simulation too, so it is the one the evaluation after tuning took, with the analyses it read.
+            _tuned = getattr(getattr(algo_result, 'post_tuning', None), 'observations', None) or {}
+            for _n in ${repr(sourced_analyses + analysis_readers)}:
+                if _n in _tuned:
+                    main_result.observations[_n] = _tuned[_n]
+                elif _n in ${set_literal(analysis_readers)} and main_result.observations.pop(_n, None) is not None:
+                    logger.warning(f"{_n} is left out: it reads an analysis, and no evaluation after tuning took it at the tuned parameters")
+% endif
 % endif
     % endif
 
@@ -5114,7 +5158,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             # SAME compute_all_observations path as the diagnostics, so it is byte-identical to
             # the `loss` observation and stays backend-independent (no monitor-class references).
             def loss_fn(state):
-                _obs = compute_all_observations(_opt_model_fn(state), state, settle=result_transient)
+                _obs = compute_all_observations(_opt_model_fn(state), state, settle=result_transient${asks_for([a['obs_name'] for a in _lf_args if a['type'] == 'observation'])})
 <%
     _recon_idx = context.get('dataset_reconcile_indices') or {}
     # A by_label target carries a keyed gather, so the simulated observables are gathered onto the same shared nodes.
@@ -5154,7 +5198,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % endif
 
 % if has_refine:
-${search.refine_body(refine_info)}\
+${search.refine_body(refine_info, hands_network)}\
             results['optimizations'] = stage_results
             for _rk in list(stage_results.keys()):
                 if not str(_rk).startswith('_'):
@@ -5210,7 +5254,7 @@ stage_lr = stage['learning_rate']
 
             # Run simulation with fitted parameters from this stage
             _post_${stage_name} = _run_compiled(_opt_model_fn, _fitted_${stage_name})
-            _post_${stage_name}_obs = compute_all_observations(_post_${stage_name}, _fitted_${stage_name})
+            _post_${stage_name}_obs = compute_all_observations(_post_${stage_name}, _fitted_${stage_name}${hands_network})
 
             # Use OptimizationResult for each stage
             _stage_hyperparams = Bunch(
@@ -5282,7 +5326,7 @@ stage_lr = stage['learning_rate']
             _starts = starts_result(_fitted_lanes, _lane_record, ${repr(_paths)}, _start_values, ${_si['repetitions']})
             fitted_params = select_lane(_fitted_lanes, ${repr(_paths)}, _starts.selected_lane${', key=_lane_keys[_starts.selected_lane]' if has_noise else ''})   # simulated under the noise its fit integrated with
             post_optimization = _run_compiled(_opt_model_fn, fitted_params)
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
             _opt_name = '${loss_functions[0]["opt_name"] if loss_functions else "optimization"}'
             _opt_result = OptimizationResult(
                 name=_opt_name,
@@ -5326,7 +5370,7 @@ stage_lr = stage['learning_rate']
             post_optimization = _run_compiled(_opt_model_fn, fitted_params)
 
             # Compute ALL observations from post-optimization simulation
-            post_optimization_observations = compute_all_observations(post_optimization, fitted_params)
+            post_optimization_observations = compute_all_observations(post_optimization, fitted_params${hands_network})
 
             # Store optimization result using OptimizationResult class
             _opt_name = '${loss_functions[0]["opt_name"] if loss_functions else "optimization"}'
@@ -5348,7 +5392,7 @@ stage_lr = stage['learning_rate']
 % if trajectory_observations:
             _iterate_model_fn = _opt_model_fn  # traced under jax.lax.map, so compiled with the batch
             def _observe_iterate(_s):
-                return compute_all_observations(_iterate_model_fn(_s), _s, only=${set_literal(trajectory_closure)})
+                return compute_all_observations(_iterate_model_fn(_s), _s, only=${set_literal(trajectory_closure)}${hands_network})
 
             _n_iterates = len(_opt_result.state_trajectory or ())
             _log(f"  Simulating {_n_iterates} saved iterates for ${', '.join(trajectory_observations)}...")
@@ -5367,9 +5411,13 @@ stage_lr = stage['learning_rate']
 
     % if has_inference:
     if mode in ('inference', 'all'):
-        _log("STEP 5: Running Bayesian inference (MCMC)...")
+        _log("STEP 5: Running Bayesian inference...")
 % for _inf in inference_list:
-${render_inference(_inf, coupling_keys, external_input_keys, set(derived_observation_names), set(network_observation_names))}
+% if sampler_name(_inf) == 'population_monte_carlo':
+${inference.population_monte_carlo_body(resolve_population_monte_carlo(_inf, _all_observations, coupling_keys, external_input_keys), has_noise, has_transient)}
+% else:
+${render_inference(_inf, coupling_keys, external_input_keys, set(derived_observation_names), set(network_observation_names), asks_for)}
+% endif
 % endfor
         _log(f"  Inference complete. Posteriors: {list(results.get('inferences', Bunch()).keys())}")
     % endif
