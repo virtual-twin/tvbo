@@ -12,11 +12,9 @@ Demonstrates graded synaptic transmission using `<gradedSynapse>` — the postsy
 
 ```{python}
 
-import urllib.request
+from tvbo.adapters.neuroml import read_neuroml_example
 
-url = "https://raw.githubusercontent.com/NeuroML/NeuroML2/master/examples/NML2_AnalogSynapses.nml"
-with urllib.request.urlopen(url) as resp:
-    text = resp.read().decode()
+text = read_neuroml_example("NML2_AnalogSynapses.nml")
 
 for line in text.split('\n'):
     stripped = line.strip()

@@ -110,6 +110,7 @@ def test_the_credit_is_the_figures_acknowledgement_else_the_studys_authors():
     )
     assert _credit(figure, study) == "Reproduced from Lovelace 2000, CC BY 4.0"
     assert _credit(dm.Figure(name="fig-1_desc-x"), dm.SimulationStudy(citekey="Toy2000")) == "Toy2000 (c)"
+    assert _credit(dm.Figure(name="fig-1_desc-x"), dm.SimulationStudy(key="Toy2000")) == "Toy2000 (c)"
 
 
 def test_a_misspelled_figure_name_is_refused(study):
@@ -139,3 +140,76 @@ def test_a_figure_that_cannot_be_composed_fails_its_own_line_and_the_summary_sti
     assert result.exit_code == 1
     assert "FAILED fig-1_desc-reproduced: fig-1_desc-reproduced.pdf cannot be composed" in result.output
     assert "0 composite(s) staged, 1 without a published counterpart, 1 failed." in result.output
+
+
+def test_a_render_composes_the_comparison_anew_and_a_failed_one_leaves_none(study, monkeypatch):
+    """The comparison shows the figure on disk after every render: the new one, or none where the figure failed to draw."""
+    from tvbo.adapters import bsplot
+
+    composite = study / "sourcedata/original_study/fig_comparisons/fig-1_desc-reproduced_ab.png"
+    render = ["figure", "render", str(study / "Toy2000.yaml"), "--name", "fig-1_desc-reproduced"]
+    _image(composite, (10, 10), "red")
+    assert CliRunner().invoke(app, render).exit_code == 0
+    assert Image.open(composite).width > 10
+
+    before = composite.read_bytes()
+    assert CliRunner().invoke(app, [*render, "--out", str(study / "elsewhere")]).exit_code == 0
+    assert composite.read_bytes() == before
+
+    def broken(*args, **kwargs):
+        raise ValueError("cannot draw")
+
+    monkeypatch.setattr(bsplot, "render", broken)
+    assert CliRunner().invoke(app, render).exit_code != 0
+    assert not composite.exists()
+
+
+def test_a_study_run_composes_the_comparison_of_a_figure_included_from_another_study(study, tmp_path):
+    """The included figure's published original is a path of the study it was written in, for a run as for a render."""
+    import tvbo
+    from tvbo.run import study as study_run
+
+    (study / "spec").mkdir()
+    (study / "spec/fig-1_figure.yaml").write_text(
+        "name: fig-1_desc-included\nreference_image: sourcedata/original_study/img/fig_01.png\nlayout: a\npanels: {a: {kind: cartesian}}\n"
+    )
+    holder = tmp_path / "Holder"
+    holder.mkdir()
+    recipe = holder / "Holder.yaml"
+    recipe.write_text(
+        "tvbo_class: tvbo:SimulationStudy\nkey: Holder\nfigures:\n  - !include ../Toy2000/spec/fig-1_figure.yaml\n"
+    )
+    study_run.render_study_figures(tvbo.SimulationStudy.from_file(str(recipe)), str(recipe))
+    assert (holder / "sourcedata/original_study/fig_comparisons/fig-1_desc-included_ab.png").is_file()
+
+
+def test_a_render_in_a_plain_folder_composes_too(study):
+    """A recipe beside its figures is enough: the comparison needs no dataset description."""
+    (study / "dataset_description.json").unlink()
+    result = CliRunner().invoke(app, ["figure", "render", str(study / "Toy2000.yaml")])
+    assert result.exit_code == 0, result.output
+    assert (study / "sourcedata/original_study/fig_comparisons/fig-1_desc-reproduced_ab.png").is_file()
+
+
+def test_a_comparison_that_cannot_be_composed_again_is_kept(study):
+    """Neither a refused request nor a published original missing on this machine removes a composite."""
+    composite = study / "sourcedata/original_study/fig_comparisons/fig-1_desc-reproduced_ab.png"
+    _image(composite, (10, 10), "red")
+    ab = ["figure", "ab", str(study / "Toy2000.yaml")]
+    assert CliRunner().invoke(app, [*ab, "--figure", "fig-1_desc-reproduced,fig-X1_desc-ours"]).exit_code != 0
+    assert Image.open(composite).size == (10, 10)
+    (study / "sourcedata/original_study/img/fig_01.png").unlink()
+    assert CliRunner().invoke(app, ab).exit_code == 1
+    assert composite.is_file()
+
+
+@pytest.mark.parametrize("heading", ["Original", "Original\nReproduced from Lovelace 2000"])
+def test_the_headings_of_a_wide_pair_are_not_cut(tmp_path, heading):
+    """The strip above two very wide panes holds the whole heading, with white left above the letters."""
+    from tvbo.utils.figure_compare import Pane, side_by_side
+
+    _image(tmp_path / "wide.png", (1600, 100), "white")
+    row = side_by_side([Pane(tmp_path / "wide.png", heading), Pane(tmp_path / "wide.png", "Ours")], tmp_path / "ab.png")
+    pixels = np.asarray(Image.open(row).convert("L"))
+    assert (pixels < 128).any()
+    assert (pixels[:2] > 250).all()
