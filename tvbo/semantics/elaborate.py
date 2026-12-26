@@ -40,6 +40,19 @@ def elaborate(experiment):
     return elaborated
 
 
+def default_coupling(model=None):
+    """The coupling a network gets that needs one and names none, the one *model* requires, else ``Linear``: filled in, because backends need its expressions and parameters and not just its name."""
+    from tvbo.datamodel import Coupling
+
+    return (copy.deepcopy(getattr(model, "requires_coupling", None)) or Coupling(iri="tvbo:Linear")).enrich()
+
+
+def is_default_coupling(coupling) -> bool:
+    """Whether *coupling* computes what `default_coupling` does without a model, beside the slots `elaborate` resolves from the model and the network."""
+    resolved = {"incoming_states", "local_states", "delayed", "post_expression"}
+    return coupling.model_dump(exclude=resolved) == default_coupling().model_dump(exclude=resolved)
+
+
 def _resolve_coupling(experiment) -> None:
     """Give a network that needs a coupling one, fill each coupling from the function it names, and tell each what it reads.
 
@@ -49,7 +62,6 @@ def _resolve_coupling(experiment) -> None:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
     """
     from tvbo.adapters.base import declared_node_count
-    from tvbo.datamodel import Coupling
     from tvbo.semantics.coupling import transmitted_states
     from tvbo.templates.base.utils import get_coupling_terms
     from tvbo.utils import network_couplings
@@ -59,8 +71,8 @@ def _resolve_coupling(experiment) -> None:
     for coupling in network_couplings(network).values():
         coupling.fill_function()
     if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        default = copy.deepcopy(dynamics.requires_coupling) or Coupling(iri="tvbo:Linear")
-        network.coupling[default.name] = default.enrich()
+        default = default_coupling(dynamics)
+        network.coupling[default.name] = default
     for coupling in network_couplings(network).values():
         coupling.post_expression = coupling.fill_post_expression().post_expression
     _report_deviating_couplings(experiment)

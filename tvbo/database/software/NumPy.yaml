@@ -12,15 +12,21 @@ programming_language:
 - Python
 backends:
   python:
-    label: NumPy
+    label: Python (NumPy)
     aliases:
     - numpy
     performs:
     - ODEIntegration
-    - SDEIntegration
+    - DDEIntegration
     supports:
     - NumPyExecution
     - ExperimentEvents
+    - DelayHistoryBuffer
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
   gillespie:
     label: Gillespie
     aliases:

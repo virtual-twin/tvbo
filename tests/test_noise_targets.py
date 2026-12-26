@@ -14,6 +14,7 @@ import pytest
 
 from tvbo import SimulationExperiment
 from tvbo.classes.noise import Noise
+from tvbo.export.registry import refuse_undrawn_noise
 
 SIGMA = 0.002
 DT = 0.1
@@ -145,6 +146,23 @@ def test_a_backend_that_draws_no_noise_refuses_it_by_name(backend, targets):
     experiment = _column(targets)
     with pytest.raises(NotImplementedError, match=message):
         experiment.run(backend) if backend in ("pyrates", "python") else experiment.render_code(backend)
+
+
+def test_brian2_refuses_the_noise_of_the_whole_run():
+    """Brian2 draws the noise a state variable declares itself and never reads ``integration.noise``, so it refuses one, by `render` and by `run` alike."""
+    experiment = _column(["y4"])
+    for start in (experiment.render_code, experiment.run):
+        with pytest.raises(
+            NotImplementedError, match=r"brian2 backend draws only the noise a state variable declares itself.*Declare `noise`"
+        ):
+            start("brian2")
+
+
+def test_brian2_passes_over_a_noise_no_state_variable_takes():
+    """Where each targeted state variable declares its own amplitude, ``integration.noise`` drives nothing on any backend, so Brian2 has nothing to drop."""
+    experiment = _column(["y4"])
+    experiment.dynamics.state_variables["y4"].noise = Noise(parameters={"sigma": {"value": 0.01}})
+    refuse_undrawn_noise(experiment, "brian2")
 
 
 def test_the_report_states_the_targets():

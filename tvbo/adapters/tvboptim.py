@@ -13,6 +13,8 @@ import numpy as np
 
 from tvbo.adapters.base import (
     BaseAdapter,
+    coupling_evaluation_in_effect,
+    declared_node_count,
     dense_matrix,
     edge_needs,
     post_step_resets,
@@ -28,13 +30,13 @@ from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_p
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
 
-# Canonical integration method -> tvboptim native solver. Keyed by the name `tvbo.utils.integration_method` resolves a recipe's spelling to, so the accepted spellings are written down once, for every backend, rather than once per template.
+# Canonical integration method -> the tvboptim native solver, or the diffrax method `adaptive_solver` steps by. Keyed by the name `tvbo.utils.integration_method` resolves a recipe's spelling to, so the accepted spellings are written down once, for every backend, rather than once per template.
 SOLVER_MAP = {
     "Euler": "Euler",
     "Heun": "Heun",
     "RungeKutta4thOrder": "RungeKutta4",
-    "Dopri5": "DiffraxSolver",
-    "Tsit5": "DiffraxSolver",
+    "Dopri5": "Dopri5",
+    "Tsit5": "Tsit5",
 }
 
 
@@ -53,14 +55,28 @@ def solver_class(method) -> str:
     return SOLVER_MAP[canonical]
 
 
-def model_event_resets(model, *solver_classes: str) -> list:
-    """The events of *model* that `ModelEventSolver` applies after each step of the solvers named *solver_classes*, refused naming the event where one is a Diffrax solver, which steps inside diffrax where no wrapper reaches the state."""
-    resets = post_step_resets(model, "tvboptim")
-    if "DiffraxSolver" in solver_classes:
-        refuse_model_events(
-            resets, "tvboptim", "an adaptive Diffrax solver steps inside diffrax, where no per-step wrapper reaches the state"
-        )
-    return resets
+def tolerances(integration) -> dict[str, float]:
+    """The error tolerances *integration* declares for an adaptive method, by the names `tvbo.classes.solver_wrappers.adaptive_solver` takes them under."""
+    return {slot: float(BaseAdapter.declared_integration(integration, slot)) for slot in ("abs_tol", "rel_tol")}
+
+
+def solver_source(method, integration) -> tuple[str, str]:
+    """The import line and the solver class, as Python source, that integrate by *method*: tvboptim's own class for a fixed-step method, `tvbo.classes.solver_wrappers.adaptive_solver` at *integration*'s tolerances for an adaptive one."""
+    name = solver_class(method)
+    if BaseAdapter.is_fixed_step(method):
+        return f"from tvboptim.experimental.network_dynamics.solvers import {name}", name
+    arguments = ", ".join(f"{slot}={value!r}" for slot, value in tolerances(integration).items())
+    return "from tvbo.classes.solver_wrappers import adaptive_solver", f"adaptive_solver({name!r}, {arguments})"
+
+
+def solver_type(method, integration):
+    """The solver class `solver_source` names, itself."""
+    from tvboptim.experimental.network_dynamics import solvers
+
+    from tvbo.classes.solver_wrappers import adaptive_solver
+
+    name = solver_class(method)
+    return getattr(solvers, name) if BaseAdapter.is_fixed_step(method) else adaptive_solver(name, **tolerances(integration))
 
 
 class TvboptimAdapter(BaseAdapter):
@@ -656,11 +672,11 @@ def _seed_group_noise(config, het, seed: int) -> None:
 def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kwargs):
     """Run a heterogeneous ``SimulationExperiment`` on tvboptim, in process.
 
-    Builds a ``HeterogeneousNetwork`` from the experiment's network, integrates with a native fixed-step solver, and returns an ``ExperimentResult`` whose integration ``TimeSeries`` carries a per-group variable union (see :func:`_heterogeneous_solution_to_dataarray`). This is the P1 path that lets ``exp.run("tvboptim")`` handle heterogeneous networks without the codegen experiment template (that is a later milestone). *seed* overrides the recipe's ``execution.random_seed``. Unknown ``kwargs`` (e.g. ``benchmark``, ``mode``) are accepted and ignored.
+    Builds a ``HeterogeneousNetwork`` from the experiment's network, integrates it by the declared method (`solver_class`), and returns an ``ExperimentResult`` whose integration ``TimeSeries`` carries a per-group variable union (see :func:`_heterogeneous_solution_to_dataarray`). This is the P1 path that lets ``exp.run("tvboptim")`` handle heterogeneous networks without the codegen experiment template (that is a later milestone). *seed* overrides the recipe's ``execution.random_seed``. Unknown ``kwargs`` (e.g. ``benchmark``, ``mode``) are accepted and ignored.
 
     The window is `BaseAdapter.get_integration_info`'s, as on every other backend: ``transient_time`` is integrated ahead of the measured ``duration`` in the same scan, and the result's ``.data`` is the measured window with the settle kept on ``.transient``.
     """
-    from tvboptim.experimental.network_dynamics import prepare, solvers
+    from tvboptim.experimental.network_dynamics import prepare
 
     from tvbo.classes.software import Backend
     from tvbo.data.types import ExperimentResult, SimulationResult
@@ -691,13 +707,10 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     )
 
     n_steps = max(1, n_transient + window["n_measured"])
-    _cls = solver_class(method)
-    if _cls == "DiffraxSolver":  # takes the diffrax solver to wrap, not a block size, so it is not buildable here
-        raise NotImplementedError(
-            f"integration method {method!r} is integrated by an adaptive Diffrax solver, which the heterogeneous "
-            "path does not construct; declare a fixed-step method (Euler, Heun, RungeKutta4thOrder)"
-        )
-    solver = getattr(solvers, _cls)(block_size=min(100, n_steps))
+    evaluation = coupling_evaluation_in_effect(experiment.integration, declared_node_count(network))
+    solver = solver_type(method, experiment.integration)(
+        block_size=min(100, n_steps), recompute_coupling_per_stage=evaluation == "per_stage"
+    )
     _factors, _axis = _correlated_noise_factors(lib, het, context=experiment)
     if _factors is not None:
         from tvbo.classes.correlated_noise import CorrelatedNoiseSolver

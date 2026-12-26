@@ -15,14 +15,23 @@ import tvbo.datamodel.pydantic as P
 from tvbo.adapters import bsplot
 
 
+def _write_distances(root, seed, target):
+    """Write the value of each region into the container the panel reads."""
+    from tvbo.data.dataref import analysis_container_path
+    from tvbo.utils.study_layout import study_path
+
+    results = study_path("results", root=root)
+    results.mkdir(parents=True, exist_ok=True)
+    xr.Dataset({"distance": ("region", [seed, target])}, coords={"region": ["seed", "target"]}).to_netcdf(
+        analysis_container_path(results, "distances"), engine="h5netcdf"
+    )
+
+
 @pytest.fixture
 def study(tmp_path):
     """A two-region atlas in MNI millimetres and a value per region, `seed` far below `target`."""
     import nibabel as nib
     import yaml
-
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
 
     seg = np.zeros((20, 24, 20), dtype=np.int16)
     seg[3:9, 6:18, 6:14] = 1
@@ -33,11 +42,7 @@ def study(tmp_path):
     entities = {"seed": {"originalLookupLabel": 1}, "target": {"originalLookupLabel": 2}}
     (tmp_path / "atlas-two_dseg.yaml").write_text(yaml.safe_dump({"terminology": {"entities": entities}}))
 
-    results = study_path("results", root=tmp_path)
-    results.mkdir(parents=True)
-    xr.Dataset({"distance": ("region", [0.5, 2.0])}, coords={"region": ["seed", "target"]}).to_netcdf(
-        analysis_container_path(results, "distances"), engine="h5netcdf"
-    )
+    _write_distances(tmp_path, 0.5, 2.0)
     return tmp_path
 
 
@@ -103,9 +108,6 @@ def covered(request, study):
     """The study with `seed` wholly behind `target` along the view, plainly, at the value 0, or in a segmentation tilted against the world axes."""
     import nibabel as nib
 
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
-
     path = str(study / "atlas-two_dseg.nii.gz")
     affine = nib.load(path).affine
     seg = np.zeros((20, 24, 20), dtype=np.int16)
@@ -118,9 +120,7 @@ def covered(request, study):
         affine = turn @ affine
     nib.save(nib.Nifti1Image(seg, affine), path)
     if request.param == "at zero":
-        xr.Dataset({"distance": ("region", [0.0, 2.0])}, coords={"region": ["seed", "target"]}).to_netcdf(
-            analysis_container_path(study_path("results", root=study), "distances"), engine="h5netcdf"
-        )
+        _write_distances(study, 0.0, 2.0)
     centre = nib.affines.apply_affine(affine, [9.5, 15.5, 9.5])
     beside = nib.affines.apply_affine(affine, [4.0, 8.5, 9.5])
     return study, (centre[0], centre[2]), (beside[0], beside[2])
@@ -141,6 +141,14 @@ def test_the_layer_on_top_lies_on_the_same_voxels(study):
     below, above = _axes(study, under_color="#c02020").images
     assert above.get_extent() == below.get_extent()
     assert above.get_array().shape == below.get_array().shape
+
+
+@pytest.mark.parametrize("colour", ["none", "#c0202080"])
+def test_a_translucent_under_colour_lies_on_the_page(study, colour):
+    """The map leaves a region below the scale unpainted, so the declared colour is not mixed with the scale's lowest one."""
+    below, above = _axes(study, under_color=colour).images
+    assert below.cmap.get_under()[3] == 0
+    assert above.cmap(1.0) == pytest.approx(to_rgba(colour))
 
 
 def test_an_undeclared_under_colour_draws_no_second_image(study):
