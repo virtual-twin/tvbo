@@ -336,17 +336,17 @@ def build_name_index(db_dir: Path) -> dict[str, list[Path]]:
     return index
 
 
+def _class_dir(cls_name: str) -> Path | None:
+    """The folder that holds the entries of the class *cls_name*, None where there is none."""
+    category = CATEGORIES.get(cls_name)
+    folder = DATABASE_ROOT / category if DATABASE_ROOT and category else None
+    return folder if folder and folder.exists() else None
+
+
 def list_entries(cls_name: str) -> list[str]:
     """List all available database entries for a class."""
-    if DATABASE_ROOT is None:
-        return []
-    category = CATEGORIES.get(cls_name)
-    if category is None:
-        return []
-    db_dir = DATABASE_ROOT / category
-    if not db_dir.exists():
-        return []
-    return sorted(build_name_index(db_dir))
+    db_dir = _class_dir(cls_name)
+    return sorted(build_name_index(db_dir)) if db_dir else []
 
 
 def list_entries_with_metadata(cls_name: str) -> list[dict]:
@@ -354,13 +354,8 @@ def list_entries_with_metadata(cls_name: str) -> list[dict]:
 
     Fast — reads only the first ~30 lines of each YAML file.
     """
-    if DATABASE_ROOT is None:
-        return []
-    category = CATEGORIES.get(cls_name)
-    if category is None:
-        return []
-    db_dir = DATABASE_ROOT / category
-    if not db_dir.exists():
+    db_dir = _class_dir(cls_name)
+    if db_dir is None:
         return []
 
     _FIELD_RE = re.compile(r"^(model_type|description|system_type):\s*(.*)")

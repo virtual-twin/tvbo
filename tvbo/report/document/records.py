@@ -84,7 +84,7 @@ def record_report(record, format: str = "markdown", outputfile=None, **options) 
     if unknown := sorted(set(options) - set(defaults)):
         raise ValueError(f"the report of a {kind} takes {', '.join(defaults)}, and not {', '.join(unknown)}.")
     read = record.elaborate() if kind == "SimulationExperiment" else record
-    text = templates.lookup.get_template(template).render(**{name: read, **defaults, **options})
+    text = templates.render(template, **{name: read, **defaults, **options})
     if outputfile and (format.lower() == "pdf" or Path(outputfile).suffix.lower() == ".pdf"):
         to_pdf(text, str(outputfile))
     elif outputfile:

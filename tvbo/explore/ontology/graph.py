@@ -69,7 +69,7 @@ def onto2graph(
         nx.MultiDiGraph: A directed multigraph representation of the ontology with nodes representing ontology classes and edges representing relationships.
 
     Examples:
-        >>> G = owl2nx_digraph()
+        >>> G = onto2graph()
         >>> print(G.nodes(data=True))
         [('ClassA', {'ID': 'id123', 'label': 'A'}), ...]
         >>> print(G.edges(data=True))
@@ -169,105 +169,6 @@ def onto2graph(
                     )
                     if not edge_exists(nx_graph, individual_id, target_id, edge_type=prop):
                         nx_graph.add_edge(individual_id, target_id, type=property_id)
-
-    return nx_graph
-
-
-def owl2nx_digraph(onto="default", object2string: bool = True) -> nx.MultiDiGraph:
-    """Convert an ontology into a NetworkX directed graph.
-
-    The function generates a directed graph (`DiGraph`) where:
-
-    - Nodes represent ontology classes.
-    - Node attributes contain annotation properties of the classes.
-    - Edges represent relationships between the classes, either hierarchical (`is_a`) or based on object properties.
-
-    Note:
-        The function assumes that there's a utility function
-        `get_class_properties(c)` available which retrieves properties of a given ontology class in a predefined format, especially the "annotation_properties" and "object_properties".
-
-    Warning:
-        The function omits the "Thing" class and its properties to avoid redundant information.
-
-    Returns:
-        networkx.DiGraph: A directed graph representation of the ontology with nodes representing ontology classes and edges representing relationships.
-
-    Examples:
-        >>> G = owl2nx_digraph()
-        >>> print(G.nodes(data=True))
-        [('ClassA', {'ID': 'id123', 'label': 'A'}), ...]
-        >>> print(G.edges(data=True))
-        [('ClassA', 'ClassB', {'type': 'is_a'}), ...]
-
-    Raises:
-        KeyError: If expected properties are not found in the ontology class.
-        TypeError: If the ontology structure differs from the expected format.
-    """
-    if onto == "default":
-        onto = loading_onto
-
-    nx_graph = nx.MultiDiGraph()
-
-    for c in loading_onto.classes():
-        if c.name == "Thing":
-            continue
-        # Add class as node
-        props = ontology.get_class_properties(c)
-        label = c.label.first()
-
-        nx_graph.add_node(c if object2string else label, node_type="class")
-
-        if not object2string:
-            nx_graph.nodes[label]["ID"] = props["identifier"]
-
-            # Annotation properties
-            for k, v in props["annotation_properties"].items():
-                if isinstance(v, str):
-                    v = " ".join([s if not s.isupper() else s for s in re.split(r"[ -]", v.strip())])
-                nx_graph.nodes[label][k] = v
-
-        # Class hierarchy
-        for o in c.is_a:
-            if isinstance(o, owl.class_construct.Restriction) or o.name == "Thing":
-                continue
-            if object2string:
-                nx_graph.add_edge(label, o.label.first(), type="is_a")
-            else:
-                nx_graph.add_edge(c, o, type="is_a")
-
-        # Object properties
-        if object2string:
-            for p, o in props["object_properties"].items():
-                if o.name == "Thing":
-                    continue
-                nx_graph.add_edge(label, o.label.first(), type=p)
-        else:
-            for obj_prop in onto.object_properties():
-                val = getattr(c, obj_prop.python_name, [])
-                if len(val) > 0:
-                    for v in val:
-                        nx_graph.add_edge(c, v, type=obj_prop)
-
-    # Add individuals as nodes
-    for i in loading_onto.individuals():
-        label = i.label.first() or str(i)
-        nx_graph.add_node(label, node_type="individual")
-
-        # Connect individual to its class
-        for c in i.is_instance_of:
-            if isinstance(c, owl.class_construct.Restriction):
-                nx_graph.add_edge(
-                    label if object2string else c,
-                    c.value.label.first() if object2string else c.value,
-                    type=c.property.label.first() if object2string else c.property,
-                )
-            else:
-                class_label = c.label.first() or str(c)
-                nx_graph.add_edge(
-                    label if object2string else i,
-                    class_label if object2string else c,
-                    type="is_instance_of",
-                )
 
     return nx_graph
 

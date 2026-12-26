@@ -296,6 +296,15 @@ WHERE {{
     return results
 
 
+def _entity(cl: Any, onto: Any) -> Any:
+    """The entity of *onto* that *cl* names, by its label or by its identifier as a number, or *cl* itself where it is one."""
+    if isinstance(cl, str):
+        return onto.search_one(label=cl)
+    if isinstance(cl, int):
+        return onto.search_one(identifier=str(cl).zfill(6))
+    return cl
+
+
 def get_children(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     """Return the incoming edges of a class, i.e. entities that point to it.
 
@@ -311,12 +320,7 @@ def get_children(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     """
     onto = onto if onto is not None else loading_onto
     world = onto.world
-    if isinstance(cl, str):
-        cl = onto.search_one(label=cl)
-    if isinstance(cl, int):
-        cl = onto.search_one(identifier=str(cl).zfill(6))
-
-    storid = cl.storid
+    storid = _entity(cl, onto).storid
 
     predicates = world._get_obj_triples_o_p(storid)
     edges = []
@@ -350,12 +354,7 @@ def get_parents(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
     """
     onto = onto if onto is not None else loading_onto
     world = onto.world
-    if isinstance(cl, str):
-        cl = onto.search_one(label=cl)
-    if isinstance(cl, int):
-        cl = onto.search_one(identifier=str(cl).zfill(6))
-
-    storid = cl.storid
+    storid = _entity(cl, onto).storid
 
     edges = []
     for p, o in world._get_obj_triples_s_po(s=storid):

@@ -45,12 +45,12 @@ from collections.abc import Callable
 
 
 def _render_def(name: str, func, **context) -> str:
-    """The def *name* of ``base/function-def.mako`` rendered for *func* with *context*; a function declaring a name Python reserves is refused by name (:func:`tvbo.generate.printing.reserved.refuse_reserved_names`), since the code declares each name as it is written."""
+    """The def *name* of ``function-def.mako`` rendered for *func* with *context*; a function declaring a name Python reserves is refused by name (:func:`tvbo.generate.printing.reserved.refuse_reserved_names`), since the code declares each name as it is written."""
+    from tvbo.generate import templates
     from tvbo.generate.printing.reserved import refuse_reserved_names  # lazy, to avoid a circular import
-    from tvbo.generate.templates import lookup
 
     refuse_reserved_names([func], "python")
-    return lookup.get_template("function-def.mako").get_def(name).render(func=func, **context).strip()
+    return templates.render_def("function-def.mako", name, func=func, **context).strip()
 
 
 def generate_function(

@@ -270,22 +270,7 @@ def _as_mapping(prov: datamodel.Provenance) -> dict:
     return to_dict(prov)
 
 
-def emit(
-    *,
-    container: Path,
-    produced_by: str,
-    outputs=(),
-    used=(),
-    root: Path | None = None,
-    plan: str | None = None,
-    plan_revision: str | None = None,
-    experiment_yaml_hash: str | None = None,
-    started_at: str | None = None,
-    ended_at: str | None = None,
-    command: str | None = None,
-    declared=(),
-    environment: datamodel.SoftwareEnvironment | None = None,
-) -> Path:
+def emit(container: Path, **run) -> Path:
     """Record this run under ``provenance:`` in the container's own sidecar, returning the file written.
 
     The sidecar already holds the recipe and its ``used:`` edges, so writing here puts what happened beside what was asked for in the one file a reader opens. It is merged rather than replaced, at both levels: the frozen spec is the rest of the document, and the ``provenance`` block itself may already carry assertions this run does not make — the input fingerprints the cross-experiment cache reads — which a wholesale overwrite would silently drop. The slots the run does speak for (:data:`RUN_AUTHORED`) are replaced and not merged, so a claim the previous run made about bytes this one did not write cannot survive. A container written without a sidecar still gets one, because a run that recorded nothing about itself is the case these records exist for.
@@ -294,21 +279,7 @@ def emit(
 
     from tvbo.specify.sources.result_records import sidecar_path
 
-    record = build_provenance(
-        container=container,
-        produced_by=produced_by,
-        outputs=outputs,
-        used=used,
-        root=root,
-        plan=plan,
-        plan_revision=plan_revision,
-        experiment_yaml_hash=experiment_yaml_hash,
-        started_at=started_at,
-        ended_at=ended_at,
-        command=command,
-        declared=declared,
-        environment=environment,
-    )
+    record = build_provenance(container=container, **run)
     path = sidecar_path(container)
     document = {}
     if path.exists():

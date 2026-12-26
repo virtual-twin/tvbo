@@ -29,13 +29,14 @@ def python_source(source, target_class: type[BaseModel]) -> str:
     Returns:
         Python source: the import of every class the expression calls, then one assignment.
     """
+    from tvbo.generate import templates
     from tvbo.generate.printing.style import format_source
-    from tvbo.generate.templates import lookup
     from tvbo.specify.sources.yaml_loader import load_as_dict, strip_envelope
 
     classes: set[str] = set()
     expression = _call(target_class, strip_envelope(load_as_dict(source)), classes)
-    code = lookup.get_template("tvbo-python-source.py.mako").render(
+    code = templates.render(
+        "tvbo-python-source.py.mako",
         expression=expression,
         classes=sorted(classes),
         variable=_snake(target_class.__name__),

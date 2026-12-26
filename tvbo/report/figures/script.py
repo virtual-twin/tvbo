@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tvbo.generate.templates import lookup
+from tvbo.generate import templates
 from tvbo.report.figures.captions import letter_identity, mosaic_layout, panel_layout_order
 from tvbo.report.figures.containers import network_layer
 from tvbo.report.figures.keys import keyed_panels, share_groups, shared_colour_groups, shared_keys
@@ -412,7 +412,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
 def render_code(figure, base_dir=".", outfile="figure.png") -> str:
     """Render the ``Figure`` into a self-contained ``plot.py`` string."""
     ctx = build_context(figure, base_dir, outfile)
-    return lookup.get_template(_TEMPLATE).render(**ctx)
+    return templates.render(_TEMPLATE, **ctx)
 
 
 def render(figure, base_dir=".", outfile="figure.png", script_path=None):

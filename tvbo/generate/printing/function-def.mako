@@ -17,9 +17,8 @@ Usage in other templates:
     ${fn.function_def_with_aggregation(loss_func, format='jax')}
 
 Standalone usage (no model context):
-    from tvbo.generate.templates import lookup
-    template = lookup.get_template("function-def.mako")
-    code = template.get_def("function_def").render(func=my_func, format='jax')
+    from tvbo.generate.templates import render_def
+    code = render_def("function-def.mako", "function_def", func=my_func, format='jax')
 </%doc>
 <%!
 from tvbo.generate.printing.code import render_expression

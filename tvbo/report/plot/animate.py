@@ -82,7 +82,7 @@ def _extract_node_timeseries(data, max_points=200):
     return [(vn, arr, time)]
 
 
-def animate_network(result, state=None, interval=50, cmap="viridis", node_size=120, figsize=None, format=None):
+def animate_network(result, interval=50, cmap="viridis", node_size=120, figsize=None, format=None):
     """Animate time-series on a graph layout (nodes colored by state value).
 
     Supports the ``.sel(variable='V').animate()`` pattern: if the variable dimension is already selected, animates that variable.  With no selection all variables are shown (one row per variable).
@@ -94,8 +94,6 @@ def animate_network(result, state=None, interval=50, cmap="viridis", node_size=1
     ----------
     result : SimulationResult
         Simulation result, ideally linked to an experiment with a network.
-    state : int, str or None
-        *Deprecated* — prefer ``.sel(variable=...)``.  If given, selects a single variable by index or name.
     interval : int
         Milliseconds between frames.
     cmap : str
@@ -120,14 +118,6 @@ def animate_network(result, state=None, interval=50, cmap="viridis", node_size=1
         raise ValueError("No network metadata available for graph animation. Use result.animate(type='timeseries') instead.")
 
     data = result.data
-
-    # Legacy state= argument: reduce to single-variable data
-    if state is not None:
-        if isinstance(state, str):
-            data = data.sel(variable=state)
-        else:
-            var_names = list(np.atleast_1d(data.coords["variable"].values))
-            data = data.sel(variable=var_names[state])
 
     slices = _extract_node_timeseries(data)
     n_vars = len(slices)
@@ -237,7 +227,7 @@ def animate_network(result, state=None, interval=50, cmap="viridis", node_size=1
     return ani
 
 
-def animate_timeseries(result, state=None, interval=50, cmap=None, figsize=None):
+def animate_timeseries(result, interval=50, cmap=None, figsize=None):
     """Animate evolving time-series traces (no graph layout needed).
 
     Supports ``.sel(variable='V').animate(type='timeseries')``.
@@ -245,8 +235,8 @@ def animate_timeseries(result, state=None, interval=50, cmap=None, figsize=None)
 
     Parameters
     ----------
-    result : SimulationResult state : int, str or None
-        If given, selects a single variable by index or name.
+    result : SimulationResult
+        The result, one variable of it with ``.sel(variable=...)``.
     interval : int
         Milliseconds between frames.
     cmap : str
@@ -260,13 +250,6 @@ def animate_timeseries(result, state=None, interval=50, cmap=None, figsize=None)
     from matplotlib.animation import FuncAnimation
 
     data = result.data
-
-    if state is not None:
-        if isinstance(state, str):
-            data = data.sel(variable=state)
-        else:
-            var_names = list(np.atleast_1d(data.coords["variable"].values))
-            data = data.sel(variable=var_names[state])
 
     slices = _extract_node_timeseries(data)
     n_vars = len(slices)

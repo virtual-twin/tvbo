@@ -219,7 +219,7 @@ def render(part, format: str, **options) -> str:
             f"dynamics {part.name!r} declares no state variables, so the {format} format has no right-hand side to emit."
         )
     context = {**PARTS[kind].context(part), **spec.options, **options}
-    return format_source(templates.lookup.get_template(spec.write).render(**context), spec.language)
+    return format_source(templates.render(spec.write, **context), spec.language)
 
 
 def _beside(part, options: dict) -> tuple[set, set]:

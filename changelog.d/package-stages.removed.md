@@ -4,3 +4,5 @@
 - The arguments `weights_kwargs` and `lengths_kwargs` of `Network.plot_overview`, which nothing read.
 - Of the bifurcation plots, the curve picker (`enable_picker`), `bif_legend`, `plot_branch`, `plot_special_points` and `plot_equilibrium_branch`; `plot` of a continuation result draws them all.
 - `ModelingToolkitAdapter.lower`, which is `tvbo.run.analysis.first_order`, and the PyRates helpers `to_pyrates_network_yaml`, `to_pyrates_yaml_string` and `from_pyrates_yaml`, whose circuit is `render("pyrates-yaml")` and which `SimulationExperiment.from_pyrates` reads.
+- `tvbo.explore.ontology.graph.owl2nx_digraph`, which nothing called; `onto2graph` is the graph of the ontology.
+- The `state=` argument of `result.animate(...)`, deprecated for `result.sel(variable=...)`.

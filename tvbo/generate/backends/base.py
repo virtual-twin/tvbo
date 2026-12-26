@@ -164,7 +164,7 @@ class BaseAdapter:
                 f"{type(self).__name__} declares no TEMPLATE. Set one, or override "
                 "render where the backend chooses its template per experiment."
             )
-        return templates.lookup.get_template(self.TEMPLATE).render(**context)
+        return templates.render(self.TEMPLATE, **context)
 
     # ── Dynamics library ─────────────────────────────────────────────────
 

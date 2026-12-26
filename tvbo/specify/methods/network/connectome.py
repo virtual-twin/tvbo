@@ -82,33 +82,6 @@ def tck2connectome_commands(
     return [weights_cmd, lengths_cmd]
 
 
-def run_tck2connectome(
-    tractogram: Path,
-    parcellation: Path,
-    weights_csv: Path,
-    lengths_csv: Path,
-    assignments_csv: Path | None = None,
-    *,
-    symmetric: bool = True,
-    zero_diagonal: bool = True,
-    force: bool = True,
-    extra_args: Sequence[str] | None = None,
-) -> None:
-    """Run ``tck2connectome`` twice: edge weights (count) then mean tract lengths."""
-    for cmd in tck2connectome_commands(
-        tractogram,
-        parcellation,
-        weights_csv,
-        lengths_csv,
-        assignments_csv,
-        symmetric=symmetric,
-        zero_diagonal=zero_diagonal,
-        force=force,
-        extra_args=extra_args,
-    ):
-        subprocess.run(cmd, check=True)
-
-
 def connectome_from_tractogram(
     tractogram: Path,
     parcellation: Path,
@@ -150,7 +123,7 @@ def connectome_from_tractogram(
         lengths_csv = tmpdir / "lengths.csv"
         assignments_csv = tmpdir / "assignments.csv" if assignments_out else None
 
-        run_tck2connectome(
+        for command in tck2connectome_commands(
             tractogram,
             parcellation,
             weights_csv,
@@ -159,7 +132,8 @@ def connectome_from_tractogram(
             symmetric=symmetric,
             zero_diagonal=zero_diagonal,
             extra_args=extra_args,
-        )
+        ):
+            subprocess.run(command, check=True)
 
         weights = read_array(weights_csv, dims=CANONICAL_EDGE_DIMS).values
         lengths = read_array(lengths_csv, dims=CANONICAL_EDGE_DIMS).values

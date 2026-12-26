@@ -9,17 +9,16 @@ from pathlib import Path
 
 from tvbo.run.study.options import results_root
 from tvbo.run.study.recording import followed_revision, provenance_root, study_id
-from tvbo.run.workflow.kit.figures import FIGURE_RULES
-from tvbo.run.workflow.kit.names import ARTEFACT_NAME, STUDY_SPEC
+from tvbo.run.workflow.kit.names import ARTEFACT_NAME, FIGURE_RULES, STUDY_SPEC
 
 logger = logging.getLogger(__name__)
 
 
 def render_template(name: str, **ctx) -> str:
     """The template *name* of the workflow engines, filled from *ctx* and the time it is written."""
-    from tvbo.generate.templates import lookup
+    from tvbo.generate.templates import render
 
-    return lookup.get_template(name).render(now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
+    return render(name, now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
 
 
 def read_from_the_study(plan) -> None:

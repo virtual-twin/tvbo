@@ -263,11 +263,10 @@ def render_analysis_observations(
     if _lr_obs and model is None:
         lines += [f"# {n}: {str(a.analysis.type)} analysis needs the model threaded — skipped." for n, a in _lr_obs.items()]
     elif _lr_obs:
-        from tvbo.generate import templates as _templates
+        from tvbo.generate import templates
 
-        _lr_tpl = _templates.lookup.get_template("_linear_response.py.mako")
         _spec = _lr_analysis_spec(_lr_obs, model, events, op_constraint, time_si_factor, dt)
-        lines += _lr_tpl.get_def("lr_analysis_block").render(spec=_spec).strip("\n").split("\n")
+        lines += templates.render_def("_linear_response.py.mako", "lr_analysis_block", spec=_spec).strip("\n").split("\n")
 
     # Finite-difference observations that share the exact same per-seed computation (same target, wrt, delta, seeds, seed_base) reuse ONE ``jax.lax.map`` — matching the reference, which derives fd_mean and fd_sem from a single map — rather than recomputing the seeds once per reduction. Assign a shared group id per signature.
     def _fd_signature(name, aobs):

@@ -129,7 +129,7 @@ class NeuroMLAdapter(BaseAdapter):
         """A LEMS file of *parts* (``tvbo-lems.xml.mako``)."""
         from tvbo.generate import templates
 
-        return templates.lookup.get_template(self.TEMPLATE).render(**parts)
+        return templates.render(self.TEMPLATE, **parts)
 
     def render(self, use_standard_types: bool = False) -> str:
         """The experiment as one LEMS file.
@@ -146,7 +146,7 @@ class NeuroMLAdapter(BaseAdapter):
 
         document = self._document(one_cell=True)
         blocks = [*document.types, *document.blocks, document.network]
-        return templates.lookup.get_template(self.NEUROML_TEMPLATE).render(name=document.name, blocks=blocks)
+        return templates.render(self.NEUROML_TEMPLATE, name=document.name, blocks=blocks)
 
     def render_lems_wrapper(self, neuroml_file=None) -> str:
         """The LEMS file that simulates the network in the NeuroML document *neuroml_file*, which it includes beside NeuroML's own types."""
@@ -159,7 +159,9 @@ class NeuroMLAdapter(BaseAdapter):
         from tvbo.generate import templates
 
         document = self._document()
-        units = templates.lookup.get_template("_lems_dims_units.xml.mako").render()
+        units = templates.render(
+            "_lems_dims_units.xml.mako",
+        )
         return self._lems(includes=["Simulation.xml", "Networks.xml"], blocks=[units, *document.types, *document.blocks])
 
     def render_network(self, dynamics_file=None) -> str:

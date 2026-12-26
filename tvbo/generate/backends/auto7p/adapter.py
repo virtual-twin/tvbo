@@ -227,7 +227,7 @@ class NumContAdapter(AutoAdapter):
 
 def fortran(model, jacobian: dict | None = None) -> str:
     """The AUTO-07p source of *model*, its right-hand side as the subroutine ``FUNC``, which carries the *jacobian* where one is given (`_state_jacobian`) and zeroes the coupling inputs of a single node."""
-    from tvbo.generate.templates import lookup
+    from tvbo.generate import templates
 
     emitted = [
         *model.state_variables,
@@ -235,7 +235,8 @@ def fortran(model, jacobian: dict | None = None) -> str:
         *(model.in_dependency_order("derived_variables") if model.derived_variables else ()),
         *(model.in_dependency_order("derived_parameters") if model.derived_parameters else ()),
     ]
-    return lookup.get_template("tvbo-auto7p.f90.mako").render(
+    return templates.render(
+        "tvbo-auto7p.f90.mako",
         model=model,
         replace=fortran_names(emitted, reserved=FUNC_ARGUMENTS),
         coupling_zero=list(model.coupling_inputs or ()),

@@ -326,19 +326,16 @@ def usage(
     bound["study"] = path
     if operation == "run":
         bound["result"] = path
-    return (
-        templates.lookup.get_template("tvbo-report-usage.py.mako")
-        .render(
-            operation=operation,
-            imports=owed,
-            load=load,
-            path=path,
-            experiment=json.dumps(experiment),
-            backend=backend,
-            figure=figure,
-        )
-        .strip("\n")
-    )
+    return templates.render(
+        "tvbo-report-usage.py.mako",
+        operation=operation,
+        imports=owed,
+        load=load,
+        path=path,
+        experiment=json.dumps(experiment),
+        backend=backend,
+        figure=figure,
+    ).strip("\n")
 
 
 def _usage(ctx, block, level) -> str:

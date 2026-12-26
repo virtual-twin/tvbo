@@ -9,23 +9,20 @@ Resolution (used->inputs, workflow_overrides->resources, unit conversion) lives 
 
 from __future__ import annotations
 
-import datetime as _dt
 import re
 import shlex
 from pathlib import Path
 
-from tvbo.generate.templates import lookup
 from tvbo.run.workflow.config import as_plain_dict, canonicalize_engine_maps, engine_resources
 from tvbo.run.workflow.containers import resolve_container_ref
+from tvbo.run.workflow.kit.names import FIGURE_RULES, FIGURE_SPECS
+from tvbo.run.workflow.kit.written import render_template
 from tvbo.run.workflow.outputs import cohort_out_relpaths, gathers, producing_rule, result_relpath, rule_output_expr
 from tvbo.run.workflow.resources import gpu_where_asked, rule_resources
 from tvbo.specify.records import as_list, deep_merge, sanitize_name
 from tvbo.specify.sources import yaml_loader
 from tvbo.specify.sources.references import experiment_id as _experiment_id
 from tvbo.specify.sources.study_layout import study_path
-
-_RULE_TEMPLATE = "tvbo-figure-rule.smk.mako"
-
 
 # --------------------------------------------------------------------------- helpers
 
@@ -152,10 +149,6 @@ def _has_unresolved_used(figure, base_dir: Path, exp_plans_by_key: dict, made: d
         if not container_path(iri, Path(base_dir)):
             return True
     return False
-
-
-FIGURE_SPECS = Path("figures") / "specs"
-"""Where a kit keeps each figure's frozen declaration, the file its render rule hands to ``tvbo figure render``."""
 
 
 def _spec_relpath(name: str) -> Path:
@@ -305,8 +298,7 @@ def emit_figure_rules(
     fig_ctxs = (
         contexts if contexts is not None else figure_contexts(figures, base_dir, workflow, exp_plans, bundled_code, records)
     )
-    now = _dt.datetime.now().isoformat(timespec="seconds")
-    return lookup.get_template(_RULE_TEMPLATE).render(figures=fig_ctxs, now=now, include_all=include_all)
+    return render_template("tvbo-figure-rule.smk.mako", figures=fig_ctxs, include_all=include_all)
 
 
 def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) -> dict[str, str]:
@@ -331,10 +323,6 @@ def _kit_containers(figure, exp_plans_by_key: dict, out_dir: str, made: dict) ->
             continue
         paths[str(iri)] = f"{out_dir}/{key}/{result_relpath(plan)}"
     return paths
-
-
-FIGURE_RULES = Path("rules") / "figures.smk"
-"""Where a kit keeps its figure rules, relative to the Snakefile that includes them (Snakemake's standard layout puts included rule files in ``rules/``)."""
 
 
 def freeze_figures(figures, base_dir, out_dir, contexts: list[dict], records=None, exp_plans=None, kit_analyses=None) -> None:

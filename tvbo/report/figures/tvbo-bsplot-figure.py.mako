@@ -21,7 +21,7 @@ from tvbo.report.figures.containers import at_frame as _at, open_container as _o
 from tvbo.report.figures.panels import expand_bare_axes as _expand_bare_axes
 from tvbo.report.figures.theme import fan_entries as _fan_entries, scale_colormap as _scale_cmap
 from tvbo.report.figures.captions import format_fields as _format_fields, significance_marks as _significance_marks
-from tvbo.report.figures.blocks import label_colorbar as _label_colorbar, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, draw_key as _draw_key
+from tvbo.report.figures.blocks import label_colorbar as _label_colorbar, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, draw_key as _draw_key, flatten_alpha as _flatten_alpha
 from tvbo.report.figures.surfaces import atlas_strip as _atlas_strip
 from tvbo.report.figures.limits import spanned_limits as _spanned_limits
 from tvbo.specify.sources.labelled import HOLDS as _HOLDS, resolve_dim as _resolve_dim
@@ -876,27 +876,6 @@ def _share_scale(axd, keys, axis):
     hi = max(max(l) for l in limits)
     for a, (l0, l1) in zip(axes, limits):
         getattr(a, set_)((hi, lo) if l0 > l1 else (lo, hi))
-
-
-def _flatten_alpha(path):
-    """Rewrite a raster output without its alpha channel, composited on white.
-
-    Matplotlib writes RGBA even when nothing is transparent, and a uniformly opaque alpha channel becomes a soft mask in the embedding PDF. Some viewers mishandle that mask and paint the page -- and every page after it -- black, so the channel is dropped once the figure is on disk rather than left for the typesetter to trip over.
-    """
-    if not str(path).lower().endswith((".png", ".tif", ".tiff")):
-        return
-    try:
-        from PIL import Image
-    except ImportError:
-        return
-    with Image.open(path) as im:
-        if im.mode not in ("RGBA", "LA", "PA"):
-            return
-        rgba = im.convert("RGBA")
-        flat = Image.new("RGB", rgba.size, "white")
-        flat.paste(rgba, mask=rgba.getchannel("A"))
-        dpi = im.info.get("dpi")
-    flat.save(path, **({"dpi": dpi} if dpi else {}))
 
 
 <%def name="layout_engine_call(ind)">\

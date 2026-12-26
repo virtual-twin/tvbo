@@ -5,7 +5,6 @@ A stage names the parameters it fits in ``free_parameters``. Each entry fits its
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Iterator
 from typing import Any
 
@@ -272,16 +271,13 @@ def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None
 
     Each entry is parsed by :func:`tvbo.specify.elaboration.optimization.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
     """
-    from tvbo.specify.elaboration.optimization import parse_free_param
     from tvbo.specify.elaboration.shapes import shape_terms, terms_code
 
     couplings = network_couplings(experiment.network) if couplings is None else couplings
     model = experiment.dynamics
     fitted = []
     for raw in stage.free_parameters or []:
-        entry = parse_free_param(raw, set(couplings), model, couplings)
-        if entry is None:
-            continue
+        entry = parse_free_param(raw, couplings, model)
         parameter = _declared(entry, model, couplings)
         written = _written_layout(entry)
         if parameter is not None:
@@ -301,231 +297,50 @@ def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None
     return fitted
 
 
-def get_domain_bounds(param_name: str, model: Any, all_couplings: dict) -> tuple[float | None, float | None]:
-    """Lookup domain bounds from model.parameters or coupling.parameters.
+def _bounds(parameter: Any) -> tuple[float | None, float | None]:
+    """The ``(lo, hi)`` of the domain *parameter* declares, None for one it leaves out or does not state as a number."""
 
-    Returns (lo, hi) tuple, where None means unbounded.
+    def number(value):
+        try:
+            return None if value is None else float(value)
+        except (TypeError, ValueError):
+            return None
+
+    domain = getattr(parameter, "domain", None)
+    return number(getattr(domain, "lo", None)), number(getattr(domain, "hi", None))
+
+
+def _owner_bounds(name: str, model: Any, couplings: dict) -> tuple[float | None, float | None]:
+    """The bounds the parameter *name* declares on the dynamics *model*, else on the first of *couplings* that has it."""
+    for owner in (model, *couplings.values()):
+        parameters = getattr(owner, "parameters", None) or {}
+        if name in parameters and (_bounds(parameters[name]) != (None, None) or owner is not model):
+            return _bounds(parameters[name])
+    return None, None
+
+
+def parse_free_param(free: Any, couplings: dict, model: Any = None) -> dict:
+    """The ``FreeParameter`` *free* resolved against the dynamics *model* and the *couplings*: its ``name``, the ``coupling_key`` or ``dynamics_key`` of the scope it names, the ``heterogeneous`` and ``shape`` it writes (None where it writes none), its ``lower_bound`` and ``upper_bound``, the parameter's own where it states none, and its ``initial_value`` where it states one.
+
+    An entry without a scope belongs to the dynamics, or to the first coupling that declares the parameter when the dynamics does not.
     """
-
-    def extract_bounds(param):
-        """Read `(lo, hi)` domain bounds from a parameter as floats.
-
-        Args:
-            param: A schema parameter whose optional `domain` carries `lo`/`hi`.
-
-        Returns:
-            A `(lo, hi)` tuple of floats; either is `None` when unset or when the bound is not numeric.
-        """
-        domain = getattr(param, "domain", None)
-        if not domain:
-            return (None, None)
-        bounds = []
-        for attr in ("lo", "hi"):
-            value = getattr(domain, attr, None)
-            try:
-                bounds.append(float(value) if value is not None else None)
-            except (TypeError, ValueError):
-                bounds.append(None)
-        return (bounds[0], bounds[1])
-
-    # Check dynamics parameters
-    if model and hasattr(model, "parameters") and param_name in model.parameters:
-        lo, hi = extract_bounds(model.parameters[param_name])
-        if lo is not None or hi is not None:
-            return (lo, hi)
-
-    # Check coupling parameters
-    for cobj in all_couplings.values():
-        if hasattr(cobj, "parameters") and cobj.parameters and param_name in cobj.parameters:
-            return extract_bounds(cobj.parameters[param_name])
-
-    return (None, None)
-
-
-def parse_free_param(fp: Any, coupling_keys: set[str], model: Any = None, all_couplings: dict = None) -> dict | None:
-    """Parse a free_parameter entry.
-
-    Handles: str, dotted notation, stringified dict, dict, and Parameter objects.
-
-    Returns dict with: name, heterogeneous (None where the entry writes none), shape, coupling_key, dynamics_key, lower_bound, upper_bound
-    """
-    all_couplings = all_couplings or {}
-    result = None
-    source_key = None
-    is_coupling = False
-
-    # FreeParameter wrapper object: has .parameter (dotted ref), .heterogeneous, .shape, .domain
-    if hasattr(fp, "parameter") and getattr(fp, "parameter", None):
-        ref = str(fp.parameter)
-        if "." in ref:
-            prefix, param_name = ref.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        else:
-            param_name = ref
-        result = {
-            "name": param_name,
-            "heterogeneous": getattr(fp, "heterogeneous", None),
-            "shape": str(fp.shape) if getattr(fp, "shape", None) else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        domain = getattr(fp, "domain", None)
-        if domain:
-            lo = getattr(domain, "lo", None)
-            hi = getattr(domain, "hi", None)
-            if lo is not None:
-                try:
-                    result["lower_bound"] = float(lo)
-                except (TypeError, ValueError):
-                    pass
-            if hi is not None:
-                try:
-                    result["upper_bound"] = float(hi)
-                except (TypeError, ValueError):
-                    pass
-        # Optional optimizer start value (overrides the referenced Parameter's value), so the descent can begin from a declared point without mutating the base config.
-        iv = getattr(fp, "initial_value", None)
-        if iv is not None:
-            iv = getattr(iv, "value", iv)
-            try:
-                result["initial_value"] = float(iv)
-            except (TypeError, ValueError):
-                pass
-
-    elif isinstance(fp, str):
-        stripped = fp.strip()
-
-        # Check for stringified dict
-        if stripped.startswith("{") and stripped.endswith("}"):
-            try:
-                parsed = ast.literal_eval(stripped)
-                if isinstance(parsed, dict) and "name" in parsed:
-                    param_name = str(parsed["name"])
-                    if "." in param_name:
-                        prefix, param_name = param_name.rsplit(".", 1)
-                        is_coupling = prefix in coupling_keys
-                        source_key = prefix
-                    result = {
-                        "name": param_name,
-                        "heterogeneous": parsed.get("heterogeneous"),
-                        "shape": parsed.get("shape"),
-                        "coupling_key": source_key if is_coupling else None,
-                        "dynamics_key": source_key if not is_coupling and source_key else None,
-                    }
-            except (ValueError, SyntaxError):
-                pass
-
-        if result is None:
-            # Check for dotted notation
-            if "." in stripped:
-                prefix, param_name = stripped.rsplit(".", 1)
-                is_coupling = prefix in coupling_keys
-                source_key = prefix
-                result = {
-                    "name": param_name,
-                    "heterogeneous": None,
-                    "shape": None,
-                    "coupling_key": source_key if is_coupling else None,
-                    "dynamics_key": source_key if not is_coupling else None,
-                }
-            else:
-                result = {
-                    "name": fp,
-                    "heterogeneous": None,
-                    "shape": None,
-                    "coupling_key": None,
-                    "dynamics_key": None,
-                }
-
-    elif isinstance(fp, dict) and "name" in fp:
-        param_name = str(fp["name"])
-        if "." in param_name:
-            prefix, param_name = param_name.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        result = {
-            "name": param_name,
-            "heterogeneous": fp.get("heterogeneous"),
-            "shape": str(fp["shape"]) if fp.get("shape") else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        # Check for domain in dict
-        domain = fp.get("domain", {})
-        if isinstance(domain, dict):
-            if "lo" in domain:
-                try:
-                    result["lower_bound"] = float(domain["lo"])
-                except (TypeError, ValueError):
-                    pass
-            if "hi" in domain:
-                try:
-                    result["upper_bound"] = float(domain["hi"])
-                except (TypeError, ValueError):
-                    pass
-
-    elif not isinstance(fp, (str, dict)):
-        # Parameter object
-        param_name = str(getattr(fp, "name", ""))
-        if "." in param_name:
-            prefix, param_name = param_name.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        result = {
-            "name": param_name,
-            "heterogeneous": bool(getattr(fp, "heterogeneous", False)),
-            "shape": str(fp.shape) if getattr(fp, "shape", None) else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        # Check domain on Parameter object
-        domain = getattr(fp, "domain", None)
-        if domain:
-            lo = getattr(domain, "lo", None)
-            hi = getattr(domain, "hi", None)
-            if lo is not None:
-                try:
-                    result["lower_bound"] = float(lo)
-                except (TypeError, ValueError):
-                    pass
-            if hi is not None:
-                try:
-                    result["upper_bound"] = float(hi)
-                except (TypeError, ValueError):
-                    pass
-
-    if result is None:
-        return None
-
-    # Set defaults
-    result.setdefault("coupling_key", None)
-    result.setdefault("dynamics_key", None)
-
-    # Lookup bounds from model if not specified
-    if "lower_bound" not in result or "upper_bound" not in result:
-        if model or all_couplings:
-            model_lo, model_hi = get_domain_bounds(result["name"], model, all_couplings)
-            if "lower_bound" not in result and model_lo is not None:
-                result["lower_bound"] = model_lo
-            if "upper_bound" not in result and model_hi is not None:
-                result["upper_bound"] = model_hi
-
-    result.setdefault("lower_bound", None)
-    result.setdefault("upper_bound", None)
-    result.setdefault("shape", None)
-
-    # Auto-detect coupling parameters
-    if result.get("coupling_key") is None and model and all_couplings:
-        param_name = result["name"]
-        is_dynamics = hasattr(model, "parameters") and param_name in model.parameters
-        if not is_dynamics:
-            for ck, cobj in all_couplings.items():
-                if hasattr(cobj, "parameters") and cobj.parameters and param_name in cobj.parameters:
-                    result["coupling_key"] = ck
-                    break
-
-    return result
+    scope, _, name = str(free.parameter).rpartition(".")
+    coupling_key = scope if scope in couplings else None
+    if coupling_key is None and model and name not in (model.parameters or {}):
+        coupling_key = next((key for key, c in couplings.items() if name in (getattr(c, "parameters", None) or {})), None)
+    (lower, upper), (own_lower, own_upper) = _bounds(free), _owner_bounds(name, model, couplings)
+    entry = {
+        "name": name,
+        "heterogeneous": free.heterogeneous,
+        "shape": str(free.shape) if free.shape else None,
+        "coupling_key": coupling_key,
+        "dynamics_key": scope if scope and scope not in couplings else None,
+        "lower_bound": own_lower if lower is None else lower,
+        "upper_bound": own_upper if upper is None else upper,
+    }
+    if free.initial_value is not None:
+        entry["initial_value"] = float(free.initial_value)
+    return entry
 
 
 HISTORY_TRACKS = ("stage", "wall_time")

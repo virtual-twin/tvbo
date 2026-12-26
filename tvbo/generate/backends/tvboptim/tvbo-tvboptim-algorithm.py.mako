@@ -2,6 +2,8 @@
 <%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
 <%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
 <%
+from types import SimpleNamespace
+
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.records import safe_name
 from tvbo.generate.backends.tvboptim.literals import coupling_param_keys, set_literal
@@ -202,6 +204,15 @@ def rule_state_params(rule_rhs, target_name, observations, rule_params_dict):
     return [str(p) for p in model_param_names
             if str(p) not in taken and _re_sym.search(r'\b%s\b' % _re_sym.escape(str(p)), rule_rhs)]
 
+def rule_parts(rule, rule_source, arg_overrides):
+    """What the call and the definition of an update rule are written from: its ``name``, ``target`` and right-hand side ``rhs``, the ``source`` algorithm that declares it, the hyperparameters its ``rhs`` reads at the values its source or an include gives them (``params``), the learning rate among them (``eta``, None without one), and whether a warm-up scales that (``warmup``)."""
+    source = algorithms_dict.get(rule_source)
+    rhs, target = rule.equation.rhs, get_target_name(rule)
+    params = {n: v for n, v in {**(get_hyperparam_dict(source) if source else {}), **arg_overrides}.items() if n in rhs}
+    eta = next((n for n in params if n.lower() in ('eta', 'learning_rate', 'lr')), None)
+    return SimpleNamespace(name=safe_name(rule.name), target=target, rhs=rhs, source=source, params=params, eta=eta,
+                           warmup=bool(getattr(rule, 'warmup', False)) and eta is not None)
+
 def state_param_accessor(pname):
     """Where a model parameter lives on the tuning state, coupling parameters included."""
     _ck = coupling_param_to_key.get(pname)
@@ -312,24 +323,7 @@ from tvbo.generate.backends.tvboptim.stages import first_full_window
     hyperparam_dict = get_all_hyperparams(algo, algorithms_dict)
     description = algo.description
 
-    # Check for learning rate warmup - examine ALL update rules (including included)
-    # to see if any have warmup: true AND an eta parameter
-    def _check_warmup_needed(all_rules, algos_dict):
-        """Check if any update rule requires learning rate warmup."""
-        for rule, rule_source, arg_overrides in all_rules:
-            if not getattr(rule, 'warmup', False):
-                continue
-            # Rule has warmup: true, check if it has an eta parameter
-            rule_rhs = rule.equation.rhs if hasattr(rule, 'equation') and rule.equation else ''
-            source_algo = algos_dict.get(rule_source)
-            source_hp = get_hyperparam_dict(source_algo) if source_algo else {}
-            effective_hp = {**source_hp, **arg_overrides}
-            for pname in effective_hp.keys():
-                if pname.lower() in ['eta', 'learning_rate', 'lr'] and pname in rule_rhs:
-                    return True
-        return False
-
-    has_warmup = _check_warmup_needed(all_update_rules_with_source, algorithms_dict)
+    has_warmup = any(rule_parts(*entry).warmup for entry in all_update_rules_with_source)
 
     # Check for included algorithms
     included_algos = as_list(algo.includes)
@@ -594,10 +588,7 @@ def run_${algo_name}(
         ${func_name}=[],
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<%
-    target_name = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
-%>
-        ${target_name}=[],
+        ${get_target_name(rule)}=[],
 % endfor
     )
 
@@ -942,7 +933,7 @@ def run_${algo_name}(
         ${get_func_name(func_call)}=_ys_all[${_nso + _j}][_rec_idx],
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
+<% _tn = get_target_name(rule) %>
         ${_tn}=_ls_final['${_tn}__rec'],
 % endfor
     )
@@ -1075,12 +1066,7 @@ def run_${algo_name}(
     _nonfinite_estimates = [
         _nm for _nm, _arr in (
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<%
-    _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
-    _gk = coupling_param_to_key.get(_tn, None)
-    _gsrc = ('state.coupling.%s.%s' % (_gk, _tn)) if _gk is not None else ('state.dynamics.%s' % _tn)
-%>
-            ('${_tn}', ${_gsrc}),
+            ('${get_target_name(rule)}', ${state_param_accessor(get_target_name(rule))}),
 % endfor
         )
         if not bool(jnp.all(jnp.isfinite(jnp.asarray(_arr))))
@@ -1213,45 +1199,19 @@ def _${algo_name}_tuning_core_impl(
     arg with stable identity so the jit cache keys the same across stages."""
     import equinox as eqx
     # Update rule functions
-% for rule_idx, (rule, rule_source, arg_overrides) in enumerate(all_update_rules_with_source):
+% for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <%
-    rule_name = safe_name(rule.name)
-    target_name = str(rule.target_parameter.name if hasattr(rule.target_parameter, 'name') else rule.target_parameter)
-    rule_rhs = rule.equation.rhs
-    is_from_included = rule_source != str(algo.name)
-    source_algo = algorithms_dict.get(rule_source)
-    source_hyperparam_dict = get_hyperparam_dict(source_algo) if source_algo else {}
-    effective_hyperparams = {**source_hyperparam_dict, **arg_overrides}
-    rule_params_dict = {}
-    for pname, pval in effective_hyperparams.items():
-        if pname in rule_rhs:
-            rule_params_dict[pname] = pval
-    eta_param_names = [p for p in rule_params_dict.keys() if p.lower() in ['eta', 'learning_rate', 'lr']]
-    has_eta_param = len(eta_param_names) > 0
-    eta_param_name = eta_param_names[0] if has_eta_param else None
-    bounds = rule.bounds
-    has_bounds = bounds is not None
-    lo_bound = bounds.lo if has_bounds else None
-    hi_bound = bounds.hi if has_bounds else None
-    rule_state = rule_state_params(rule_rhs, target_name, observations, rule_params_dict)
-    all_known_symbols = [target_name] + list(observations) + list(rule_params_dict.keys()) + rule_state
-    rule_has_warmup = getattr(rule, 'warmup', False)
-    needs_warmup = rule_has_warmup and has_eta_param
-    if needs_warmup:
-        all_known_symbols.append('eta_scale')
+    r = rule_parts(rule, rule_source, arg_overrides)
+    rule_state = rule_state_params(r.rhs, r.target, observations, r.params)
+    lo, hi = (rule.bounds.lo, rule.bounds.hi) if rule.bounds is not None else (None, None)
 %>
-    def ${rule_name}(${target_name}, ${', '.join(observations)}${', ' + ', '.join(rule_params_dict.keys()) if rule_params_dict else ''}${', ' + ', '.join(rule_state) if rule_state else ''}${',' if needs_warmup else ''} ${'eta_scale=1.0' if needs_warmup else ''}):
-% if needs_warmup:
-        _eta = ${eta_param_name} * eta_scale
-% for pn in rule_params_dict.keys():
-% if pn == eta_param_name:
-        ${pn} = _eta
+    def ${r.name}(${r.target}, ${', '.join(observations)}${''.join(', ' + p for p in [*r.params, *rule_state])}${', eta_scale=1.0' if r.warmup else ' '}):
+% if r.warmup:
+        ${r.eta} = ${r.eta} * eta_scale
 % endif
-% endfor
-% endif
-        updated = ${jaxcode(rule_rhs, all_known_symbols)}
-% if has_bounds and (lo_bound is not None or hi_bound is not None):
-        return jnp.clip(updated, ${lo_bound if lo_bound is not None else 'None'}, ${hi_bound if hi_bound is not None else 'None'})
+        updated = ${jaxcode(r.rhs, [r.target, *observations, *r.params, *rule_state, *(['eta_scale'] if r.warmup else [])])}
+% if lo is not None or hi is not None:
+        return jnp.clip(updated, ${lo}, ${hi})
 % else:
         return updated
 % endif
@@ -1338,11 +1298,7 @@ def _${algo_name}_tuning_core_impl(
     _wall_dtype = jnp.result_type(float)
     _no_wall = jnp.asarray(jnp.nan, _wall_dtype)
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<%
-    _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
-    _ck = coupling_param_to_key.get(_tn, None)
-    _src = ('state.coupling.%s.%s' % (_ck, _tn)) if _ck is not None else ('state.dynamics.%s' % _tn)
-%>
+<% _tn, _src = get_target_name(rule), state_param_accessor(get_target_name(rule)) %>\
     _rec_${_tn}_buf0 = jnp.zeros((_n_records,) + tuple(jnp.shape(${_src})), dtype=jnp.asarray(${_src}).dtype)
 % endfor
 
@@ -1364,7 +1320,7 @@ def _${algo_name}_tuning_core_impl(
 % endif
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
+<% _tn = get_target_name(rule) %>
         _rec_${_tn}_buf = _ls['${_tn}__rec']
 % endfor
         _wptr = _ls['wptr']
@@ -1609,26 +1565,19 @@ def _${algo_name}_tuning_core_impl(
             _bufs, _p = _carry_rec
             _bufs = (
 % for _ri2, (rule, rule_source, arg_overrides) in enumerate(all_update_rules_with_source):
-<%
-    target_name = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
-    rec_coupling_key = coupling_param_to_key.get(target_name, None)
-    _rsrc = ('state.coupling.%s.%s' % (rec_coupling_key, target_name)) if rec_coupling_key is not None else ('state.dynamics.%s' % target_name)
-%>
-                jax.lax.dynamic_update_index_in_dim(_bufs[${_ri2}], ${_rsrc}, _p, 0),
+                jax.lax.dynamic_update_index_in_dim(_bufs[${_ri2}], ${state_param_accessor(get_target_name(rule))}, _p, 0),
 % endfor
             )
             return _bufs, _p + 1
         (
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% target_name = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
-            _rec_${target_name}_buf,
+            _rec_${get_target_name(rule)}_buf,
 % endfor
         ), _wptr = jax.lax.cond(
             _do_rec, _rec_write, lambda _c: _c,
             ((
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% target_name = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
-                _rec_${target_name}_buf,
+                _rec_${get_target_name(rule)}_buf,
 % endfor
             ), _wptr))
 % if sel_on:
@@ -1653,29 +1602,10 @@ def _${algo_name}_tuning_core_impl(
         # Batched-update cadence (cf. EIBalance.update_every); ue==1 -> always-True predicate -> byte-identical online path.
         _apply_update = ((_i + 1) % jnp.maximum(jnp.asarray(update_every, jnp.int32), 1)) == 0
 % endif
-% for rule_idx, (rule, rule_source, arg_overrides) in enumerate(all_update_rules_with_source):
+% for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <%
-    rule_name = safe_name(rule.name)
-    target_name = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter)
-    rule_rhs = rule.equation.rhs
-
+    r = rule_parts(rule, rule_source, arg_overrides)
     is_from_included = rule_source != str(algo.name)
-    source_algo = algorithms_dict.get(rule_source)
-    source_hyperparam_dict = get_hyperparam_dict(source_algo) if source_algo else {}
-    effective_hyperparams = {**source_hyperparam_dict, **arg_overrides}
-
-    rule_params_dict = {}
-    for pname, pval in effective_hyperparams.items():
-        if pname in rule_rhs:
-            rule_params_dict[pname] = pval
-
-    eta_param_names = [p for p in rule_params_dict.keys() if p.lower() in ['eta', 'learning_rate', 'lr']]
-    has_eta_param = len(eta_param_names) > 0
-    rule_has_warmup = getattr(rule, 'warmup', False)
-    needs_warmup = rule_has_warmup and has_eta_param
-
-    coupling_key = coupling_param_to_key.get(target_name, None)
-    is_coupling_param = coupling_key is not None
 
     def rule_arg(pname, pval, _inc=is_from_included):
         """How one hyperparameter reaches this rule: by name, or by the value the include declared.
@@ -1684,38 +1614,30 @@ def _${algo_name}_tuning_core_impl(
         """
         return repr(pval) if (_inc and hyperparam_dict.get(pname, pval) != pval) else pname
 
-    rule_state = rule_state_params(rule_rhs, target_name, observations, rule_params_dict)
-    rule_gate = update_gate(source_algo if source_algo is not None else algo, simulation_period, clock=clock_on)
+    rule_gate = update_gate(r.source if r.source is not None else algo, simulation_period, clock=clock_on)
     # One gate per rule: the traced `update_every` cadence, the static `update_start` / `apply_every` terms and, on the stage clock, the first full window for a rule that reads it, conjoined; the parameter holds its value on every other iteration.
     cadence_gate = ' & '.join((['_apply_update'] if 'update_every' in hyperparam_dict else []) + ([rule_gate] if rule_gate else []) + (['_win_full'] if rule_reads_window(rule) else []))
+    held = state_param_accessor(r.target)
 %>
-        new_${target_name} = ${rule_name}(
-% if is_coupling_param:
-            state.coupling.${coupling_key}.${target_name},
-% else:
-            state.dynamics.${target_name},
-% endif
+        new_${r.target} = ${r.name}(
+            ${held},
 % for obs in observations:
             ${obs},
 % endfor
-% for pname, pval in rule_params_dict.items():
+% for pname, pval in r.params.items():
             ${rule_arg(pname, pval)},
 % endfor
-% for pname in rule_state:
+% for pname in rule_state_params(r.rhs, r.target, observations, r.params):
             ${state_param_accessor(pname)},
 % endfor
-% if needs_warmup:
+% if r.warmup:
             eta_scale,
 % endif
         )
 % if cadence_gate:
-        new_${target_name} = jnp.where(${cadence_gate}, new_${target_name}, ${state_param_accessor(target_name)})
+        new_${r.target} = jnp.where(${cadence_gate}, new_${r.target}, ${held})
 % endif
-% if is_coupling_param:
-        state = eqx.tree_at(lambda s: s.coupling.${coupling_key}.${target_name}, state, new_${target_name})
-% else:
-        state = eqx.tree_at(lambda s: s.dynamics.${target_name}, state, new_${target_name})
-% endif
+        state = eqx.tree_at(lambda s: s${held.removeprefix('state')}, state, new_${r.target})
 % endfor
 
 <%
@@ -1792,7 +1714,7 @@ def _${algo_name}_tuning_core_impl(
 % endif
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
+<% _tn = get_target_name(rule) %>
             '${_tn}__rec': _rec_${_tn}_buf,
 % endfor
             'wptr': _wptr,
@@ -1835,7 +1757,7 @@ def _${algo_name}_tuning_core_impl(
 % endif
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
-<% _tn = str(rule.target_parameter.name) if hasattr(rule.target_parameter, 'name') else str(rule.target_parameter) %>
+<% _tn = get_target_name(rule) %>
         '${_tn}__rec': _rec_${_tn}_buf0,
 % endfor
         'wptr': jnp.asarray(0),

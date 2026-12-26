@@ -394,6 +394,25 @@ def saved_kwargs(fig, kwargs: dict) -> dict:
     return {**rest, "bbox_inches": region.padded(kwargs.get("pad_inches", rcParams["savefig.pad_inches"]))}
 
 
+def flatten_alpha(path) -> None:
+    """Rewrite the PNG or TIFF at *path* without its alpha channel, composited on white; another format stays as it is.
+
+    Matplotlib writes RGBA even when nothing is transparent, and a uniformly opaque alpha channel becomes a soft mask in the embedding PDF that some viewers mishandle, painting the page and every page after it black.
+    """
+    from PIL import Image
+
+    if not str(path).lower().endswith((".png", ".tif", ".tiff")):
+        return
+    with Image.open(path) as im:
+        if im.mode not in ("RGBA", "LA", "PA"):
+            return
+        rgba = im.convert("RGBA")
+        flat = Image.new("RGB", rgba.size, "white")
+        flat.paste(rgba, mask=rgba.getchannel("A"))
+        dpi = im.info.get("dpi")
+    flat.save(path, **({"dpi": dpi} if dpi else {}))
+
+
 @functools.cache
 def _experiment_equations(container: str, reorder: bool = False) -> tuple[str, ...]:
     """The equations of the experiment whose result is *container* as a network of its nodes, as LaTeX, one line per state variable with each coupling substituted for the input it feeds, as written unless *reorder* (:func:`~tvbo.report.document.equations.network_equations_latex`).

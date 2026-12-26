@@ -27,10 +27,11 @@ def _analysis_dims(name: str, obs: Any, experiment: Any) -> dict[str, tuple]:
     wrt = [str(w) for w in as_list(slot_of(analysis, "wrt"))]
     if kind != "gradient" or len(wrt) != 1:
         return {}
+    from tvbo.specify.datamodel import FreeParameter
     from tvbo.specify.elaboration.optimization import fitted_dims, fitted_parameters
 
-    entries = fitted_parameters(SimpleNamespace(name=name, free_parameters=wrt), experiment)
-    return {name: fitted_dims(entries[0])} if entries else {}
+    (entry,) = fitted_parameters(SimpleNamespace(name=name, free_parameters=[FreeParameter(parameter=wrt[0])]), experiment)
+    return {name: fitted_dims(entry)}
 
 
 class ObservationAxes(NamedTuple):

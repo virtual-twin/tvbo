@@ -6,8 +6,8 @@ import json
 import logging
 from pathlib import Path
 
-from tvbo.run.workflow.kit.figures import FIGURE_RULES, emit_figure_rules, write_figure_kit
-from tvbo.run.workflow.kit.names import STUDY_SPEC
+from tvbo.run.workflow.kit.figures import emit_figure_rules, write_figure_kit
+from tvbo.run.workflow.kit.names import FIGURE_RULES, STUDY_SPEC
 from tvbo.run.workflow.kit.study import StudyKit
 from tvbo.run.workflow.kit.written import render_template
 

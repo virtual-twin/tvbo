@@ -1,7 +1,7 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # SPDX-License-Identifier: EUPL-1.2
 
-"""The one lookup of every Mako template in tvbo.
+"""The one way every Mako template in tvbo is found and rendered.
 
 A template lies beside the code that renders it, in the folder of its tool, report or workflow engine, and is asked for by its file name alone, which is unique in the package.
 """
@@ -45,3 +45,13 @@ lookup = TemplateLookup(
     module_directory=_mako_module_dir(),
 )
 """Finds a template by its file name; ``lookup.get_template("tvbo-tvb-model.py.mako")``."""
+
+
+def render(name: str, /, **context) -> str:
+    """The template *name* filled from *context*."""
+    return lookup.get_template(name).render(**context)
+
+
+def render_def(name: str, part: str, /, **context) -> str:
+    """The def *part* of the template *name* alone, filled from *context*."""
+    return lookup.get_template(name).get_def(part).render(**context)

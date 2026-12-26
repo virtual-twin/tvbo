@@ -38,6 +38,12 @@ def file_safe(name) -> str:
     return "".join(c if (c.isalnum() or c in ".-_") else "_" for c in str(name))
 
 
+FIGURE_SPECS = Path("figures") / "specs"
+"""Where a kit keeps each figure's frozen declaration, the file its render rule hands to ``tvbo figure render``."""
+
+FIGURE_RULES = Path("rules") / "figures.smk"
+"""Where a kit keeps its figure rules, relative to the Snakefile that includes them (Snakemake's standard layout puts included rule files in ``rules/``)."""
+
 STUDY_SPEC = "spec/study.yaml"
 """Where a study kit freezes the analyses it runs, the spec each analysis rule hands to ``tvbo run --analysis``."""
 

@@ -8,6 +8,7 @@ The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``Simulatio
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -17,6 +18,24 @@ from tvbo.report.figures.render import figure_outputs, figure_still, render_figu
 from tvbo.specify.sources.study_layout import spec_dir
 
 app = typer.Typer(name="figure", no_args_is_help=True)
+
+
+FiguresDirOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "-f",
+        "--figures",
+        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
+    ),
+]
+
+
+def _spec_file(spec: str) -> Path:
+    """The file *spec* names, refused where there is none."""
+    path = Path(spec).expanduser()
+    if not path.is_file():
+        _common.die(f"No such spec file: {path}")
+    return path
 
 
 def _load_figures(spec_path: Path) -> tuple[list, str]:
@@ -74,9 +93,7 @@ def render(
 
     Each figure's ``<name>.<format>`` image lands in ``<out-dir>`` and its self-contained, editable ``plot_<name>.py`` in ``<out-dir>/scripts/``, so the directory the report reads holds images only. ``<base-dir>`` is the study root each layer's ``used`` IRI resolves against; the containers are read from its results directory.
     """
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
 
     from tvbo.specify.sources.study_layout import study_path
 
@@ -124,9 +141,7 @@ def caption(
 
     from tvbo.report.figures.captions import compose_caption
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
     figures, _ = _load_figures(spec_path)
     base, origins = spec_dir(spec), figure_origins(spec_path)
     captions = {f.name: compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
@@ -143,12 +158,7 @@ def compare(
         help="Reference image, or a directory of them. Optional: by default each figure's "
         "declared `reference_image:` is used, resolved against the study root.",
     ),
-    figures_dir: Path = typer.Option(
-        None,
-        "-f",
-        "--figures",
-        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
-    ),
+    figures_dir: FiguresDirOpt = None,
     out: Path = typer.Option(
         None,
         "-o",
@@ -165,9 +175,7 @@ def compare(
     from tvbo.report.checks import figures as fc
     from tvbo.specify.sources.study_layout import study_path
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
     base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     fig_dir = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
     # The audit lands in the study's local notes, which nothing tracks or publishes.
@@ -235,12 +243,7 @@ def ab(
     figure: str = typer.Option(
         None, "--figure", "-n", help="Compose only the figure(s) with this name (comma-separated). Default: every figure."
     ),
-    figures_dir: Path = typer.Option(
-        None,
-        "-f",
-        "--figures",
-        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
-    ),
+    figures_dir: FiguresDirOpt = None,
     out: Path = typer.Option(
         None,
         "-o",
@@ -263,9 +266,7 @@ def ab(
     from tvbo.report.document.figures import report_figure
     from tvbo.specify.sources.study_layout import study_path
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
     study = tvbo.SimulationStudy.from_file(str(spec_path))
     base = spec_dir(spec)
     figures = _select(list(study.figures or []), figure, spec_path)

@@ -341,7 +341,8 @@ class SimulationStudyMethods(Catalogued):
         from tvbo.report import document as report
         from tvbo.report.document.equations import Equations
 
-        render = templates.lookup.get_template("tvbo-report-study.md.mako").render(
+        render = templates.render(
+            "tvbo-report-study.md.mako",
             experiments=[self.get_experiment(i) for i in ids],
             part=part,
             level=level,

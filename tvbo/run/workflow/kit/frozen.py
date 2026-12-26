@@ -9,9 +9,8 @@ from pathlib import Path
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.workflow.config import workflow_config_from_spec
 from tvbo.run.workflow.kit.code import bundle_callable_modules
-from tvbo.run.workflow.kit.figures import FIGURE_SPECS
 from tvbo.run.workflow.kit.files import bundle_script_artifacts, fan_out_subjects, stage_sourced_parameters, write_listing
-from tvbo.run.workflow.kit.names import STUDY_SPEC, kit_dataset_id
+from tvbo.run.workflow.kit.names import FIGURE_SPECS, STUDY_SPEC, kit_dataset_id
 
 logger = logging.getLogger(__name__)
 

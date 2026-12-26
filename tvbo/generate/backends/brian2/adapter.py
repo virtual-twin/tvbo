@@ -510,6 +510,15 @@ class Brian2Adapter(BaseAdapter):
             connect = {"p": float(p)}
             if src_pop == tgt_pop and getattr(edge, "allow_self_connections", True) is False:
                 connect["condition"] = "i != j"
+        projection = {
+            "name": f"syn_{gkey}",
+            "source": src_pop,
+            "target": tgt_pop,
+            "model": "",
+            "connect": connect,
+            "namespace": {},
+            "init": {},
+        }
 
         if nml in EXP_ONE_TYPES:
             # Static single-exponential conductance: decay on target, event-driven on_pre += weight.
@@ -518,54 +527,20 @@ class Brian2Adapter(BaseAdapter):
             tgt["namespace"][f"gbase_{gvar}"] = sparams["gbase"]
             tgt["namespace"][f"erev_{gvar}"] = sparams["erev"]
             tgt["current_terms"].append(f"gbase_{gvar} * (erev_{gvar} - {membrane_of(syn)}) * {gvar}")
-            synapses.append(
-                {
-                    "name": f"syn_{gkey}",
-                    "source": src_pop,
-                    "target": tgt_pop,
-                    "model": "",
-                    "on_pre": f"{gvar}_post += {float(weight)}",
-                    "connect": connect,
-                    "namespace": {},
-                    "init": {},
-                }
-            )
+            synapses.append(projection | {"on_pre": f"{gvar}_post += {float(weight)}"})
             return
 
         if "i" not in (syn.derived_variables):
             # Instantaneous (delta) PSC: the spike event jumps v_post directly; no conductance.
             r = self._reduce_delta_sparse(syn, sparams, float(weight), edge_idx, memo)
-            synapses.append(
-                {
-                    "name": f"syn_{gkey}",
-                    "source": src_pop,
-                    "target": tgt_pop,
-                    "model": r["model"],
-                    "on_pre": r["on_pre"],
-                    "connect": connect,
-                    "namespace": r["syn_consts"],
-                    "init": r["init"],
-                }
-            )
-            self._maybe_add_probe(probes, populations, syn, src_pop, gkey, r)
-            return
-
-        # Custom conductance synapse (STP): decaying post-synaptic conductance + per-synapse u/x.
-        r = self._reduce_custom_sparse(syn, sparams, gvar, float(weight), edge_idx, memo)
-        tgt["gate_odes"][gvar] = r["decay"]
-        tgt["namespace"].update(r["cur_consts"])
-        tgt["current_terms"].append(r["current"])
+        else:
+            # Custom conductance synapse (STP): decaying post-synaptic conductance + per-synapse u/x.
+            r = self._reduce_custom_sparse(syn, sparams, gvar, float(weight), edge_idx, memo)
+            tgt["gate_odes"][gvar] = r["decay"]
+            tgt["namespace"].update(r["cur_consts"])
+            tgt["current_terms"].append(r["current"])
         synapses.append(
-            {
-                "name": f"syn_{gkey}",
-                "source": src_pop,
-                "target": tgt_pop,
-                "model": r["model"],
-                "on_pre": r["on_pre"],
-                "connect": connect,
-                "namespace": r["syn_consts"],
-                "init": r["init"],
-            }
+            projection | {"model": r["model"], "on_pre": r["on_pre"], "namespace": r["syn_consts"], "init": r["init"]}
         )
         self._maybe_add_probe(probes, populations, syn, src_pop, gkey, r)
 

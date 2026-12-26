@@ -522,7 +522,8 @@ def circuit_of(models: dict, network=None, fortran: bool = False, seed: int | No
         for sent, received in joined(channels[source][0], channels[target][1])
     ]
     alone = f"{next(iter(placed))}_circuit" if len(nodes) == 1 else "tvbo_circuit"
-    return templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako").render(
+    return templates.render(
+        "tvbo-pyrates-experiment.yaml.mako",
         circuit=circuit_label(network.label or alone),
         operators=operators,
         nodes=[nodes[row] for row in sorted(nodes)],

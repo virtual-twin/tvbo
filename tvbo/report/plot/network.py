@@ -90,7 +90,7 @@ def resolve_positions(G, pos, network=None, plot_brain=None):
 
     if isinstance(pos, str):
         if pos == "spring":
-            pos = nx.spring_layout(G, k=1 / np.sqrt(max(len(G.nodes), 1)), seed=1312)
+            pos = _spring_positions(G)
         elif pos == "graphviz":
             pos = nx.nx_agraph.graphviz_layout(G, prog="neato")
 
@@ -101,6 +101,18 @@ def resolve_positions(G, pos, network=None, plot_brain=None):
         pos = {i: [c[xi], c[yi]] for i, c in centres.items()}
 
     return pos
+
+
+def _spring_positions(G) -> dict:
+    """Positions of a spring layout, the same on every call."""
+    return nx.spring_layout(G, k=1 / np.sqrt(max(len(G.nodes), 1)), seed=1312)
+
+
+def _node_shades(G, by: str, in_strength: np.ndarray) -> np.ndarray:
+    """Where each node lies on a colormap, from 0 to 1: at its normalized *in_strength* for ``"in-strength"``, at its place among the nodes for ``"node"``, else at 0."""
+    if by == "in-strength":
+        return in_strength
+    return _safe_norm(np.arange(len(G.nodes), dtype=float)) if by == "node" else np.zeros(len(G.nodes))
 
 
 def _edge_data(G, attr: str = "weight"):
@@ -323,17 +335,9 @@ def plot_graph_networkx(
     }
     node_kwargs = {**(node_kwargs or {})}
 
-    if isinstance(node_cmap, str):
-        node_cmap = plt.get_cmap(node_cmap)
-    if isinstance(edge_cmap, str):
-        edge_cmap = plt.get_cmap(edge_cmap)
-
-    fig = None
-    if ax is None:
-        fig, ax = plt.subplots(figsize=(10, 10))
-
-    if pos is None:
-        pos = nx.spring_layout(G, k=1 / np.sqrt(max(len(G.nodes), 1)), seed=1312)
+    node_cmap, edge_cmap = plt.get_cmap(node_cmap), plt.get_cmap(edge_cmap)
+    fig, ax = (None, ax) if ax is not None else plt.subplots(figsize=(10, 10))
+    pos = _spring_positions(G) if pos is None else pos
 
     # Edge colours
     edges_list, edge_vals = _edge_data(G, edge_color_by)
@@ -354,12 +358,7 @@ def plot_graph_networkx(
     else:
         node_sizes = np.full(len(G.nodes), 100 * float(node_size_by))
 
-    if node_color_by == "in-strength":
-        node_coloring = node_cmap(norm_in)
-    elif node_color_by == "node":
-        node_coloring = node_cmap(_safe_norm(np.arange(len(G.nodes), dtype=float)))
-    else:
-        node_coloring = node_cmap(np.zeros(len(G.nodes)))
+    node_coloring = node_cmap(_node_shades(G, node_color_by, norm_in))
 
     # Draw
     edgelist_draw = [(u, v, k) for u, v, k, _ in edges_list]
@@ -462,27 +461,14 @@ def plot_graph_bsplot(
     from bsplot.graph.edges import draw_custom_edges
     from bsplot.graph.nodes import draw_custom_nodes
 
-    if isinstance(node_cmap, str):
-        node_cmap = plt.get_cmap(node_cmap)
-    if isinstance(edge_cmap, str):
-        edge_cmap = plt.get_cmap(edge_cmap)
-
-    fig = None
-    if ax is None:
-        fig, ax = plt.subplots(figsize=(10, 10))
-
-    if pos is None:
-        pos = nx.spring_layout(G, k=1 / np.sqrt(max(len(G.nodes), 1)), seed=1312)
+    node_cmap, edge_cmap = plt.get_cmap(node_cmap), plt.get_cmap(edge_cmap)
+    fig, ax = (None, ax) if ax is not None else plt.subplots(figsize=(10, 10))
+    pos = _spring_positions(G) if pos is None else pos
 
     # Node colours
     in_str = _node_in_strengths(G, log=log_in_strength)
     norm_in = _safe_norm(in_str)
-    if node_color_by == "in-strength":
-        node_coloring = node_cmap(norm_in)
-    elif node_color_by == "node":
-        node_coloring = node_cmap(_safe_norm(np.arange(len(G.nodes), dtype=float)))
-    else:
-        node_coloring = node_cmap(np.zeros(len(G.nodes)))
+    node_coloring = node_cmap(_node_shades(G, node_color_by, norm_in))
 
     # Build label + colour dicts
     label_dict = {}
