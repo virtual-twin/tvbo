@@ -2951,7 +2951,7 @@ ${render_analysis_observations(analysis_observations_dict, coupling_keys, t1_def
 % endif
 
 
-<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, stream_stamps=_stream_stamps, own_settle=has_transient, memory_monitors=_memory_monitors"/>
+<%include file="tvbo-tvboptim-algorithm.py.mako" args="stream_plan=_base_plan, own_settle=has_transient, memory_monitors=_memory_monitors"/>
 
 
 % if has_optimization:
