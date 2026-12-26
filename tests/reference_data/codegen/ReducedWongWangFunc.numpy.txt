@@ -12,16 +12,16 @@ def dfun(current_state, t, cX, _p):
     tau_s = _p.tau_s
     w = _p.w
 
+    # Functions
+    def H(x):
+        return (-b + a * x) / (1 - np.exp(-d * (-b + a * x)))
+
     # Coupling
     c_glob = cX[0]
     local_coupling = 0
 
     # State variables
     S = current_state[0]
-
-    # Functions
-    def H(x):
-        return (-b + a * x) / (1 - np.exp(-d * (-b + a * x)))
 
     # Derived variables
     x = I_o + J_N * c_glob + J_N * S * local_coupling + J_N * S * w
