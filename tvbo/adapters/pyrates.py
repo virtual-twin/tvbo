@@ -920,7 +920,7 @@ class PyRatesAdapter(BaseAdapter):
                 states = {name: result[prefix + name].to_numpy() for name in model.state_variables if prefix + name in result}
                 stated = {**shared, **{name: values[row] for name, values in own.items()}}
                 fed = {name: driven.get((label, PYRATES_REPL.get(name, name)), value) for name, value in stated.items()}
-                nodes[label] = operator, {"t": time, **fed, **states}
+                nodes[label] = operator, {"t": time, **fed, **states}, set(model.coupling_inputs or {})
         for source, target, weight, delay in edges:
             label, _, variable = target.split("/")
             arriving.setdefault((label, variable), []).append((*source.split("/")[::2], weight, delay))
@@ -928,7 +928,7 @@ class PyRatesAdapter(BaseAdapter):
         @functools.cache
         def value(label, name) -> tuple:
             """The variable *name* of the node *label* over the window, and the names it reads that the run does not record."""
-            operator, known = nodes[label]
+            operator, known, received = nodes[label]
             if name in known:
                 return known[name], ()
             if name in operator.state_variables:
@@ -939,7 +939,8 @@ class PyRatesAdapter(BaseAdapter):
                 expression = inline_functions(parse_eq(stated.equation, local_dict=scope), function_bodies(operator))
                 read = sorted(expression.free_symbols, key=str)
                 values, unread = zip(*(value(label, str(symbol)) for symbol in read), strict=True) if read else ((), ())
-                return lambdify(read, expression, "numpy")(*values), sum(unread, ())
+                unread = sum(unread, ())
+                return lambdify(read, expression, "numpy")(*values), (name,) if unread and name in received else unread
             variable = PYRATES_REPL.get(name, name)
             summed = driven.get((label, variable), 0.0)
             for sender, sent, weight, delay in arriving.get((label, variable), []):
@@ -949,7 +950,7 @@ class PyRatesAdapter(BaseAdapter):
                 summed = summed + weight * sent_values
             return summed, ()
 
-        for label, (operator, _) in nodes.items():
+        for label, (operator, *_) in nodes.items():
             for output in operator.output or []:
                 if output in operator.derived_variables:
                     values, unread = value(label, output)
