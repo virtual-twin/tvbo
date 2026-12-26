@@ -4130,6 +4130,11 @@ def get_lems_examples_dir() -> _Path:
     return _resolve_nml2_root() / "LEMSexamples"
 
 
+def read_neuroml_example(name: str) -> str:
+    """The text of the NeuroML example *name*, such as ``NML2_FullCell.nml``, in the NeuroML2 repo."""
+    return (_resolve_nml2_root() / "examples" / name).read_text(encoding="utf-8")
+
+
 class _LazyLemsExamples:
     """Proxy so ``LEMS_EXAMPLES`` does not trigger a git clone at import."""
 
