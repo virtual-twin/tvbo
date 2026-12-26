@@ -40,7 +40,15 @@ from tvbo.adapters.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.codegen.code import render_expression
-from tvbo.utils import edge_param, initial_value, keyed_items, network_couplings, noise_sigma, normalize_params
+from tvbo.utils import (
+    edge_param,
+    initial_value,
+    keyed_items,
+    network_couplings,
+    noise_processes,
+    noise_sigma,
+    normalize_params,
+)
 from tvbo.utils.units import time_unit_factor
 
 # ── Brian2 role vocabulary ────────────────────────────────────────────
@@ -136,7 +144,7 @@ def _membrane_noise_sigma(nz):
     """The Gaussian white-noise amplitude of the noise *nz* that drives a cell's state variable, as ``(value, unit)``.
 
     The standard-deviation scale σ of an additive Gaussian white-noise current (the Mongillo ``σ_ext·η(t)`` external drive), with the unit its declaration carries.
-    Returns None when there is none.
+    Returns None when it declares no positive amplitude.
     """
     sigma = noise_sigma(nz)
     if not sigma:
@@ -489,12 +497,7 @@ def _cell(dyn_name, dyn, ts_factor, noise=None):
         )
     assignments = affect_assignments(event)
     held = pure_resets(assignments)
-    targets = {str(target) for target in getattr(noise, "targets", None) or svs}
-    drives = {
-        name: noise if name in targets and noise_sigma(getattr(sv, "noise", None)) is None else getattr(sv, "noise", None)
-        for name, sv in svs.items()
-    }
-    noisy = {name: sigma for name, nz in drives.items() if (sigma := _membrane_noise_sigma(nz))}
+    noisy = {name: sigma for name, nz in noise_processes(dyn, noise).items() if (sigma := _membrane_noise_sigma(nz))}
     if len(noisy) > 1:
         raise NotImplementedError(
             f"Cell {dyn_name!r} declares noise on {sorted(noisy)}; the brian2 backend draws one white-noise term per cell."

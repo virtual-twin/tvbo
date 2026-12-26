@@ -71,6 +71,7 @@ backends:
     - ParameterStartTime
     - ParameterStartStimulusTime
     - Noise
+    - CorrelatedNoise
     - Observations
     - NetworkSimulation
     - DelayedCoupling

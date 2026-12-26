@@ -45,14 +45,27 @@ def features(experiment) -> dict[str, list[str]]:
     return needed
 
 
-RUN_NEEDS = frozenset({"Noise", "NoisePerState", "Observations", "NetworkSimulation", "DelayedCoupling", "DeclaredDelays"})
+RUN_NEEDS = frozenset(
+    {
+        "Noise",
+        "NoisePerState",
+        "MultiplicativeNoise",
+        "ColouredNoise",
+        "CorrelatedNoise",
+        "DefinedNoise",
+        "Observations",
+        "NetworkSimulation",
+        "DelayedCoupling",
+        "DeclaredDelays",
+    }
+)
 """What an experiment needs of a backend only because it is integrated in time: a backend whose record names no integration task (a continuation, the text of one model, the stochastic simulation of one population) reads the model alone and is not held to these, and neither is a format without a record."""
 
 
 def _run_needs(experiment, need) -> None:
     """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
     from tvbo.adapters.base import declared_node_count, delay_declaration, dynamics_library
-    from tvbo.utils import keyed_items, network_couplings, noise_sigmas
+    from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas
 
     noise = getattr(getattr(experiment, "integration", None), "noise", None)
     for model in dynamics_library(experiment).values():
@@ -60,8 +73,20 @@ def _run_needs(experiment, need) -> None:
         if not driven:
             continue
         need("Noise", f"the noise on {', '.join(driven)}")
-        if len(set(driven.values())) > 1 and not _mixed_across_states(model):
+        processes = {name: process for name, process in noise_processes(model, noise).items() if name in driven}
+        # Amplitudes are folded into a covariance over the states, so the noise is driven at one amplitude.
+        folded = any(process.covariance and str(process.correlated_over) == "state" for process in processes.values())
+        if len(set(driven.values())) > 1 and not folded:
             need("NoisePerState", "the noise " + ", ".join(f"{sigma:g} on {name}" for name, sigma in driven.items()))
+        for name, process in processes.items():
+            if process.covariance:
+                need("CorrelatedNoise", f"the covariance of the noise on {name}")
+            if not process.additive:
+                need("MultiplicativeNoise", f"`additive: false` of the noise on {name}")
+            if process.correlation_time:
+                need("ColouredNoise", f"the correlation time {process.correlation_time:g} of the noise on {name}")
+            if process.distribution or process.function or process.pycode or getattr(process.equation, "rhs", None):
+                need("DefinedNoise", f"the noise on {name}")
     for name, _ in keyed_items(getattr(experiment, "observations", None), "observations"):
         need("Observations", f"observation {str(name)!r}")
     network = getattr(experiment, "network", None)
@@ -73,13 +98,6 @@ def _run_needs(experiment, need) -> None:
         need("DelayedCoupling", f"coupling {key!r}")
     if delayed and (declared := delay_declaration(network)):
         need("DeclaredDelays", f"the delays the network declares, by {declared}")
-
-
-def _mixed_across_states(model) -> bool:
-    """Whether *model* declares a covariance over its states, into which the amplitudes are folded, so that the noise is driven at one amplitude."""
-    from tvbo.templates.tvboptim.utils import get_noise_covariance
-
-    return (get_noise_covariance(model) or {}).get("axis") == "state"
 
 
 def refuse_unsupported(experiment, backend: str, supports: Collection[str] | None = None) -> None:

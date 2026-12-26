@@ -274,6 +274,8 @@ backends:
     - RunTiming
     - Noise
     - NoisePerState
+    - MultiplicativeNoise
+    - ColouredNoise
     - Observations
     - NetworkSimulation
     - DelayedCoupling

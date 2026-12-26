@@ -440,19 +440,46 @@ def noise_targets(noise, state_names) -> list[str]:
     return [name for name in state_names if name in named] if named else state_names
 
 
+def noise_processes(dynamics, noise) -> dict:
+    """The ``Noise`` on each state variable of *dynamics*, keyed by name in model order: *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`), with whatever the state variable's own noise states in its place (`_overlaid`). A state variable that neither reaches is left out.
+
+    The one reader of which declaration drives what, so everything a noise declares, its amplitude, its kind and its correlation time, is read alike on every backend and from both places.
+
+    Raises:
+        ValueError: *noise* targets a name that is not a state variable of *dynamics*.
+    """
+    states = getattr(dynamics, "state_variables", None) or {}
+    targeted = noise_targets(noise, states) if noise else ()
+    processes = {}
+    for name, sv in states.items():
+        own, shared = getattr(sv, "noise", None), noise if name in targeted else None
+        if own or shared:
+            processes[name] = _overlaid(own, shared) if own and shared else own or shared
+    return processes
+
+
+def _overlaid(own, noise):
+    """*noise* with what *own* states in its place. A slot of *own* at its schema default states nothing, since a record written to a file spells its defaults out. Parameters are taken one by one, ``sigma`` and ``nsig`` as the two spellings of one."""
+    slots = type(own).model_fields
+    stated = {
+        name: getattr(own, name) for name in slots if getattr(own, name) != slots[name].get_default(call_default_factory=True)
+    }
+    parameters = dict(noise.parameters or {})
+    if noise_sigma(own) is not None:
+        parameters = {name: value for name, value in parameters.items() if name not in ("sigma", "nsig")}
+    return noise.model_copy(update=stated | {"parameters": parameters | dict(own.parameters or {})})
+
+
 def noise_sigmas(dynamics, noise) -> dict[str, float]:
-    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit ``0`` included), else that of *noise*, an integration-level ``Noise``, where it targets the state variable (`noise_targets`: every one when it names none), else ``0.0``.
+    """Each state variable of *dynamics*'s noise amplitude, keyed by name in model order: that of the ``Noise`` on it (`noise_processes`), ``0.0`` where there is none.
 
     The one reader of per-state amplitudes, each read by `noise_sigma`, so ``sigma`` and ``nsig`` mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.
 
     Raises:
         ValueError: *noise* targets a name that is not a state variable of *dynamics*.
     """
-    states = getattr(dynamics, "state_variables", None) or {}
-    shared = noise_sigma(noise) or 0.0
-    targeted = noise_targets(noise, states)
-    own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
-    return {name: (shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own}
+    processes = noise_processes(dynamics, noise)
+    return {name: noise_sigma(processes.get(name)) or 0.0 for name in getattr(dynamics, "state_variables", None) or {}}
 
 
 INTEGRATION_METHODS = {
