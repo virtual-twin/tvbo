@@ -107,7 +107,7 @@ def _warmup_to_steady_state(model, cont) -> np.ndarray:
         )
     state = x0
     for k in range(int(round(duration / step_size))):
-        state = step(lambda u, t=k * step_size: dfun(u, t), state, step_size)
+        state = step(dfun, state, k * step_size, step_size)
     return np.asarray(state, dtype=float)
 
 

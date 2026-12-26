@@ -28,6 +28,8 @@
     integration = experiment.integration
 
     dt = integration.step_size if integration is not None else 0.1
+    n_transient = settle['n_transient']
+    settling = f' + {n_transient}' if n_transient else ''
     from tvbo.templates.base.utils import gathered_state_indices
     from tvbo.utils import coupling_parameters_path
     cvar = gathered_state_indices(model, coupling)
@@ -170,7 +172,7 @@ def kernel(state):
     current_state, history = (state.initial_conditions.data[-1], state.initial_conditions.data[-nh:, :].transpose(1, 0, 2, 3))
     %endif
     % if small_dt:
-        history = jnp.concatenate([jnp.empty((n_cvar, state.nt, n_nodes, n_modes)), history], axis = 1)
+        history = jnp.concatenate([jnp.empty((n_cvar, state.nt${settling}, n_nodes, n_modes)), history], axis = 1)
     %endif
     %else:
     current_state, history = (state.initial_conditions.data[-1], None) ## history = current_state
@@ -185,7 +187,7 @@ def kernel(state):
     delay_indices = (di, dn)
 
     dt = state.dt
-    nt = state.nt
+    nt = state.nt${settling}
     time_steps = jnp.arange(0, nt)
 
     # Generate batch noise using xi with per-state sigma_vec.
@@ -315,8 +317,12 @@ def kernel(state):
         ))
     % endif
 
+    % if n_transient:
+    ## The settle is integrated and not measured
+    trace = trace[${n_transient}:]
+    % endif
     t_offset = ${experiment.integration.current_step}
-    time_steps = time_steps + 1
+    time_steps = jnp.arange(1, state.nt + 1)
 
     ## Apply monitors to trace
     ## params_monitors = state.monitor_parameters

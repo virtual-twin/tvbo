@@ -227,9 +227,10 @@ def _legacy_input_variable(dynamics):
     return "I_ext" if "I_ext" in declared else None
 
 
-def _after_opening(result):
-    """*result* without the state the run opens on: PyRates samples before each step, so a run one sample longer, without its opening, is sampled after each step as on every other backend."""
-    return result.loc[np.asarray(result.index, dtype=float) > 0]
+def _measured(result, settle: float, step: float):
+    """*result* cut to the measured window, on the clock that opens there. PyRates samples before each step, so a run one sample longer, without the state it opens on, is sampled after each step as on every other backend; that state and the *settle* before the window are dropped together."""
+    result = result.set_axis(np.asarray(result.index, dtype=float) - settle)
+    return result.loc[result.index > step / 4]
 
 
 def _spelled(name: str) -> str:
@@ -307,7 +308,7 @@ class PyRatesAdapter(BaseAdapter):
         solver : str, optional
             ODE solver: "euler", "heun" or "scipy", PyRates' adaptive one. Defaults to integration.method.
         inputs : dict, optional
-            External inputs as {node/op/var: array} or will be auto-generated.
+            External inputs as {node/op/var: array} or will be auto-generated. An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it.
         outputs : dict or list[str], optional
             Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
@@ -342,6 +343,7 @@ class PyRatesAdapter(BaseAdapter):
 
         exp = self.experiment
         integration = getattr(exp, "integration", None)
+        window = self.get_integration_info()
 
         # Resolve solver
         solver = self._resolve_solver(solver, integration)
@@ -396,7 +398,7 @@ class PyRatesAdapter(BaseAdapter):
                 held = round(sampling / integration.step_size)
                 result_df = circuit.run(
                     step_size=integration.step_size,
-                    simulation_time=integration.duration + sampling,
+                    simulation_time=window["total_duration"] + sampling,
                     inputs={
                         path: np.append(series, np.repeat(series[-1:], held, axis=0), axis=0)
                         for path, series in inputs.items()
@@ -407,7 +409,9 @@ class PyRatesAdapter(BaseAdapter):
                 )
 
                 columns = {path: column for column, path in outputs.items()}
-                result_df = self._compute_outputs(_after_opening(result_df).copy(), connections, columns, inputs)
+                result_df = self._compute_outputs(
+                    _measured(result_df, window["transient_time"], window["dt"]).copy(), connections, columns, inputs
+                )
                 sim_result = self._df_to_simulation_result(result_df, columns)
 
             # ── Explorations ─────────────────────────────────────────
@@ -476,6 +480,7 @@ class PyRatesAdapter(BaseAdapter):
         exp = self.experiment
         explorations = getattr(exp, "explorations", None) or {}
         integration = getattr(exp, "integration", None)
+        window = self.get_integration_info()
 
         results = {}
         for expl_name, expl in explorations.items():
@@ -497,14 +502,16 @@ class PyRatesAdapter(BaseAdapter):
                 param_grid=param_grid,
                 param_map=param_map,
                 step_size=integration.step_size,
-                simulation_time=integration.duration + (kwargs.get("sampling_step_size") or integration.step_size),
+                simulation_time=window["total_duration"] + (kwargs.get("sampling_step_size") or window["dt"]),
                 outputs=outputs,
                 permute_grid=permute,
                 solver=solver,
                 **gs_kwargs,
             )
 
-            results[expl_name] = self._df_to_exploration_result(_after_opening(results_df), results_map, axes, expl, expl_name)
+            results[expl_name] = self._df_to_exploration_result(
+                _measured(results_df, window["transient_time"], window["dt"]), results_map, axes, expl, expl_name
+            )
 
         return results
 
@@ -903,9 +910,8 @@ class PyRatesAdapter(BaseAdapter):
         if stimulation is None:
             return inputs
 
-        duration = exp.integration.duration
-        step_size = exp.integration.step_size
-        time = np.arange(0, duration, step_size)
+        window = self.get_integration_info()
+        time = np.arange(-window["n_transient"], window["n_measured"]) * window["dt"]
 
         try:
             stim_func = stimulation.execute(format="python")

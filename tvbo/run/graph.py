@@ -169,7 +169,7 @@ class GraphRunner:
                     sampling_rate=sampling_rate,
                 )
 
-    def run(self, duration=1000, dt=1, format="graph", integration=None, seed=0):
+    def run(self, duration=1000, dt=1, format="graph", integration=None, seed=0, start=0.0):
         """Integrate the network in time and return the simulated time series.
 
         Sets up initial conditions and per-node parameters, stimulation, node derivative functions and each node's coupling, starts each node's trace at its initial state, then integrates the network with delays by the declared method, every node synchronously (`compgraph.simulate_graph_dynamics_with_delay`), and collects the states recorded at dt to `duration`, the nodes labelled by the connectome's `node_labels`.
@@ -180,6 +180,7 @@ class GraphRunner:
             format: Reserved output-format selector; currently unused.
             integration: The experiment's `Integrator`, whose ``method`` steps every node and whose ``coupling_evaluation`` must be the per-step one this runner integrates; ``None`` integrates by the schema's default method.
             seed: The run's seed (`run_seed`), from which a declared initial-state distribution draws the opening.
+            start: The time the run opens at, below 0 for a settle before the measured window.
 
         Returns:
             The collected per-node time series over the simulated interval.
@@ -190,6 +191,8 @@ class GraphRunner:
         self.setup_cfuns()
 
         compgraph.initialize_graph_states_with_history(self.graph)
-        time_points = compgraph.simulate_graph_dynamics_with_delay(self.graph, T=duration, dt=dt, integration=integration)
+        time_points = compgraph.simulate_graph_dynamics_with_delay(
+            self.graph, T=duration, dt=dt, integration=integration, start=start
+        )
 
         return compgraph.collect_time_series(self.graph, time_points, labels=getattr(self.connectome, "node_labels", None))

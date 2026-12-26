@@ -100,15 +100,19 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     )
 %>\
     %if stochastic:
-    t, noise = external_input
+    step, noise = external_input
     % else:
-    t, _ = external_input
+    step, _ = external_input
     % if referenced(['noise'], _scheme):
     noise = 0
     % endif
     % endif
 
-    ## dt = ${integration.step_size}
+<%
+    n_transient = context.get('settle', {}).get('n_transient', 0)
+    stage_times = integration.stage_times()
+%>\
+    t = ${f'(step - {n_transient})' if n_transient else 'step'} * dt
 
     params_dfun, params_cfun, params_stimulus = params_integrate
 
@@ -127,7 +131,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     max_bounds = jnp.array(${[[[get_upper_bound(sv)]] for sv in model.state_variables.values()]})
     % endif
 
-    cX = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, current_state, params_cfun, delay_indices, t)
+    cX = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, current_state, params_cfun, delay_indices, step)
 
     dX0 = dfun(current_state, t, cX, params_dfun)
 % if referenced(['X'], _scheme):
@@ -144,9 +148,10 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     ## dX = ${integration.update_expression.equation.rhs}
 
     ###
-    % for k, step in integration.intermediate_expressions.items():
+    % for k, stage in integration.intermediate_expressions.items():
+    <% at = f't + {stage_times[k]!r} * dt' if stage_times[k] else 't' %>\
     # Calculate intermediate step ${k}
-    ${k} = ${step.equation.rhs}
+    ${k} = ${stage.equation.rhs}
     ## self.integration_bound_and_clamp(${k})
     % if boundaries:
     ${k} = jnp.clip(${k}, min_bounds, max_bounds)
@@ -154,10 +159,10 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
 
     # Calculate derivative ${k}
     % if per_stage_coupling:
-    c${k} = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, ${k}, params_cfun, delay_indices, t)
-    d${k} = dfun(${k}, t, c${k}, params_dfun)
+    c${k} = jax.vmap(cfun, in_axes=(None, -1, -1, None, None, None), out_axes=-1)(weights, history, ${k}, params_cfun, delay_indices, step)
+    d${k} = dfun(${k}, ${at}, c${k}, params_dfun)
     % else:
-    d${k} = dfun(${k}, t, cX, params_dfun)
+    d${k} = dfun(${k}, ${at}, cX, params_dfun)
     % endif
     % endfor
     # Calculate the state change dX
@@ -182,7 +187,8 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     % if read_parameters:
     ${', '.join(read_parameters)} = ${', '.join('_p.' + name for name in read_parameters)}
     % endif
-    ## First unpack state variables from next_state for derived var computation
+    ## First unpack state variables from next_state, which stands at the end of the step, for derived var computation
+    t = t + dt
     % for i, svar in enumerate(model.state_variables.keys()):
     ${svar} = next_state[${i}]
     % endfor
@@ -218,7 +224,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     %if len(cvar_list) > 0:
     cvar = ${array_input(np.array(cvar_list))}
     % if small_dt:
-    history = history.at[:, t, :].set(next_state[cvar, :])
+    history = history.at[:, step, :].set(next_state[cvar, :])
     % else:
     _h = jnp.roll(history, -1, axis=1)
     history = _h.at[:, -1, :].set(next_state[cvar, :])
@@ -226,7 +232,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     %else:
     ## When no coupling variables are defined, store all state variables in history
     % if small_dt:
-    history = history.at[:, t, :].set(next_state)
+    history = history.at[:, step, :].set(next_state)
     % else:
     _h = jnp.roll(history, -1, axis=1)
     history = _h.at[:, -1, :].set(next_state)

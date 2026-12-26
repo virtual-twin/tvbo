@@ -1,4 +1,4 @@
-<%page args="mc, duration, package='OrdinaryDiffEqTsit5'"/>
+<%page args="mc, duration, transient_time=0.0, package='OrdinaryDiffEqTsit5'"/>
 ## ODEProblem setup (deterministic). ``mc`` = build_model_context(model).
 using ${package}
 
@@ -10,6 +10,6 @@ u0 = [
     ]
 
 # Define time span
-tspan = (0.0, ${duration}) # Adjust time span as needed
+tspan = (${-transient_time or 0.0}, ${duration}) # Adjust time span as needed
 
 prob = ODEProblem(${mc['func_name']}!, u0, tspan, p)
