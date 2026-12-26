@@ -1,0 +1,1 @@
+- A figure that plots one variable of a sweep against another, such as the spikes of one seed against their times, draws a run that is shorter than the longest one.

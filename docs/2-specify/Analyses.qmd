@@ -85,6 +85,25 @@ A `sel` label can be read from another result. `sel: {G: {used: {analysis: cells
 Selecting by position is how a result gets silently misaligned: a dropped parcel, a reordered node set, and every downstream number is wrong but plausible. `sel` keys on dimension and coordinate label, so a name that is not there raises instead of returning the wrong slice.
 :::
 
+## Vectors, matrices and masks
+
+An equation is written over whole arrays, in the notation of numpy, and every equation of a record reads it: an analysis, a model, a network transform, an observation. A report prints the same formula as mathematics.
+
+| Written | Printed | Value |
+|---|---|---|
+| `W @ x`, `W.T @ x` | $W \cdot x$, $W^{\top} \cdot x$ | Matrix product, transpose |
+| `outer(x, y)` | $x \otimes y$ | Every product of an entry of `x` with one of `y` |
+| `norm(x)`, `norm(X, time)` | $\lVert x \rVert$ | Euclidean length, of the whole array or along one axis |
+| `x[1:3]`, `x[-2:]`, `W[:, 0]` | $x_{1:3}$ | A slice, a negative bound (`-2`, `-n`) counting from the end and one past the end stopping there |
+| `where(x > 0, x, 0)` | cases | A choice entry by entry |
+| `mean(x[x > 0])` | $\operatorname{mean}(x_{x > 0})$ | The mean of the entries a mask keeps |
+
+A mask selects inside `sum`, `mean`, `prod`, `min`, `max`, `any`, `all` and `norm`, and may be written as a second argument, `mean(x, x > 0)`. Conditions combine with `&`, `|` and `~`, each in brackets: `max(x[(x > 0) & (y < 1)])`. A mask is laid on its array by the names of their axes, and without names on the last ones, as numpy pairs two arrays: a mask over nodes keeps nodes of an array over time and nodes. The maximum of a selection that keeps nothing is $-\infty$ and its mean is undefined, so an empty selection shows. A mask anywhere else, `x[x > 0]` alone or `median(x[x > 0])`, is refused, because the number of entries it keeps depends on the data; Julia code is not written yet for a mask, for `norm` or for a slice at a single entry, and is refused too, as is a mask in a language whose equations hold no arrays.
+
+An axis is best named, `mean(x[x > 0], time)`, never counted.
+
+JAX code also reads the index notation of a paper, $\sum_j W_{ij} x_j$ as `Sum(W[i,j] * x[j], (j, 0, N - 1))`. An index names an axis: arrays are paired by their indices, wherever these stand, and the axes of the result are the indices no sum takes, in the order the arrays hold them and alphabetical where they leave it open. Entries are counted from 0, and both bounds are included. A computed index (`x[i+1]`), a sum from 1 to `N` and a bound that another index sets are refused. So is an index inside a function of whole arrays, `sum(W[i,j], 1)` or `mean(x[m])`: write the sum with its index, and a mask as a condition, `mean(x[m > 0])`.
+
 ## A layer of a network
 
 An `iri` that names a network reads one of its layers. The network is a sidecar file (`.yaml`, `.yml` or `.json`, at the path as written or against the study root) or a curated network named by its exact id, and `output` is an edge layer or a per-node quantity. The array that arrives is the layer as the network delivers it: read from wherever the network declares it, passed through the network's own transforms, and labelled by node.

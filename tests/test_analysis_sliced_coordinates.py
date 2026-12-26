@@ -66,6 +66,9 @@ def _assert_labelled_like(got, want):
     [
         ("slice_from(bold, 0, shape(bold, 0) - n)", {"time": slice(-5, None)}),
         ("slice_from(bold, 0, n)", {"time": slice(5, None)}),
+        ("bold[-3:]", {"time": slice(-3, None)}),
+        ("bold[2:-1, 1:]", {"time": slice(2, -1), "node": slice(1, None)}),
+        ("subsample(bold, -5, 2)", {"time": slice(-5, None, 2)}),
         ("slice_axis(bold, 0, 2, 11, 3)", {"time": slice(2, 11, 3)}),
         ("slice_axis(bold, 1, 1, 3)", {"node": slice(1, 3)}),
         ("subsample(bold, 4)", {"time": slice(3, None, 4)}),
@@ -175,10 +178,11 @@ def test_the_correlation_of_the_nodes_is_labelled_by_the_nodes_on_both_axes(bold
 @pytest.mark.parametrize(
     ("rhs", "bound"),
     [
-        ("slice_from(bold, 0, -3)", "start -3"),
+        ("slice_from(bold, 0, -13)", "start -13"),
         ("slice_axis(bold, 0, 2, 20)", "stop 20"),
-        ("subsample(bold, -1, 2)", "start -1"),
+        ("subsample(bold, -13, 2)", "start -13"),
         ("subsample(bold, 0, 0)", "step 0"),
+        ("slice_from(bold, 0, shape(bold, 0) - 15)", "- 15 is -3"),
     ],
 )
 def test_a_bound_outside_the_axis_is_refused_naming_it(bold, rhs, bound):
