@@ -115,12 +115,6 @@ REVISION_FILE = "plan_revision.txt"
 STUDY_FILE = "plan_study.txt"
 """The file at the root of a workflow kit that states the name the plan it was written from records its runs under (:func:`tvbo.run.study.study_id`), which a frozen experiment does not hold."""
 
-KIT_ROOT = "TVBO_KIT_ROOT"
-"""The environment variable that names the kit a job runs, where the launcher staged the kit's files into a work directory of the job."""
-
-RESULT_DIR = "TVBO_RESULT_DIR"
-"""The environment variable that names the directory the launcher copies what a job writes into."""
-
 
 def kit_of(plan: Path) -> Path | None:
     """The workflow kit the document *plan* is in, the nearest folder above it that states a revision (:data:`REVISION_FILE`), or ``None`` for one in no kit."""
@@ -210,13 +204,13 @@ def build_provenance(
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
-    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), stated from where the container ends up (:data:`RESULT_DIR`), *plan* names the document the run followed, *plan_revision* its version (:func:`plan_revision`) and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
+    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), stated from the container's own directory, *plan* names the document the run followed, *plan_revision* its version (:func:`plan_revision`) and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
 
     BEP028's four records collapse into this one object: its ``activities`` entry is the ``act`` record, ``environment`` carries ``env`` and ``soft`` together as the machine plus one requirement per package, and ``digest`` with ``outputs`` is what ``ent`` said that the spec does not.
     """
     label = prov_label(produced_by)
     ended = ended_at or now()
-    placed_in = Path(os.environ.get(RESULT_DIR) or Path(container).parent).resolve()
+    placed_in = Path(container).parent.resolve()
     environment = environment or _environment(label, declared)
     activity = datamodel.Activity(
         name=label,
