@@ -109,6 +109,7 @@ tvbo:InhibitoryThresholdVariance a skos:Concept ;
 # Object properties:
 #   tvbo:supportsTask         Backend  -> SimulationTask
 #   tvbo:providesCapability   Backend  -> BackendCapability
+#   tvbo:integratesBy         Backend  -> Integrator
 #   tvbo:executableOn         Dynamics | SimulationExperiment -> Backend
 #
 
@@ -131,6 +132,16 @@ tvbo:providesCapability a owl:ObjectProperty ;
     rdfs:domain tvbo:Backend ;
     rdfs:range  tvbo:BackendCapability ;
     rdfs:label  "provides capability"@en .
+
+tvbo:integratesBy a owl:ObjectProperty ;
+    rdfs:domain tvbo:Backend ;
+    rdfs:range  tvbo:Integrator ;
+    rdfs:label  "integrates by"@en ;
+    rdfs:comment "The backend steps an experiment by the named integration method when the experiment declares it. A backend that states methods refuses every other one before a run; one that provides DifferentialEquations.jl integrators also takes any solver of that library by its own name."@en .
+
+tvbo:Tsit5 a tvbo:Integrator ;
+    rdfs:label   "Tsit5"@en ;
+    rdfs:comment "Tsitouras's adaptive Runge-Kutta pair of orders 5 and 4, which a backend supplies as a solver of its own."@en .
 
 tvbo:executableOn a owl:ObjectProperty ;
     rdfs:range tvbo:Backend ;
@@ -172,6 +183,8 @@ tvbo:CodeGeneration       a tvbo:BackendCapability ; rdfs:label "Symbolic code g
 tvbo:NetworkXTopology     a tvbo:BackendCapability ; rdfs:label "NetworkX topology API"@en .
 tvbo:JuliaJIT             a tvbo:BackendCapability ; rdfs:label "Julia JIT"@en .
 tvbo:DiffEqIntegrators    a tvbo:BackendCapability ; rdfs:label "DifferentialEquations.jl integrators"@en .
+tvbo:DeclaredScheme       a tvbo:BackendCapability ; rdfs:label "Declared integration scheme"@en ;
+    rdfs:comment "Steps by the update expression an integrator writes out itself, whatever its method is called."@en .
 tvbo:ContinuationSolver   a tvbo:BackendCapability ; rdfs:label "Continuation solver"@en .
 tvbo:DelayHistoryBuffer   a tvbo:BackendCapability ; rdfs:label "Delay history buffer"@en ;
     rdfs:comment "Storage and interpolation of past states required for DDE/SDDE integration."@en .
@@ -184,10 +197,15 @@ tvbo:SpikingSimulation    a tvbo:BackendCapability ; rdfs:label "Spiking (point-
 
 tvbo:JAX a tvbo:Backend ;
     rdfs:label "JAX"@en ;
-    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:SDEIntegration,
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration,
+                            tvbo:SDEIntegration, tvbo:SDDEIntegration,
                             tvbo:ParameterExploration, tvbo:GradientBasedOptimization ;
     tvbo:providesCapability tvbo:Autodiff, tvbo:JITCompilation, tvbo:GPUSupport,
-                            tvbo:VectorizedRNG, tvbo:CodeGeneration .
+                            tvbo:VectorizedRNG, tvbo:DelayHistoryBuffer, tvbo:CodeGeneration,
+                            tvbo:DeclaredScheme ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
 
 tvbo:TVB a tvbo:Backend ;
     rdfs:label "TVB"@en ;
@@ -195,13 +213,18 @@ tvbo:TVB a tvbo:Backend ;
                             tvbo:SDEIntegration, tvbo:SDDEIntegration,
                             tvbo:ParameterExploration ;
     tvbo:providesCapability tvbo:NumPyExecution, tvbo:BuiltinModelLibrary,
-                            tvbo:DelayHistoryBuffer, tvbo:StochasticSolver .
+                            tvbo:DelayHistoryBuffer, tvbo:StochasticSolver, tvbo:DeclaredScheme ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
 
 tvbo:PyRates a tvbo:Backend ;
     rdfs:label "PyRates"@en ;
     tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration ;
     tvbo:providesCapability tvbo:CodeGeneration, tvbo:NetworkXTopology,
-                            tvbo:DelayHistoryBuffer .
+                            tvbo:DelayHistoryBuffer ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun> .
 
 tvbo:tvboptim a tvbo:Backend ;
     rdfs:label "tvboptim"@en ;
@@ -211,7 +234,12 @@ tvbo:tvboptim a tvbo:Backend ;
                             tvbo:ConductionSpeedInference ;
     tvbo:providesCapability tvbo:Autodiff, tvbo:JITCompilation, tvbo:StochasticSolver,
                             tvbo:CodeGeneration, tvbo:DelayHistoryBuffer,
-                            tvbo:InterpolatedDelays, tvbo:StaticDelayBuffer .
+                            tvbo:InterpolatedDelays, tvbo:StaticDelayBuffer ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder>,
+                            <https://w3id.org/tvbo/integrators/Dopri5>,
+                            tvbo:Tsit5 .
 
 tvbo:NetworkDynamics a tvbo:Backend ;
     rdfs:label "NetworkDynamics.jl"@en ;
@@ -219,7 +247,15 @@ tvbo:NetworkDynamics a tvbo:Backend ;
                             tvbo:SDEIntegration, tvbo:SDDEIntegration,
                             tvbo:ParameterExploration ;
     tvbo:providesCapability tvbo:JuliaJIT, tvbo:DiffEqIntegrators,
-                            tvbo:DelayHistoryBuffer, tvbo:StochasticSolver, tvbo:StiffSolver .
+                            tvbo:DelayHistoryBuffer, tvbo:StochasticSolver, tvbo:StiffSolver ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder>,
+                            <https://w3id.org/tvbo/integrators/Dopri5>,
+                            <https://w3id.org/tvbo/integrators/Dopri853>,
+                            <https://w3id.org/tvbo/integrators/VODE>,
+                            <https://w3id.org/tvbo/integrators/Identity>,
+                            tvbo:Tsit5 .
 
 tvbo:BifurcationKit a tvbo:Backend ;
     rdfs:label "BifurcationKit.jl"@en ;
@@ -228,9 +264,25 @@ tvbo:BifurcationKit a tvbo:Backend ;
 
 tvbo:Brian2 a tvbo:Backend ;
     rdfs:label "Brian2"@en ;
-    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:EventDrivenIntegration ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:SDEIntegration, tvbo:EventDrivenIntegration ;
     tvbo:providesCapability tvbo:SpikingSimulation, tvbo:NumPyExecution,
-                            tvbo:CodeGeneration .
+                            tvbo:CodeGeneration ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler> .
+
+tvbo:PythonBackend a tvbo:Backend ;
+    rdfs:label "Python (NumPy)"@en ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration ;
+    tvbo:providesCapability tvbo:NumPyExecution, tvbo:DelayHistoryBuffer, tvbo:DeclaredScheme ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
+
+tvbo:jNeuroML a tvbo:Backend ;
+    rdfs:label "jNeuroML"@en ;
+    rdfs:comment "The reference simulator of LEMS and NeuroML files."@en ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:EventDrivenIntegration ;
+    tvbo:providesCapability tvbo:SpikingSimulation, tvbo:CodeGeneration ;
+    tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler> .
 
 #
 # ─────────────────────────────────────────────────────────────────

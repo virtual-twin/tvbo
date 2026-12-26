@@ -1433,7 +1433,7 @@ def _render_procedure(analysis, kwargs) -> dict:
             equation = _slot(step, "equation")
             produced, told = _render_equation(
                 _Overlay(analysis, name=f"{name}.{key}", procedure=None, equation=equation, dims=_slot(step, "dims")),
-                {n: env[n] for n in reads},
+                {n: value for n, value in env.items() if n in reads},
             )
         else:
             produced, told = driver.call(call, env), True

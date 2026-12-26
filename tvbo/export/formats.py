@@ -309,6 +309,7 @@ _BUILTINS = [
         aliases=("nml",),
         language="xml",
         noise="none",
+        states_method=False,
     ),
     ExportFormat(
         "lems",
@@ -318,6 +319,7 @@ _BUILTINS = [
         _render_lems,
         language="xml",
         noise="none",
+        states_method=False,
     ),
     # code: python
     ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", noise="per_state"),
@@ -358,6 +360,7 @@ _BUILTINS = [
         _render_brian2,
         aliases=("brian",),
         language="python",
+        noise="own",
     ),
     # code: julia
     ExportFormat(

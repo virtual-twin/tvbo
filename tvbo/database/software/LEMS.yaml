@@ -116,7 +116,7 @@ units:
     symbol: K
 backends:
   neuroml:
-    label: NeuroML
+    label: jNeuroML
     aliases:
     - nml
     performs:
@@ -126,6 +126,9 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
   lems:
     label: LEMS
     performs:
@@ -135,3 +138,6 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - SpikingSimulation
+    integrates_by:
+    - Euler
