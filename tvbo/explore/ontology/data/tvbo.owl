@@ -22,7 +22,7 @@
      xmlns:oboInOwl="http://www.geneontology.org/formats/oboInOwl#"
      xmlns:readable="http://uri.interlex.org/tgbugs/uris/readable/">
     <owl:Ontology rdf:about="https://w3id.org/tvbo/tvbo.owl">
-        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.11.1/tvbo.owl"/>
+        <owl:versionIRI rdf:resource="https://w3id.org/tvbo/0.11.2/tvbo.owl"/>
         <terms:bibliographicCitation>https://doi.org/10.1101/2025.11.19.689211</terms:bibliographicCitation>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-5266-7235"/>
         <terms:creator rdf:resource="https://orcid.org/0000-0001-8227-8476"/>
@@ -35,14 +35,14 @@
         <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-26</terms:modified>
         <terms:rights xml:lang="en">TVB-O&apos;s original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository&apos;s LICENSE and README.</terms:rights>
         <terms:title xml:lang="en">The Virtual Brain Ontology</terms:title>
-        <pav:version>0.11.1</pav:version>
+        <pav:version>0.11.2</pav:version>
         <vann:preferredNamespacePrefix>tvbo</vann:preferredNamespacePrefix>
         <vann:preferredNamespaceUri>https://w3id.org/tvbo/</vann:preferredNamespaceUri>
         <schema:maintainer rdf:resource="https://orcid.org/0000-0002-2599-0165"/>
         <rdfs:label xml:lang="en">The Virtual Brain Ontology (TVB-O)</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o-axioms.ttl"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/tvb-o.shacl.ttl"/>
-        <owl:versionInfo>0.11.1</owl:versionInfo>
+        <owl:versionInfo>0.11.2</owl:versionInfo>
     </owl:Ontology>
     
 
@@ -3522,7 +3522,7 @@
     <owl:ObjectProperty rdf:about="https://w3id.org/tvbo/realisation">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>realisation</rdfs:label>
-        <skos:definition>How often the network&apos;s random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.specify.methods.network.trial_seed` derives from the declared seed and k alone, so a trial&apos;s network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node&apos;s label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0&apos;s realisation, and that realisation is the network a result or a kit freezes beside its spec, the result&apos;s sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.</skos:definition>
+        <skos:definition>How often the network&apos;s random construction is drawn. Absent, or `run`, the network is built once and every trial of an `n_trials` ensemble integrates it. `trial` builds it anew for each trial: the graph generator when it declares a `seed`, and every callable transform with a `seed` argument, are called again for trial k with the seed `tvbo.specify.methods.network.trials.trial_seed` derives from the declared seed and k alone, so a trial&apos;s network does not depend on how many trials run or in what order. The realisations vary the weights and tract lengths only: one that changes a node&apos;s label, position or parameters is refused, and so is a constant a producer computes from the weights, the tract lengths or the in-strength. Outside an ensemble, the base run included, the network is trial 0&apos;s realisation, and that realisation is the network a result or a kit freezes beside its spec, the result&apos;s sidecar recording it in `realised_trial`; the frozen spec keeps the generator, so a kit draws the realisations the recipe does. A backend that builds one network per run refuses it.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>realisation</skos:notation>
     </owl:ObjectProperty>
@@ -9925,7 +9925,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/quantity">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>quantity</rdfs:label>
-        <skos:definition>WHERE (target form): the name of one of the study&apos;s target quantities (``TargetQuantity.name``, unique across the study), read from its published side as one number, a 0-d array in the quantity&apos;s ``unit``: its literal ``value``, or what its ``used`` reading reads, reduced by its ``reduce`` (``tvbo.run.analysis.targets.read``). So the numbers a paper prints are declared once, in ``targets:``, and an analysis scoring runs against them reads them from there, a ``stack`` of such references building a labelled table of them. The quantity names its number by itself, so the reference takes no other WHERE and no ``output``, ``sel``, ``transform``, ``coordinate``, ``query`` or ``reconcile: by_label``. What a ``used`` reading of its published side reads is what the reference reads: its experiment or analysis runs first, and a rerun of it, or an edit of the published side, marks what reads the quantity for a rerun; a literal ``value`` reads nothing. The arguments of a study&apos;s analyses read it, a ``stack`` entry&apos;s and a ``sel`` label&apos;s included, against the study&apos;s targets: such a reference that names no quantity of the study or one with no published side, and one a target&apos;s own reading holds, are refused when the study loads, and any other reader, not handed the study&apos;s targets, refuses it by name when it reads it.</skos:definition>
+        <skos:definition>WHERE (target form): the name of one of the study&apos;s target quantities (``TargetQuantity.name``, unique across the study), read from its published side as one number, a 0-d array in the quantity&apos;s ``unit``: its literal ``value``, or what its ``used`` reading reads, reduced by its ``reduce`` (``tvbo.specify.sources.quantities.read``). So the numbers a paper prints are declared once, in ``targets:``, and an analysis scoring runs against them reads them from there, a ``stack`` of such references building a labelled table of them. The quantity names its number by itself, so the reference takes no other WHERE and no ``output``, ``sel``, ``transform``, ``coordinate``, ``query`` or ``reconcile: by_label``. What a ``used`` reading of its published side reads is what the reference reads: its experiment or analysis runs first, and a rerun of it, or an edit of the published side, marks what reads the quantity for a rerun; a literal ``value`` reads nothing. The arguments of a study&apos;s analyses read it, a ``stack`` entry&apos;s and a ``sel`` label&apos;s included, against the study&apos;s targets: such a reference that names no quantity of the study or one with no published side, and one a target&apos;s own reading holds, are refused when the study loads, and any other reader, not handed the study&apos;s targets, refuses it by name when it reads it.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/common"/>
         <skos:notation>quantity</skos:notation>
     </owl:DatatypeProperty>
@@ -10119,7 +10119,7 @@
     <owl:DatatypeProperty rdf:about="https://w3id.org/tvbo/reorder">
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>reorder</rdfs:label>
-        <skos:definition>Print each equation&apos;s terms in SymPy&apos;s canonical order rather than in the order the recipe writes them, as the study report does when it is asked to reorder (`tvbo.report.document.records.equation_latex`). Unset keeps the recipe&apos;s order.</skos:definition>
+        <skos:definition>Print each equation&apos;s terms in SymPy&apos;s canonical order rather than in the order the recipe writes them, as the study report does when it is asked to reorder (`tvbo.report.document.equations.equation_latex`). Unset keeps the recipe&apos;s order.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>reorder</skos:notation>
     </owl:DatatypeProperty>
@@ -17744,7 +17744,7 @@ Like a ``SimulationExperiment``, an Analysis declares its own ``execution``: whi
         <rdfs:comment xml:lang="en">A feature a backend either provides or lacks (autodiff, JIT, GPU, vectorised RNG, delay buffer, stochastic solver, stiff solver, continuation solver, code generation, etc.). Used to gate task support.</rdfs:comment>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Backend capability</rdfs:label>
-        <skos:definition>A feature a backend either provides or lacks. The first group describes the engine, and its values are the `tvbo:BackendCapability` individuals of `ontology/tvb-o-axioms.ttl`; the second names what an experiment can declare, and a backend that does not list a value an experiment uses refuses that experiment by name (`tvbo.specify.elaboration.refuse_unsupported`). Each description of the second group completes the sentence &quot;the backend does not support ...&quot;.</skos:definition>
+        <skos:definition>A feature a backend either provides or lacks. The first group describes the engine, and its values are the `tvbo:BackendCapability` individuals of `ontology/tvb-o-axioms.ttl`; the second names what an experiment can declare, and a backend that does not list a value an experiment uses refuses that experiment by name (`tvbo.specify.elaboration.features.refuse_unsupported`). Each description of the second group completes the sentence &quot;the backend does not support ...&quot;.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>BackendCapability</skos:notation>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/BackendCapability#Autodiff"/>
@@ -24496,7 +24496,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
         </rdfs:subClassOf>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Equations</rdfs:label>
-        <skos:definition>What a `kind: equation` panel typesets: the equations of the experiment its result was run with, read from the recipe the run froze beside the container, never typed into the spec. They are the model&apos;s equations written as a network&apos;s (`tvbo.report.document.records.network_equations_latex`): each state equation and derived variable at a receiving node `i`, the coupling that feeds its input filled in as a sum over the nodes `j` in the form the report&apos;s coupling equation prints, every quantity that varies over the nodes indexed by node, and every state read at its time where the coupling is delayed; the model&apos;s functions follow. A model no coupling feeds prints its own equations. Their terms stand in the order the recipe writes them unless `reorder` is set. Each is one line set in the figure&apos;s body size by matplotlib&apos;s mathtext, and an equation it cannot set, such as one written in branches, which the report typesets as cases, is refused with mathtext&apos;s own parse error. The block takes no part in the layout, and one that runs into another panel or off the figure is refused.</skos:definition>
+        <skos:definition>What a `kind: equation` panel typesets: the equations of the experiment its result was run with, read from the recipe the run froze beside the container, never typed into the spec. They are the model&apos;s equations written as a network&apos;s (`tvbo.report.document.equations.network_equations_latex`): each state equation and derived variable at a receiving node `i`, the coupling that feeds its input filled in as a sum over the nodes `j` in the form the report&apos;s coupling equation prints, every quantity that varies over the nodes indexed by node, and every state read at its time where the coupling is delayed; the model&apos;s functions follow. A model no coupling feeds prints its own equations. Their terms stand in the order the recipe writes them unless `reorder` is set. Each is one line set in the figure&apos;s body size by matplotlib&apos;s mathtext, and an equation it cannot set, such as one written in branches, which the report typesets as cases, is refused with mathtext&apos;s own parse error. The block takes no part in the layout, and one that runs into another panel or off the figure is refused.</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/schema/figure"/>
         <skos:notation>Equations</skos:notation>
     </owl:Class>
@@ -41117,7 +41117,7 @@ Carried by the frozen spec beside a result container, this is the whole record o
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Result entity</rdfs:label>
         <skos:definition>One persisted result container, described. The ``prov:Entity`` of BEP028&apos;s ``prov-&lt;label&gt;_ent`` record: what the file is, what produced it, and what it holds. Every field is either a pointer or read off the artifact when it is written — nothing here restates a value the frozen spec beside the container already carries, which is what made the earlier curated JSON sidecar drift from the YAML next to it.
-Named for the entity rather than for the experiment because an analysis container (``ana-&lt;name&gt;_result.h5``) gets one too, and because the in-memory ``tvbo.run.results.types.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.</skos:definition>
+Named for the entity rather than for the experiment because an analysis container (``ana-&lt;name&gt;_result.h5``) gets one too, and because the in-memory ``tvbo.run.results.experiment.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.</skos:definition>
         <skos:exactMatch rdf:resource="http://www.w3.org/ns/prov#Entity"/>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo"/>
         <skos:notation>ResultEntity</skos:notation>
@@ -45129,7 +45129,7 @@ Named for the entity rather than for the experiment because an analysis containe
         </owl:equivalentClass>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Sweep axis kind</rdfs:label>
-        <skos:definition>The kind of a sweep axis, as the workflow planner classifies it (`tvbo.run.backends.axis_kind_of`).</skos:definition>
+        <skos:definition>The kind of a sweep axis, as the workflow planner classifies it (`tvbo.specify.elaboration.exploration.axis_kind_of`).</skos:definition>
         <skos:inScheme rdf:resource="https://w3id.org/tvbo/sw"/>
         <skos:notation>SweepAxisKind</skos:notation>
         <linkml:permissible_values rdf:resource="https://w3id.org/tvbo/SweepAxisKind#initial_conditions"/>
@@ -64877,10 +64877,10 @@ A tool&apos;s unit vocabulary is a fact about that tool, not about the unit — 
         <terms:description>Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.</terms:description>
         <terms:isPartOf rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <terms:license rdf:resource="https://creativecommons.org/licenses/by/4.0/"/>
-        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-25</terms:modified>
+        <terms:modified rdf:datatype="http://www.w3.org/2001/XMLSchema#date">2026-12-26</terms:modified>
         <terms:publisher rdf:resource="https://www.thevirtualbrain.org/"/>
         <terms:title>The Virtual Brain Ontology</terms:title>
-        <pav:version>0.11.1</pav:version>
+        <pav:version>0.11.2</pav:version>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>tvb-datamodel</rdfs:label>
         <rdfs:seeAlso rdf:resource="https://w3id.org/tvbo/abox"/>
@@ -67404,7 +67404,7 @@ The model has 2 state variables (E, I), 6 derived variables and coupling inputs.
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/functions/Histogram">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Function"/>
-        <terms:description>The number of values in each of n_bins bins of equal width from lower to upper, each bin closed below and open above and the last closed on both sides, as numpy.histogram cuts them. Every finite value is counted, whatever its dimensions, a value outside the range is not, and a mask restricts the count to the entries it marks. It returns count and center on `bin`, edge on `bin_edge`, the bins&apos; width, and n, the number of values counted.</terms:description>
+        <terms:description>The number of values in each of n_bins bins of equal width from lower to upper, each bin closed below and open above and the last closed on both sides, as numpy.histogram cuts them. Every finite value is counted, whatever its dimensions, a value outside the range is not, and a mask restricts the count to the entries it marks. It returns count on `bin`, labelled by the bin centers, center on `bin`, edge on `bin_edge`, the bins&apos; width, and n, the number of values counted.</terms:description>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>Histogram</rdfs:label>
         <skos:prefLabel>Histogram over equal-width bins</skos:prefLabel>
@@ -68950,11 +68950,11 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6317">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6318">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/HomoclinicBifurcation"/>
     </rdf:Description>
     
 
@@ -69486,11 +69486,11 @@ intermittency) and rich phase locking structure in parameter space.</terms:descr
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6324">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6325">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -70714,11 +70714,11 @@ bursts separated by quiescent phases.</terms:description>
     </owl:NamedIndividual>
     <rdf:Description rdf:nodeID="genid6331">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
     </rdf:Description>
     <rdf:Description rdf:nodeID="genid6332">
         <rdf:type rdf:resource="https://w3id.org/tvbo/BifurcationEvent"/>
-        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/Hopf"/>
+        <tvbo:bifurcationType rdf:resource="https://w3id.org/tvbo/SaddleNode"/>
     </rdf:Description>
     
 
@@ -79100,7 +79100,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/C">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:1pF</terms:description>
+        <tvbo:unit>pF</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>C (HH_KineticScheme parameter)</rdfs:label>
@@ -79113,7 +79113,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/I_amp">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:0.005 nA</terms:description>
+        <tvbo:unit>nA</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">0.005</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>I_amp (HH_KineticScheme parameter)</rdfs:label>
@@ -79126,7 +79126,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/pulse_delay">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:100ms</terms:description>
+        <tvbo:unit>ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">100</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>pulse_delay (HH_KineticScheme parameter)</rdfs:label>
@@ -79139,7 +79139,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/pulse_duration">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:100ms</terms:description>
+        <tvbo:unit>ms</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">100</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>pulse_duration (HH_KineticScheme parameter)</rdfs:label>
@@ -79152,7 +79152,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/thresh">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:-20mV</terms:description>
+        <tvbo:unit>mV</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-20</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>thresh (HH_KineticScheme parameter)</rdfs:label>
@@ -79165,7 +79165,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/HH_KineticScheme/parameters/v0">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>nml:-65mV</terms:description>
+        <tvbo:unit>mV</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-65</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>v0 (HH_KineticScheme parameter)</rdfs:label>
@@ -80531,7 +80531,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/IaFCell/parameters/leakReversal">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>mV</terms:description>
+        <tvbo:unit>mV</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">-60.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>leakReversal (IaFCell parameter)</rdfs:label>
@@ -80544,7 +80544,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/IaFCell/parameters/reset">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>mV</terms:description>
+        <tvbo:unit>mV</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">-62.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>reset (IaFCell parameter)</rdfs:label>
@@ -80557,6 +80557,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/IaFCell/parameters/tau">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
+        <tvbo:unit>ms</tvbo:unit>
         <terms:description>C/gL = 1nF/50nS = 0.02s = 20ms</terms:description>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">20.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
@@ -80570,7 +80571,7 @@ Note: The ‘minus’ sign for the self-connections, scaled by &apos;gamma_GL&ap
 
     <owl:NamedIndividual rdf:about="https://w3id.org/tvbo/models/IaFCell/parameters/thresh">
         <rdf:type rdf:resource="https://w3id.org/tvbo/Parameter"/>
-        <terms:description>mV</terms:description>
+        <tvbo:unit>mV</tvbo:unit>
         <schema:defaultValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">-55.0</schema:defaultValue>
         <rdfs:isDefinedBy rdf:resource="https://w3id.org/tvbo/tvbo.owl"/>
         <rdfs:label>thresh (IaFCell parameter)</rdfs:label>
@@ -103162,13 +103163,13 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasFactorUnit>
             <rdf:Description>
                 <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/M"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
@@ -103179,8 +103180,8 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MOL"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/SEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>mol.m-1.A-1.s-1</qudt:ucumCode>
@@ -103282,14 +103283,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/RAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MilliSEC"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>rad.ms-1</qudt:ucumCode>
@@ -103324,14 +103325,14 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
         <qudt:hasDimensionVector rdf:resource="http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T4D0"/>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:hasFactorUnit>
             <rdf:Description>
-                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">1</qudt:exponent>
-                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/MicroFARAD"/>
+                <qudt:exponent rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">-2</qudt:exponent>
+                <qudt:hasUnit rdf:resource="http://qudt.org/vocab/unit/CentiM"/>
             </rdf:Description>
         </qudt:hasFactorUnit>
         <qudt:ucumCode>uF.cm-2</qudt:ucumCode>

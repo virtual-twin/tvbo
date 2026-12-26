@@ -1,2 +1,0 @@
-- A study's Methods display a derived parameter as a numbered equation beside the model's other equations, and its row of the symbol table cites that equation where it held the formula.
-- A model function is defined in the notation of its uses (`sigma` reads as the Greek letter on both sides) and with the model's display symbols.
