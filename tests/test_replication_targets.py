@@ -698,6 +698,19 @@ def test_a_whole_study_run_scores_the_targets_after_its_analyses(tmp_path):
         assert str(ds["observation__status"].values[0]) == "met" and float(ds["observation__value"].values[0]) == 0.25
 
 
+def test_a_named_analysis_scores_the_targets_unless_it_is_a_step_of_a_workflow(tmp_path):
+    """A kit's rule names the directory it reads (``--results-root``), here the one it writes to, which need not hold everything the targets read."""
+    from tvbo.run.study import run_named_analyses
+
+    spec = tmp_path / "run.yaml"
+    spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
+    results = study_path("results", root=tmp_path)
+    run_named_analyses(tvbo.SimulationStudy.from_file(str(spec)), str(spec), "halve", results, reads=results)
+    assert T_path(results, "halve").exists() and not T_path(results, T.SCORECARD_NAME).exists()
+    run_named_analyses(tvbo.SimulationStudy.from_file(str(spec)), str(spec), "halve")
+    assert T_path(results, T.SCORECARD_NAME).exists()
+
+
 def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_holds(tmp_path):
     from tvbo.run.study import run_study
 
