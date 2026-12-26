@@ -216,7 +216,7 @@ time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, settled_rollout_call, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -1140,8 +1140,8 @@ for expl in exploration_list:
                 (f"warm-start record '{_rn}' must be a single-source, single-callable trajectory "
                  "reduction with a module, or an analysis observation (analysis rides the scan as a "
                  "post-scan pass; multi-source pipeline observations are not supported on the scan)")
-            _ws_records.append({'name': _rn, 'call': "%s.%s" % (_cal.module, _cal.name),
-                                'var_idx': var_names.index(_src[0])})
+            _ws_records.append({'name': _rn, 'call': settled_rollout_call(
+                f"warm-start '{exp_info['name']}' records '{_rn}'", f"{_cal.module}.{_cal.name}", _pipe[0].arguments, _src[0], var_names, _all_observations)})
         exp_info['warmstart_records'] = _ws_records
         exp_info['warmstart_analysis'] = _ws_analysis
         exp_info['warmstart_segment'] = float(getattr(experiment.integration, 'duration', 1000.0))

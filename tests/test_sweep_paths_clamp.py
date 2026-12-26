@@ -109,10 +109,18 @@ def test_the_analysis_lyapunov_holds_the_clamp():
 
 
 def test_a_sweep_keeps_every_exponent_its_analysis_asks_for():
-    """Two decays at the rates a and 3 have the exponents -a and -3 at every value of a, the largest first."""
+    """Two decays at the rates a and 3 have the exponents -a and -3 at every value of a, the largest first, on an axis named as the run names it."""
     spec = _experiment(WARMSTART).model_dump(exclude_unset=True)
     states = {name: {"equation": {"rhs": rhs}, "initial_value": 1.0} for name, rhs in (("x", "-a * x"), ("y", "-3 * y"))}
     spec["dynamics"] = {**spec["dynamics"], "state_variables": states}
     spec["observations"]["lam"]["analysis"]["parameters"]["k"]["value"] = 2
-    exponents = SimulationExperiment(**spec).run("tvboptim").explorations["branch"].observations["lam"]
-    np.testing.assert_allclose(np.asarray(exponents), [[-0.5, -3.0], [-1.0, -3.0]], atol=0.05)
+    recorded = SimulationExperiment(**spec).run("tvboptim").explorations["branch"].observations
+    np.testing.assert_allclose(np.asarray(recorded["lam"]), [[-0.5, -3.0], [-1.0, -3.0]], atol=0.05)
+    assert recorded["lam"].dims == ("Drift.a", "exponent")
+    assert recorded["lam_xi"].dims == ("Drift.a", "node")
+
+
+def test_a_sweep_stores_one_exponent_as_a_number_per_value():
+    """The leading exponent alone has no axis beside the swept value."""
+    recorded = _experiment(WARMSTART).run("tvboptim").explorations["branch"].observations
+    assert recorded["lam"].dims == ("Drift.a",)

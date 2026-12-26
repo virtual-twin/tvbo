@@ -140,3 +140,30 @@ def test_the_ramp_to_a_working_point_draws_its_noise_under_the_run_seed():
 
     assert not np.allclose(_opening(1), _opening(2))
     np.testing.assert_array_equal(_opening(1), _opening(1))
+
+
+def _mean_over_time(series="x", dims=("node",), **arguments):
+    """The mean over time alone of the argument value *series*, with *arguments* beside it and the axis."""
+    call = {"name": "mean", "callable": {"name": "mean", "module": "jax.numpy"}}
+    declared = {"a": {"value": series}, "axis": {"value": 0}, **arguments}
+    return {"source": ["x"], "dims": list(dims), "pipeline": [{**call, "arguments": declared}]}
+
+
+@pytest.mark.parametrize(
+    ("series", "dims"), [("x", ("node",)), ("data", ("variable", "node"))], ids=["a-variable", "the-window"]
+)
+def test_a_carried_on_sweep_records_with_the_arguments_its_callable_declares(series, dims):
+    """`axis: 0` leaves one mean per node in the sweep as in the run, where the bare function would return one number over both nodes."""
+    observations = {"x_node": _mean_over_time(series, dims)}
+    run = _experiment(network=NODES, observations=observations).run("tvboptim", mode="simulation").observations.x_node
+    recorded = _experiment(network=NODES, observations=observations, explorations=_carried_on("x_node"))
+    scan = recorded.run("tvboptim").explorations["scan"].observations["x_node"]
+    assert scan.dims == ("Bistable.a", *dims)
+    np.testing.assert_allclose(scan.values[0], np.asarray(getattr(run, "data", run)), rtol=1e-6)
+
+
+def test_a_carried_on_sweep_refuses_an_argument_it_does_not_hold():
+    """The sweep holds the settled rollout alone, so an argument that reads the network stops with its name rather than being dropped."""
+    observations = {"x_node": _mean_over_time(where={"value": "network.weight"})}
+    with pytest.raises(ValueError, match="argument 'where' reads network.weight"):
+        _experiment(network=NODES, observations=observations, explorations=_carried_on("x_node")).render_code("tvboptim")
