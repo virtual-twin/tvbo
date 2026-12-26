@@ -21,9 +21,7 @@ from itertools import count
 from typing import Any
 
 import networkx as nx
-import numpy as np
 import owlready2 as owl
-from sympy import latex, symbols
 
 from tvbo.ontology import owl as ontology
 
@@ -353,85 +351,6 @@ def get_color_mapping(g: nx.Graph, by: str = "type") -> dict[Any, int]:
 # Model Selection #
 
 
-def subset2graph(
-    subset,
-    add_object_properties: bool = True,
-    add_annotation_properties: bool = True,
-    add_individuals: bool = True,
-    individual_relationships: list[str] | None = None,
-    expand_nodes: bool = False,
-) -> nx.MultiDiGraph:
-    """Build a directed multigraph from a subset of ontology classes.
-
-    Each class in `subset` becomes a node with `is_a` edges to its parent classes and, optionally, edges derived from object-property restrictions and links from individuals that reference the class.
-
-    Args:
-        subset: Iterable of ontology classes (owlready2 `ThingClass`) to include as nodes; `Restriction` entries are skipped.
-        add_object_properties: If `True`, add edges for object-property restrictions found in each class's `is_a` list (data-property restrictions are ignored).
-        add_annotation_properties: If `True`, attach each class's annotation properties as node attributes.
-        add_individuals: If `True`, add edges from individuals that reference a node via one of `individual_relationships`.
-        individual_relationships: Names of the properties linking individuals to the subset classes; matching links are added as `has_reference` edges.
-        expand_nodes: Currently unused placeholder for restricting the result to the original subset.
-
-    Returns:
-        A `networkx.MultiDiGraph` of the subset with hierarchy, object-property, and individual-reference edges.
-    """
-    if individual_relationships is None:
-        individual_relationships = ["has_reference"]
-    G = nx.MultiDiGraph()
-    for cls in subset:
-        if isinstance(cls, owl.class_construct.Restriction):
-            continue
-        if add_annotation_properties:
-            cls_data = ontology.get_class_properties(cls)["annotation_properties"]
-        else:
-            cls_data = {}
-        G.add_node(cls, **cls_data)
-        for isa in cls.is_a:
-            if isinstance(isa, owl.ThingClass):
-                G.add_edge(cls, isa, type="is_a")
-            if add_object_properties and isinstance(isa, owl.Restriction):
-                if isinstance(isa.property, owl.prop.DataPropertyClass):
-                    continue
-                G.add_edge(cls, isa.value, type=isa.property.name)
-    if add_individuals:
-        edges_to_add = list()
-        for n in G.nodes:
-            if isinstance(n, owl.entity.ThingClass):
-                continue
-            for prop in n.get_properties():
-                if prop.name in individual_relationships:
-                    for ref in prop[n]:
-                        edges_to_add.append((ref, n, "has_reference"))
-
-        for edge in edges_to_add:
-            G.add_edge(*edge)
-
-    return G
-
-
-def hierarchy_graph(G: nx.MultiDiGraph) -> nx.MultiDiGraph:
-    """Extract the `is_a` hierarchy of a graph into a new multigraph.
-
-    Copies only the edges whose `type` attribute equals `"is_a"`, together with their incident nodes and attributes, dropping all object-property and other relation edges.
-
-    Args:
-        G: Source graph whose edges carry a `type` attribute.
-
-    Returns:
-        A `networkx.MultiDiGraph` containing only the `is_a` edges and the nodes they connect.
-    """
-    G_isa = nx.MultiDiGraph()
-
-    # Add only 'is_a' edges to the new graph
-    for u, v, key, data in G.edges(data=True, keys=True):
-        if "type" in data.keys() and data["type"] == "is_a":
-            G_isa.add_node(u, **G.nodes[u])
-            G_isa.add_node(v, **G.nodes[v])
-            G_isa.add_edge(u, v, key=key, **data)
-    return G_isa
-
-
 def model2graph(model) -> nx.MultiDiGraph:
     """Build a dependency graph of a model's dynamics components.
 
@@ -483,73 +402,3 @@ def model2graph(model) -> nx.MultiDiGraph:
     G = G.copy()
 
     return G
-
-
-def adjust_positions(
-    pos: dict[Any, np.ndarray], threshold_percent: int = 10, direction: str = "xy", mode: str = "outward"
-) -> dict[Any, np.ndarray]:
-    """Nudge node positions apart or together along the chosen axes.
-
-    Compares every pair of points and, where their separation along an axis is below (outward mode) or above (inward mode) a threshold expressed as a percentage of the layout span, shifts the two points relative to each other to enforce the spacing.
-
-    Args:
-        pos: Mapping from node to its 2-D position array.
-        threshold_percent: Target separation as a percentage of the total span along each considered axis.
-        direction: Axes to adjust; include `"x"` and/or `"y"` (e.g. `"xy"`).
-        mode: `"outward"` to push points apart when too close, otherwise pull them together when too far.
-
-    Returns:
-        A new mapping from each node to its adjusted 2-D position array.
-    """
-    pos_array = np.array(list(pos.values()))
-
-    x_span = np.max(pos_array[:, 0]) - np.min(pos_array[:, 0])
-    y_span = np.max(pos_array[:, 1]) - np.min(pos_array[:, 1])
-
-    x_threshold = x_span * threshold_percent / 100 if "x" in direction else 0
-    y_threshold = y_span * threshold_percent / 100 if "y" in direction else 0
-
-    def adjust_if_needed(coord_diff, threshold, adjust_outward):
-        """Return the half-threshold shift needed to enforce the target spacing, else 0."""
-        if adjust_outward and coord_diff < threshold:
-            return threshold / 2
-        elif not adjust_outward and coord_diff > threshold:
-            return -threshold / 2
-        return 0
-
-    for i in range(len(pos_array)):
-        for j in range(i + 1, len(pos_array)):
-            dx = pos_array[j, 0] - pos_array[i, 0]
-            dy = pos_array[j, 1] - pos_array[i, 1]
-            adjust_outward = mode == "outward"
-
-            x_adjustment = adjust_if_needed(abs(dx), x_threshold, adjust_outward)
-            y_adjustment = adjust_if_needed(abs(dy), y_threshold, adjust_outward)
-
-            if "x" in direction:
-                pos_array[i, 0] -= np.sign(dx) * x_adjustment
-                pos_array[j, 0] += np.sign(dx) * x_adjustment
-
-            if "y" in direction:
-                pos_array[i, 1] -= np.sign(dy) * y_adjustment
-                pos_array[j, 1] += np.sign(dy) * y_adjustment
-
-    adjusted_pos = {key: pos_array[i] for i, key in enumerate(pos)}
-    return adjusted_pos
-
-
-def labels_as_symbols(G: nx.Graph) -> dict[Any, str]:
-    """Map graph nodes to LaTeX-rendered symbol labels.
-
-    For each node exposing a non-empty `symbol` annotation, the label is that symbol typeset as inline LaTeX (e.g. `$x$`); nodes without a symbol map to themselves.
-
-    Args:
-        G: Graph whose nodes may carry a `symbol` annotation property.
-
-    Returns:
-        A mapping from each node to its inline-LaTeX label string, or the node itself when it has no symbol.
-    """
-    return {
-        node: (f"${latex(symbols(node.symbol.first()))}$" if hasattr(node, "symbol") and node.symbol.first() else node)
-        for node in G.nodes()
-    }

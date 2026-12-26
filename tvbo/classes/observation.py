@@ -111,39 +111,6 @@ def functioninstance2metadata(function_instance, **kwargs):
     }
 
 
-def instance2metadata(instance, **kwargs):
-    """Normalize an ontology transformation instance into datamodel kwargs.
-
-    Maps the instance's name, arguments, equation, parameters and acronym onto the keyword arguments used to construct a datamodel object, nesting the argument and equation metadata under a `transformation` key.
-
-    Args:
-        instance: Ontology instance exposing `name`, `has_argument`,
-            `equation`, `has_parameter` and `acronym` accessors.
-        **kwargs: Extra keyword arguments merged into the result; keys produced here take precedence over same-named incoming keys.
-
-    Returns:
-        The merged keyword-argument mapping describing the transformation.
-    """
-    kwargs = {
-        **kwargs,  # TODO: remember dict unpacking prioritizes keys from unpacked dict over keys defined later in the same dict!
-        "transformation": {
-            "name": instance.name,
-            "arguments": {arg.name: {"name": arg.name, "unit": arg.unit.first()} for arg in instance.has_argument},
-            "equation": {"rhs": instance.equation.first()},
-        },
-        "parameters": {
-            p.prefLabel.first(): {
-                "name": p.prefLabel.first(),
-                "value": p.defaultValue.first(),
-            }
-            for p in instance.has_parameter
-        },
-        "name": instance.name,
-        "acronym": instance.acronym.first(),
-    }
-    return kwargs
-
-
 Function = tvbo_datamodel.Function
 """The generated class. Imported from here for the callers that always have; its behaviour lives in
 :mod:`tvbo.behaviour.function`, which is now the only place a function's behaviour is defined."""

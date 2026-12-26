@@ -7,9 +7,6 @@
 Access and manage TVB-O data.
 """
 
-from .db import *  # noqa: F403  # database submodule re-exports
-from .tvbo_data import ATLAS_DIR
-
 _LAZY_FROM_TYPES = (
     "SimulationResult",
     "AlgorithmResult",
@@ -18,7 +15,7 @@ _LAZY_FROM_TYPES = (
     "reassemble_shards",
 )
 
-__all__ = [*_LAZY_FROM_TYPES, "ATLAS_DIR"]
+__all__ = list(_LAZY_FROM_TYPES)
 
 
 def __getattr__(name):

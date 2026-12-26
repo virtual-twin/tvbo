@@ -28,36 +28,14 @@ Copyright:
 import ast
 import collections
 import functools
-import os
 import re
 import tempfile
 from os.path import abspath, dirname, isfile, join, realpath
-from textwrap import wrap
 from typing import Union
 
 import numpy as np
 import owlready2
-import pandas as pd
 from owlready2 import default_world, get_ontology, set_render_func
-
-from tvbo.utils import Bunch
-
-try:
-    import simple_colors as sc
-    from fuzzywuzzy import process as fuzz_process
-except ImportError:
-    sc = None
-    fuzz_process = None
-
-
-def _require_fuzzy():
-    if fuzz_process is None:
-        raise ImportError(
-            "Fuzzy matching requires knowledge extras. Install with:\n"
-            "  pip install tvbo[knowledge]\n"
-            "Or: pip install fuzzywuzzy python-Levenshtein"
-        )
-
 
 from tvbo import datamodel as tvbo_datamodel
 from tvbo.ontology import query as _query_mod
@@ -93,24 +71,6 @@ functional_models = [
     # "ZerlautAdaptationSecondOrder",
     "ZetterbergJansen",
 ]
-
-
-def find_version() -> str:
-    """Retrieves the package version from the `__init__.py` file.
-
-    Returns:
-        str: The version of the TVBO package.
-
-    Raises:
-        RuntimeError: If the version cannot be found in the `__init__.py` file.
-    """
-    path_to_init = os.path.join(ROOT_DIR, "__init__.py")
-    with open(path_to_init, encoding="utf-8") as f:
-        content = f.read()
-        version_match = re.search(r"^__version__ = ['\"](.*?)['\"]$", content, re.M)
-        if version_match:
-            return version_match.group(1)
-        raise RuntimeError("version cannot be found!")
 
 
 DATA_DIR = realpath(join(ROOT_DIR, "data"))
@@ -205,9 +165,6 @@ def __getattr__(name):  # PEP 562: resolve ontology-derived module attributes on
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-df_tvbo = pd.read_csv(join(DATA_DIR, "_tvb-o.csv"), sep=";")
-
-
 # %% global functions
 
 
@@ -232,18 +189,6 @@ def render_using_label(entity) -> str:
     return entity.label.first() or entity.name
 
 
-def render_using_iri(entity) -> str:
-    """Renders the ontology objects using their IRIs.
-
-    Parameters:
-        entity (owlready2.entity): The ontology class or entity to be rendered.
-
-    Returns:
-        str: The IRI of the given ontology entity.
-    """
-    return entity.iri
-
-
 # Needed later for Parameter specification
 def intersection(lst1, lst2) -> list:
     """Computes the intersection of two lists.
@@ -258,20 +203,6 @@ def intersection(lst1, lst2) -> list:
     lst1 = list(lst1)
     lst2 = list(lst2)
     lst3 = [value for value in lst1 if value in lst2]
-    return lst3
-
-
-def disintersection(lst1, lst2) -> list:
-    """Computes the unique elements of two lists.
-
-    Parameters:
-        lst1 (list): The first list.
-        lst2 (list): The second list.
-
-    Returns:
-        list: The elements that are unique to each list.
-    """
-    lst3 = list(set(lst1).symmetric_difference(set(lst2)))
     return lst3
 
 
@@ -416,50 +347,6 @@ def get_info(cls) -> str:
     return info
 
 
-def ontology_info(print_info=True, return_info=False, return_df=False):
-    """Summarize the contents of the TVB-O ontology as component counts.
-
-    Args:
-        print_info: If True, print the base IRI and a count of each component group.
-        return_info: If True, return the collected components as a `Bunch`.
-        return_df: If True, return the component counts as a `pandas.DataFrame`.
-
-    Returns:
-        A `Bunch` of component lists when `return_info` is set, or a count
-        `DataFrame` indexed by component name when `return_df` is set; otherwise nothing is returned.
-    """
-    info = Bunch(
-        classes=list(onto.classes()),
-        tvb_classes=list(onto.TheVirtualBrain.descendants()),
-        annotated_go_classes=list(onto.TVBGO.descendants()),
-        properties=list(onto.properties()),
-        annotation_properties=list(onto.annotation_properties()),
-        object_properties=list(onto.object_properties()),
-        data_properties=list(onto.data_properties()),
-        indivduals=list(onto.individuals()),
-        tvb_models=list(get_models().keys()),
-        biological_models=list(onto.BiologicalModel.subclasses()),
-        phenomenological_models=list(onto.PhenomenologicalModel.subclasses()),
-        parameter_categories=get_subclass_list(
-            onto.ModelParametersCatalogue,
-            level=2,
-            exclude_cls=onto.NeuralMassModel,
-        ),
-    )
-    if print_info:
-        print("TVBO base IRI:", onto.base_iri)
-        for k, v in info.items():
-            print("Number of", sc.blue(k) + ":", sc.green(len(v)))
-    if return_info:
-        return info
-    if return_df:
-        df = pd.DataFrame()
-        for k, v in info.items():
-            df.at[k, "count"] = len(v)
-        df.index.name = "TVB-O component"
-        return df
-
-
 def search_class(
     label,
 ) -> owlready2.ThingClass | owlready2.triplelite._SearchList:
@@ -508,49 +395,6 @@ def search_in_model(
     elif len(overlap) == 0:
         return None
     return overlap
-
-
-def filter_cls_list(cls_list, by) -> list[owlready2.ThingClass]:
-    """Filters out classes from a list that have a specific ancestor.
-
-    Parameters:
-        cls_list (list): The list of classes to be filtered.
-        by (owlready2.ThingClass): The ancestor class to filter by.
-
-    Returns:
-        list: The filtered list of classes.
-    """
-    filtered_list = list()
-    for c in cls_list:
-        if by in c.ancestors():
-            pass
-        else:
-            filtered_list.append(c)
-    return filtered_list
-
-
-def get_subclass_list(cls, level=1, exclude_cls=None) -> list[owlready2.ThingClass]:
-    """Retrieves subclasses for a given ontology class, up to a specified depth.
-
-    Parameters:
-        cls (owlready2.ThingClass): The ontology class to retrieve subclasses for.
-        level (int, optional): The depth to retrieve subclasses up to. Default is 1.
-        exclude_cls (owlready2.ThingClass, optional): A class to exclude from the results. Default is None.
-
-    Returns:
-        list: The list of subclasses for the given ontology class.
-    """
-    results = list(cls.subclasses())
-
-    if level == 1:
-        return list(results)
-
-    for _i in range(level):
-        for r in results:
-            results += get_subclasses(r)
-    if exclude_cls is not None:
-        results = filter_cls_list(results, exclude_cls)
-    return list(results)
 
 
 def get_type(c: owlready2.ThingClass) -> owlready2.ThingClass:
@@ -613,40 +457,6 @@ def get_def(cls, mode="short") -> str:
         return defi
     else:
         return ""
-
-
-def get_subclasses(tvbo_class, recursive=False) -> list[owlready2.ThingClass]:
-    """Retrieves the subclasses for a given TVB-O class.
-
-    Parameters:
-        tvbo_class (owlready2.ThingClass): The TVB-O class to retrieve subclasses for.
-        recursive (bool, optional): If True, retrieves subclasses recursively. Default is False.
-
-    Returns:
-        list: The list of subclasses for the given TVB-O class.
-    """
-    subclasses = onto.get_children_of(tvbo_class)
-
-    if recursive:
-        r_subclasses = subclasses.copy()
-        for sc in subclasses:
-            r_subclasses += onto.get_children_of(sc)
-
-        return r_subclasses
-
-    return subclasses
-
-
-def get_superclasses(tvbo_class) -> list[owlready2.ThingClass]:
-    """Retrieves the superclasses for a given TVB-O class.
-
-    Parameters:
-        tvbo_class (owlready2.ThingClass): The TVB-O class to retrieve superclasses for.
-
-    Returns:
-        list: The list of superclasses for the given TVB-O class.
-    """
-    return onto.get_parents_of(tvbo_class)
 
 
 def get_models(model_type="NMM", from_df=False) -> dict[str, owlready2.ThingClass]:
@@ -832,34 +642,6 @@ def replace_suffix(cls) -> str:
     return label
 
 
-def get_model_variables(NMM) -> list[owlready2.ThingClass]:
-    """Retrieves the variables for a given TVB model.
-
-    Parameters:
-        NMM (owlready2.ThingClass or str): The TVB model to retrieve the variables for.
-
-    Returns:
-        list: The list of variables for the given TVB model.
-    """
-    if isinstance(NMM, str):
-        NMM = get_model(NMM)
-
-    if isinstance(NMM, owlready2.ThingClass):
-        NMM = [NMM]
-    variables = list(
-        default_world.sparql(
-            """
-           SELECT ?y
-           { ?y rdfs:subClassOf* ?? }
-            """,
-            NMM,
-        )
-    )
-    variables.remove(NMM)
-
-    return variables
-
-
 def get_property_annotation(tvbo_class, property) -> list[owlready2.ThingClass]:
     """Retrieves annotations for a given ontology class and property.
 
@@ -890,25 +672,6 @@ def get_property_annotation(tvbo_class, property) -> list[owlready2.ThingClass]:
         )
     )
     return CE
-
-
-def select_variables(variables, property) -> list[owlready2.ThingClass]:
-    """Selects variables from a list based on a given property.
-
-    Parameters:
-        variables (list): The list of variables to select from.
-        property (str): The property to use for selecting variables.
-
-    Returns:
-        list: The selected variables.
-    """
-    selection = []
-
-    for v in variables:
-        CE = get_property_annotation(v, property)
-        selection = selection + CE
-
-    return selection
 
 
 def get_model_parameters(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
@@ -991,23 +754,6 @@ def get_model_constants(NMM, return_as_dict=True) -> dict[str, owlready2.ThingCl
     return {replace_suffix(k): c for k, c in constants.items()}
 
 
-def get_model_coefficients(NMM) -> dict[str, owlready2.ThingClass]:
-    """Retrieves the coefficients for a given TVB model.
-
-    Parameters:
-        NMM (owlready2.ThingClass or str): The TVB model to retrieve the coefficients for.
-
-    Returns:
-        dict: A dictionary of coefficient labels and their corresponding ontology class objects.
-    """
-    variables = get_model_variables(NMM)
-    parameters = select_variables(variables, property="tvb-o:is_coefficient_of")
-    parameters = intersection(variables, parameters)
-    parameters = get_sorted_dict([p[0] for p in parameters])
-
-    return parameters
-
-
 def get_model_conditionals(NMM) -> dict[str, owlready2.ThingClass]:
     """Retrieve the conditional derived variables for a given TVB model.
 
@@ -1048,23 +794,6 @@ def get_model_functions(NMM) -> dict[str, owlready2.ThingClass]:
     functions = get_sorted_dict(functions)
 
     return {k.replace(suffix, ""): f for k, f in functions.items()}
-
-
-def get_model_arguments(NMM) -> dict[str, owlready2.ThingClass]:
-    """Retrieves the arguments for a given TVB model.
-
-    Parameters:
-        NMM (owlready2.ThingClass or str): The TVB model to retrieve the arguments for.
-
-    Returns:
-        dict: A dictionary of argument labels and their corresponding ontology class objects.
-    """
-    variables = get_model_variables(NMM)
-    arguments = select_variables(variables, property="tvb-o:is_argument_of")
-    arguments = intersection(variables, arguments)
-    arguments = get_sorted_dict([f[0] for f in arguments])
-
-    return arguments
 
 
 def get_model_derivatives(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
@@ -1112,35 +841,6 @@ def get_model_statevariables(NMM, return_as_dict=True) -> dict[str, owlready2.Th
     return {replace_suffix(k): p for k, p in SV.items()}
 
 
-def get_model_cvars(NMM, return_as_dict=True) -> dict[str, owlready2.ThingClass] | list[owlready2.ThingClass]:
-    """Retrieves the cvars (coupling variables) for a given TVB model.
-
-    Parameters:
-        NMM (owlready2.ThingClass or str): The TVB model to retrieve the cvars for.
-
-    Returns:
-        list: The cvars for the given TVB model.
-    """
-    if isinstance(NMM, str):
-        NMM = get_model(NMM)
-    cvars = NMM.has_cvar
-    # A state variable is a coupling variable if its derivative consumes a global coupling term.  Match the model's actual coupling-term names rather than a hard-coded prefix, so any naming (c_glob, c_pop, …) works.
-    global_coupling_names = [c for c in get_model_coupling_terms(NMM, return_as_dict=True).keys() if c != "local_coupling"]
-    for v in get_model_derivatives(NMM).values():
-        rhs = v.value.first() or ""
-        if any(cn in rhs for cn in global_coupling_names):
-            for isa in v.is_a:
-                if onto.StateVariable in isa.is_a:
-                    cvars.append(isa)
-    if len(cvars) == 0:
-        cvars = get_model_statevariables(NMM).values()
-    if return_as_dict:
-        cvars = get_sorted_dict(cvars)
-    if NMM == onto.JansenRit:
-        cvars.pop("y4_JR", None)
-    return {replace_suffix(k): p for k, p in cvars.items()}
-
-
 def get_default_values(NMM, tvb_name=False, class_as_key=False) -> dict[str, float | bool | int]:
     """Retrieves the default values for a given TVB model's parameters.
 
@@ -1181,114 +881,6 @@ def get_default_values(NMM, tvb_name=False, class_as_key=False) -> dict[str, flo
                 values[cn] = 0
 
     return values
-
-
-def contains_math_char(s) -> bool:
-    """Check whether a string contains a mathematical operator character.
-
-    Args:
-        s: The string to inspect.
-
-    Returns:
-        True if `s` contains any of `+`, `-`, `*`, `/`, `=`, or `^`.
-    """
-    math_chars = ["+", "-", "*", "/", "=", "^"]
-    return any(char in s for char in math_chars)
-
-
-def add_spaces_around_math_chars(s) -> str:
-    """Insert spaces around mathematical operator characters in a string.
-
-    Args:
-        s: The string to reformat.
-
-    Returns:
-        The string with a space added on each side of every `+`, `-`, `*`, `/`, or `=` that is not already surrounded by whitespace.
-    """
-    pattern = r"(?<!\s)([\+\-\*/=])(?!\s)"
-
-    def repl(match):
-        """Return the matched operator padded with a space on each side."""
-        return f" {match.group(1)} "
-
-    # Perform the substitution
-    return re.sub(pattern, repl, s)
-
-
-def get_model_vois(model) -> tuple[str]:
-    """Retrieve the variables of interest (VOIs) for a given TVB model.
-
-    Combines the model's default VOIs with any extra VOIs listed on the model, spacing out operator-based expressions.
-
-    Args:
-        model: The TVB model to retrieve the VOIs for, or its label string.
-
-    Returns:
-        A sorted tuple of unique VOI names, falling back to the model's state variables when no VOIs are defined.
-    """
-    if isinstance(model, str):
-        model = get_model(model)
-    suffix = get_model_suffix(model)
-
-    relations = {m.label.first().replace(suffix, "") for m in model.has_default_voi if m.name != "Thing"}
-    extra_vois = model.VOIs.first()
-    if extra_vois:
-        relations.update(extra_vois.split(","))
-
-    op_vois = []
-    single_vois = []
-    for r in set(relations):
-        if contains_math_char(r):
-            op_vois.append(add_spaces_around_math_chars(r))
-        else:
-            single_vois.append(r)
-    vois = single_vois + op_vois
-    if len(vois) == 0:
-        vois = list(get_model_statevariables(model).keys())
-    return tuple(sorted(set([v.replace('"', "").replace("'", "").strip() for v in vois])))
-
-
-def get_definition(tvbo_class) -> str:
-    """Retrieves the definition for a given ontology class.
-
-    Parameters:
-        tvbo_class (owlready2.ThingClass or str): The ontology class to retrieve the definition for.
-
-    Returns:
-        str: The definition for the given ontology class.
-    """
-    return "\n".join(wrap(tvbo_class.definition[0], width=100))
-
-
-def get_parameters_by_catalogue(NMM: owlready2.ThingClass, param_key: str) -> pd.DataFrame:
-    """Retrieves parameters for a given TVB model, based on a specified parameter catalogue.
-
-    Parameters:
-        NMM (owlready2.ThingClass or str): The TVB model to retrieve parameters for.
-        param_key (str): The parameter catalogue to use for retrieving parameters.
-
-    Returns:
-        pandas.DataFrame: A dataframe of parameters, their definitions, and their categories.
-    """
-    if isinstance(NMM, str):
-        NMM = get_model(NMM)
-
-    params = pd.DataFrame(columns=["NMM_Parameter", "Definition", "ParameterCategory"])
-    i = 0
-
-    for subclass in NMM.descendants():
-        for anc in subclass.ancestors():
-            if anc.name == "Thing":
-                continue
-            anc_label = anc.label.first()
-
-            if param_key.lower() in anc_label.lower():
-                params.loc[i, "NMM_Parameter"] = subclass.label.first()
-                params.loc[i, "Definition"] = subclass.definition.first()
-                params.loc[i, "ParameterCategory"] = anc_label
-                i += 1
-
-    return params
 
 
 # Class Properties #
@@ -1350,105 +942,7 @@ def get_class_properties(cls):
     return prop
 
 
-def get_class_annotation_properties(cls):
-    """Return the annotation properties of an ontology class.
-
-    Args:
-        cls: The ontology class, or its label string to look up in the ontology.
-
-    Returns:
-        The `annotation_properties` mapping for the class.
-    """
-    return get_class_properties(cls)["annotation_properties"]
-
-
-def get_class_object_properties(cls):
-    """Return the object properties of an ontology class.
-
-    Args:
-        cls: The ontology class, or its label string to look up in the ontology.
-
-    Returns:
-        The list of object-property relationships for the class.
-    """
-    return get_class_properties(cls)["object_properties"]
-
-
-def get_class_data_properties(cls):
-    """Return the data properties of an ontology class.
-
-    Args:
-        cls: The ontology class, or its label string to look up in the ontology.
-
-    Returns:
-        The `data_properties` entry for the class.
-    """
-    return get_class_properties(cls)["data_properties"]
-
-
 # Model Comparison #
-def join_set(a):
-    """Join the unique elements of an iterable into a comma-separated string.
-
-    Args:
-        a: The iterable of strings whose distinct values are joined.
-
-    Returns:
-        A comma-separated string of the distinct elements.
-    """
-    return ", ".join(list(set(a)))
-
-
-def compare_models(model1, model2, by="ParameterCatalogue") -> pd.DataFrame:
-    """Compares two TVB models based on their parameters or another specified metric.
-
-    Args:
-        model1 (owlready2.ThingClass or str): The first TVB model for comparison.
-        model2 (owlready2.ThingClass or str): The second TVB model for comparison.
-        by (str, optional): The metric to use for comparison. Default is "ParameterCatalogue".
-
-    Returns:
-        pandas.DataFrame: A dataframe comparing the two TVB models based on the specified metric.
-    """
-    i = 0
-    df_comp = pd.DataFrame()
-
-    model1_vars = dict()
-    model2_vars = dict()
-
-    model1_suffix = get_model_suffix(model1)
-    model2_suffix = get_model_suffix(model2)
-
-    for d in model1.descendants():
-        model1_vars.update({d: list(d.ancestors())})
-
-    for d in model2.descendants():
-        model2_vars.update({d: list(d.ancestors())})
-
-    if by == "ParameterCatalogue":
-        for k1, v1 in model1_vars.items():
-            for k2, v2 in model2_vars.items():
-                inters = intersection(v1, v2)
-
-                inters = [i for i in inters if i in onto.ModelParametersCatalogue.descendants(include_self=False)]
-                if onto.StateVariable in inters:
-                    inters.remove(onto.StateVariable)
-
-                if onto.TransferSigmoidFunctionProperties in inters:
-                    inters.remove(onto.TransferSigmoidFunctionProperties)
-
-                if len(inters) > 0:
-                    df_comp.at[i, model1.label.first()] = k1.label.first().replace(model1_suffix, "")
-                    df_comp.at[i, model2.label.first()] = k2.label.first().replace(model2_suffix, "")
-                    df_comp.at[i, "Parameter Catalogue"] = ", ".join([i.label.first() for i in inters])
-                    i += 1
-        df_comp = df_comp.groupby("Parameter Catalogue", as_index=False).agg(
-            {model1.label.first(): join_set, model2.label.first(): join_set}
-        )
-
-    return df_comp
-
-
 # Parameter Properties #
 
 
@@ -1523,65 +1017,31 @@ def get_range(variable, return_array=False) -> tuple | np.ndarray:
         return vrange[0], vrange[1], step
 
 
-def find_best_fuzzy_match(target, cls_list) -> owlready2.ThingClass:
-    """Find the best fuzzy match for a target string in a list of strings, prioritizing strings that start with the target followed by an underscore.
+def find_variables(var, model, type="all", include_synonyms=False) -> owlready2.ThingClass | None:
+    """The class of a TVB model's variable.
 
-    Parameters:
-        target (str): The target string to match.
-        cls_list (list of str): The list of strings to search.
-
-    Returns:
-        str: The string from the list that best matches the target.
-    """
-    cls2str = {str(cls.label.first()): cls for cls in cls_list}
-    string_list = cls2str.keys()
-    # Filter strings that start with target followed by an underscore
-    filtered_list = [s for s in string_list if s.startswith(target + "_")]
-
-    # If filtered list is not empty, return the shortest string from it
-    if filtered_list:
-        return onto[min(filtered_list, key=len)]
-
-    # If no specific match, use fuzzy matching
-    _require_fuzzy()
-    best_match, _ = fuzz_process.extractOne(target, string_list)
-    return onto["best_match"]
-
-
-# TODO: update docstrig with the new params
-def find_variables(var, model, type="all", include_synonyms=False, find_best_match=True) -> owlready2.ThingClass | None:
-    """Finds a variable in a TVB model.
-
-    Parameters:
-        var (str): The variable to find.
-        model (owlready2.ThingClass or str): The TVB model to search in.
-        type (str, optional): The type of variable to find. Default is "all".
-        include_synonyms (bool, optional): If True, includes synonyms in the search. Default is False.
-        find_best_match (bool, optional): If True, finds the best fuzzy match if multiple matches are found. Default is True.
+    Args:
+        var: The variable's name.
+        model: The model's class, or its name.
+        type: Narrows the search to one kind of variable; `"all"` searches every kind.
+        include_synonyms: Whether a synonym counts as the name.
 
     Returns:
-        owlready2.ThingClass or None: The found variable class, or None if not found.
+        The class found, or None. Of several, the one whose label is the name followed by an underscore, the shortest where that leaves more than one.
     """
     if isinstance(model, str):
         model = get_model(model)
 
-    scls = model.descendants(include_self=False)
-    potential_variables = list(onto.search(label=f"{var}*"))
+    named = list(onto.search(label=f"{var}*"))
     if include_synonyms:
-        potential_variables += list(onto.search(synonym=f"{var}*"))
-    var_cls = intersection(scls, potential_variables)
-
+        named += list(onto.search(synonym=f"{var}*"))
+    found = intersection(model.descendants(include_self=False), named)
     if type != "all":
-        var_cls = intersection(var_cls, onto.search(label=f"{type}*").subclasses())
-
-    if len(var_cls) == 0:
-        return None
-    elif len(var_cls) == 1:
-        return var_cls[0]
-    elif find_best_match:
-        return find_best_fuzzy_match(var, var_cls)
-    else:
-        return var_cls
+        found = intersection(found, onto.search(label=f"{type}*").subclasses())
+    if len(found) == 1:
+        return found[0]
+    qualified = [label for cls in found if (label := str(cls.label.first())).startswith(f"{var}_")]
+    return onto[min(qualified, key=len)] if qualified else None
 
 
 def get_all_annotations(prop) -> list[str]:
@@ -1629,62 +1089,6 @@ def create_acronym(text) -> str:
 
 
 # Search Ontology  #
-
-
-def extract_most_common(searches) -> owlready2.ThingClass | None:
-    """Return the most frequently occurring item across several result lists.
-
-    Args:
-        searches: An iterable of result lists to flatten and tally.
-
-    Returns:
-        The single most common item, or `None` if the combined results are empty.
-    """
-    from collections import Counter
-
-    # Flatten the list of lists
-    flat_list = [item for sublist in searches for item in sublist]
-
-    # Count the frequency of each item
-    counter = Counter(flat_list)
-
-    # Find the item with the highest frequency
-    if len(counter) == 0:
-        most_common_item = None
-    else:
-        most_common_item, _ = counter.most_common(1)[0]
-    return most_common_item
-
-
-def search_all(search_term, from_class=None, case_sensitive=False) -> owlready2.ThingClass | None:
-    """Search the ontology by label, synonym, and symbol and return the best match.
-
-    Args:
-        search_term: The prefix to search for.
-        from_class: Restrict the search to this class's descendants; if `None`, search all ontology classes.
-        case_sensitive: If True, perform a case-sensitive search.
-
-    Returns:
-        The class matching across the most search dimensions, or `None` if nothing matches.
-    """
-    if from_class is None:
-        tree = list(onto.classes())
-    else:
-        tree = from_class.descendants(include_self=False)
-
-    labelsearch = intersection(
-        onto.search(label=f"{search_term}*", _case_sensitive=case_sensitive),
-        tree,
-    )
-    aliassearch = intersection(
-        onto.search(synonym=f"{search_term}*", _case_sensitive=case_sensitive),
-        tree,
-    )
-    symbolsearch = intersection(
-        onto.search(symbol=f"{search_term}*", _case_sensitive=case_sensitive),
-        tree,
-    )
-    return extract_most_common([labelsearch, aliassearch, symbolsearch])
 
 
 def import_model(

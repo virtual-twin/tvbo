@@ -17,7 +17,6 @@ Functions:
 """
 
 import math
-import operator
 import re
 from collections.abc import Sequence
 from functools import cache
@@ -25,7 +24,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import shape_terms
-from tvbo.data import db
+from tvbo.data import bibliography
 from tvbo.data.dataref import reference_source
 from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.utils.yaml_loader import looks_like_path
@@ -2602,106 +2601,6 @@ def variant_parameter_table(family):
     return table_or_prose(["Variant", "Parameter", "Value", "Unit", "Description"], rows, aligns=["l", "l", "r", "l", "l"])
 
 
-def parameter_report(param_setting, decimals=3, format="latex", **kwargs):
-    """Generate a report of parameter settings.
-
-    Parameters
-    ----------
-    param_setting : object
-        Parameter setting object.
-    decimals : int, optional
-        Number of decimal places for formatting. Default is 3.
-    format : str, optional
-        Format for the report: 'latex', 'pandas', or 'markdown'. Default is 'latex'.
-    **kwargs :
-        Additional keyword arguments.
-
-    Returns:
-    -------
-    pandas.DataFrame or str
-        Report table if format is 'pandas', LaTeX string if format is 'latex', or markdown string if format is 'markdown'.
-
-    Raises:
-    ------
-    ValueError
-        If the provided format is not recognized.
-    """
-    short_caption = "Parameter values for the {} model*.".format(param_setting.model.label.first().replace("_", "-"))
-
-    long_caption = short_caption + " " + "UID is the unique identifier of the parameter in the ontology."
-
-    import pandas as pd
-
-    report_table = pd.DataFrame()
-    report_table.index.name = "Parameter"
-    for k in sorted(param_setting.config, key=operator.attrgetter("name")):
-        v = param_setting.config[k]
-
-        parameter = "$" + k.symbol.first() + "$"
-        report_table.at[parameter, "UID"] = "TVBO:" + str(k.identifier.first())
-        report_table.at[parameter, "value"] = v
-        unit = k.unit.first()
-        if unit is None:
-            unit = ""
-        report_table.at[parameter, "unit"] = "$1" + unit.replace("^-1", "^{-1}") + "$"
-
-    if format == "pandas":
-        return report_table
-    elif format.lower() == "latex":
-        latex = (
-            report_table.style.format(decimal=".", thousands=",", precision=decimals)
-            .to_latex(
-                position="h!",
-                hrules=True,
-                caption=(long_caption, short_caption),
-                label="tab_{}_setting".format(param_setting.model.label.first(), **kwargs),
-            )
-            .replace("\\$", "$")
-        )
-        latex = latex.replace(
-            r"\end{table}",
-            r"""\begin{tablenotes}
-\small
-\item[*] \footnotesize{This table was automatically generated with TVB-O.}
-\end{tablenotes}
-\end{table}""",
-        )
-        return latex
-    elif format.lower() == "markdown":
-        md = report_table.style.format(decimal=".", thousands=",", precision=decimals).to_markdown()
-        return md
-    else:
-        raise ValueError(f"Unknown format: {format}")
-
-
-def model_report():
-    """Generate a report for the model.
-
-    Returns:
-    -------
-    None
-    """
-    pass
-
-
-def save_latex(conf, fpath):
-    """Save a LaTeX report to a file.
-
-    Parameters
-    ----------
-    conf : object
-        Configuration object.
-    fpath : str
-        File path to save the LaTeX report.
-
-    Returns:
-    -------
-    None
-    """
-    with open(fpath, "w") as texfile:
-        texfile.write(conf.get_report(format="latex"))
-
-
 # References #
 
 
@@ -2745,9 +2644,9 @@ def _parse_authors(author_fields: Sequence[str]) -> list:
 
     A BibTeX name is written either `First Last` or `Last, First`, and the ontology's citations carry both. Splitting on whitespace and calling the last word the surname therefore garbled every comma-ordered entry — `Wilson, Hugh R. and Cowan, Jack D.` rendered as `R., W. H., D., C. J.` — besides dropping particles and treating the `and others` truncation idiom as a person. Parsing is pybtex's job.
     """
-    if db.Person is None:
-        raise ImportError(db.PYBTEX_MISSING)
-    return [db.Person(name) for field in author_fields for name in field.split(" and ")]
+    if bibliography.Person is None:
+        raise ImportError(bibliography.PYBTEX_MISSING)
+    return [bibliography.Person(name) for field in author_fields for name in field.split(" and ")]
 
 
 def render_citation(citation: Any, style: str = "apa") -> str:
@@ -2793,7 +2692,7 @@ def get_citation(citation_key) -> str:
     """
     from pybtex.richtext import Text
 
-    entry = db.load_bibliography().entries.get(citation_key)
+    entry = bibliography.load_bibliography().entries.get(citation_key)
     if entry is None:
         return f"Citation key '{citation_key}' not found."
     # plain text, without BibTeX's braces and accent commands

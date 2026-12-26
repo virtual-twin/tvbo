@@ -11,7 +11,6 @@ Usage:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -179,18 +178,3 @@ def run_cuda(
         "n_steps": n_steps,
         "dt": dt,
     }
-
-
-def save_cuda(experiment: SimulationExperiment, path: str) -> str:
-    """Save CUDA source to file.
-
-    Args:
-        experiment: SimulationExperiment instance
-        path: Output file path (.cu)
-
-    Returns:
-        Path to saved file
-    """
-    cuda_source = experiment.render_code("cuda")
-    Path(path).write_text(cuda_source)
-    return path

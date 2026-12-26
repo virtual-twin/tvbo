@@ -4443,104 +4443,6 @@ def _run_lems_example(lems_file: str, cwd: _Path) -> dict[str, _np.ndarray]:
     return outputs
 
 
-def compare_traces(
-    ref_data: _np.ndarray,
-    tvbo_data: _np.ndarray,
-    ref_cols: list[str],
-    tvbo_cols: list[str],
-    time_col: int = 0,
-    rtol: float = 0.05,
-    atol: float = 1e-4,
-):
-    """Compare reference and TVBO traces, print metrics.
-
-    Parameters
-    ----------
-    ref_data, tvbo_data : (n_time, n_cols) arrays ref_cols, tvbo_cols : column names (index 0 is time) time_col : which column is time (default 0) rtol, atol : tolerances for _np.allclose
-    """
-    # Interpolate TVBO onto reference time grid
-    from scipy.interpolate import interp1d
-
-    ref_time = ref_data[:, time_col]
-    tvbo_time = tvbo_data[:, time_col]
-
-    results = {}
-    for col_name in ref_cols:
-        if col_name == "time":
-            continue
-        ref_idx = ref_cols.index(col_name)
-        if col_name not in tvbo_cols:
-            print(f"  {col_name}: not found in TVBO output, skipping")
-            continue
-        tvbo_idx = tvbo_cols.index(col_name)
-
-        ref_trace = ref_data[:, ref_idx]
-        tvbo_trace_raw = tvbo_data[:, tvbo_idx]
-
-        # Interpolate to common grid
-        f_tvbo = interp1d(tvbo_time, tvbo_trace_raw, kind="linear", fill_value="extrapolate")
-        tvbo_trace = f_tvbo(ref_time)
-
-        # Metrics
-        rmse = _np.sqrt(_np.mean((ref_trace - tvbo_trace) ** 2))
-        max_err = _np.max(_np.abs(ref_trace - tvbo_trace))
-        corr = _np.corrcoef(ref_trace, tvbo_trace)[0, 1] if _np.std(ref_trace) > 0 else 1.0
-        close = _np.allclose(ref_trace, tvbo_trace, rtol=rtol, atol=atol)
-
-        results[col_name] = {
-            "rmse": rmse,
-            "max_err": max_err,
-            "corr": corr,
-            "close": close,
-        }
-        status = "✅" if close else "⚠️"
-        print(f"  {col_name}: RMSE={rmse:.6f}  max_err={max_err:.6f}  corr={corr:.6f}  {status}")
-
-    return results
-
-
-def plot_comparison(
-    ref_data: _np.ndarray,
-    tvbo_data: _np.ndarray,
-    ref_cols: list[str],
-    tvbo_cols: list[str],
-    title: str = "",
-    time_scale: float = 1.0,
-    time_unit: str = "s",
-):
-    """Plot overlaid traces: reference vs TVBO.
-
-    Parameters
-    ----------
-    ref_data, tvbo_data : arrays with time in col 0 ref_cols, tvbo_cols : column names title : plot title time_scale : multiply time by this factor for display time_unit : label for x axis
-    """
-    import matplotlib.pyplot as plt
-
-    sv_names = [c for c in ref_cols if c != "time" and c in tvbo_cols]
-    n = len(sv_names)
-    fig, axes = plt.subplots(n, 1, figsize=(10, 3 * n), squeeze=False, sharex=True)
-
-    ref_time = ref_data[:, 0] * time_scale
-    tvbo_time = tvbo_data[:, 0] * time_scale
-
-    for i, name in enumerate(sv_names):
-        ax = axes[i, 0]
-        ref_idx = ref_cols.index(name)
-        tvbo_idx = tvbo_cols.index(name)
-
-        ax.plot(ref_time, ref_data[:, ref_idx], label="NeuroML (ref)", alpha=0.8)
-        ax.plot(tvbo_time, tvbo_data[:, tvbo_idx], "--", label="TVBO", alpha=0.8)
-        ax.set_ylabel(name)
-        ax.legend(loc="upper right", fontsize=8)
-        ax.grid(True, alpha=0.3)
-
-    axes[-1, 0].set_xlabel(f"Time ({time_unit})")
-    if title:
-        fig.suptitle(title, fontsize=13)
-    fig.tight_layout()
-    plt.show()
-
-
 # ── Display-aware comparison plotting ────────────────────────────────
 
 
@@ -4670,33 +4572,6 @@ def _scale_factor(scale_str: str) -> float:
         return float(scale_str)
     except ValueError:
         return 1.0
-
-
-def _find_ref_column(quantity: str, ref_outputs: dict, output_columns: dict | None = None) -> tuple[str, int] | None:
-    """Find which reference .dat file and column index contains a quantity.
-
-    Parameters
-    ----------
-    quantity : str
-        LEMS quantity path e.g. ``iafPop[0]/v``
-    ref_outputs : dict
-        {filename: array} from run_lems_example()
-    output_columns : dict, optional
-        {filename: [quantity_strings]} parsed from OutputFile/OutputColumn If None, uses positional order.
-
-    Returns:
-    -------
-    (filename, col_index) or None
-    """
-    if output_columns:
-        for fname, cols in output_columns.items():
-            if quantity in cols:
-                idx = cols.index(quantity) + 1  # +1 because col 0 is time
-                if fname in ref_outputs and idx < ref_outputs[fname].shape[1]:
-                    return (fname, idx)
-
-    # Fallback: try to match by position across all output files
-    return None
 
 
 def parse_lems_output_columns(lems_file: str) -> dict[str, list[str]]:

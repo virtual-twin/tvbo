@@ -353,7 +353,7 @@ print(exp.render_code("jax"))
 
 - **Flake8 recursion error:** Occasionally occurs with sympy in venv; safe to ignore as it doesn't affect CI (sympy is in site-packages, not project code).
 - **Some tests fail on dev branch:** ~10 tests currently fail due to ongoing development. Focus on `tests/functional/` and `test_model_loading.py` for core validation.
-- **Optional extras:** `[tvb]` extra requires TVB packages. `[knowledge]` requires manual git install of neurommsig-knowledge.
+- **Optional extras:** `[tvb]` extra requires TVB packages.
 
 ## Validation Checklist
 

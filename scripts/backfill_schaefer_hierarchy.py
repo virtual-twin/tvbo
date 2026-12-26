@@ -24,7 +24,7 @@ import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-ATLAS_DIR = ROOT / "tvbo" / "data" / "tvbo_data" / "atlas"
+ATLAS_DIR = ROOT / "tvbo" / "database" / "atlases"
 NETWORK_DIR = ROOT / "tvbo" / "database" / "networks"
 
 

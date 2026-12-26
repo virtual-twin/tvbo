@@ -179,40 +179,6 @@ def get_class_relationships(class_iri: str | Any) -> list[tuple[Any, Any]]:
     )
 
 
-def instance_class_relationship(subject_iri: str, predicate: str = "prov:used") -> list[tuple[Any, Any]]:
-    """Return classes linked to a subject through an OWL restriction.
-
-    Follows `owl:Restriction` nodes attached to the subject and returns the classes referenced by their `owl:someValuesFrom`, optionally constrained to restrictions on a given `owl:onProperty`.
-
-    Args:
-        subject_iri: IRI of the subject class or individual to inspect.
-        predicate: Prefixed property (e.g. `prov:used`) that the restriction must be `owl:onProperty` of; an empty string removes this constraint.
-
-    Returns:
-        A list of `(predicate, object)` rows describing the restriction property and the class it points to.
-    """
-    predicate_restriction = f"?restriction owl:onProperty {predicate} ." if predicate else ""
-
-    query_string = f"""
-    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-    PREFIX owl: <http://www.w3.org/2002/07/owl#>
-    PREFIX prov: <http://www.w3.org/ns/prov#>
-    PREFIX tvbo: <https://w3id.org/tvbo/>
-
-    SELECT ?p ?object
-    WHERE {{
-    <{subject_iri}> ?p ?restriction .
-    ?restriction a owl:Restriction .
-    {predicate_restriction}
-    ?restriction owl:someValuesFrom ?object .
-    }}
-    """
-    return sparql_query(
-        query_string,
-        flatten_result=False,
-    )
-
-
 def build_filter(field: str, exact: bool, case_sensitive: bool) -> str:
     """Build a single SPARQL `FILTER` clause matching a variable against the search term bound to `??1`.
 

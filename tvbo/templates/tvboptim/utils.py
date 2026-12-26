@@ -3773,10 +3773,6 @@ def _set_literal_arg(class_info: dict[str, Any], name: str, value: Any) -> None:
     class_info["constructor_arg_codes"][name] = _literal_code(value)
 
 
-def _set_code_arg(class_info: dict[str, Any], name: str, code: str) -> None:
-    class_info["constructor_arg_codes"][name] = code
-
-
 def _base_class_info(module: str, name: str, source_info: dict[str, Any]) -> dict[str, Any]:
     return {
         "name": name,

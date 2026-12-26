@@ -9,26 +9,12 @@
 import owlready2 as owl
 from sympy import latex, symbols
 
-import tvbo.data.db as db
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.ontology import graph, query
 from tvbo.ontology import owl as ontology
 
 G = graph.onto2graph(storid=True)
 onto = ontology.onto
-db_studies = db.SimulationStudies()
-
-
-def uid2int(uid):
-    """The first value of a UID annotation as an integer, or 0 when it carries none.
-
-    Args:
-        uid: The UID annotation to read.
-
-    Returns:
-        The integer value, or 0 for an empty annotation.
-    """
-    return int(uid.first()) if uid else 0
 
 
 def label2symbol(node, delimiter=""):

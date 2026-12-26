@@ -55,20 +55,6 @@ def hash_yaml(normalized_dict: Mapping[str, Any]) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
-def file_fingerprint(path: str | os.PathLike) -> dict:
-    """Return ``{mtime, size, hash}`` for a file.
-
-    The hash is the file content's SHA-256. mtime is the POSIX timestamp.
-    """
-    p = Path(path)
-    st = p.stat()
-    h = hashlib.sha256()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return {"mtime": float(st.st_mtime), "size": int(st.st_size), "hash": h.hexdigest()}
-
-
 # Sidecar I/O
 
 
@@ -129,96 +115,7 @@ def save_sidecar(
     return yaml_path, h5_path
 
 
-def load_sidecar(yaml_path: str | os.PathLike) -> tuple[dict, dict]:
-    """Load an ExperimentResult sidecar.
-
-    Returns:
-    -------
-    parameters
-        ``{name: ndarray}`` — eagerly loaded numeric arrays. descriptor
-        The parsed yaml descriptor (provenance + metadata).
-    """
-    yaml_path = Path(yaml_path).resolve()
-    with open(yaml_path) as f:
-        descriptor = yaml.safe_load(f) or {}
-    h5_path = yaml_path.parent / descriptor["data_file"]
-    parameters: dict[str, np.ndarray] = {}
-    with h5py.File(h5_path, "r") as f:
-        for name in f["parameters"]:
-            parameters[name] = np.array(f[f"parameters/{name}"])
-    return parameters, descriptor
-
-
 # Cache hit/miss check
-
-
-class CacheStatus:
-    """Reason a cache entry was accepted or rejected."""
-
-    HIT = "hit"
-    MISS_NO_SIDECAR = "miss_no_sidecar"
-    MISS_YAML_HASH = "miss_yaml_hash"
-    MISS_INPUT_MTIME_SIZE = "miss_input_mtime_size"
-    MISS_INPUT_HASH = "miss_input_hash"
-    MISS_INPUT_MISSING = "miss_input_missing"
-
-
-def check_cache(
-    *,
-    sidecar_yaml: str | os.PathLike,
-    expected_yaml_hash: str,
-    input_paths: Mapping[str, str | os.PathLike] | None = None,
-) -> tuple[str, str | None]:
-    """Decide whether a cached ExperimentResult sidecar is still valid.
-
-    Parameters
-    ----------
-    sidecar_yaml
-        Path to the candidate ``.yaml`` descriptor.
-    expected_yaml_hash
-        Hash of the *current* experiment YAML. If this differs from the sidecar's recorded ``experiment_yaml_hash``, cache miss. input_paths
-        ``{ref_iri_or_field: path}`` mapping each input fingerprint's identifier to its current on-disk path. For each fingerprint in the sidecar, the matching ``path`` is fingerprinted and compared.
-
-    Returns:
-    -------
-    status
-        One of :class:`CacheStatus` constants.
-    detail
-        Human-readable detail (or ``None`` on hit).
-    """
-    sidecar_yaml = Path(sidecar_yaml)
-    if not sidecar_yaml.exists():
-        return CacheStatus.MISS_NO_SIDECAR, f"{sidecar_yaml} does not exist"
-
-    with open(sidecar_yaml) as f:
-        descriptor = yaml.safe_load(f) or {}
-    prov = descriptor.get("provenance", {}) or {}
-    recorded_hash = prov.get("experiment_yaml_hash")
-    if recorded_hash != expected_yaml_hash:
-        return (
-            CacheStatus.MISS_YAML_HASH,
-            f"yaml hash differs: cached={recorded_hash[:8]!r}, current={expected_yaml_hash[:8]!r}",
-        )
-
-    inputs = prov.get("inputs", []) or []
-    input_paths = dict(input_paths or {})
-    for fp in inputs:
-        key = fp.get("iri") or fp.get("field") or "?"
-        path = input_paths.get(key) or input_paths.get(fp.get("iri")) or input_paths.get(fp.get("field"))
-        if path is None:
-            # No mapping provided — skip (assume caller doesn't track this input)
-            continue
-        path = Path(path)
-        if not path.exists():
-            return CacheStatus.MISS_INPUT_MISSING, f"input {key!r}: {path} missing"
-        st = path.stat()
-        if float(st.st_mtime) == float(fp.get("mtime", 0)) and int(st.st_size) == int(fp.get("size", -1)):
-            continue  # fast-path hit
-        # mtime/size differ — recompute hash
-        cur_hash = file_fingerprint(path)["hash"]
-        if cur_hash != fp.get("hash"):
-            return (CacheStatus.MISS_INPUT_HASH, f"input {key!r} hash mismatch (file modified)")
-    return CacheStatus.HIT, None
 
 
 SEPARATOR = "__"

@@ -39,7 +39,6 @@ The most commonly called functions and classes:
 | [code](api/codegen/code.qmd) | Code generation (JAX, Julia, …) |
 | [main](api/api/main.qmd) | REST API (`RunExperimentRequest`, `RunExperimentResponse`) |
 | [bifurcation](api/analysis/bifurcation.qmd) | Bifurcation analysis result containers |
-| [plot/analysis](api/plot/analysis.qmd) | Simulation analysis plot utilities |
 
 ## Backends (Code Generation)
 

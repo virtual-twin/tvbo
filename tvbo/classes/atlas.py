@@ -8,9 +8,7 @@ try:
 except ImportError:
     nib = None  # nibabel is optional (neuroimaging data support)
 
-import numpy as np
 from bids.layout import BIDSLayout
-from scipy.ndimage import center_of_mass
 
 try:
     from tqdm import tqdm
@@ -22,12 +20,10 @@ except ImportError:
 
 
 from tvbo import datamodel as tvbo_datamodel
-from tvbo.data.tvbo_data import ATLAS_DIR
-from tvbo.ontology.atlas import freesurfer
-from tvbo.utils import to_yaml
+from tvbo.data.registry import DATABASE_ROOT
 
 atlas_data = BIDSLayout(
-    ATLAS_DIR,
+    DATABASE_ROOT / "atlases",
     validate=False,
     is_derivative=True,
 )
@@ -56,96 +52,3 @@ aseg_gm_regions = [
 
 Atlas = tvbo_datamodel.BrainAtlas
 """The generated class itself. What an atlas does lives in :mod:`tvbo.behaviour.atlas`; ``Atlas.of(name)`` is the constructor that also reads the atlas's own files, which plain construction deliberately does not."""
-
-
-def create_atlas_metadata(fname_atlas, labels="freesurfer"):
-    """Build `BrainAtlas` metadata and region centers of mass from a parcellation file.
-
-    Parses BIDS entities from the file name to seed a `BrainAtlas` with its coordinate space and terminology, then computes the center of mass of each non-background label in the parcellation volume.
-
-    Args:
-        fname_atlas: Path to the parcellation NIfTI file to derive metadata from.
-        labels: Reserved for a labelling scheme; currently unused (region labels are read directly from the parcellation volume).
-    """
-    entities = atlas_data.parse_file_entities(fname_atlas)
-    atlas_metadata = tvbo_datamodel.BrainAtlas(
-        name=entities["atlas"],
-        coordinateSpace=tvbo_datamodel.CommonCoordinateSpace(
-            abbreviation=entities["space"],
-        ),
-        terminology=tvbo_datamodel.ParcellationTerminology(name=entities.get("desc", "original")),
-    )
-    atlas_metadata.terminology.entities = []
-
-    parcellation_data = nib.load(fname_atlas).get_fdata()
-    # Get unique labels in the parcellation
-    unique_labels = np.unique(parcellation_data)
-
-    # Compute center of mass for each label
-    centers_of_mass = {}
-    for label in unique_labels:
-        if label == 0:  # Skip background if it's labeled as 0
-            continue
-        region = parcellation_data == label
-        com = center_of_mass(region)
-        centers_of_mass[label] = com
-
-    pass
-
-
-def rank_atlas(fname_atlas, labels="freesurfer", desc="ranked", gm_only=True):
-    """Relabel a parcellation with contiguous rank IDs and write the ranked volume and metadata.
-
-    Remaps each original label to a consecutive integer (1, 2, 3, ...), records the mapping as `ParcellationEntity` metadata (keeping the original lookup label), then saves the ranked NIfTI volume alongside its `.yaml` metadata as the database names an atlas, `tpl-<space>_atlas-<atlas>_desc-<desc>_dseg`, the template being the `space-` of *fname_atlas*.
-
-    Args:
-        fname_atlas: Path to the source parcellation NIfTI file.
-        labels: Labelling scheme; `"freesurfer"` maps indices to region names via the FreeSurfer lookup, otherwise `labels` is indexed by label id.
-        desc: BIDS `desc` entity used when building the output file path.
-        gm_only: When using FreeSurfer labels, keep only cortical (`ctx`) and grey-matter subcortical regions, skipping all others.
-
-    Returns:
-        The ranked parcellation as a NIfTI image.
-    """
-    entities = atlas_data.parse_file_entities(fname_atlas)
-    atlas_metadata = tvbo_datamodel.BrainAtlas(
-        name=entities["atlas"],
-        coordinateSpace=tvbo_datamodel.CommonCoordinateSpace(
-            abbreviation=entities["space"],
-        ),
-        terminology=tvbo_datamodel.ParcellationTerminology(name=entities.get("desc", "original")),
-    )
-    atlas_metadata.terminology.entities = []
-    atlas = nib.load(fname_atlas)
-
-    atlas_ranked = np.zeros(atlas.shape)
-    i = 1
-    for idx in tqdm(np.unique(atlas.get_fdata())):
-        if idx == 0:
-            continue
-        label = freesurfer.idx2label(idx) if labels == "freesurfer" else labels[idx]
-        if labels == "freesurfer" and gm_only:
-            if "ctx" not in label and label not in aseg_gm_regions:
-                continue
-
-        atlas_metadata.terminology.entities.append(
-            tvbo_datamodel.ParcellationEntity(
-                name=label,
-                lookupLabel=i,
-                originalLookupLabel=idx,
-            )
-        )
-
-        atlas_ranked = np.where(atlas.get_fdata() == idx, i, atlas_ranked)
-        i += 1
-    img = nib.Nifti1Image(atlas_ranked.astype(np.uint16), atlas.affine)
-
-    entities["desc"] = desc
-    franked = atlas_data.build_path(
-        entities,
-        path_patterns=["tpl-{space}_atlas-{atlas}_desc-{desc}_{suffix}{extension}"],
-        validate=False,
-    )
-    nib.save(img, franked)
-    to_yaml(atlas_metadata, franked.replace(".nii.gz", ".yaml"))
-    return img

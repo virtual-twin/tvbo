@@ -4680,7 +4680,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
     ) -> Figure | cm.ScalarMappable:
         """Visualize connectome as network graph.
 
-        Delegates to :func:`tvbo.plot.network_graph.plot_graph_networkx` or :func:`tvbo.plot.network_graph.plot_graph_bsplot` depending on *format*.
+        Delegates to :func:`tvbo.plot.network.plot_graph_networkx` or :func:`tvbo.plot.network.plot_graph_bsplot` depending on *format*.
 
         Parameters
         ----------

@@ -19,8 +19,8 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 PACKAGE = REPO / "tvbo"
 SCHEMA = REPO / "schema" / "tvbo_datamodel.yaml"
 ROOT_CLASS = "SimulationExperiment"
-SKIPPED = ("datamodel", "templates/archive")
-"""Generated code, and retired templates nothing renders."""
+SKIPPED = ("datamodel",)
+"""Generated code."""
 CORE = frozenset(
     {
         "adapters/base",

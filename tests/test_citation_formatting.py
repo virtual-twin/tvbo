@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from pybtex.database import Person
 
-from tvbo.data import db
+from tvbo.data import bibliography
 from tvbo.utils.report import _format_authors, get_citation, render_citation
 
 
@@ -95,7 +95,7 @@ def test_an_ontology_citation_formats_its_authors_the_same_way(author: str, expe
 
 def test_every_shipped_bibliography_entry_renders():
     """The whole bibliography formats, so no entry can silently break a study's report."""
-    entries = db.load_bibliography().entries
+    entries = bibliography.load_bibliography().entries
 
     assert entries, "bibliography is empty — this test would assert nothing"
     for key in entries:

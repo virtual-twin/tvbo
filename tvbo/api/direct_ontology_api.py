@@ -289,11 +289,3 @@ class DirectOntologyAPI:
 
 # Singleton
 _api: DirectOntologyAPI | None = None
-
-
-def get_direct_ontology_api() -> DirectOntologyAPI:
-    """Get or create singleton."""
-    global _api
-    if _api is None:
-        _api = DirectOntologyAPI()
-    return _api

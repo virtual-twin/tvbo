@@ -780,11 +780,3 @@ class PopulationSchematic:
             leg.set_clip_on(False)
             return leg.get_lines()
         return []
-
-
-def plot_population_schematic(dynamics=None, ax=None, n_areas=1, long_range_synapse="AMPA", synapse_map=None, **plot_kwargs):
-    """Convenience: derive a schematic from ``dynamics`` and render it (see ``PopulationSchematic``)."""
-    schem = PopulationSchematic.from_dynamics(
-        dynamics, n_areas=n_areas, long_range_synapse=long_range_synapse, synapse_map=synapse_map
-    )
-    return schem.plot(ax=ax, **plot_kwargs)

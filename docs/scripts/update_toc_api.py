@@ -62,7 +62,6 @@ MODULE_DISPLAY_NAMES: dict[str, str] = {
     "psd": "PSD",
     "owl": "OWL",
     "db": "DB",
-    "tvbgo": "TVB-GO",
     "import_": "Import",  # trailing underscore to avoid keyword clash
 }
 

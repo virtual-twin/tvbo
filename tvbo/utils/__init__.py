@@ -170,24 +170,6 @@ def _fetch_git_code_source(url, ref=None):
             raise RuntimeError(f"CodeSource git fetch failed ({url}@{ref}): {e2.stderr}") from e2
 
 
-def bind_function_arguments(func_name, formal, actual) -> dict:
-    """Pair a model function's declared arguments with one call site's actual arguments.
-
-    A mismatch names the function and both arities. `arguments:` is an optional slot, so a schema-legal recipe can declare a function whose declaration and calls disagree; the two failure modes either side of this are both unhelpful. Silently truncating (a bare `zip`) inlines a body with a formal symbol left unbound, which surfaces much later as a wrong equation. Raising `zip()`'s own message names neither the function nor the recipe, and in the NeuroML path it fires inside a sympy replace callback, so the traceback is all sympy internals.
-
-    Returns `{formal: actual}`, keyed by whatever the caller passed as *formal* — names or `Symbol`s alike.
-    """
-    formal, actual = list(formal), list(actual)
-    if len(formal) != len(actual):
-        declared = ", ".join(str(f) for f in formal) or "none"
-        raise ValueError(
-            f"model function {func_name!r} declares {len(formal)} argument(s) ({declared}) "
-            f"but is called with {len(actual)}. The `arguments:` list and the call in the "
-            "equation have to agree."
-        )
-    return dict(zip(formal, actual, strict=True))
-
-
 def as_list(obj) -> list:
     """Normalize a keyed-dict-or-list collection to a list of its members.
 
@@ -651,20 +633,6 @@ class Bunch(Pytree, dict):
         return cls(leaves)
 
 
-def numbered_print(text):
-    """Print `text` with each line prefixed by a zero-padded line number.
-
-    Line numbers start at 1 and are padded to the width of the largest number so the printed numbers stay aligned.
-
-    Args:
-        text: The multi-line string to print.
-    """
-    lines = text.splitlines()
-    max_line_num = len(str(len(lines)))
-    for i, line in enumerate(lines, start=1):
-        print(f"{i:0{max_line_num}} {line}")
-
-
 def format_pytree_as_string(
     pytree,
     name: str = "root",
@@ -820,29 +788,6 @@ def format_pytree_as_string(
             result.append(f"{current_prefix}{name}: {type(pytree).__name__}")
 
     return "\n".join(result)
-
-
-def pretty_print_pytree(
-    pytree,
-    name: str = "root",
-    prefix: str = "",
-    show_numerical_only: bool = False,
-    hide_none: bool = False,
-) -> None:
-    """Prints a pretty formatted representation of a JAX pytree structure.
-
-    Args:
-        pytree (Any): The pytree to print.
-        name (str): The name of the current node.
-        prefix (str): Current line prefix.
-        show_numerical_only (bool): If True, only show arrays and numerical types (float, int, etc.).
-        hide_none (bool): If True, fields with None values will be hidden.
-
-    Returns:
-        None
-    """
-    formatted_string = format_pytree_as_string(pytree, name, prefix, False, show_numerical_only, True, hide_none)
-    print(formatted_string)
 
 
 # ---- YAML utilities ----

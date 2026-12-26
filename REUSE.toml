@@ -52,7 +52,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 # Curated records
 [[annotations]]
-path = ["tvbo/database/**/*.yaml", "tvbo/data/db/**/*.yaml", "tvbo/data/db/**/*.yml", "tvbo/data/db/db.pkl", "tvbo/data/db/README.md"]
+path = "tvbo/database/**/*.yaml"
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "CC-BY-4.0"
 
@@ -65,12 +65,10 @@ path = [
     "tvbo/**/*.tmpl",
     "tvbo/skills/**/*.md",
     "tvbo/skills/**/*.yaml",
-    "tvbo/codegen/*.md",
     "tvbo/py.typed",
-    "tvbo/logging.conf",
     "tvbo/juliapkg.json",
     "tvbo/data/media/logo_ascii.txt",
-    "tvbo/data/tvb-go/Tripletts_with_keywords/VisualizeKeywordAnnotations.qmd",
+    "ontology/curation/tvb-go/Tripletts_with_keywords/VisualizeKeywordAnnotations.qmd",
 ]
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "EUPL-1.2"
@@ -183,7 +181,7 @@ SPDX-License-Identifier = "CC-BY-4.0 AND CC-BY-SA-4.0"
 
 # Atlas records with FreeSurfer labels
 [[annotations]]
-path = ["tvbo/database/atlases/**/*_atlas-DesikanKilliany_*.yaml", "tvbo/database/atlases/**/*_atlas-Destrieux_*.yaml", "tvbo/data/db/BrainAtlas/DesikanKilliany.yml"]
+path = ["tvbo/database/atlases/**/*_atlas-DesikanKilliany_*.yaml", "tvbo/database/atlases/**/*_atlas-Destrieux_*.yaml"]
 SPDX-FileCopyrightText = [
     "Charité Universitätsmedizin Berlin",
     "The General Hospital Corporation (FreeSurfer)",
@@ -480,33 +478,6 @@ path = "tvbo/database/references.bib"
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
 
-# TVB-O and GO term table
-[[annotations]]
-path = "tvbo/data/_tvb-o.csv"
-SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0"]
-SPDX-License-Identifier = "CC-BY-4.0"
-
-# FreeSurfer colour table and label lists
-[[annotations]]
-path = ["tvbo/data/freesurfer/FreeSurferColorLUT.txt", "tvbo/data/freesurfer/FS_aparc_labels.txt", "tvbo/data/freesurfer/FS86_labels.txt"]
-SPDX-FileCopyrightText = [
-    "The General Hospital Corporation (FreeSurfer)",
-    'All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital Corporation "MGH" and are subject to the following terms and conditions:',
-]
-SPDX-License-Identifier = "LicenseRef-FreeSurfer"
-
-# Gene Ontology
-[[annotations]]
-path = "tvbo/data/go-basic.obo"
-SPDX-FileCopyrightText = "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0"
-SPDX-License-Identifier = "CC-BY-4.0"
-
-# Emoji images
-[[annotations]]
-path = ["tvbo/data/media/chart-increasing.png", "tvbo/data/media/file-folder.png", "tvbo/data/media/page-facing-up.png"]
-SPDX-FileCopyrightText = "Apple Inc."
-SPDX-License-Identifier = "LicenseRef-TVBO-Unresolved"
-
 # ASCII cortex drawn from a FreeSurfer surface
 [[annotations]]
 path = "tvbo/data/media/cortex_ascii.txt"
@@ -517,12 +488,6 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "EUPL-1.2 AND LicenseRef-FreeSurfer"
 
-# NeuroMMSig amyloid-beta subgraph
-[[annotations]]
-path = "tvbo/data/NeuroMMSig_abeta_subgraph.dill"
-SPDX-FileCopyrightText = "NeuroMMSig Knowledge, Domingo-Fernández et al. 2017, AETIONOMY (IMI grant 115568)"
-SPDX-License-Identifier = "CC-BY-4.0"
-
 # TVB logo
 [[annotations]]
 path = "tvbo/data/tvb_logo.svg"
@@ -532,20 +497,14 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # TVB-O curation of GO terms and keywords
 [[annotations]]
 path = [
-    "tvbo/data/tvb-go/TVB-O_GO_list_curation.xlsx",
-    "tvbo/data/tvb-go/Tripletts_with_keywords/Keywords_cluster.xlsx",
-    "tvbo/data/tvb-go/Tripletts_with_keywords/GO_terms_keywords_TVBO3_2_final.csv",
-    "tvbo/data/tvb-go/Tripletts_with_keywords/Model_parameter_keywords_TVB3_2_final.csv",
-    "tvbo/data/tvb-go/Tripletts_with_keywords/go-keywords-tvbo.svg",
+    "ontology/curation/tvb-go/TVB-O_GO_list_curation.xlsx",
+    "ontology/curation/tvb-go/Tripletts_with_keywords/Keywords_cluster.xlsx",
+    "ontology/curation/tvb-go/Tripletts_with_keywords/GO_terms_keywords_TVBO3_2_final.csv",
+    "ontology/curation/tvb-go/Tripletts_with_keywords/Model_parameter_keywords_TVB3_2_final.csv",
+    "ontology/curation/tvb-go/Tripletts_with_keywords/go-keywords-tvbo.svg",
 ]
 SPDX-FileCopyrightText = ["Charité Universitätsmedizin Berlin", "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0"]
 SPDX-License-Identifier = "CC-BY-4.0"
-
-# MRtrix3 HCP-MMP1 lookup table
-[[annotations]]
-path = "tvbo/data/tvbo_data/hcpmmp1_ordered.txt"
-SPDX-FileCopyrightText = "Copyright (c) 2008-2022 the MRtrix3 contributors"
-SPDX-License-Identifier = "MPL-2.0"
 
 # Files quoting TVB's model, coupling and parameter descriptions verbatim carry TVB's licence beside their own; tests/test_licence_tvb_text.py lists them and fails on one missing here
 [[annotations]]
@@ -680,17 +639,6 @@ SPDX-FileCopyrightText = [
     '(c) 2012-2025, Baycrest Centre for Geriatric Care ("Baycrest") and others',
 ]
 SPDX-License-Identifier = "CC-BY-4.0 AND GPL-3.0-or-later AND MIT"
-
-[[annotations]]
-path = [
-    "tvbo/data/_tvb-o.csv",
-]
-SPDX-FileCopyrightText = [
-    "Charité Universitätsmedizin Berlin",
-    "Gene Ontology Consortium, release 2023-07-27, CC BY 4.0",
-    '(c) 2012-2025, Baycrest Centre for Geriatric Care ("Baycrest") and others',
-]
-SPDX-License-Identifier = "CC-BY-4.0 AND GPL-3.0-or-later"
 
 [[annotations]]
 path = [
