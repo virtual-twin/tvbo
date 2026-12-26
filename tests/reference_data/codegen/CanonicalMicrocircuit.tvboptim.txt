@@ -33,9 +33,7 @@ class CanonicalMicrocircuit(AbstractDynamics):
         U=0.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1}
 
     def dynamics(
         self,
@@ -70,7 +68,6 @@ class CanonicalMicrocircuit(AbstractDynamics):
         x6 = state[5]
         x7 = state[6]
         x8 = state[7]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -95,9 +92,7 @@ class CanonicalMicrocircuit(AbstractDynamics):
         dx7_dt = x8
         dx8_dt = ((-G10) * Sigm(x7) - G9 * Sigm(x5) - 2 * x8 - x7 / T4) / T4
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx1_dt).shape
 
         derivatives = jnp.stack(

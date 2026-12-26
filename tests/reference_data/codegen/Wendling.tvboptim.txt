@@ -41,9 +41,7 @@ class Wendling(AbstractDynamics):
         v0=6.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1}
 
     def dynamics(
         self,
@@ -72,7 +70,6 @@ class Wendling(AbstractDynamics):
         C5 = 0.1 * C
         C6 = 0.1 * C
         C7 = 0.8 * C
-
         y0 = state[0]
         y1 = state[1]
         y2 = state[2]
@@ -83,7 +80,6 @@ class Wendling(AbstractDynamics):
         y7 = state[7]
         y8 = state[8]
         y9 = state[9]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -104,9 +100,7 @@ class Wendling(AbstractDynamics):
         dy8_dt = G * g * C7 * Sigm(C5 * y0 - C6 * y4) - 2 * g * y8 - g**2 * y3
         dy9_dt = B * b * Sigm(C3 * y0) - 2 * b * y9 - b**2 * y4
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dy0_dt).shape
 
         derivatives = jnp.stack(

@@ -25,10 +25,7 @@ class ReducedWongWangFunc(AbstractDynamics):
         w=0.6,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -48,7 +45,6 @@ class ReducedWongWangFunc(AbstractDynamics):
         w = params.w
 
         S = state[0]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -65,9 +61,7 @@ class ReducedWongWangFunc(AbstractDynamics):
 
         dS_dt = H(x) * gamma * (1 - S) - S / tau_s
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dS_dt).shape
 
         derivatives = jnp.stack(

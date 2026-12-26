@@ -27,9 +27,7 @@ class JansenRit1995(AbstractDynamics):
         v0=6.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_intercolumn": 1,
-    }
+    COUPLING_INPUTS = {"c_intercolumn": 1}
 
     def dynamics(
         self,
@@ -53,14 +51,12 @@ class JansenRit1995(AbstractDynamics):
         C2 = 0.8 * C
         C3 = 0.25 * C
         C4 = 0.25 * C
-
         y0 = state[0]
         y3 = state[1]
         y1 = state[2]
         y4 = state[3]
         y2 = state[4]
         y5 = state[5]
-
         c_intercolumn = (
             jnp.atleast_1d(coupling.c_intercolumn)[0]
             if hasattr(coupling, "c_intercolumn")
@@ -81,9 +77,7 @@ class JansenRit1995(AbstractDynamics):
         dy2_dt = y5
         dy5_dt = B * b * C4 * Sigm(C3 * y0) - 2 * b * y5 - b**2 * y2
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dy0_dt).shape
 
         derivatives = jnp.stack(

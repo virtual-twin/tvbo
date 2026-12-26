@@ -31,9 +31,7 @@ class DumontGutkin(AbstractDynamics):
         tau_s=1.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1}
 
     def dynamics(
         self,
@@ -66,7 +64,6 @@ class DumontGutkin(AbstractDynamics):
         s_ei = state[5]
         s_ie = state[6]
         s_ii = state[7]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -94,9 +91,7 @@ class DumontGutkin(AbstractDynamics):
         ds_ie_dt = (Gamma * c_glob + J_ie * r_e - s_ie) / tau_s
         ds_ii_dt = (J_ii * r_i - s_ii) / tau_s
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dV_e_dt).shape
 
         derivatives = jnp.stack(

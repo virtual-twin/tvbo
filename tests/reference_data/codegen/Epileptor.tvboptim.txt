@@ -36,11 +36,7 @@ class Epileptor(AbstractDynamics):
         x0=-1.6,
     )
 
-    COUPLING_INPUTS = {
-        "c_x1": 1,
-        "c_x2": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_x1": 1, "c_x2": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -74,7 +70,6 @@ class Epileptor(AbstractDynamics):
         x2 = state[3]
         y2 = state[4]
         g = state[5]
-
         c_x1 = jnp.atleast_1d(coupling.c_x1)[0] if hasattr(coupling, "c_x1") else 0.0
         c_x2 = jnp.atleast_1d(coupling.c_x2)[0] if hasattr(coupling, "c_x2") else 0.0
         local_coupling = (
@@ -102,9 +97,7 @@ class Epileptor(AbstractDynamics):
         dy2_dt = tt * (-y2 + f2) / tau
         dg_dt = tt * (-0.01) * (g - 0.1 * x1)
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx1_dt).shape
 
         derivatives = jnp.stack(

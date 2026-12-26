@@ -56,9 +56,7 @@ class CoupledRoessler(AbstractDynamics):
         dy2_dt = omega2 * x2 + a * y2 + k2 * (y1 - y2)
         dz2_dt = b + z2 * (x2 - c)
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx1_dt).shape
 
         derivatives = jnp.stack(
