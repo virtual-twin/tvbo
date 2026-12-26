@@ -277,6 +277,6 @@ def test_a_deliberate_abort_while_staging_a_script_s_artifacts_stops_the_kit(tmp
 
     from tvbo.cli import _common
 
-    monkeypatch.setattr("tvbo.cli.workflow._bundle_script_artifacts", lambda code, out_dir: _common.die("two artifacts"))
+    monkeypatch.setattr("tvbo.cli.workflow._bundle_script_artifacts", lambda *_: _common.die("two artifacts"))
     with pytest.raises(typer.Exit):
         _freeze(_experiment("infinite-speed"), tmp_path / "spec" / "1.yaml", tmp_path)

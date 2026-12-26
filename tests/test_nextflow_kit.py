@@ -185,7 +185,7 @@ def test_a_task_runs_again_once_the_content_of_a_file_it_reads_changed(tmp_path:
         "block": {},
         "reads_transform": False,
     } | reading
-    plan = _rule("1", scripts_relpath="scripts/1.py", code_source="spec") | reading
+    plan = _rule("1", inputs=["scripts/1.py"]) | reading
 
     def digests() -> dict[str, str]:
         found = processes([plan], {"fit": fit}, {"grid": table, "fit": fit}, [], "spec/study.yaml", [], True, tmp_path)

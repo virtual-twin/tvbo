@@ -1013,6 +1013,22 @@ BINDING_CHECK = 'if ! python -c \'from tvbo.behaviour.experiment import Simulati
 """The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
 
 
+KIT_FILES = ".kit_files"
+"""The file of a Snakemake kit that is written again whenever a file the kit carries (:func:`carried_files`) changed, which every rule reading them takes as input."""
+
+
+def carried_files(root: Path) -> list[str]:
+    """The files the kit at *root* carries under ``code/``, ``data/`` and ``constants/``, relative to it and sorted: the modules, the dataset and the arrays a frozen spec names without their content, so a rule reads them unlisted.
+
+    An array a job may itself have staged there (:data:`tvbo.data.param_io.STAGED_ARRAY`) is left out: its name holds its digest.
+    """
+    from tvbo.data.analysis_io import _tree_files
+    from tvbo.data.param_io import STAGED_ARRAY
+
+    held = (f for top in ("code", "data", "constants") for f in _tree_files(root / top) if not f.match(STAGED_ARRAY))
+    return sorted(f.relative_to(root).as_posix() for f in held)
+
+
 def code_source_lines(script: str, default: str) -> list[str]:
     """The shell lines with which a kit job picks, when it runs, between its experiment's frozen *script* and its frozen spec: ``$TVBO_CODE_SOURCE``, else *default*, set to ``frozen`` runs the script as it is where it exists, and anything else renders the spec again; they leave the ``tvbo run`` flag in ``$RENDERED``."""
     return [
