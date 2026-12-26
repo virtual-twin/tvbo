@@ -70,6 +70,15 @@ backends:
     - NetworkSimulation
     - MixedDynamics
     - NodeValues
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
+    - Dopri5
+    - Dopri853
+    - VODE
+    - Identity
+    - Tsit5
     vectorizes:
     - parameters
 modules:
