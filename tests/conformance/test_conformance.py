@@ -67,10 +67,6 @@ DEFECTS = {
     ("solver_rk4", "pyrates"): "integrates rk4 by its adaptive solver",
     ("coupling_linear", "pyrates"): "ignores per-node initial states",
     ("coupling_undeclared_states", "pyrates"): "ignores per-node initial states",
-    (
-        "coupling_nothing_gathered",
-        "pyrates",
-    ): "returns a node per state for a model of two states on one node",
     ("per_node", "pyrates"): "ignores per-node parameters and initial states",
     ("delay", "pyrates"): "ignores per-node initial states",
     ("stimulus", "pyrates"): "fails with a KeyError on a stimulus event",
