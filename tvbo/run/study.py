@@ -1693,7 +1693,7 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
 def render_study_figures(study, spec: str, *, base: Path | None = None, sample: Path | None = None) -> None:
     """Render a study's declarative ``figures:`` after its experiments have run.
 
-    Reuses the exact ``tvbo figure render`` path (:func:`render_figures`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
+    Reuses the exact ``tvbo figure render`` path (:func:`tvbo.cli.figures.render_with_comparisons`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
     """
     from tvbo.utils import as_list
 
@@ -1706,13 +1706,16 @@ def render_study_figures(study, spec: str, *, base: Path | None = None, sample: 
         hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
 
     from tvbo.adapters.bsplot import reading_results
+    from tvbo.cli.figures import figure_origins, render_with_comparisons
 
     base = Path(base).resolve() if base is not None else spec_base(spec)
     out_figs = sample / "figures" if sample is not None else study_path_for("figures", base)
+    file = spec_file(spec)
+    origins = figure_origins(file) if file else {}
     logger.info(f"rendering {len(figs)} figure(s) -> {out_figs}")
     try:
         with reading_results(sample):
-            render_figures(figs, base, out_figs)
+            render_with_comparisons(study, figs, base, out_figs, origins)
     except Exception as e:  # noqa: BLE001 - never lose a completed run over a plotting error
         # At WARNING because the default level suppresses INFO: a failure reported below the threshold is one the run never mentions, and what follows is a reader failing on a figure that was never drawn.
         logger.warning(

@@ -188,7 +188,9 @@ def test_a_task_runs_again_once_the_content_of_a_file_it_reads_changed(tmp_path:
     plan = _rule("1", inputs=["scripts/1.py"]) | reading
 
     def digests() -> dict[str, str]:
-        found = processes([plan], {"fit": fit}, {"grid": table, "fit": fit}, [], "spec/study.yaml", [], True, tmp_path)
+        found = processes(
+            [plan], {"fit": fit}, {"grid": table, "fit": fit}, [], "spec/study.yaml", [], True, tmp_path, results_dir="results"
+        )
         return {p["name"]: next(line for line in p["script"] if line.startswith(": reads")) for p in found}
 
     (tmp_path / held).parent.mkdir(parents=True)
@@ -228,7 +230,7 @@ SUBJECTS = {"name": "subject", "parameter": "dataset.active_subject", "values": 
 
 def test_a_subject_fan_out_passes_each_subject_and_writes_beside_the_others():
     """The dataset fan-out is ``--subject``, not a pinned parameter, and every subject's result lands in one directory under its own ``sub-`` name, which no gather assembles."""
-    (process,) = processes([_rule("30", SUBJECTS)], {}, {}, [], "spec/study.yaml", [], False)
+    (process,) = processes([_rule("30", SUBJECTS)], {}, {}, [], "spec/study.yaml", [], False, results_dir="results")
     command = _command("\n    ".join(process["script"]))
     assert "--subject=${subject} " in command and "--pin" not in command
     assert command.endswith("-o results/30")
@@ -242,7 +244,7 @@ def test_an_experiment_reading_another_waits_for_every_task_of_it():
         _rule("1", SUBJECTS),
         _rule("3", {"name": "k", "parameter": "M.k", "values": [1, 2]}, vectorized=True),
     ]
-    ordered = processes(plans, {}, {}, [], "spec/study.yaml", [], False)
+    ordered = processes(plans, {}, {}, [], "spec/study.yaml", [], False, results_dir="results")
     names = [p["name"] for p in ordered]
     assert names.index("s_exp_2") > max(names.index("s_exp_1"), names.index("s_exp_3_gather"))
     assert ordered[names.index("s_exp_2")]["after"] == ["s_exp_1", "s_exp_3_gather"]
@@ -250,7 +252,16 @@ def test_an_experiment_reading_another_waits_for_every_task_of_it():
 
 def test_rules_reading_one_another_in_a_circle_are_refused():
     with pytest.raises(ValueError, match=r"in a circle"):
-        processes([_rule("1", depends_on=["2"]), _rule("2", depends_on=["1"])], {}, {}, [], "spec/study.yaml", [], False)
+        processes(
+            [_rule("1", depends_on=["2"]), _rule("2", depends_on=["1"])],
+            {},
+            {},
+            [],
+            "spec/study.yaml",
+            [],
+            False,
+            results_dir="results",
+        )
 
 
 def _study_kit(tmp_path: Path, key: str, study: str, stats: str) -> str:
