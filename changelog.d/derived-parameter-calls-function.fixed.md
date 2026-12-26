@@ -1,0 +1,2 @@
+- A derived parameter may call a function of its model on the tvboptim, JAX, TVB and NumPy backends and in the time integration that starts a continuation. The generated code computed the parameter where the function was not yet defined, and the JAX backend did not unpack the parameters the function reads.
+- A derived parameter is computed after every derived quantity that a function it calls reads.

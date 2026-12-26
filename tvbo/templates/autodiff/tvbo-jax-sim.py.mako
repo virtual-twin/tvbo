@@ -138,7 +138,7 @@ def transform_parameters(_p):
 
 % endif
 % for par in derived_params:
-    ${par.name} = ${jaxcode_obj(par)}
+    ${par.name} = ${experiment.dynamics.render_equation(par, format='jax', inline_functions=True)}
 % endfor
 % if derived_params:
     _p.${", _p.".join([p.name for p in derived_params])} = ${", ".join([p.name for p in derived_params])}

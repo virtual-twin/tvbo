@@ -210,7 +210,7 @@ class ${class_name}(AbstractDynamics):
 
         % if derived_param_names:
         % for dp in model.in_dependency_order('derived_parameters').values():
-        ${dp.name} = ${jaxcode_obj(dp)}
+        ${dp.name} = ${model.render_equation(dp, format='jax', preserve_order=True, inline_functions=True)}
         % endfor
         % endif
 

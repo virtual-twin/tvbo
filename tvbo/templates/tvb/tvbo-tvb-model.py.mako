@@ -166,7 +166,7 @@ sv_boundaries = tvb_state_variable_boundaries(model)
     % endfor
 
     % for dp in model.in_dependency_order('derived_parameters').values():
-        self.${dp.name} = ${dp.name} = ${render(dp)}
+        self.${dp.name} = ${dp.name} = ${model.render_equation(dp, format='numpy', inline_functions=True)}
     % endfor
 % endif
 

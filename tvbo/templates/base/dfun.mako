@@ -28,7 +28,6 @@ import scipy.special
 
 <%def name="params(model, fmt, source='_p')">
 <%
-render = lambda obj: model.render_equation(obj, format=fmt)
 pnames = referenced_parameters(model, [p.name for p in model.parameters.values()])
 %>\
 % if source == '_p' and pnames:
@@ -38,7 +37,7 @@ ${p} = ${source}.${p}
 % endfor
 % endif
 % for dp in model.in_dependency_order('derived_parameters').values():
-${dp.name} = ${render(dp)}
+${dp.name} = ${model.render_equation(dp, format=fmt, inline_functions=True)}
 % endfor
 </%def>
 

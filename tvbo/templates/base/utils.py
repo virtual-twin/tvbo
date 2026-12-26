@@ -204,12 +204,16 @@ def model_reads(model, within=None):
 
     All four groups come in one pass, which the caller needs: a parameter can reach the derivatives through a derived parameter (``C1 = C``), a derived variable, or a function body — ``Sigm`` reads ``e0``, ``r`` and ``v0`` and nothing else does — and a conditional equation holds its branches in ``conditionals`` with an empty ``rhs``, so a scan of the stored right-hand sides sees nothing at all.
 
-    *within* narrows the scan to the named quantities' own equations — what a backend asks when it emits one collection on its own, as the derived-parameter unpack does.
+    *within* narrows the scan to the named quantities' own equations, with the model functions they call inlined — what a backend asks when it emits one collection on its own, as the derived-parameter unpack does.
     """
-    equations = model.get_equations() or {}
+    expressions = {name: equation.rhs for name, equation in (model.get_equations() or {}).items()}
     if within is not None:
-        equations = {name: eq for name, eq in equations.items() if name in within}
-    return {str(symbol) for equation in equations.values() for symbol in equation.rhs.free_symbols}
+        from tvbo.codegen.code import inline_functions
+        from tvbo.parse.expression import function_bodies
+
+        bodies = function_bodies(model)
+        expressions = {name: inline_functions(rhs, bodies) for name, rhs in expressions.items() if name in within}
+    return {str(symbol) for rhs in expressions.values() for symbol in rhs.free_symbols}
 
 
 def referenced_parameters(model, names=None, within=None):
