@@ -750,7 +750,7 @@ def _kit_analyses(
     profile: dict,
     engine: str = "snakemake",
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject.
+    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject. One that reads anything else is left out with a warning naming why, as is every analysis that reads it; one that reads an experiment the kit was not asked for is left out without.
 
     A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.adapters.figure_workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.data.analysis_io.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.data.analysis_io.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
 
@@ -787,22 +787,41 @@ def _kit_analyses(
     readable = {
         ep["key"] for ep in exp_plans if _wf.gathers(ep) or all(a["parameter"] == _wf.SUBJECT_AXIS for a in ep["axes"])
     }
+    ungathered = {
+        ep["key"]: ", ".join(a["parameter"] for a in ep["axes"] if a["parameter"] != _wf.SUBJECT_AXIS)
+        for ep in exp_plans
+        if ep["key"] not in readable
+    }
     rules: dict[str, dict] = {}
     staged = tables & (read | analyses_read(_study_figures(study), conversions))
-    left_out: dict[str, set[str]] = {}  # an analysis left out for the foreign files it reads -> the analyses that read them
+    left_out: dict[str, set[str]] = {}  # each analysis the kit cannot run -> why, itself or through what it reads
     for analysis in (a for stage in schedule(analyses, source_dir, targets) for a in stage):
         name = analysis_name(analysis)
         if not is_persisted(analysis) or name in tables:
             continue
         closure = analysis_closure(analyses, [name], exists=held, source_dir=source_dir, targets=targets)
         upstream = {a for n in closure for a in deps_of[n]["analyses"]} - closure
-        readers = {n for n in closure if foreign[n]} | {r for a in upstream for r in left_out.get(a, ())}
-        if readers:
-            left_out[name] = readers
-            continue
-        if any(outside[n] for n in closure):
-            continue
         keys = {key_of.get(e) for n in closure for e in deps_of[n]["experiments"]}
+        reasons = {
+            *(
+                f"analysis {n!r} names {', '.join(foreign[n])} in its arguments, a file only a foreign reader opens. Convert the file in a `table:` analysis and read that instead: `used: {{analysis: <conversion>, output: <variable>}}`."
+                for n in closure
+                if foreign[n]
+            ),
+            *(
+                f"analysis {n!r} reads a cohort, a query or an `iri` that no experiment or analysis of this study makes, which the kit does not carry. Run the analyses left out from the study itself, with `tvbo run <study> --analysis <name>`."
+                for n in closure
+                if outside[n]
+            ),
+            *(
+                f"experiment {key} runs {ungathered[key]} as separate jobs, whose results no job gathers into one. Keep the sweep inside the jobs with `distribute: {{vectorize: [{ungathered[key]}]}}` on a backend that can, or, without a subject fan-out, declare the exploration `each_cell: run`."
+                for key in keys & ungathered.keys()
+            ),
+            *(reason for a in upstream for reason in left_out.get(a, ())),
+        }
+        if reasons:
+            left_out[name] = reasons
+            continue
         if not keys <= readable or not upstream <= rules.keys() | tables:
             continue
         staged |= upstream & tables
@@ -826,12 +845,8 @@ def _kit_analyses(
             "gathers": bool(axes),
             "cell_output": _wf.analysis_cell_relpath(output, axes) if axes else output,
         }
-    for reader in sorted(set().union(*left_out.values())):
-        after = ", ".join(sorted(n for n, readers in left_out.items() if reader in readers and n != reader))
-        _common.warn(
-            f"analysis {reader!r} names {', '.join(foreign[reader])} in its arguments, a file only a foreign reader opens, so the kit leaves it out{f', and with it {after}, which read it' if after else ''}. "
-            "Convert the file in a `table:` analysis and read that instead: `used: {analysis: <conversion>, output: <variable>}`."
-        )
+    for reason in sorted(set().union(*left_out.values())):
+        _common.warn(f"the kit leaves out {', '.join(repr(n) for n in sorted(left_out) if reason in left_out[n])}: {reason}")
     for name in sorted(staged):
         results = [
             *(f"experiment {e}" for e in sorted(deps_of[name]["experiments"])),
@@ -845,22 +860,28 @@ def _kit_analyses(
 
 
 def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
-    """Freeze the study's analyses as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
+    """Freeze the study's analyses, and the targets whose quantities they read, as the author declared them into the kit's :data:`STUDY_SPEC`, under the study's identity (*study_key*, :func:`_load_spec`, and its ``citekey``), and copy the modules they call into its ``code/``; True when any module was copied.
 
-    The frozen study holds the analyses alone, every one of them, so a rule finds each transient analysis it recomputes: an analysis rule reads every experiment container from the results directory, so it needs no experiment, and the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names. The file a ``table:`` converts stays behind: the kit carries the container its conversion wrote (:func:`_stage_table_conversions`), and no rule opens the ``source`` the frozen declaration names.
+    The frozen study holds every analysis, so a rule finds each transient one it recomputes. It holds no experiment, since an analysis rule reads every experiment container from the results directory; the code its analyses call travels in ``code/``, which each rule puts on ``PYTHONPATH``, so it declares no ``code_source``. The identity is kept so the provenance a rule records names the study the authoring run names. The file a ``table:`` converts stays behind: the kit carries the container its conversion wrote (:func:`_stage_table_conversions`), and no rule opens the ``source`` the frozen declaration names.
     """
     import yaml
 
+    from tvbo.analysis.targets import quantities
+    from tvbo.data.analysis_io import analysis_refs, study_analyses
     from tvbo.utils import yaml_loader
 
-    declared = yaml_loader.load_as_dict(str(study._source_file)).get("analyses")
+    declared = yaml_loader.load_as_dict(str(study._source_file))
+    read = {str(ref.quantity) for a in study_analyses(study) for ref in analysis_refs(a) if ref.quantity is not None}
+    owners = {str(target.id) for name, (target, _) in quantities(study.targets).items() if name in read}
+    targets = [t for t in declared.get("targets") or [] if str(t["id"]) in owners]
     citekey = getattr(study, "citekey", None)
     record = {
         "tvbo_class": "tvbo:SimulationStudy",
         "key": str(study_key),
         **({"citekey": str(citekey)} if citekey else {}),
         "title": str(study.title or study_key),
-        "analyses": declared,
+        "analyses": declared.get("analyses"),
+        **({"targets": targets} if targets else {}),
     }
     text = yaml.safe_dump(record, sort_keys=False)
     study_spec = out_dir / STUDY_SPEC
@@ -1687,6 +1708,10 @@ def _study_kit(
 
     # An analysis rule writes into OUT_DIR, so it runs only in a written kit whose every experiment reads from there and whose study has a file to freeze its analyses from.
     one_root = all(ep["reference_root"] == exp_plans[0]["out_dir"] for ep in exp_plans)
+    if not one_root and getattr(study, "analyses", None) and not stdout:
+        _common.warn(
+            "the kit leaves out every analysis: its experiments write into different directories, and an analysis rule reads one. Give them one `workflow.out_dir`."
+        )
     study_dir = _study_run.spec_base(spec)
     referenced = [list(getattr(exp, "referenced_analyses", list)()) for exp in experiments]
     kit_analyses, conversions = (
@@ -2061,7 +2086,7 @@ _PATH_HINT = re.compile(r"""["'\s:]((?:/|\./|\.\./|[A-Za-z0-9_.-]+/)[^"'\s,\]}]*
 def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> int:
     """List every file outside the kit that the kit's own files name in ``external_inputs.tsv``; returns the count.
 
-    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.export.is_foreign`) the kit's frozen study names, which no rule opens: the frozen study holds the analyses alone, and each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`_kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
+    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.export.is_foreign`) the kit's frozen study names, which no rule opens: each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`_kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
 
     A relative path is read kit-relative first, since the emitted rules name ``results/…`` and ``figures/…`` targets the kit makes itself. One the kit carries beside the file that names it, where a frozen spec resolves it (a network :func:`_freeze_referenced_networks` freezes), is the kit's too, as long as it stays inside the kit. Any other relative path is resolved against the authoring study's directory, *source_dir*, which is what it meant when it was written.
     """
