@@ -60,11 +60,16 @@ def _exact(delay):
     return x[lag + 10 :: 10]
 
 
-@pytest.mark.parametrize("delay", [0.0, 1.0])
-@pytest.mark.parametrize(("solver", "tolerance"), [("heun", 1e-5), ("euler", 1e-2)])
-def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(delay, solver, tolerance):
+@pytest.mark.parametrize(
+    ("method", "delay", "tolerance"),
+    [("Heun", 0.0, 1e-5), ("Heun", 1.0, 2e-4), ("RungeKutta4thOrder", 0.0, 1e-7), ("Euler", 0.0, 1e-2), ("Euler", 1.0, 1e-2)],
+)
+def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(method, delay, tolerance):
+    """A delayed coupling is held for the step, so it is of first order under every method."""
     pytest.importorskip("pyrates")
-    assert np.abs(_run(_experiment(delay), solver) - _exact(delay)).max() < tolerance
+    experiment = _experiment(delay)
+    experiment.integration.coupling_evaluation = "per_stage"
+    assert np.abs(_run(experiment, method) - _exact(delay)).max() < tolerance
 
 
 def test_an_undelayed_coupling_reads_no_tract_length():
@@ -356,13 +361,18 @@ def test_an_output_that_reads_the_coupling_is_computed_from_what_the_nodes_send(
     np.testing.assert_allclose(seen, x + GAIN * np.tanh(2.0 * x) @ WEIGHTS.T + OFFSET, rtol=1e-12)
 
 
-@pytest.mark.parametrize(
-    "delay, inputs", [(1.0, None), (0.0, {"node_0/Leaky_op/c": np.full(STEPS, 0.3)})], ids=["delayed", "driven"]
-)
-def test_an_output_of_a_value_the_run_does_not_record_is_nan_with_a_warning(delay, inputs):
+def test_an_output_that_reads_a_driven_input_is_computed_with_the_signal():
+    pytest.importorskip("pyrates")
+    signal = {"node_0/Leaky_op/c": np.full(STEPS, 0.3)}
+    data = _experiment(model=_leaky(**SEEN)).run("pyrates", inputs=signal).integration.data
+    x, seen = (data.sel(variable=name).values for name in ("x", "seen"))
+    np.testing.assert_allclose(seen, x + GAIN * np.tanh(2.0 * x) @ WEIGHTS.T + OFFSET + [0.3, 0.0, 0.0], rtol=1e-12)
+
+
+def test_an_output_of_what_a_delayed_edge_brings_is_nan_with_a_warning():
     pytest.importorskip("pyrates")
     with pytest.warns(UserWarning, match="output 'seen' of node 'node_0' is NaN"):
-        data = _experiment(delay, model=_leaky(**SEEN)).run("pyrates", inputs=inputs).integration.data
+        data = _experiment(1.0, model=_leaky(**SEEN)).run("pyrates").integration.data
     assert np.isnan(data.sel(variable="seen", node="node_0")).all()
     assert np.isfinite(data.sel(variable="x")).all()
 
@@ -377,15 +387,16 @@ def test_an_output_receives_over_the_edges_the_circuit_holds(directed):
         "edges": [{"source": 0, "target": 1, "parameters": {"weight": 2.0}, **directed}],
         "dynamics": {"Leaky": received},
     }
-    data = SimulationExperiment(network=network, integration=_experiment().integration).run("pyrates").integration.data
+    integration = {"method": "Heun", "step_size": STEP, "duration": STEP * STEPS, "coupling_evaluation": "per_stage"}
+    data = SimulationExperiment(network=network, integration=integration).run("pyrates").integration.data
     x, seen = (data.sel(variable=name).values for name in ("x", "seen"))
     slope = (x[2:] - x[:-2]) / (2 * STEP)
     np.testing.assert_allclose(seen[1:-1], slope + x[1:-1], atol=1e-3)
     assert seen[:, 1].min() > 0.01
 
 
-def test_an_output_that_reads_a_sent_value_a_signal_drives_is_nan():
-    """Over a network of two models that declares no coupling, a node sends its first output, here ``r = x + I_ext``; once a signal drives ``I_ext``, the value it is declared at is not what was sent."""
+def test_an_output_that_reads_a_sent_value_a_signal_drives_is_computed_with_the_signal():
+    """Over a network of two models that declares no coupling, a node sends its first output, here ``r = x + I_ext``; a signal that drives ``I_ext`` is part of what it sends."""
     pytest.importorskip("pyrates")
     sender = _leaky(
         inputs=(),
@@ -403,9 +414,10 @@ def test_an_output_that_reads_a_sent_value_a_signal_drives_is_nan():
     data = experiment.run("pyrates").integration.data
     x, sent = data.sel(variable="x", node="node_1"), data.sel(variable="r", node="node_0")
     np.testing.assert_allclose(data.sel(variable="seen", node="node_1"), x + sent, rtol=1e-12)
-    with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads c"):
-        driven = experiment.run("pyrates", inputs={"node_0/Sender_op/I_ext": np.full(STEPS, 5.0)}).integration.data
-    assert np.isnan(driven.sel(variable="seen", node="node_1")).all()
+    driven = experiment.run("pyrates", inputs={"node_0/Sender_op/I_ext": np.full(STEPS, 5.0)}).integration.data
+    x, sent = driven.sel(variable="x", node="node_1"), driven.sel(variable="r", node="node_0")
+    np.testing.assert_allclose(driven.sel(variable="seen", node="node_1"), x + sent, rtol=1e-12)
+    assert float(abs(sent - data.sel(variable="r", node="node_0")).max()) > 1.0
 
 
 @pytest.mark.parametrize("outputs", [{"first": "node_0/Leaky_op/x"}, ["node_0/Leaky_op/x"]], ids=["named", "paths"])

@@ -69,7 +69,7 @@ A backend runs an experiment only by a method it offers. Any other, the default 
 | Backend | `integration.method` |
 |---|---|
 | `jax`, `tvb`, `python` | Euler, Heun, RungeKutta4thOrder, and any scheme the experiment writes out itself (`intermediate_expressions`, `update_expression`) |
-| `pyrates` | Euler, Heun, and `scipy`, PyRates' own adaptive solver, also as `exp.run("pyrates", solver="scipy")` |
+| `pyrates` | Euler, Heun, RungeKutta4thOrder, and `scipy`, PyRates' own adaptive solver, also as `exp.run("pyrates", solver="scipy")` |
 | `tvboptim` | Euler, Heun, RungeKutta4thOrder, Dopri5, Tsit5 |
 | `networkdynamics` | Euler, Heun, RungeKutta4thOrder, Dopri5, Dopri853, VODE, Identity, Tsit5, and any DifferentialEquations.jl solver by its own name |
 | `brian2`, `neuroml` | Euler |

@@ -88,11 +88,13 @@ def test_pyrates_takes_its_own_solver_by_name_and_in_place_of_the_method():
 
 
 @pytest.mark.parametrize(
-    "asked, said", [({}, "the method this experiment declares"), ({"solver": "rk4"}, "the solver this run asks for")]
+    "asked, said", [({}, "the method this experiment declares"), ({"solver": "Dopri5"}, "the solver this run asks for")]
 )
-def test_pyrates_steps_by_no_fourth_order_method(asked, said):
-    with pytest.raises(NotImplementedError, match=f"integrates by Euler, Heun, scipy, and not by RungeKutta4thOrder, {said}"):
-        _decay("rk4").run("pyrates", **asked)
+def test_pyrates_steps_by_no_adaptive_method_but_its_own(asked, said):
+    with pytest.raises(
+        NotImplementedError, match=f"integrates by Euler, Heun, RungeKutta4thOrder, scipy, and not by Dopri5, {said}"
+    ):
+        _decay("Dopri5").run("pyrates", **asked)
 
 
 def test_a_kit_is_refused_when_it_is_planned():
