@@ -10,7 +10,7 @@ import xarray as xr
 pytest.importorskip("jax")
 
 from tests.test_analysis_broadcast_by_name import _evaluated
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 PROFILE = xr.DataArray(
     np.arange(12.0).reshape(3, 4) + 1.0, dims=["model", "lag"], coords={"model": ["a", "b", "c"], "lag": [1, 2, 3, 4]}

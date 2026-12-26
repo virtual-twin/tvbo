@@ -8,7 +8,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from tvbo.utils import as_list, network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.records import as_list
 
 
 def optimization_stages(optimization: Any) -> list:
@@ -270,8 +271,8 @@ def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None
 
     Each entry is parsed by :func:`tvbo.generate.backends.tvboptim.utils.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
     """
-    from tvbo.specify.elaboration.dims import shape_terms, terms_code
     from tvbo.generate.backends.tvboptim.utils import parse_free_param
+    from tvbo.specify.elaboration.dims import shape_terms, terms_code
 
     couplings = network_couplings(experiment.network) if couplings is None else couplings
     model = experiment.dynamics

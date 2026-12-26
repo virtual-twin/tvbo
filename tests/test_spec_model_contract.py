@@ -57,10 +57,10 @@ def test_a_plain_mixin_supplies_behaviour_to_a_generated_model():
         def described(self):
             return f"<{self.name}>"
 
-    class WithBehaviour(Behaviour, Dynamics):
+    class WithMethods(Behaviour, Dynamics):
         pass
 
-    spec = WithBehaviour(name="x")
+    spec = WithMethods(name="x")
     assert spec.described == "<x>"
     assert spec.model_config["extra"] == "forbid"
     assert spec.model_dump() == Dynamics(name="x").model_dump()

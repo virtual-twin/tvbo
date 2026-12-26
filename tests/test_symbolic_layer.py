@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.dynamics import Dynamics
 from tvbo.explore.database import database_dir
+from tvbo.specify.datamodel import Dynamics
 
 MODEL_ROOT = database_dir("Dynamics")
 

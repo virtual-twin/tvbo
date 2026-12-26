@@ -18,9 +18,9 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
-from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.run.study import StudyRunError, pin_analysis_cell
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 pytestmark = pytest.mark.backend_core
 

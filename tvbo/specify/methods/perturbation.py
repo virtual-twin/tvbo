@@ -1,8 +1,8 @@
 """Symbolic reading, code generation and plotting for :class:`Stimulus`.
 
-Attached to the generated classes by name (``StimulusBehaviour`` -> ``Stimulus``), so a stimulus carries these however it was built — loaded from YAML, nested in an experiment, or constructed directly. The experiment loader used to reassign ``__class__`` to reach the nested one, which left every other construction path without them.
+Attached to the generated classes by name (``StimulusMethods`` -> ``Stimulus``), so a stimulus carries these however it was built — loaded from YAML, nested in an experiment, or constructed directly. The experiment loader used to reassign ``__class__`` to reach the nested one, which left every other construction path without them.
 
-A stimulus is emitted as a Python definition, and the only name it has is ``label``, which is free text. :attr:`StimulusBehaviour.identifier` is that one resolution — the templates and :meth:`StimulusBehaviour.execute` both read it, so what is emitted and what is looked up afterwards cannot drift apart.
+A stimulus is emitted as a Python definition, and the only name it has is ``label``, which is free text. :attr:`StimulusMethods.identifier` is that one resolution — the templates and :meth:`StimulusMethods.execute` both read it, so what is emitted and what is looked up afterwards cannot drift apart.
 """
 
 from __future__ import annotations
@@ -16,14 +16,14 @@ from tvbo.specify.methods._runtime import YamlDocument
 logger = logging.getLogger(__name__)
 
 
-class StimulusBehaviour(YamlDocument):
+class StimulusMethods(YamlDocument):
     """Loading, symbolic reading, rendering and plotting for an exogenous stimulus."""
 
     @classmethod
     def from_ontology(cls, ontoclass):
         """Construct a `Stimulus` from an ontology class or its label.
 
-        When given a string, searches the ontology for a stimulus class with that label, raising if none is found and warning if several match, then converts the resolved class to metadata via [`class2metadata`](#tvbo.classes.perturbation.class2metadata).
+        When given a string, searches the ontology for a stimulus class with that label, raising if none is found and warning if several match, then converts the resolved class to metadata via [`stimulus_class2metadata`](#tvbo.specify.sources.ontology.stimulus_class2metadata).
 
         Args:
             ontoclass: A stimulus label to look up, or an ontology stimulus class.
@@ -34,8 +34,8 @@ class StimulusBehaviour(YamlDocument):
         Raises:
             ValueError: If no stimulus class matches the given label.
         """
-        from tvbo.classes.perturbation import class2metadata
         from tvbo.explore.ontology import query
+        from tvbo.specify.sources.ontology import stimulus_class2metadata
 
         if isinstance(ontoclass, str):
             ontoclasses = query.label_search(ontoclass, exact_match="all")
@@ -44,7 +44,7 @@ class StimulusBehaviour(YamlDocument):
             if len(ontoclasses) > 1:
                 logger.warning("Multiple stimulus classes found: %s", ontoclasses)
             ontoclass = ontoclasses[0]
-        return cls.from_datamodel(class2metadata(ontoclass))
+        return cls.from_datamodel(stimulus_class2metadata(ontoclass))
 
     @property
     def metadata(self):
@@ -73,8 +73,8 @@ class StimulusBehaviour(YamlDocument):
             The formatted source code as a string.
         """
         from tvbo.generate import templates
-        from tvbo.generate.printing import templater
         from tvbo.generate.formats import refuse_code_in_record
+        from tvbo.generate.printing import templater
 
         refuse_code_in_record(self, format)
         fmt = format.lower()
@@ -111,7 +111,7 @@ class StimulusBehaviour(YamlDocument):
             stim_eq = namespace[self.identifier + "Equation"]
 
             if connectivity is None:
-                from tvbo.classes.network import Network
+                from tvbo.specify.datamodel import Network
 
                 connectivity = Network(number_of_regions=1).execute()
 
@@ -135,7 +135,7 @@ class StimulusBehaviour(YamlDocument):
             exec(self.render_code(format=format), namespace)
             return namespace[self.identifier]
 
-        from tvbo.classes.perturbation import load_acoustic_stimulus_from_audiofile
+        from tvbo.specify.sources.audio import load_acoustic_stimulus_from_audiofile
 
         return load_acoustic_stimulus_from_audiofile(self.dataLocation, **kwargs)
 

@@ -50,7 +50,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
 import nibabel as nib
 import numpy as np
@@ -491,7 +491,7 @@ def build_network(
     fc : ndarray (N, N), optional
         Functional connectivity matrix (mean Pearson correlation).
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     network = Network.from_matrix(
         weights=weights,
@@ -563,7 +563,7 @@ def build_lobar8_network(
     centroids : dict
         Lobe label → (x, y, z) MNI coordinates for node positions.
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     n_full = len(LOBE_ORDER)
     bs_idx = LOBE_ORDER.index("BrainStem")
@@ -770,8 +770,8 @@ def build_surface_network(
     _precomputed : tuple, optional
         (vertices, triangles, hemi_index, region_mapping) to skip reloading and remapping.
     """
-    from tvbo.classes.network import Network
-    from tvbo.specify.datamodel import tvbo_datamodel
+    from tvbo.specify import datamodel as tvbo_datamodel
+    from tvbo.specify.datamodel import Network
 
     if _precomputed is not None:
         vertices, triangles, hemi_index, region_mapping = _precomputed

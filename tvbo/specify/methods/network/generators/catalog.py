@@ -14,7 +14,7 @@ import numpy as np
 def load_matrix(source: str) -> np.ndarray:
     """Resolve ``source`` (IRI / path / bare DB name) into a 2-D adjacency matrix."""
     # Local import avoids a circular dependency with classes.network.
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     resolved = Network._resolve_network_iri(source)
     if resolved is not None:

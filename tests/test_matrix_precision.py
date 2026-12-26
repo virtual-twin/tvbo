@@ -175,7 +175,7 @@ def test_a_result_sidecar_stores_what_its_descriptor_claims(tmp_path):
 
 def test_a_phenotype_measure_round_trips(tmp_path):
     """Per-subject scalars: nothing to save by narrowing, and a measure to corrupt."""
-    from tvbo.classes.phenotype import Phenotype
+    from tvbo.specify.datamodel import Phenotype
 
     scores = np.array([0.1, 0.2, 0.30000000000000004, 0.4])
     pheno = Phenotype(dataset_id="cohort", data_file="cohort.h5", subjects=[f"s{i}" for i in range(4)], measures=["iq"])

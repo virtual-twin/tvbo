@@ -282,7 +282,7 @@ def _neighbours(a, b) -> bool:
 
 
 def _merge_labels(name: str, seen: list):
-    """The labels of axis *name* of an elementwise combination: a length-one axis that carries no labels (:data:`STAND_IN`) broadcasts and takes the longer operand's labels, and equal labels stay; an operand's axis that carries none leaves the axis :class:`Unlabelled`. Operands that label it with different labels, a length-one labelled axis beside a longer one among them, are refused, naming both label lists (:func:`tvbo.utils.labels_offered`), since numpy would pair them by position where xarray pairs them by label."""
+    """The labels of axis *name* of an elementwise combination: a length-one axis that carries no labels (:data:`STAND_IN`) broadcasts and takes the longer operand's labels, and equal labels stay; an operand's axis that carries none leaves the axis :class:`Unlabelled`. Operands that label it with different labels, a length-one labelled axis beside a longer one among them, are refused, naming both label lists (:func:`tvbo.specify.elaboration.connections.labels_offered`), since numpy would pair them by position where xarray pairs them by label."""
     if any(labels is None for labels in seen):
         return None
     real = [labels for labels in seen if labels is not STAND_IN] or [STAND_IN]
@@ -294,7 +294,7 @@ def _merge_labels(name: str, seen: list):
             if _neighbours(labelled[0], clash)
             else ""
         )
-        from tvbo.utils import labels_offered
+        from tvbo.specify.elaboration.connections import labels_offered
 
         first, other = np.asarray(labelled[0]).tolist(), np.asarray(clash).tolist()
         raise ValueError(
@@ -952,9 +952,9 @@ def declared_output_dims(
 def dynamics_sizes(dynamics, experiment=None) -> dict[str, int]:
     """The sizes *dynamics* declares: each of its parameters that one of its shapes names, with its integer value.
 
-    A shape here is a parameter's or a state variable's. A size fixes an array's extent when the code is compiled, so it must be a literal integer that nothing changes: one that is drawn, sourced, produced or not an integer is refused, and so, given *experiment*, is one that a fit, an update rule, a continuation or a sweep acts on, as :func:`tvbo.utils.parameters_acted_on` names them. Each refusal names the size and the parameter or state whose shape reads it.
+    A shape here is a parameter's or a state variable's. A size fixes an array's extent when the code is compiled, so it must be a literal integer that nothing changes: one that is drawn, sourced, produced or not an integer is refused, and so, given *experiment*, is one that a fit, an update rule, a continuation or a sweep acts on, as :func:`tvbo.specify.elaboration.values.parameters_acted_on` names them. Each refusal names the size and the parameter or state whose shape reads it.
     """
-    from tvbo.utils import parameters_acted_on
+    from tvbo.specify.elaboration.values import parameters_acted_on
 
     parameters = getattr(dynamics, "parameters", None) or {}
     owners = {

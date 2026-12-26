@@ -19,9 +19,9 @@ from tvbo.generate.backends.base import (
     start_draw,
 )
 from tvbo.generate.backends.julia.model import initial_state_draws
-from tvbo.specify.sources.array_formats import sender_row
 from tvbo.generate.formats.registry import StartKind
 from tvbo.specify.elaboration.coupling import is_list_expression, sent_states, transmitted_states
+from tvbo.specify.sources.array_formats import sender_row
 
 if TYPE_CHECKING:
     from tvbo.run.results.types import ExperimentResult, SimulationResult
@@ -147,10 +147,9 @@ def edge_expression(text: str, coupling, model, parameters: list[str]) -> tuple[
     """
     import sympy as sp
 
-    from tvbo.generate.printing import render_expression
-    from tvbo.generate.printing.code import ARRAY_FUNCTION_MAPPINGS
-    from tvbo.specify.equations.expression import parse_eq
+    from tvbo.generate.printing.code import ARRAY_FUNCTION_MAPPINGS, render_expression
     from tvbo.specify.elaboration.coupling import bind
+    from tvbo.specify.equations.expression import parse_eq
 
     name = coupling.name
     binding = bind(model, coupling)
@@ -230,8 +229,8 @@ def node_expression(text: str, coupling, model) -> tuple[str, list[str]]:
     """
     import sympy as sp
 
-    from tvbo.specify.equations.expression import parse_eq
     from tvbo.specify.elaboration.coupling import bind
+    from tvbo.specify.equations.expression import parse_eq
 
     binding = bind(model, coupling)
     rows = binding.x_i_states
@@ -566,7 +565,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         An undirected line is two directed edges, and a callback changes only the component it runs on, so where an edge event is declared ``line_partners`` maps each direction of every line to the other: the template copies an edge affect's parameter changes onto the partner, and the line trips as the one edge it was declared as. A callback on the partner as well would fire a second time at the same instant and save a second pair of points there.
         """
-        from tvbo.utils import edge_index
+        from tvbo.specify.elaboration.connections import edge_index
 
         targets, names = {}, []
         for event, _ in events:

@@ -5,7 +5,7 @@
 
 A ``StudyDocument`` (``schema/document.yaml``) is what ``SimulationStudy.report()`` renders when a study declares one. Every block other than ``text`` is produced here from the study or the installed package — an excerpt of the study file cut with its comments, the Python a reader types, a unit of generated code, a rendered figure, the Methods, counts from the curated database, the backend matrix, the tree a run wrote, the lifecycle wheel — so a document cannot drift from the code it describes. Every selector is keyed (a dotted path by declared key, code by symbol, records by IRI) and a selector that no longer matches fails the render by name.
 
-Blocks that show a run (``figure``, ``tree``) read the :class:`~tvbo.classes.study.StudyResult` the report is rendered from, and write what they show into the document's ``assets`` directory; rendered with ``reuse_assets=True`` and no result, they read those files back instead, which is how a check regenerates everything else without running the study.
+Blocks that show a run (``figure``, ``tree``) read the :class:`~tvbo.run.results.study.StudyResult` the report is rendered from, and write what they show into the document's ``assets`` directory; rendered with ``reuse_assets=True`` and no result, they read those files back instead, which is how a check regenerates everything else without running the study.
 """
 
 from __future__ import annotations
@@ -395,7 +395,7 @@ def _saved(ctx, kind: str, pattern: str) -> Path:
 
 def _figure(ctx, block, level) -> str:
     from tvbo.run.study import figure_still
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     study, result, label = _target(ctx, block)
     declared = {str(f.name): f for f in as_list(getattr(study, "figures", None))}

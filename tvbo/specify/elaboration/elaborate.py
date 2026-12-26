@@ -52,10 +52,10 @@ def _resolve_coupling(experiment) -> None:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
     """
     from tvbo.generate.backends.base import declared_node_count
-    from tvbo.specify.datamodel import Coupling
-    from tvbo.specify.elaboration.coupling import transmitted_states
     from tvbo.generate.printing.template_helpers import get_coupling_terms
-    from tvbo.utils import network_couplings
+    from tvbo.specify.datamodel import Coupling
+    from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.elaboration.coupling import transmitted_states
 
     dynamics = getattr(experiment, "dynamics", None)
     network = experiment.network
@@ -87,8 +87,8 @@ def _resolve_coupling(experiment) -> None:
 
 def _state_rows_read(model, couplings) -> None:
     """State, as its ``state``, the first row of a network's one coupling for each input of *model* that names none: on an isolated node no row receives anything from another node, so which one an input reads is no question to its author."""
-    from tvbo.specify.elaboration.coupling import bind
     from tvbo.generate.printing.template_helpers import is_local_coupling
+    from tvbo.specify.elaboration.coupling import bind
 
     if len(couplings) != 1:
         return
@@ -117,8 +117,8 @@ def _fill_parameters_only_nodes_state(experiment) -> None:
 def _report_deviating_couplings(experiment) -> None:
     """Warn for each model of *experiment*, its nodes' own ones included, that a network of several nodes couples only through other functions than the one the model requires."""
     from tvbo.generate.backends.base import declared_node_count, dynamics_library
+    from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.coupling import coupling_function
-    from tvbo.utils import network_couplings
 
     declared = network_couplings(experiment.network)
     if not declared or declared_node_count(experiment.network) < 2:
@@ -145,9 +145,9 @@ def _resolve_delay_flags(experiment) -> None:
 
     The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
     """
-    from tvbo.specify.methods.network import NoDelays
     from tvbo.specify.datamodel import Network
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.methods.network import NoDelays
 
     network = experiment.network
     conn = network if isinstance(network, Network) else Network.from_datamodel(network)
@@ -180,7 +180,8 @@ def _resolve_delay_flags(experiment) -> None:
 
 def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda exploration: True) -> list[str]:
     """The exploration axes and fitted parameters of *experiment* that write one of the network's *attributes*, an edge attribute such as ``length`` or a network scalar such as ``conduction_speed``, each named for a message; the axes only of the explorations *sweeps* admits."""
-    from tvbo.utils import as_list, edge_label, keyed_items
+    from tvbo.specify.elaboration.connections import edge_label
+    from tvbo.specify.records import as_list, keyed_items
 
     def writes(ref) -> bool:
         ref = str(ref)
@@ -231,8 +232,8 @@ def _reached(record):
 def _spell_out_latex(experiment) -> None:
     """Write every equation of *experiment* that is stated in LaTeX as the expression it states (`from_latex`), so what reads an equation's text after this reads one language. A model's equations are read against the names that model declares, every other equation against all the names of the experiment."""
     from tvbo.specify.datamodel import Dynamics, Equation, Function, StateVariable
-    from tvbo.specify.equations.latex import from_latex, states_latex
     from tvbo.specify.elaboration.coupling import PLACEHOLDERS
+    from tvbo.specify.equations.latex import from_latex, states_latex
 
     def stated_in_latex(value) -> bool:
         return isinstance(value, Equation) and bool(value.latex or any(states_latex(text) for *_, text in _texts(value)))

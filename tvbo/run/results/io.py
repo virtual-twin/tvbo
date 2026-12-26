@@ -153,7 +153,7 @@ AXIS_NAMES = frozenset(
         *("evaluation", "part", "device", "step", "iteration", "stage", "start", "repetition", "draw", "chain", "generation"),
     }
 )
-"""Every axis :meth:`ExperimentResult.save` lays an output on. An exploration may take none of them as its name, since the container's tree (`tvbo.data.result_tree`) reads an exploration's outputs as a group of that name, which a coordinate of the same name would meet."""
+"""Every axis :meth:`ExperimentResult.save` lays an output on. An exploration may take none of them as its name, since the container's tree (`tvbo.run.results.io.result_tree`) reads an exploration's outputs as a group of that name, which a coordinate of the same name would meet."""
 
 WRITTEN_NAMES = (
     PART_NAMES

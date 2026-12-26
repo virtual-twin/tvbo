@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.dynamics import Dynamics
+from tvbo.specify.datamodel import Dynamics
 
 FORMATS = ("jax", "numpy", "julia", "tvb", "tvboptim", "neuroml")
 

@@ -154,9 +154,9 @@ def test_an_npz_without_the_named_arrays_is_refused(tmp_path):
 
 def test_a_network_without_a_mesh_says_so(tmp_path, monkeypatch):
     """The common miss: a network built from edges alone has no geometry to paint on."""
-    import tvbo.classes.network as network_mod
+    from tvbo import Network
 
-    monkeypatch.setattr(network_mod.Network, "from_file", classmethod(lambda cls, path, **kw: object()))
+    monkeypatch.setattr(Network, "from_file", classmethod(lambda cls, path, **kw: object()))
     (tmp_path / "net.yaml").write_text("name: n\n")
     with pytest.raises(ValueError, match="carries no mesh"):
         surface_panel(None, _Ax(), _ctx(tmp_path, [1.0], network="net.yaml"))

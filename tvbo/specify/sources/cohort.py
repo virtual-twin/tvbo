@@ -11,11 +11,11 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from tvbo.explore.database import stem_entities
 from tvbo.run.analysis.analysis_io import _slot
+from tvbo.specify.records import as_list, keyed_items, normalize_params
 from tvbo.specify.sources.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.specify.sources.participants_table import TABLE_SUFFIXES, read_table, table_column
-from tvbo.explore.database import stem_entities
-from tvbo.utils import as_list, keyed_items, normalize_params
 
 BIDS_ENTITY_SHORT_KEYS = {
     "template": "tpl",
@@ -249,7 +249,7 @@ def dataset_subjects(dataset, source_dir=None) -> dict:
 
 def _companion(path: Path) -> str | None:
     """The companion file the ``Phenotype`` sidecar at *path* keeps its values in."""
-    from tvbo.classes.phenotype import Phenotype
+    from tvbo.specify.datamodel import Phenotype
 
     table = Phenotype.from_file(path)
     return str(table._data_path) if table.data_file else None
@@ -260,7 +260,7 @@ def _read_measure(path: Path, measure: str) -> tuple[list[str], list[float]]:
     if path.suffix.lower() in TABLE_SUFFIXES:
         header, rows = read_table(path)
         return [participant for _, participant, _ in rows], table_column(path, header, rows, measure)
-    from tvbo.classes.phenotype import Phenotype
+    from tvbo.specify.datamodel import Phenotype
 
     table = Phenotype.from_file(path)
     if measure not in [str(m) for m in table.measures or []]:
@@ -488,7 +488,7 @@ def cohort_network(ref, datasets, source_dir=None):
 
 def _member_network(root: Path, subject: str, query, session=None) -> tuple:
     """The network one subject's file of *query* holds, of *session* where the subject has several (:func:`subject_file`), and that file."""
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     path = subject_file(root, subject, *query_entities(query), session=session)
     return Network.load(str(path)), path
@@ -519,9 +519,9 @@ def network_array(net, output: str, name: str):
     import numpy as np
     import xarray as xr
 
+    from tvbo.run.results.types import placeholder_dims
     from tvbo.specify.sources.matrix_io import declared_arrays
     from tvbo.specify.sources.param_io import _NODE_MEASURES, resolve_network_node
-    from tvbo.run.results.types import placeholder_dims
 
     labels = [str(lbl) for lbl in net.node_labels]
     repeated = sorted(lbl for lbl, n in Counter(labels).items() if n > 1)

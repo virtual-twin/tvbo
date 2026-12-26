@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 # A single-node Tsodyks-Markram rate model in a deep, non-bursting down-state (I0 = -2.0), so the deterministic mean field has one low stable fixed point to converge to.
 TM_YAML = """

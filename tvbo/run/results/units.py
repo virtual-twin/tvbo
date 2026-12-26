@@ -11,7 +11,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 from tvbo.specify.units import DECLARING_SLOTS, _field, normalize_unit, time_unit_of
 
 _KEEPS_UNIT = frozenset({"none", "mean", "median", "std", "first", "last", "window"})
@@ -104,8 +104,8 @@ def with_units(dataset, units: dict):
 
 def declaring_container(container, study) -> Path:
     """The path that tells which declaration answers for *container*: its own where it is on disk or in a study, else the container of the same experiment or analysis in the study that holds *study*, as for the path a workflow kit's rule will write, which lies in no study."""
-    from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container
     from tvbo.explore.database import stem_entities
+    from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container
     from tvbo.specify.sources.study_layout import study_path, study_root
 
     path = Path(container)
@@ -139,9 +139,9 @@ def _recipes(root: Path) -> list[dict]:
 @lru_cache(maxsize=256)
 def _declared(container: Path) -> tuple[str, dict] | None:
     """``("experiment" | "analysis", its declaration)`` for what the study around *container* names it after, or ``None`` when the container is in no study or no recipe of it declares one of that name. The study is the nearest dataset above it with a recipe, since a results directory is a dataset of its own."""
+    from tvbo.explore.database import stem_entities
     from tvbo.share.bids import entity_label
     from tvbo.specify.sources.dataref import analysis_container_path
-    from tvbo.explore.database import stem_entities
     from tvbo.specify.sources.study_layout import _study_roots
 
     try:

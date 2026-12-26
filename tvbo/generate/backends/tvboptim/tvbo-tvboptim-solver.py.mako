@@ -32,7 +32,7 @@ else:
     integration = context.get('integration')
     model = context.get('model', None)
 
-from tvbo.utils import integration_method
+from tvbo.specify.elaboration.integration import integration_method
 method = integration_method(integration.method if integration and integration.method else 'euler')
 solver_class = _solver_class(method)
 is_diffrax = solver_class == 'DiffraxSolver'

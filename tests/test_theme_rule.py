@@ -14,9 +14,9 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.specify import datamodel as dm
 from tvbo.report.figures import bsplot
 from tvbo.report.plot import axis_rule, palette
+from tvbo.specify import datamodel as dm
 from tvbo.specify.sources.study_layout import study_path
 
 HOUSE = {

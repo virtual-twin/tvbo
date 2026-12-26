@@ -89,7 +89,7 @@ def test_range_boundary_roundtrip(name):
         tvb_state_variable_boundaries,
         tvb_state_variable_ranges,
     )
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
     rng, bnd = _ground_truth(cls)
@@ -118,7 +118,7 @@ def test_generated_dfun_matches_tvb(name):
     if name in KNOWN_DFUN_GAPS:
         pytest.xfail(KNOWN_DFUN_GAPS[name])
 
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
     code = Dynamics.from_db(name).render_code("tvb")

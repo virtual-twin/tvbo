@@ -258,7 +258,7 @@ def test_unlabelled_source_falls_back_to_generic(tmp_path):
 
 def _folded_stat_observation(name, source="H_e"):
     """A cumulative per-node statistic — reduction kind ``recurrence``, dims ``("variable", "node")``."""
-    from tvbo.specify.datamodel.tvbo_datamodel import Observation
+    from tvbo.specify.datamodel import Observation
 
     return Observation(name=name, source=[source], aggregation="mean", reduce="streaming")
 

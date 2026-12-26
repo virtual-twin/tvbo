@@ -69,7 +69,7 @@ def test_an_iri_naming_nothing_is_left_alone():
 @pytest.mark.backend_core
 def test_the_curated_record_still_loads_as_itself():
     """A curated record loads as itself, its functions intact."""
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     dynamics = Dynamics.from_db("ReducedWongWangFunc")
 
@@ -134,7 +134,7 @@ def test_a_study_schema_term_written_in_full_is_not_a_retired_scope():
 
 @pytest.mark.backend_core
 def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     assert Network._resolve_network_iri("tvbo:networks/none") is None
     assert Network._resolve_network_iri("tvbo:atlases/DesikanKilliany") is None, "an atlas is not a network"

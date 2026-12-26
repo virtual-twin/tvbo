@@ -122,7 +122,7 @@ def _git(folder: Path, *arguments: str) -> str | None:
 
 def _code_directories(plan: Path, root: Path) -> set[Path]:
     """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
-    from tvbo.utils import _resolve_code_source
+    from tvbo.specify.sources.code_source import _resolve_code_source
     from tvbo.specify.sources.study_layout import study_path
     from tvbo.specify.sources.yaml_loader import load_as_dict
 
@@ -240,7 +240,7 @@ def recorded_root(sidecar: Path, root: str) -> Path:
 
 def _as_mapping(prov: datamodel.Provenance) -> dict:
     """The record as plain data, through the one dumper, so what lands on disk is what the record states and carries no empty slots."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     return to_dict(prov)
 
@@ -396,8 +396,8 @@ def input_containers(refs, *, results_root, study_root, subject=None, session=No
 
     Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* and *session* are the reading run's own, whose shard a reference to a per-subject cohort reads.
     """
+    from tvbo.specify.records import as_list
     from tvbo.specify.sources import dataref
-    from tvbo.utils import as_list
 
     out: list[str] = []
     for ref in as_list(refs):
@@ -563,10 +563,10 @@ def provenance_rdf(study_root: Path | str):
     from rdflib import BNode, Graph, Literal, URIRef
     from rdflib.namespace import PROV, RDF, RDFS, XSD
 
-    from tvbo.share.bids import OWN_DATASET, bids_uri
     from tvbo.explore.database import encoded_iri
+    from tvbo.share.bids import OWN_DATASET, bids_uri
     from tvbo.specify.datamodel.dialect import expand_curie, schema_namespaces
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     graph = Graph(bind_namespaces="core")
     namespaces = schema_namespaces()

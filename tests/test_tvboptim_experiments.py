@@ -13,7 +13,7 @@ from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.types.stateutils import combine_state, partition_state
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 DURATIONS = {
     "EI_Tuning_FIC_EIB_Optimization": 40000.0,

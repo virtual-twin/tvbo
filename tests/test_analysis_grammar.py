@@ -13,8 +13,8 @@ import xarray as xr
 import yaml
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import Analysis, AnalysisArgument, Argument
+from tvbo.specify.sources import dataref
 
 NODES = ["L.A", "L.B", "R.A", "R.B"]
 

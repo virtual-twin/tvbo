@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 eq, params = stimulus.get_expression()
 stimulus_ident = stimulus.identifier

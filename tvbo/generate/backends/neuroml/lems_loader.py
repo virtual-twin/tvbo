@@ -5,8 +5,8 @@
 
 from lems import api as lems
 
-from tvbo.classes import equation as equations
 from tvbo.explore.ontology import owl as ontology
+from tvbo.specify.sources.ontology import update_mathematical_relationships
 
 
 def lems_model_info(model):
@@ -257,5 +257,5 @@ def import_lems_model(lems_file, model_name):
             cf_class,
         )
 
-    equations.update_mathematical_relationships(model_class)
+    update_mathematical_relationships(model_class)
     return model_class, cf_class

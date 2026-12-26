@@ -14,8 +14,8 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
+from tvbo.specify.elaboration.features import refuse_unsupported
 from tvbo.specify.sources import dataref
-from tvbo.specify.elaboration import refuse_unsupported
 
 from .refusals import lacking, listing, refuses
 

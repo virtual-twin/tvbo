@@ -14,7 +14,7 @@ import pytest
 import tvbo
 from tvbo import SimulationExperiment
 
-ADEX = Path(tvbo.__file__).parent / "database" / "experiments" / "neuroml" / "AdaptiveExponentialIF_Ex8.yaml"
+ADEX = Path(tvbo.__file__).parent / "explore" / "database" / "experiments" / "neuroml" / "AdaptiveExponentialIF_Ex8.yaml"
 RENAMES = {"v": "x", "w": "y", "thresh": "top", "reset": "back", "AdaptiveExponentialIF": "AnyCell"}
 DT = 0.025
 DROP = (48.5 - 40.4) / 2

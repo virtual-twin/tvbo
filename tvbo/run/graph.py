@@ -6,9 +6,8 @@ This module provides [`GraphRunner`](/api/run/graph.qmd#GraphRunner), which turn
 import networkx as nx
 import numpy as np
 
-from tvbo.classes import dynamics as localdynamics
-from tvbo.classes.coupling import Coupling
 from tvbo.run import compgraph
+from tvbo.specify.datamodel import Coupling, Dynamics
 
 
 class GraphRunner:
@@ -47,7 +46,7 @@ class GraphRunner:
         Args:
             model: A single `Model`/`Dynamics` instance applied to every node, or a dict mapping node identifiers to per-node model instances.
         """
-        if isinstance(model, localdynamics.Dynamics):
+        if isinstance(model, Dynamics):
             for node in self.graph.nodes:
                 self.graph.nodes[node]["model"] = model
 
@@ -89,7 +88,7 @@ class GraphRunner:
 
             return network_to_pyrates_yaml_string(self, filepath)
         else:
-            from tvbo.utils import to_yaml as _to_yaml
+            from tvbo.specify.records import to_yaml as _to_yaml
 
             return _to_yaml(self, filepath)
 

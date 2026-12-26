@@ -1,5 +1,6 @@
 <%!
-    from tvbo.utils import noise_targets, normalize_params
+    from tvbo.specify.elaboration.noise import noise_targets
+    from tvbo.specify.records import normalize_params
 %>
 <%
 if 'experiment' in context.keys():

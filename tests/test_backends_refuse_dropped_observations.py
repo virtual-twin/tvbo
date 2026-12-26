@@ -9,7 +9,7 @@ import pytest
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.base import require_observations
 from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
-from tvbo.specify.elaboration import refuse_unsupported
+from tvbo.specify.elaboration.features import refuse_unsupported
 
 DYNAMICS = """
 label: Dropped observation

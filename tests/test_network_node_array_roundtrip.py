@@ -7,7 +7,7 @@ import h5py
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 
 def _network_with_node_arrays(tmp_path, arrays):

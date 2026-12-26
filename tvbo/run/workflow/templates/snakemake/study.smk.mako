@@ -230,7 +230,7 @@ ${prelude(_b, ep)}\
 % endif
 % if ep.get("binds_arguments"):
         ## A bound argument is read when the code renders, here on the node: a tvbo without the binding would drop it, so the rule refuses one unless TVBO_SKIP_BINDING_CHECK is set, and what it binds is staged in the kit's constants/, never under a HOME that may be read-only.
-        "if ! python -c 'from tvbo.specify.methods.experiment import SimulationExperimentBehaviour as S; S.arguments_bound' >/dev/null 2>&1 && [ -z \"${'$'}{{TVBO_SKIP_BINDING_CHECK:-}}\" ]; then echo \"this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1.\" >&2; exit 1; fi && "
+        "if ! python -c 'from tvbo.specify.methods.experiment import SimulationExperimentMethods as S; S.arguments_bound' >/dev/null 2>&1 && [ -z \"${'$'}{{TVBO_SKIP_BINDING_CHECK:-}}\" ]; then echo \"this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1.\" >&2; exit 1; fi && "
         "export TVBO_CONSTANTS_DIR=\"$PWD/constants\" && "
 % endif
         "tvbo run ${ep['spec_relpath']}${_imports(ep)} "

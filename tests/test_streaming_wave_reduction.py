@@ -197,6 +197,7 @@ def test_group_vmap_matches_numpy_group_loop():
 
 from types import SimpleNamespace
 
+from tvbo.generate.backends.tvboptim.utils import resolve_reduction, streaming_post_eval_plan
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
@@ -205,7 +206,6 @@ from tvbo.specify.datamodel import (
     Parameter,
     Partition,
 )
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction, streaming_post_eval_plan
 
 
 def _wave_observation(grp_verts, A, period=5.0):

@@ -12,10 +12,19 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.run.results.types import AlgorithmResult
-from tvbo.specify.datamodel import AlgorithmStage, Argument, Equation, Exploration, Function, FunctionCall, Parameter, StateSelection
+from tvbo.common.pytree import Bunch
 from tvbo.generate.backends.tvboptim.callbacks import WallClock
-from tvbo.utils import Bunch
+from tvbo.run.results.types import AlgorithmResult
+from tvbo.specify.datamodel import (
+    AlgorithmStage,
+    Argument,
+    Equation,
+    Exploration,
+    Function,
+    FunctionCall,
+    Parameter,
+    StateSelection,
+)
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 _STOP_TOKENS = ("_halted", "stopped_at", "evaluate_on_stop", "_budgeted_step")
@@ -126,7 +135,7 @@ def test_a_budget_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
 
 
 def test_a_budget_on_an_algorithm_tuning_a_cohort_on_device_is_refused():
-    from tvbo.classes.optimization import refuse_budget_under_a_trace
+    from tvbo.specify.elaboration.optimization import refuse_budget_under_a_trace
 
     algorithms = {"fic": SimpleNamespace(wall_time_budget=60.0, includes=[])}
     refuse_budget_under_a_trace(algorithms, {}, cohort_on_device=False)

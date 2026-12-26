@@ -10,7 +10,9 @@ Usage
 
 From YAML string:
 
-    from tvbo.generate.printing.functions import generate_function, generate_loss_function from tvbo.utils import yaml_loader from tvbo.specify.datamodel import Function, LossFunction
+    from tvbo.generate.printing.functions import generate_function, generate_loss_function
+    from tvbo.specify.datamodel import Function, LossFunction
+    from tvbo.specify.sources import yaml_loader
 
     # Load function from YAML
     func = yaml_loader.loads(yaml_string, Function)

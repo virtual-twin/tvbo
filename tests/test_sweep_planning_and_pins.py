@@ -141,8 +141,8 @@ def test_a_limited_run_has_a_directory_beside_the_results(tmp_path):
 
 def test_a_sample_s_figures_read_the_sample(tmp_path):
     """Inside ``reading_results`` a figure finds its study's containers in the sample directory, and outside it in the study's own results."""
-    from tvbo.specify import datamodel as dm
     from tvbo.report.figures import bsplot
+    from tvbo.specify import datamodel as dm
 
     sample = study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4)
     sample.mkdir(parents=True)
@@ -215,7 +215,12 @@ def test_a_domain_without_n_counts_as_the_grid_builds_it():
 
 def test_a_sample_reads_what_it_produces_and_the_whole_run_for_the_rest(tmp_path):
     """Inside ``reading_sample`` an experiment or analysis the sample run produces is read from its own directory and any other from the whole run, even where an older sample of it lies in the sample's directory, and a missing cohort shard is reported where it was looked for; outside, a lookup reads the directory it is given."""
-    from tvbo.specify.sources.dataref import analysis_container_path, locate_analysis_container, locate_exp_container, reading_sample
+    from tvbo.specify.sources.dataref import (
+        analysis_container_path,
+        locate_analysis_container,
+        locate_exp_container,
+        reading_sample,
+    )
 
     whole = study_run.results_root("recipe.yaml", None, base=tmp_path)
     own = study_run.results_root("recipe.yaml", None, base=tmp_path, sample=4)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.specify.datamodel import tvbo_datamodel as dm
+from tvbo.specify import datamodel as dm
 from tvbo.specify.datamodel.dialect_tables import SLOT_ALIASES
 
 ROOT = Path(__file__).resolve().parents[1] / "tvbo"

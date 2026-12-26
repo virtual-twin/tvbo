@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 RECIPE = "tvbo/explore/database/experiments/RateML_ReducedWongWang.yaml"
 

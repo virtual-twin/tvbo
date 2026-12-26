@@ -23,10 +23,11 @@ from functools import cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.specify.elaboration.dims import shape_terms
 from tvbo.explore import bibliography
+from tvbo.specify.elaboration.connections import delay_declaration
+from tvbo.specify.elaboration.dims import shape_terms
+from tvbo.specify.records import as_list, keyed_items, normalize_params
 from tvbo.specify.sources.dataref import reference_source
-from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
 from tvbo.specify.sources.yaml_loader import looks_like_path
 
 _EMPTY_MARKERS = {"", "—", "-", "None", "nan"}
@@ -1081,7 +1082,7 @@ def format_number(value, decimals=4):
 
 
 def name_items(collection):
-    """``(name, obj)`` pairs from a keyed collection in any shape :func:`tvbo.utils.keyed_items` reads, ``[]`` for ``None`` or empty; a list member without a ``name`` is keyed ``item_<i>``."""
+    """``(name, obj)`` pairs from a keyed collection in any shape :func:`tvbo.specify.records.keyed_items` reads, ``[]`` for ``None`` or empty; a list member without a ``name`` is keyed ``item_<i>``."""
     if not collection:
         return []
     return [(f"item_{i}" if key is None else key, obj) for i, (key, obj) in enumerate(keyed_items(collection))]
@@ -1136,7 +1137,7 @@ def distribution_text(distribution):
 
 def metadata_text(obj):
     """Domain / sampling cell: bounds + enforcement + distribution."""
-    from tvbo.utils import domain_enforcement
+    from tvbo.specify.elaboration.values import domain_enforcement
 
     bits = []
     dom = slot(obj, "domain")
@@ -1847,8 +1848,8 @@ def experiment_models(experiment):
             return model
         if dict(name_items(slot(model, "state_variables", {}) or {})):
             return model
-        from tvbo.specify import datamodel as dm
         from tvbo.generate.backends.neuroml.adapter import standard_type_dynamics
+        from tvbo.specify import datamodel as dm
 
         spec = standard_type_dynamics(iri.split(":", 1)[1])
         if spec is None:
@@ -1887,14 +1888,14 @@ def experiment_models(experiment):
 def _equations_of(model, evaluate=True):
     """A model's symbolic equations, however it was built, evaluated or as written (:meth:`Dynamics.get_equations`).
 
-    Every ``Dynamics`` answers ``get_equations`` — the generated class carries it from ``DynamicsBehaviour`` — so a per-node model on a heterogeneous network is read where it stands, against the same parse the backend integrates. Treating it as "no equations" printed a Methods section with **no mathematics at all** for every heterogeneous study: Mongillo2008's twenty-nine experiments got symbol tables and nothing else, and Deco2014 lost both of its spiking families.
+    Every ``Dynamics`` answers ``get_equations`` — the generated class carries it from ``DynamicsMethods`` — so a per-node model on a heterogeneous network is read where it stands, against the same parse the backend integrates. Treating it as "no equations" printed a Methods section with **no mathematics at all** for every heterogeneous study: Mongillo2008's twenty-nine experiments got symbol tables and nothing else, and Deco2014 lost both of its spiking families.
 
     The promotion below is for something that is not a ``Dynamics`` at all: the authored right-hand sides must not be re-parsed here against a hand-assembled vocabulary (see :func:`equation_latex`), so ``Dynamics.from_datamodel`` gives back the same resolution instead. A model that still cannot resolve is a legitimate miss, not a crash.
     """
     if hasattr(model, "get_equations"):
         return model.get_equations(evaluate=evaluate) or {}
     try:
-        from tvbo.classes.dynamics import Dynamics
+        from tvbo.specify.datamodel import Dynamics
 
         return Dynamics.from_datamodel(model).get_equations(evaluate=evaluate) or {}
     except Exception:
@@ -1973,9 +1974,9 @@ def model_families(experiments):
 def _initial_text(sv):
     """A state variable's starting value: its distribution, else the value it starts at.
 
-    An undeclared ``initial_value`` still starts somewhere — ``tvbo.utils.initial_value`` supplies the fallback the run actually uses — so the report prints what is integrated rather than leaving the cell blank. Today's report drops the column entirely whenever no model declares one, which hides the starting state from every reader.
+    An undeclared ``initial_value`` still starts somewhere — ``tvbo.specify.elaboration.values.initial_value`` supplies the fallback the run actually uses — so the report prints what is integrated rather than leaving the cell blank. Today's report drops the column entirely whenever no model declares one, which hides the starting state from every reader.
     """
-    from tvbo.utils import initial_value
+    from tvbo.specify.elaboration.values import initial_value
 
     if present(slot(sv, "distribution")):
         return distribution_text(slot(sv, "distribution"))
@@ -2199,9 +2200,9 @@ def _edge_delay_text(net, unit=None):
 
     The edges are read only where they are the source the run integrates (`Network.delay_source`, for a network that can be asked), so a distance stated beside a delay delays nothing and the table does not report it.
 
-    Read through :func:`tvbo.utils.edge_param`, the one reader every backend goes through, so the recipe may spell the delay as an ``Edge`` slot or as a ``parameters:`` entry and the table says the same thing either way.
+    Read through :func:`tvbo.specify.elaboration.connections.edge_param`, the one reader every backend goes through, so the recipe may spell the delay as an ``Edge`` slot or as a ``parameters:`` entry and the table says the same thing either way.
     """
-    from tvbo.utils import edge_param
+    from tvbo.specify.elaboration.connections import edge_param
 
     source = getattr(net, "delay_source", None)
     if callable(source) and source() != "edges":

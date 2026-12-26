@@ -10,8 +10,8 @@ import sympy
 import yaml
 
 import tvbo
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.generate.formats import registry
+from tvbo.specify.datamodel import SimulationExperiment
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.specify.equations.text import NotMathematicsError, parse_expr, require_mathematics, sympify
 

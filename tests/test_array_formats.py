@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from scipy import sparse
 
+from tvbo.generate.formats.registry import array_format_for, resolve_array_format
 from tvbo.specify.sources import matrix_io
 from tvbo.specify.sources.array_formats import (
     CANONICAL_EDGE_DIMS,
@@ -21,7 +22,6 @@ from tvbo.specify.sources.array_formats import (
     read_array,
     sender_row,
 )
-from tvbo.generate.formats.registry import array_format_for, resolve_array_format
 
 from .array_files import write_arrays
 

@@ -20,10 +20,12 @@ xr = pytest.importorskip("xarray")
 import jax.numpy as jnp  # noqa: E402
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.run import study as study_run  # noqa: E402
-from tvbo.specify.elaboration import refuse_unsupported  # noqa: E402
-from tvbo.specify.elaboration.features import RUN_NEEDS  # noqa: E402
 from tvbo.common.precision import computing_at  # noqa: E402
+from tvbo.run import study as study_run  # noqa: E402
+from tvbo.specify.elaboration.features import (
+    RUN_NEEDS,  # noqa: E402
+    refuse_unsupported,  # noqa: E402
+)
 
 from .refusals import lacking, listing, per_backend, refuses  # noqa: E402
 
@@ -421,7 +423,7 @@ execution: {{random_seed: 5, precision: float64}}
 
 def test_an_on_device_cohort_starts_every_subject_from_the_draw_a_run_of_one_subject_starts_from(tmp_path):
     """Three subjects fitted as one batch each end at the run's draw plus their own updates, which is where the same subject ends when fitted alone."""
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     for subject in ("01", "02", "03"):
         target = Network.from_matrix(weights=np.eye(3), labels=["r0", "r1", "r2"])
@@ -857,7 +859,7 @@ execution: {random_seed: 1}
 def test_a_coupling_start_is_grouped_under_its_key_in_the_couplings_handed_in():
     """The group, and the function the module emits for it, take the key the template integrates the coupling under, whatever name the network declares it by."""
     from tvbo.generate.backends.tvboptim.utils import resolve_parameter_starts
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     experiment = SimulationExperiment.from_string(_edge(SAMPLED_W))
     (declared,) = network_couplings(experiment.network).values()

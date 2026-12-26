@@ -13,8 +13,6 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 
-from tvbo.explore.ontology import constants
-
 ROOT = abspath(dirname(__file__))
 
 
@@ -98,7 +96,7 @@ def hex_to_sortable_hsv(hex_color):
 
 
 # TVB-Colors
-formatted_hex_colors = ["#" + color.strip("#") for color in extract_svg_colors(f"{constants.DATA_DIR}/tvb_logo.svg")]
+formatted_hex_colors = ["#" + color.strip("#") for color in extract_svg_colors(join(ROOT, "assets", "tvb_logo.svg"))]
 
 # Sort the colors using the new conversion function
 _tvb_colors = sorted(formatted_hex_colors, key=hex_to_sortable_hsv)
@@ -106,12 +104,6 @@ tvb_colors = list(np.array(_tvb_colors)[[0, 1, 2, 3, 5, 7, 8, 10, 12, 15, 16, 20
 
 # Simple 4-color palette for quick use
 tvb_colors_simple = ["#2E9795", "#935495", "#4EA8E5", "#E58221"]
-
-
-def get_logo() -> "np.ndarray":
-    """Retrieve the TVB-O logo as a NumPy image array."""
-    logo_path = join(abspath(dirname(dirname(__file__))), "tvbo_logo.png")
-    return plt.imread(logo_path)
 
 
 def hex2rgba(hex: str, alpha: int = 1, max: int = 1) -> tuple:

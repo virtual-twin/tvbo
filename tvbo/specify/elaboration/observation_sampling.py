@@ -9,7 +9,7 @@ Observation models (e.g. ``BOLD_TVB``) are declared once as a backend-neutral YA
 
 This module is the single source of truth that every Python backend (tvboptim, jax, tvb) uses to turn ``(declarative observation, integration dt)`` into the integer step counts that drive downsampling. Backends legitimately diverge only in *how* those counts are applied (circular-buffer convolution vs. functional window-mean+subsample vs. TVB monitor step-mod loop); the counts themselves must be identical.
 
-It is intentionally free of heavy dependencies (no jax/tvb/juliacall, no ``tvbo.classes``) so both the tvboptim runtime module and the export adapters can import it cheaply and without circular-import risk.
+It is intentionally free of heavy dependencies (no jax/tvb/juliacall) so both the tvboptim runtime module and the export adapters can import it cheaply and without circular-import risk.
 """
 
 from __future__ import annotations

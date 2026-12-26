@@ -11,10 +11,11 @@ from __future__ import annotations
 import re
 
 from tvbo.generate.backends.base import dense_matrix
-from tvbo.generate.printing import render_expression
-from tvbo.specify.equations.expression import parse_eq, states_an_expression
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.coupling import accumulated_states
-from tvbo.utils import initial_value, network_couplings
+from tvbo.specify.elaboration.values import initial_value
+from tvbo.specify.equations.expression import parse_eq, states_an_expression
 
 JULIA_SOLVERS = {
     "Euler": "Euler",
@@ -26,7 +27,7 @@ JULIA_SOLVERS = {
     "Identity": "FunctionMap",
     "Tsit5": "Tsit5",
 }
-"""Every canonical integration method (`tvbo.utils.INTEGRATION_METHODS`) → the DifferentialEquations.jl solver that integrates by it.
+"""Every canonical integration method (`tvbo.specify.elaboration.integration.INTEGRATION_METHODS`) → the DifferentialEquations.jl solver that integrates by it.
 
 ``VODE`` is SciPy's variable-coefficient solver, whose default method is Adams; ``VCABM`` is DifferentialEquations.jl's variable-coefficient Adams-Bashforth-Moulton. ``Identity`` is the map ``X_{t+1} = f(X_t)``, which ``FunctionMap`` steps on the same right-hand side.
 """
@@ -63,7 +64,7 @@ def julia_sde_solver(method) -> str:
     Raises:
         ValueError: *method* is a canonical method with no stochastic counterpart in StochasticDiffEq.jl.
     """
-    from tvbo.utils import integration_method
+    from tvbo.specify.elaboration.integration import integration_method
 
     canonical = integration_method(method, strict=False)
     if canonical is None:
@@ -81,7 +82,7 @@ def julia_solver(method) -> str:
 
     A spelling tvbo does not know is a solver the recipe names for this backend (``AutoTsit5``, ``Rodas5``) and is handed to ``solve`` unchanged.
     """
-    from tvbo.utils import integration_method
+    from tvbo.specify.elaboration.integration import integration_method
 
     canonical = integration_method(method, strict=False)
     return JULIA_SOLVERS[canonical] if canonical else str(method)
@@ -146,7 +147,7 @@ def symbol_names(model):
 def parse_namespace(model) -> dict:
     """How this model's equations parse, as keyword arguments for `parse_eq`.
 
-    Both flavours of model reach this adapter, the runtime `Dynamics` in `tvbo.classes` and the generated one a heterogeneous node's inline dynamics is, and both carry the symbolic layer, so each is parsed against the table its own equations were.
+    Every model carries the symbolic layer, a heterogeneous node's inline one too, so each is parsed against the table its own equations were.
     """
     return {"local_dict": model.get_symbolic_elements()}
 

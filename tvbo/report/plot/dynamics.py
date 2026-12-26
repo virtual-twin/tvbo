@@ -46,7 +46,7 @@ def _resolve(dim, dynamics):
             break
         expr = new
 
-    from tvbo.utils import is_array_valued
+    from tvbo.specify.elaboration.values import is_array_valued
 
     param_subs = {
         sp.Symbol(name): float(p.value)
@@ -356,7 +356,7 @@ def _kind_vectorfield(
 
     sv_objs = list(dynamics.state_variables.values())
 
-    from tvbo.utils import initial_value
+    from tvbo.specify.elaboration.values import initial_value
 
     def _range(sv):
         if sv.domain and sv.domain.lo is not None and sv.domain.hi is not None:

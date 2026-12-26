@@ -21,10 +21,17 @@ from sympy.printing.codeprinter import CodePrinter, PrintMethodNotImplementedErr
 from sympy.printing.precedence import PRECEDENCE
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
-from tvbo.specify.elaboration.dims import MODULE_REDUCTIONS, NAME_ARGUMENTS, broadcast_by_name, dims_reader, is_static, named_axis
 from tvbo.specify.datamodel import Equation
+from tvbo.specify.elaboration.dims import (
+    MODULE_REDUCTIONS,
+    NAME_ARGUMENTS,
+    broadcast_by_name,
+    dims_reader,
+    is_static,
+    named_axis,
+)
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.utils import keyed_items
+from tvbo.specify.records import keyed_items
 
 logger = logging.getLogger(__name__)
 

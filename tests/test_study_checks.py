@@ -13,12 +13,12 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-from tvbo.report.checks.replication import pairs_payload
 from tvbo.cli import app
+from tvbo.report.checks import study as checks
+from tvbo.report.checks.replication import pairs_payload
 from tvbo.run.analysis import analysis_io
 from tvbo.run.analysis.analysis_io import container_path
 from tvbo.specify.sources.dataref import sidecar_path
-from tvbo.report.checks import study as checks
 
 RECIPE = """\
 tvbo_class: tvbo:SimulationStudy

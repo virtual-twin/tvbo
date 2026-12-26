@@ -242,7 +242,7 @@ class TestSubnetworkNodeTemplate:
     _UNIT = {"subnetwork": {"number_of_nodes": 3, "node_template": {"dynamics": "Unit"}}}
 
     def test_a_templated_subnetwork_applies_its_own_template(self):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         net = Network(number_of_nodes=2, node_template=self._UNIT)
 
@@ -250,7 +250,7 @@ class TestSubnetworkNodeTemplate:
 
     def test_a_listed_node_builds_its_subnetwork_from_the_record(self):
         """The datamodel builds a listed node's subnetwork first; rebuilding it from that record keeps its enums and its template."""
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         net = Network(nodes=[{"id": 0, "label": "a", **self._UNIT}])
 

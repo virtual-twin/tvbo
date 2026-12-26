@@ -16,7 +16,9 @@ from fractions import Fraction
 from functools import cache, lru_cache
 from pathlib import Path
 
-_UNIT_FACTS_PATH = Path(__file__).resolve().parents[1] / "data" / "ontology" / "unit_facts.json"
+from tvbo.explore.ontology import ONTO_DIR
+
+_UNIT_FACTS_PATH = ONTO_DIR / "unit_facts.json"
 
 
 @lru_cache(maxsize=1)
@@ -187,7 +189,7 @@ def _tool(format_key):
 
     Cached because the two lookups below are called once per parameter per rendered model, and the answer is a database file that does not change within a process.
     """
-    from tvbo.classes.software import SimulationTool
+    from tvbo.specify.datamodel import SimulationTool
 
     return SimulationTool.for_format(format_key)
 

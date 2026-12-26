@@ -60,7 +60,7 @@ if all_integrate_derived_vars:
 # enforce == 'clamp' (the legacy ``boundaries`` slot is folded into ``domain``
 # with enforce: clamp by the Dynamics loader). enforce 'none' (default) leaves
 # the trajectory unconstrained, so a domain is pure metadata unless enforced.
-from tvbo.utils import domain_enforcement
+from tvbo.specify.elaboration.values import domain_enforcement
 def _clamp_enforced(sv):
     dom = getattr(sv, "domain", None)
     return dom is not None and domain_enforcement(dom) == "clamp"

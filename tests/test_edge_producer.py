@@ -12,7 +12,7 @@ import sys
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 from tvbo.specify.sources import param_io
 
 _MODULE = '''

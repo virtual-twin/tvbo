@@ -20,7 +20,7 @@ from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.utils import keyed_items
+from tvbo.specify.records import keyed_items
 
 # --------------------------------------------------------------------------- WHERE
 
@@ -529,8 +529,8 @@ def network_file(iri, source_dir=None) -> Path | None:
     for path in _places(iri, source_dir):
         if path.is_file():
             return path if path.suffix.lower() in NETWORK_SIDECARS else None
-    from tvbo.classes.network import Network
     from tvbo.explore.database import local_name
+    from tvbo.specify.datamodel import Network
 
     curated = Network._resolve_network_iri(str(iri))
     return Path(curated) if curated and Path(curated).stem.lower() == local_name(str(iri)).lower() else None
@@ -742,8 +742,8 @@ def _run_parameter(container, ds, name: str):
     """
     import xarray as xr
 
+    from tvbo.specify.records import normalize_params
     from tvbo.specify.sources.param_io import resolve_network_node
-    from tvbo.utils import normalize_params
 
     where = Path(container).name
     declared = normalize_params(run_dynamics(str(container)).get("parameters"))
@@ -1255,7 +1255,7 @@ def reconcile_by_label(
 
     Each is relabelled source -> canonical through ``alias_map`` (alias-aware, so a divergent nomenclature or a hemisphere-swapped convention still matches) then restricted to ``model_labels`` in the model's order — on *both* axes of a per-edge matrix. Unlabelled axes are left untouched (assumed already in model order). Pass ``node_dims`` to restrict reconciliation to a known set of node axes (so a labelled *non-node* dimension is not mistaken for one); the default reconciles every node axis that shares a label with the model. Whether a reference is laid out at all is :func:`on_node_order`'s decision.
 
-    An axis that already carries the model's labels in the model's order stays where it is, a label the model itself repeats included. Otherwise a model label a node axis does not carry, or carries more than once, raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.utils.labels_offered`). Labels the model does not have are left out, repeated or not. An axis that has to move beside an unlabelled one as long that is named as a node axis (:data:`~tvbo.specify.elaboration.dims.NODE_AXES`), the other half of a per-edge matrix, raises too, since only its own half would be reordered. An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
+    An axis that already carries the model's labels in the model's order stays where it is, a label the model itself repeats included. Otherwise a model label a node axis does not carry, or carries more than once, raises a ``ValueError`` that names the labels, the axis, *what* is being reconciled and the labels the axis offers: all of them on a short axis, the nearest by spelling on a long one (:func:`tvbo.specify.elaboration.connections.labels_offered`). Labels the model does not have are left out, repeated or not. An axis that has to move beside an unlabelled one as long that is named as a node axis (:data:`~tvbo.specify.elaboration.dims.NODE_AXES`), the other half of a per-edge matrix, raises too, since only its own half would be reordered. An empty ``model_labels``, a network with no nodes, raises naming *what*, since there is no order to lay anything out on.
     """
     from tvbo.specify.elaboration.dims import NODE_AXES
 
@@ -1279,7 +1279,7 @@ def reconcile_by_label(
             continue
         absent = [m for m in order if m not in offered]
         if absent:
-            from tvbo.utils import labels_offered
+            from tvbo.specify.elaboration.connections import labels_offered
 
             raise ValueError(
                 f"{where}: its nodes are matched by name, and no entry along {d!r} is labelled {absent[:6]}{', ...' if len(absent) > 6 else ''}. "
@@ -1372,7 +1372,7 @@ def sel_dict(ref) -> dict:
 
 
 def _sel_items(ref) -> list:
-    """``(dim, entry)`` for each named entry of *ref*'s ``sel``, in either spelling (:func:`tvbo.utils.keyed_items`), the dim a plain ``str`` and the entry as written."""
+    """``(dim, entry)`` for each named entry of *ref*'s ``sel``, in either spelling (:func:`tvbo.specify.records.keyed_items`), the dim a plain ``str`` and the entry as written."""
     return [(str(name), arg) for name, arg in keyed_items(getattr(ref, "sel", None), "sel") if name is not None]
 
 
@@ -1435,13 +1435,13 @@ def with_referenced_labels(ref, read):
 def _select_label(da, dim: str, label: Label, laid: dict):
     """*da* at *label* along *dim*, a dimension or a one-dimensional coordinate, matched exactly, a float label within the roundoff by which two float labels name the same entry (:func:`tvbo.specify.elaboration.dims.matching_labels`). *label* holds one label, or a labelled array of them, read from a reference of several values, which selects at each of its entries and lays the result along that array's own axes in place of *dim*: labels along one axis read from two references pick one point each, as the cells one container lists pick those cells of another's grid. *laid* maps each axis a label of several values laid out before to the reference it came from, and gains this one's.
 
-    Refused, naming the labels held (:func:`tvbo.utils.labels_offered`): an axis that holds none, which would match a label against positions; several labels that carry no axis of their own; a label array laid along an axis *da* already holds other than the one it selects, from an earlier label or of its own, with other labels or another length, naming both, since the two would be paired by position; a label the axis does not hold, and one it holds more than once, each named with its reason.
+    Refused, naming the labels held (:func:`tvbo.specify.elaboration.connections.labels_offered`): an axis that holds none, which would match a label against positions; several labels that carry no axis of their own; a label array laid along an axis *da* already holds other than the one it selects, from an earlier label or of its own, with other labels or another length, naming both, since the two would be paired by position; a label the axis does not hold, and one it holds more than once, each named with its reason.
     """
     import numpy as np
     import xarray as xr
 
+    from tvbo.specify.elaboration.connections import labels_offered
     from tvbo.specify.elaboration.dims import labels_agree, matching_labels
-    from tvbo.utils import labels_offered
 
     values, source = label.label, label.source
     many = np.ndim(values) > 0

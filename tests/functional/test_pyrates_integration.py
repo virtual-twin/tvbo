@@ -18,7 +18,7 @@ from tvbo.generate.backends.pyrates.circuit import (
     to_pyrates_network_yaml,
     to_pyrates_yaml_string,
 )
-from tvbo.specify.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 
 
 class TestDynamicsExport:

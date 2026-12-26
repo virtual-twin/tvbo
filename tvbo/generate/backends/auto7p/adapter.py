@@ -62,9 +62,9 @@ def _warmup_to_steady_state(model, cont) -> np.ndarray:
     """
     from scipy.integrate import solve_ivp
 
-    from tvbo.specify.datamodel import InitialState, Integrator
     from tvbo.run.compgraph import integration_step
-    from tvbo.utils import integration_method
+    from tvbo.specify.datamodel import InitialState, Integrator
+    from tvbo.specify.elaboration.integration import integration_method
 
     x0 = ContinuationAdapter.declared_state(model)
     if not ContinuationAdapter.integrates_to_start(cont):
@@ -119,7 +119,7 @@ def _initial_state_dict(model, cont) -> dict[int, float]:
 
 def _param_values(model) -> dict[str, float]:
     """Default parameter values keyed by name (skips None)."""
-    from tvbo.utils import is_array_valued
+    from tvbo.specify.elaboration.values import is_array_valued
 
     out = {}
     for p in model.parameters.values():
@@ -354,7 +354,7 @@ class NumContAdapter(ContinuationAdapter):
     def _run_codim2_branches(self, *, auto, R_eq, cont, fp_name, kwargs_eq, model):
         """Run codim-2 fold/Hopf/BP continuations declared via ``cont.branches``.
 
-        Each :class:`~tvbo.classes.continuation.BranchSwitch` that `ContinuationAdapter.is_codim2` reads as a two-parameter continuation triggers a separate AUTO restart, with ``ISW=2`` (fold/Hopf continuation) and ``ICP`` the primary *fp_name* and the branch's second parameter (`ContinuationAdapter.codim2_parameter`), from every special point its ``source_point`` selects — ``'fold:1'``, ``'hopf:all'``, ``'bp:-1'``, read by `ContinuationAdapter.codim2_source` — and in both directions where `ContinuationAdapter.bothside` reads the branch so. AUTO bounds the principal parameter by ``RL0``/``RL1``, so the primary keeps the equilibrium continuation's bounds (*kwargs_eq*) and the second parameter's bounds on *model* (`ContinuationAdapter.parameter_bounds`) stop the curve through ``UZSTOP``. Every AUTO constant is the nested continuation's where it declares one, else the equilibrium continuation's (`ContinuationAdapter.auto_constants`).
+        Each :class:`~tvbo.specify.datamodel.BranchSwitch` that `ContinuationAdapter.is_codim2` reads as a two-parameter continuation triggers a separate AUTO restart, with ``ISW=2`` (fold/Hopf continuation) and ``ICP`` the primary *fp_name* and the branch's second parameter (`ContinuationAdapter.codim2_parameter`), from every special point its ``source_point`` selects — ``'fold:1'``, ``'hopf:all'``, ``'bp:-1'``, read by `ContinuationAdapter.codim2_source` — and in both directions where `ContinuationAdapter.bothside` reads the branch so. AUTO bounds the principal parameter by ``RL0``/``RL1``, so the primary keeps the equilibrium continuation's bounds (*kwargs_eq*) and the second parameter's bounds on *model* (`ContinuationAdapter.parameter_bounds`) stop the curve through ``UZSTOP``. Every AUTO constant is the nested continuation's where it declares one, else the equilibrium continuation's (`ContinuationAdapter.auto_constants`).
 
         Returns a list of ``(name, source_type, fp2_name, R_c2)`` tuples consumed by :meth:`BifurcationResult.from_auto`.
         """

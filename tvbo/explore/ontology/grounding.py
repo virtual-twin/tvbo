@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from tvbo.explore.ontology.owl import ONTO_DIR
+from tvbo.explore.ontology import ONTO_DIR
 from tvbo.explore.ontology.query import sparql_query
 
 GO_PREFIX = "http://purl.obolibrary.org/obo/GO_"
@@ -22,7 +22,7 @@ DOMAINS = ("Parameter", "StateVariable", "DerivedVariable", "Dynamics", "Concept
 
 def merged_ontology_path() -> Path:
     """The GO-grounded ontology artifact shipped with the package."""
-    return Path(ONTO_DIR) / "tvbo.owl"
+    return ONTO_DIR / "tvbo.owl"
 
 
 @cache

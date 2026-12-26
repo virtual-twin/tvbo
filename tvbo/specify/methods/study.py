@@ -23,7 +23,8 @@ def _wire_nested(study, raw: dict | None) -> None:
 
     ``!include`` splices a sub-study's content into the parent document and the parent's constructor builds it as a record like any other, which knows neither which file it came from nor which raw experiment dicts are its own. This walks the constructed tree beside the raw document it was built from — the raw mapping is where the loader recorded the origin — and hands each nested study its source file, the code directory that file implies, and its raw experiments. Reloading each recipe would produce the same objects by parsing the whole tree a second time.
     """
-    from tvbo.utils import as_list, register_recipe_code_paths
+    from tvbo.specify.records import as_list
+    from tvbo.specify.sources.code_source import register_recipe_code_paths
     from tvbo.specify.sources.yaml_loader import include_source
 
     raw_nested = (raw or {}).get("studies") or []
@@ -51,7 +52,7 @@ def hand_down_theme(study, inherited=None) -> None:
 
     A study states its look once, in ``theme``, and each figure in its ``figures`` list takes it, whichever file the figure record was included from: a figure is drawn in the look of the study that prints it. A nested study that states no theme takes its parent's, so a paper's rule reaches the studies it aggregates, and one that states its own keeps it.
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     theme = getattr(study, "theme", None) or inherited
     figures = as_list(getattr(study, "figures", None))
@@ -64,7 +65,7 @@ def hand_down_theme(study, inherited=None) -> None:
         hand_down_theme(child, theme)
 
 
-class SimulationStudyBehaviour(Catalogued):
+class SimulationStudyMethods(Catalogued):
     """A collection of related `SimulationExperiment`s with shared provenance.
 
     Aggregates the experiments behind a published paper or analysis (model, DOI, year, citation, dataset) into one declarative YAML/Pydantic object.
@@ -72,7 +73,7 @@ class SimulationStudyBehaviour(Catalogued):
 
     A study that declares `studies` is a study-of-studies: it aggregates other studies and owns whatever experiments, analyses and figures belong to none of them. The nested studies are `SimulationStudy` objects like this one, so the nesting is self-similar and recurses to any depth.
 
-    The most-used entry points are [`get_experiment(id)`](#tvbo.classes.study.SimulationStudy.get_experiment) to materialise a single run, [`cite()`](#tvbo.classes.study.SimulationStudy.cite) for the formatted citation, and [`to_openminds(...)`](#tvbo.classes.study.SimulationStudy.to_openminds) for JSON-LD export.
+    The most-used entry points are [`get_experiment(id)`](#tvbo.specify.datamodel.SimulationStudy.get_experiment) to materialise a single run, [`cite()`](#tvbo.specify.datamodel.SimulationStudy.cite) for the formatted citation, and [`to_openminds(...)`](#tvbo.specify.datamodel.SimulationStudy.to_openminds) for JSON-LD export.
     """
 
     def study_label(self) -> str:
@@ -89,14 +90,14 @@ class SimulationStudyBehaviour(Catalogued):
             return Path(source).stem
         return str(self.label) if getattr(self, "label", None) else "study"
 
-    def nested_studies(self) -> list[tuple[str, SimulationStudyBehaviour]]:
+    def nested_studies(self) -> list[tuple[str, SimulationStudyMethods]]:
         """This study's immediate sub-studies as ``(label, study)`` pairs.
 
         A sub-study spliced in by ``!include`` carries the file it came from, so it keeps its own ``_source_file`` and therefore its own results root, code directory and relative references — which is the whole point of nesting by pointer rather than by copy. A sub-study written inline has no file of its own and inherits this study's.
 
         Wired once when the study is loaded, so the tree is parsed exactly once however often it is walked.
         """
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         wired = getattr(self, "_nested", None)
         if wired is None:
@@ -114,12 +115,12 @@ class SimulationStudyBehaviour(Catalogued):
             study._source_file = getattr(self, "_source_file", None)
         return study
 
-    def walk_studies(self, *, include_self: bool = True) -> list[tuple[str, SimulationStudyBehaviour]]:
+    def walk_studies(self, *, include_self: bool = True) -> list[tuple[str, SimulationStudyMethods]]:
         """Every study in this tree, each sub-study before the study that holds it.
 
         Depth first with the holder last, because that is the order the content depends in: a study's own analyses and figures may read what its sub-studies produced, never the other way round. *include_self* drops the outermost study, which is how a caller runs the tree without re-running the study it started from.
         """
-        out: list[tuple[str, SimulationStudyBehaviour]] = []
+        out: list[tuple[str, SimulationStudyMethods]] = []
         for label, nested in self.nested_studies():
             out.extend(nested.walk_studies(include_self=False))
             out.append((label, nested))
@@ -135,7 +136,7 @@ class SimulationStudyBehaviour(Catalogued):
         exps = getattr(self, "experiments", {}) or {}
         n_exp = len(exps)
         model_name = str(self.model) if self.model else "n/a"
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         n_nested = len(as_list(getattr(self, "studies", None)))
         members = f", studies={n_nested}" if n_nested else ""
@@ -166,8 +167,8 @@ class SimulationStudyBehaviour(Catalogued):
 
         from tvbo.report.checks.targets import check_quantity_references
         from tvbo.run.workflow import refuse_circular_bindings
-        from tvbo.utils import register_recipe_code_paths
         from tvbo.specify.sources import yaml_loader
+        from tvbo.specify.sources.code_source import register_recipe_code_paths
 
         raw = yaml_loader.load_as_dict(filepath) or {}
         # a copy, so the record shares nothing with the raw dicts kept beside it; built as a document is, so its experiments stay records until one is materialised
@@ -210,7 +211,7 @@ class SimulationStudyBehaviour(Catalogued):
             figures: Render the study's declared ``figures:`` once the experiments finish.
 
         Returns:
-            A [`StudyResult`](#tvbo.classes.study.StudyResult) — the experiments' containers by id, the analyses by name, the rendered figures, and any nested studies.
+            A [`StudyResult`](#tvbo.run.results.study.StudyResult) — the experiments' containers by id, the analyses by name, the rendered figures, and any nested studies.
 
         Raises:
             ValueError: The study was built in memory, so there is no recipe to resolve its relative paths against.
@@ -252,9 +253,9 @@ class SimulationStudyBehaviour(Catalogued):
 
         Reading the outcome is separated from causing it so that a nested study, whose run this object did not drive, is described by exactly the same code as the study that owns it.
         """
-        from tvbo.classes.study import StudyResult
+        from tvbo.run.results.study import StudyResult
         from tvbo.run.study import figure_image, study_path_for
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         fig_dir = study_path_for("figures", base)
         drawn = [image for fig in as_list(getattr(self, "figures", None)) if (image := figure_image(fig, fig_dir, base))]
@@ -358,8 +359,8 @@ class SimulationStudyBehaviour(Catalogued):
 
     def get_experiment(self, experiment_id):
         """Retrieve a single experiment by its declared id."""
-        from tvbo.classes import experiment
         from tvbo.run.study import study_id
+        from tvbo.specify.datamodel import SimulationExperiment
         from tvbo.specify.sources.origin import loading_from
 
         exps = getattr(self, "experiments", None) or []
@@ -371,11 +372,11 @@ class SimulationStudyBehaviour(Catalogued):
                     # The document construction path merges iri-sourced dynamics and coupling from the registry, which from_datamodel skips; the raw authored dict goes in as declared, the record only when no raw dict was kept.
                     raw = raw_experiments.get(experiment_id)
                     if isinstance(raw, dict):
-                        exp = experiment.SimulationExperiment.from_dict(raw)
+                        exp = SimulationExperiment.from_dict(raw)
                     else:
-                        from tvbo.utils import to_yaml
+                        from tvbo.specify.records import to_yaml
 
-                        exp = experiment.SimulationExperiment.from_string(to_yaml(exp_dm))
+                        exp = SimulationExperiment.from_string(to_yaml(exp_dm))
                     if source_file:
                         exp._source_file = source_file
                     # Where a `cohort` reference of the experiment's network is declared.
@@ -400,7 +401,7 @@ class SimulationStudyBehaviour(Catalogued):
         return to_openminds(self, filepath, results)
 
     @classmethod
-    def from_openminds(cls, source: str | Path | dict, root: str | Path | None = None) -> SimulationStudyBehaviour:
+    def from_openminds(cls, source: str | Path | dict, root: str | Path | None = None) -> SimulationStudyMethods:
         """The study whose runs an openMINDS graph records: the study file every run read (`tvbo.share.openminds.study_from_openminds`).
 
         Args:

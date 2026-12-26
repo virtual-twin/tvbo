@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.specify import datamodel as dm
 from tvbo.generate.printing.python_source import python_source
+from tvbo.specify import datamodel as dm
 
 FIGURE_SPECS = sorted((Path(__file__).parents[1] / "docs" / "2-specify" / "Figures" / "study").rglob("*_figure.yaml"))
 

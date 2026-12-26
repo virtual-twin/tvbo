@@ -120,8 +120,8 @@ def test_the_study_analysis_and_experiment_environments_reach_the_kits_requireme
 )
 def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict, pip: list):
     """Only a ``pypi`` package a run may use is a pip line: a ``dev`` one, needed to build, is not, and an ``optional`` one is. The deprecated ``version`` pins exactly, and the deprecated ``url``, a homepage, is not installed from."""
-    from tvbo.specify.datamodel.pydantic import SoftwareRequirement
     from tvbo.run.workflow import WorkflowPlan, required
+    from tvbo.specify.datamodel.pydantic import SoftwareRequirement
 
     plan = WorkflowPlan.__new__(WorkflowPlan)
     plan.requirements = required(None, {"requirements": [SoftwareRequirement(**declared)]})

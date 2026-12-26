@@ -18,8 +18,8 @@ from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
 import tvbo
-from tvbo.specify import datamodel
 from tvbo.run import provenance
+from tvbo.specify import datamodel
 from tvbo.specify.sources.study_layout import is_tracked, load_layout, relpath, study_path
 
 

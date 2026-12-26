@@ -47,7 +47,7 @@ def runs_each_cell(exploration) -> bool:
 
 def run_explorations(experiment) -> list[tuple[str, Any]]:
     """The explorations of *experiment* whose cells are whole runs, as ``(name, exploration)`` sorted by name."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     declared = keyed_items(getattr(experiment, "explorations", None), "explorations")
     return sorted(((str(name), expl) for name, expl in declared if runs_each_cell(expl)), key=lambda item: item[0])
@@ -270,8 +270,8 @@ def slot_type(experiment, parameter: str) -> type:
 
 
 def axis_labels(axis) -> list:
-    """The label of each value *axis* lists (``explored_values``), the one spelling of its cell as a wildcard, a ``--pin`` value and a coordinate: its ``explored_labels`` where it declares one per value, each read as a command line reads it (:func:`tvbo.utils.coerce_value`) where every one spells a number, so they are a numeric coordinate, and kept as text otherwise; else each value itself, a mapping whose only key is ``iri`` labelled by that IRI. Whether a whole-run cell can be named by them is :func:`_unlabelled`'s."""
-    from tvbo.utils import coerce_value
+    """The label of each value *axis* lists (``explored_values``), the one spelling of its cell as a wildcard, a ``--pin`` value and a coordinate: its ``explored_labels`` where it declares one per value, each read as a command line reads it (:func:`tvbo.specify.records.coerce_value`) where every one spells a number, so they are a numeric coordinate, and kept as text otherwise; else each value itself, a mapping whose only key is ``iri`` labelled by that IRI. Whether a whole-run cell can be named by them is :func:`_unlabelled`'s."""
+    from tvbo.specify.records import coerce_value
 
     values = list(getattr(axis, "explored_values", None) or [])
     declared = list(getattr(axis, "explored_labels", None) or [])
@@ -282,9 +282,9 @@ def axis_labels(axis) -> list:
 
 
 def _unlabelled(parameter: str, axis) -> str | None:
-    """Why the labels of the whole-run *axis* over *parameter* (:func:`axis_labels`) cannot name its cells; ``None`` where they can: a value is any other mapping and the axis declares no labels, the labels do not match the values one for one, repeat, or one is not a word of letters, digits and ``_.:/+-``, has a ``..`` segment or starts with ``/``, which would place its cell's results outside the experiment's folder (:func:`tvbo.run.workflow.cell_out_relpath`), or one, as a command line reads it back where it is text (:func:`tvbo.utils.coerce_value`), names another label or none (:func:`tvbo.run.results.types.label_hits`), such as ``true`` or a number within a relative 1e-9 of another, so a kit's ``--pin`` would not name its cell alone, or the axis declares labels and lists no mapping."""
+    """Why the labels of the whole-run *axis* over *parameter* (:func:`axis_labels`) cannot name its cells; ``None`` where they can: a value is any other mapping and the axis declares no labels, the labels do not match the values one for one, repeat, or one is not a word of letters, digits and ``_.:/+-``, has a ``..`` segment or starts with ``/``, which would place its cell's results outside the experiment's folder (:func:`tvbo.run.workflow.cell_out_relpath`), or one, as a command line reads it back where it is text (:func:`tvbo.specify.records.coerce_value`), names another label or none (:func:`tvbo.run.results.types.label_hits`), such as ``true`` or a number within a relative 1e-9 of another, so a kit's ``--pin`` would not name its cell alone, or the axis declares labels and lists no mapping."""
     from tvbo.run.results.types import label_hits
-    from tvbo.utils import coerce_value
+    from tvbo.specify.records import coerce_value
 
     values = list(getattr(axis, "explored_values", None) or [])
     declared = list(getattr(axis, "explored_labels", None) or [])
@@ -336,7 +336,8 @@ def pinned_value(axis, label):
 def pin_scope(experiment, parameter: str) -> tuple[str | None, str | None, str]:
     """Where a pin of *parameter* writes on *experiment*, as ``(scope, key, leaf)``: ``slot`` for a path whose first segment is a slot of the experiment, set as written, except ``network.<p>`` naming no slot of the network, a parameter of the network, scope ``network``, so whether a path is a slot path is read off the path alone; any other path as the axis classifier of a rendered sweep reads it (:func:`tvbo.generate.backends.tvboptim.utils.axis_scope`), over the experiment's couplings, its active external inputs (:func:`tvbo.generate.backends.tvboptim.utils.active_stimulus_events`) and its dynamics, a coupling's *key* the one the network holds it under, the default coupling named by its key or its name, and an external input's the one the experiment's ``events`` holds it under."""
     from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, axis_scope
-    from tvbo.utils import keyed_items, network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.records import keyed_items
 
     segments = str(parameter).split(".")
     network = getattr(experiment, "network", None)
@@ -365,8 +366,8 @@ def pin_scope(experiment, parameter: str) -> tuple[str | None, str | None, str]:
 
 
 def noise_holders(experiment) -> list[tuple[str, ...]]:
-    """The path from *experiment* to each noise a ``noise.<p>`` pin writes on it (:func:`tvbo.run.study._set_noise_amplitude`), that of every noise that drives a state variable at an amplitude (:func:`tvbo.utils.noise_sigma`): the integration's, and each state variable's own, so the pin drives every driven state at its value, as a ``noise.<p>`` axis of a rendered sweep does."""
-    from tvbo.utils import noise_sigma
+    """The path from *experiment* to each noise a ``noise.<p>`` pin writes on it (:func:`tvbo.run.study._set_noise_amplitude`), that of every noise that drives a state variable at an amplitude (:func:`tvbo.specify.elaboration.noise.noise_sigma`): the integration's, and each state variable's own, so the pin drives every driven state at its value, as a ``noise.<p>`` axis of a rendered sweep does."""
+    from tvbo.specify.elaboration.noise import noise_sigma
 
     states = getattr(getattr(experiment, "dynamics", None), "state_variables", None) or {}
     noises = {("integration", "noise"): getattr(getattr(experiment, "integration", None), "noise", None)}
@@ -397,7 +398,7 @@ def slots_written(experiment, parameter: str) -> list[tuple[str, ...]]:
 
 def axis_spelling(experiment, parameter: str, beside=()) -> str:
     """*parameter*, a pin's path, spelled as the axis of *experiment* that writes exactly the slots a pin of it writes there (:func:`slots_written`), read on the experiment as declared, so ``Generic2dOscillator.a`` pins the axis ``a``; as given, to be read in the cell it is set in, for an element pin (:data:`ELEMENT_PIN`), where no axis writes its slots or it writes none there, and where one of *beside*, the paths set in the same cell, sets a record its slots lie in (``dynamics``), since that record decides what the name means."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     slots = set() if ELEMENT_PIN.fullmatch(parameter) else set(slots_written(experiment, parameter))
     set_beside = {tuple(path.split(".")) for path in beside}
@@ -521,10 +522,10 @@ def refuse_run_cell_slots(experiment) -> None:
 
     Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, whose values cannot be labelled (:func:`_unlabelled`) or set (:func:`_unpinnable`), or which has no ``domain``, ``explored_values`` or ``values`` reference, an exploration with no axis, an optimization that starts from the exploration, two axes the gathered container would name alike (:func:`axis_names`), a name it would store otherwise (:func:`tvbo.run.results.io.container_name`), and an axis whose coordinate would meet a name the result container writes bare (an observation's, an axis an exploration sweeps in one program, or one of :data:`tvbo.run.results.io.WRITTEN_NAMES` that is no part's first segment, :data:`tvbo.run.results.io.PART_NAMES`). Each is read off the declaration alone, so the gather of a kit checks it too; whether every cell can be built, its pins and axes set together and no two cells alike, is :func:`built_cells`'s.
     """
-    from tvbo.specify.methods.experiment import axis_values
-    from tvbo.classes.optimization import seed_name
     from tvbo.run.results.io import PART_NAMES, WRITTEN_NAMES, container_name
-    from tvbo.utils import keyed_items
+    from tvbo.specify.elaboration.optimization import seed_name
+    from tvbo.specify.methods.experiment import axis_values
+    from tvbo.specify.records import keyed_items
 
     explorations = run_explorations(experiment)
     if not explorations:
@@ -595,7 +596,7 @@ def _digest(cell, pins) -> str:
     """What the *pins* set on *cell*, an experiment pinned at a cell: the value at each slot each pin writes there (:func:`slots_written`), a record as its dump without the slots the axes still declared in the cell sweep inside it, so two cells that run alike share it."""
     from pydantic import BaseModel
 
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     explorations = keyed_items(getattr(cell, "explorations", None), "explorations")
     swept = [slot for parameter in explored_axes(explorations) for slot in slots_written(cell, parameter)]
@@ -629,7 +630,7 @@ def _number(value):
 
 def numbers_from_text(experiment) -> None:
     """Read as a float each value an axis of *experiment*'s explorations lists as text that spells a number, as YAML reads ``1e-3``, where the axis's slot is numeric: on every axis of an exploration the backend evaluates in one program, and on a whole-run axis whose slot is a number (:func:`slot_type`), a model, coupling or network parameter among them. Text stays text on any other slot, and a value's label (:func:`axis_labels`) is the value as read."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     for _, expl in keyed_items(getattr(experiment, "explorations", None), "explorations"):
         whole_run = runs_each_cell(expl)
@@ -646,7 +647,7 @@ def refuse_whole_run_values(experiment) -> None:
     Raises:
         ValueError: Naming the exploration and the axis.
     """
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     for name, expl in keyed_items(getattr(experiment, "explorations", None), "explorations"):
         if runs_each_cell(expl):
@@ -677,7 +678,7 @@ def axis_names(experiment) -> dict[str, str]:
 
 def explored_axes(explorations) -> dict[str, Any]:
     """Each axis of *explorations*, ``(name, exploration)`` pairs, by the parameter it sweeps, its key in the exploration's ``space`` where it names none."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     return {
         str(getattr(axis, "parameter", None) or key): axis

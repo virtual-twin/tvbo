@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from tvbo.share.fhir import RESEARCH_LABEL, from_fhir, to_fhir
-from tvbo.classes.phenotype import Phenotype
+from tvbo.specify.datamodel import Phenotype
 
 r4b = pytest.importorskip("fhir.resources.R4B.bundle")
 

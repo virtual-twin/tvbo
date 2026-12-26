@@ -14,11 +14,11 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from tvbo.specify.methods._runtime import _dm
 from tvbo.common.pytree import Pytree, static_record, static_spec
+from tvbo.specify.methods._runtime import _dm
 
 
-class NoiseBehaviour(Pytree):
+class NoiseMethods(Pytree):
     """Everything a declared noise process does.
 
     A JAX leaf as well as a record: a runtime per-state ``sigma_vec`` is the one child, so a sweep can `vmap` over it while the declared spec stays static metadata.
@@ -110,7 +110,7 @@ class NoiseBehaviour(Pytree):
         Raises:
             ValueError: The noise is declared Ornstein-Uhlenbeck and states no correlation time.
         """
-        from tvbo.utils import normalize_params
+        from tvbo.specify.records import normalize_params
 
         declared = normalize_params(self.parameters)
         time = next((float(declared[name].value) for name in ("ntau", "tau") if name in declared), 0.0)
@@ -122,18 +122,18 @@ class NoiseBehaviour(Pytree):
     def nsig(self):
         r"""The noise dispersion `nsig`, $0.5\,\sigma^2$ of the amplitude `sigma` reads.
 
-        One rule for both spellings, `tvbo.utils.noise_sigma`'s, so a declared `nsig` beside a declared `sigma` cannot mean a second amplitude. Returns `None` when neither is declared.
+        One rule for both spellings, `tvbo.specify.elaboration.noise.noise_sigma`'s, so a declared `nsig` beside a declared `sigma` cannot mean a second amplitude. Returns `None` when neither is declared.
         """
         sigma = self.sigma
         return None if sigma is None else 0.5 * sigma**2
 
     @property
     def sigma(self):
-        r"""The noise standard deviation `sigma`, read by `tvbo.utils.noise_sigma`: a declared `sigma` as written, else $\sqrt{2\,nsig}$.
+        r"""The noise standard deviation `sigma`, read by `tvbo.specify.elaboration.noise.noise_sigma`: a declared `sigma` as written, else $\sqrt{2\,nsig}$.
 
         Returns `None` when neither is declared.
         """
-        from tvbo.utils import noise_sigma
+        from tvbo.specify.elaboration.noise import noise_sigma
 
         return noise_sigma(self)
 

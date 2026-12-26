@@ -21,7 +21,7 @@ jax.config.update("jax_enable_x64", True)
 import numpy as np
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 EXPERIMENTS_DIR = database_path / "experiments"
 

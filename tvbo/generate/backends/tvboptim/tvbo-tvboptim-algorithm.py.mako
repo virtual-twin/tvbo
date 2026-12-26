@@ -2,7 +2,7 @@
 <%doc>TVB-Optim Algorithm Template. Context: experiment (SimulationExperiment); `stream_plan` is the experiment's streaming_post_eval_plan when the including template already holds it, and `own_settle` says the experiment declares a settle, which the evaluation after tuning then runs under the tuned values.</%doc>
 <%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.generate.backends.tvboptim.utils import (
     safe_name, as_list, get_attr, is_network_observation, is_external_observation,
     get_include_info, get_all_observations_from_algo, get_all_hyperparams,
@@ -182,7 +182,7 @@ from tvbo.generate.backends.tvboptim.utils import get_recorded_variable_names
 _, _recorded_aux, var_names = get_recorded_variable_names(model, experiment) if model else ([], [], [])
 
 # Coupling parameter → the coupling-input key tvboptim's state holds it under, resolved as the experiment template resolves it.
-from tvbo.utils import network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 coupling_param_to_key = coupling_param_keys(network_couplings(experiment.network), coupling_input_wiring(model, context['all_couplings'])[1])
 
 import re as _re_sym

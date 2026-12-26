@@ -10,8 +10,8 @@ import pytest
 import xarray as xr
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources.array_formats import import_table
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources.array_formats import import_table
 
 MATRIX = np.arange(12.0).reshape(4, 3)
 FREQUENCIES = [1.0, 2.0, 4.0, 8.0]

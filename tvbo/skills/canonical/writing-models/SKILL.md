@@ -103,10 +103,10 @@ Always include the `iri` — a bare name string is **not** a semantic pointer. S
 
 ## Beyond ODEs
 
-- **Stochastic** terms via `tvbo.classes.noise`.
-- **Discrete events** via `tvbo.classes.event`.
-- **Perturbations / stimulation** via `tvbo.classes.perturbation`.
-- **Network coupling** via `tvbo.classes.coupling` + `tvbo.classes.network`.
-- **Continuation** (bifurcation analysis) via `tvbo.classes.continuation`.
+- **Stochastic** terms via `tvbo.specify.methods.noise`.
+- **Discrete events** via `tvbo.specify.methods.event`.
+- **Perturbations / stimulation** via `tvbo.specify.methods.perturbation`.
+- **Network coupling** via `tvbo.specify.methods.coupling` + `tvbo.specify.methods.network`.
+- **Continuation** (bifurcation analysis) via `tvbo.Continuation`.
 
 See the `running-simulations` skill for what to do once you have a `Dynamics`.

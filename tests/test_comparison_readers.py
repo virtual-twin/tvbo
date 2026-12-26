@@ -10,15 +10,15 @@ import pytest
 import sympy as sp
 
 import tvbo
-from tvbo.generate.printing import render_expression
+from tvbo.generate.backends.pde import utils as pde
 from tvbo.generate.backends.pyrates.circuit import operator_template
-from tvbo.generate.printing.reducers import resolve_streaming_reducer
 from tvbo.generate.backends.tvboptim.streaming_reducers import StreamingReducerSpec
+from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.generate.printing.code import render_expression
+from tvbo.generate.printing.reducers import resolve_streaming_reducer
 from tvbo.run.results.types import stimulus_signals
 from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Function, Observation, StateVariable
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.generate.backends.pde import utils as pde
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
 
 def test_an_equality_in_a_piecewise_condition_keeps_its_branch():

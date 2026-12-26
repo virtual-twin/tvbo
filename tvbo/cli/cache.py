@@ -25,7 +25,7 @@ def prune(
     cache_dir: Path | None = typer.Option(None, help="Store to prune (default ~/.tvbo/constants)."),
 ) -> None:
     """List — or with --delete remove — produced constants these studies have superseded."""
-    from tvbo.classes.study import SimulationStudy
+    from tvbo.specify.datamodel import SimulationStudy
     from tvbo.specify.sources import param_io
 
     dead, live = [], set()

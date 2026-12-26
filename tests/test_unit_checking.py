@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 import sympy as sp
 
+from tvbo.specify.datamodel import Dynamics
 from tvbo.specify.units.check import (
     CONSISTENT,
     INCONSISTENT,
@@ -17,7 +18,6 @@ from tvbo.specify.units.check import (
     check_units,
     declared_units,
 )
-from tvbo.classes.dynamics import Dynamics
 
 
 def _model(state, parameters):

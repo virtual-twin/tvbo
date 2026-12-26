@@ -3,7 +3,7 @@
 This module provides utilities for exporting TVB simulation data to BIDS format following the BEP034 Computational Modeling Extension v1.0.0, and `read_description` reads the description of an experiment back from a dataset in the layout of the revised BEP034.
 
 Uses:
-- Pydantic models from tvbo.specify.datamodel.tvbopydantic for metadata serialization
+- Pydantic models from tvbo.specify.datamodel for metadata serialization
 - pybids for BIDS-compliant filename generation
 - nibabel for CIFTI-2 ptseries files
 """
@@ -20,7 +20,7 @@ from urllib.request import url2pathname
 from bids.layout.writing import build_path
 from pydantic import BaseModel, ConfigDict, Field
 
-from tvbo.utils import deep_merge
+from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.study_layout import study_root
 
 # `suffix`/`extension` are value-constrained so an invalid combination fails fast; `model`, `desc` and `split` are optional. Two patterns because a result comes either from a run (`exp-`) or from a declared analysis (`ana-`), and one universal `_result` suffix names the kind of data for both — a BIDS suffix never encodes the shape of the array inside. Two extensions, because a container is `.h5` and its one metadata sidecar is the frozen `.yaml` spec that produced it.
@@ -298,7 +298,7 @@ class DatasetDescription(BidsBaseModel):
     GeneratedBy: list[dict] = Field(default_factory=list, description="Tools that generated this dataset")
 
 
-# Utility helpers (merged from tvbo.data.bids_utils)
+# Utility helpers
 
 
 def get_unique_entity_values(bids_layout, key) -> set:

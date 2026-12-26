@@ -11,11 +11,11 @@ import yaml
 from pydantic import BaseModel
 
 from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment, SimulationStudy
-from tvbo.generate.formats import registry
 from tvbo.explore.ontology import owl
-from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
-from tvbo.run.study import apply_axis_pins
 from tvbo.generate.backends.tvboptim.utils import kernel_sample_count, resolve_step_expression
+from tvbo.generate.formats import registry
+from tvbo.run.study import apply_axis_pins
+from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
 
 
 @pytest.fixture

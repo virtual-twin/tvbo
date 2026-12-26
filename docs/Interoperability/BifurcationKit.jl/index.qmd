@@ -32,7 +32,7 @@ using TVBO's declarative YAML format.
 
 ```python
 from tvbo import Dynamics
-from tvbo.classes.continuation import Continuation
+from tvbo.specify.datamodel import Continuation
 
 # Load model + bifurcation spec from YAML
 model = Dynamics.from_db("TsodyksMarkram")

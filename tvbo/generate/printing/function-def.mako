@@ -22,7 +22,7 @@ Standalone usage (no model context):
     code = template.get_def("function_def").render(func=my_func, format='jax')
 </%doc>
 <%!
-from tvbo.generate.printing import render_expression, parse_eq
+from tvbo.generate.printing.code import render_expression, parse_eq
 from tvbo.generate.printing.code import get_printer, render_verbatim
 from tvbo.generate.printing.template_helpers import argument_literal, array_literal, docstring_text, renders_equation
 

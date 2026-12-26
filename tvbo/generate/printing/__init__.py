@@ -1,6 +1,1 @@
-"""TVB-O Code Generation.
-
-Template rendering, code printing, and backend-specific code generation.
-"""
-
-from tvbo.generate.printing.code import parse_eq, render_expression
+"""Equations, functions and models written as source code: one printer per language, and the template parts every backend shares."""

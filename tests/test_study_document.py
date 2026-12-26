@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from tvbo import SimulationStudy
-from tvbo.report.plot import backends, lifecycle
 from tvbo.report.document import document
+from tvbo.report.plot import backends, lifecycle
 
 REPO = Path(__file__).resolve().parents[1]
 LIFECYCLE = REPO / "docs" / "0-SimulationStudyLifecycle"
@@ -98,8 +98,8 @@ def test_usage_is_cumulative_and_resolves(tmp_path):
 
 
 def test_every_usage_operation_parses_and_names_real_attributes():
-    from tvbo.classes.study import StudyResult
     from tvbo.explore.platform import TVBOPlatform
+    from tvbo.run.results.study import StudyResult
 
     owners = {"study": SimulationStudy, "result": StudyResult, "platform": TVBOPlatform}
     assert list(document.USAGE) == ["load", "generate", "run", "figure", "report", "share"]

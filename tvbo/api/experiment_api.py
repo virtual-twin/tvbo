@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from tvbo.explore.database import database_dir
-from tvbo.utils import to_dict, to_yaml
+from tvbo.specify.records import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/experiments", tags=["experiments"])
 
@@ -25,7 +25,7 @@ EXPERIMENT_DIR = database_dir("SimulationExperiment")
 
 def _index_experiments() -> dict:
     """Build {id: (SimulationExperiment, yaml_path)} index."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     experiments = {}
     if not EXPERIMENT_DIR.exists():
@@ -172,7 +172,7 @@ def render_experiment(
 @router.post("/render")
 def render_experiment_payload(request: RenderExperimentRequest):
     """Render or save an experiment described by an inline payload."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     fmt = _resolve_format(request.format)
     exp = SimulationExperiment(**request.experiment)

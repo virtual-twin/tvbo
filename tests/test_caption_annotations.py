@@ -12,10 +12,10 @@ import xarray as xr
 from typer.testing import CliRunner
 
 import tvbo
-from tvbo.report.figures import bsplot
 from tvbo.cli import app
-from tvbo.specify.sources.dataref import analysis_container_path
 from tvbo.report.document.report import figure_caption
+from tvbo.report.figures import bsplot
+from tvbo.specify.sources.dataref import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Caption test

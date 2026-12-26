@@ -3,7 +3,7 @@
 # Each Observation carries a class_reference that maps to the exact TVB Monitor class.
 # For projection monitors (EEG, MEG, iEEG), sensor data is loaded from the
 # sensor network referenced by observation.data_source.
-from tvbo.utils import keyed_items as _keyed_items
+from tvbo.specify.records import keyed_items as _keyed_items
 
 observations = getattr(experiment, 'observations', None) or {}
 

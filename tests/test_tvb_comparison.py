@@ -16,8 +16,6 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from mako.lookup import TemplateLookup
-from mako.template import Template
 from tvb.datatypes import connectivity, equations
 from tvb.simulator import coupling, integrators, models, monitors, simulator
 
@@ -86,6 +84,7 @@ def load_schema_model():
     print("Loading schema-driven model...")
 
     from tvbo import database_path
+    from tvbo.generate.templates import lookup
     from tvbo.specify.sources import yaml_loader
 
     observation = yaml_loader.load(
@@ -93,11 +92,7 @@ def load_schema_model():
         target_class=Observation,
     )
 
-    template_dir = "/Users/leonmartin_bih/tools/tvbo/tvbo/templates/autodiff"
-    lookup = TemplateLookup(directories=[template_dir])
-    template = Template(filename=f"{template_dir}/jax-observation.py.mako", lookup=lookup)
-
-    code = template.render(observation=observation, dt=4)
+    code = lookup.get_template("jax-observation.py.mako").render(observation=observation, dt=4)
     namespace = {}
     exec(code, namespace)
 

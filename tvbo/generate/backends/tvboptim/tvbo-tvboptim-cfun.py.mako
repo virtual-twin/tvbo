@@ -13,7 +13,7 @@ Output:
 - Python class(es) inheriting from InstantaneousCoupling or DelayedCoupling
 </%doc>
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import referenced
 from tvbo.generate.printing.template_helpers import parse_list_elements
 from tvbo.generate.backends.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_rows_read

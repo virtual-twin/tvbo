@@ -170,7 +170,7 @@ class TVBOPlatform:
         Returns:
             The parsed `SimulationExperiment` instance.
         """
-        from tvbo.classes.experiment import SimulationExperiment
+        from tvbo.specify.datamodel import SimulationExperiment
 
         return SimulationExperiment.from_string(self.get_experiment_yaml(experiment_id))
 
@@ -198,7 +198,7 @@ def _to_yaml(spec) -> str:
         return yaml.safe_dump(spec, sort_keys=False)
     from pydantic import BaseModel
 
-    from tvbo.utils import to_yaml
+    from tvbo.specify.records import to_yaml
 
     if isinstance(spec, BaseModel):
         return to_yaml(spec)

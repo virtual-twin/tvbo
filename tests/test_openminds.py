@@ -21,9 +21,9 @@ from tests.test_cohort_references import MEMBERS, OUTSIDER, SHUFFLED, _study_fil
 from tests.test_provenance_records import STUDY
 from tests.test_study_run_library import _write_demo
 from tvbo.cli import app
-from tvbo.specify.sources.dataref import sidecar_path
 from tvbo.generate.formats import load
 from tvbo.run.study import results_root, run_experiment, sampled_roots
+from tvbo.specify.sources.dataref import sidecar_path
 from tvbo.specify.sources.study_layout import study_path
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema"

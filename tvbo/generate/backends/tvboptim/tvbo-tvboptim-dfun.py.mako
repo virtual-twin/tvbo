@@ -15,12 +15,12 @@ Output:
 <%namespace name="fn" file="/function-def.mako"/>
 <%
 import textwrap
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.templater import entry_point_name
 from tvbo.specify.elaboration.dims import dynamics_sizes
 from tvbo.generate.printing.template_helpers import referenced_parameters, samples_over_time
 from tvbo.generate.backends.tvboptim.utils import get_param_info, get_recorded_variable_names, render_jax_default, get_mode_layout, resolve_distribution
-from tvbo.utils import initial_value as _initial_value
+from tvbo.specify.elaboration.values import initial_value as _initial_value
 
 # Get model from context
 if 'experiment' in context.keys():

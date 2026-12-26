@@ -10,8 +10,8 @@ import yaml
 from typer.testing import CliRunner
 
 from tvbo import SimulationExperiment
-from tvbo.classes.network import Network
 from tvbo.cli import app
+from tvbo.specify.datamodel import Network
 from tvbo.specify.elaboration.multiscale import HETEROGENEOUS, SUBNETWORK_TO_VECTOR, lower, strategy_for
 
 SPEC = """

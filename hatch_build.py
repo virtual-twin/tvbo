@@ -204,19 +204,19 @@ def _mixins(root: Path, schema: Path) -> dict[str, list[str]]:
     from linkml_runtime.utils.schemaview import SchemaView
 
     view = SchemaView(str(schema))
-    mixins = {cls: [path] for cls, path in _behaviour_mixins(root, schema).items()}
+    mixins = {cls: [path] for cls, path in _method_mixins(root, schema).items()}
     for cls_name in view.all_classes():
         if "iri" in view.class_slots(cls_name, direct=True):
             mixins.setdefault(cls_name, []).append(_ENRICHABLE_MIXIN)
     return mixins
 
 
-def _behaviour_mixins(root: Path, schema: Path) -> dict[str, str]:
+def _method_mixins(root: Path, schema: Path) -> dict[str, str]:
     """``{class: dotted path of its behaviour mixin}``, discovered from ``tvbo/specify/methods``.
 
     Behaviour is attached where the class is generated rather than in a runtime subclass, so it reaches every object from every construction path — loaded, nested, or built by hand — instead of only the ones some call site remembered to wrap.
 
-    Which class a mixin belongs to is read from its own name: ``EventBehaviour`` attaches to ``Event``. Deliberately NOT declared in the schema, which is language-neutral and is also what the OWL export is generated from; a Python import path there would be one language's mechanism stated as if it were a fact about the model.
+    Which class a mixin belongs to is read from its own name: ``EventMethods`` attaches to ``Event``. Deliberately NOT declared in the schema, which is language-neutral and is also what the OWL export is generated from; a Python import path there would be one language's mechanism stated as if it were a fact about the model.
 
     Discovery parses the modules rather than importing them, so the build hook stays free of the package's runtime dependencies. A mixin naming a class the schema does not define is an error, since it would otherwise attach to nothing and fail silently.
     """
@@ -226,18 +226,18 @@ def _behaviour_mixins(root: Path, schema: Path) -> dict[str, str]:
 
     known = set(SchemaView(str(schema)).all_classes())
     mixins: dict[str, str] = {}
-    for module in sorted((root / "tvbo" / "specify" / "methods").glob("*.py")):
-        if module.stem.startswith("_"):
-            continue
+    methods = root / "tvbo" / "specify" / "methods"
+    for module in sorted([*methods.glob("[!_]*.py"), *methods.glob("*/__init__.py")]):
         for node in ast.parse(module.read_text(encoding="utf-8")).body:
-            if not isinstance(node, ast.ClassDef) or not node.name.endswith("Behaviour"):
+            if not isinstance(node, ast.ClassDef) or not node.name.endswith("Methods"):
                 continue
-            target = node.name[: -len("Behaviour")]
+            target = node.name[: -len("Methods")]
             if target not in known:
                 raise RuntimeError(
-                    f"{module.name} defines {node.name}, but the schema has no class {target!r} for it to attach to."
+                    f"{module.relative_to(methods)} defines {node.name}, but the schema has no class {target!r} for it to attach to."
                 )
-            mixins[target] = f"tvbo.specify.methods.{module.stem}.{node.name}"
+            name = module.parent.name if module.stem == "__init__" else module.stem
+            mixins[target] = f"tvbo.specify.methods.{name}.{node.name}"
     return mixins
 
 
@@ -299,7 +299,7 @@ class _DialectBase(BaseModel):
 
     The validator runs before validation, once per constructed model, so Pydantic's own recursion reaches every nested member; it only ever handles its own level, and refuses a key that names no slot of its class with the closest slot it may mean. Pydantic validates an assignment against the value assigned, not against the mapping the validator returns, so ``__setattr__`` folds that value first. On an assignment Pydantic hands the validator the whole record and keeps the mapping it returns as the record's other slots, unvalidated, so there the validator only checks the record and returns it as it was: folding it again would merge the curated entry its ``iri`` names back over slots already built, as raw mappings.
 
-    The slots the recipe writes as null over a value the curated record its ``iri`` names gives them are kept on the record built (`tvbo.specify.datamodel.dialect.state_nulls`), and a copy keeps them; `tvbo.utils.record_dict` writes each back as null while it holds none. The merge that finds them lists them on the mapping of the level they belong to, under a key no document can write (`tvbo.specify.datamodel.dialect.STATED_NULLS`), which the validator around the fold takes off before the fold reads it; those of the record's own level the fold hands it through :data:`_BUILT_NULLS`, since the record does not exist yet.
+    The slots the recipe writes as null over a value the curated record its ``iri`` names gives them are kept on the record built (`tvbo.specify.datamodel.dialect.state_nulls`), and a copy keeps them; `tvbo.specify.records.record_dict` writes each back as null while it holds none. The merge that finds them lists them on the mapping of the level they belong to, under a key no document can write (`tvbo.specify.datamodel.dialect.STATED_NULLS`), which the validator around the fold takes off before the fold reads it; those of the record's own level the fold hands it through :data:`_BUILT_NULLS`, since the record does not exist yet.
 
     A number in a text slot is read as its text, as YAML reads a recipe's unquoted identifier ``7``, and a path as its text (`tvbo.specify.datamodel.dialect.paths_as_text`); a mapping or a list there is refused.
     """

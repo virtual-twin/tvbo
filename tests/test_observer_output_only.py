@@ -9,8 +9,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation
 from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace
 

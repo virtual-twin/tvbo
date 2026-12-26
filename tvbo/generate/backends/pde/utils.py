@@ -16,7 +16,7 @@ from __future__ import annotations
 import sympy as sp
 
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 _OPERATOR_NAMES = ("laplacian", "div", "grad", "lap")
 

@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.classes.network import Network
 from tvbo.run.study import apply_overrides
+from tvbo.specify.datamodel import Network
 
 
 class _Experiment:

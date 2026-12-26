@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.classes.study import StudyResult
 from tvbo.run import study as study_run
+from tvbo.run.results.study import StudyResult
 
 
 def _study(*names):

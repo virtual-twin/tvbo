@@ -8,8 +8,8 @@ import pytest
 import xarray as xr
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 N_PARAMS = np.array([10.0, 100.0, 1000.0, 10000.0])
 SECONDS = 0.002 * N_PARAMS**1.5

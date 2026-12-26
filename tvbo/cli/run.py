@@ -19,10 +19,9 @@ from typing import Any
 
 import typer
 
-from tvbo.run import study as _study_run
-from tvbo.utils import coerce_value
-
 from tvbo.cli import _common
+from tvbo.run import study as _study_run
+from tvbo.specify.records import coerce_value
 
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None:

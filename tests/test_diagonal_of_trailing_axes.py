@@ -10,7 +10,7 @@ import xarray as xr
 pytest.importorskip("jax")
 
 from tests.test_analysis_broadcast_by_name import _evaluated
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 STACK = xr.DataArray(np.arange(18.0).reshape(2, 3, 3), dims=["seed", "region", "region_j"], coords={"seed": [0, 1]})
 

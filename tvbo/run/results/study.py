@@ -1,17 +1,9 @@
-(
-    """What a study run produces, and the public import location for ``SimulationStudy``.
-
-`StudyResult` and `FigureImage` are what a run hands back — plain objects, not records. The study class itself is the generated one; what it does lives in :mod:`tvbo.specify.methods.study`.
-"""
-    ""
-)
+"""What a study run hands back: its results and the figures it rendered."""
 
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-
-from tvbo.specify import datamodel as tvbo_datamodel
 
 
 @dataclass(frozen=True)
@@ -148,7 +140,7 @@ class StudyResult(Mapping):
 
     def _undrawn(self) -> str:
         """The declared figures this run did not draw, named so a reader is not left to conclude the recipe declared none."""
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         declared = {str(f.name) for f in as_list(getattr(self.study, "figures", None)) if getattr(f, "name", None)}
         missing = sorted(declared - set(self._figures))
@@ -185,9 +177,3 @@ class StudyResult(Mapping):
             pass
         nested = f", studies={sorted(self.studies)}" if self.studies else ""
         return f"StudyResult(experiments={self._keys}, figures={sorted(self._figures)}{nested}, results_root={root!r})"
-
-
-SimulationStudy = tvbo_datamodel.SimulationStudy
-"""The generated class itself. What a study does lives in :mod:`tvbo.specify.methods.study`, attached where
-the class is generated, so a study nested inside another is already a study — no promotion step, and
-none of the class-rebinding that used to stand in for one."""

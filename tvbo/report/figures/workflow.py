@@ -14,12 +14,12 @@ import re
 import shlex
 from pathlib import Path
 
-from tvbo.report.figures import bsplot
-from tvbo.specify.sources.dataref import experiment_id as _experiment_id
-from tvbo.run import workflow as _wf
 from tvbo.generate.templates import lookup
-from tvbo.utils import as_list, deep_merge, sanitize_name
+from tvbo.report.figures import bsplot
+from tvbo.run import workflow as _wf
+from tvbo.specify.records import as_list, deep_merge, sanitize_name
 from tvbo.specify.sources import yaml_loader
+from tvbo.specify.sources.dataref import experiment_id as _experiment_id
 from tvbo.specify.sources.study_layout import study_path
 
 _RULE_TEMPLATE = "tvbo-figure-rule.smk.mako"

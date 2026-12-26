@@ -15,7 +15,7 @@ import pytest
 from tvbo import database_path
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context, build_std_lems_context
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 from .test_edge_requirements import _DELAYED, _experiment
 

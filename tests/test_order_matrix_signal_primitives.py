@@ -12,11 +12,10 @@ import scipy.signal
 import scipy.stats
 import sympy as sp
 
-from tvbo.generate.printing import render_expression
-from tvbo.generate.printing.code import get_printer, render_verbatim
+from tvbo.generate.backends.tvboptim.utils import resolve_step_expression
+from tvbo.generate.printing.code import get_printer, render_expression, render_verbatim
 from tvbo.specify.elaboration.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, array_syntax, parse_eq
-from tvbo.generate.backends.tvboptim.utils import resolve_step_expression
 
 FORMATS = ["jax", "numpy"]
 TVN = ("time", "variable", "node")

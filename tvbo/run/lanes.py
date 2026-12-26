@@ -14,7 +14,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.specify.elaboration.dims import NODE_AXES
-from tvbo.utils import keyed_items
+from tvbo.specify.records import keyed_items
 
 NODE_DIMS = ("node", "nodes", "region", "regions")
 """Observation dims that name the network's node axis."""

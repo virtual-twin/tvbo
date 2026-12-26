@@ -1,6 +1,6 @@
 """The results manifest and the ``tvbo verify`` checks.
 
-A study that nests ``studies`` is a study-of-studies: it aggregates the studies a paper reports and owns the paper's own demonstration content. Two capabilities belong to that shape, though any :class:`~tvbo.classes.study.SimulationStudy` may use them:
+A study that nests ``studies`` is a study-of-studies: it aggregates the studies a paper reports and owns the paper's own demonstration content. Two capabilities belong to that shape, though any :class:`~tvbo.specify.datamodel.SimulationStudy` may use them:
 
 * a **results manifest** (``results:``): the named numbers the prose cites, each bound to a computed value (``used:`` a DataRef) or an authored constant (``value:`` + ``source:``).
   :func:`emit_manifest` resolves them into ``manuscript_results.yml`` — the file the document reads through Quarto ``metadata-files`` as ``{{< meta results.<key> >}}`` — so no reported figure is transcribed by hand.
@@ -16,8 +16,8 @@ from numbers import Number
 from pathlib import Path
 from typing import Any
 
+from tvbo.specify.records import as_list, is_unset
 from tvbo.specify.sources.dataref import resolve_dataref
-from tvbo.utils import as_list, is_unset
 from tvbo.specify.sources.study_layout import file_relpath
 
 MANIFEST_NAME = file_relpath("results_manifest")
@@ -230,7 +230,7 @@ def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = Non
 
 
 def _set_slots(obj: Any) -> dict:
-    """The slots of *obj*, a datamodel record or a plain object, that it sets: neither unset (:func:`tvbo.utils.is_unset`) nor a scalar at the slot's default. Every default is a scalar or empty, so a value of any other type, an array among them, is set and never compared."""
+    """The slots of *obj*, a datamodel record or a plain object, that it sets: neither unset (:func:`tvbo.specify.records.is_unset`) nor a scalar at the slot's default. Every default is a scalar or empty, so a value of any other type, an array among them, is set and never compared."""
     fields = getattr(type(obj), "model_fields", None)
     names = fields or getattr(obj, "__dict__", {})
     out = {}
@@ -255,7 +255,6 @@ def container_problems(
     """
     import yaml
 
-    from tvbo.specify.sources import dataref as _dataref
     from tvbo.run.analysis.analysis_io import (
         analysis_name,
         container_path,
@@ -265,6 +264,7 @@ def container_problems(
         used_cohorts,
     )
     from tvbo.run.cells import cell_name
+    from tvbo.specify.sources import dataref as _dataref
 
     datasets = getattr(inv, "datasets", None)
     source_dir = Path(source_file).parent if source_file else None

@@ -57,7 +57,7 @@ def _codegen_context(exp, backend: str, **kw) -> dict:
     Both callers write the integrator's update step out symbolically, so the integration is checked here too: a method with no closed form reaches the template as an unset ``update_expression`` and fails there on ``'NoneType' object has no attribute 'equation'``, which names neither the method nor the reason.
     """
     from tvbo.generate.backends.base import BaseAdapter
-    from tvbo.utils import integration_method
+    from tvbo.specify.elaboration.integration import integration_method
 
     integration = getattr(exp, "integration", None)
     if integration is not None:
@@ -87,7 +87,7 @@ def _coupling_evaluation(exp) -> str | None:
 
 def _render_tvb(exp, **kw):
     """TVB's simulator computes the coupling once per step and hands it to every stage of its integrator's scheme, so a declared ``coupling_evaluation: per_stage`` is refused wherever it would integrate another system (`_coupling_evaluation`)."""
-    from tvbo.classes.experiment import templates
+    from tvbo.generate.templates import lookup
 
     if _coupling_evaluation(exp) == "per_stage":
         raise NotImplementedError(
@@ -95,17 +95,17 @@ def _render_tvb(exp, **kw):
             "computes it once per step and holds it across the stages. Run the network on tvboptim, jax or networkdynamics, which honour "
             "per_stage, or declare per_step."
         )
-    template = templates.lookup.get_template("tvbo-tvb-SimulationExperiment.py.mako")
+    template = lookup.get_template("tvbo-tvb-SimulationExperiment.py.mako")
     return template.render(experiment=exp, **_codegen_context(exp, "tvb", **kw))
 
 
 def _render_jax(exp, **kw):
     """The jax template re-evaluates the coupling at each stage's state under ``coupling_evaluation: per_stage`` (``per_stage_coupling``) and holds the step's under ``per_step``. A delayed coupling reads its sources off the history buffer at the step's delay, which no stage time can shift, so ``per_stage`` over a delayed coupling is refused."""
+    from tvbo.generate.templates import lookup
     from tvbo.specify.elaboration.observation_sampling import resolve_observation_sampling
-    from tvbo.classes.experiment import templates
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
-    template = templates.lookup.get_template("tvbo-jax-sim.py.mako")
+    template = lookup.get_template("tvbo-jax-sim.py.mako")
     # The same shared resolver the tvboptim runtime uses, so every Python backend agrees.
     dt = exp.integration.step_size
     kw.setdefault(
@@ -131,12 +131,12 @@ def _render_jax(exp, **kw):
 
 def _render_tvboptim(exp, **kw):
     from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
-    from tvbo.classes.experiment import templates
     from tvbo.generate.backends.tvboptim.utils import refuse_misbound_arguments, refuse_unrenderable_declared_delays
+    from tvbo.generate.templates import lookup
 
     refuse_unrenderable_declared_delays(exp)
     refuse_misbound_arguments(exp)
-    template = templates.lookup.get_template("tvbo-tvboptim-experiment.py.mako")
+    template = lookup.get_template("tvbo-tvboptim-experiment.py.mako")
     adapter = TvboptimAdapter(exp)
     # Which couplings this experiment has is the adapter's answer, not the template's.
     kw.setdefault("all_couplings", adapter.resolve_couplings())
@@ -156,9 +156,9 @@ def _render_tvboptim(exp, **kw):
 
 
 def _render_pde(exp, **kw):
-    from tvbo.classes.experiment import templates
+    from tvbo.generate.templates import lookup
 
-    template = templates.lookup.get_template("tvbo-pde-fem.py.mako")
+    template = lookup.get_template("tvbo-pde-fem.py.mako")
     return template.render(experiment=exp, **kw)
 
 
@@ -234,33 +234,33 @@ def _refuse_time(exp) -> None:
 
 def _render_rateml_python(exp, **kw):
     from tvbo.generate.backends.base import BaseAdapter
-    from tvbo.classes.experiment import templates
+    from tvbo.generate.templates import lookup
 
     _refuse_time(exp)
-    template = templates.lookup.get_template("tvbo-rateml-python.py.mako")
+    template = lookup.get_template("tvbo-rateml-python.py.mako")
     couplings = BaseAdapter(exp).get_single_coupling("rateml")
     return template.render(model=exp.dynamics, experiment=exp, couplings=couplings, **kw)
 
 
 def _render_rateml_cuda(exp, **kw):
     from tvbo.generate.backends.base import dynamics_library
-    from tvbo.classes.experiment import templates
-    from tvbo.generate.printing.code import _CKeywordsMixin, refuse_declared_names
-    from tvbo.generate.formats.registry import _VARIABLES
     from tvbo.generate.backends.rateml.utils import KERNEL_NAMES
+    from tvbo.generate.formats.registry import _VARIABLES
+    from tvbo.generate.printing.code import _CKeywordsMixin, refuse_declared_names
+    from tvbo.generate.templates import lookup
 
     _refuse_time(exp)
     refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)
     taken = KERNEL_NAMES | {f"d{state}" for state in exp.dynamics.state_variables}
     refuse_declared_names([exp.dynamics], taken, "a name the CUDA kernel defines itself", _VARIABLES)
-    template = templates.lookup.get_template("tvbo-rateml-cuda.c.mako")
+    template = lookup.get_template("tvbo-rateml-cuda.c.mako")
     return template.render(model=exp.dynamics, experiment=exp, **kw)
 
 
 def _render_rateml_driver(exp, **kw):
-    from tvbo.classes.experiment import templates
+    from tvbo.generate.templates import lookup
 
-    template = templates.lookup.get_template("tvbo-rateml-driver.py.mako")
+    template = lookup.get_template("tvbo-rateml-driver.py.mako")
     return template.render(model=exp.dynamics, experiment=exp, **kw)
 
 
@@ -450,7 +450,7 @@ def _import_tvb_h5(path):
 
 
 def _import_bids(path, **kwargs):
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     return Network.from_bids(path, **kwargs)
 

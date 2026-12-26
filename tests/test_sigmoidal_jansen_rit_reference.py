@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("tvb")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 GAIN = 10.0
 

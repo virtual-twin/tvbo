@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.classes.dynamics import Dynamics
 from tvbo.explore.database import database_dir
+from tvbo.specify.datamodel import Dynamics
 
 from .golden import GoldenCorpus, text_discriminates
 

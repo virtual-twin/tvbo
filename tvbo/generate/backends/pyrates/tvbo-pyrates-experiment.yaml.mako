@@ -12,7 +12,7 @@
 import numpy as np
 
 from tvbo.generate.backends.pyrates.circuit import circuit_label, joined, network_operator, node_values
-from tvbo.utils import network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 
 # Can be used with either:
 # - A single Dynamics model (creates single-node experiment)
@@ -110,7 +110,7 @@ if is_network:
 
         def get_edge_param(edge, name, default=0.0):
             """Edge weight/delay/distance as a float, via the shared reader."""
-            from tvbo.utils import edge_param
+            from tvbo.specify.elaboration.connections import edge_param
             val = edge_param(edge, name)
             return float(val) if val is not None else default
 

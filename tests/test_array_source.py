@@ -277,7 +277,7 @@ class TestResidency:
 
 def test_a_surface_network_round_trips_its_mesh_without_the_network_reading_it(tmp_path, value_reads):
     """A re-save copies the mesh through from the source companion; nothing about it was ever resident on the network."""
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources.network_io import load_network, save_network
 
     net = Network.from_matrix(np.eye(4))
@@ -295,7 +295,7 @@ def test_a_surface_network_round_trips_its_mesh_without_the_network_reading_it(t
 
 
 def test_edge_parameters_are_arrays_under_their_edge(tmp_path):
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources.network_io import load_network, save_network
 
     net = Network.from_matrix(np.eye(3))
@@ -314,7 +314,7 @@ class TestPytree:
 
     @pytest.fixture
     def net(self):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         W = np.arange(9, dtype=float).reshape(3, 3)
         net = Network.from_matrix(W)
@@ -327,7 +327,7 @@ class TestPytree:
         import jax
         import jax.numpy as jnp
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         traces = []
 
@@ -385,7 +385,7 @@ class TestPytree:
     ):
         import jax
 
-        from tvbo.classes.network import LazyMaterializationWarning
+        from tvbo.specify.methods.network import LazyMaterializationWarning
         from tvbo.specify.sources.network_io import load_network
 
         path, _, _ = companion
@@ -407,7 +407,7 @@ class TestPytree:
     def test_a_sparse_resident_array_is_refused_by_name(self):
         import jax
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         net = Network.from_matrix(np.eye(3))
         net.set_array("weight", sparse.eye(3, format="csr"))

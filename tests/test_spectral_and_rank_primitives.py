@@ -8,7 +8,7 @@ import pytest
 import scipy.signal
 import scipy.stats
 
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import parse_eq
 
 FORMATS = ["jax", "numpy"]

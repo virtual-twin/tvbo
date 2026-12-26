@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
 from tvbo.explore.database import carries, database_dir
-from tvbo.utils import to_dict, to_yaml
+from tvbo.specify.records import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/networks", tags=["networks"])
 
@@ -56,7 +56,7 @@ def list_networks(
     atlas: str | None = Query(None),
     tractogram: str | None = Query(None),
 ):
-    """List the normative connectivity networks whose ids, their file stems, spell ``atlas-<atlas>`` and ``rec-<tractogram>`` exactly, for each filter given (:func:`~tvbo.explore.database.carries`, as :func:`tvbo.classes.network._find_network_sidecar` matches), so a network whose stem spells no atlas answers no atlas filter and ``Lobar`` never matches ``Lobar8``."""
+    """List the normative connectivity networks whose ids, their file stems, spell ``atlas-<atlas>`` and ``rec-<tractogram>`` exactly, for each filter given (:func:`~tvbo.explore.database.carries`, as :func:`tvbo.specify.methods.network._find_network_sidecar` matches), so a network whose stem spells no atlas answers no atlas filter and ``Lobar`` never matches ``Lobar8``."""
     asked = {key: value for key, value in (("atlas", atlas), ("rec", tractogram)) if value}
     result = []
     for net_id, net in _get_networks().items():

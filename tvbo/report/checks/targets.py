@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 
 from tvbo.report.checks.replication import ANALYSIS_NAME, conforms, pairs_payload
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 SCORECARD_NAME = "target_scores"
 """The name the scorecard container is written under (``ana-targetscores_result.h5``)."""
@@ -321,8 +321,8 @@ def _reads(criterion, declared) -> tuple[set[str], set[str]]:
 
 def _reference_problems(study, quantity) -> list[str]:
     """Why a quantity's references cannot be read from the study's results: an analysis or an experiment it does not declare, or an analysis that keeps no container."""
-    from tvbo.run.analysis.analysis_io import analysis_name, is_persisted, study_analyses
     from tvbo.report.checks.study import undeclared_source
+    from tvbo.run.analysis.analysis_io import analysis_name, is_persisted, study_analyses
 
     analyses = {analysis_name(a): a for a in study_analyses(study)}
     problems = []
@@ -656,8 +656,8 @@ def container_problems(study, results_root, *, missing: bool = True) -> dict[str
 
 def reads_any(study, *, experiments=(), analyses=()) -> bool:
     """Whether a reference of the study's targets reads one of *experiments*, in any spelling, through its ``experiment`` or its ``iri`` (:func:`tvbo.run.workflow.reference_experiment`), or one of *analyses* (names)."""
-    from tvbo.specify.sources.dataref import experiment_id
     from tvbo.run.workflow import reference_experiment
+    from tvbo.specify.sources.dataref import experiment_id
 
     wanted = {spelling for e in experiments for spelling in (str(e), experiment_id(e)) if spelling is not None}
     return any(
@@ -678,8 +678,8 @@ def write(study, results_root, source_dir=None, *, compress: bool = True) -> lis
     import yaml
 
     from tvbo.run.analysis.analysis_io import _ref_record
-    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
     from tvbo.run.results.io import write_container
+    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 
     for name in CONTAINERS:
         path = analysis_container_path(results_root, name)

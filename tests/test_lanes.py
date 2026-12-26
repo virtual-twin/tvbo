@@ -11,8 +11,8 @@ import xarray as xr
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.run import lanes
+from tvbo.specify.datamodel import SimulationExperiment
 
 _SPEC = """
 id: 1

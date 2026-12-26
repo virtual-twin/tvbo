@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 from tvbo.specify.methods.network.generators import random_reservoir, weight_shuffle
 from tvbo.specify.methods.network.generators.procedural import ProceduralError
 
@@ -34,7 +34,10 @@ def _reservoir_network(n=30, seed=5, **params):
 @pytest.fixture
 def bound_source(monkeypatch):
     """Bind WeightShuffle's source matrix directly, so the null model needs no I/O."""
-    for module in ("tvbo.specify.methods.network.generators.load_matrix", "tvbo.specify.methods.network.generators.catalog.load_matrix"):
+    for module in (
+        "tvbo.specify.methods.network.generators.load_matrix",
+        "tvbo.specify.methods.network.generators.catalog.load_matrix",
+    ):
         monkeypatch.setattr(module, lambda _source: SOURCE, raising=True)
 
 

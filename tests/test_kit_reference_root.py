@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
 from tvbo.cli.workflow import _render_template
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _workflow
+from tvbo.specify.datamodel import SimulationExperiment
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
@@ -78,8 +78,8 @@ def test_staging_for_an_experiment_without_a_network_constructs_none(tmp_path: P
     """Where the study keeps its results follows from the recipe's location alone, so an experiment that has no network needs none built to find the run it warm-starts from."""
     from types import SimpleNamespace
 
-    from tvbo.classes.network import Network
     from tvbo.cli import workflow as kit
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "Toy", "BIDSVersion": "1.9.0"}')

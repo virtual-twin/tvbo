@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 _SPEC = """
 id: 1

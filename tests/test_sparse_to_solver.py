@@ -11,7 +11,7 @@ from scipy import sparse
 
 pytest.importorskip("tvboptim")
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.classes.network import Network  # noqa: E402
+from tvbo.specify.datamodel import Network  # noqa: E402
 
 N = 6
 RING = sparse.csr_matrix(np.roll(np.eye(N), 1, axis=1) + np.roll(np.eye(N), -1, axis=1))

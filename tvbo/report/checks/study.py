@@ -15,7 +15,7 @@ from typing import Any
 
 import yaml
 
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 from tvbo.specify.sources.study_layout import study_path
 from tvbo.specify.sources.yaml_loader import _INCLUDE_TAG
 
@@ -416,9 +416,9 @@ def non_native(study, root: Path) -> list[str]:
 
     The gate judges what the study itself declares. A record the study reaches through a tvbo ``iri`` (a curated model, observation model, graph generator, pipeline step or experiment) is tvbo's implementation of that primitive, so what it states, its library bindings included, is not the study's to answer for. Where the study merges or overrides part of such a record, whatever its own spec text adds is the study's and is judged. Both follow from one test: a finding counts when the study's own text states it (:func:`declared_statements`), and a study built in Python, which has no text, answers for everything it holds.
     """
-    from tvbo.specify.datamodel.pydantic import Analysis, Callable, Figure, Function
     from tvbo.run.runtimes.command import study_code
     from tvbo.run.runtimes.environment import environment_code
+    from tvbo.specify.datamodel.pydantic import Analysis, Callable, Figure, Function
 
     code_dir = study_path("code_source", root)
     own = {p.stem for p in code_dir.iterdir()} if code_dir.is_dir() else set()

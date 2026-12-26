@@ -6,14 +6,13 @@ have a look at skills folder for context
 
 ### Where to Put Code
 
-1. **General Python Classes/Functions:** Add to `tvbo/` source code (e.g., `tvbo/run/results/types.py`, `tvbo/utils.py`)
-   - Result classes (`SimulationResult`, `AlgorithmResult`, etc.) → `tvbo/run/results/types.py`
-   - Utility functions used across modules → `tvbo/utils.py`
-   - Data loading and processing → `tvbo/data/`
+1. **The stage it serves:** the package has one folder per stage, `explore`, `specify`, `generate`, `run`, `report` and `share`, and a stage imports only from the stages before it.
+   - What a class of the datamodel can do → `tvbo/specify/methods/<class>.py`
+   - What a declared value means, read once for every backend → `tvbo/specify/elaboration/`
+   - Reading a file or record a specification names → `tvbo/specify/sources/`
+   - Results and analyses → `tvbo/run/results/`, `tvbo/run/analysis/`
 
-2. **Template Utilities (metadata processing):**
-   - Language-agnostic utilities → `tvbo/generate/backends/` (shared across backends)
-   - Backend-specific utilities → `tvbo/generate/backends/<subfolder>/utils.py` (e.g., `tvbo/generate/backends/tvboptim/utils.py`)
+2. **Backend code:** everything about one simulator, its adapter, helpers and templates → `tvbo/generate/backends/<tool>/`; what several share → `tvbo/generate/printing/`.
 
 3. **Templates (code generation):**
    - Templates generate code by combining YAML metadata with Mako syntax
@@ -27,9 +26,9 @@ Is this code specific to generated output syntax?
 ├── YES → Put in template (.py.mako)
 └── NO → Is this utility for processing YAML metadata?
     ├── YES → Is it backend-specific?
-    │   ├── YES → tvbo/generate/backends/<backend>/utils.py
-    │   └── NO → tvbo/generate/backends/utils.py
-    └── NO → tvbo/ source code (appropriate module)
+    │   ├── YES → tvbo/generate/backends/<tool>/
+    │   └── NO → tvbo/specify/elaboration/
+    └── NO → the folder of its stage
 ```
 
 ### Examples
@@ -37,10 +36,10 @@ Is this code specific to generated output syntax?
 | Code Type | Location |
 |-----------|----------|
 | `SimulationResult` class | `tvbo/run/results/types.py` |
-| `safe_name()` for template variable escaping | `tvbo/generate/backends/tvboptim/utils.py` |
-| JAX code printer | `tvbo/generate/formats/code.py` |
+| `safe_name()` for template variable escaping | `tvbo/generate/printing/template_helpers.py` |
+| JAX code printer | `tvbo/generate/printing/code.py` |
 | Dynamics model template | `tvbo/generate/backends/tvboptim/tvbo-tvboptim-dfun.py.mako` |
-| Bunch utility class | `tvbo/utils.py` |
+| `Bunch` | `tvbo/common/pytree.py` |
 
 ## Code Style Principles
 
@@ -263,26 +262,14 @@ make gen-linkml                     # Regenerate tvbo/specify/datamodel/ from Li
 tvbo/
 ├── tvbo/                    # Main Python package
 │   ├── __init__.py          # Version (__version__), imports, tempdir setup
-│   ├── knowledge/           # Ontology access, query, simulation primitives
-│   │   ├── simulation/      # Dynamics, Coupling, Integrator classes
-│   │   │   └── localdynamics.py  # Core Dynamics class (~2000 LOC)
-│   │   └── ontology.py      # OWL ontology access
-│   ├── datamodel/           # AUTO-GENERATED from LinkML (do not edit manually)
-│   │   └── pydantic.py          # Pydantic models
-│   ├── export/              # Code generation & export
-│   │   ├── experiment.py    # SimulationExperiment class (~1900 LOC)
-│   │   └── templater.py     # Mako template handling
-│   ├── templates/           # Mako code generation templates
-│   │   └── autodiff/        # JAX templates (primary backend)
-│   ├── api/                 # FastAPI server (optional [api] extra)
-│   ├── data/                # Data loading utilities
-│   ├── database/            # YAML knowledge base (shipped with package)
-│   │   ├── models/          # Neural mass model definitions (*.yaml)
-│   │   ├── studies/         # Complete simulation experiment specs
-│   │   ├── coupling_functions/  # Coupling function definitions
-│   │   ├── integrators/     # Numerical integrator definitions
-│   │   └── networks/, atlases/  # Connectome and atlas data
-│   └── plot/, analysis/, parse/, utils/
+│   ├── explore/             # Curated records (database/), ontology, bibliography, platform
+│   ├── specify/             # datamodel/ (generated, do not edit), methods/ (one file per class), equations, elaboration, units, sources
+│   ├── generate/            # printing/, formats/ and backends/<tool>/ with each tool's adapter and templates
+│   ├── run/                 # runtimes, results, analysis, studies and cluster workflows
+│   ├── report/              # figures, plots, the study report and its checks
+│   ├── share/               # BIDS, openMINDS, FHIR and the study manifest
+│   ├── common/              # logging, machine, precision, pytrees
+│   └── api/, cli/, skills/  # interfaces over all stages
 ├── schema/                  # LinkML schema source
 │   └── tvbo_datamodel.yaml  # Master schema (edit this, run make gen-linkml)
 ├── tests/                   # Pytest test suite

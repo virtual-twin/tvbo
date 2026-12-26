@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.classes.optimization import fitted_dims
-from tvbo.specify.elaboration.dims import EDGE_DIMS, declared_output_dims, expression_dims, shape_dims
 from tvbo.specify.datamodel import OutputDims
+from tvbo.specify.elaboration.dims import EDGE_DIMS, declared_output_dims, expression_dims, shape_dims
+from tvbo.specify.elaboration.optimization import fitted_dims
 from tvbo.specify.equations.expression import array_syntax, parse_eq
 
 NODES = SimpleNamespace(network=SimpleNamespace(node_labels=["A", "B", "C"]), dynamics=None, coupling=None)
@@ -400,8 +400,8 @@ def test_a_single_fit_stores_its_free_parameters_on_their_own_axes(tmp_path):
 
 def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
     """A start drawn as one value per start, which the fit broadcasts over the parameter, lies on the start axis alone."""
+    from tvbo.common.pytree import Bunch
     from tvbo.run.results.types import OptimizationResult
-    from tvbo.utils import Bunch
 
     starts = Bunch(
         loss_trajectory=np.zeros((2, 1, 3)),
@@ -425,8 +425,8 @@ def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
 
 def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path, caplog):
     """An edge parameter started from one value per node is stored on placeholder axes with a warning, rather than losing the finished fit."""
+    from tvbo.common.pytree import Bunch
     from tvbo.run.results.types import OptimizationResult
-    from tvbo.utils import Bunch
 
     starts = Bunch(
         loss_trajectory=np.zeros((2, 1, 3)),

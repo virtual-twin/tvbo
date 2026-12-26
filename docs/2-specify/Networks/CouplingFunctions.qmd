@@ -174,7 +174,7 @@ A network of such a model that declares no coupling gets the required one; for e
 
 ```python
 import warnings
-from tvbo.specify.elaboration import DeviatingCouplingWarning
+from tvbo.specify.elaboration.elaborate import DeviatingCouplingWarning
 
 warnings.simplefilter("ignore", DeviatingCouplingWarning)
 ```

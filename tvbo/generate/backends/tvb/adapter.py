@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.generate.backends.base import dense_matrix, edge_needs, refuse_declared_delays, require_edge_attributes
+from tvbo.specify import datamodel as tvbo_datamodel
 
 if TYPE_CHECKING:
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
 
 def _to_scalar(val):
@@ -128,7 +128,7 @@ def _sv_ic_range(sv):
 
 def _sv_clamp(sv):
     """Return a state variable's hard-clamp domain (TVB ``state_variable_boundaries``), or None."""
-    from tvbo.utils import domain_enforcement
+    from tvbo.specify.elaboration.values import domain_enforcement
 
     dom = getattr(sv, "domain", None)
     return dom if (dom is not None and domain_enforcement(dom) == "clamp") else None
@@ -625,11 +625,10 @@ def _load_projection_monitor_sensors(observation, tvb_class_name, kwargs):
         import numpy as np
 
         from tvbo import Network
+        from tvbo.explore.database import database_dir
 
-        # Resolve path relative to database/networks if not absolute
         if not os.path.isabs(sensor_path):
-            db_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "database", "networks")
-            sensor_path = os.path.join(db_dir, sensor_path)
+            sensor_path = str(database_dir("Network") / sensor_path)
 
         net = Network.from_file(sensor_path)
         sensor_cls = _SENSOR_TYPES.get(tvb_class_name)
@@ -740,7 +739,7 @@ def from_tvb_h5(h5_path) -> Network:
 
 def _network_from_arrays(weights, lengths, labels, centres, *, label: str, node_parameters: dict | None = None) -> Network:
     """A region Network from TVB's arrays (`Network.from_matrix`), each node at its centre with any TVB array that holds one entry per node as a node parameter."""
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     net = Network.from_matrix(weights, lengths, labels=[str(name) for name in labels], label=label)
     per_node = {name: values for name, values in (node_parameters or {}).items() if len(values) == len(net.nodes)}
@@ -825,7 +824,7 @@ def from_tvb_surface(connectivity, surface, region_mapping):
     tuple[Network, Network]
         ``(region_network, surface_network)``
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     region_net = from_tvb(connectivity)
 

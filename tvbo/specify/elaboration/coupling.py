@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 PLACEHOLDERS = ("x_j", "x_i")
 """The names that stand for a coupling's gathered states at the source (``x_j``) and its local states at the target (``x_i``), never for a state that happens to be called ``x``."""

@@ -3,7 +3,7 @@
 
 """What each simulation backend can do, as a table or a figure, read from the backend records the workflow planner and the refusals themselves consult.
 
-Rows are the backends the curated tool records declare that perform a task (`tvbo.classes.software.Backend`), tool by tool, so that the backends one tool hosts sit together. Columns are grouped: the integration problems and study tasks a backend performs (``tvbo:SimulationTask`` individuals), the sweep axes it batches inside one job rather than fanning them out as separate jobs, and capability classes, each marked when the backend declares any of its members, so the comparison reads "compiled execution" rather than one toolbox's mechanism. A capability outside every class (how a backend is built rather than what it can do) is not shown. No mark is written by hand: the output is what the installed tvbo can do.
+Rows are the backends the curated tool records declare that perform a task (`tvbo.specify.datamodel.Backend`), tool by tool, so that the backends one tool hosts sit together. Columns are grouped: the integration problems and study tasks a backend performs (``tvbo:SimulationTask`` individuals), the sweep axes it batches inside one job rather than fanning them out as separate jobs, and capability classes, each marked when the backend declares any of its members, so the comparison reads "compiled execution" rather than one toolbox's mechanism. A capability outside every class (how a backend is built rather than what it can do) is not shown. No mark is written by hand: the output is what the installed tvbo can do.
 """
 
 from __future__ import annotations
@@ -42,8 +42,7 @@ SWEEP_GROUP = "Batched axes"
 
 def columns() -> tuple[list[str], list[tuple[str, list[tuple[str, list[bool]]]]]]:
     """The backend labels, and the matrix as ``(group, [(column, one flag per backend)])``."""
-    from tvbo.classes.software import Backend
-    from tvbo.specify.datamodel import SweepAxisKind
+    from tvbo.specify.datamodel import Backend, SweepAxisKind
 
     backends = [b for b in Backend.every() if b.performs]
     groups = [

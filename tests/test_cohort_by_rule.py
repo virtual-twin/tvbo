@@ -11,8 +11,8 @@ import pytest
 import yaml
 
 from tvbo.run.analysis.statistics import GROUPINGS
-from tvbo.specify.sources.cohort import cohort_members, find_cohort
 from tvbo.specify.datamodel import CohortGrouping, Dataset
+from tvbo.specify.sources.cohort import cohort_members, find_cohort
 
 SUBJECTS = [f"s{i:02d}" for i in range(12)]
 SCORE = np.array([5.0, 1.0, 9.0, 2.0, 30.0, 3.0, 8.0, 4.0, 7.0, 6.0, 10.0, 60.0])
@@ -285,7 +285,7 @@ def test_a_phenotype_row_without_a_participant_is_refused_by_its_row(tmp_path):
 
 def test_a_rule_leaves_no_identifier_in_the_record(tmp_path):
     """The dataset as a recipe or a report states it holds the rule and the paths, and nobody's identifier."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     ds = Dataset(
         dataset_id="toy",

@@ -8,10 +8,9 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo.specify.sources import cohort
 from tvbo.specify.datamodel import Dataset
-from tvbo.utils import to_dict
-from tvbo.specify.sources import yaml_loader
+from tvbo.specify.records import to_dict
+from tvbo.specify.sources import cohort, yaml_loader
 
 IDS = ["s03", "s01", "s07"]
 
@@ -28,7 +27,7 @@ def test_typed_members_are_returned_in_declared_order(tmp_path):
 
 def test_a_typed_cohort_dumps_its_keys_in_the_order_it_had_while_members_was_required():
     """``members`` stays ahead of ``label`` and ``description`` in a dumped cohort, so a recipe that types its lists dumps to the bytes it dumped to before the file and rule slots."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     typed = {"cohort_id": "finished", "label": "Finished", "description": "Every finished subject.", "members": ["s03", "s01"]}
     dataset = Dataset(dataset_id="toy_sc", cohorts=[typed])

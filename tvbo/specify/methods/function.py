@@ -21,17 +21,17 @@ from collections.abc import Callable
 import sympy
 from sympy import Eq, IndexedBase, Lambda, Symbol, lambdify
 
-from tvbo.specify.methods._runtime import Catalogued
 from tvbo.specify.equations.text import mathematical_values
+from tvbo.specify.methods._runtime import Catalogued
 
 
-class FunctionBehaviour(Catalogued):
+class FunctionMethods(Catalogued):
     """Everything a declared function does."""
 
     @classmethod
     def from_python(cls, function_instance, **kwargs):
         """Create Function from a Python callable."""
-        from tvbo.classes.observation import functioninstance2metadata
+        from tvbo.specify.sources.ontology import functioninstance2metadata
 
         kwargs = functioninstance2metadata(function_instance, **kwargs)
         return cls(**kwargs)
@@ -39,7 +39,7 @@ class FunctionBehaviour(Catalogued):
     @classmethod
     def from_ontology(cls, ontology_instance, **kwargs):
         """Create Function from an ontology instance."""
-        from tvbo.classes.observation import functioninstance2metadata
+        from tvbo.specify.sources.ontology import functioninstance2metadata
 
         kwargs = functioninstance2metadata(ontology_instance, **kwargs)
         return cls(**kwargs)
@@ -90,7 +90,7 @@ class FunctionBehaviour(Catalogued):
     @property
     def _requirements(self) -> list:
         """The packages this function's own ``environment`` lists."""
-        from tvbo.utils import environment_requirements
+        from tvbo.specify.sources.code_source import environment_requirements
 
         return environment_requirements(self)
 
@@ -147,7 +147,7 @@ class FunctionBehaviour(Catalogued):
         Returns:
             Mapping from each parameter name (or `Symbol`) to its value.
         """
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         declared = keyed_items(getattr(self.equation, "parameters", None), "parameters")
         return {Symbol(k) if key_as_symbol else k: v.value for k, v in declared}
@@ -155,7 +155,7 @@ class FunctionBehaviour(Catalogued):
     @property
     def argument_names(self) -> list[str]:
         """The names of this function's formal arguments in declared order."""
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         return [str(name) for name, _ in keyed_items(getattr(self, "arguments", None), "arguments")]
 
@@ -243,8 +243,8 @@ class FunctionBehaviour(Catalogued):
             return 1/(1 + jnp.exp(-x))
         """
         # Lazy import to avoid circular dependency
-        from tvbo.generate.printing.functions import generate_function
         from tvbo.generate.formats import refuse_code_in_record
+        from tvbo.generate.printing.functions import generate_function
 
         refuse_code_in_record(self, format, user_functions or ())
         return generate_function(
@@ -397,7 +397,7 @@ class FunctionBehaviour(Catalogued):
         if plotting_kwargs is None:
             plotting_kwargs = {}
         function = self.execute(format=format)
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         args = keyed_items(getattr(self, "arguments", None), "arguments")
         if len(args) == 1:
@@ -504,8 +504,8 @@ class FunctionBehaviour(Catalogued):
         return f"Function({self.name!r}, equation={rhs!r})"
 
 
-class LossFunctionBehaviour(FunctionBehaviour):
-    """A loss function is a function with an aggregation: everything `FunctionBehaviour` does, plus how a per-element loss is reduced to a scalar."""
+class LossFunctionMethods(FunctionMethods):
+    """A loss function is a function with an aggregation: everything `FunctionMethods` does, plus how a per-element loss is reduced to a scalar."""
 
     CATEGORY = "Function"
     """Loss functions are filed with the functions they are; the database has no category of its own for them."""
@@ -554,8 +554,8 @@ class LossFunctionBehaviour(FunctionBehaviour):
         >>> print(loss.render_code(inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
         """
         # Lazy import to avoid circular dependency
-        from tvbo.generate.printing.functions import generate_loss_function
         from tvbo.generate.formats import refuse_code_in_record
+        from tvbo.generate.printing.functions import generate_loss_function
 
         functions = {*(user_functions or ()), *(inner_func_names or ())}
         inferred = self.equation.rhs or "" if self.equation and not self.arguments else ""

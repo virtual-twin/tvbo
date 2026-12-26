@@ -1,9 +1,9 @@
 """Ontology-backed metadata, code generation and factories for :class:`Integrator`.
 
-Attached to the generated classes by name (``IntegratorBehaviour`` -> ``Integrator``).
+Attached to the generated classes by name (``IntegratorMethods`` -> ``Integrator``).
 Only schema fields are ever stored; everything derived from the ontology is a property, so an integrator can be serialized at any point without carrying runtime state.
 
-Population from the ontology is NOT done at construction. It is :meth:`IntegratorBehaviour.enrich`, called explicitly and idempotent, so that resolving an integrator against the ontology stays an act the caller asks for rather than the cost of naming one. The wrapper this replaces called it from ``__init__``, which meant it ran for a directly constructed integrator and not for a loaded one; the loaded path compensated with its own call, and that call is now the only one.
+Population from the ontology is NOT done at construction. It is :meth:`IntegratorMethods.enrich`, called explicitly and idempotent, so that resolving an integrator against the ontology stays an act the caller asks for rather than the cost of naming one. The wrapper this replaces called it from ``__init__``, which meant it ran for a directly constructed integrator and not for a loaded one; the loaded path compensated with its own call, and that call is now the only one.
 
 A mixin *can* hook construction — see :mod:`tvbo.specify.methods` on validators and ``model_post_init``. This one deliberately does not.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 from tvbo.specify.methods._runtime import Catalogued
 
 
-class IntegratorBehaviour(Catalogued):
+class IntegratorMethods(Catalogued):
     """Ontology metadata, rendering and loading for an integrator."""
 
     @property
@@ -30,7 +30,7 @@ class IntegratorBehaviour(Catalogued):
         import owlready2
 
         from tvbo.explore.ontology import owl as ontology
-        from tvbo.utils import integration_method
+        from tvbo.specify.elaboration.integration import integration_method
 
         if not isinstance(getattr(self, "method", None), str):
             return self.method if isinstance(self.method, owlready2.entity.ThingClass) else None
@@ -70,8 +70,8 @@ class IntegratorBehaviour(Catalogued):
 
         The same verb as :meth:`IriEnrichable.enrich`, and the same gap-filling contract, but its own implementation and no *key*: an integrator names an ontology method rather than a curated entity, so there is nothing for the database to answer and nothing to redirect the lookup at.
         """
-        from tvbo.specify.datamodel import DerivedVariable, Equation
         from tvbo.explore.ontology.owl import onto
+        from tvbo.specify.datamodel import DerivedVariable, Equation
 
         if source not in (None, "ontology"):
             raise ValueError(f"Integrator has no {source!r} to enrich from.")

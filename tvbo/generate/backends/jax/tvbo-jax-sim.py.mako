@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 <%
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     jaxcode = lambda expr: render_expression(expr, format='jax')
     # For rendering model objects (DerivedParameter, DerivedVariable, etc.)
     jaxcode_obj = lambda obj: experiment.dynamics.render_equation(obj, format='jax')
@@ -31,7 +31,7 @@
     n_transient = settle['n_transient']
     settling = f' + {n_transient}' if n_transient else ''
     from tvbo.generate.printing.template_helpers import gathered_state_indices
-    from tvbo.utils import coupling_parameters_path
+    from tvbo.specify.elaboration.connections import coupling_parameters_path
     cvar = gathered_state_indices(model, coupling)
     vois = [sv.name for sv in experiment.dynamics.state_variables.values() if getattr(sv, 'record', True)]
 
@@ -97,7 +97,7 @@ import logging
 
 import jax
 from tvbo.run.results.types import TimeSeries
-from tvbo.utils import Bunch
+from tvbo.common.pytree import Bunch
 ## Usefull shorthands
 import jax.numpy as jnp
 

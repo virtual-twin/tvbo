@@ -11,8 +11,8 @@ import pytest
 import xarray as xr
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources import dataref
 from tvbo.specify.sources.study_layout import study_path
 
 

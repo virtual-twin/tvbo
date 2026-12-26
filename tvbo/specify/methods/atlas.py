@@ -23,7 +23,7 @@ WHOLEBRAIN = "wholebrain"
 """The atlas a record names when it names none: one region and no files, so nothing is ever read for it."""
 
 
-class BrainAtlasBehaviour(Catalogued):
+class BrainAtlasMethods(Catalogued):
     """A brain atlas record, with the properties its own data files answer.
 
     SANDS entities are stored in ``self.terminology.entities`` — a schema-native ``dict[ParcellationEntityName, ParcellationEntity]`` produced by the loader (the ``entities`` slot uses ``inlined: true`` in the SANDS schema).

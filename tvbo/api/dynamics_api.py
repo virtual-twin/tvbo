@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
 from tvbo.explore.database import database_dir
-from tvbo.utils import to_dict, to_yaml
+from tvbo.specify.records import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/dynamics", tags=["dynamics"])
 
@@ -19,7 +19,7 @@ MODEL_DIR = database_dir("Dynamics")
 
 def _index_models() -> dict:
     """Build {name: (Dynamics, yaml_path)} index from tvbo/explore/database/models/."""
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     models = {}
     if not MODEL_DIR.exists():

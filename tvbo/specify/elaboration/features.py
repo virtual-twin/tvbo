@@ -17,10 +17,10 @@ def features(experiment) -> dict[str, list[str]]:
     A model rendered on its own carries only its own events, which are part of the model, so the events it names need nothing; an event without an affect, a condition that only marks a spike, changes no trajectory and needs nothing either.
     """
     from tvbo.generate.backends.base import dynamics_library, nodes_stating_values, parameter_starts
-    from tvbo.classes.network import realised_per_trial
     from tvbo.generate.formats.registry import StartKind
     from tvbo.specify.elaboration.stimuli import is_equation_of_time
-    from tvbo.utils import keyed_items
+    from tvbo.specify.methods.network import realised_per_trial
+    from tvbo.specify.records import keyed_items
 
     needed: dict[str, list[str]] = {}
 
@@ -75,7 +75,9 @@ def _run_needs(experiment, need) -> None:
     """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
     from tvbo.generate.backends.base import declared_node_count, delay_declaration, dynamics_library
     from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
-    from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas
+    from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
+    from tvbo.specify.records import keyed_items
 
     noise = getattr(getattr(experiment, "integration", None), "noise", None)
     for model in dynamics_library(experiment).values():
@@ -123,8 +125,8 @@ def refuse_unsupported(experiment, backend: str, supports: Collection[str] | Non
     Raises:
         NotImplementedError: The experiment needs a capability the backend lacks, or times one of its parts.
     """
-    from tvbo.classes.software import Backend
-    from tvbo.utils import keyed_items
+    from tvbo.specify.datamodel import Backend
+    from tvbo.specify.records import keyed_items
 
     nested = [
         f"{owner}.{name}"

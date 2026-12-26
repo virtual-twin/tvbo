@@ -106,7 +106,7 @@ def build(
     if not space:
         _common.info("No --space given; assuming the tractogram and parcellation are already co-registered in the same space.")
 
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     bids = {
         k: v

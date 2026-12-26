@@ -15,7 +15,7 @@ pytest.importorskip("optax")
 import jax.numpy as jnp
 import optax
 
-from tvbo.classes.optimization import optax_optimizer
+from tvbo.specify.elaboration.optimization import optax_optimizer
 
 _EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 
@@ -68,7 +68,7 @@ def test_a_clip_that_is_not_positive_is_refused(clip):
 
 def _single_stage(algorithm="adam", hyperparameters=None, **slots):
     """The curated RWW fit cut to its global stage, with *algorithm*, *hyperparameters* and any further stage slots."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     exp = SimulationExperiment.from_file(_EXP)
     stage = exp.optimizations["fc_fitting"].stages[0]
@@ -82,7 +82,7 @@ def _single_stage(algorithm="adam", hyperparameters=None, **slots):
 
 def test_the_code_renders_without_optax_installed(monkeypatch):
     """Rendering needs no backend: without optax the optimizer is checked when the generated script builds it."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     exp = SimulationExperiment.from_file(_EXP)
     monkeypatch.setitem(sys.modules, "optax", None)
@@ -121,7 +121,7 @@ def test_a_declared_clip_reaches_the_optimizer_of_its_stage():
 
 
 def test_a_clip_on_a_multi_stage_optimization_itself_is_refused_at_load():
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     exp = SimulationExperiment.from_file(_EXP)
     exp.optimizations["fc_fitting"].gradient_clip = 1.0

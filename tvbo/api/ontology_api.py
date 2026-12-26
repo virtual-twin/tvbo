@@ -9,9 +9,9 @@
 import owlready2 as owl
 from sympy import latex, symbols
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.explore.ontology import graph, query
 from tvbo.explore.ontology import owl as ontology
+from tvbo.specify.datamodel import SimulationExperiment
 
 G = graph.onto2graph(storid=True)
 onto = ontology.onto
@@ -245,8 +245,7 @@ class OntologyAPI:
                 }
                 ```
         """
-        from tvbo.classes.coupling import Coupling
-        from tvbo.classes.dynamics import Dynamics
+        from tvbo.specify.datamodel import Coupling, Dynamics
 
         md = dict(metadata)  # a shallow copy, so the caller's dict is not mutated
 

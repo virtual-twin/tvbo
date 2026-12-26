@@ -1,6 +1,6 @@
 """The behaviour of a `SimulationExperiment`: binding local dynamics, a network, coupling, integration settings, monitors and stimulation into one YAML-round-trippable object, configuring and resolving its coupling and delay metadata, rendering backend code, and running it on any supported backend.
 
-Attached to the generated ``SimulationExperiment`` by ``hatch_build``, so every construction path — a recipe, a study's experiment, a hand-built object — yields the one class. The public import location stays `tvbo.classes.experiment.SimulationExperiment`.
+Attached to the generated ``SimulationExperiment`` by ``hatch_build``, so every construction path — a recipe, a study's experiment, a hand-built object — yields the one class. The public import location stays `tvbo.specify.datamodel.SimulationExperiment`.
 """
 
 from __future__ import annotations
@@ -21,13 +21,16 @@ import xarray as xr
 from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
+from tvbo.common.log import ensure_configured
+from tvbo.common.pytree import Bunch
 from tvbo.generate import templates
+from tvbo.specify.elaboration.connections import edge_label, network_couplings
+from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.methods._runtime import Copyable, YamlDocument, _dm
 from tvbo.specify.methods.network import NoDelays, drawing_from, realised_per_trial
+from tvbo.specify.records import as_list, keyed_items, traverse_metadata
 from tvbo.specify.sources import cohort as _cohort
 from tvbo.specify.sources.matrix_io import _slot
-from tvbo.common.log import ensure_configured
-from tvbo.utils import Bunch, as_list, edge_label, initial_value, keyed_items, network_couplings, traverse_metadata
 from tvbo.specify.sources.origin import constructing_as_written, current_source_file
 
 _cfg_jax()
@@ -104,7 +107,7 @@ def _reject_unnamed(kind: str, entries) -> None:
 
     Every spelling an entry can be emitted under is checked, not just the key it is filed under. ``_resolve_events`` replaces an event's name with its ``target_variable`` when one is given, so checking the key alone let a recipe keyed ``drive`` reach codegen carrying the name ``flash burst``.
 
-    Every shape the schema allows is read, and a shape it does not allow raises rather than passing — see :func:`tvbo.utils.keyed_items`.
+    Every shape the schema allows is read, and a shape it does not allow raises rather than passing — see :func:`tvbo.specify.records.keyed_items`.
     """
     from tvbo.generate.printing.template_helpers import is_name
 
@@ -241,8 +244,8 @@ def _unit_name(unit) -> str:
 
 def _refuse_unanchored(ref, root, subject, where: str, source_file=None) -> None:
     """Raise, naming *where*, for a bound reference with no one value to read: another experiment's or an analysis's output when no results directory *root* is known, as for an experiment outside a study run without a results root, and a value saved per subject (:func:`tvbo.specify.sources.dataref.saved_per_subject`, :func:`tvbo.specify.sources.cohort.follows_run`) when no *subject* is running, which would read every subject's value stacked. A result of another study than the one *source_file* belongs to is none of this study's experiments (:func:`tvbo.run.workflow.reference_experiment`)."""
-    from tvbo.specify.sources.dataref import iri_scope, saved_per_subject
     from tvbo.run.workflow import reference_experiment
+    from tvbo.specify.sources.dataref import iri_scope, saved_per_subject
 
     source = reference_experiment(ref, source_file)
     if root is None and (source is not None or ref.analysis is not None or iri_scope(ref.iri)[0] is not None):
@@ -256,7 +259,7 @@ def _refuse_unanchored(ref, root, subject, where: str, source_file=None) -> None
 
 
 def _held_value(read, argument, where: str, directory=None):
-    """*read*, the value of the bound *argument*, as :meth:`SimulationExperimentBehaviour.arguments_bound` holds it: a scalar as the literal it is, an array as the :class:`tvbo.specify.sources.matrix_io.StagedArray` read from the file it is staged in under *directory* (:func:`tvbo.specify.sources.param_io.stage_array`). A source whose ``units`` are not the argument's ``unit`` and a scalar that is not finite are refused, naming *where*."""
+    """*read*, the value of the bound *argument*, as :meth:`SimulationExperimentMethods.arguments_bound` holds it: a scalar as the literal it is, an array as the :class:`tvbo.specify.sources.matrix_io.StagedArray` read from the file it is staged in under *directory* (:func:`tvbo.specify.sources.param_io.stage_array`). A source whose ``units`` are not the argument's ``unit`` and a scalar that is not finite are refused, naming *where*."""
     from tvbo.specify.sources.matrix_io import StagedArray
     from tvbo.specify.sources.param_io import stage_array
 
@@ -276,7 +279,7 @@ def _held_value(read, argument, where: str, directory=None):
     return StagedArray(f"_bound_{re.sub(r'[^0-9A-Za-z_]', '_', str(argument.name))}_{path.stem.split('.')[1]}", str(path))
 
 
-class SimulationExperimentBehaviour(Copyable, YamlDocument):
+class SimulationExperimentMethods(Copyable, YamlDocument):
     """The central runnable object in TVBO: a complete brain-network simulation spec.
 
     Bundles `dynamics`, `network` (with its `coupling`), `integration`, `observations`, and any analysis layers (stimulation, algorithms, explorations, …) into one declarative specification. The same instance can be:
@@ -319,8 +322,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def _spellings(cls, data, handler):
         """What an experiment's own constructor reads before the dialect: the ``dynamics`` mapping takes the conveniences every load path applies to a model and the curated record its ``iri`` names. The record is then validated within :func:`drawing_from` its ``execution.random_seed``, so a network built from a mapping, on construction or on assignment (where Pydantic hands this validator the record itself), draws its random subset from that seed."""
         if isinstance(data, dict) and isinstance(data.get("dynamics"), dict):
-            from tvbo.classes.dynamics import _resolve_dynamics_aliases
             from tvbo.specify.datamodel.dialect import expand_iri
+            from tvbo.specify.sources.yaml_loader import _resolve_dynamics_aliases
 
             dynamics = dict(data["dynamics"])
             _resolve_dynamics_aliases(dynamics)
@@ -415,7 +418,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """Create a SimulationExperiment from a Pydantic model instance.
 
         Args:
-            pyd_obj: A Pydantic BaseModel instance (e.g., from tvbo.specify.datamodel.tvbopydantic)
+            pyd_obj: A Pydantic BaseModel instance (e.g., from tvbo.specify.datamodel)
 
         Returns:
             SimulationExperiment instance
@@ -450,7 +453,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Returns:
             A new `SimulationExperiment` populated from the file.
         """
-        from tvbo.utils import register_recipe_code_paths
+        from tvbo.specify.sources.code_source import register_recipe_code_paths
         from tvbo.specify.sources.origin import loading_from
 
         with loading_from(filepath) as source_file:
@@ -464,7 +467,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         A curated model may ship the helper functions its pipeline calls; they are collected into a fresh sink, so an experiment with no iri-referenced model keeps its functions table untouched, and a function the experiment already declares wins.
         """
-        from tvbo.classes.observation import populate_observation_from_iri
+        from tvbo.specify.methods.observation import populate_observation_from_iri
 
         sink: dict = {}
         for _, observation in keyed_items(getattr(self, "observations", None), "observations"):
@@ -534,14 +537,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             session: The label of the `ses-` entity of that subject whose values are laid over it, if any.
 
         Returns:
-            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset, and the modules its callables name importable from the dataset's `code/` where it has one (`tvbo.utils.register_recipe_code_paths`).
+            A new `SimulationExperiment`, each file its description names by BIDS URI read from the dataset, and the modules its callables name importable from the dataset's `code/` where it has one (`tvbo.specify.sources.code_source.register_recipe_code_paths`).
 
         Raises:
             FileNotFoundError: The dataset has no such subject or session.
             ValueError: A session is named without its subject.
         """
         from tvbo.share.bids import read_description
-        from tvbo.utils import register_recipe_code_paths
+        from tvbo.specify.sources.code_source import register_recipe_code_paths
 
         description = read_description(dataset, simulation, subject, session)
         register_recipe_code_paths(Path(dataset) / "dataset_description.json")
@@ -679,8 +682,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         import sympy as sp
         from sympy import IndexedBase
 
-        from tvbo.specify.equations.symbols import symbol_in
         from tvbo.specify.elaboration.coupling import wiring
+        from tvbo.specify.equations.symbols import symbol_in
 
         if delays:
             indexed = True
@@ -703,9 +706,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         scope = self.dynamics.get_symbolic_elements(time_dependent=evaluate)
         if indexed:
-            from tvbo.specify.methods.coupling import CouplingBehaviour
+            from tvbo.specify.methods.coupling import CouplingMethods
 
-            i, _, _, _, local = CouplingBehaviour._edge_indexing(delays)
+            i, _, _, _, local = CouplingMethods._edge_indexing(delays)
             indexable = list(self.dynamics.state_variables) + list(self.dynamics.derived_variables)
             subs_index = {scope[str(name)]: local(str(name)) for name in indexable if str(name) in scope}
             per_node = self._node_varying(dyn_sym["derived_parameters"])
@@ -751,9 +754,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         }
 
     def _node_varying(self, derived_parameters) -> set[str]:
-        """The names of the model's parameters that take a value per node, by their declared layout (:func:`tvbo.classes.optimization.layout`) or a node of the network setting them, and of every derived parameter among *derived_parameters* that reads one."""
-        from tvbo.classes.optimization import layout
+        """The names of the model's parameters that take a value per node, by their declared layout (:func:`tvbo.specify.elaboration.optimization.layout`) or a node of the network setting them, and of every derived parameter among *derived_parameters* that reads one."""
         from tvbo.specify.elaboration.dims import N_NODES
+        from tvbo.specify.elaboration.optimization import layout
 
         varying = {str(name) for name, p in (self.dynamics.parameters or {}).items() if layout(p)[:1] == (N_NODES,)}
         varying |= {
@@ -767,12 +770,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     @property
     def noise_sigma_array(self) -> np.ndarray:
-        """Each state variable's noise amplitude, one entry per state variable in model order, as `tvbo.utils.noise_sigmas` reads it off the dynamics and the integration's noise.
+        """Each state variable's noise amplitude, one entry per state variable in model order, as `tvbo.specify.elaboration.noise.noise_sigmas` reads it off the dynamics and the integration's noise.
 
         Raises:
             ValueError: The integration's noise targets a name that is not a state variable of the model.
         """
-        from tvbo.utils import noise_sigmas
+        from tvbo.specify.elaboration.noise import noise_sigmas
 
         return np.array(list(noise_sigmas(self.dynamics, getattr(self.integration, "noise", None)).values()))
 
@@ -783,7 +786,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Raises:
             ValueError: The integration's noise targets a name that is not a state variable of the model.
         """
-        from tvbo.utils import noise_sigmas
+        from tvbo.specify.elaboration.noise import noise_sigmas
 
         sigmas = noise_sigmas(self.dynamics, getattr(self.integration, "noise", None))
         return {name: sigma for name, sigma in sigmas.items() if sigma > 0}
@@ -792,12 +795,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run_noise(self):
         """The noise process a run draws from, or ``None`` for a deterministic run.
 
-        That on the state variables a noise drives (`tvbo.utils.noise_processes`), whose amplitudes may differ and whose process is one per run, and the integration's as declared where none is driven.
+        That on the state variables a noise drives (`tvbo.specify.elaboration.noise.noise_processes`), whose amplitudes may differ and whose process is one per run, and the integration's as declared where none is driven.
 
         Raises:
             NotImplementedError: The state variables are driven by processes of different kinds or correlation times.
         """
-        from tvbo.utils import noise_processes
+        from tvbo.specify.elaboration.noise import noise_processes
 
         declared = self.integration.noise_wrapper
         processes = noise_processes(self.dynamics, declared)
@@ -848,7 +851,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         else:
             from pathlib import Path as _Path
 
-            from tvbo.utils import to_yaml as _to_yaml
+            from tvbo.specify.records import to_yaml as _to_yaml
 
             network = getattr(self, "network", None)
             folder = _Path(filepath).parent if filepath else None
@@ -868,7 +871,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     def elaborate(self):
         """This experiment with what it leaves implicit stated, as a new record; this one is left as it was (`tvbo.specify.elaboration.elaborate`)."""
-        from tvbo.specify.elaboration import elaborate
+        from tvbo.specify.elaboration.elaborate import elaborate
 
         return elaborate(self)
 
@@ -944,7 +947,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         Array-valued constants (e.g. the Stefanescu-Jirsa per-mode coupling vectors/matrices) arrive as nested Python lists from the metadata. The JAX backend evaluates the dfun with these values as ``_p`` leaves, and ``scalar * list`` raises ``TypeError`` under JAX. Wrapping them as ndarrays makes ``SimulationState.convert_dtype`` emit real ``jnp`` arrays (an ndarray is a single pytree leaf, whereas a list is traversed element-wise). Recurses through the nested ``dynamics``/``coupling`` Bunches; scalars and existing arrays are left untouched.
         """
-        from tvbo.utils import is_array_valued
+        from tvbo.specify.elaboration.values import is_array_valued
 
         def _walk(container):
             for key, value in list(container.items()):
@@ -981,9 +984,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Raises:
             ValueError: If `format` is not one of the supported backends.
         """
-        from tvbo.classes.software import Backend
         from tvbo.generate.printing import templater
         from tvbo.run.results.types import TimeSeries
+        from tvbo.specify.datamodel import Backend
 
         experiment = self.elaborate()
         key = Backend.of(format).key
@@ -1308,8 +1311,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     def _refuse_per_subject_reads_on_device(self, results_root=None) -> None:
         """Raise before an on-device cohort run reads something one subject at a time (:func:`tvbo.run.workflow.refuse_per_subject_reads_on_device`): a cohort through a reference that follows the run, or an experiment whose saved result under the run's results directory is one shard per subject."""
-        from tvbo.specify.sources import dataref as _dref
         from tvbo.run import workflow as _wf
+        from tvbo.specify.sources import dataref as _dref
 
         source_file = getattr(self, "_source_file", None)
         root = _dref.reference_results_root(results_root, Path(source_file).parent if source_file else None)
@@ -1593,7 +1596,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
 
-        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.classes.software.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
+        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.specify.datamodel.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
 
         Args:
             format: Backend identifier selecting how to run the experiment. When omitted, it is resolved from the experiment's declared ``execution.backend`` (e.g. a spiking model that sets ``brian2``), falling back to ``tvboptim``.
@@ -1613,9 +1616,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
         """
+        from tvbo.common.precision import computing_at
         from tvbo.generate.backends.base import require_observations
         from tvbo.run.study import declared_checked
-        from tvbo.common.precision import computing_at
 
         x64 = kwargs.pop("enable_x64", None)
         self._activate_subject(kwargs)
@@ -1673,10 +1676,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         format = self._backend(format)
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
-        from tvbo.classes.software import Backend
         from tvbo.generate.formats.registry import refuse_code_in_record
         from tvbo.run.runners import RUNNERS
-        from tvbo.specify.elaboration import as_integrated
+        from tvbo.specify.datamodel import Backend
+        from tvbo.specify.elaboration.integration import as_integrated
 
         key = Backend.of(format).key
         integrated = as_integrated(experiment, format)
@@ -1793,7 +1796,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         )
 
     def network_realisations(self) -> dict[str, np.ndarray | None] | None:
-        """The weights and tract lengths of this experiment's network as realised for each trial of its largest ``n_trials`` ensemble (:meth:`tvbo.classes.network.Network.trial_realisations`), which the run hands the generated module as ``network_realisations``; None when the network is built once per run or no exploration runs more than one trial. A network that keeps a random subset of its source's nodes draws it from ``execution.random_seed`` in every realisation, as its build did."""
+        """The weights and tract lengths of this experiment's network as realised for each trial of its largest ``n_trials`` ensemble (:meth:`tvbo.specify.datamodel.Network.trial_realisations`), which the run hands the generated module as ``network_realisations``; None when the network is built once per run or no exploration runs more than one trial. A network that keeps a random subset of its source's nodes draws it from ``execution.random_seed`` in every realisation, as its build did."""
         n_trials = self._largest_n_trials()
         if not realised_per_trial(self.network) or n_trials < 2:
             return None
@@ -1881,7 +1884,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         They are evaluated at the saved iterates of a single-stage fit, so the experiment has to fit in one stage and the optimization must not refine the front of an exploration, whose seeds each run a fit of their own; and each must name an observation the experiment declares.
         """
-        from tvbo.classes.optimization import optimization_stages, seed_name
+        from tvbo.specify.elaboration.optimization import optimization_stages, seed_name
 
         optimizations = keyed_items(self.optimizations, "optimizations")
         if not any(getattr(optimization, "trajectory_observations", None) for _, optimization in optimizations):
@@ -1914,7 +1917,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         A loss whose ``callable`` names its ``module`` is imported from it; any other loss calls a Function the experiment declares under ``functions:``. A loss naming neither is refused here, naming the optimization and the missing function, rather than generated into a ``loss_fn`` that raises ``NameError`` on its first evaluation.
         """
-        from tvbo.classes.optimization import loss_callee
+        from tvbo.specify.elaboration.optimization import loss_callee
 
         declared = {str(name) for name, _ in keyed_items(self.functions, "functions")}
         for name, optimization in keyed_items(self.optimizations, "optimizations"):
@@ -1928,8 +1931,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 )
 
     def _validate_fit_controls(self) -> None:
-        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.classes.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.classes.optimization.refuse_unhonoured_fit_controls`)."""
-        from tvbo.classes.optimization import (
+        """Hold each algorithm's wall-time budget to a positive number of seconds, its budget to a caller that does not trace it (`tvbo.specify.elaboration.optimization.refuse_budget_under_a_trace`), its history interval and stage history to an algorithm that keeps such a history (`refuse_unkept_history`), its tracked quantities to names its history does not keep for itself (`refuse_reserved_tracks`), and each optimization's gradient clip, wall-time budget, history interval and multi-start declaration to what its fit honours (`tvbo.specify.elaboration.optimization.refuse_unhonoured_fit_controls`)."""
+        from tvbo.specify.elaboration.optimization import (
             refuse_budget_under_a_trace,
             refuse_nonpositive_budget,
             refuse_reserved_tracks,

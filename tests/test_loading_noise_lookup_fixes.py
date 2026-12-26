@@ -1,7 +1,7 @@
 """Loading, noise-amplitude, result-lookup and export contracts that used to hold only by accident.
 
 * An experiment is parsed once, and every mapping reaches the record in the order its author declared it; a dump and reparse between two parses sorted them alphabetically.
-* A noise amplitude is read by one reader, `tvbo.utils.noise_sigma`, whether it is spelled `sigma` or `nsig`, and reading it writes nothing back into the record.
+* A noise amplitude is read by one reader, `tvbo.specify.elaboration.noise.noise_sigma`, whether it is spelled `sigma` or `nsig`, and reading it writes nothing back into the record.
 * A result lookup that several saved runs answer raises instead of opening whichever sorts first; one that nothing answers still reads as "not run yet".
 * A BEP017 export writes every template edge under the name the store keys it by.
 * Only a class the registry files entries of offers the database lookups.
@@ -176,8 +176,8 @@ def _containers(results, *names):
 
 
 def test_a_report_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.specify.sources.dataref import AmbiguousContainerError
     from tvbo.report.document import report
+    from tvbo.specify.sources.dataref import AmbiguousContainerError
 
     _containers(tmp_path, "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
@@ -237,8 +237,8 @@ def test_an_unlabelled_template_edge_survives_a_bep017_export(tmp_path):
     import numpy as np
 
     from tvbo import Network
+    from tvbo.specify import datamodel as tvbo_datamodel
     from tvbo.specify.sources.converters import to_bep017
-    from tvbo.specify.datamodel import tvbo_datamodel
 
     weights = np.arange(9, dtype="float32").reshape(3, 3)
     net = Network(nodes=[tvbo_datamodel.Node(id=i, label=f"r{i}") for i in range(3)], edges=[], number_of_nodes=3)

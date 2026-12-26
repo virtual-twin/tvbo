@@ -15,7 +15,7 @@ pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
 
-TEMPLATES = database_path.parent / "templates" / "tvboptim"
+TEMPLATES = database_path.parents[1] / "generate" / "backends" / "tvboptim"
 
 # Names that hold a callable straight from `prepare()`, in both the local and the `sim_result.<name>` spelling. Invoking one of these directly runs the solve interpreted.
 PREPARED = ("model_fn", "post_model_fn", "model_fn_init", "_stream_fn", "stream_fn")

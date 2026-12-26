@@ -14,9 +14,9 @@ import numpy as np
 import xarray as xr
 from scipy import sparse
 
+from tvbo.generate.formats.registry import ArrayFormat, array_format_for, register_array_format, resolve_array_format
 from tvbo.specify.sources import matrix_io
 from tvbo.specify.sources.matrix_io import ArrayInfo
-from tvbo.generate.formats.registry import ArrayFormat, array_format_for, register_array_format, resolve_array_format
 
 CANONICAL_EDGE_DIMS = ("target", "source")
 """The dims of every edge matrix a Network holds: row = receiving node, column = sending node."""

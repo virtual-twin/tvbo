@@ -160,7 +160,7 @@ def test_declaring_the_network_again_gives_the_same_realisations(load):
 
 
 def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builders):
-    from tvbo.classes.network import trial_seed
+    from tvbo.specify.methods.network import trial_seed
 
     experiment = load(_spec())
     realised = experiment.network_realisations()
@@ -172,7 +172,7 @@ def test_trial_k_is_the_builder_called_with_the_seed_derived_for_k(load, builder
 
 
 def test_a_seeded_shuffle_per_trial_permutes_the_base_network(load, builders):
-    from tvbo.classes.network import trial_seed
+    from tvbo.specify.methods.network import trial_seed
 
     base = builders.fixed()["weights"]
     realised = load(_spec("fixed", seed=None, transforms=SHUFFLE)).network_realisations()["weights"]
@@ -247,8 +247,8 @@ def test_an_experiment_realised_per_trial_writes_each_trials_network(load):
 
 @pytest.mark.parametrize("reference", ["network.instrength", "network.edges.weight", "network.edges.length"])
 def test_a_produced_constant_reading_what_varies_per_trial_is_refused_by_name(load, reference):
-    from tvbo.specify.sources import param_io
     from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
+    from tvbo.specify.sources import param_io
 
     network = load(_spec()).network
     producer = FunctionCall(
@@ -259,8 +259,8 @@ def test_a_produced_constant_reading_what_varies_per_trial_is_refused_by_name(lo
 
 
 def test_a_produced_constant_reading_the_node_data_is_served(load):
-    from tvbo.specify.sources import param_io
     from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
+    from tvbo.specify.sources import param_io
 
     param_io.clear_cache()
     producer = FunctionCall(
@@ -288,8 +288,7 @@ def test_a_weight_axis_beside_a_network_built_per_trial_is_refused(load):
 
 def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
     """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a network realised per trial."""
-    from tvbo.specify.elaboration import refuse_unsupported
-    from tvbo.specify.elaboration.features import RUN_NEEDS
+    from tvbo.specify.elaboration.features import RUN_NEEDS, refuse_unsupported
 
     refuse_unsupported(load(_spec(realisation="")), "probe", supports=["ParameterStartNode", "NodeValues", *RUN_NEEDS])
     with pytest.raises(
@@ -301,7 +300,7 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
 
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):
     """Written as a result's provenance writes it (``freeze_yaml`` under ``get_network_stem``) and read as a reference to the run's network reads it (``network_companion_path``, ``load_network``)."""
-    from tvbo.classes.network import realised_per_trial, trial_seed
+    from tvbo.specify.methods.network import realised_per_trial, trial_seed
     from tvbo.specify.sources.dataref import network_companion_path
     from tvbo.specify.sources.network_io import load_network
 

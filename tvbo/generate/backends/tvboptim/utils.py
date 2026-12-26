@@ -29,21 +29,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.specify.elaboration.dims import (
-    EDGE_DIMS,
-    PositionalPairing,
-    axis_symbols,
-    broadcast_by_name,
-    declared_output_dims,
-    expression_dims,
-    text_arguments,
-)
-from tvbo.generate.printing.templater import canonical_observation_ref, model_names
 from tvbo.generate.formats.registry import StartKind
-from tvbo.specify.equations.expression import parse_eq, states_an_expression
-from tvbo.specify.equations.text import mathematical_values, sympify
-from tvbo.specify.elaboration.coupling import bind, is_list_expression, wiring
-from tvbo.specify.elaboration.elaborate import network_writers
 from tvbo.generate.printing.template_helpers import (  # noqa: F401  re-exported for the mako templates
     array_literal,
     distribution_family,
@@ -55,15 +41,24 @@ from tvbo.generate.printing.template_helpers import (  # noqa: F401  re-exported
     samples_over_time,
 )
 from tvbo.generate.printing.template_helpers import safe_name as _base_safe_name
-from tvbo.utils import (  # noqa: F401  re-exported for the mako templates
-    _NETWORK_EDGE_ALIASES,
-    NOISE_SCOPE,
-    as_list,
-    edge_label,
-    is_array_valued,
-    keyed_items,
-    noise_processes,
+from tvbo.generate.printing.templater import canonical_observation_ref, model_names
+from tvbo.specify.elaboration.connections import edge_label
+from tvbo.specify.elaboration.coupling import bind, is_list_expression, wiring
+from tvbo.specify.elaboration.dims import (
+    EDGE_DIMS,
+    PositionalPairing,
+    axis_symbols,
+    broadcast_by_name,
+    declared_output_dims,
+    expression_dims,
+    text_arguments,
 )
+from tvbo.specify.elaboration.elaborate import network_writers
+from tvbo.specify.elaboration.noise import NOISE_SCOPE, noise_processes
+from tvbo.specify.elaboration.values import is_array_valued
+from tvbo.specify.equations.expression import parse_eq, states_an_expression
+from tvbo.specify.equations.text import mathematical_values, sympify
+from tvbo.specify.records import as_list, keyed_items
 
 # Basic Helpers
 
@@ -125,7 +120,7 @@ def data_source_arrays(experiment: Any) -> dict:
 
     A ``data_source`` naming a Network YAML is a projection: an EEG/MEG gain, a sensor array, any matrix that links the simulated nodes to something else. Each entry records the path and the edge to read, never the numbers -- the generated module loads them once at run time, so the array is a traced constant inside the observable instead of a file the pipeline opens per cell. Paths stay as declared and are resolved against the spec directory at run time, which is what lets the same module run from the study and from an emitted kit whose ``spec/`` holds the frozen companion.
 
-    Returns ``{key: {"path": str, "edge": str, "observation": str}}``. Keyed by edge label, so two observations projecting through the same gain share one bound array; two naming the same edge of *different* networks are a name collision the pipeline reference ``data_source.<key>`` cannot resolve, and raise here rather than binding whichever came last. The collection is read through :func:`tvbo.utils.keyed_items`, so either spelling of it is read.
+    Returns ``{key: {"path": str, "edge": str, "observation": str}}``. Keyed by edge label, so two observations projecting through the same gain share one bound array; two naming the same edge of *different* networks are a name collision the pipeline reference ``data_source.<key>`` cannot resolve, and raise here rather than binding whichever came last. The collection is read through :func:`tvbo.specify.records.keyed_items`, so either spelling of it is read.
     """
     out: dict[str, dict] = {}
     for name, obs in keyed_items(getattr(experiment, "observations", None), "observations"):
@@ -170,7 +165,7 @@ def forward_traced_observations(observations: dict, functions: Mapping | None = 
 def has_host_pipeline(observations: Any) -> bool:
     """True when any of *observations* reaches a host callable in its pipeline.
 
-    The collection is read through :func:`tvbo.utils.keyed_items`, so either spelling of it is read.
+    The collection is read through :func:`tvbo.specify.records.keyed_items`, so either spelling of it is read.
     """
     return any(
         pipeline_stage_is_host(stage)
@@ -646,7 +641,7 @@ def resolve_optimization_starts(
 
     Refused: an exploration axis that does not sweep one of the free parameters whole, a draw for a free parameter without finite bounds, and repetitions on an experiment without noise, where every repetition would integrate the same trajectory.
     """
-    from tvbo.classes.optimization import seed_name
+    from tvbo.specify.elaboration.optimization import seed_name
 
     starts = optimization.starts
     name = str(optimization.name)
@@ -992,7 +987,7 @@ def refuse_interpolated_delay_function(network, every_coupling: bool = False) ->
 
     The function is evaluated once before the graph is built, a rounding for one, and has no slope for an interpolated delay to follow. A stored ``delay`` layer is read as it is and passes.
     """
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     transforms_for = get_attr(network, "transforms_for", None)
     if not callable(transforms_for) or not transforms_for("delay"):
@@ -1018,7 +1013,7 @@ def length_clock_factor(experiment) -> float:
 
     The graph's ``lengths`` leaf holds lengths on that clock and its ``speed`` leaf the speed as declared, so a swept or fitted conduction speed stays in its own unit. Every writer of the ``lengths`` leaf scales by this factor: `create_network`, a grid exploration axis on the tract lengths, and each trial's realisation of a network built anew per trial; a writer that does not (`_unscaled_writers`) is refused where the factor is not 1. With such a writer the units alone decide the factor (`Network.length_over_speed_factor`), since the lengths the run integrates are not the ones the network holds when it is rendered.
     """
-    from tvbo.classes.network import realised_per_trial
+    from tvbo.specify.methods.network import realised_per_trial
 
     network = get_attr(experiment, "network", None)
     if not (realised_per_trial(network) or network_writers(experiment, ("length",))):
@@ -1088,8 +1083,8 @@ def refuse_unrenderable_declared_delays(experiment) -> None:
 
     The emitted graph of such a network holds the stated delays themselves, computed once before it is built. A declared delay (`Network.declares_delays`) is read here once as the experiment integrates it (`SimulationExperiment.network_delays`): a ``delay`` layer in a unit that is no time, or one without values, is refused where the code is rendered and not met as an undelayed run. A layer read through a ``used:`` reference has no values until a run binds it and is read then. A network that declares its delays and is built anew for each trial (``realisation: trial``) is refused, because every trial would integrate the delays read from the first realisation. A `network.conduction_speed` or tract-length exploration axis, or a fitted conduction speed or tract length, would write a graph leaf that does not exist and move nothing, whether the delays are declared or stated on the edges. And a transform on ``delay`` under `interpolate_delays` is refused by `refuse_interpolated_delay_function`. A network that states no delay is not asked anything, and neither is one none of whose couplings is delayed, since nothing then reads a delay.
     """
-    from tvbo.classes.network import realised_per_trial
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.methods.network import realised_per_trial
 
     network = get_attr(experiment, "network", None)
     states_delays = get_attr(network, "states_delays", None)
@@ -1144,7 +1139,7 @@ def emitted_graph(network, has_delay: bool | None = None) -> tuple[bool, bool, s
 
     The run path hands the emitted code its weights in the form the emitted graph takes — a BCOO for a sparse graph, a dense array otherwise — and the two cannot disagree because both ask here. *has_delay* is read off the network's couplings when not given.
     """
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     if has_delay is None:
         has_delay = any(getattr(c, "delayed", False) for c in network_couplings(network).values())
@@ -1491,7 +1486,7 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
 
     from tvbo.generate.printing.code import render_expression
     from tvbo.generate.printing.transforms import edge_symbols, emit_env
-    from tvbo.utils import edge_label, transform_target
+    from tvbo.specify.elaboration.connections import edge_label, transform_target
 
     _source_dir = getattr(network, "_source_dir", None)
     node_vectors = getattr(network, "node_parameter_vectors", {}) or {}
@@ -1763,7 +1758,7 @@ def _reduction_init_value(sv: Any) -> float:
 
     An accumulator starts at its reduction identity (0.0 for a sum) and a memory state's init is irrelevant (it is overwritten on the first step), so 0.0 is the fallback — which is why this passes its own default rather than the model-state one. An observer that is a genuine ODE (the Balloon-Windkessel hemodynamics, whose blood inflow, volume and deoxyhaemoglobin rest at 1.0) declares ``initial_value`` and gets it.
     """
-    from tvbo.utils import initial_value
+    from tvbo.specify.elaboration.values import initial_value
 
     return initial_value(sv, default=0.0)
 
@@ -2970,7 +2965,7 @@ def _network_dims(obs: Any) -> tuple:
 
 
 def _analysis_dims(name: str, obs: Any, experiment: Any) -> dict[str, tuple]:
-    """The outputs analysis observation *name* writes, with their axes: those :data:`_ANALYSIS_OUTPUTS` gives its type, and for a ``gradient`` of a scalar with respect to one parameter that parameter's layout (:func:`tvbo.classes.optimization.fitted_dims`)."""
+    """The outputs analysis observation *name* writes, with their axes: those :data:`_ANALYSIS_OUTPUTS` gives its type, and for a ``gradient`` of a scalar with respect to one parameter that parameter's layout (:func:`tvbo.specify.elaboration.optimization.fitted_dims`)."""
     from types import SimpleNamespace
 
     analysis = get_attr(obs, "analysis")
@@ -2980,7 +2975,7 @@ def _analysis_dims(name: str, obs: Any, experiment: Any) -> dict[str, tuple]:
     wrt = [str(w) for w in as_list(get_attr(analysis, "wrt"))]
     if kind != "gradient" or len(wrt) != 1:
         return {}
-    from tvbo.classes.optimization import fitted_dims, fitted_parameters
+    from tvbo.specify.elaboration.optimization import fitted_dims, fitted_parameters
 
     entries = fitted_parameters(SimpleNamespace(name=name, free_parameters=wrt), experiment)
     return {name: fitted_dims(entries[0])} if entries else {}
@@ -4430,7 +4425,7 @@ def materialise_lazy_params(parameters: Any, experiment: Any = None) -> dict[str
 
 
 def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] | None:
-    """The covariance declared for the noise on a model (`tvbo.utils.noise_processes`), ready for the solver template to emit.
+    """The covariance declared for the noise on a model (`tvbo.specify.elaboration.noise.noise_processes`), ready for the solver template to emit.
 
     Mirrors the provenance rule every other array-valued quantity follows: a literal binds inline, while a sourced or produced matrix (the usual case — a projection operator, a connectome-derived structure) is materialised codegen-time to a content-addressed artifact and emitted as a lazy ``(file, key)`` the generated module reads at run time, so a large operator never enters the generated source.
 
@@ -4506,7 +4501,7 @@ def get_state_bounds(model: Any) -> tuple[list, list, bool]:
 
     import math
 
-    from tvbo.utils import domain_enforcement
+    from tvbo.specify.elaboration.values import domain_enforcement
 
     def _finite(b):
         """Whether a clamp bound is a finite real number (not None / ±inf).
@@ -4829,8 +4824,8 @@ def resolve_step_expression(
     """
     import sympy as sp
 
-    from tvbo.specify.elaboration.observation_sampling import tvb_iround
     from tvbo.specify.elaboration.dims import axis_symbols
+    from tvbo.specify.elaboration.observation_sampling import tvb_iround
     from tvbo.specify.equations.expression import parse_eq
 
     class _IRound(sp.Function):
@@ -4924,8 +4919,7 @@ def equation_step_code(
 
     The one rendering of such a step, which the materialised monitor and a streaming reducer that folds the same step both emit, so the two compute the same bits. *functions* are the experiment's functions by name, which the equation calls by name, *dims* are the input's axes, for an equation that names one, *bound* maps a symbol to the local that holds it, as an argument naming an earlier step's output does, and *laid_axes* the axes each symbol carries where the step's operands are laid by name (:class:`LaidEquation`).
     """
-    from tvbo.generate.printing import render_expression
-    from tvbo.generate.printing.code import render_verbatim
+    from tvbo.generate.printing.code import render_expression, render_verbatim
 
     functions = functions or {}
     expr = resolve_step_expression(
@@ -5057,7 +5051,7 @@ def get_observation_dependencies(obs_name: str, derived_obs_dict: dict[str, Any]
 
 
 def toposort_observations(obs_names: list[str], derived_obs_dict: dict[str, Any], all_observations: Any) -> list[str]:
-    """Dependency-order observations so any that lists another as a ``source`` is emitted AFTER that source — the same dependency-graph principle used for derived variables/parameters (see ``tvbo.classes.equation``). Independent observations keep their input order (stable / deterministic). Lives in the tvboptim adapter so the mako templates only call it rather than redefining the sort inline."""
+    """Dependency-order observations so any that lists another as a ``source`` is emitted AFTER that source — the same dependency-graph principle used for derived variables/parameters (see ``tvbo.specify.equations.dependencies``). Independent observations keep their input order (stable / deterministic). Lives in the tvboptim adapter so the mako templates only call it rather than redefining the sort inline."""
     sorted_obs: list[str] = []
     visited: set[str] = set()
     obs_set = set(obs_names)
@@ -5166,7 +5160,7 @@ def parse_loss_function(opt: Any) -> dict | None:
 
     Returns dict with: opt_name, func_name, module (the module ``func_name`` is imported from, ``None`` for a declared function), args, obs_refs, agg_over, agg_type or None if no loss defined.
     """
-    from tvbo.classes.optimization import loss_callee
+    from tvbo.specify.elaboration.optimization import loss_callee
 
     loss_call = getattr(opt, "loss", None)
     if not loss_call:
@@ -5236,7 +5230,7 @@ def refuse_misbound_arguments(experiment: Any) -> None:
     Raises:
         ValueError: Naming the optimization or exploration, the function with its parameters, and the first argument that is no positional parameter or is declared at another position than its parameter's.
     """
-    from tvbo.classes.optimization import loss_callee
+    from tvbo.specify.elaboration.optimization import loss_callee
 
     functions = functions_by_name(experiment)
     calls = [

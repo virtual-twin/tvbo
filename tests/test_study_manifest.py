@@ -650,8 +650,8 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
 
     Emitting anyway reported numbers the run did not produce, and exited 0. Every study's run reports whether its analysis stage held, and a tree run must act on that.
     """
-    from tvbo.share import study_manifest
     from tvbo.run import study as study_run
+    from tvbo.share import study_manifest
 
     emitted: list = []
     monkeypatch.setattr(study_run, "run_study", lambda *a, **k: False)

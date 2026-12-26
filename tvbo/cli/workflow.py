@@ -15,12 +15,11 @@ from typing import Annotated, Any
 
 import typer
 
-from tvbo.classes.software import Backend
+from tvbo.cli import _common
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
-from tvbo.utils import as_list, coerce_value
-
-from tvbo.cli import _common
+from tvbo.specify.datamodel import Backend
+from tvbo.specify.records import as_list, coerce_value
 
 app = typer.Typer(name="workflow", no_args_is_help=True)
 
@@ -47,13 +46,10 @@ BundleSelectOpt = Annotated[
 ]
 
 
-_TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "workflow"
-
-
 def _parse_overrides(items: list[str]) -> dict[str, Any]:
     """Parse ``--set slurm.account=foo`` / ``--set container=img`` style strings.
 
-    Accepts both ``key=value`` and the same with a leading ``--`` (for convenience when users pipe things in). Dotted keys are nested, and each value is coerced by :func:`tvbo.utils.coerce_value` (a JSON list or object such as a ``setup`` command list, a bool, an int, a float, else the raw string).
+    Accepts both ``key=value`` and the same with a leading ``--`` (for convenience when users pipe things in). Dotted keys are nested, and each value is coerced by :func:`tvbo.specify.records.coerce_value` (a JSON list or object such as a ``setup`` command list, a bool, an int, a float, else the raw string).
     """
     out: dict[str, Any] = {}
     records: list[dict[str, Any]] = []
@@ -116,7 +112,7 @@ def _study_experiments(spec: str, experiment: str | None):
 
 def _plan_for(study, exp, parsed: dict, *, spec: str, study_key, backend: str | None, engine: str, selector: str | None):
     """Plan *exp* under the study's workflow block, refined by the experiment's own block and then by the parsed ``--set`` overrides. An experiment an openMINDS graph names comes without its *study*, and is selected by its id from the study document the graph names."""
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     if study is None and getattr(exp, "_study_id", None):
         selector = str(exp.id)
@@ -213,11 +209,10 @@ def _print_plan_block(plan, *, show_study: bool = True) -> None:
             typer.echo(f"  - {o['key']}={o['value']!r}  ({o['source']})")
 
 
-def _render_template(rel: str, **ctx) -> str:
-    from mako.lookup import TemplateLookup
+def _render_template(name: str, **ctx) -> str:
+    from tvbo.generate.templates import lookup
 
-    lookup = TemplateLookup(directories=[str(_TEMPLATES)], strict_undefined=False, imports=["import os"])
-    return lookup.get_template(rel).render(now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
+    return lookup.get_template(name).render(now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
 
 
 _ARTEFACT_NAME = {
@@ -258,8 +253,8 @@ CONNECTOME = "network"
 
 def _networks_parameters_read(experiment) -> list[tuple[object, Path]]:
     """``(used, sidecar)`` for each parameter of *experiment* that reads a network's quantity through ``used:``, such as its node strengths: the reference, and the file of the network it names (:func:`tvbo.specify.sources.dataref.names_a_network`)."""
+    from tvbo.specify.records import traverse_metadata
     from tvbo.specify.sources.dataref import names_a_network
-    from tvbo.utils import traverse_metadata
 
     source_dir = experiment._reference_context()["source_dir"]
     found = []
@@ -280,9 +275,9 @@ def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[
 
     Each reference is rewritten through :func:`_rewrite`, which records it in *restore* — the caller owns that list and undoes it in a ``finally``, so a network that fails to resolve halfway through leaves no half-rewritten spec behind. A ``data_source`` path that does not resolve is fatal (:func:`_common.die`), like an unresolvable dataset file: silently keeping the author's path ships a kit that fails on every node.
     """
-    from tvbo.specify.sources.network_io import load_declared_network
     from tvbo.explore.database import database_dir
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
+    from tvbo.specify.sources.network_io import load_declared_network
 
     source_file = getattr(experiment, "_source_file", None)
     try:
@@ -330,8 +325,8 @@ def _stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> 
 
     The file is the one the authoring run reads (:func:`tvbo.specify.sources.param_io._resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.specify.sources.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`_bundle_script_artifacts`), and one that names no file is left to the run.
     """
+    from tvbo.specify.records import traverse_metadata
     from tvbo.specify.sources.param_io import _resolve_path
-    from tvbo.utils import traverse_metadata
 
     source_dir = experiment._reference_context()["source_dir"]
 
@@ -359,9 +354,9 @@ def _freeze_spec_yaml(
 
     A list the study keeps out of its recipe stays out of the frozen one. Subjects read from ``dataset.subjects_file``, whether or not the kit bundles the dataset's files, and the members of a bundled cohort read from ``members_file`` or admitted by a ``rule`` are written to files beside the frozen spec (:func:`_write_listing`) and the frozen dataset names those files, so the kit carries each list as data and its specification states no identifier the study's does not.
     """
-    from tvbo.specify.sources.cohort import dataset_subjects, find_cohort, lists_from_file
     from tvbo.specify.datamodel import Dataset
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
+    from tvbo.specify.sources.cohort import dataset_subjects, find_cohort, lists_from_file
 
     net = getattr(experiment, "network", None)
     has_net = _network_has_matrices(net)
@@ -451,7 +446,7 @@ def _file_safe(name) -> str:
 
 def _to_plain(entry) -> dict:
     """A subject entry as the mapping a list file states for it, without its identifier; a bare identifier states nothing more."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     return {} if isinstance(entry, str) else {k: v for k, v in to_dict(entry).items() if k != "subject_id"}
 
@@ -481,8 +476,8 @@ def _write_listing(spec_dir: Path, kind: str, ident, entries: list, written: dic
 
 def _fan_out_subjects(listed, fan_out: list[str]) -> dict:
     """The dataset's own entries for the subjects in *fan_out*, keyed by subject id in fan-out order; a subject the dataset does not list (one found by discovery) gets a bare ``Subject``."""
-    from tvbo.specify.sources.cohort import subject_entries
     from tvbo.specify.datamodel import Subject
+    from tvbo.specify.sources.cohort import subject_entries
 
     entries = subject_entries(listed)
     return {sid: entries.get(sid) or Subject(subject_id=sid) for sid in fan_out}
@@ -892,8 +887,8 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
         table_path,
         used_cohorts,
     )
-    from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
     from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
 
     source_dir = _study_run.spec_base(spec)
     by_name = {analysis_name(a): a for a in study_analyses(study)}
@@ -1099,9 +1094,7 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
 
     if engine == "nextflow":
         config = out_dir / "nextflow.config"
-        config.write_text(
-            _render_template("nextflow.config.mako", plan=plan, block=plan.engine_block), encoding="utf-8"
-        )
+        config.write_text(_render_template("nextflow.config.mako", plan=plan, block=plan.engine_block), encoding="utf-8")
         _common.info(f"wrote {config.relative_to(out_dir)}")
 
     # A single-task array writes the canonical result directly, so it needs no gather job.
@@ -1219,8 +1212,8 @@ def _shard_axes(plan, experiment) -> list[dict]:
 
 def _unsplittable(experiment) -> str | None:
     """Why the jobs of a partial fan, or the shards, of *experiment*'s sweep would not hold the points a run of the whole sweep writes, or None when they would: each job runs every exploration, a paired exploration keeps sweeping its other axes in full, an adaptive search runs a search of its own in each job, a sequential scan needs every point before the next, and an optimization seeded by the exploration fits each job's share alone."""
-    from tvbo.classes.optimization import seed_name
-    from tvbo.utils import keyed_items
+    from tvbo.specify.elaboration.optimization import seed_name
+    from tvbo.specify.records import keyed_items
 
     explorations = keyed_items(getattr(experiment, "explorations", None), "explorations")
     if len(explorations) > 1:
@@ -1519,8 +1512,8 @@ def _refuse_clashing_rules(exp_plans, kit_analyses: dict, figures) -> None:
 
 def _refuse_kit_cells(experiment, frozen: Path, key: str, networks: list) -> None:
     """Stop the emission where a whole-run cell of *experiment* would run otherwise from the spec the kit froze at *frozen* than from the study's own (:func:`tvbo.run.cells.refuse_kit_cells`), *networks* the network each cell built when its plan built it (:attr:`tvbo.run.workflow.WorkflowPlan.cell_networks`), naming the experiment by its *key*."""
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.run.cells import refuse_kit_cells
+    from tvbo.specify.datamodel import SimulationExperiment
 
     try:
         refuse_kit_cells(experiment, SimulationExperiment.from_file(frozen), networks)
@@ -1710,7 +1703,7 @@ def _emit_snakemake_study(
     # Figures are resolved BEFORE the Snakefile renders: their outputs join the default target (so `tvbo workflow submit` renders them right after the grid) and their code_modules bundle into code/ and are passed to each experiment and analysis rule that reads a `used:` transform (so plot.py imports and that transform resolve on a node).
     figs = _study_figures(study)
     fig_base = _figure_base_dir(study, out_dir)
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     # Figures inherit the study workflow WITH the `--set` overrides merged in (same effective config the experiment rules get), so a `--set slurm.venv=…`/partition/etc. reaches the render rule too — otherwise the figure runs in the wrong (system) interpreter.
     fig_workflow = deep_merge(_wf._as_plain_dict(getattr(study, "workflow", None)), parsed["merged"])
@@ -2424,8 +2417,8 @@ def finalize(
 
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.run.results.types import part_files, reassemble_experiment_results, write_dataset_description
     from tvbo.run.cells import axis_names
+    from tvbo.run.results.types import part_files, reassemble_experiment_results, write_dataset_description
 
     sidecar = spec
     if sidecar is None:

@@ -3,8 +3,8 @@
 A node's ``id`` is an identifier, not an index (`Network.node_index_map`): a network may number its nodes 10 and 20, and its edges then address them by those ids while the arrays are indexed by position. Indexing by id raised `IndexError` for initial states and silently dropped per-node parameters.
 """
 
-from tvbo.classes.network import Network
 from tvbo.generate.backends.tvboptim.utils import get_node_param_overrides, get_node_state_overrides
+from tvbo.specify.datamodel import Network
 
 
 def _network():

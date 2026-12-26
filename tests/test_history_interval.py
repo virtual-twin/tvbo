@@ -17,9 +17,9 @@ from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.types.parameter import Parameter as FitParameter
 
 from tvbo import SimulationExperiment, database_path
+from tvbo.generate.backends.tvboptim.callbacks import WallTimeCallback
 from tvbo.run.results.types import ExperimentResult, OptimizationResult
 from tvbo.specify.datamodel import AlgorithmStage, Exploration, OptimizationStarts, Parameter
-from tvbo.generate.backends.tvboptim.callbacks import WallTimeCallback
 
 _RWW = database_path / "experiments" / "RWW_BOLD_FC_Optimization.yaml"
 _EI = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
@@ -160,7 +160,7 @@ def test_an_interval_on_an_algorithm_inside_an_exploration_is_refused_at_load():
 
 
 def test_an_interval_on_an_algorithm_tuning_a_cohort_on_device_is_refused():
-    from tvbo.classes.optimization import refuse_unkept_history
+    from tvbo.specify.elaboration.optimization import refuse_unkept_history
 
     algorithms = {"fic": SimpleNamespace(save_every=3, includes=[])}
     refuse_unkept_history(algorithms, {}, cohort_on_device=False)
@@ -203,8 +203,8 @@ def test_the_step_coordinate_of_a_fit_holds_the_saved_step_numbers(fit, steps, t
 
 
 def test_the_step_coordinate_of_a_multi_start_fit_holds_the_saved_step_numbers(tmp_path):
+    from tvbo.common.pytree import Bunch
     from tvbo.generate.backends.tvboptim.fitting import fit_lanes, lane_state, starts_result
-    from tvbo.utils import Bunch
 
     def loss(state):
         return jnp.sum((state.dynamics.x - 3.0) ** 2)

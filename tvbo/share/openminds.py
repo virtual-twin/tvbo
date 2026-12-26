@@ -55,9 +55,9 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         ValueError: *owner* was not loaded from a file, has no recorded run, its document no longer declares what a run ran, or its graph does not validate against openMINDS.
         FileNotFoundError: The document the runs followed is not where their records name it.
     """
-    from tvbo.classes.study import SimulationStudy
     from tvbo.run.provenance import placed
     from tvbo.run.study import experiment_iri, study_id
+    from tvbo.specify.datamodel import SimulationStudy
 
     om = _openminds()
     study = isinstance(owner, SimulationStudy)
@@ -224,9 +224,9 @@ def _verify(runs: list[_Run], spec: Path) -> None:
     Raises:
         ValueError: A run's document declares something else now, or an experiment's record holds no digest of what it ran.
     """
-    from tvbo.specify.sources.dataref import iri_scope
     from tvbo.run.provenance import experiment_digest
     from tvbo.share.study_manifest import container_problems
+    from tvbo.specify.sources.dataref import iri_scope
 
     documents: dict[Path, Any] = {}
     containers: dict[tuple, dict[str, str | None]] = {}
@@ -280,8 +280,8 @@ def _computations(runs: list[_Run], frame: Path) -> list:
     Raises:
         ValueError: Two runs have one IRI, as those of two studies of a tree that go by the same name do, so the graph would hold only one of them.
     """
-    from tvbo.specify.sources.dataref import iri_scope
     from tvbo.run.provenance import digest_of
+    from tvbo.specify.sources.dataref import iri_scope
 
     computation = _openminds().v5.computation
     environments: dict[tuple, Any] = {}
@@ -432,7 +432,7 @@ def _yaml_files(files) -> list:
 
 def _study(nodes: list, root):
     """The ``SimulationStudy`` the graph's ``WorkflowExecution`` was configured by, once it and every document its runs followed are the files the graph was written from."""
-    from tvbo.classes.study import SimulationStudy
+    from tvbo.specify.datamodel import SimulationStudy
 
     computation = _openminds().v5.computation
     executions = [node for node in nodes if isinstance(node, computation.WorkflowExecution)]
@@ -458,8 +458,8 @@ def _study(nodes: list, root):
 
 def _experiment(nodes: list, root, run: str | None):
     """The ``SimulationExperiment`` the ``Simulation`` labelled *run* among *nodes* ran, or that every one ran when *run* is ``None``: the experiment its run IRI names, as the document it followed declares it, once the digest each run recorded shows it is the experiment that ran (:func:`tvbo.run.provenance.experiment_digest`)."""
-    from tvbo.specify.sources.dataref import iri_scope, result_record
     from tvbo.run.provenance import experiment_digest
+    from tvbo.specify.sources.dataref import iri_scope, result_record
 
     simulations = [node for node in nodes if isinstance(node, _openminds().v5.computation.Simulation)]
     chosen = [node for node in simulations if run is None or node.lookup_label == run]
@@ -494,8 +494,7 @@ def _experiment(nodes: list, root, run: str | None):
 
 def _load(path: Path):
     """The study or experiment the document at *path* holds."""
-    from tvbo.classes.experiment import SimulationExperiment
-    from tvbo.classes.study import SimulationStudy
+    from tvbo.specify.datamodel import SimulationExperiment, SimulationStudy
     from tvbo.specify.sources.yaml_loader import declares_study
 
     held = SimulationStudy if declares_study(path.read_text(encoding="utf-8")) else SimulationExperiment

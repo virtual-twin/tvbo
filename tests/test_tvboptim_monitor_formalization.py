@@ -28,8 +28,8 @@ from tvboptim.observations.tvb_monitors import (
 )
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment
-from tvbo.specify.datamodel import Argument, Equation, Function, FunctionCall, Parameter
 from tvbo.generate.backends.tvboptim.utils import monitor_class_name
+from tvbo.specify.datamodel import Argument, Equation, Function, FunctionCall, Parameter
 
 pytestmark = pytest.mark.backend_tvboptim
 

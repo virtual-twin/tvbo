@@ -36,7 +36,10 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.generate.printing.code import render_expression
-from tvbo.utils import edge_param, initial_value, keyed_items, noise_processes, noise_sigma, normalize_params
+from tvbo.specify.elaboration.connections import edge_param
+from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
+from tvbo.specify.elaboration.values import initial_value
+from tvbo.specify.records import keyed_items, normalize_params
 from tvbo.specify.units import time_unit_factor
 
 # ── Brian2 role vocabulary ────────────────────────────────────────────
@@ -148,7 +151,7 @@ def _edge_weight(edge):
 
 
 def _edge_param(edge, name, default):
-    """A named scalar off an edge as a float (or ``default``); see `tvbo.utils.edge_param`."""
+    """A named scalar off an edge as a float (or ``default``); see `tvbo.specify.elaboration.connections.edge_param`."""
     val = edge_param(edge, name)
     return float(val) if val is not None else default
 

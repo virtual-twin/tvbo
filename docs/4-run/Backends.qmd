@@ -49,7 +49,7 @@ tvbo run Deco2014 --backend jax --duration 10000 -o out/
 
 ## Simulation backends
 
-These integrate the model forward. Capabilities are the ones each backend's tool record lists under `supports` (`tvbo.classes.software.Backend`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
+These integrate the model forward. Capabilities are the ones each backend's tool record lists under `supports` (`tvbo.specify.datamodel.Backend`, named after the individuals of `ontology/tvb-o-axioms.ttl §4.1`).
 
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|

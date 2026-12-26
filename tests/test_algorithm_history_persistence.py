@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from tvbo.common.pytree import Bunch
 from tvbo.run.results.io import result_tree
 from tvbo.run.results.types import AlgorithmResult, ExperimentResult
-from tvbo.utils import Bunch
 
 LABELS = ["n0", "n1", "n2"]
 

@@ -20,7 +20,8 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import ArrowStyle, ConnectionPatch
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import bsplot, workflow as figure_workflow
+from tvbo.report.figures import bsplot
+from tvbo.report.figures import workflow as figure_workflow
 
 COUPLING = np.logspace(-8, -2, 7)
 SPEED = np.arange(1.0, 6.0)

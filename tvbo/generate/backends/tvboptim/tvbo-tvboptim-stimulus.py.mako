@@ -25,7 +25,7 @@ Design:
 - Parameters: event parameters become class DEFAULT_PARAMS
 </%doc>
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 # Extract stimulus events from experiment context
 assert 'experiment' in context.keys(), "experiment required for stimulus template"

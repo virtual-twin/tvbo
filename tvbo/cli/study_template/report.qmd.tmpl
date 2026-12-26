@@ -18,7 +18,7 @@ from tvbo.report.document.report import (
     figures_ordered, fmt, md_table, open_result, recipe_param, report_figure,
     result_sidecar, sci, sidecar_value,
 )
-from tvbo.classes.study import SimulationStudy
+from tvbo.specify.datamodel import SimulationStudy
 
 STUDY = SimulationStudy.from_file("../{study}.yaml")
 EXP = STUDY.get_experiment(1)

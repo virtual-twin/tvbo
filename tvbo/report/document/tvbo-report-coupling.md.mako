@@ -15,7 +15,7 @@ Order (mirrors a typical "Coupling" methods sub-section):
   5. Parameter table
 
 Context variables:
-  - coupling: tvbo.classes.coupling.Coupling instance
+  - coupling: tvbo.specify.datamodel.Coupling instance
   - parameters: emit the parameter table (False where the host report already
     lists these symbols, e.g. a study's own glossary)
   - equations: a report.Equations to number and anchor the coupling equation with,

@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources.array_formats import import_table
 from tvbo.share.study_manifest import _analysis_fingerprint
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources.array_formats import import_table
 
 PANEL_B = {"C": ["scale", 0.0, 0.5, 1.5], "D": ["median", -0.9, 0.1, 0.9], "E": ["lower", -0.95, 0.0, 0.85]}
 PANEL_C = {"D": ["scale = 0", 1.0, 2.0], "E": ["scale = 1.5", 3.0, "n.s."]}

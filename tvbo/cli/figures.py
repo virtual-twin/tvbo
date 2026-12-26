@@ -11,9 +11,8 @@ from pathlib import Path
 
 import typer
 
-from tvbo.run import study as _study_run
-
 from tvbo.cli import _common
+from tvbo.run import study as _study_run
 
 app = typer.Typer(name="figure", no_args_is_help=True)
 
@@ -23,7 +22,7 @@ def _load_figures(spec_path: Path) -> tuple[list, str]:
 
     A spec with a top-level ``panels:`` (and no study markers) is a standalone ``Figure``; otherwise it is loaded as a ``SimulationStudy`` and its ``figures`` slot is returned. *kind* is ``"figure"`` or ``"study"`` so the caller can phrase the empty case correctly.
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
     from tvbo.specify.sources import yaml_loader
 
     data = yaml_loader.load_as_dict(str(spec_path))
@@ -49,7 +48,7 @@ def figure_origins(spec_path: Path) -> dict[str, Path]:
 
     A figure record included from another study names its ``code_modules``, its captured ``source`` and the ``path`` it draws relative to *that* study, and including it somewhere else must not change what those mean. So an included figure renders against the study its fragment lives in, and one written inline renders against the spec, which is what each already says. A fragment that belongs to no study — a spec kept beside the manuscript that includes it — is left out, so it renders against the including spec exactly as if it had been written there.
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
     from tvbo.specify.sources import yaml_loader
     from tvbo.specify.sources.study_layout import study_root
 

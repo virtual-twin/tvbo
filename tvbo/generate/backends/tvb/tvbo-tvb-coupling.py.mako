@@ -1,6 +1,6 @@
 <%!
     import numpy as np
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     from tvbo.generate.printing.template_helpers import coupling_bindings, docstring_text, referenced
 
     # Generic pycode - pass parameters on each call. Use the 'numpy' format: TVB coupling

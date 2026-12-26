@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.specify.elaboration import DeviatingCouplingWarning, elaborate
-from tvbo.utils import network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.elaborate import DeviatingCouplingWarning, elaborate
 
 DELAYED = Path(__file__).resolve().parents[1] / "tvbo/explore/database/experiments/Delay_Speed_Synchronization.yaml"
 FLAGGED = """

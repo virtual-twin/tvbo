@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment
-from tvbo.classes.experiment import templates
+from tvbo.generate.templates import lookup
 
 _SPEC = """
 id: 7
@@ -66,7 +66,7 @@ def _render(tmp_path, domain_line):
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
     experiment_code = exp.render_code("tvboptim")
-    solver_code = templates.lookup.get_template("tvbo-tvboptim-solver.py.mako").render(experiment=exp)
+    solver_code = lookup.get_template("tvbo-tvboptim-solver.py.mako").render(experiment=exp)
     return experiment_code, solver_code
 
 

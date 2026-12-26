@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment, database_path
+from tvbo.common.pytree import Bunch
 from tvbo.run.results.types import AlgorithmResult, ExperimentResult
 from tvbo.specify.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
-from tvbo.utils import Bunch
 
 _EI = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 _SOURCE = SimpleNamespace(network=SimpleNamespace(node_labels=["n0"]), dynamics=None, coupling=None, observations={})
@@ -156,7 +156,7 @@ def test_a_stage_history_on_an_algorithm_inside_an_exploration_is_refused_at_loa
 
 
 def test_a_stage_history_on_an_algorithm_tuning_a_cohort_on_device_is_refused():
-    from tvbo.classes.optimization import refuse_unkept_history
+    from tvbo.specify.elaboration.optimization import refuse_unkept_history
 
     algorithms = {"fic": SimpleNamespace(history="all_stages", stages=[1, 2], includes=[])}
     refuse_unkept_history(algorithms, {}, cohort_on_device=False)

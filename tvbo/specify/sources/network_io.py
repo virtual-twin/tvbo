@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import yaml as _yaml
 
-from tvbo.utils import to_dict
+from tvbo.specify.records import to_dict
 from tvbo.specify.sources import yaml_loader as tvbo_yaml_loader
 
 SCHEMA_VERSION = "tvb-datamodel/0.7.0"
@@ -705,7 +705,7 @@ def load_declared_network(path):
 
     A sidecar names its companion relative to itself, so it is loaded where it stands (:func:`load_network`). A fragment in a study's spec directory is written to be included by the study's recipe, so its relative paths mean the study root: it is constructed as the recipe constructs it, with its ``data_file``, generator or parcellation resolved against that root.
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources import study_layout
     from tvbo.specify.sources.origin import loading_from
 
@@ -746,7 +746,7 @@ def load_network(path):
     Network
         Fully constructed tvbo.Network with lazy array references.
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources.dataref import NETWORK_SIDECARS
     from tvbo.specify.sources.origin import loading_from
 

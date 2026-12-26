@@ -10,8 +10,9 @@ Registering a new streaming reducer (e.g. for dFC / metastability) is a new ``da
 from __future__ import annotations
 
 import os
-import pathlib
 from dataclasses import dataclass
+
+from tvbo.explore.database import DATABASE_ROOT
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,7 @@ def is_windowed_reducer(reducer: str, backend: str = "tvboptim") -> bool:
 
 
 # Recipes are data in `tvbo/explore/database/reducers/*.yaml`; a backend registering none recomputes instead.
-_REDUCERS_DIR = pathlib.Path(__file__).resolve().parents[1] / "database" / "reducers"
+_REDUCERS_DIR = DATABASE_ROOT / "reducers"
 
 
 def _spec_from_metadata(recipe) -> StreamingReducerSpec:

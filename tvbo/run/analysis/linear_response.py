@@ -42,8 +42,8 @@ def _coupling_source(model) -> str:
         ValueError: The model has network inputs and transmits no state: it flags none of several states ``coupling_variable``.
         NotImplementedError: The model transmits several states into several network inputs, which its default coupling feeds one row each (`tvbo.specify.elaboration.coupling.wiring`), and the linear response reads one source state for every input.
     """
-    from tvbo.specify.elaboration.coupling import transmitted_states
     from tvbo.generate.printing.template_helpers import coupling_array_rows
+    from tvbo.specify.elaboration.coupling import transmitted_states
 
     transmitted = transmitted_states(model)
     network = _coupling_split(model)[0]
@@ -70,7 +70,7 @@ def _unfolded(model, expressions):
 
     Each result is in state variables, network-coupling inputs and parameters only. The chain is inlined with the codebase's canonical inliner, once per derived variable plus one, so a derived variable that reads another unfolds completely.
     """
-    from tvbo.classes.equation import substitute_function_in_state_equations
+    from tvbo.specify.equations.dependencies import substitute_function_in_state_equations
 
     dvars = _parsed(model, "derived-variables")
     out = dict(expressions)
@@ -153,7 +153,7 @@ def noise_terms(model):
 
     Returns ``None`` when no state variable declares noise at all, which is the signal to fall back to a uniform amplitude supplied by the analysis observation.
     """
-    from tvbo.utils import noise_sigma
+    from tvbo.specify.elaboration.noise import noise_sigma
 
     sigmas = [noise_sigma(getattr(sv, "noise", None)) for sv in model.state_variables.values()]
     if all(s is None for s in sigmas):

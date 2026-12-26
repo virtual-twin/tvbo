@@ -11,7 +11,7 @@ from pathlib import Path
 from tvbo.specify.methods._runtime import YamlDocument
 
 
-class FigureBehaviour(YamlDocument):
+class FigureMethods(YamlDocument):
     """A figure spec that draws itself through the bsplot adapter, however it was built: loaded with :meth:`from_file` or :meth:`from_string`, or constructed in Python.
 
     Example:
@@ -30,7 +30,7 @@ class FigureBehaviour(YamlDocument):
             base_dir: The study root every layer's ``used:`` resolves against; its results directory holds the containers an ``experiment:`` or ``analysis:`` reference reads. An ``iri:`` naming a curated entity or a file needs none.
 
         Returns:
-            A [`FigureImage`](#tvbo.classes.study.FigureImage): the image's path, its script's and its caption, shown inline by a notebook or a Quarto cell, as a study run returns it.
+            A [`FigureImage`](#tvbo.run.results.study.FigureImage): the image's path, its script's and its caption, shown inline by a notebook or a Quarto cell, as a study run returns it.
         """
         from tvbo.run.study import figure_image, render_figures, study_path_for
 

@@ -47,7 +47,9 @@ def _json_schema() -> dict:
     """The generated JSON Schema of the datamodel, the schema's slots and terms as the build wrote them."""
     import tvbo.specify.datamodel
 
-    return json.loads((Path(tvbo.specify.datamodel.__file__).parent / "tvbo_datamodel.schema.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (Path(tvbo.specify.datamodel.__file__).parent / "tvbo_datamodel.schema.json").read_text(encoding="utf-8")
+    )
 
 
 @cache

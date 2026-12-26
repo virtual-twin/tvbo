@@ -18,6 +18,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from tvbo.explore.database import DATABASE_ROOT
+
 ROLES = ("ink", "base", "muted", "highlight", "background", "surface")
 FIELDS = (*ROLES, "palette", "colormaps")
 GUARANTEED_COLORMAPS = ("sequential", "diverging")
@@ -106,7 +108,7 @@ GEOMETRY = (
 )
 """The Theme slots that are not colours. Named here so a theme file can be read for its colours without its geometry being reported as a typo; ``tests/test_plot_palette.py`` pins the tuple to the schema so the two cannot drift."""
 
-PATH = Path(__file__).resolve().parents[1] / "database" / "themes" / "default.yaml"
+PATH = DATABASE_ROOT / "themes" / "default.yaml"
 
 
 def _shipped() -> dict[str, Any]:

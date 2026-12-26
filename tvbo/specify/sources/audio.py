@@ -1,26 +1,11 @@
-"""Exogenous stimuli for simulation experiments.
-
-The public import location for :class:`Stimulus`, alongside the helpers that build one from an ontology class or from an audio file.
-
-There is no wrapper class: the stimulus's own methods live in :mod:`tvbo.specify.methods.perturbation` and are attached to the generated class itself, so a stimulus carries them however it was built.
-"""
-
-import logging
+"""An audio file read as the signal of a stimulus."""
 
 import numpy as np
-
-from tvbo.specify import datamodel as tvbo_datamodel
-from tvbo.specify.datamodel import Stimulus
-from tvbo.explore.ontology import owl as ontology
 
 try:
     import librosa
 except ImportError:
     librosa = None
-
-logger = logging.getLogger(__name__)
-
-__all__ = ["Stimulus", "class2metadata", "load_acoustic_stimulus_from_audiofile"]
 
 
 def _require_librosa():
@@ -28,38 +13,6 @@ def _require_librosa():
         raise ImportError(
             "Audio features require 'librosa'. Install with:\n  pip install tvbo[audio]\nOr: pip install librosa"
         )
-
-
-def class2metadata(ontoclass):
-    """Build `Stimulus` metadata from an ontology stimulus class.
-
-    Reads the class's defining equation. The class name (identifier) and definition become the stimulus label and description, and every descendant `Parameter` is added with its default value and definition.
-
-    Args:
-        ontoclass: An owlready2 stimulus class whose `value`, `definition` and parameter descendants describe the perturbation.
-
-    Returns:
-        A datamodel `Stimulus` populated with the equation and parameters read from the ontology class.
-    """
-    onto_eq = ontoclass.value.first()
-    metadata = tvbo_datamodel.Stimulus(label=ontoclass.name, description=ontoclass.definition.first())
-    metadata.equation = tvbo_datamodel.Equation(rhs=onto_eq)
-    parameters = ontology.intersection(
-        ontoclass.descendants(include_self=False),
-        ontology.onto.Parameter.descendants(include_self=False),
-    )
-    for p in parameters:
-        pname = ontology.replace_suffix(p)
-        metadata.parameters.update(
-            {
-                pname: tvbo_datamodel.Parameter(
-                    name=pname,
-                    value=p.defaultValue.first(),
-                    description=p.definition.first(),
-                )
-            }
-        )
-    return metadata
 
 
 def load_acoustic_stimulus_from_audiofile(file_path, sampling_rate=1000, duration="full"):

@@ -14,7 +14,7 @@ import tvbo
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
-DATABASE = Path(tvbo.__file__).parent / "database"
+DATABASE = Path(tvbo.__file__).parent / "explore" / "database"
 JANSENRIT = DATABASE / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
 GENERIC2D_FULL = DATABASE / "continuations" / "Generic2dOscillator-bifurcation-full.yaml"
 

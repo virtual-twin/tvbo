@@ -2,7 +2,7 @@
 <%!
 from tvbo.generate.backends.base import run_seed
 from tvbo.generate.backends.julia.model import build_model_context, initial_state_stream, julia_solve
-from tvbo.utils import noise_sigmas
+from tvbo.specify.elaboration.noise import noise_sigmas
 %>
 <%
 experiment = context.get('experiment', None)

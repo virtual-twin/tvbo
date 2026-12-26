@@ -20,10 +20,10 @@ pytest.importorskip("jax")
 
 from tvbo import Network  # noqa: E402
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import cohort, dataref  # noqa: E402
-from tvbo.specify.sources.matrix_io import read_matrix  # noqa: E402
 from tvbo.share.study_manifest import _analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
+from tvbo.specify.sources import cohort, dataref  # noqa: E402
+from tvbo.specify.sources.matrix_io import read_matrix  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
 QUERY = {"atlas": "Toy", "desc": "SC", "suffix": "relmat"}
@@ -447,7 +447,7 @@ def test_a_sourced_layer_beats_the_one_a_graph_generator_builds(root, results):
 
 def test_a_frozen_reference_reopens_its_companion_when_explicit_edges_sit_beside_an_unread_layer(root, results, tmp_path):
     """The reference carries template edges only, so the reload reads the stored layer and the explicit edges from the companion and the unread layer per run."""
-    from tvbo.utils import to_dict
+    from tvbo.specify.records import to_dict
 
     spec = _network_spec()
     explicit = [{"source": 0, "target": 1, "weight": 0.5}, {"source": 2, "target": 3, "weight": 0.25}]

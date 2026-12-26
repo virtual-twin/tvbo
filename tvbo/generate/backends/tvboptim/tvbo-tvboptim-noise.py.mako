@@ -14,9 +14,9 @@ Output:
 </%doc>
 <%
 from tvbo.generate.backends.tvboptim.utils import one_noise_sigma
-from tvbo.utils import noise_sigma, noise_targets
+from tvbo.specify.elaboration.noise import noise_sigma, noise_targets
 
-# Every amplitude is read by tvbo.utils.noise_sigma and every target by tvbo.utils.noise_targets, through the experiment's `noise_driven` where one is given.
+# Every amplitude is read by tvbo.specify.elaboration.noise.noise_sigma and every target by tvbo.specify.elaboration.noise.noise_targets, through the experiment's `noise_driven` where one is given.
 if 'experiment' in context.keys():
     driven = experiment.noise_driven
     sigma_value, apply_to = one_noise_sigma(driven), list(driven)

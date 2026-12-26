@@ -16,7 +16,7 @@ from urllib.request import urlopen
 
 import yaml
 
-from tvbo.specify.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.specify.sources import yaml_loader
 
 ROOT = Path(__file__).resolve().parent.parent

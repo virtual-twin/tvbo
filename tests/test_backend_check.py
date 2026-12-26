@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from tvbo.generate.backend_check import DIFFERS, EQUAL, UNREAD, check_backend
-from tvbo.classes.dynamics import Dynamics
+from tvbo.specify.datamodel import Dynamics
 
 from .test_codegen_golden_corpus import CASES, CORPUS, MODEL_ROOT, _case_id
 

@@ -19,9 +19,9 @@ import tvbo.specify.datamodel.pydantic as P
 from tvbo import Network
 from tvbo.report.figures import bsplot
 from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
 from tvbo.specify.sources import dataref
 from tvbo.specify.sources.param_io import resolve_network_node
-from tvbo.specify.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
 from tvbo.specify.sources.study_layout import study_path
 
 LABELS = ["A", "B", "C", "D"]

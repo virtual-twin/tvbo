@@ -17,13 +17,14 @@ from typing import NamedTuple
 import xarray as xr
 import yaml
 
+from tvbo.explore.database import stem_entities
 from tvbo.share.bids import bids_uri, level_path, map_scalars
+from tvbo.specify.datamodel.pydantic import version as schema_version
+from tvbo.specify.elaboration.noise import NOISE_SCOPE
+from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.dataref import experiment_id, sidecar_path
 from tvbo.specify.sources.matrix_io import file_slots
 from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS, load_network
-from tvbo.explore.database import stem_entities
-from tvbo.specify.datamodel.pydantic import version as schema_version
-from tvbo.utils import NOISE_SCOPE, deep_merge
 from tvbo.specify.units import time_unit_of, unit_to_symbol
 
 MODEL_FORMAT = "TVBO"

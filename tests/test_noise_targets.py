@@ -1,6 +1,6 @@
 """An integration-level noise drives the state variables its ``targets`` names, and those alone, on every backend that takes noise.
 
-A Jansen-Rit column declaring ``targets: [y4]`` is driven on ``y4`` alone, so no noise enters ``y0``. `tvbo.utils.noise_targets` is the one reader of the slot, `SimulationExperiment.noise_sigma_array` gives the integration's amplitude to the targeted state variables only, and every backend takes its per-state amplitudes from that array.
+A Jansen-Rit column declaring ``targets: [y4]`` is driven on ``y4`` alone, so no noise enters ``y0``. `tvbo.specify.elaboration.noise.noise_targets` is the one reader of the slot, `SimulationExperiment.noise_sigma_array` gives the integration's amplitude to the targeted state variables only, and every backend takes its per-state amplitudes from that array.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.classes.noise import Noise
+from tvbo.specify.datamodel import Noise
 
 SIGMA = 0.002
 DT = 0.1

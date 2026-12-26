@@ -10,7 +10,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from tvbo.utils import Bunch, to_yaml
+from tvbo.common.pytree import Bunch
+from tvbo.specify.records import to_yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "tvbo"
 
@@ -55,9 +56,8 @@ def test_a_timeseries_is_traced_by_its_arrays_and_cached_by_its_metadata():
 
 
 def test_a_simulation_state_carries_its_noise_sigma_as_a_leaf_and_nt_as_static():
-    from tvbo.classes.network import Network
-    from tvbo.classes.noise import Noise
     from tvbo.run.results.types import SimulationState
+    from tvbo.specify.datamodel import Network, Noise
 
     noise = Noise(noise_type="gaussian", parameters={"sigma": {"value": 0.1}})
     noise.sigma_vec = jnp.array([0.1, 0.2])

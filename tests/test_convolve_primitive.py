@@ -8,7 +8,7 @@ import pytest
 import scipy.signal
 import sympy as sp
 
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.dims import Unlabelled, expression_axes, expression_dims
 from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 

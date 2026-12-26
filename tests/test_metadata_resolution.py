@@ -8,7 +8,7 @@ Covers the ``iri``-sourced-with-inline-override contract:
 
 import pytest
 
-from tvbo.utils import deep_merge
+from tvbo.specify.records import deep_merge
 
 
 # deep_merge — the field-level precedence engine
@@ -126,7 +126,7 @@ def test_a_scalar_override_keeps_the_curated_parameter_metadata(build):
 )
 def test_coupling_iri_resolves_by_local_name(curie, expected):
     """An ``iri``-only ``Coupling`` resolves to the registry entry named by the CURIE local name, never to the default coupling."""
-    from tvbo.classes.coupling import Coupling
+    from tvbo.specify.datamodel import Coupling
 
     c = Coupling(iri=curie)
     assert c.name == expected
@@ -135,7 +135,7 @@ def test_coupling_iri_resolves_by_local_name(curie, expected):
 
 def test_coupling_explicit_name_preserved():
     """A named coupling keeps its name and is filled from the function its ``iri`` names at construction; ``enrich()`` keeps both."""
-    from tvbo.classes.coupling import Coupling
+    from tvbo.specify.datamodel import Coupling
 
     c = Coupling(name="MyCustom", iri="tvbo:Sigmoidal")
     assert c.name == "MyCustom"
@@ -151,9 +151,8 @@ def test_a_coupling_assigned_as_a_mapping_is_still_read():
 
     Every reader goes through `network_couplings`, which is what keeps a recipe from meaning one thing when it was built and another when it was assigned.
     """
-    from tvbo.classes.coupling import Coupling
-    from tvbo.specify.datamodel import Network
-    from tvbo.utils import network_couplings
+    from tvbo.specify.datamodel import Coupling, Network
+    from tvbo.specify.elaboration.connections import network_couplings
 
     built = Coupling(iri="tvbo:Sigmoidal")
     assigned = Network(number_of_nodes=2)

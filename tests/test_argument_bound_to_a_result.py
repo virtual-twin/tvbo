@@ -18,9 +18,9 @@ import xarray as xr
 from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
-from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 from tvbo.run import study as study_run
 from tvbo.run.workflow import result_dependencies
+from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]

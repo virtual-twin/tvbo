@@ -18,7 +18,7 @@ def _declared_aliases():
 
     from pydantic import BaseModel
 
-    from tvbo.specify.datamodel import pydantic as dm
+    from tvbo.specify import datamodel as dm
 
     out = []
     for obj in vars(dm).values():
@@ -158,7 +158,7 @@ def test_edge_source_and_target_variable_fold_to_the_edge_slots():
 
 def test_boundaries_still_implies_clamp_and_domain_still_does_not():
     """Clamping is never a default: only ``enforce: clamp`` and the legacy ``boundaries`` spelling (a hard clamp in TVB) constrain a trajectory."""
-    from tvbo.utils import domain_enforcement
+    from tvbo.specify.elaboration.values import domain_enforcement
 
     def enforce(spec):
         d = Dynamics.from_string("name: M\nstate_variables:\n  x: {equation: {rhs: '-x'}, initial_value: 0.1, " + spec + "}\n")

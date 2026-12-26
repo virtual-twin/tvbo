@@ -6,7 +6,7 @@ Which classes carry it is read off the schema. A class the schema gives an ``iri
 
 Which sources answer is read off the class. ``database`` is implemented here and applies to every enrichable record; ``ontology`` is a ``_from_ontology`` a behaviour mixin defines, so a class reaches the ontology by knowing how to, rather than by being named in a table here. They are ranked rather than combined: the first that resolves the entity answers alone. The database is a local file whose content is curated and ordered, and the ontology answers with an unordered set, so a curated record topped up from the ontology would gain whatever the curators left out — and only in a process where the ontology happens to be loaded, which is one record enriching to two different things.
 
-The mixin is deliberately not named ``*Behaviour``: that name attaches a class by its stem (``EventBehaviour`` -> ``Event``), and this one attaches by a schema rule instead.
+The mixin is deliberately not named ``*Behaviour``: that name attaches a class by its stem (``EventMethods`` -> ``Event``), and this one attaches by a schema rule instead.
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ class IriEnrichable:
         A keyed collection is never assigned, only mutated member by member, so a record declaring one parameter of ten gains the other nine and keeps its own. Which slots are keyed collections is read off the schema rather than sniffed from the value, so this holds for an empty collection too.
         """
         from tvbo.specify.datamodel.dialect import KEYED_COLLECTIONS, stated_nulls
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         collections = KEYED_COLLECTIONS.get(_schema_class(type(self)), {})
         stated = stated_nulls(self)

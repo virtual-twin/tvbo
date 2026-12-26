@@ -14,8 +14,8 @@ def write_out_stimuli(experiment):
     An event that follows a state, plays a recording, or draws a parameter at each step or its regions for each trial stays an event, for a backend that integrates it as one.
     """
     from tvbo.generate.backends.base import dynamics_library
-    from tvbo.specify.elaboration.elaborate import shared_copy
     from tvbo.generate.backends.tvboptim.utils import active_stimulus_events
+    from tvbo.specify.elaboration.elaborate import shared_copy
 
     if not any(map(is_equation_of_time, active_stimulus_events(experiment))):
         return experiment

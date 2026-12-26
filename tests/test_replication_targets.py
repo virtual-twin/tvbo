@@ -481,8 +481,8 @@ def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
 
 def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
     """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
-    from tvbo.specify.sources.dataref import sidecar_path
     from tvbo.report.document.report import published_values_table
+    from tvbo.specify.sources.dataref import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -503,8 +503,8 @@ def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
 
 def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
     """A container stands where T5's reading points, so a followed reference would be recorded as an input of the target containers and a re-run of it would name the scorecard stale; neither happens."""
-    from tvbo.specify.sources.dataref import sidecar_path
     from tvbo.run.study import warn_stale_analyses, write_targets
+    from tvbo.specify.sources.dataref import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -711,8 +711,8 @@ def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_hold
 
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
-    from tvbo.share.study_manifest import stale_or_missing_analyses
     from tvbo.run.study import run_study
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")

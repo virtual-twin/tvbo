@@ -36,7 +36,7 @@ Example:
 >>> model = Dynamics.from_pyrates("mymodel.yaml")
 >>>
 >>> # Export a Network (circuit) to PyRates
->>> from tvbo.classes.network import Network
+>>> from tvbo.specify.datamodel import Network
 >>> network = Network(connectome)
 >>> network.to_yaml(format="pyrates", filepath="circuit.yaml")
 
@@ -53,8 +53,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from tvbo.classes.dynamics import Dynamics
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Dynamics, Network
 
 COUPLING_SENT, COUPLING_SUM = "coupling_sent", "summed"
 """The variables a coupling function's edges read at the sending node and add onto at the receiving one (`coupled_model`). The second is shorter than PyRates's own ``target_idx``, also with the place `_placed` adds: PyRates orders its vectorized equations by the shortest name in an indexed left-hand side, so a longer one is read before the edges have written it wherever a node receives no connection."""
@@ -231,7 +230,7 @@ def operator_template(
     Equations are sympified against :func:`_renamed_scope`, keyed by the renamed spelling because renaming has already been applied to the equation strings.
 
     Args:
-        model: The :class:`~tvbo.classes.dynamics.Dynamics` to convert.
+        model: The :class:`~tvbo.specify.datamodel.Dynamics` to convert.
         op_name: Operator name; defaults to ``<model name>_op``.
         fortran: Whether the operator is compiled by PyRates's Fortran backend, which renames the symbols that differ only in case (`pyrates_names`).
         seed: The run's seed (`run_seed`): each state variable opens at the draw tvb and jax open on (`baked_opening`), and a distribution on an operator more than one node runs is refused. None for a continuation, whose start is each variable's initial value.
@@ -241,10 +240,10 @@ def operator_template(
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
     from tvbo.generate.backends.base import baked_opening
-    from tvbo.classes.equation import sympify as tvbo_sympify
     from tvbo.generate.printing.code import refuse_declared_names
     from tvbo.generate.printing.templater import time_dependent_equations
-    from tvbo.utils import initial_value, parameter_number
+    from tvbo.specify.elaboration.values import initial_value, parameter_number
+    from tvbo.specify.equations.text import sympify as tvbo_sympify
 
     repl = pyrates_names(model, fortran)
     if time_dependent_equations(model):
@@ -363,8 +362,8 @@ def joined(sent: dict[int, str], received: dict[int, str]) -> list[tuple[str, st
 
 def coupling_reads(model, network) -> dict[str, str]:
     """The state each global coupling input of *model* that the coupling function of *network* writes reads at the sending node, by the wiring every backend shares (`tvbo.specify.elaboration.coupling.accumulated_states`): an input another input's name or ``source`` leaves without a coupling receives none."""
+    from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.coupling import accumulated_states
-    from tvbo.utils import network_couplings
 
     return accumulated_states(model, network_couplings(network))
 
@@ -381,11 +380,11 @@ def coupled_model(model, coupling, reads):
         NotImplementedError: an expression reads something the edge does not carry, such as the target's own state (``x_i``), or a parameter holds one value per node.
         ValueError: *model* declares a name one of these variables has (`tvbo.generate.printing.code.refuse_declared_names`).
     """
-    from tvbo.specify import datamodel as dm
-    from tvbo.classes.equation import sympify
     from tvbo.generate.printing.code import refuse_declared_names
+    from tvbo.specify import datamodel as dm
     from tvbo.specify.elaboration.coupling import sent_states
-    from tvbo.utils import is_array_valued, parameter_number
+    from tvbo.specify.elaboration.values import is_array_valued, parameter_number
+    from tvbo.specify.equations.text import sympify
 
     states = sent_states(model, coupling)
     if not reads and not states:
@@ -459,7 +458,7 @@ def network_operator(model, network) -> tuple[Dynamics, tuple[dict[int, str], di
     Raises:
         NotImplementedError: the network declares several couplings, which one weight per connection does not tell apart.
     """
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     couplings = network_couplings(network)
     if not couplings:
@@ -584,8 +583,8 @@ def to_pyrates_yaml_string(
     """
     from tvbo.generate import templates
     from tvbo.generate.backends.base import dense_matrix, refuse_declared_delays
+    from tvbo.specify.elaboration.connections import connections_delayed
     from tvbo.specify.methods.network import _holds_tract
-    from tvbo.utils import connections_delayed
 
     refuse_shared_circuit_labels(network)
     delayed = connections_delayed(network)

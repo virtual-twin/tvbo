@@ -207,7 +207,7 @@ def _node_values(value) -> np.ndarray:
 
 
 def refuse_per_trial_read(net: Any, measure: str, where: str, trial: Any = None) -> None:
-    """Raise where *where* would read ``network.<measure>`` as one value and it can differ from trial to trial (:meth:`tvbo.classes.network.Network.varies_per_trial`), so every trial would get trial 0's: a constant a producer or an observation computes from the network, and a read of the network a run froze beside its result, which holds trial 0's realisation.
+    """Raise where *where* would read ``network.<measure>`` as one value and it can differ from trial to trial (:meth:`tvbo.specify.datamodel.Network.varies_per_trial`), so every trial would get trial 0's: a constant a producer or an observation computes from the network, and a read of the network a run froze beside its result, which holds trial 0's realisation.
 
     The frozen network serves it to a read whose *trial*, the one a reference's ``sel: {trial: k}`` names, is the trial its ``realised_trial`` records. A read of any other trial is refused, since nothing rebuilds a realisation at read time, and a read that selects no trial is refused naming the selection that would serve it.
     """
@@ -392,7 +392,7 @@ def _argument_values(producer: Any, context: Any, where: str) -> dict:
     A `network.*` value is resolved against the context, as a pipeline step's is. A `used:` reference is read as an analysis's argument is (:func:`tvbo.run.analysis.analysis_io.argument_value`), against what :func:`_reference_context` gives, and handed over as the labelled array it resolves to, so the producer pairs its entries with nodes by label; its labels key the call with its values (:func:`_hashable`). Everything else is a literal. An argument whose reference cannot be read is refused, naming the producer and the argument.
     """
     from tvbo.run.analysis.analysis_io import argument_value
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     out = {}
     for k, a in keyed_items(_slot(producer, "arguments", None), "arguments"):
@@ -655,7 +655,7 @@ def _declared_producers(root: Any, _seen: set | None = None):
 
 def producer_references(root: Any) -> list:
     """Every ``used:`` reference an argument of a producer under *root* reads, wherever the producer is declared (:func:`_declared_producers`), in the order they are found."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     return [
         _slot(argument, "used")

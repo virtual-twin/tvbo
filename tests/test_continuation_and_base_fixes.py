@@ -156,7 +156,7 @@ def test_an_explicit_model_still_wins():
 
 
 def test_the_adapter_canonicalises_through_the_one_table(monkeypatch):
-    """No registry scan: `tvbo.utils.integration_method` is the one canonicaliser."""
+    """No registry scan: `tvbo.specify.elaboration.integration.integration_method` is the one canonicaliser."""
     import tvbo.explore.database
 
     monkeypatch.setattr(tvbo.explore.database, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
@@ -166,7 +166,7 @@ def test_the_adapter_canonicalises_through_the_one_table(monkeypatch):
 
 
 def test_the_fixed_step_methods_are_canonical_names():
-    from tvbo.utils import INTEGRATION_METHODS
+    from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
     assert BaseAdapter.FIXED_STEP_METHODS <= set(INTEGRATION_METHODS)
     assert BaseAdapter.is_fixed_step("rk4") and BaseAdapter.is_fixed_step("euler")
@@ -175,7 +175,7 @@ def test_the_fixed_step_methods_are_canonical_names():
 
 def test_every_canonical_method_has_a_julia_solver_and_its_package():
     from tvbo.generate.backends.julia.model import JULIA_SOLVER_PACKAGES, JULIA_SOLVERS
-    from tvbo.utils import INTEGRATION_METHODS
+    from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
     assert set(JULIA_SOLVERS) == set(INTEGRATION_METHODS)
     assert set(JULIA_SOLVERS.values()) <= set(JULIA_SOLVER_PACKAGES)

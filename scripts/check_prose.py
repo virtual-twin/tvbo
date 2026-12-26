@@ -25,7 +25,13 @@ from pathlib import Path
 DEFAULT_ROOTS = ("tvbo", "tests", "scripts", "benchmarks", "docs/scripts", "schema", "hatch_build.py")
 SKIP_PARTS = ("__pycache__", ".venv", "_archive", "site-packages")
 GENERATED = ("tvbo/specify/datamodel/pydantic.py", "tvbo/specify/datamodel/dialect_tables.py")
-GENERATED_DIRS = ("tvbo/specify/datamodel/", "docs/datamodel/", "tests/reference_data/", "tvbo/generate/backends/modules/", ".claude/skills/")
+GENERATED_DIRS = (
+    "tvbo/specify/datamodel/",
+    "docs/datamodel/",
+    "tests/reference_data/",
+    "tvbo/generate/backends/modules/",
+    ".claude/skills/",
+)
 """Trees a generator writes. Their comments come from whatever they were generated from,
 so a person cannot fix them here. ``tvbo/generate/backends/modules/`` is mako's compiled cache and
 is gitignored — present in a working tree, absent in CI, so counting it makes the two

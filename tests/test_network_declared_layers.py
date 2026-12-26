@@ -14,7 +14,7 @@ import sys
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 from tvbo.specify.sources import param_io
 
 LABELS = ["L.A1", "R.A1", "L.V1", "R.V1"]
@@ -32,7 +32,7 @@ def motif():
     return {"weights": np.ones((4, 4)) - np.eye(4), "lengths": np.full((4, 4), 10.0), "node_labels": ["L.A1", "R.A1", "L.V1", "R.V1"]}
 
 def motif_network():
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     return Network.from_matrix(weights=np.ones((4, 4)) - np.eye(4), lengths=np.full((4, 4), 10.0), labels=["L.A1", "R.A1", "L.V1", "R.V1"])
 '''

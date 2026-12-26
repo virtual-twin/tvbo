@@ -11,7 +11,7 @@ import ast
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 pytest.importorskip("brian2")
 

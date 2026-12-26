@@ -9,15 +9,16 @@ import pytest
 import yaml
 
 from tvbo import SimulationExperiment
-from tvbo.specify import datamodel
-from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-from tvbo.classes.optimization import fitted_parameters
-from tvbo.specify.sources import dataref
-from tvbo.run import provenance
-from tvbo.utils import keyed_items, parameters_acted_on
 from tvbo.report.document import report
+from tvbo.run import provenance
+from tvbo.specify import datamodel
+from tvbo.specify.elaboration.optimization import fitted_parameters
+from tvbo.specify.elaboration.values import parameters_acted_on
+from tvbo.specify.records import keyed_items
+from tvbo.specify.sources import dataref
 
 SPEC = """
 id: 1

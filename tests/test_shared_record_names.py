@@ -14,8 +14,8 @@ import pytest
 import yaml
 
 from tvbo import Network
-from tvbo.classes.atlas import Atlas
 from tvbo.explore import database as registry
+from tvbo.specify.datamodel import BrainAtlas as Atlas
 
 from .refusals import said
 
@@ -168,7 +168,7 @@ def test_a_generator_type_two_records_share_is_refused_and_not_cached(twin_datab
 
 def test_neuroml_export_refuses_a_model_name_two_records_share(twin_database):
     from tvbo.generate.backends.neuroml.adapter import build_lems_context
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     with pytest.raises(ValueError, match="Twin"):
         build_lems_context(SimpleNamespace(dynamics=Dynamics(name="Twin")))

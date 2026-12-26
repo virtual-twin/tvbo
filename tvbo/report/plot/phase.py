@@ -153,7 +153,7 @@ def plot_vector_field(
     rhs_y = parse_eq(all_svs[ylabel].equation, local_dict=sym_dict)
 
     # Parameter values
-    from tvbo.utils import initial_value, is_array_valued
+    from tvbo.specify.elaboration.values import initial_value, is_array_valued
 
     param_vals = {
         pname: float(p.value) for pname, p in all_params.items() if p.value is not None and not is_array_valued(p.value)

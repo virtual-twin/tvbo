@@ -14,7 +14,7 @@ The two invariants under test:
 import numpy as np
 import pytest
 
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 
 def test_julia_refuses_a_primitive_it_has_no_form_for():

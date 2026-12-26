@@ -19,8 +19,7 @@ from tests.functional.simulation_backends_shared import (
     MODEL_IDS,
 )
 from tvbo import database_path
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 # ── NeuroML experiment YAML files ─────────────────────────────────────
 

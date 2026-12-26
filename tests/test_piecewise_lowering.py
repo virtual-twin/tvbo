@@ -169,7 +169,7 @@ def test_lems_takes_one_branch_where_the_operands_are_equal(relation, holds_at_e
     "module, names",
     [
         (
-            "tvbo.classes.equation",
+            "tvbo.specify.equations.dependencies",
             [
                 "piecewise2numpy",
                 "convert_ifelse_to_np_where",

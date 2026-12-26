@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 H, SETTLE, DURATION = 0.1, 0.5, 1.0
 GROWTH = {"Euler": 1 - H, "RungeKutta4thOrder": 1 - H + H**2 / 2 - H**3 / 6 + H**4 / 24}

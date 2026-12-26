@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.run.analysis.connectivity_dynamics import lag_profile
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
+from tvbo.run.analysis.connectivity_dynamics import lag_profile
 from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 from .test_analysis_command import _explorations
 from .test_analysis_sweeps import _gathered, _read

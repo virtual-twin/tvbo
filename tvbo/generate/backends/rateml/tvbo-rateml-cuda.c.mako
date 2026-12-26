@@ -20,7 +20,7 @@ from tvbo.generate.backends.base import baked_opening, declared_node_count, run_
 from tvbo.generate.printing.template_helpers import get_coupling_terms, get_func_name
 from tvbo.specify.elaboration.coupling import accumulated_states
 from tvbo.generate.backends.rateml.utils import cuda_code, get_boundary_str, right_sides
-from tvbo.utils import network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 
 # Model name: the one sanitized identifier.
 model_name = get_func_name(model)

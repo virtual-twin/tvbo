@@ -1,4 +1,4 @@
-"""One reader for the noise amplitude (``tvbo.utils.noise_sigma``).
+"""One reader for the noise amplitude (``tvbo.specify.elaboration.noise.noise_sigma``).
 
 ``Noise`` admits two spellings of the same physical quantity — ``parameters.sigma`` (σ) and ``parameters.nsig`` (dispersion D = σ²/2) — and they used to be read by five separate implementations that disagreed, two of them about what the since-removed ``intensity`` slot even meant. These tests pin the shared reader's single contract and assert every backend goes through it, so one recipe cannot mean different amplitudes on different backends.
 """
@@ -6,7 +6,7 @@
 import pytest
 
 from tvbo import Dynamics
-from tvbo.utils import noise_sigma
+from tvbo.specify.elaboration.noise import noise_sigma
 
 
 def _noise(**kw):

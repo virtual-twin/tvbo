@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.generate.printing import render_expression
+from tvbo.generate.backends.tvboptim.utils import observation_dims
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.dims import broadcast_by_name
 from tvbo.specify.equations.expression import parse_eq
-from tvbo.generate.backends.tvboptim.utils import observation_dims
 
 GAMMA = 2.0
 I_VALUE = 2.0

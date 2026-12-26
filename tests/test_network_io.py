@@ -552,8 +552,8 @@ class TestNodeCoordinates:
         import h5py
 
         from tvbo import Network
+        from tvbo.specify import datamodel as tvbo_datamodel
         from tvbo.specify.sources.network_io import save_network
-        from tvbo.specify.datamodel import tvbo_datamodel
 
         nodes = [
             tvbo_datamodel.Node(
@@ -588,8 +588,8 @@ class TestBEP017Export:
     def test_to_bep017_creates_files(self):
         """BEP017 export writes TSV + JSON for each template edge."""
         from tvbo import Network
+        from tvbo.specify import datamodel as tvbo_datamodel
         from tvbo.specify.sources.converters import to_bep017
-        from tvbo.specify.datamodel import tvbo_datamodel
 
         weights = np.random.rand(3, 3).astype("float32")
         net = Network.from_matrix(weights)
@@ -662,8 +662,8 @@ class TestBEP017Export:
     def test_to_bep017_node_indices(self):
         """BEP017 export writes nodeindices TSV."""
         from tvbo import Network
+        from tvbo.specify import datamodel as tvbo_datamodel
         from tvbo.specify.sources.converters import to_bep017
-        from tvbo.specify.datamodel import tvbo_datamodel
 
         nodes = [tvbo_datamodel.Node(id=i, label=f"region_{i}") for i in range(3)]
         net = Network(nodes=nodes, edges=[], number_of_nodes=3)
@@ -793,7 +793,7 @@ class TestMultiEdgeFreezeRoundtrip:
         """
         import h5py
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = next(iter(edges.values())).shape[0]
         net = Network(number_of_nodes=n)
@@ -847,7 +847,7 @@ class TestRegionAliasMap:
     """
 
     def _net(self, labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -947,7 +947,7 @@ class TestAtlasAliases:
         ],
     )
     def test_atlas_aliases_present_and_hemisphere_consistent(self, atlas, checks):
-        from tvbo.classes.atlas import Atlas
+        from tvbo.specify.datamodel import BrainAtlas as Atlas
 
         ents = getattr(getattr(Atlas.of(atlas), "terminology", None), "entities", None) or {}
         if not ents:
@@ -972,7 +972,7 @@ class TestAtlasAliasJoinIsNameBased:
 
     @staticmethod
     def _net(labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -1021,7 +1021,7 @@ class TestDataFileReference:
 
     @staticmethod
     def _net():
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         w = np.array([[0.0, 0.4], [0.4, 0.0]])
         net = Network.from_matrix(w, w, labels=["L_Thalamus", "R_Thalamus"])
@@ -1061,7 +1061,7 @@ class TestDataFileReference:
 
 def _experiment_with_network(net):
     """A minimal SimulationExperiment carrying *net*, or None when construction needs more."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     try:
         return SimulationExperiment(network=net)
@@ -1073,7 +1073,7 @@ def _network_with_observational_measure(where):
     """A companion-backed network whose ``observations`` view is populated, not empty."""
     import h5py
 
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.sources.matrix_io import write_matrix
 
     n = 4
@@ -1112,7 +1112,7 @@ class TestMaterialisedSaveKeepsCrosswalk:
 
     @staticmethod
     def _save_and_reload(tmp_path, labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -1174,7 +1174,7 @@ class TestCompanionWinsOverParcellation:
 
     @pytest.mark.parametrize("parcellation", [False, True])
     def test_declared_companion_weights_are_served(self, tmp_path, parcellation):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         rng = np.random.default_rng(0)
         w = np.round(rng.random((87, 87)) * 0.01, 6)
@@ -1187,7 +1187,7 @@ class TestCompanionWinsOverParcellation:
 
     def test_deferred_resolve_still_materialises(self, tmp_path):
         """Deferring connectivity must not skip the rest of `_resolve`."""
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         yaml_path, _ = self._write(tmp_path, np.eye(4), parcellation=True)
         net = Network.from_file(str(yaml_path))
@@ -1222,7 +1222,7 @@ class TestSelfDescribingCompanion:
         return h5_path
 
     def test_loads_without_a_sidecar(self, tmp_path):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         rng = np.random.default_rng(1)
         w = np.round(rng.random((87, 87)) * 0.01, 6)

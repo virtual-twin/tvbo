@@ -15,8 +15,8 @@ jax.config.update("jax_enable_x64", True)
 
 from tvbo import Function
 from tvbo.generate.backends.tvboptim.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer
-from tvbo.specify.datamodel import Observation
 from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.specify.datamodel import Observation
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("TVBO_STREAMING_REDUCERS") == "0", reason="streaming reducers disabled (TVBO_STREAMING_REDUCERS=0)"

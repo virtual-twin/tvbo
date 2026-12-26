@@ -15,6 +15,7 @@ import warnings
 
 import yaml
 
+from tvbo.explore.database import database_dir
 from tvbo.generate.inventory import (
     ABSORBED,
     BASE_CLASS,
@@ -26,7 +27,6 @@ from tvbo.generate.inventory import (
     resolve,
     software_entries,
 )
-from tvbo.explore.database import database_dir
 
 CORPUS = pathlib.Path("tests/reference_data/codegen")
 REALISED_BY_MODEL_BASE = "tvbo:Dynamics"
@@ -34,8 +34,8 @@ REALISED_BY_MODEL_BASE = "tvbo:Dynamics"
 
 def cases():
     """`(case_id, format, code)` for every golden reference and every curated experiment a code format renders."""
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.generate.formats import registry
+    from tvbo.specify.datamodel import SimulationExperiment
 
     yield from corpus_cases(CORPUS)
     formats = [fmt.key for fmt in registry.list_formats() if fmt.language in READERS]

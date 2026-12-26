@@ -1613,8 +1613,7 @@ def test_the_heatmaps_coordinate_arrays_follow_the_dim_names_too():
     import tvbo
     from tvbo.report.figures.bsplot import heatmap_orientation
 
-    templates = Path(tvbo.__file__).parent / "templates"
-    src = (templates / "bsplot" / "tvbo-bsplot-figure.py.mako").read_text()
+    src = (Path(tvbo.__file__).parent / "report" / "figures" / "tvbo-bsplot-figure.py.mako").read_text()
     body = re.search(r"def _coord\(da, name, axis\):.*?\n    return np\.arange\(da\.shape\[axis\]\)\n", src, re.S)
 
     ns = {"np": np, "_resolve_dim": resolve_dim}

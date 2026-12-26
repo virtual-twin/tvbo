@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from mako.template import Template
 
+from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
@@ -15,7 +16,6 @@ from tvbo.specify.datamodel import (
     Parameter,
     StateVariable,
 )
-from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
 
 def _observer(state_rhs, output_rhs, parameters=None):

@@ -1,6 +1,6 @@
 """CodeSource resolution — a recipe's callable code as a local dir or git repo.
 
-Covers ``register_recipe_code_paths`` / ``_resolve_code_source`` (tvbo.utils): the ``code/`` convention, an explicit local ``path``, a ``git`` source (cloned + cached, with ``ref``/``subdir``), and the ``path``/``git`` mutual-exclusion guard.
+Covers ``register_recipe_code_paths`` / ``_resolve_code_source`` (tvbo.specify.sources.code_source): the ``code/`` convention, an explicit local ``path``, a ``git`` source (cloned + cached, with ``ref``/``subdir``), and the ``path``/``git`` mutual-exclusion guard.
 """
 
 import subprocess
@@ -9,10 +9,7 @@ import sys
 import pytest
 
 from tvbo.specify.datamodel import pydantic as p
-from tvbo.utils import (
-    _resolve_code_source,
-    register_recipe_code_paths,
-)
+from tvbo.specify.sources.code_source import _resolve_code_source, register_recipe_code_paths
 
 
 def _write_module(path, value):

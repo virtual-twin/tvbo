@@ -18,10 +18,10 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network, SimulationExperiment  # noqa: E402
+from tvbo.run.study import rebuild_invalidated  # noqa: E402
+from tvbo.specify.datamodel import Dataset  # noqa: E402
 from tvbo.specify.sources import matrix_io  # noqa: E402
 from tvbo.specify.sources.matrix_io import write_matrix  # noqa: E402
-from tvbo.specify.datamodel import Dataset  # noqa: E402
-from tvbo.run.study import rebuild_invalidated  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
 W = np.array([[0.0, 0.2, 0.5, 0.1], [0.2, 0.0, 0.9, 0.4], [0.5, 0.9, 0.0, 0.3], [0.1, 0.4, 0.3, 0.0]])

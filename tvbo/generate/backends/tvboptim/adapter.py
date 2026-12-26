@@ -23,13 +23,15 @@ from tvbo.generate.backends.base import (
     run_seed,
 )
 from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
+from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.coupling import wiring
-from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas, normalize_params
+from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
+from tvbo.specify.records import keyed_items, normalize_params
 
 if TYPE_CHECKING:
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
-# Canonical integration method -> tvboptim native solver. Keyed by the name `tvbo.utils.integration_method` resolves a recipe's spelling to, so the accepted spellings are written down once, for every backend, rather than once per template.
+# Canonical integration method -> tvboptim native solver. Keyed by the name `tvbo.specify.elaboration.integration.integration_method` resolves a recipe's spelling to, so the accepted spellings are written down once, for every backend, rather than once per template.
 SOLVER_MAP = {
     "Euler": "Euler",
     "Heun": "Heun",
@@ -44,7 +46,7 @@ def solver_class(method) -> str:
 
     Raises for a method tvboptim has no solver for. Falling back to ``Euler`` — which the templates this centralises each did — silently integrates a fourth-order recipe by a first-order scheme and reports the result as the recipe's own.
     """
-    from tvbo.utils import integration_method
+    from tvbo.specify.elaboration.integration import integration_method
 
     canonical = integration_method(method)
     if canonical not in SOLVER_MAP:
@@ -213,7 +215,7 @@ def _build_graph(
 
 
 def _extract_noise(dynamics, noise=None):
-    """The tvboptim noise on the state variables of *dynamics* that `tvbo.utils.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
+    """The tvboptim noise on the state variables of *dynamics* that `tvbo.specify.elaboration.noise.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
 
     One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone.
     """
@@ -565,7 +567,7 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
 
 
 def _declared_covariance(dyn_obj, context=None):
-    """The one ``(covariance, axis)`` declared for the noise on a dynamics (`tvbo.utils.noise_processes`), or ``(None, None)``.
+    """The one ``(covariance, axis)`` declared for the noise on a dynamics (`tvbo.specify.elaboration.noise.noise_processes`), or ``(None, None)``.
 
     Resolved through ``param_io`` so the matrix carries the same provenance a parameter does — a literal, a file, or (the usual case) a ``producer:``. Every noisy state variable must agree on the structure: tvboptim draws one Wiener block per step for all of them, so two different covariances cannot both be imposed on it, and silently honouring one would change the science on the other.
     """
@@ -654,10 +656,10 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     """
     from tvboptim.experimental.network_dynamics import prepare, solvers
 
-    from tvbo.classes.software import Backend
-    from tvbo.run.results.types import ExperimentResult, SimulationResult
     from tvbo.generate.formats.registry import StartKind
-    from tvbo.specify.elaboration import refuse_unsupported
+    from tvbo.run.results.types import ExperimentResult, SimulationResult
+    from tvbo.specify.datamodel import Backend
+    from tvbo.specify.elaboration.features import refuse_unsupported
     from tvbo.specify.elaboration.stimuli import write_out_stimuli
 
     experiment = write_out_stimuli(experiment)

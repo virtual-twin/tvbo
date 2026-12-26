@@ -6,8 +6,7 @@ A grid exploration in `depends_on` supplies its best cells as starts and is refu
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.specify.datamodel import DataRef, OptimizationStarts, Range
+from tvbo.specify.datamodel import DataRef, OptimizationStarts, Range, SimulationExperiment
 
 _EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 

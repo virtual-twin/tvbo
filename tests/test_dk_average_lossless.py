@@ -19,8 +19,8 @@ from tvboptim.data import load_fcd_distribution  # noqa: E402
 
 from tvbo import Network  # noqa: E402
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Parameter  # noqa: E402
+from tvbo.specify.sources import dataref  # noqa: E402
 
 IRI = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat"
 BIDS = "tvbo/explore/database/networks/bids/dk_average"

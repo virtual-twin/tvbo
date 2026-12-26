@@ -22,7 +22,7 @@ import tvbo
 
 app = typer.Typer(name="study", no_args_is_help=True)
 
-TEMPLATE_DIR = Path(tvbo.__file__).resolve().parent / "templates" / "study"
+TEMPLATE_DIR = Path(__file__).with_name("study_template")
 """Seeds for the files the record gives a ``template``."""
 
 _KEEP = ".gitkeep"

@@ -1,8 +1,6 @@
 """What a `Dynamics` does, on every `Dynamics` however it was built.
 
-Attached through [`DynamicsBehaviour`](dynamics.qmd), so a model loaded through LinkML, validated through Pydantic or resolved onto an edge answers the same questions as one constructed through :mod:`tvbo.classes.dynamics`. There is no runtime subclass to promote a record into: the methods are on the generated class itself.
-
-Split out of [`DynamicsBehaviour`](dynamics.qmd) only to keep one file readable; the mixin discovery in ``hatch_build`` attaches classes whose name ends in ``Behaviour``, so this one adds no second attachment point. :mod:`tvbo.classes.dynamics` remains the public import location for the class itself.
+Attached through [`DynamicsMethods`](dynamics.qmd), so a model loaded through LinkML, validated through Pydantic or resolved onto an edge answers the same questions as one built by hand. There is no runtime subclass to promote a record into: the methods are on the generated class itself.
 """
 
 from __future__ import annotations
@@ -14,8 +12,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 from sympy import Eq, Symbol
 
-from tvbo.specify.methods._runtime import Catalogued, Copyable, _dm
 from tvbo.specify.equations.text import mathematical_values
+from tvbo.specify.methods._runtime import Catalogued, Copyable, _dm
 
 if TYPE_CHECKING:
     import owlready2
@@ -41,19 +39,19 @@ class _Lazy:
 analysis = _Lazy("tvbo.run.analysis")
 data_types = _Lazy("tvbo.run.results.types")
 expression = _Lazy("tvbo.specify.equations.expression")
-model_helpers = _Lazy("tvbo.classes.dynamics")
 nx = _Lazy("networkx")
 ontology = _Lazy("tvbo.explore.ontology.owl")
-perturbation = _Lazy("tvbo.classes.perturbation")
+datamodel = _Lazy("tvbo.specify.datamodel")
+from_ontology = _Lazy("tvbo.specify.sources.ontology")
+dependencies = _Lazy("tvbo.specify.equations.dependencies")
+values = _Lazy("tvbo.specify.elaboration.values")
 plt = _Lazy("matplotlib.pyplot")
 query = _Lazy("tvbo.explore.ontology.query")
 report = _Lazy("tvbo.report.document.report")
 templater = _Lazy("tvbo.generate.printing.templater")
 codegen = _Lazy("tvbo.generate.printing.code")
 templates = _Lazy("tvbo.generate.templates")
-utils = _Lazy("tvbo.utils")
 yaml_loader = _Lazy("tvbo.specify.sources.yaml_loader")
-_equation_mod = _Lazy("tvbo.classes.equation")
 
 
 class DynamicsRuntime(Catalogued, Copyable):
@@ -74,7 +72,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         if isinstance(ontoclass, str):
             ontoclass = query.label_search(ontoclass, root_class="NeuralMassModel", exact_match=["label"])[0]
         inst = cls(name=ontoclass.name, **kwargs)
-        model_helpers.populate_from_ontology(inst, ontoclass, **kwargs)
+        from_ontology.populate_from_ontology(inst, ontoclass, **kwargs)
         return inst
 
     @classmethod
@@ -279,7 +277,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
             return to_pyrates_yaml_string(dynamics=self, filepath=filepath)
         else:
-            from tvbo.utils import to_yaml as _to_yaml
+            from tvbo.specify.records import to_yaml as _to_yaml
 
             return _to_yaml(self, filepath)
 
@@ -293,7 +291,7 @@ class DynamicsRuntime(Catalogued, Copyable):
     @property
     def ontology(self):
         """The ontology class matching this model's name, or `None` if it is not a known neural mass model."""
-        return model_helpers.ontology_class(getattr(self, "name", None))
+        return from_ontology.ontology_class(getattr(self, "name", None))
 
     def search_ontology(self, search_str: str, **kwargs):
         """Search this model's ontology subtree for a term.
@@ -483,7 +481,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         """
         eq = self._coerce_equation(equation, lhs=str(name)) if equation is not None else None
         # ``boundaries`` is the legacy name for a hard clamp; fold it into the unified ``domain`` with enforce='clamp'. When both are given, the clamp is the operative domain and the descriptive ``domain`` (the IC-sampling range) is preserved as the sampling ``distribution`` rather than dropped.
-        _domain, _distribution = model_helpers._fold_range_boundaries(
+        _domain, _distribution = from_ontology._fold_range_boundaries(
             self._coerce_range(domain),
             self._coerce_range(boundaries) if boundaries is not None else None,
         )
@@ -836,7 +834,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         if include_state_equations:
             eq_list.extend(eqs.get("state-equations", []))
 
-        G = _equation_mod.dependency_tree(eq_list, through_functions=through_functions)
+        G = dependencies.dependency_tree(eq_list, through_functions=through_functions)
 
         if not ontomapping:
             return G
@@ -1110,7 +1108,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             ValueError: If `format` declares no entry point, so nothing can be re-entered from the rendered source.
         """
         if format == "tvb":
-            rendered_code = model_helpers.clean_code(self.render_code(format=format, **kwargs))
+            rendered_code = from_ontology.clean_code(self.render_code(format=format, **kwargs))
             namespace = {}
             exec(rendered_code, namespace)
             tvb_obj = namespace[templater.entry_point_name(self, format)](**kwargs)
@@ -1120,7 +1118,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         elif format.lower() in ("tvboptim", "tvb-optim"):
             namespace = {}
-            exec(model_helpers.clean_code(self.render_code(format="tvboptim")), namespace)
+            exec(from_ontology.clean_code(self.render_code(format="tvboptim")), namespace)
             cls = namespace[templater.entry_point_name(self, "tvboptim")]
             return cls(**kwargs)
 
@@ -1158,8 +1156,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         elif format in ["bifurcation-numcont", "bifurcation-auto7p"]:
             # In-tree AUTO-07p backend: a one-off SimulationExperiment wraps this Dynamics for NumContAdapter.
             from tvbo.generate.backends.auto7p.adapter import NumContAdapter
-            from tvbo.classes.continuation import Continuation
-            from tvbo.classes.experiment import SimulationExperiment
+            from tvbo.specify.datamodel import Continuation, SimulationExperiment
 
             cont = kwargs.pop("continuation", None) or Continuation(name=self.name + "_eq")
             exp = SimulationExperiment(
@@ -1172,7 +1169,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         else:
             entry = templater.entry_point_name(self, format)
-            rendered_code = model_helpers.clean_code(self.render_code(format=format, **kwargs))
+            rendered_code = from_ontology.clean_code(self.render_code(format=format, **kwargs))
             namespace = {}
             exec(rendered_code, namespace)
             return namespace[entry]
@@ -1202,8 +1199,8 @@ class DynamicsRuntime(Catalogued, Copyable):
         )
         import lems.api as lems  # lazy import
 
-        from tvbo.generate.backends.neuroml.lems import setup_lems_model  # lazy to avoid cycles
         from tvbo.explore.ontology import owl as _ontology  # avoid shadowing
+        from tvbo.generate.backends.neuroml.lems import setup_lems_model  # lazy to avoid cycles
 
         model = setup_lems_model()
 
@@ -1292,7 +1289,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
             local_ct.dynamics.add(lems.StateVariable(name=sv_name, dimension=dimension, exposure=sv_name))
             # Base derivative from ontology
-            base_expr = str(_equation_mod.sympify_value(deriv)).replace("**", "^")
+            base_expr = str(from_ontology.sympify_value(deriv)).replace("**", "^")
             # Do not inject extra inputs here; global coupling is represented via coupling_inputs (e.g., c_glob)
 
             local_ct.dynamics.add(
@@ -1402,10 +1399,10 @@ class DynamicsRuntime(Catalogued, Copyable):
                     sv_init = np.random.uniform(lo, hi, size=N)
                 else:
                     # No distribution, no random flag → use initial_value
-                    sv_init = np.repeat(utils.initial_value(sv, default), N)
+                    sv_init = np.repeat(values.initial_value(sv, default), N)
                 init.append(sv_init)
         else:
-            init = [utils.initial_value(sv, default) for sv in self.state_variables.values()]
+            init = [values.initial_value(sv, default) for sv in self.state_variables.values()]
         return np.array(init)
 
     def run(
@@ -1602,7 +1599,7 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         Args:
             stimulus: A
-                [`Stimulus`](#tvbo.classes.perturbation.Stimulus) to apply.
+                [`Stimulus`](#tvbo.specify.datamodel.Stimulus) to apply.
             as_derived_variable: If `True`, inline the stimulus as a `stim_t` derived variable; if `False`, store the `Stimulus` object directly.
         """
         if not any([sv.stimulation_variable for sv in self.state_variables.values()]) and not any(
@@ -1614,7 +1611,7 @@ class DynamicsRuntime(Catalogued, Copyable):
                 "No state variable with attribute `stimulation_variable=True` set. Stimulation will have no effect.",
                 stacklevel=2,
             )
-        if isinstance(stimulus, perturbation.Stimulus) and not as_derived_variable:
+        if isinstance(stimulus, datamodel.Stimulus) and not as_derived_variable:
             self.stimulus = stimulus
 
         elif stimulus.equation is not None and as_derived_variable:
@@ -1736,7 +1733,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Args:
             filename: Destination path for the dumped YAML.
         """
-        from tvbo.utils import to_yaml
+        from tvbo.specify.records import to_yaml
 
         to_yaml(self, filename)
 

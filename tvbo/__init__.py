@@ -106,31 +106,27 @@ def _configure_jax_backend():
 
 # Lazy public API — imports happen on first attribute access
 _LAZY_IMPORTS = {
-    "database_path": ".data.registry",
-    "Network": ".classes.network",
-    "Atlas": ".classes.atlas",
-    "SimulationExperiment": ".classes",
-    "SimulationStudy": ".classes",
-    "SimulationTool": ".classes.software",
-    "Dynamics": ".classes.dynamics",
-    "DynamicalSystem": ".classes.dynamics",
-    "Continuation": ".classes.continuation",
-    "Coupling": ".classes.coupling",
-    "Noise": ".classes.noise",
-    "Observation": ".classes.observation",
-    "Function": ".classes.function",
-    "LossFunction": ".classes.function",
-    "Figure": ".datamodel",
-    "ExperimentResult": ".data.types",
-    "TimeSeries": ".data.types",
+    "database_path": (".explore.database", "DATABASE_ROOT"),
+    "Atlas": (".specify.datamodel", "BrainAtlas"),
+    "Continuation": (".specify.datamodel", "Continuation"),
+    "Coupling": (".specify.datamodel", "Coupling"),
+    "DynamicalSystem": (".specify.datamodel", "Dynamics"),
+    "Dynamics": (".specify.datamodel", "Dynamics"),
+    "Figure": (".specify.datamodel", "Figure"),
+    "Function": (".specify.datamodel", "Function"),
+    "LocalDynamics": (".specify.datamodel", "Dynamics"),
+    "LossFunction": (".specify.datamodel", "LossFunction"),
+    "Model": (".specify.datamodel", "Dynamics"),
+    "Network": (".specify.datamodel", "Network"),
+    "Noise": (".specify.datamodel", "Noise"),
+    "Observation": (".specify.datamodel", "Observation"),
+    "SimulationExperiment": (".specify.datamodel", "SimulationExperiment"),
+    "SimulationStudy": (".specify.datamodel", "SimulationStudy"),
+    "SimulationTool": (".specify.datamodel", "SimulationTool"),
+    "ExperimentResult": (".run.results.types", "ExperimentResult"),
+    "TimeSeries": (".run.results.types", "TimeSeries"),
 }
-
-# Special renames for backward compatibility
-_LAZY_ALIASES = {
-    "Model": ("Dynamics", ".classes.dynamics"),
-    "LocalDynamics": ("Dynamics", ".classes.dynamics"),
-}
-
+"""The short names: each is the module that defines it and its name there, imported on first use."""
 
 _LOGGING_EXPORTS = (
     "configure_logging",
@@ -141,7 +137,7 @@ _LOGGING_EXPORTS = (
     "silence",
 )
 
-__all__ = sorted({*_LAZY_IMPORTS, *_LAZY_ALIASES, *_LOGGING_EXPORTS, "clean_temp", "ROOT", "tempdir"})
+__all__ = sorted({*_LAZY_IMPORTS, *_LOGGING_EXPORTS, "clean_temp", "ROOT", "tempdir"})
 """The public surface of `tvbo`, and what SemVer covers.
 
 Names not listed here are internal, whatever their spelling — including the stdlib modules (`os`, `shutil`, `tempfile`, `warnings`, `logging`) that `import tvbo` binds as a side effect of its own setup and that used to be the bulk of what `dir(tvbo)` returned.
@@ -157,16 +153,8 @@ def __getattr__(name):
     if name in _LAZY_IMPORTS:
         import importlib
 
-        mod = importlib.import_module(_LAZY_IMPORTS[name], __name__)
-        attr = getattr(mod, name if name != "database_path" else "DATABASE_ROOT")
-        globals()[name] = attr
-        return attr
-    if name in _LAZY_ALIASES:
-        real_name, module = _LAZY_ALIASES[name]
-        import importlib
-
-        mod = importlib.import_module(module, __name__)
-        attr = getattr(mod, real_name)
+        module, defined_as = _LAZY_IMPORTS[name]
+        attr = getattr(importlib.import_module(module, __name__), defined_as)
         globals()[name] = attr
         return attr
     raise AttributeError(f"module 'tvbo' has no attribute {name!r}")

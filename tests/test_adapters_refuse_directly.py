@@ -6,7 +6,7 @@ from tvbo import SimulationExperiment
 from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 from tvbo.generate.backends.julia.diffeq import DiffEqAdapter
 from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
-from tvbo.specify.elaboration import features
+from tvbo.specify.elaboration.features import features
 
 DYNAMICS = """
 label: Called directly

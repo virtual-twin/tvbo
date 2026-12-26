@@ -5,7 +5,7 @@ An observation model whose pipeline calls helper functions by name (an HRF kerne
 """
 
 from tvbo.specify import datamodel as dm
-from tvbo.classes.observation import populate_observation_from_iri
+from tvbo.specify.methods.observation import populate_observation_from_iri
 
 
 def test_bold_tvb_pipeline_steps_are_function_calls():
@@ -49,7 +49,7 @@ def test_no_sink_is_safe():
 
 def test_experiment_with_no_functions_merges_and_renders(tmp_path):
     """An experiment with no `functions:` block that references a curated model still renders: `elaborate()` merges the model's helpers as a plain dict of typed members, which `dict(experiment.functions)` in codegen reads. Guards that regression end to end."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     spec = tmp_path / "no_funcs.yaml"
     spec.write_text(

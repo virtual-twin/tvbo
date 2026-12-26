@@ -10,9 +10,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from tvbo.classes.experiment import SimulationExperiment
-
     from tvbo.run.analysis.bifurcation import BifurcationResult
+    from tvbo.specify.datamodel import SimulationExperiment
 
 __all__ = [
     "BifurcationResult",

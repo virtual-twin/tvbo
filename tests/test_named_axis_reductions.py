@@ -10,7 +10,7 @@ import xarray as xr
 pytest.importorskip("jax")
 
 from tests.test_analysis_broadcast_by_name import _evaluated
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 RUNS = xr.DataArray(
     np.array([[3.0, 1.0, 2.0], [6.0, 5.0, 4.0]]),

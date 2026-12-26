@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.share.bids import build_result_path
 from tvbo.cli.workflow import _kits_root
+from tvbo.share.bids import build_result_path
 from tvbo.specify.sources.study_layout import study_path
 
 

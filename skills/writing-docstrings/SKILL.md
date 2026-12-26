@@ -282,7 +282,7 @@ To link to another generated page, use the `qmd` extension:
 Paths are relative to the current `.qmd` file under `docs/api/`. To link to a *member* on another page:
 
 ```python
-"""See [`SimulationExperiment.run`](../classes/experiment.qmd#tvbo.classes.experiment.SimulationExperiment.run)."""
+"""See [`SimulationExperiment.run`](../classes/experiment.qmd#tvbo.specify.datamodel.SimulationExperiment.run)."""
 ```
 
 Quartodoc emits anchor IDs as `{full.qualified.path}` — use that as the URL fragment.

@@ -10,8 +10,8 @@ import xarray as xr
 pytest.importorskip("jax")
 
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources import dataref
 
 RNG = np.random.default_rng(0)
 PDF = xr.DataArray(

@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 import typer
 
-from tvbo.classes.experiment import SimulationExperiment as _SE
 from tvbo.cli import workflow as _wf
+from tvbo.specify.datamodel import SimulationExperiment as _SE
 
 
 def _write_subject(root: Path, subject: str, atlas: str) -> Path:

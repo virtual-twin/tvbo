@@ -1,5 +1,5 @@
 <%!
-from tvbo.utils import initial_value as _initial_value
+from tvbo.specify.elaboration.values import initial_value as _initial_value
 %>\
 ## -*- coding: utf-8 -*-
 <%doc>

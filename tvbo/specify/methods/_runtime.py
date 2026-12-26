@@ -59,7 +59,7 @@ class YamlDocument:
         Returns:
             The written path when *filepath* is given, otherwise the YAML string.
         """
-        from tvbo.utils import to_yaml as _to_yaml
+        from tvbo.specify.records import to_yaml as _to_yaml
 
         return _to_yaml(self, filepath)
 

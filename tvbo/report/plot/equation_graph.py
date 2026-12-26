@@ -26,14 +26,14 @@ import sympy
 from matplotlib import rcParams
 from matplotlib.transforms import Bbox
 
-from tvbo.classes.equation import dependency_tree
 from tvbo.report.plot import palette
+from tvbo.specify.equations.dependencies import dependency_tree
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
 #: The weight of a connection, as the coupling equation of a network prints it.
 WEIGHT = "w_i,j"

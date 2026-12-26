@@ -50,8 +50,9 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     unique_component_id as _unique_component_id,
 )
 from tvbo.generate.printing.code import LEMSPrinter, inline_functions
+from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.equations.expression import function_bodies, states_an_expression
-from tvbo.utils import initial_value, normalize_params
+from tvbo.specify.records import normalize_params
 from tvbo.specify.units import unit_multiplier
 
 if TYPE_CHECKING:
@@ -447,7 +448,6 @@ def validate_lems_xml(xml_string):
 
     Raises if the XML is not valid LEMS.
     """
-    import os
     import tempfile
 
     from lems.model.model import Model
@@ -1390,9 +1390,9 @@ def _load_neuroml_contracts() -> dict:
 
     Generated from the NeuroML core types by ``scripts/ontology/gen_neuroml.py`` and shipped at ``tvbo/explore/ontology/data/neuroml_contracts.json``.
     """
-    path = os.path.join(os.path.dirname(__file__), "..", "data", "ontology", "neuroml_contracts.json")
-    with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+    from tvbo.explore.ontology import ONTO_DIR
+
+    return json.loads((ONTO_DIR / "neuroml_contracts.json").read_text(encoding="utf-8"))
 
 
 def _component_references(nml_type: str) -> dict:
@@ -2594,7 +2594,7 @@ def _build_network_context(experiment):
     Returns:
         `None` for a simple single-population network with no explicit nodes or edges, otherwise a dict keyed `populations`, `synapses`, `connections`, `inputs` and `cell_types`.
     """
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     network = getattr(experiment, "network", None)
     if network is None:
@@ -2948,7 +2948,7 @@ def build_lems_context(experiment):
 
     dyn = experiment.dynamics
 
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     if dyn is None:
         dyn = Dynamics(name="dynamics")
@@ -3335,8 +3335,7 @@ class NeuroMLAdapter(BaseAdapter):
     """Edge attributes a delayed coupling is lowered from: an explicit per-edge ``delay``, emitted on its connection. Nothing here derives a delay from a tract length, so a network carrying lengths alone would integrate instantaneous."""
 
     def __init__(self, source=None):
-        from tvbo.classes.dynamics import Dynamics
-        from tvbo.classes.experiment import SimulationExperiment
+        from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
         if source is None:
             self.experiment = None
@@ -3800,7 +3799,6 @@ class NeuroMLAdapter(BaseAdapter):
 
         The NEURON and NetPyNE exports both need `NEURON_HOME` set so jNeuroML can find `nrnivmodl` to compile `.mod` files. Inside a venv the binaries live in `$VIRTUAL_ENV/bin`, so it is derived from where `nrniv` actually is when unset, and that directory is put on `PATH` — jNeuroML's `ProcessManager.findNeuronHome()` searches `PATH`. Every variable set here, and `PYTHONPATH`, which the runner rewrites, is restored when the run returns, so no later subprocess of the session inherits the run's environment.
         """
-        import os
         import sys
 
         from pyneuroml import pynml
@@ -3898,7 +3896,6 @@ class NeuroMLAdapter(BaseAdapter):
            * Replace ``importNeuroML2SimulateAnalyze`` with a direct ``netParams`` build + ``sim.createSimulateAnalyze``.
         5. Exec the patched script.
         """
-        import os
         import re
         import shutil
         import subprocess
@@ -4063,7 +4060,6 @@ class NeuroMLAdapter(BaseAdapter):
         brian2_py.write_text(code)
 
         # Step 3: execute the patched script from tmpdir
-        import os
 
         sys.argv[1] = "-nogui"
         sys.path.insert(0, tmpdir_str)

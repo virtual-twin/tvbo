@@ -2,7 +2,7 @@
     import numpy as np
 
     from tvbo.generate.printing.templater import time_dependent_equations
-    from tvbo.utils import integration_method
+    from tvbo.specify.elaboration.integration import integration_method
 %>
 <%
 if 'experiment' in context.keys():

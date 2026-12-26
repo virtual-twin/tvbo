@@ -29,10 +29,10 @@ from matplotlib.colors import Normalize
 from matplotlib.patches import FancyArrowPatch
 from sympy import latex, symbols
 
-from tvbo.classes import equation as equations
 from tvbo.explore.ontology import graph
 from tvbo.explore.ontology import owl as ontology
 from tvbo.report.plot.utils import tvb_colors_simple as tvb_colors
+from tvbo.specify.sources import ontology as equations
 
 # Default Parameters #
 node_params = {

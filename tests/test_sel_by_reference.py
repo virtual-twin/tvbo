@@ -9,8 +9,8 @@ import xarray as xr
 
 from tvbo import SimulationExperiment
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 RATE = np.arange(12.0).reshape(3, 4)
 """Exp 7's rate on (repetition, time), repetitions labelled 10, 20 and 30."""
@@ -290,8 +290,8 @@ def test_a_cohort_reference_whose_subject_label_is_referenced_pins_one_member_wh
 
 def test_the_member_a_referenced_subject_names_is_refused_where_planning_needs_it(tmp_path):
     """A kit's bundle is planned before any run, so it cannot tell which member's files to carry; the refusal names the way out."""
-    from tvbo.specify.sources.cohort import members_read
     from tvbo.specify.datamodel import Dataset
+    from tvbo.specify.sources.cohort import members_read
 
     dataset = Dataset(dataset_id="d", bids_root=str(tmp_path), cohorts=[{"cohort_id": "hcp", "members": ["01", "02"]}])
     with pytest.raises(

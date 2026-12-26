@@ -13,12 +13,7 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.classes.network import Network
 from tvbo.cli import app
-from tvbo.specify.sources.dataref import resolve_dataref
-from tvbo.run.results.types import reassemble_experiment_results
-from tvbo.specify.datamodel import DataRef, ExplorationAxis
 from tvbo.run import study as study_run
 from tvbo.run.cells import (
     built_cells,
@@ -28,8 +23,11 @@ from tvbo.run.cells import (
     refuse_run_cell_slots,
     run_cell_axes,
 )
+from tvbo.run.results.types import reassemble_experiment_results
 from tvbo.run.workflow import _read_cells, extract_axes, plan, rule_resources
-from tvbo.utils import coerce_value
+from tvbo.specify.datamodel import DataRef, ExplorationAxis, Network, SimulationExperiment
+from tvbo.specify.records import coerce_value
+from tvbo.specify.sources.dataref import resolve_dataref
 
 xr = pytest.importorskip("xarray")
 
@@ -1428,7 +1426,7 @@ jax.config.update("jax_enable_x64", sys.argv[3] == "on")
 import jax.numpy as jnp
 import numpy as np
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 backend, precision = sys.argv[1], sys.argv[2]
 experiment = SimulationExperiment(

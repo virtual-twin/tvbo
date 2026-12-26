@@ -17,7 +17,6 @@ except ImportError:
         return x  # No-op if tqdm not available
 
 
-from tvbo.classes.observation import expand_to_4d
 from tvbo.run.results.types import TimeSeries
 
 
@@ -61,9 +60,9 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
     """
     from sympy import Symbol, lambdify
 
-    from tvbo.specify.equations.expression import parse_eq
     from tvbo.specify.elaboration.coupling import bind
-    from tvbo.utils import initial_value
+    from tvbo.specify.elaboration.values import initial_value
+    from tvbo.specify.equations.expression import parse_eq
 
     binding = bind(model, coupling.fill_post_expression())
     states = list(model.state_variables)
@@ -120,8 +119,8 @@ def node_coupling(model, couplings) -> NodeCoupling:
     Raises:
         ValueError: A coupling's post-transform yields fewer rows than an input reads from it.
     """
-    from tvbo.specify.elaboration.coupling import wiring
     from tvbo.generate.printing.template_helpers import get_coupling_terms
+    from tvbo.specify.elaboration.coupling import wiring
 
     inputs = get_coupling_terms(model)[1]
     pairs: dict[str, list[tuple[int, int]]] = {}
@@ -264,3 +263,10 @@ def collect_time_series(G, time_points, labels=None):
     if labels:
         dimensions["Space"] = [str(label) for label in labels]
     return TimeSeries(time_points, time_series_4d, labels_dimensions=dimensions)
+
+
+def expand_to_4d(array):
+    """Expand dimensions of the input array to ensure it has 4 dimensions."""
+    while array.ndim < 4:
+        array = np.expand_dims(array, axis=-1)  # Add dimensions at the end
+    return array

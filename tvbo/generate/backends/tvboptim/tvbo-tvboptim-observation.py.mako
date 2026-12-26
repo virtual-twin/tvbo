@@ -2,7 +2,7 @@
 <%doc>TVB-Optim Observation Template. Context: experiment (SimulationExperiment); `reductions` is the experiment's resolve_reductions and `axes` its observation_axes when the including template already holds them.</%doc>
 <%page args="reductions=None, memory_monitors=None, axes=None"/>\
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.observation_sampling import last_sampling_kind, tvb_iround as _tvb_iround
 from tvbo.generate.backends.tvboptim.utils import (
     get_attr, to_numeric, get_recorded_variable_names,
@@ -497,7 +497,7 @@ def _reduction_${name}(s_var=${s_idx}, dt=${repr(dt)}, skip=0, progress=False, s
     The TR grid is anchored to MEASUREMENT: sample m covers `(skip + m*_ds*_tr, skip + (m+1)*_ds*_tr]` whatever the settle is, so a recipe never has to move its `transient_time` to suit the reducer. Two static offsets carry that -- the decimation phase, and `_phase` extra ring rows that shift the strided convolution's own grid by the part of a TR the settle leaves over. Both are zero where the settle spans whole BOLD periods, which is the only case codegen used to accept, so nothing already streaming moves.
 </%doc>\
 <%
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     _cv = ['_block_voi', '_ds', '_off', '_ring', '_block_ds', '_signal', '_kernel', '_tr', '_conv']
     _rc = lambda e: render_expression(e, format='jax', parameters=_cv)
 %>\
@@ -561,7 +561,7 @@ def _reduction_${name}(s_var=${s_idx}, dt=${repr(dt)}, skip=0, progress=False, s
     The grid is anchored to MEASUREMENT, not to the scan: sample m covers the steps `(skip + m*_ds, skip + (m+1)*_ds]` and is taken at the last of them, so the decimation phase is `(skip - 1) % _ds` rather than `_ds - 1`. Where the settle spans whole periods the two coincide and nothing moves; where it does not, this is what keeps a reported timestamp from carrying a fractional-period offset that changes whenever `transient_time` does.
 </%doc>\
 <%
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     _rc = lambda e: render_expression(e, format='jax', parameters=['_block_voi', '_ds', '_off'])
 %>\
 def _reduction_${name}(s_var=${s_idx}, dt=${repr(dt)}, skip=0, progress=False, settle=None, memory=None):
@@ -643,7 +643,7 @@ ${ind}_new_${s['name']} = ${jc(s['update'], s.get('text'))}
 </%def>\
 <%def name="render_recurrence_reduction(red, name, s_idx, dt, tail=None)">\
 <%
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     from tvbo.generate.printing.code import render_verbatim
     _is_median = red.get('statistic', 'mean') == 'median'
     _period_steps = red.get('period_steps')
@@ -833,7 +833,7 @@ ${render_observer_states(red['states'], _vc, ' ' * 8)}\
     Grouped wave-metrics reducer (Observation whose value collapses BOTH time and the node axis into per-group scalars — the cortical wave detector: proportion_waves, proportion_directed, rho per hemisphere). Unlike the per-node recurrence, the output is keyed by (group, metric), not node, so it cannot come from `template.shape[-1]`. The heavy per-emitted-step math (gradient → angular-similarity → surrogate → HHD → correlation) is the SAME declarative DV chain the other observers use — incl. the permutation surrogate (render_surrogate) — and produces one (n_groups,) vector per named output (`corr`, `wave_present`, `sig_corr`). Only the outer carry is bespoke: a monitor-style (n_ds, n_groups) buffer per output (n_ds is the downsampled sample count — small, so buffering is cheap and duration is never materialised at node resolution), reduced at finalize to the three metrics via exact masked statistics (`nanmedian` over wave-present samples is Koller's rho, no binning). One block per grid cell; blocks are period-aligned (streaming_post_eval_plan), matching the stride reducer. PROPAGATION GATE (emitted iff the partition declares `propagation`, resolved into `red['propagation']`): a standing field passes a per-frame wave test yet does not travel, so the carry also holds a running O(elements) post-transient sum of the declared per-element unit `direction` components, and finalize zeroes a group's proportion_waves when its `mask`-weighted direction dispersion mean(1-|time-mean dir|) falls below `min_dispersion`. A partition without the gate emits the plain reducer.
 </%doc>\
 <%
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
     from tvbo.generate.printing.code import render_verbatim
     _G = red['n_groups']
     _period = red['period_steps']
@@ -1042,7 +1042,7 @@ def _warm_ring(settle, skip, s_var, ds, rows, n):
 
 
 % if network_obs_keys and bids_dir:
-from tvbo.classes.network import Network as _TvboNetwork
+from tvbo.specify.datamodel import Network as _TvboNetwork
 
 _bids_network = _TvboNetwork.from_bids(
     ${repr(str(bids_dir))},

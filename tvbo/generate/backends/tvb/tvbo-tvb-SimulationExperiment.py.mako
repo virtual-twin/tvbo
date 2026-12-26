@@ -17,7 +17,7 @@ experiment = context['experiment']
 
 from tvbo.generate.backends.tvb.adapter import tvb_node_fields as _tvb_node_fields
 from tvbo.generate.printing.templater import time_dependent_equations
-from tvbo.utils import initial_value as _initial_value
+from tvbo.specify.elaboration.values import initial_value as _initial_value
 
 _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'

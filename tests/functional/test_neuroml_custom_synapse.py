@@ -14,7 +14,7 @@ import zipfile
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 NMDA_COLUMN_YAML = """
 label: "Custom saturating-NMDA column"
@@ -353,7 +353,7 @@ class TestCurrentBasedSynapseUnchanged:
 
 
 @pytest.mark.backend_neuroml
-class TestDrivenColumnBehaviour:
+class TestDrivenColumnMethods:
     """Run the emitted model and check the gate behaves like Deco Eqs 3-4.
 
     Everything above asserts on the XML.  A model can be perfectly valid XML, resolve against the core types, and still integrate to nothing — which is exactly what happened before: the synapse ComponentType was never instantiated and the connection pointed at a type, so jNeuroML refused to build the network at all.  This class is the guard against that class of failure: it drives the presynaptic cell and reads the trajectory back.

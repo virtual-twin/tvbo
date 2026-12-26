@@ -1,6 +1,6 @@
 """The symbolic layer, on every :class:`Dynamics` however it was built.
 
-Attached to the generated classes by name (``DynamicsBehaviour`` -> ``Dynamics``), so a model loaded through LinkML, validated through Pydantic or resolved onto an edge answers the same symbolic questions as one constructed through :mod:`tvbo.classes.dynamics`.
+Attached to the generated classes by name (``DynamicsMethods`` -> ``Dynamics``), so a model loaded through LinkML, validated through Pydantic or resolved onto an edge answers the same symbolic questions as one built by hand.
 
 That reach is the point. Consumers used to ask whether the model in hand had a symbolic layer and fall back to parsing its metadata directly when it did not — three copies of one dispatch, and two parses of the same equation against namespaces built differently.
 
@@ -12,15 +12,15 @@ from __future__ import annotations
 from tvbo.specify.methods.dynamics_runtime import DynamicsRuntime
 
 
-class DynamicsBehaviour(DynamicsRuntime):
+class DynamicsMethods(DynamicsRuntime):
     """Everything a model does, gathered where the generated class can inherit it.
 
-    The symbolic view is here; construction, code generation, simulation, plotting and reporting come from [`DynamicsRuntime`](dynamics_runtime.qmd). One class because ``hatch_build`` attaches behaviour by name — ``DynamicsBehaviour`` to ``Dynamics`` — and splitting the source by concern is what keeps that one name readable.
+    The symbolic view is here; construction, code generation, simulation, plotting and reporting come from [`DynamicsRuntime`](dynamics_runtime.qmd). One class because ``hatch_build`` attaches behaviour by name — ``DynamicsMethods`` to ``Dynamics`` — and splitting the source by concern is what keeps that one name readable.
     """
 
     def _from_ontology(self, key: str) -> bool:
         """Gap-fill from the ontology neural mass model *key* labels. True when found."""
-        from tvbo.classes.dynamics import ontology_class, populate_from_ontology
+        from tvbo.specify.sources.ontology import ontology_class, populate_from_ontology
 
         ontoclass = ontology_class(key)
         if ontoclass is None:

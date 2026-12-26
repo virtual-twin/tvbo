@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import scipy.stats
 
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import parse_eq
 
 pytestmark = pytest.mark.backend_core

@@ -10,7 +10,7 @@ Context: coupling (Coupling instance), split (its coupling_split: the edge body 
 </%doc>
 <%page args="coupling, split"/>
 <%!
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 %>
 <% edge_names = [name for name, _ in split['edge_parameters']] %>
 

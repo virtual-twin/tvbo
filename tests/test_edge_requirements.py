@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from tvbo.generate.backends.base import edge_needs, require_edge_attributes
-from tvbo.classes.network import Network
-from tvbo.specify.datamodel import tvbo_datamodel as model
+from tvbo.specify import datamodel as model
+from tvbo.specify.datamodel import Network
 
 W = np.array([[0.0, 1.0, 0.5], [1.0, 0.0, 0.2], [0.5, 0.2, 0.0]])
 L = np.full((3, 3), 10.0)

@@ -24,8 +24,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from tvbo.specify.records import as_list, is_int, keyed_items
 from tvbo.specify.sources import dataref as _dref
-from tvbo.utils import as_list, is_int, keyed_items
 
 logger = logging.getLogger("tvbo.run")
 
@@ -76,7 +76,7 @@ def analysis_name(analysis) -> str:
 
 
 def _arg_items(arguments, kind: str = "arguments") -> list[tuple[str, Any]]:
-    """``(name, Argument)`` pairs of an argument collection in either spelling (:func:`tvbo.utils.keyed_items`), each name a plain ``str`` so it can key a call and a YAML record alike."""
+    """``(name, Argument)`` pairs of an argument collection in either spelling (:func:`tvbo.specify.records.keyed_items`), each name a plain ``str`` so it can key a call and a YAML record alike."""
     return [(str(key), arg) for key, arg in keyed_items(arguments, kind)]
 
 
@@ -1088,7 +1088,7 @@ def _aligned(value, arg_dims, dims):
 
 
 def cell_value(declared, value, axis):
-    """*value*, a cell of the sweep *axis* as the axis lists it or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an int where the axis is an integer one for the argument, since an integer argument is bound into the program (:func:`render_tvboptim`), any other number as a float, so that every cell of an axis takes one type however its pin is spelled, and a string unchanged. The declaration decides where it is a number: an integer *declared* makes the axis an integer one where every value it lists is whole, a float one never; where *declared* is no number, the axis is an integer one where every value it lists is an integer (:func:`tvbo.utils.is_int`, :func:`tvbo.run.workflow._axis_values`)."""
+    """*value*, a cell of the sweep *axis* as the axis lists it or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an int where the axis is an integer one for the argument, since an integer argument is bound into the program (:func:`render_tvboptim`), any other number as a float, so that every cell of an axis takes one type however its pin is spelled, and a string unchanged. The declaration decides where it is a number: an integer *declared* makes the axis an integer one where every value it lists is whole, a float one never; where *declared* is no number, the axis is an integer one where every value it lists is an integer (:func:`tvbo.specify.records.is_int`, :func:`tvbo.run.workflow._axis_values`)."""
     if not isinstance(value, numbers.Real):
         return value
     if is_int(declared):
@@ -2614,8 +2614,8 @@ def swept_axes(analysis) -> list:
     Raises:
         ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, an axis over curated functions on an analysis declaring a form or a ``skips_padding_along`` of its own, or more than one exploration, whose cells no one container could hold.
     """
-    from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
     from tvbo.run.workflow import extract_axes
+    from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
 
     name = analysis_name(analysis)
     if len(as_list(_slot(analysis, "explorations"))) > 1:

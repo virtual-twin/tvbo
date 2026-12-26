@@ -1,6 +1,6 @@
 """The behaviour of a `Network`: the structural connectivity (weights and tract lengths), parcellation, nodes, edges and declarative transforms of a virtual brain, with the loaders that read one from the curated database, a sidecar and its companion, or BIDS derivatives, the JAX pytree registration that lets it flow through a differentiable simulation, and the graph-Laplacian coupling primitives.
 
-Attached to the generated ``Network`` by ``hatch_build``, so every construction path — a recipe, a nested member of an experiment, a hand-built object — yields the one class. The public import location stays `tvbo.classes.network.Network`.
+Attached to the generated ``Network`` by ``hatch_build``, so every construction path — a recipe, a nested member of an experiment, a hand-built object — yields the one class. The public import location stays `tvbo.specify.datamodel.Network`.
 """
 
 import math
@@ -25,8 +25,7 @@ from matplotlib.figure import Figure
 from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
-from tvbo.specify.methods._runtime import YamlDocument, _dm
-from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
+from tvbo.common.pytree import Pytree, static_record, static_spec
 from tvbo.explore.database import (
     carries,
     curated_key,
@@ -41,9 +40,11 @@ from tvbo.explore.database import (
     stem_entities,
     told_apart,
 )
+from tvbo.specify.elaboration.connections import edge_param, transform_target
 from tvbo.specify.equations.text import mathematical_values
-from tvbo.utils import edge_param, is_unset, keyed_items, normalize_params, to_dict, transform_target
-from tvbo.common.pytree import Pytree, static_record, static_spec
+from tvbo.specify.methods._runtime import YamlDocument, _dm
+from tvbo.specify.records import is_unset, keyed_items, normalize_params, to_dict
+from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.specify.sources.origin import constructing_as_written, current_source_dir
 from tvbo.specify.sources.yaml_loader import resolve_edge_var_aliases
 
@@ -113,7 +114,7 @@ def realised_per_trial(network) -> bool:
 
 
 def _same_node_data(a, b) -> bool:
-    """Whether two values of a node record (:meth:`NetworkBehaviour._node_record`) agree: numbers to a relative 1e-9, so a record frozen on one machine equals its rebuild on another whose math library rounds the last bit differently, and everything else exactly."""
+    """Whether two values of a node record (:meth:`NetworkMethods._node_record`) agree: numbers to a relative 1e-9, so a record frozen on one machine equals its rebuild on another whose math library rounds the last bit differently, and everything else exactly."""
     if isinstance(a, dict) and isinstance(b, dict):
         return a.keys() == b.keys() and all(_same_node_data(a[k], b[k]) for k in a)
     if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
@@ -388,7 +389,7 @@ def _warn_superseded_accessor(old: str, new: str) -> None:
 def graph_laplacian(M):
     """Combinatorial graph Laplacian ``L = W - diag(rowsum(W))`` of a weight matrix.
 
-    A standard network primitive (diffusive coupling operator): every row of ``L`` sums to zero. Referenced declaratively from a `Network.transforms` entry via ``callable: {module: tvbo.classes.network, name: graph_laplacian}`` — e.g. for a delay/diffusion-coupled Hopf network whose coupling matrix is the Laplacian of the (normalised) connectome. Cannot be expressed in the elementwise symbolic transform path because it needs a diagonal built from the row sums.
+    A standard network primitive (diffusive coupling operator): every row of ``L`` sums to zero. Referenced declaratively from a `Network.transforms` entry via ``callable: {module: tvbo.specify.methods.network, name: graph_laplacian}`` — e.g. for a delay/diffusion-coupled Hopf network whose coupling matrix is the Laplacian of the (normalised) connectome. Cannot be expressed in the elementwise symbolic transform path because it needs a diagonal built from the row sums.
     """
     return M - jnp.diag(M.sum(axis=1))
 
@@ -396,7 +397,7 @@ def graph_laplacian(M):
 def normalized_graph_laplacian(M):
     """Graph Laplacian of the max-normalised weight matrix: ``L(W / max(W))``.
 
-    The coupling operator for a diffusion-coupled network whose global coupling strength ``G`` is expressed in the max-normalised connectome scale (so ``G`` stays O(0.01–0.1) regardless of the raw streamline-count magnitude). Referenced via ``callable: {module: tvbo.classes.network, name: normalized_graph_laplacian}``.
+    The coupling operator for a diffusion-coupled network whose global coupling strength ``G`` is expressed in the max-normalised connectome scale (so ``G`` stays O(0.01–0.1) regardless of the raw streamline-count magnitude). Referenced via ``callable: {module: tvbo.specify.methods.network, name: normalized_graph_laplacian}``.
     Equivalent to the reference two-liner ``W = W / W.max(); L = W - diag(W.sum(1))``.
     """
     return graph_laplacian(M / jnp.max(M))
@@ -405,7 +406,7 @@ def normalized_graph_laplacian(M):
 def max_row_sum_normalized(M):
     """The weight matrix divided by its largest row sum, ``W / max(rowsum(W))``.
 
-    The normalisation the multiscale DBS network models used: the strongest total input any node receives becomes 1, so the global coupling ``G`` is expressed against the largest afferent load rather than against the largest single edge. Referenced via ``callable: {module: tvbo.classes.network, name: max_row_sum_normalized}``. A row sum is not expressible in the elementwise symbolic transform path, which is why this is a callable.
+    The normalisation the multiscale DBS network models used: the strongest total input any node receives becomes 1, so the global coupling ``G`` is expressed against the largest afferent load rather than against the largest single edge. Referenced via ``callable: {module: tvbo.specify.methods.network, name: max_row_sum_normalized}``. A row sum is not expressible in the elementwise symbolic transform path, which is why this is a callable.
     """
     return M / jnp.max(M.sum(axis=1))
 
@@ -892,12 +893,12 @@ def _backfill_name_from_iri(obj: Any, cls_name: str | None = None, nested_key: s
     target["name"] = record_name(iri, cls_name)
 
 
-class NetworkBehaviour(YamlDocument, Pytree):
+class NetworkMethods(YamlDocument, Pytree):
     """A brain network: parcellation, connectome, per-node dynamics, and coupling.
 
     The spatial substrate of a `SimulationExperiment`. A `Network` ties an atlas/parcellation to a tractogram (structural connectivity matrix + optional path lengths) and, optionally, per-node `Dynamics` overrides and node-level coupling parameters.
 
-    Construct inline, by IRI (resolved against the curated database), or from a NumPy / pandas matrix via [`Network.from_array`](#tvbo.classes.network.Network.from_array).
+    Construct inline, by IRI (resolved against the curated database), or from a NumPy / pandas matrix via [`Network.from_array`](#tvbo.specify.datamodel.Network.from_array).
 
     Examples:
         ```python
@@ -907,7 +908,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         )
         ```
 
-    See the [Network specification](/2-specify/Networks/Network.qmd) for the slot-by-slot reference and the [`Connectome`](#tvbo.classes.network.Connectome) subclass for matrix-style networks without an explicit parcellation.
+    See the [Network specification](/2-specify/Networks/Network.qmd) for the slot-by-slot reference.
     """
 
     @property
@@ -954,7 +955,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         resolve_edge_var_aliases(data.get("edges"))
         resolve_edge_var_aliases(data.get("edge_template"))
         if isinstance(data.get("dynamics"), dict):
-            from tvbo.classes.dynamics import _resolve_dynamics_aliases
+            from tvbo.specify.sources.yaml_loader import _resolve_dynamics_aliases
 
             for member in data["dynamics"].values():
                 if isinstance(member, dict):
@@ -1790,7 +1791,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         from collections import Counter
 
-        from tvbo.utils import labels_offered
+        from tvbo.specify.elaboration.connections import labels_offered
 
         keep, drop = [str(k) for k in selection.keep or []], [str(k) for k in selection.drop or []]
         if bool(keep) == bool(drop):
@@ -3195,7 +3196,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
             refuse_code_in_record(self, "pyrates-yaml")
             return to_pyrates_yaml_string(network=self, filepath=filepath)
         else:
-            from tvbo.utils import to_yaml as _to_yaml
+            from tvbo.specify.records import to_yaml as _to_yaml
 
             with self._naming_files_from(Path(filepath).parent if filepath else None):
                 return _to_yaml(self, filepath)
@@ -3780,7 +3781,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         return self.get_atlas()
 
     def get_atlas(self) -> Any:
-        """Retrieve the Atlas object for this connectome: the atlas its ``parcellation`` names, narrowed by the ``seg`` and ``scale`` its ``bids:`` block states, so a Schaefer2018 connectome has its own parcellation among the twenty (:meth:`~tvbo.specify.methods.atlas.BrainAtlasBehaviour.of`).
+        """Retrieve the Atlas object for this connectome: the atlas its ``parcellation`` names, narrowed by the ``seg`` and ``scale`` its ``bids:`` block states, so a Schaefer2018 connectome has its own parcellation among the twenty (:meth:`~tvbo.specify.methods.atlas.BrainAtlasMethods.of`).
 
         Returns:
         -------
@@ -3794,7 +3795,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         atlas = sc.get_atlas()
         ```
         """
-        from tvbo.classes.atlas import Atlas
+        from tvbo.specify.datamodel import BrainAtlas as Atlas
         from tvbo.specify.sources.cohort import short_entities
 
         parc = getattr(self, "parcellation", None)
@@ -5995,9 +5996,9 @@ class NetworkBehaviour(YamlDocument, Pytree):
     def _transform_operand(self, func, M, dt: float | None = None):
         """A resolver from a transform symbol to the live array it names.
 
-        The transform's own target binds to *M*, the value flowing through the chain, so a second transform in a chain sees the first one's output — and so a length-target transform does not re-enter itself by asking the network for the matrix it is busy producing. An argument declared with ``used:`` binds to the array that reference names (:meth:`_sourced`), which is how a transform reads a cohort aggregate. In a transform on ``delay`` the name ``dt`` binds to *dt*, the integration step (`_integration_step`). Every other edge attribute binds to the network's stored matrix through the same :func:`tvbo.utils.edge_label` the emitters use, and a declared per-node parameter binds as an ``(n, 1)`` column, so ``weight / roi_size`` divides each target row by that region's size and broadcasts across the source axis.
+        The transform's own target binds to *M*, the value flowing through the chain, so a second transform in a chain sees the first one's output — and so a length-target transform does not re-enter itself by asking the network for the matrix it is busy producing. An argument declared with ``used:`` binds to the array that reference names (:meth:`_sourced`), which is how a transform reads a cohort aggregate. In a transform on ``delay`` the name ``dt`` binds to *dt*, the integration step (`_integration_step`). Every other edge attribute binds to the network's stored matrix through the same :func:`tvbo.specify.elaboration.connections.edge_label` the emitters use, and a declared per-node parameter binds as an ``(n, 1)`` column, so ``weight / roi_size`` divides each target row by that region's size and broadcasts across the source axis.
         """
-        from tvbo.utils import edge_label
+        from tvbo.specify.elaboration.connections import edge_label
 
         target = edge_label(transform_target(func)) or transform_target(func)
         own = set(self._matrix_names(target))
@@ -6036,7 +6037,7 @@ class NetworkBehaviour(YamlDocument, Pytree):
         """
         if not self.transforms or getattr(self, "graph_generator", None) is not None:
             return
-        from tvbo.utils import edge_label
+        from tvbo.specify.elaboration.connections import edge_label
 
         held = None
         for transform in self.transforms:

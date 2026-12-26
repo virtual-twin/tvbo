@@ -247,7 +247,7 @@ def function_bodies(model):
 
     The table [`inline_functions`](../codegen/code.qmd#inline_functions) consumes, for the backends that have no user-function mechanism and must expand every call before printing.
 
-    Read from the model's symbolic layer, so a body is parsed once however many backends inline it. A free function rather than a `Dynamics` method because both flavours of model need it: the runtime `Dynamics` in `tvbo.classes` and the generated one an edge's `resolved_dyn` is. Both carry the layer, so both answer from the same parse, and the caller no longer supplies a namespace of its own, which is what let a body be parsed against names the model does not declare.
+    Read from the model's symbolic layer, so a body is parsed once however many backends inline it. The caller no longer supplies a namespace of its own, which is what let a body be parsed against names the model does not declare.
 
     The layer's scope registers every function name as a function, so a call to one inside another's body parses as an application rather than a product — Zerlaut's `sigmaV` calls `muV`. Functions with no arguments or no equation are skipped: there is nothing to substitute into, and a call to one is left for the printer to emit verbatim.
     """

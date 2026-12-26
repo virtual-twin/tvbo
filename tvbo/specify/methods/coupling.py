@@ -1,8 +1,8 @@
 """Ontology population, symbolic reading, code generation and plotting for coupling.
 
-Attached to the generated classes by name (``CouplingBehaviour`` -> ``Coupling``), so a coupling carries these however it was built. The experiment loader used to reassign ``__class__`` to reach the one nested in a loaded experiment, which left couplings reached any other way — ``network.coupling`` entries, an inner coupling, a hand-built one — as plain records.
+Attached to the generated classes by name (``CouplingMethods`` -> ``Coupling``), so a coupling carries these however it was built. The experiment loader used to reassign ``__class__`` to reach the one nested in a loaded experiment, which left couplings reached any other way — ``network.coupling`` entries, an inner coupling, a hand-built one — as plain records.
 
-A coupling named solely by ``iri`` is expanded before validation, by the dialect; filling one that names its function any other way is :meth:`IriEnrichable.enrich`, whose ontology source is :meth:`CouplingBehaviour._from_ontology` below.
+A coupling named solely by ``iri`` is expanded before validation, by the dialect; filling one that names its function any other way is :meth:`IriEnrichable.enrich`, whose ontology source is :meth:`CouplingMethods._from_ontology` below.
 """
 
 from __future__ import annotations
@@ -17,7 +17,8 @@ def event_parameters(experiment) -> set[str]:
 
     An event is on the edges when it is declared in a listed edge's own ``events``, or declared on the experiment or in a node's own ``events`` with a ``target_component`` of ``all_edges``, ``edge_<n>`` for ``n`` from 1 to the number of listed edges, or the label of a listed edge, the components whose parameters are the coupling's. One targeting anything else, ``edge_0`` and an ``edge_<n>`` past the last listed edge included, names parameters of the dynamics or of the event itself, so it reads no coupling parameter. The grammar names the component and not the coupling, so on a network with several couplings an edge event's names count for each.
     """
-    from tvbo.utils import edge_index, keyed_items
+    from tvbo.specify.elaboration.connections import edge_index
+    from tvbo.specify.records import keyed_items
 
     network = getattr(experiment, "network", None)
     edges = getattr(network, "edges", None) or []
@@ -49,20 +50,20 @@ def _texts(equation) -> list:
 
 def fill_network_couplings(experiment) -> dict:
     """*experiment*'s network couplings keyed by the role each plays, each with its default post-expression where it declares none and refused when a parameter is read by none of its expressions and no event on the network's edges (`Coupling.fill_post_expression`, `Coupling.refuse_unread`); the experiment's own couplings are left as they are."""
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     read_by_events = event_parameters(experiment)
     couplings = network_couplings(getattr(experiment, "network", None))
     return {key: coupling.fill_post_expression().refuse_unread(read_by_events) for key, coupling in couplings.items()}
 
 
-class CouplingBehaviour(Catalogued):
+class CouplingMethods(Catalogued):
     """Population, rendering and symbolic reading for a coupling function."""
 
     def _from_ontology(self, key: str) -> bool:
         """Gap-fill from the ontology coupling function *key* labels. True when found."""
-        from tvbo.classes.coupling import coupling_class2metadata
         from tvbo.explore.ontology import query
+        from tvbo.specify.sources.ontology import coupling_class2metadata
 
         try:
             hits = query.label_search(key, root_class="Coupling")
@@ -82,9 +83,9 @@ class CouplingBehaviour(Catalogued):
         """
         import owlready2
 
-        from tvbo.classes.coupling import coupling_class2metadata
         from tvbo.explore.database import local_name
         from tvbo.explore.ontology import query
+        from tvbo.specify.sources.ontology import coupling_class2metadata
 
         if isinstance(ontoclass, str):
             lookup = local_name(ontoclass)
@@ -142,8 +143,8 @@ class CouplingBehaviour(Catalogued):
             ValueError: If `format` is not a supported backend.
         """
         from tvbo.generate import templates
-        from tvbo.generate.printing import templater
         from tvbo.generate.formats import refuse_code_in_record
+        from tvbo.generate.printing import templater
 
         refuse_code_in_record(self, format)
         coupling = self.fill_post_expression()
@@ -281,7 +282,7 @@ class CouplingBehaviour(Catalogued):
             ValueError: a parameter's ``instance_of`` names a ``tvbo:`` term that is not a class of the TVB-O ontology, or two parameters are declared the global scaling.
         """
         from tvbo.explore.ontology.query import TVBO_NAMESPACE, class_at_iri, tvbo_iri
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         scaling_class = TVBO_NAMESPACE + "GlobalCouplingScaling"
         scalings = []
@@ -350,7 +351,7 @@ class CouplingBehaviour(Catalogued):
             ValueError: a parameter of the coupling is read by none of its expressions and none of those events.
         """
         from tvbo.generate.printing.template_helpers import referenced
-        from tvbo.utils import keyed_items
+        from tvbo.specify.records import keyed_items
 
         parameters = keyed_items(self.parameters, "parameters")
         names = [str(name) for name, _ in parameters]
@@ -382,14 +383,14 @@ class CouplingBehaviour(Catalogued):
     @property
     def equation(self):
         """The full assembled global coupling equation (pre and post combined), or `None` if it cannot be built."""
-        from tvbo.classes import equation as equations
+        from tvbo.specify.sources.ontology import generate_global_coupling_function
 
         try:
             pre = self.pre
             post = self.post
             if pre is None or post is None:
                 return None
-            return equations.generate_global_coupling_function(pre, post)
+            return generate_global_coupling_function(pre, post)
         except Exception:
             return None
 
@@ -420,7 +421,7 @@ class CouplingBehaviour(Catalogued):
     def symbolic(self, delays=False, model=None, row=0):
         """Full symbolic coupling equation with proper indexed state variables.
 
-        Resolves all expression styles (``theta_j``/``theta_i``, ``x_j``/``x_i``, ``incoming_states``/``local_states``) into the states at either end of an edge and wraps the pre-expression in a weighted summation over connected nodes (:meth:`_edge_indexing`). A parameter that takes a value per node, by its declared layout (:func:`tvbo.classes.optimization.layout`), is written ``a[i]`` in the post-expression, which is evaluated at the receiving node.
+        Resolves all expression styles (``theta_j``/``theta_i``, ``x_j``/``x_i``, ``incoming_states``/``local_states``) into the states at either end of an edge and wraps the pre-expression in a weighted summation over connected nodes (:meth:`_edge_indexing`). A parameter that takes a value per node, by its declared layout (:func:`tvbo.specify.elaboration.optimization.layout`), is written ``a[i]`` in the post-expression, which is evaluated at the receiving node.
 
         Parameters
         ----------
@@ -443,10 +444,10 @@ class CouplingBehaviour(Catalogued):
         import sympy as sp
         from sympy import IndexedBase, Symbol
 
-        from tvbo.classes.optimization import layout
-        from tvbo.specify.elaboration.dims import N_NODES
-        from tvbo.specify.equations.expression import parse_eq
         from tvbo.specify.elaboration.coupling import bind
+        from tvbo.specify.elaboration.dims import N_NODES
+        from tvbo.specify.elaboration.optimization import layout
+        from tvbo.specify.equations.expression import parse_eq
 
         post_expression = self.fill_post_expression().post_expression
         i, n, summed, _incoming, _local = self._edge_indexing(delays)

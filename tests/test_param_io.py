@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.specify.sources import param_io
 from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
+from tvbo.specify.sources import param_io
 
 pytest.importorskip("h5py")
 
@@ -187,8 +187,7 @@ def _echo_positions(positions=None, hemi="lh"):
 
 
 def _network(n=3):
-    from tvbo.classes.network import Network
-    from tvbo.specify.datamodel import Coordinate, Node
+    from tvbo.specify.datamodel import Coordinate, Network, Node
 
     nodes = [Node(id=i, label=f"n{i}", position=Coordinate(x=float(i), y=1.0, z=2.0)) for i in range(n)]
     return Network(label="net", nodes=nodes)

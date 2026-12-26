@@ -1,6 +1,6 @@
 """How an exploration axis and an analysis's axis read the values they list.
 
-Attached to the generated classes by name (``ExplorationAxisBehaviour`` -> ``ExplorationAxis``, ``AnalysisExplorationAxisBehaviour`` -> ``AnalysisExplorationAxis``).
+Attached to the generated classes by name (``ExplorationAxisMethods`` -> ``ExplorationAxis``, ``AnalysisExplorationAxisMethods`` -> ``AnalysisExplorationAxis``).
 """
 
 import numbers
@@ -8,7 +8,7 @@ import numbers
 from pydantic import field_validator
 
 
-class ExplorationAxisBehaviour:
+class ExplorationAxisMethods:
     """Each number an axis lists read as a float, on construction and on assignment."""
 
     @field_validator("explored_values")
@@ -20,7 +20,7 @@ class ExplorationAxisBehaviour:
         return [float(v) if isinstance(v, numbers.Real) and not isinstance(v, bool) else v for v in values]
 
 
-class AnalysisExplorationAxisBehaviour:
+class AnalysisExplorationAxisMethods:
     """Each value an analysis's axis lists kept as written."""
 
     @field_validator("explored_values")

@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("tvboptim")
 xr = pytest.importorskip("xarray")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 RATE = np.array([0.5, 2.0])
 

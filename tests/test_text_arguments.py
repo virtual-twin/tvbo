@@ -12,7 +12,7 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.run.analysis.analysis_io import render_tvboptim
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.equations.expression import parse_eq

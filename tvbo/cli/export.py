@@ -6,9 +6,8 @@ from pathlib import Path
 
 import typer
 
-from tvbo.generate import formats as _export
-
 from tvbo.cli import _common
+from tvbo.generate import formats as _export
 
 
 def export(

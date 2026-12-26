@@ -23,7 +23,7 @@ import numpy as np
 from bsplot.graph import create_network, plot_network_on_surface
 
 from tvbo import Network, Observation, database_path
-from tvbo.specify.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 
 DEFAULT_OUTPUT = (
     database_path / "networks" / "tpl-fsaverage_acq-EEGstandard1005_atlas-DesikanKilliany_desc-projection_sensors.yaml"

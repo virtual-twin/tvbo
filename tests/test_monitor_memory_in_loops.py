@@ -8,7 +8,7 @@ import re
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 from tvbo.specify.sources.origin import loading_from
 
 pytestmark = pytest.mark.backend_tvboptim

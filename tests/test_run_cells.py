@@ -9,14 +9,13 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
-from tvbo.run.results.types import reassemble_experiment_results
-from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, Timing
 from tvbo.run import study as study_run
 from tvbo.run.cells import cell_pins, run_cell_axes
+from tvbo.run.results.types import reassemble_experiment_results
 from tvbo.run.workflow import gathered_axes, plan
-from tvbo.utils import coerce_value
+from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, SimulationExperiment, Timing
+from tvbo.specify.records import coerce_value
 
 xr = pytest.importorskip("xarray")
 
@@ -395,8 +394,8 @@ def test_the_gather_stacks_every_cell_on_the_axis_and_pads_the_shorter_runs(tmp_
 
 
 def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
-    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     for i, seed in enumerate((0, 3)):
@@ -414,8 +413,8 @@ def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
 
 def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_length(tmp_path):
     """A history the writer stored on `<variable>__iteration` is read back on `iteration`, and the gather's padding mask for that axis is renamed with it, so the cell keeps the iterations it holds."""
-    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     for seed, n in ((0, 4), (3, 2)):
@@ -428,8 +427,8 @@ def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_l
 
 
 def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refused(tmp_path):
-    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     with pytest.raises(
@@ -445,8 +444,8 @@ def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refus
 
 
 def test_a_read_of_an_output_some_cells_never_wrote_is_refused_naming_them(tmp_path):
-    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     out = tmp_path / "out"
@@ -610,8 +609,7 @@ def _curated_sweep(*functions, **slots):
 
 def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_own_function_declares(tmp_path, monkeypatch):
     """Over two seeds that stopped after 4 and 2 steps, the cell of `SharedGridMedian`, which skips the padding along `across`, takes the loss with NaN behind the shorter seed, and the cell of `Reduce`, which declares nothing, is refused it, before any cell is computed. An analysis that declares the skipping for every function of its sweep is refused, since the declaration is each function's."""
-    from tvbo.run.analysis import statistics
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis import analysis_io, statistics
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     handed = []
@@ -653,8 +651,7 @@ def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_fun
 
 def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
     """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
-    from tvbo.run.analysis import statistics
-    from tvbo.run.analysis import analysis_io
+    from tvbo.run.analysis import analysis_io, statistics
     from tvbo.specify.datamodel import Analysis, dialect
 
     curated = dialect.curated_entry
@@ -747,8 +744,8 @@ def test_an_entry_of_skips_padding_along_that_names_no_axis_is_refused(tmp_path,
 
 
 def test_a_reference_to_a_cell_no_run_wrote_is_refused_rather_than_matched_to_the_nearest(tmp_path):
-    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     with pytest.raises(KeyError, match=r"no cell at execution.random_seed = 2.*hold \[0, 3\]"):

@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 # A 2-node consumer with initial_state.from_experiment and three measure-sourced params.
 _CONSUMER = """

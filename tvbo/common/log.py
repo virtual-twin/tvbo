@@ -4,7 +4,7 @@
 
 Every part of TVBO logs through the ``tvbo`` logger hierarchy:
 
-* in-package modules use ``logger = logging.getLogger(__name__)`` — their names already sit under ``tvbo`` (e.g. ``tvbo.classes.experiment``);
+* in-package modules use ``logger = logging.getLogger(__name__)`` — their names already sit under ``tvbo`` (e.g. ``tvbo.specify.methods.experiment``);
 * generated backend scripts (tvboptim, …) use ``logging.getLogger("tvbo.run")`` so their progress output is controlled by the very same switch, regardless of which backend produced them or whether they run in-process or standalone.
 
 Importing tvbo as a library stays silent: the package installs only a :class:`~logging.NullHandler`. Entry points that are meant to surface progress — ``tvbo run`` and :meth:`SimulationExperiment.run` — call :func:`configure_logging` (directly, or via :func:`ensure_configured`) to attach a stderr handler.

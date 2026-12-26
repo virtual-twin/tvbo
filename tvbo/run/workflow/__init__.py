@@ -6,7 +6,7 @@ Given a Study + Experiment + workflow spec + (resolved) backend, produce a :clas
 * which axes the workflow engine must fan out as wildcards / array tasks,
 * the resulting cell count, chunking, and per-cell command line.
 
-The planner is backend-aware. It consults what each backend batches on the record of its tool (`tvbo.classes.software.Backend`), so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
+The planner is backend-aware. It consults what each backend batches on the record of its tool (`tvbo.specify.datamodel.Backend`), so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
 """
 
 from __future__ import annotations
@@ -24,9 +24,9 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.classes.software import Backend
 from tvbo.run.backends import axis_kind_of, effective_backend
-from tvbo.utils import is_unset
+from tvbo.specify.datamodel import Backend
+from tvbo.specify.records import is_unset
 
 logger = logging.getLogger(__name__)
 
@@ -300,8 +300,8 @@ class WorkflowPlan:
 
 
 def domain_values(ax) -> tuple[float, ...]:
-    """The numbers the ``domain`` of *ax* spans, its point count from :func:`tvbo.utils.range_point_count` as the generated grid counts it; empty without a domain."""
-    from tvbo.utils import range_point_count
+    """The numbers the ``domain`` of *ax* spans, its point count from :func:`tvbo.specify.elaboration.values.range_point_count` as the generated grid counts it; empty without a domain."""
+    from tvbo.specify.elaboration.values import range_point_count
 
     dom = getattr(ax, "domain", None)
     if dom is None:
@@ -318,9 +318,9 @@ def domain_values(ax) -> tuple[float, ...]:
 
 
 def _axis_values(ax, whole_run: bool = False) -> tuple[float | int | str, ...]:
-    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.utils.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.specify.methods.exploration.ExplorationAxisBehaviour`)."""
+    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.specify.records.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.specify.methods.exploration.ExplorationAxisMethods`)."""
     from tvbo.run.cells import axis_labels
-    from tvbo.utils import is_int
+    from tvbo.specify.records import is_int
 
     vals = axis_labels(ax) if getattr(ax, "explored_values", None) else []
     if vals:
@@ -347,7 +347,7 @@ def _short_name(parameter: str) -> str:
 def dynamics_parameter(experiment, path: str) -> tuple[str, Any]:
     """Where the parameter reference *path* binds, as :func:`tvbo.generate.backends.tvboptim.utils.parameter_keypath` resolves it, and the dynamics parameter it names when that is the dynamics (``None`` when it binds a coupling, an external input or a reserved scope, or the model declares no parameter of that name)."""
     from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, parameter_keypath
-    from tvbo.utils import network_couplings
+    from tvbo.specify.elaboration.connections import network_couplings
 
     binds = parameter_keypath(
         path,
@@ -388,9 +388,9 @@ def extract_axes(experiment) -> list[SweepAxis]:
 
     The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.specify.methods.experiment.axis_values`), and so is a ``name`` on an axis of any other exploration, whose dimension the backend names by the parameter.
     """
-    from tvbo.specify.methods.experiment import axis_values
     from tvbo.run.cells import runs_each_cell
-    from tvbo.utils import as_list
+    from tvbo.specify.methods.experiment import axis_values
+    from tvbo.specify.records import as_list
 
     explorations = as_list(getattr(experiment, "explorations", None))
     declared = [
@@ -566,7 +566,7 @@ def _declared(node) -> Iterable:
 
     from tvbo.run.analysis.analysis_io import interpreter_environment
     from tvbo.specify.datamodel.pydantic import Provenance
-    from tvbo.utils import environment_requirements
+    from tvbo.specify.sources.code_source import environment_requirements
 
     containers = (BaseModel, dict, list, tuple)
 
@@ -608,7 +608,7 @@ def pip_spec(requirement: dict[str, Any]) -> str | None:
 
 def required(owner, workflow_spec: dict[str, Any], declared: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """What a run of *owner* needs installed: the ``requirements`` of its *workflow_spec* where that block sets them, which replace the declared ones, else :func:`declared_requirements`, or *declared* where the caller already read them; never a ``dev`` package, which is needed to build rather than to run."""
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     if workflow_spec.get("requirements"):
         declared = _normalised(as_list(workflow_spec["requirements"]))
@@ -627,7 +627,7 @@ def unmet_requirements(*owners) -> list[tuple[str, str]]:
     from packaging.specifiers import InvalidSpecifier, SpecifierSet
     from packaging.version import InvalidVersion
 
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     needs = []
     for owner in owners:
@@ -1078,7 +1078,7 @@ def refuse_circular_bindings(study) -> None:
     """
     from tvbo.run.analysis import analysis_io
     from tvbo.run.study import experiment_owner
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     records = as_list(getattr(study, "experiments", None))
     source_file = getattr(study, "_source_file", None)
@@ -1228,7 +1228,7 @@ def analysis_plan(
         ValueError: The analysis's ``distribute.workflow`` names an axis its sweep does not hold or one no ``--pin`` holds alone, or :func:`place_axes` refuses its placement.
     """
     from tvbo.run.analysis.analysis_io import CURATED_AXIS, analysis_name, sweep_mode, swept_axes
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     own = merge_workflow_spec(None, analysis)
     spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
@@ -1279,7 +1279,7 @@ def plan(
 
     *workflow_spec* mirrors the Study-level ``workflow:`` block from ``study.yaml`` (§4.10.1). Missing keys use sensible defaults, and an unset *backend* is the experiment's own (see :func:`tvbo.run.backends.effective_backend`). *study* is the study the experiment belongs to, which tells whether an experiment it reads the result of writes one per subject (:func:`refuse_per_subject_reads_on_device`).
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     spec = dict(workflow_spec or {})
     bk = Backend.of(effective_backend(experiment, backend))
@@ -1513,7 +1513,7 @@ def merge_workflow_spec(study, experiment=None) -> dict[str, Any]:
 
     The experiment block refines the study block: only the fields it sets take precedence, the rest are inherited. Pass the experiment object directly — it need not carry a ``key``. With no experiment, only the study block is returned.
     """
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     base = _canonicalize_engine_maps(_as_plain_dict(getattr(study, "workflow", None)))
     override = _canonicalize_engine_maps(

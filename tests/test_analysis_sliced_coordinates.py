@@ -12,9 +12,9 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.specify.elaboration.dims import STAND_IN, Unlabelled, expression_axes
 from tvbo.run.analysis.analysis_io import render_tvboptim
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.elaboration.dims import STAND_IN, Unlabelled, expression_axes
 
 FLOAT64 = SimpleNamespace(precision="float64", accelerator="auto")
 

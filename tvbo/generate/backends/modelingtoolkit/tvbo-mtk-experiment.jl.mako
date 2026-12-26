@@ -1,5 +1,5 @@
 <%!
-from tvbo.utils import initial_value as _initial_value
+from tvbo.specify.elaboration.values import initial_value as _initial_value
 %>\
 ## -*- coding: utf-8 -*-
 <%doc>
@@ -23,7 +23,7 @@ dt, duration, solver_method, solve_kwargs, needs_stiff, \
 tstops, \
 **kwargs"/>
 <%!
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import parse_eq, states_an_expression
 from tvbo.generate.backends.base import run_seed
 from tvbo.generate.backends.julia.model import (

@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 from tvbo.generate.backends.base import dense_matrix
 from tvbo.generate.templates import lookup
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 
 def open_container(path):
@@ -204,7 +204,7 @@ def _read_mesh_cached(path: str, kind: str, mesh_format):
     import numpy as _np
 
     if kind == "network":
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         net = Network.from_file(path)
         read = getattr(net, "array", None)
@@ -1346,7 +1346,7 @@ def _network_geometry(ref: str, base_dir: Path):
     """
     import numpy as _np
 
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     candidate = Path(str(resolve_path(ref, base_dir)))
     if ":" in str(ref) and not candidate.exists():
@@ -2111,8 +2111,8 @@ def _experiment_equations(container: str, reorder: bool = False) -> tuple[str, .
         ValueError: The container has no recipe or its recipe records no dynamics, as an analysis result's does (:func:`~tvbo.specify.sources.dataref.run_dynamics`).
     """
     from tvbo import SimulationExperiment
-    from tvbo.specify.sources.dataref import result_record, run_dynamics
     from tvbo.report.document import report
+    from tvbo.specify.sources.dataref import result_record, run_dynamics
 
     recipe = {"dynamics": run_dynamics(str(_on_disk(container)))}
     network = result_record(container).get("network") or {}
@@ -4048,9 +4048,9 @@ def _resolve_display(used, enc, mark, values, container, base_dir) -> dict:
 
     Refused, naming the channel: a key that is not ``x``, ``y``, ``z`` or ``color``, a factor that is not positive, a coordinate two channels convert (it would be multiplied twice), and any conversion on a ``stream`` layer, which draws the model's field from the run's sidecar, where the conversion does not reach. A run that is not on disk has no numbers to convert, so its factor is a stand-in and only the unit to show is kept.
     """
-    from tvbo.specify.sources.dataref import names_a_network, reference_text
     from tvbo.run.results.units import declaring_container
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
+    from tvbo.specify.sources.dataref import names_a_network, reference_text
 
     declaring = declaring_container(container, base_dir) if container else None
     absent = not container and not names_a_network(used, base_dir)
@@ -5451,4 +5451,6 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     return " ".join(" ".join(lead + told).split())
 
 
-from tvbo.report.figures import distributions as bsplot_distributions  # noqa: E402,F401  (registers the histogram and joint_density panels)
+from tvbo.report.figures import (
+    distributions as bsplot_distributions,  # noqa: E402,F401  (registers the histogram and joint_density panels)
+)

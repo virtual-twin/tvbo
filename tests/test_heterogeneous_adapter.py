@@ -167,7 +167,7 @@ def test_heterogeneous_run_cuts_the_declared_settle():
 
 def _two_groups(sigmas=None, noise=None):
     """Two nodes on two models that share the state variables ``x`` and ``y``, coupled through ``x`` alone, so a noise on ``y`` never reaches ``x``; *sigmas* sets each state variable's own amplitude on the first model, *noise* the integration's."""
-    from tvbo.classes.noise import Noise
+    from tvbo.specify.datamodel import Noise
 
     fast, slow = (
         Dynamics.from_string(
@@ -203,7 +203,7 @@ def _two_groups(sigmas=None, noise=None):
 @pytest.mark.parametrize("targets", [["y"], None], ids=["targets-y", "no-targets"])
 def test_an_integration_noise_drives_the_targeted_state_variables_of_every_group(targets):
     """The integration's noise drives in each group the state variables it targets: with ``targets: [y]`` both groups' ``x`` integrates exactly as without noise and ``y`` departs from it; naming no target, both depart."""
-    from tvbo.classes.noise import Noise
+    from tvbo.specify.datamodel import Noise
 
     def run(noise):
         data = _two_groups(noise=noise).run("tvboptim").integration.data

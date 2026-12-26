@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 from tvbo.specify.methods.network.connectome import connectome_from_tractogram, ensure_mrtrix
 
 ROOT = Path(__file__).resolve().parent.parent

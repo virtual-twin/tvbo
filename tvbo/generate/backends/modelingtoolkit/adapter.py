@@ -58,8 +58,7 @@ class ModelingToolkitAdapter(BaseAdapter):
     TEMPLATE = "tvbo-mtk-experiment.jl.mako"
 
     def __init__(self, source=None):
-        from tvbo.classes.dynamics import Dynamics
-        from tvbo.classes.experiment import SimulationExperiment
+        from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
         if source is None:
             self.experiment = None
@@ -170,8 +169,7 @@ class ModelingToolkitAdapter(BaseAdapter):
         -------
         dict | Dynamics | SimulationExperiment
         """
-        from tvbo.classes.dynamics import Dynamics
-        from tvbo.classes.experiment import SimulationExperiment
+        from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
         # Accept source at call time — set up adapter state
         if source is not None:

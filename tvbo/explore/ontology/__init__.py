@@ -1,6 +1,6 @@
-"""TVB-O Ontology.
+"""The TVB-O ontology: its files, the classes loaded from them, and the queries and graphs over it."""
 
-OWL ontology access, query, and configuration.
-"""
+from pathlib import Path
 
-__all__ = ["owl", "query", "config", "graph", "constants"]
+ONTO_DIR = Path(__file__).parent / "data"
+"""The folder of the ontology files shipped with the package."""

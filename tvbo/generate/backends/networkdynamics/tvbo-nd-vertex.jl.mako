@@ -12,7 +12,7 @@ Context: model (Dynamics instance), outdim (components of esum), split (coupling
 </%doc>
 <%page args="model, outdim, layout, split=None"/>
 <%!
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 %>
 <%
 sv_names = list(model.state_variables.keys())

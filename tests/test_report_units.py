@@ -8,8 +8,8 @@ from __future__ import annotations
 import pytest
 import sympy as sp
 
-from tvbo.classes.dynamics import Dynamics
 from tvbo.report.document import report
+from tvbo.specify.datamodel import Dynamics
 from tvbo.specify.units import unit_expression, unit_named
 
 

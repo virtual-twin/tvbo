@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any
 
-from tvbo.utils import keyed_items
+from tvbo.specify.records import keyed_items
 
 
 def is_name(text: str) -> bool:

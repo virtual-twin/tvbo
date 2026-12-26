@@ -25,12 +25,12 @@ from matplotlib import colormaps
 from matplotlib.animation import FuncAnimation
 
 import tvbo.run.results.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytrees
-from tvbo.classes.network import Network
-from tvbo.specify.elaboration.dims import NODE, NODE_AXES, pair_dims
+from tvbo.common.pytree import Bunch, Pytree, format_pytree_as_string
 from tvbo.run.results.io import RESULT_SECTIONS, container_name, write_container
 from tvbo.run.results.units import experiment_units
-from tvbo.utils import Bunch, as_list, format_pytree_as_string, keyed_items
-from tvbo.common.pytree import Pytree
+from tvbo.specify.datamodel import Network
+from tvbo.specify.elaboration.dims import NODE, NODE_AXES, pair_dims
+from tvbo.specify.records import as_list, keyed_items
 
 logger = logging.getLogger(__name__)
 
@@ -245,7 +245,7 @@ def _is_partial_shard(expl) -> bool:
 def _axis_points_are_arrays(a) -> bool:
     """Whether an axis's POINTS are arrays rather than scalars.
 
-    Keyed on an element, not on the container's dtype: a string axis is object-dtype too, and treating its points as arrays would try to read floats out of "heun". Asks about the point's EXTENT rather than its type, which is why :func:`tvbo.utils.is_array_valued` does not answer this one: a 0-d array is a container but not an axis of matrices.
+    Keyed on an element, not on the container's dtype: a string axis is object-dtype too, and treating its points as arrays would try to read floats out of "heun". Asks about the point's EXTENT rather than its type, which is why :func:`tvbo.specify.elaboration.values.is_array_valued` does not answer this one: a 0-d array is a container but not an axis of matrices.
     """
     if a.ndim > 1:
         return True
@@ -418,8 +418,8 @@ def stimulus_waveforms(experiment) -> dict:
     """
     from sympy import Symbol
 
-    from tvbo.specify.equations.expression import parse_eq
     from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, is_data_driven_event
+    from tvbo.specify.equations.expression import parse_eq
 
     t = Symbol("t")
     waveforms = {}
@@ -1052,7 +1052,7 @@ def reassemble_experiment_results(
 ):
     """Gather the parts an HPC run wrote, shards or pinned cells, into one keyed ``ExperimentResult`` artifact.
 
-    Follows the same on-disk shape as a :class:`~tvbo.classes.network.Network`: one HDF5 file (``<stem>.h5``) holding the data, plus a YAML sidecar (``<stem>.yaml``) carrying the frozen, fully-overridden experiment spec — so the result is self-describing, provenance-complete and reproducible without any extra flags.
+    Follows the same on-disk shape as a :class:`~tvbo.specify.datamodel.Network`: one HDF5 file (``<stem>.h5``) holding the data, plus a YAML sidecar (``<stem>.yaml``) carrying the frozen, fully-overridden experiment spec — so the result is self-describing, provenance-complete and reproducible without any extra flags.
 
     A part is placed by what it holds, never by where its file sits. A shard (``tvbo run --shard``) is the same ``<prefix>_result.h5`` Dataset with a flat, self-describing ``point`` dimension (see :meth:`ExperimentResult.save`); shards are concatenated along it and pivoted by parameter value into the full rectangular grid. A pinned cell (``tvbo run --pin``, or ``RunOptions(pins=...)``) records each axis it was pinned on as a scalar coordinate; cells are joined on those axes (:func:`_stack_pinned_cells`). Either way the result is one standard xarray ``Dataset`` that opens with a plain ``xarray.open_dataset("<stem>.h5")``.
 
@@ -1414,7 +1414,7 @@ class SimulationResult:
 
 
 HISTORY_TRACKS = ("stage", "wall_time")
-"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.classes.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
+"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.specify.elaboration.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
 
 
 def _first_finite_record(records) -> int:

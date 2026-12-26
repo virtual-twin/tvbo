@@ -16,8 +16,8 @@ import xarray as xr
 
 from tests.test_equation_step_dims import _bins
 from tvbo.run.analysis.analysis_io import RENDERERS, _as_dataset, _padded_cells, render_tvboptim, run_analysis
-from tvbo.specify.sources.dataref import select_labeled
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources.dataref import select_labeled
 
 
 class _Agg:
@@ -669,8 +669,8 @@ def test_device_plan_shards_no_finer_than_the_item_count():
 
 def test_auto_width_is_bounded_by_the_per_lane_memory_budget(monkeypatch):
     """`batch_size` unset resolves through the same budget an exploration's auto uses."""
-    from tvbo.run.analysis import analysis_io
     from tvbo.generate.backends.tvboptim import callbacks
+    from tvbo.run.analysis import analysis_io
 
     monkeypatch.setattr(callbacks, "auto_nvmap_budget_bytes", lambda: 1024)
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(n_workers=1))

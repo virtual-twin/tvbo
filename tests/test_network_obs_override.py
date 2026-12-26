@@ -8,7 +8,7 @@ import types
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 _EXPERIMENT = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 

@@ -15,8 +15,8 @@ import pytest
 import xarray as xr
 from typer.testing import CliRunner
 
-from tvbo.report.figures import bsplot
 from tvbo.cli import app
+from tvbo.report.figures import bsplot
 
 TRANSFORM = "_kit_code_module_endpoint"
 
@@ -194,7 +194,7 @@ def _as_on_a_node(kit: Path, monkeypatch) -> None:
 @pytest.mark.parametrize("mode", ["spec", "frozen"])
 def test_a_kit_experiment_run_resolves_a_transform_its_study_figure_code_registers(kit, monkeypatch, mode):
     """In both of the rule's code sources: the frozen script replaces only the generated backend code, and the bindings resolve on the Python side either way."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     resolved = []
 

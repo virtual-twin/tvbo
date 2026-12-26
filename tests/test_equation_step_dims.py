@@ -12,10 +12,17 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.generate.printing import render_expression
-from tvbo.specify.elaboration.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
-from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 from tvbo.generate.backends.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.dims import (
+    AXIS_ARGUMENTS,
+    Unlabelled,
+    axis_symbols,
+    expression_axes,
+    expression_dims,
+    resolve_axis,
+)
+from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 
 from .hold_experiment import hold_experiment
 

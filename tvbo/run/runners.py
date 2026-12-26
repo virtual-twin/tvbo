@@ -12,6 +12,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from tvbo.common.pytree import Bunch
+from tvbo.run.graph import GraphRunner
 from tvbo.run.results.types import (
     ExperimentResult,
     ExplorationResult,
@@ -21,8 +23,8 @@ from tvbo.run.results.types import (
     tvb_monitor_results,
     tvb_observation_name,
 )
-from tvbo.run.graph import GraphRunner
-from tvbo.utils import Bunch, as_list, keyed_items, network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.records import as_list, keyed_items
 
 
 def _of_its_sources(recorded: SimulationResult, observation) -> SimulationResult:

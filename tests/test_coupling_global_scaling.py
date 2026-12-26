@@ -394,13 +394,13 @@ def test_naming_the_global_scaling_never_loads_the_ontology(monkeypatch):
     """A build whose curated coupling declares only ``tvbo:GlobalCouplingScaling`` recognises it by its IRI and never reads the ontology; the integrator's own ontology fill is stubbed out, since it reads the ontology for its own reasons."""
     import traceback
 
-    from tvbo.specify.methods.integrator import IntegratorBehaviour
     from tvbo.explore.ontology import owl
+    from tvbo.specify.methods.integrator import IntegratorMethods
 
     loads = []
     real = owl._load_ontology
     monkeypatch.setattr(owl, "_load_ontology", lambda: loads.append("".join(traceback.format_stack(limit=8))) or real())
-    monkeypatch.setattr(IntegratorBehaviour, "enrich", lambda self, source=None: self)
+    monkeypatch.setattr(IntegratorMethods, "enrich", lambda self, source=None: self)
     exp = experiment({"iri": "tvbo:Linear"}, key="Linear")
     assert exp.coupling.global_scaling() == "a"
     assert not loads, f"the build read the ontology:\n{loads[0]}"

@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 
 from tvbo import Network, database_path
+from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.specify.sources.converters import write_dense_relmat
-from tvbo.specify.datamodel import tvbo_datamodel
 
 TVBOPTIM_DATA = Path(str(files("tvboptim.data")))
 NETWORK_DIR = database_path / "networks"

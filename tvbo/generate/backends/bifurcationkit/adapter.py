@@ -364,7 +364,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         Raises:
             ValueError: If an entry's algorithm is not one of the experiment's, its objective states no target, or none of its update rules targets the parameter.
         """
-        from tvbo.utils import as_list, keyed_items
+        from tvbo.specify.records import as_list, keyed_items
 
         algorithms = dict(keyed_items(getattr(self.experiment, "algorithms", None), "algorithms"))
         constraints = []
@@ -431,8 +431,8 @@ class BifurcationKitAdapter(ContinuationAdapter):
         """
         import numpy as np
 
-        from tvbo.run.runtimes.juliacall import eval_with_auto_install
         from tvbo.run.analysis import BifurcationResult
+        from tvbo.run.runtimes.juliacall import eval_with_auto_install
 
         po = eval_with_auto_install("po_results")
         try:
@@ -458,9 +458,9 @@ class BifurcationKitAdapter(ContinuationAdapter):
         Raises:
             KeyError: If a curve records the primary or no second parameter under its name.
         """
-        from tvbo.run.runtimes.juliacall import eval_with_auto_install
         from tvbo.run.analysis import BifurcationResult
         from tvbo.run.analysis.bifurcation import continuation_kind
+        from tvbo.run.runtimes.juliacall import eval_with_auto_install
 
         kinds = {"HopfCont": "hopf", "FoldCont": "fold"}
         results = []

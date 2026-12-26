@@ -25,8 +25,6 @@ from tvbo.generate.backends.base import (
     node_parameter_arrays,
 )
 from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
-from tvbo.specify.methods.network import _holds_tract
-from tvbo.generate.printing.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/generate/backends/pyrates/circuit.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
 from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
@@ -41,15 +39,18 @@ from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
     network_operator,
     sent_openings,
 )
+from tvbo.generate.printing.code import inline_functions
 from tvbo.generate.printing.templater import time_dependent_equations
+from tvbo.specify.elaboration.connections import connections_delayed, network_couplings
 from tvbo.specify.equations.expression import function_bodies, parse_eq
-from tvbo.utils import as_list, connections_delayed, network_couplings
+from tvbo.specify.methods.network import _holds_tract
+from tvbo.specify.records import as_list
 
 if TYPE_CHECKING:
     import pandas as pd
 
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.run.results.types import ExperimentResult, SimulationResult
+    from tvbo.specify.datamodel import SimulationExperiment
 
 
 def _patch_pyrates_networkx_backend():
@@ -530,7 +531,7 @@ class PyRatesAdapter(BaseAdapter):
         tuple
             ``(param_grid, param_map, axes)``
         """
-        from tvbo.utils import Bunch
+        from tvbo.common.pytree import Bunch
 
         dynamics_dict = self.build_dynamics_dict()
         nmap = self._pyrates_node_map()

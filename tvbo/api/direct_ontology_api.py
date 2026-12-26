@@ -6,7 +6,6 @@ Enables schema ↔ ontology interlinking via class URIs.
 No fallbacks - fails fast on unexpected data.
 """
 
-import os
 from typing import Any
 
 import owlready2 as owl
@@ -15,7 +14,7 @@ from sympy import latex, symbols
 from tvbo.explore.ontology import owl as ontology
 from tvbo.explore.ontology import query
 
-_GENERATED_ONTO_PATH = os.path.join(ontology.ONTO_DIR, "tvbo.owl")
+_GENERATED_ONTO_PATH = str(ontology.ONTO_DIR / "tvbo.owl")
 
 
 def _load_generated_ontology():

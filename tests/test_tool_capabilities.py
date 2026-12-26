@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.software import SimulationTool
+from tvbo.specify.datamodel import SimulationTool
 from tvbo.specify.units import unit_to_lems_dimension, unit_to_lems_symbol
 
 

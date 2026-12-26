@@ -12,8 +12,8 @@ import yaml
 
 from tvbo import Network, SimulationExperiment
 from tvbo.share import bep034
-from tvbo.specify.sources import dataref
 from tvbo.specify.datamodel import DataRef
+from tvbo.specify.sources import dataref
 
 pytestmark = pytest.mark.backend_core
 

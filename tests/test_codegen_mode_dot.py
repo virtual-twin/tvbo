@@ -16,20 +16,20 @@ import pytest
     ],
 )
 def test_mode_dot_renders(fmt, expected):
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
 
     assert render_expression("mode_dot(xi, A_ik)", format=fmt) == expected
 
 
 def test_mode_dot_in_expression():
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
 
     assert render_expression("mode_dot(xi, A_ik) + 0.5*xi", format="numpy") == ("0.5*xi + np.dot(xi, A_ik)")
 
 
 def test_mode_dot_contracts_mode_axis():
     """mode_dot(X, M) == X @ M over the mode axis: result[node,k] = sum_j X[node,j] M[j,k]."""
-    from tvbo.generate.printing import render_expression
+    from tvbo.generate.printing.code import render_expression
 
     code = render_expression("mode_dot(xi, A_ik)", format="numpy")
     rs = np.random.RandomState(0)

@@ -126,7 +126,7 @@ def render(model: str, format: str) -> str:
         model: A curated `Dynamics` by name, e.g. `JansenRit`.
         format: The code format: `jax`, `numpy`, `tvb`, `tvboptim`, `julia`, `neuroml`, or another format the model supports.
     """
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     return Dynamics.from_db(model).render_code(format)
 
@@ -141,7 +141,7 @@ def check_backend(model: str, format: str) -> list[dict]:
         model: A curated `Dynamics` by name, e.g. `JansenRit`.
         format: One of `jax`, `numpy`, `tvb`, `tvboptim`, `julia` or `neuroml`.
     """
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     return [
         {"state_variable": verdict.name, "status": verdict.status, "detail": verdict.detail}

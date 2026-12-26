@@ -18,7 +18,7 @@ import numpy as np
 from tvbo.generate.backends.base import dense_matrix, edge_needs, require_edge_attributes
 
 if TYPE_CHECKING:
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
 
 def compile_cuda(experiment: SimulationExperiment) -> tuple[Any, Any]:
@@ -79,7 +79,7 @@ def run_cuda(
     Returns:
         Dict with 'tavg', 'n_node', 'n_steps', 'dt'
     """
-    from tvbo.specify.elaboration import refuse_unsupported
+    from tvbo.specify.elaboration.features import refuse_unsupported
 
     refuse_unsupported(experiment, "cuda")
 

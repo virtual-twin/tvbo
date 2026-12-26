@@ -47,7 +47,7 @@ from typing import Any
 
 import yaml
 
-from tvbo.utils import deep_merge
+from tvbo.specify.records import deep_merge
 
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 _INCLUDE_TAG = "!include"
@@ -673,3 +673,19 @@ def _base_dir_for(source: Any) -> Path:
         except (TypeError, ValueError):
             pass
     return Path.cwd()
+
+
+def _resolve_dynamics_aliases(d: dict) -> dict:
+    """Normalize a Dynamics kwargs/metadata dict the way every load path does.
+
+    This is ``yaml_loader._normalize_loaded``, the normalisation ``load_as_dict`` already applies to what ``from_file`` and ``from_string`` read, offered to the network/experiment coercion helpers, which may hold a dict no loader has seen; so every route applies identical conveniences and none can drift.
+
+    It applies only what a class cannot: the legacy ``boundaries``/``range`` → ``domain`` fold (``boundaries`` gaining ``enforce: clamp``; a co-existing descriptive ``domain`` preserved as the IC-sampling ``distribution``), and the terse ``distribution: {lo, hi}`` lift. A bare ``domain`` is left untouched (``enforce`` defaults to ``none``), so clamping stays opt-in. Declared slot aliases — ``righthandside`` → ``rhs`` among them — are folded by the dialect at construction, at every nesting level, from the schema's own ``aliases:``.
+
+    ``_normalize_loaded`` rebuilds mappings, so the normalized content is written back into ``d`` in place (``clear`` + ``update``) to honour the in-place contract the coercion callers rely on; ``d`` is also returned for convenience.
+    """
+    normalized = _normalize_loaded(d)
+    if normalized is not d:
+        d.clear()
+        d.update(normalized)
+    return d

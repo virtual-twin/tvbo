@@ -12,7 +12,7 @@ Output:
 - Grid search configuration and execution functions
 </%doc>
 <%
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 from tvbo.generate.backends.tvboptim.utils import normalize_n_parallel
 
 # Get experiment info

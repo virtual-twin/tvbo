@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo.generate.backends.tvboptim.adapter import SOLVER_MAP, solver_class
-from tvbo.utils import INTEGRATION_METHODS, integration_method
+from tvbo.specify.elaboration.integration import INTEGRATION_METHODS, integration_method
 
 
 @pytest.mark.parametrize(

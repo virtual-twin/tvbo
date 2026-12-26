@@ -5,9 +5,9 @@ Three gaps kept a chain of per-subject experiments (fit -> forward run -> driven
 
 from __future__ import annotations
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli.workflow import _render_template
 from tvbo.run import workflow as _workflow
+from tvbo.specify.datamodel import SimulationExperiment
 
 _EVENT_SOURCED = """
 id: 61
@@ -72,9 +72,7 @@ def test_a_subject_waits_for_its_own_source_and_searches_the_shared_root():
 
 def test_a_source_outside_the_kit_leaves_no_empty_input_block():
     """A warm start from a result staged by hand has no rule to wait for; an `input:` with nothing under it is a Snakefile syntax error."""
-    smk = _render_template(
-        "study.smk.mako", exp_plans=[_ep("30", _SUBJECTS, depends_on=["34"])], block={}, bundled_code=False
-    )
+    smk = _render_template("study.smk.mako", exp_plans=[_ep("30", _SUBJECTS, depends_on=["34"])], block={}, bundled_code=False)
     rule = smk[smk.index("rule exp_30:") :]
     assert "input:" not in rule
     assert '"--results-root results "' in rule

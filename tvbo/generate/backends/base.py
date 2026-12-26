@@ -15,11 +15,10 @@ import numpy as np
 
 if TYPE_CHECKING:
     from tvbo.run.analysis.bifurcation import BifurcationResult
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
 from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
 from tvbo.generate.formats.registry import StartKind
-from tvbo.specify.elaboration.coupling import sent_states, transmitted_states
 from tvbo.generate.printing.template_helpers import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -30,7 +29,11 @@ from tvbo.generate.printing.template_helpers import (
     samples_over_time,
     samples_per_trial,
 )
-from tvbo.utils import delay_declaration, initial_value, keyed_items, network_couplings, noise_sigma, normalize_params
+from tvbo.specify.elaboration.connections import delay_declaration, network_couplings
+from tvbo.specify.elaboration.coupling import sent_states, transmitted_states
+from tvbo.specify.elaboration.noise import noise_sigma
+from tvbo.specify.elaboration.values import initial_value
+from tvbo.specify.records import keyed_items, normalize_params
 
 
 def dense_matrix(network, name: str, dtype=float) -> np.ndarray | None:
@@ -594,8 +597,8 @@ class BaseAdapter:
 
         A coupling that gathers nothing (`tvbo.specify.elaboration.coupling.gathers_nothing`) is left out: it sums nothing, so a backend emits no code for it and the inputs it would feed read zero. The one place a backend asks what couplings an experiment has, so that a template never derives it: a template that reads the model itself is a second answer to a question this class already answers, and the two drift. A backend needing them keyed differently overrides this and calls up — see ``TvboptimAdapter``. Each coupling carries its post-expression, the default one where it declares none (`Coupling.fill_post_expression`), also when it was put on the network after the experiment was built, and one with a parameter that neither its expressions nor the experiment's events read is refused (`Coupling.refuse_unread`).
         """
-        from tvbo.specify.methods.coupling import fill_network_couplings
         from tvbo.specify.elaboration.coupling import gathers_nothing
+        from tvbo.specify.methods.coupling import fill_network_couplings
 
         model = getattr(self.experiment, "dynamics", None)
         return OrderedDict(
@@ -693,7 +696,7 @@ class BaseAdapter:
 
         Here this is what the backend's record does not list (`tvbo.specify.elaboration.refuse_unsupported`), so an adapter called directly is held to it as one the registry calls, and `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
         """
-        from tvbo.specify.elaboration import refuse_unsupported
+        from tvbo.specify.elaboration.features import refuse_unsupported
 
         refuse_unsupported(self.experiment, self.backend)
         self.refuse_missing_edge_attributes()
@@ -745,7 +748,7 @@ class BaseAdapter:
     # ── Integration ──────────────────────────────────────────────────────
 
     FIXED_STEP_METHODS = frozenset({"Euler", "Heun", "RungeKutta4thOrder", "Identity"})
-    """The canonical methods (`tvbo.utils.INTEGRATION_METHODS`) that advance by the step the recipe declares rather than choosing their own. A backend whose solver interface adapts by default (DifferentialEquations.jl) has to be told the step and told not to adapt it, so every template that emits a solve call needs the distinction."""
+    """The canonical methods (`tvbo.specify.elaboration.integration.INTEGRATION_METHODS`) that advance by the step the recipe declares rather than choosing their own. A backend whose solver interface adapts by default (DifferentialEquations.jl) has to be told the step and told not to adapt it, so every template that emits a solve call needs the distinction."""
 
     SINGLE_STAGE_METHODS = frozenset({"Euler", "Identity"})
     """The canonical methods that evaluate the vector field once per step, so the coupling they see is the step's start whatever ``coupling_evaluation`` declares (`coupling_evaluation_in_effect`)."""
@@ -768,11 +771,11 @@ class BaseAdapter:
 
     @classmethod
     def canonical_integration_method(cls, method) -> str:
-        """*method* under its canonical name, `tvbo.utils.integration_method`'s, or unchanged where tvbo does not know the spelling.
+        """*method* under its canonical name, `tvbo.specify.elaboration.integration.integration_method`'s, or unchanged where tvbo does not know the spelling.
 
         An unrecognised name is passed through rather than replaced: `Integrator.method` is an open vocabulary where the backend brings its own solver (``AutoTsit5``, ``TRBDF2``), and silently rewriting it would be worse than handing it on. An undeclared method is the schema's default (`declared_integration`).
         """
-        from tvbo.utils import integration_method
+        from tvbo.specify.elaboration.integration import integration_method
 
         name = str(method or cls.declared_integration(None, "method"))
         return integration_method(name, strict=False) or name
@@ -1108,7 +1111,7 @@ class ContinuationAdapter(BaseAdapter):
         Raises:
             ValueError: If the continuation holds a parameter on a backend that holds none (`HOLDS_PARAMETERS`); if it, or the nested continuation of one of its branches, frees a parameter *model* does not declare; if it starts by an ``initial_state.method`` other than the `START_METHODS`, ``from_branch`` among them; if it frees no parameter, or more than one, since a two-parameter continuation is a branch of a one-parameter one (`is_codim2`); if a parameter it or a branch continues in has a bound neither it nor *model* declares (`parameter_bounds`); if a branch starts from no point a backend can read (`source_point`); if a branch and its nested continuation disagree on `bothside`; if a state or a freed parameter is named like a column of the result (`BRANCH_COLUMNS`); or if *model* has more than one mode, an axis no continuation backend lowers into the continued system.
         """
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         modes = int(getattr(model, "number_of_modes", None) or 1)
         if modes > 1:
@@ -1260,7 +1263,7 @@ class ContinuationAdapter(BaseAdapter):
     @classmethod
     def free_parameter(cls, cont, model) -> tuple[str, float, float]:
         """The name of the primary free parameter of *cont* and its bounds, as `parameter_bounds` resolves them."""
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         first = as_list(cont.free_parameters)[0]
         return (str(first.name), *cls.parameter_bounds(first, model, f"continuation {getattr(cont, 'name', None)!r}"))
@@ -1333,7 +1336,7 @@ class ContinuationAdapter(BaseAdapter):
         Raises:
             ValueError: If *continuation* starts by ``given`` from a state that is not an equilibrium (`refuse_nonequilibrium`).
         """
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         start = {
             str(fp.name): fp.value
@@ -1355,10 +1358,10 @@ class ContinuationAdapter(BaseAdapter):
 
     @staticmethod
     def declared_state(model):
-        """*model*'s declared initial state, each state variable's `tvbo.utils.initial_value`, as every continuation backend reads it."""
+        """*model*'s declared initial state, each state variable's `tvbo.specify.elaboration.values.initial_value`, as every continuation backend reads it."""
         import numpy as np
 
-        from tvbo.utils import initial_value
+        from tvbo.specify.elaboration.values import initial_value
 
         return np.array([initial_value(variable) for variable in model.state_variables.values()], dtype=float)
 
@@ -1592,7 +1595,7 @@ class ContinuationAdapter(BaseAdapter):
     @staticmethod
     def codim2_parameter(branch, parent):
         """The `FreeParameter` a two-parameter *branch* of *parent* is continued in besides the primary it inherits, by `is_codim2`'s rule, or ``None`` for a one-parameter branch."""
-        from tvbo.utils import as_list
+        from tvbo.specify.records import as_list
 
         primary = next((str(fp.name) for fp in as_list(getattr(parent, "free_parameters", None))), None)
         nested = as_list(getattr(getattr(branch, "continuation", None), "free_parameters", None))

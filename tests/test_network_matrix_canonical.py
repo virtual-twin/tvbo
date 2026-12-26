@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 COMPANION = np.array([[0.0, 0.25], [0.25, 0.0]])
 STALE = np.array([[0.0, 182165.0], [182165.0, 0.0]])

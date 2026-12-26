@@ -272,8 +272,8 @@ def test_the_result_grammar_documents_every_entity_it_uses():
 
 def test_every_spec_suffix_names_a_class_the_datamodel_has():
     """A suffix vocabulary is only checkable while each suffix maps to a class that exists."""
-    from tvbo.specify import datamodel
     from tvbo.share.bids import SPEC_SUFFIXES
+    from tvbo.specify import datamodel
 
     for suffix, cls in SPEC_SUFFIXES.items():
         assert hasattr(datamodel, cls), f"suffix `_{suffix}` names {cls}, which the datamodel does not define"

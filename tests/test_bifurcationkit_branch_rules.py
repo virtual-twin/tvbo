@@ -16,7 +16,7 @@ import tvbo
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
-BIFURCATION = Path(tvbo.__file__).parent / "database" / "experiments" / "bifurcation"
+BIFURCATION = Path(tvbo.__file__).parent / "explore" / "database" / "experiments" / "bifurcation"
 JANSENRIT = BIFURCATION / "JansenRit-bifurcation.yaml"
 PERIOD_CHECK = "minimum(br_po.branch.period) > 0 || error("
 REPORT = "function _report_codim2_points!(br, ics, source)"

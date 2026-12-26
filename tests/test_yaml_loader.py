@@ -351,7 +351,7 @@ def test_document_root_envelope_never_reaches_the_target_class(tmp_path: Path) -
     `tvbo validate schema` and friends dispatch on the root `tvbo_class`, so a study or dynamics file that carries one must still construct. `load` strips the envelope;
     `load_as_dict` keeps it for the dispatch itself.
     """
-    from tvbo.classes.study import SimulationStudy
+    from tvbo.specify.datamodel import SimulationStudy
 
     doc = _write(
         tmp_path / "study.yaml",

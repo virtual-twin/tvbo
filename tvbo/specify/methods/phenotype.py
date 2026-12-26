@@ -18,13 +18,13 @@ import numpy as np
 from tvbo.specify.methods._runtime import YamlDocument
 
 
-class PhenotypeBehaviour(YamlDocument):
+class PhenotypeMethods(YamlDocument):
     """A cohort's per-subject phenotype scores.
 
     The record is the YAML-side descriptor — subjects, measure names, provenance, what each measure quantifies via ``measure_specs`` — and the values live in a companion beside it, read on first use through :attr:`values`. The extension of ``data_file`` selects the companion: an ``.h5`` holds ``measures/<measure>`` as a 1-D array of ``len(subjects)``; a ``.tsv`` is a BIDS phenotype table, ``participant_id`` then one column per measure, written together with the ``.json`` column sidecar that ``measure_specs`` describes.
 
     Example:
-        >>> from tvbo.classes.phenotype import Phenotype
+        >>> from tvbo.specify.datamodel import Phenotype
         >>> ph = Phenotype.from_values(
         ...     {"PMAT24_A_RTCR": [17, 21]},
         ...     dataset_id="HCPYA",
@@ -77,7 +77,7 @@ class PhenotypeBehaviour(YamlDocument):
         import yaml
 
         from tvbo.share.phenotype_io import write_companion
-        from tvbo.utils import to_dict
+        from tvbo.specify.records import to_dict
 
         path = Path(path)
         if values is None:

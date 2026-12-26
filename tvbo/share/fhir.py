@@ -61,7 +61,7 @@ def from_fhir(bundle: dict | str | os.PathLike, *, dataset_id: str, subject_syst
 
     A code is read from the first coding under a system :data:`CODE_SYSTEMS` lists (LOINC, SNOMED CT, ICD-10-GM, ICD-11), so a local coding beside one of them is passed over. An ICD-10-GM code is read with the version its coding states, ``icd10gm:2025/G20.10``, and a coding without one is refused; an ICD-11 code is stable across releases, so its version is not kept. The quantity's UCUM code is read back to the curated unit it names (``a`` is ``year``) and recorded as written when it names none; a code under another ``system`` than UCUM is no UCUM code and is recorded as written. Anything but a ``Bundle`` is refused, and so are a ``Patient`` without an identifier to name it by, two ``Patient`` resources with one identifier, a ``Condition`` or ``Observation`` whose subject is no ``Patient`` of the bundle or whose code has no coding under those systems, and an ``Observation`` whose code arrives with two different codings or units, that gives a subject a second value for the same code or whose value is no number; no refusal repeats a subject's identifier or a value. An ``Observation`` whose ``status`` is ``entered-in-error`` or ``cancelled`` states no result and is skipped. One without a plain ``valueQuantity`` value (a coded value such as sex assigned at birth, a panel, a quantity absent for a ``dataAbsentReason``, or one a ``comparator`` such as ``<`` only bounds) is no quantity and is skipped, logged at WARNING with its code.
     """
-    from tvbo.classes.phenotype import Phenotype
+    from tvbo.specify.datamodel import Phenotype
     from tvbo.specify.datamodel.pydantic import Dataset, Subject
     from tvbo.specify.units import unit_from_ucum
 

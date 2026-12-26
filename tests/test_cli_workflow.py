@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from tvbo.classes.software import Backend
 from tvbo.cli import app
 from tvbo.run.backends import axis_kind_of
+from tvbo.specify.datamodel import Backend
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
@@ -165,8 +165,8 @@ def test_used_dataref_dependency_ignores_curated_entities():
 
     A curated / dataset iri that merely contains digits must not register a phantom dependency on a non-existent experiment: the old heuristic stripped non-digits, so ``tvbo:dataset/HCP1200`` became a dep on experiment '1200' (and an atlas iri on experiment '1'), deadlocking the DAG on a rule that is never emitted. A real ``…/exp-7`` still registers its edge.
     """
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.run import workflow as _workflow
+    from tvbo.specify.datamodel import SimulationExperiment
 
     def deps(iri):
         exp = SimulationExperiment.from_string(_USED_DEP_RECIPE.format(iri=iri))
@@ -494,7 +494,7 @@ def test_scalar_set_override_lands_as_one_bind(tmp_path: Path):
 
     A `--set` override arrives as a string into a multivalued slot. Strings are iterable, so a naive `list()` expands `/data/cephfs-1` into 14 single-character binds and the emitted flag reads `--bind /,d,a,t,a,…` — which apptainer accepts as nonsense mounts rather than failing loudly.
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     assert as_list("/data/cephfs-1") == ["/data/cephfs-1"]
     assert as_list(["/a", "/b"]) == ["/a", "/b"]
@@ -1308,7 +1308,7 @@ def test_env_set_merges_by_name_not_replace():
     Guards the GPU footgun: a YAML env: [{name,value}] list and a --set mapping must merge by name, else overriding one XLA flag silently drops the others (e.g. losing XLA_PYTHON_CLIENT_PREALLOCATE=false grabs all VRAM on GPU).
     """
     from tvbo.run.workflow import _canonicalize_engine_maps, _normalize_env
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     yaml_side = _canonicalize_engine_maps(
         {
@@ -2262,8 +2262,8 @@ def test_the_jobs_cap_is_declarable_and_survives_the_frozen_spec():
 
     Without one a recipe cannot spell `workflow: {snakemake: {jobs: 250}}` at all, and the `--set` route reaches the emitter through the raw merged dict but is dropped when the frozen spec is rebuilt — so the kit re-emits at 100 and the spec no longer re-emits identically without the flags, which is the whole promise of freezing it.
     """
-    from tvbo.specify import datamodel as dm
     from tvbo.run.workflow import _engine_config_from_dict
+    from tvbo.specify import datamodel as dm
 
     assert dm.WorkflowEngineConfig(jobs=250).jobs == 250
     assert _engine_config_from_dict({"jobs": 250, "partition": "gpu"}).jobs == 250

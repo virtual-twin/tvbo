@@ -231,13 +231,11 @@ def _derive_ty_aliases():
     """
     aliases = dict(_TY_ALIASES_FALLBACK)
     try:
-        from pathlib import Path
-
         import rdflib
 
-        import tvbo
+        from tvbo.explore.ontology import ONTO_DIR
 
-        owl = Path(tvbo.__file__).parent / "data" / "ontology" / "tvbo.owl"
+        owl = ONTO_DIR / "tvbo.owl"
         if owl.exists():
             g = rdflib.Graph()
             g.parse(str(owl))
@@ -1711,7 +1709,7 @@ class BifurcationResult:
         marker_kwargs : dict, optional
             Style overrides for the moving marker.
         simulation : bool
-            If true, overlay a trajectory computed with :class:`tvbo.classes.experiment.SimulationExperiment` for each frame. This keeps animated trajectories on the same backend path as full experiments instead of using ``Dynamics.run``.
+            If true, overlay a trajectory computed with :class:`tvbo.specify.datamodel.SimulationExperiment` for each frame. This keeps animated trajectories on the same backend path as full experiments instead of using ``Dynamics.run``.
         simulation_duration, simulation_dt : float
             Integration settings used when ``simulation`` is true.
         simulation_backend : str
@@ -1748,7 +1746,7 @@ class BifurcationResult:
 
         trajectory_data = []
         if simulation:
-            from tvbo.classes.experiment import SimulationExperiment
+            from tvbo.specify.datamodel import SimulationExperiment
 
             for val in values:
                 frame_initial_values = (

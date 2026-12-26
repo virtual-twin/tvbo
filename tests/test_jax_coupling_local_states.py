@@ -13,8 +13,7 @@ import re
 
 import pytest
 
-from tvbo.classes.coupling import Coupling
-from tvbo.classes.dynamics import Dynamics
+from tvbo.specify.datamodel import Coupling, Dynamics
 
 
 def _model():

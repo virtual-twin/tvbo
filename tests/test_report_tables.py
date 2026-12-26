@@ -9,8 +9,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.specify.datamodel import Figure
-from tvbo.specify.sources import study_layout as layout_rules
 from tvbo.report.document.report import (
     Scorecard,
     figure_caption,
@@ -23,6 +21,8 @@ from tvbo.report.document.report import (
     read_md_tables,
     report_figure,
 )
+from tvbo.specify.datamodel import Figure
+from tvbo.specify.sources import study_layout as layout_rules
 
 DOC = """
 # Targets

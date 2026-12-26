@@ -15,14 +15,14 @@ def said(error: BaseException) -> str:
 
 def lacking(capability: str) -> list[str]:
     """The keys of the backends whose records do not list *capability*, in the order `Backend.every` gives."""
-    from tvbo.classes.software import Backend
+    from tvbo.specify.datamodel import Backend
 
     return [backend.key for backend in Backend.every() if capability not in backend.supports]
 
 
 def listing(capability: str) -> list[str]:
     """The keys of the backends whose records list *capability*, in the order `Backend.every` gives."""
-    from tvbo.classes.software import Backend
+    from tvbo.specify.datamodel import Backend
 
     return [backend.key for backend in Backend.every() if capability in backend.supports]
 

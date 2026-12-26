@@ -225,8 +225,8 @@ def observation_values():
 @pytest.fixture
 def hidden_atlases(tmp_path, monkeypatch):
     """No atlas file and no curated network can be found: the registry reads a database whose ``atlases`` and ``networks`` folders are empty and whose other folders are the packaged ones."""
-    from tvbo.specify.methods import network as network_module
     from tvbo.explore import database as registry
+    from tvbo.specify.methods import network as network_module
 
     database = tmp_path / "database"
     database.mkdir()

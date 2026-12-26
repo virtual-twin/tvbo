@@ -34,7 +34,7 @@ def schema(
     import tvbo
     from tvbo.specify.sources import yaml_loader
 
-    schema_json = Path(tvbo.__file__).parent / "datamodel" / "tvbo_datamodel.schema.json"
+    schema_json = Path(tvbo.__file__).parent / "specify" / "datamodel" / "tvbo_datamodel.schema.json"
     if not schema_json.exists():
         _common.die(
             f"Cannot locate the generated JSON Schema at {schema_json}. "

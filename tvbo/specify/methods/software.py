@@ -19,7 +19,7 @@ from functools import cache
 from tvbo.specify.methods._runtime import Catalogued
 
 
-class SimulationToolBehaviour(Catalogued):
+class SimulationToolMethods(Catalogued):
     """A software tool's database entry, with its code-generation capabilities."""
 
     @classmethod
@@ -51,7 +51,7 @@ class SimulationToolBehaviour(Catalogued):
         return self.units.get(str(getattr(unit, "text", unit)).strip())
 
 
-class BackendBehaviour:
+class BackendMethods:
     """One backend of a tool's record: the name it is selected by, the tasks it performs and the capabilities it provides."""
 
     @classmethod

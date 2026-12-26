@@ -30,8 +30,8 @@
 </%def>\
 <%
 import importlib.util as _importlib_util
-from tvbo.generate.printing import render_expression
-from tvbo.classes.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
 from tvbo.specify.elaboration.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.generate.backends.tvboptim.utils import (
@@ -276,7 +276,7 @@ network_observation_names, observation_names = get_observation_refs(observations
 from tvbo.generate.printing.templater import entry_point_name
 dynamics_class = entry_point_name(model, 'tvboptim')
 
-from tvbo.utils import initial_value as _initial_value
+from tvbo.specify.elaboration.values import initial_value as _initial_value
 
 # Dynamics parameter info (shared utility)
 dyn_param_names, dyn_param_defaults, dyn_param_shapes = get_param_info(model.parameters)
@@ -660,7 +660,7 @@ for expl in exploration_list:
     }
     # Schema: space is keyed by parameter (optional for trial-only explorations)
     axes_list = as_list(expl.space)
-    from tvbo.utils import range_point_count as _resolve_n
+    from tvbo.specify.elaboration.values import range_point_count as _resolve_n
     from tvbo.specify.methods.experiment import axis_values as _axis_values
     for axis in axes_list:
         domain = axis.domain
@@ -1162,7 +1162,7 @@ for expl in exploration_list:
     explorations.append(exp_info)
 
 # A network built anew for each trial gives every trial of an ensemble its own weights, and its own tract lengths where they vary, which the run stacks on the host (SimulationExperiment.network_realisations).
-from tvbo.classes.network import realised_per_trial as _realised_per_trial
+from tvbo.specify.methods.network import realised_per_trial as _realised_per_trial
 trial_network = _realised_per_trial(network) and any(_x['n_trials'] > 1 for _x in explorations)
 if trial_network and use_sparse:
     raise ValueError(
@@ -1344,7 +1344,7 @@ import optax
 from tvboptim.types import Parameter, BoundedParameter
 from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.optim.callbacks import MultiCallback, SavingLossCallback, SavingParametersCallback
-from tvbo.classes.optimization import optax_optimizer
+from tvbo.specify.elaboration.optimization import optax_optimizer
 from tvbo.generate.backends.tvboptim.callbacks import LoggingProgressCallback, WallTimeCallback
 % if starts_info:
 from tvbo.generate.backends.tvboptim.fitting import fit_lanes, lane_state, select_lane, starts_result, uniform_starts
@@ -1883,7 +1883,7 @@ def _bind_data_sources(spec_dir=None):
     """
     import pathlib
 
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     _f = globals().get('__file__')
     _here = pathlib.Path(_f).resolve().parent if _f else pathlib.Path.cwd()
@@ -2327,7 +2327,7 @@ ${_on} = ${edge_const(_lab)}
 % endif
 
 <%
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 
 # Schema: experiment.functions is multivalued dict
 exp_funcs = dict(experiment.functions) if experiment.functions else {}

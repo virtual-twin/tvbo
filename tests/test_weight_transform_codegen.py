@@ -9,9 +9,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
-from tvbo.generate.backends.tvboptim.utils import weight_transform_codegen
 from tvbo.common.precision import enable_x64
+from tvbo.generate.backends.tvboptim.utils import weight_transform_codegen
+from tvbo.specify.datamodel import Network
 
 RHS = "log(weight + 1) / max(log(weight + 1))"
 
@@ -113,12 +113,12 @@ def test_a_callable_transform_reaches_the_kit():
     W = np.array([[0, 2.0, 1.0], [4.0, 0, 3.0], [1.0, 5.0, 0]])
     net = Network.from_matrix(weights=W, lengths=np.zeros_like(W))
     net.transforms = [
-        Function(name="weight", callable=CallableRef(module="tvbo.classes.network", name="normalized_graph_laplacian"))
+        Function(name="weight", callable=CallableRef(module="tvbo.specify.methods.network", name="normalized_graph_laplacian"))
     ]
 
     transforms, const_env, _, _ = weight_transform_codegen(net)
     assert len(transforms) == 1
-    assert any(line.startswith("from tvbo.classes.network import") for line in const_env)
+    assert any(line.startswith("from tvbo.specify.methods.network import") for line in const_env)
     assert np.allclose(_apply_emitted(net, W), np.asarray(net.weights_matrix))
 
 

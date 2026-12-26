@@ -33,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 SUBNETWORK_TO_VECTOR = "subnetwork_to_vector"
 HETEROGENEOUS = "heterogeneous"
@@ -244,7 +244,7 @@ def _macro_weights(net: dict):
 
     Applied by `Network` itself, which runs a declared `transforms:` entry through `tvbo.generate.printing.transforms`, so a transform means here exactly what it means on every backend however it is written — ``weight / max(weight)``, a masked reduction, or a callable. The network read here holds the weights alone, so it keeps the weight transforms alone: one the recipe declares on another layer has no layer to rewrite here.
     """
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.specify.methods.network.generators import catalog
 
     network = Network.from_matrix(weights=catalog.load_matrix(net["iri"]), transforms=net.get("transforms") or [])
@@ -253,11 +253,11 @@ def _macro_weights(net: dict):
 
 
 def _declared_sigma(noise: dict | None) -> float:
-    """The noise amplitude a state variable declares, read by `tvbo.utils.noise_sigma` so `sigma` and `nsig` mean what they mean on every backend; ``0.0`` when it declares none."""
+    """The noise amplitude a state variable declares, read by `tvbo.specify.elaboration.noise.noise_sigma` so `sigma` and `nsig` mean what they mean on every backend; ``0.0`` when it declares none."""
     if not noise:
         return 0.0
-    from tvbo.classes.noise import Noise
-    from tvbo.utils import noise_sigma
+    from tvbo.specify.datamodel import Noise
+    from tvbo.specify.elaboration.noise import noise_sigma
 
     return noise_sigma(Noise(**noise)) or 0.0
 
@@ -287,7 +287,7 @@ def _folded_integration(exp: dict, subnet: dict) -> dict:
 
 def _gain_param_name(coupling_spec: dict) -> str:
     """The macro coupling's scalar gain: the parameter it declares its global coupling scaling (`Coupling.global_scaling`), else the one its post-expression reads (e.g. kappa, G), else its first."""
-    from tvbo.classes.coupling import Coupling
+    from tvbo.specify.datamodel import Coupling
 
     declared = Coupling(**coupling_spec).global_scaling()
     if declared is not None:

@@ -163,7 +163,7 @@ def run_experiment(request: RunExperimentRequest = Body(...)):
     """
     import logging
 
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     logger = logging.getLogger(__name__)
     try:

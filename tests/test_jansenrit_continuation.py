@@ -15,16 +15,16 @@ import yaml
 
 import tvbo
 from tvbo import SimulationExperiment
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 from tvbo.generate.backends.base import ContinuationAdapter
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
-from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-from tvbo.run.analysis.bifurcation import _label_tokens
 from tvbo.generate.backends.pyrates.circuit import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
+from tvbo.run.analysis.bifurcation import _label_tokens
 
 from .test_continuation_and_base_fixes import AutoSolution
 
-SPEC = Path(tvbo.__file__).parent / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
+SPEC = Path(tvbo.__file__).parent / "explore" / "database" / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"
 BACKENDS = (BifurcationKitAdapter, NumContAdapter, PyRatesBifurcationAdapter)
 PARAMETERS = "A, B, C, a, b, v0, e0, r, p"
 

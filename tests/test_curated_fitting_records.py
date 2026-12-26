@@ -10,7 +10,7 @@ import pytest
 import scipy.signal
 
 from tvbo import Function
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 jax = pytest.importorskip("jax")
 pytest.importorskip("tvboptim")

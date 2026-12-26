@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.classes.software import Backend, SimulationTool
 from tvbo.generate.formats import registry
+from tvbo.specify.datamodel import Backend, SimulationTool
 
 pytestmark = pytest.mark.backend_core
 

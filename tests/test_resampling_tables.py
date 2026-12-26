@@ -10,8 +10,8 @@ import xarray as xr
 
 from tvbo.run.analysis import mesh
 from tvbo.run.analysis.mesh import node_permutations, spin_permutations
-from tvbo.specify.sources import param_io
 from tvbo.specify.datamodel import FunctionCall, Parameter
+from tvbo.specify.sources import param_io
 
 LABELS = np.array(["lh-d", "lh-a", "lh-f", "lh-c", "lh-e", "lh-b", "rh-c", "rh-f", "rh-a", "rh-e", "rh-b", "rh-d"])
 GROUPS = np.array([label[:2] for label in LABELS])

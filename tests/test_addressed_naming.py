@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 EVENT_RECIPE = """
 id: 1

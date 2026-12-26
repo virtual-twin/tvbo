@@ -151,9 +151,9 @@ def _equation_functions() -> frozenset[str]:
     """The functions any equation may call beside those of mathematics: the array vocabulary, the choices by a condition, NumPy's element-wise functions and the differential operators of a field equation."""
     import numpy as np
 
+    from tvbo.generate.backends.pde.utils import _OPERATOR_NAMES
     from tvbo.generate.printing.code import _MODULE_ARRAY_FUNCTIONS
     from tvbo.specify.equations.expression import _CHOICES, ARRAY_FUNCTIONS
-    from tvbo.generate.backends.pde.utils import _OPERATOR_NAMES
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
     named = {*ARRAY_FUNCTIONS, *_CHOICES, *_MODULE_ARRAY_FUNCTIONS, *_OPERATOR_NAMES, *elementwise}
@@ -205,8 +205,8 @@ _VARIABLES = (
 
 def _variables(node) -> set[str]:
     """The names of the variables *node* declares in its own slots (``_VARIABLES``), the outputs a parameter binds from its producer among them (:func:`tvbo.specify.sources.param_io.bundle_outputs`), with those of the model an experiment runs."""
+    from tvbo.specify.records import keyed_items
     from tvbo.specify.sources.param_io import bundle_outputs
-    from tvbo.utils import keyed_items
 
     slots = getattr(type(node), "model_fields", ())
     held = [item for slot in _VARIABLES if slot in slots for item in keyed_items(getattr(node, slot), slot)]
@@ -334,7 +334,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     """
     from tvbo.generate.backends.base import dynamics_library
     from tvbo.generate.printing.code import refuse_reserved_names
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
@@ -342,7 +342,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     if hasattr(experiment, "elaborate"):
         experiment = experiment.elaborate()
     if fmt.integrates:
-        from tvbo.specify.elaboration import as_integrated
+        from tvbo.specify.elaboration.integration import as_integrated
 
         experiment = as_integrated(experiment, fmt.key)
     refuse_code_in_record(experiment, fmt.key)

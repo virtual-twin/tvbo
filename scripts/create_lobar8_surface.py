@@ -15,8 +15,8 @@ import numpy as np
 from scipy.spatial import KDTree
 from templateflow.conf import TF_HOME
 
-from tvbo.classes.network import Network
-from tvbo.specify.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.datamodel import Network
 
 # ── DK region → lobe mapping (same as create_lobar_network.py) ──────
 

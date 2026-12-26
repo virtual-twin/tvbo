@@ -80,7 +80,7 @@ NULLS_ATTRIBUTE = "_stated_nulls"
 
 
 def stated_nulls(record) -> frozenset[str]:
-    """The slots *record* states as null: those its recipe wrote as null over the value the curated record its ``iri`` names gives them, and those an override set to none over a value. :func:`tvbo.utils.record_dict` writes each as null while it holds none, so the record read back does not take the curated value again."""
+    """The slots *record* states as null: those its recipe wrote as null over the value the curated record its ``iri`` names gives them, and those an override set to none over a value. :func:`tvbo.specify.records.record_dict` writes each as null while it holds none, so the record read back does not take the curated value again."""
     return vars(record).get(NULLS_ATTRIBUTE, frozenset())
 
 
@@ -151,7 +151,7 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
 
     ``None`` when the database holds no such record — including when *cls_name* is not a category it keeps at all. A name several records answer to raises, naming them (:func:`tvbo.explore.database.resolve`), and so does a missing database.
 
-    Cached because a recipe naming the same entity twice — every node of a homogeneous network — would otherwise re-read and re-parse the same file per object. Callers must not mutate the result: :func:`expand_iri` only feeds it to :func:`tvbo.utils.deep_merge`, which mutates neither side, and :meth:`IriEnrichable._from_database` only reads it into a constructor.
+    Cached because a recipe naming the same entity twice — every node of a homogeneous network — would otherwise re-read and re-parse the same file per object. Callers must not mutate the result: :func:`expand_iri` only feeds it to :func:`tvbo.specify.records.deep_merge`, which mutates neither side, and :meth:`IriEnrichable._from_database` only reads it into a constructor.
 
     A relative file reference the entry holds (:data:`tvbo.specify.sources.yaml_loader._PATH_KEYS`) is made absolute against the entry's own folder, since it is written relative to the file that declares it and a recipe inheriting the entry may sit anywhere.
 
@@ -196,7 +196,7 @@ def expand_iri(cls_name: str, data: dict) -> dict:
     Once an ``iri`` has expanded, it survives only for a class that keeps one as a slot, where it is grounding worth recording. ``Network`` does not: its curated record is reached through ``iri`` but its own connectivity is the ``data_file`` the expansion just merged in, so keeping the key would hand ``Network.__init__`` a keyword it has no slot for.
     """
     from tvbo.explore.database import curated_key
-    from tvbo.utils import deep_merge
+    from tvbo.specify.records import deep_merge
 
     iri = data.get("iri")
     if not isinstance(iri, str):
@@ -225,7 +225,7 @@ def expand_iri(cls_name: str, data: dict) -> dict:
 def _mark_stated_nulls(cls_name: str, merged: dict, recipe: dict, curated: dict | None = None) -> None:
     """List on each level of *merged*, under :data:`STATED_NULLS`, the slots *recipe* writes as null over a value *curated* states there, or every slot it writes as null where no *curated* is given, in place.
 
-    The walk follows the merge (:func:`tvbo.utils.deep_merge`) down every slot of *cls_name* that holds a record or a keyed collection of records (:func:`slot_record`) and that both sides write as a mapping, so each list sits on a level a record is built from, and that record keeps it, together with the list its own merge makes. Without *curated* it walks *recipe* alone (:func:`restate_nulls`).
+    The walk follows the merge (:func:`tvbo.specify.records.deep_merge`) down every slot of *cls_name* that holds a record or a keyed collection of records (:func:`slot_record`) and that both sides write as a mapping, so each list sits on a level a record is built from, and that record keeps it, together with the list its own merge makes. Without *curated* it walks *recipe* alone (:func:`restate_nulls`).
     """
     from tvbo.specify.datamodel import pydantic
 
@@ -256,7 +256,7 @@ def _mark_stated_nulls(cls_name: str, merged: dict, recipe: dict, curated: dict 
 
 
 def restate_nulls(cls_name: str, data: dict, recipe: dict | None = None) -> dict:
-    """*data*, the fields of a *cls_name* record, with each level listing under :data:`STATED_NULLS` the slots *recipe*, a mapping merged into *data*, writes as null there, in place; without *recipe*, those *data* writes as null itself, as :func:`tvbo.utils.record_dict` writes null for exactly the slots a record states as null, so the record built from *data* states the same ones."""
+    """*data*, the fields of a *cls_name* record, with each level listing under :data:`STATED_NULLS` the slots *recipe*, a mapping merged into *data*, writes as null there, in place; without *recipe*, those *data* writes as null itself, as :func:`tvbo.specify.records.record_dict` writes null for exactly the slots a record states as null, so the record built from *data* states the same ones."""
     _mark_stated_nulls(cls_name, data, data if recipe is None else recipe)
     return data
 
@@ -535,7 +535,7 @@ def _fold_node_template(data: dict) -> None:
 def _fold_label_keyed_node(data: dict) -> None:
     """Give a node that states no ``id`` the unassigned id, so it constructs.
 
-    Such a node is one declared by ``label`` alone, which attaches values to the node of that label in a network whose data materialises its nodes, or a ``node_template``, which every node is built from; only the network knows the index. :meth:`tvbo.classes.network.Network._apply_declared_nodes` replaces the sentinel with it, and raises when no node carries the label.
+    Such a node is one declared by ``label`` alone, which attaches values to the node of that label in a network whose data materialises its nodes, or a ``node_template``, which every node is built from; only the network knows the index. :meth:`tvbo.specify.datamodel.Network._apply_declared_nodes` replaces the sentinel with it, and raises when no node carries the label.
     """
     if data.get("id") is None:
         data["id"] = UNASSIGNED_NODE_ID

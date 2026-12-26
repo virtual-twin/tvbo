@@ -205,7 +205,7 @@ def test_save_all_keeps_the_trajectory_of_an_integration_declared_unrecorded(tmp
 @pytest.mark.backend_tvboptim
 def test_the_study_report_templates_read_only_what_a_forward_run_writes(tmp_path):
     """A scaffolded study's report reads the container of its forward run, a Generic2dOscillator network as here, so each variable a report template reads is one that container holds."""
-    templates = Path(tvbo.__file__).parent / "templates" / "study"
+    templates = Path(tvbo.__file__).parent / "cli" / "study_template"
     read = {name for path in templates.glob("report*.qmd.tmpl") for name in re.findall(r'ds\["([^"]+)"\]', path.read_text())}
     assert read and read <= set(_container(_experiment(), "tvboptim", tmp_path).data_vars), read
 

@@ -1,6 +1,6 @@
 """The sweep axes the workflow planner tells apart, and the backend an experiment runs on.
 
-What each backend can do is declared on the record of its tool (`tvbo.classes.software.Backend`): `Backend.can_vectorize` decides which sweep axes stay inside one backend invocation (vmap, EnsembleProblem, batched solve) and which a workflow engine fans out as separate tasks, and `tvbo run --shard` slices only the axes a backend vectorises.
+What each backend can do is declared on the record of its tool (`tvbo.specify.datamodel.Backend`): `Backend.can_vectorize` decides which sweep axes stay inside one backend invocation (vmap, EnsembleProblem, batched solve) and which a workflow engine fans out as separate tasks, and `tvbo run --shard` slices only the axes a backend vectorises.
 """
 
 from __future__ import annotations

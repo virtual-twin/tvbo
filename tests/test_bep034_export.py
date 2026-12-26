@@ -15,9 +15,9 @@ import yaml
 from typer.testing import CliRunner
 
 from tvbo import Network, SimulationExperiment
-from tvbo.share import bep034, bids
 from tvbo.cli import app
 from tvbo.explore.database import DATABASE_ROOT
+from tvbo.share import bep034, bids
 from tvbo.specify.datamodel import Dataset
 from tvbo.specify.datamodel.pydantic import version as schema_version
 

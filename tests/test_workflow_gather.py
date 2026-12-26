@@ -17,10 +17,10 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
 from tvbo.run.provenance import _shared_command
 from tvbo.run.results.types import _recorded_pins, reassemble_experiment_results
 from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -664,8 +664,8 @@ def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(swee
 
 def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
-    from tvbo.report.figures import bsplot
     from tvbo.report.checks import targets
+    from tvbo.report.figures import bsplot
     from tvbo.share import study_manifest
 
     if reader == "target":
@@ -1076,8 +1076,8 @@ def test_finalize_states_a_refusal_rather_than_raising(sweep, tmp_path):
 
 
 def test_a_pin_no_exploration_sweeps_is_not_recorded_as_an_axis():
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.run.study import apply_axis_pins
+    from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(
         FANNED.replace("      - {parameter: Kuramoto.gain, explored_values: [0.5, 1.0]}\n", "")
@@ -1178,8 +1178,8 @@ def test_finalize_refuses_to_guess_among_several_specs(sweep, tmp_path, monkeypa
 
 
 def test_working_out_the_shard_stem_leaves_the_split_an_experiment_holds():
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.cli.workflow import _shard_stem
+    from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(CHUNKED)
     experiment._active_split = 1

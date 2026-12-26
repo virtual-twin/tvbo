@@ -1,6 +1,6 @@
 """Transform vocabulary: the network's own edge attributes, and masked reductions.
 
-A ``transforms:`` entry is a ``Function`` whose equation is written over the network's edge attributes — ``weight``, ``length``, or the canonical ``network.edges.<label>`` — resolved by the same :func:`tvbo.utils.edge_label` that observation sources and exploration axes go through. There is no second, invented vocabulary: a derived quantity is spelled as the reduction it is (``max(weight)``), so nothing has to be declared twice and no backend can be handed a name the runtime never defined.
+A ``transforms:`` entry is a ``Function`` whose equation is written over the network's edge attributes — ``weight``, ``length``, or the canonical ``network.edges.<label>`` — resolved by the same :func:`tvbo.specify.elaboration.connections.edge_label` that observation sources and exploration axes go through. There is no second, invented vocabulary: a derived quantity is spelled as the reduction it is (``max(weight)``), so nothing has to be declared twice and no backend can be handed a name the runtime never defined.
 
 A reduction may be scoped by a boolean mask, in either of two spellings, because the notation people reach for differs and both are unambiguous:
 
@@ -196,7 +196,7 @@ def emit_env(symbols: Sequence[str], resolve, targets: Sequence[str] = ()) -> tu
     Returns:
         A ``(chained_lines, constant_lines)`` pair. ``chained_lines`` are re-emitted for each transform in a chain; ``constant_lines`` are bound once.
     """
-    from tvbo.utils import edge_label
+    from tvbo.specify.elaboration.connections import edge_label
 
     chained: list[str] = []
     constant: list[str] = []

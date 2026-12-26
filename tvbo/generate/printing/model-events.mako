@@ -1,8 +1,8 @@
 <%doc>The events a model declares, applied to a stepped state by a backend that integrates with jax: `${events.apply_model_events(model, resets)}` emits `_apply_model_events(state, params)`, where *resets* is `tvbo.generate.backends.base.post_step_resets(model, backend)`.</%doc>
 <%!
-from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import referenced
-from tvbo.utils import normalize_params
+from tvbo.specify.records import normalize_params
 %>
 <%def name="apply_model_events(model, resets)">
 <%

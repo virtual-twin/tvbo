@@ -9,11 +9,10 @@ import pytest
 import sympy as sp
 import xarray as xr
 
-from tvbo.classes.dynamics import Dynamics
 from tvbo.generate.printing import functions as function_code
 from tvbo.generate.printing.code import get_printer, render_expression
 from tvbo.run.analysis import analysis_io
-from tvbo.specify.datamodel import Analysis, Function, SimulationExperiment
+from tvbo.specify.datamodel import Analysis, Dynamics, Function, SimulationExperiment
 from tvbo.specify.equations.expression import array_syntax, parse_eq
 
 KEYWORDS_AS_NAMES = sorted(set(keyword.kwlist) - {"True", "False", "None"})

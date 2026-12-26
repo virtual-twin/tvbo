@@ -11,10 +11,10 @@ import xarray as xr
 import yaml
 
 from tvbo import Network, SimulationExperiment
-from tvbo.specify.sources import dataref
-from tvbo.run.analysis.analysis_io import container_path
-from tvbo.specify.sources.matrix_io import read_staged
 from tvbo.run import lanes
+from tvbo.run.analysis.analysis_io import container_path
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.matrix_io import read_staged
 
 pytestmark = pytest.mark.backend_core
 

@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.utils import Bunch
+from tvbo.common.pytree import Bunch
 
 logger = logging.getLogger("tvbo.run")
 

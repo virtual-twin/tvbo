@@ -18,14 +18,17 @@ from importlib.resources import files
 from pathlib import Path
 from typing import NamedTuple
 
+from tvbo.explore.database import DATABASE_ROOT
+
 LEVELS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 _BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 EMPTY = "."
 
-ASSET = Path(files("tvbo")) / "data" / "media" / "cortex_ascii.txt"
-LOGO_ASSET = Path(files("tvbo")) / "data" / "media" / "logo_ascii.txt"
-LOGO_SVG = Path(files("tvbo")) / "data" / "tvb_logo.svg"
-DEFAULT_SPEC = Path(files("tvbo")) / "database" / "models" / "Jansen1995.yaml"
+ASSETS = Path(__file__).with_name("assets")
+ASSET = ASSETS / "cortex_ascii.txt"
+LOGO_ASSET = ASSETS / "logo_ascii.txt"
+LOGO_SVG = ASSETS / "tvb_logo.svg"
+DEFAULT_SPEC = DATABASE_ROOT / "models" / "Jansen1995.yaml"
 
 # Fallback character order, light -> heavy by ink coverage; mirrors the "ascii" entry of ``bsplot.GLYPH_RAMPS``. The shipped asset carries a measured order covering all of printable ASCII, so no spec character is left off the ramp.
 INK_ORDER = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$"
@@ -141,12 +144,14 @@ class Canvas:
         self.cells: list[list[tuple[str, tuple, tuple | None] | None]] = [[None] * width for _ in range(height)]
 
     def put(self, x: int, y: int, ch: str, rgb, *, bg=None, over: bool = True) -> None:
+        """Draw *ch* in *rgb* at a cell inside the canvas; ``over=False`` keeps what the cell holds."""
         if not (0 <= x < self.width and 0 <= y < self.height) or (ch in ("", " ") and bg is None):
             return
         if over or self.cells[y][x] is None:
             self.cells[y][x] = (ch, rgb, bg)
 
     def free(self, x: int, y: int) -> bool:
+        """Whether the cell lies on the canvas and holds nothing."""
         return 0 <= x < self.width and 0 <= y < self.height and self.cells[y][x] is None
 
     def render(self, mode: str) -> str:
@@ -186,10 +191,12 @@ class Logo(NamedTuple):
 
     @property
     def width(self) -> int:
+        """Columns of the picture."""
         return len(self.alpha[0])
 
     @property
     def height(self) -> int:
+        """Rows of the picture."""
         return len(self.alpha)
 
 
