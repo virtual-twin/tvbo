@@ -71,6 +71,11 @@ backends:
     - StochasticSolver
     - ExperimentEvents
     - RunTiming
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
   rateml:
     key: rateml
     label: RateML (Python)
