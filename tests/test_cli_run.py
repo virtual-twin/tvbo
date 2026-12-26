@@ -402,7 +402,7 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
 
     study_run.render_study_figures(study, str(spec))
 
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     assert seen["figures"] == list(study.figures)
     assert seen["base"] == tmp_path  # spec dir, not the results out-dir

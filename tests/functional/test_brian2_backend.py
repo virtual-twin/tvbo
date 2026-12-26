@@ -227,7 +227,7 @@ explorations:
 
 def test_a_zero_length_ramp_is_refused(tmp_path):
     """`duration: 0` declares a measured window with nothing in it, not an absent duration: a ramp counts each point's spikes over that window, so it is refused rather than run for a default second."""
-    from tvbo.adapters.brian2 import Brian2Adapter
+    from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 
     recipe = DECO_COLUMN_YAML.replace(
         "{source: 2, target: 3, dynamics: AMPA_rec_I, connectivity: all_to_all,",
@@ -830,7 +830,7 @@ def test_delta_synapse_with_unit_valued_jump_is_rejected(tmp_path):
 
 def test_probe_sample_indices_are_evenly_spaced_and_never_divide_by_zero():
     """The probe sampler is safe at the k==1 edge and evenly spans the population otherwise."""
-    from tvbo.adapters.brian2 import _sample_indices
+    from tvbo.generate.backends.brian2.adapter import _sample_indices
 
     assert _sample_indices(800, 1) == [0]  # k == 1: no (k-1) division-by-zero
     assert _sample_indices(5, 10) == [0, 1, 2, 3, 4]  # k >= n: all indices

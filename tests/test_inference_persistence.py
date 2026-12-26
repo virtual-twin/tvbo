@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data.types import ExperimentResult, InferenceResult
+from tvbo.run.results.types import ExperimentResult, InferenceResult
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def test_diagnostics_ride_along_with_the_samples(container):
 
 def test_the_tree_reads_it_at_the_path_the_recipe_declares(container):
     """`inferences:` is a recipe section, so the tree spells it the way the recipe does."""
-    from tvbo.data.experiment_result_io import result_tree
+    from tvbo.run.results.io import result_tree
 
     tree = result_tree(container)
     assert "inferences" in tree.children

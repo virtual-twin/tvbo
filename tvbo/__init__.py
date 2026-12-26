@@ -26,7 +26,7 @@ ROOT = os.path.dirname(__file__)
 tempdir = os.path.join(tempfile.gettempdir(), "tvbo")
 os.makedirs(tempdir, exist_ok=True)
 
-from tvbo.log import (  # noqa: E402,F401
+from tvbo.common.log import (  # noqa: E402,F401
     configure_logging,
     ensure_configured,
     get_log_level,
@@ -172,4 +172,4 @@ def __getattr__(name):
     raise AttributeError(f"module 'tvbo' has no attribute {name!r}")
 
 
-# Attached by `tvbo.datamodel` on first import, so a CLI invocation never pulls in pydantic/sympy/pandas.
+# Attached by `tvbo.specify.datamodel` on first import, so a CLI invocation never pulls in pydantic/sympy/pandas.

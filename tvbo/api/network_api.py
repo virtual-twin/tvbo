@@ -13,21 +13,21 @@ import json
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 
-from tvbo.data.registry import carries, database_dir
+from tvbo.explore.database import carries, database_dir
 from tvbo.utils import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/networks", tags=["networks"])
 
-# Networks are loaded from tvbo/database/networks/ YAML files
+# Networks are loaded from tvbo/explore/database/networks/ YAML files
 NETWORK_DIR = database_dir("Network")
 
 
 def _index_networks() -> dict:
-    """Build {id: Network} index from tvbo/database/networks/ directory.
+    """Build {id: Network} index from tvbo/explore/database/networks/ directory.
 
     Cached at startup. Metadata only — arrays are lazy.
     """
-    from tvbo.data.network_io import load_network
+    from tvbo.specify.sources.network_io import load_network
 
     networks = {}
     if not NETWORK_DIR.exists():
@@ -56,7 +56,7 @@ def list_networks(
     atlas: str | None = Query(None),
     tractogram: str | None = Query(None),
 ):
-    """List the normative connectivity networks whose ids, their file stems, spell ``atlas-<atlas>`` and ``rec-<tractogram>`` exactly, for each filter given (:func:`~tvbo.data.registry.carries`, as :func:`tvbo.classes.network._find_network_sidecar` matches), so a network whose stem spells no atlas answers no atlas filter and ``Lobar`` never matches ``Lobar8``."""
+    """List the normative connectivity networks whose ids, their file stems, spell ``atlas-<atlas>`` and ``rec-<tractogram>`` exactly, for each filter given (:func:`~tvbo.explore.database.carries`, as :func:`tvbo.classes.network._find_network_sidecar` matches), so a network whose stem spells no atlas answers no atlas filter and ``Lobar`` never matches ``Lobar8``."""
     asked = {key: value for key, value in (("atlas", atlas), ("rec", tractogram)) if value}
     result = []
     for net_id, net in _get_networks().items():
@@ -107,7 +107,7 @@ def get_data(network_id: str, format: str = Query("h5")):
     if not net:
         raise HTTPException(404, f"Network '{network_id}' not found")
 
-    # Serve existing HDF5 companion from tvbo/database/networks/
+    # Serve existing HDF5 companion from tvbo/explore/database/networks/
     data_file = getattr(net, "data_file", None)
     if data_file:
         companion = NETWORK_DIR / data_file

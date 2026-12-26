@@ -30,4 +30,4 @@ arguments:
     value: 0.05
 callable:
   name: two_sample_ks
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

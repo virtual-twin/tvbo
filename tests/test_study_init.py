@@ -183,7 +183,7 @@ def test_the_network_a_new_study_is_seeded_with_ships_in_the_wheel():
     shipped = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text())["tool"]["hatch"]["build"][
         "force-include"
     ]
-    templates = (Path(__file__).resolve().parent.parent / "tvbo" / "templates" / "study").glob("*.tmpl")
+    templates = (Path(__file__).resolve().parent.parent / "tvbo" / "cli" / "study_template").glob("*.tmpl")
     seeded = {name for t in templates for name in re.findall(r"tvbo:networks/(\S+)", t.read_text())}
     assert seeded, "the study template seeds a network"
-    assert {f"tvbo/database/networks/{name}.h5" for name in seeded} <= set(shipped)
+    assert {f"tvbo/explore/database/networks/{name}.h5" for name in seeded} <= set(shipped)

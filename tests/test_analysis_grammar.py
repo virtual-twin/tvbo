@@ -12,8 +12,9 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, AnalysisArgument, Argument
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.datamodel import Analysis, AnalysisArgument, Argument
 
 NODES = ["L.A", "L.B", "R.A", "R.B"]
 
@@ -59,21 +60,21 @@ def calls(monkeypatch):
 
     class Spread:
         def __call__(self, values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class StaticSpread:
         @staticmethod
         def __call__(values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
     class ClassSpread:
         @classmethod
         def __call__(cls, values, dim, statistic, ddof=None):
-            from tvbo.analysis.statistics import spread_band
+            from tvbo.run.analysis.statistics import spread_band
 
             return spread_band(values, dim, statistic, ddof)
 
@@ -701,7 +702,7 @@ def test_an_equation_argument_its_expression_never_reads_is_refused(declared, sw
 @pytest.fixture
 def grid_distance(monkeypatch):
     """A curated function that reads a grid spacing the other distances do not, as `tvbo:functions/Wasserstein1D` does."""
-    from tvbo.datamodel import dialect
+    from tvbo.specify.datamodel import dialect
 
     iri, expand = "tvbo:functions/TestGridDistance", dialect.expand_iri
     record = {
@@ -743,7 +744,7 @@ BAND = {
 BAND["fitted_b"] = 2 * BAND["fitted_a"]
 
 
-SPREAD_BAND = {"module": "tvbo.analysis.statistics", "name": "spread_band"}
+SPREAD_BAND = {"module": "tvbo.run.analysis.statistics", "name": "spread_band"}
 IRI_OR_OWN = pytest.mark.parametrize(
     "form", [{"iri": "tvbo:functions/SpreadBand"}, {"callable": SPREAD_BAND}], ids=["iri", "own"]
 )

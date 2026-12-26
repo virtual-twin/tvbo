@@ -10,7 +10,7 @@ from tvbo.utils import noise_sigma
 
 
 def _noise(**kw):
-    from tvbo.datamodel import Noise
+    from tvbo.specify.datamodel import Noise
 
     return Noise(**kw)
 
@@ -76,7 +76,7 @@ def _dyn(noise_yaml):
 def test_tvboptim_adapter_reads_the_declared_amplitude(noise_yaml, expected):
     """The declared σ reaches tvboptim — it used to be replaced by a hard-coded 0.01."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     assert float(_extract_noise(_dyn(noise_yaml)).params.sigma) == pytest.approx(expected)
 
@@ -84,7 +84,7 @@ def test_tvboptim_adapter_reads_the_declared_amplitude(noise_yaml, expected):
 def test_tvboptim_adapter_agrees_with_the_codegen_template():
     """The in-process adapter and the experiment template must read one recipe alike."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     for noise_yaml in (
         "{additive: true, parameters: {sigma: {value: 0.00283}}}",
@@ -100,14 +100,14 @@ def test_tvboptim_adapter_agrees_with_the_codegen_template():
 def test_noise_block_without_an_amplitude_is_not_a_noise_target():
     """No fabricated default: an amplitude nobody wrote is an amplitude nobody meant."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import _extract_noise
+    from tvbo.generate.backends.tvboptim.adapter import _extract_noise
 
     assert _extract_noise(_dyn("{additive: true}")) is None
 
 
 def test_base_adapter_reads_the_declared_sigma():
     """`parameters: {sigma: ...}` is σ — the one spelling the schema now states."""
-    from tvbo.adapters.base import BaseAdapter
+    from tvbo.generate.backends.base import BaseAdapter
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
     assert BaseAdapter.get_noise_sigmas(dyn) == [1.0]
@@ -116,7 +116,7 @@ def test_base_adapter_reads_the_declared_sigma():
 
 
 def test_brian2_membrane_noise_keeps_sigma_with_its_unit():
-    from tvbo.adapters.brian2 import _membrane_noise_sigma
+    from tvbo.generate.backends.brian2.adapter import _membrane_noise_sigma
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
     assert _membrane_noise_sigma(dyn.state_variables["x"].noise) == (1.0, "mV")

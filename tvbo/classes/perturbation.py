@@ -2,16 +2,16 @@
 
 The public import location for :class:`Stimulus`, alongside the helpers that build one from an ontology class or from an audio file.
 
-There is no wrapper class: the stimulus's own methods live in :mod:`tvbo.behaviour.perturbation` and are attached to the generated class itself, so a stimulus carries them however it was built.
+There is no wrapper class: the stimulus's own methods live in :mod:`tvbo.specify.methods.perturbation` and are attached to the generated class itself, so a stimulus carries them however it was built.
 """
 
 import logging
 
 import numpy as np
 
-from tvbo import datamodel as tvbo_datamodel
-from tvbo.datamodel import Stimulus
-from tvbo.ontology import owl as ontology
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.datamodel import Stimulus
+from tvbo.explore.ontology import owl as ontology
 
 try:
     import librosa

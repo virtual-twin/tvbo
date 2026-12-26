@@ -1,6 +1,6 @@
 """``tvbo figure`` — render declarative figures from a Figure or Study YAML.
 
-A :class:`~tvbo.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.adapters.bsplot` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
+A :class:`~tvbo.specify.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.report.figures.bsplot` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
 
 The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``SimulationStudy`` carrying a ``figures:`` list — the latter closes the replication loop (a study is its experiments plus the figures that read them).
 """
@@ -13,7 +13,7 @@ import typer
 
 from tvbo.run import study as _study_run
 
-from . import _common
+from tvbo.cli import _common
 
 app = typer.Typer(name="figure", no_args_is_help=True)
 
@@ -23,7 +23,8 @@ def _load_figures(spec_path: Path) -> tuple[list, str]:
 
     A spec with a top-level ``panels:`` (and no study markers) is a standalone ``Figure``; otherwise it is loaded as a ``SimulationStudy`` and its ``figures`` slot is returned. *kind* is ``"figure"`` or ``"study"`` so the caller can phrase the empty case correctly.
     """
-    from tvbo.utils import as_list, yaml_loader
+    from tvbo.utils import as_list
+    from tvbo.specify.sources import yaml_loader
 
     data = yaml_loader.load_as_dict(str(spec_path))
     if not isinstance(data, dict):
@@ -31,7 +32,7 @@ def _load_figures(spec_path: Path) -> tuple[list, str]:
 
     study_markers = ("experiments", "simulation_experiments", "figures", "studies")
     if "panels" in data and not any(k in data for k in study_markers):
-        from tvbo import datamodel as dm
+        from tvbo.specify import datamodel as dm
 
         figure = yaml_loader.load(str(spec_path), dm.Figure)
         return [figure], "figure"
@@ -48,8 +49,9 @@ def figure_origins(spec_path: Path) -> dict[str, Path]:
 
     A figure record included from another study names its ``code_modules``, its captured ``source`` and the ``path`` it draws relative to *that* study, and including it somewhere else must not change what those mean. So an included figure renders against the study its fragment lives in, and one written inline renders against the spec, which is what each already says. A fragment that belongs to no study — a spec kept beside the manuscript that includes it — is left out, so it renders against the including spec exactly as if it had been written there.
     """
-    from tvbo.utils import as_list, yaml_loader
-    from tvbo.utils.study_layout import study_root
+    from tvbo.utils import as_list
+    from tvbo.specify.sources import yaml_loader
+    from tvbo.specify.sources.study_layout import study_root
 
     try:
         document = yaml_loader.load_as_dict(str(spec_path))
@@ -101,7 +103,7 @@ def render(
     if not spec_path.is_file():
         _common.die(f"No such spec file: {spec_path}")
 
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
@@ -145,7 +147,7 @@ def caption(
     """
     import json
 
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():
@@ -185,8 +187,8 @@ def compare(
 
     Replication asks a figure to land on the original's layout — same aspect, same panel grid, panels the same relative size in the same places. This decomposes both images into panel boxes and reports the offsets, so "not well aligned" becomes a number per panel rather than an impression. Writes one overlay PNG per figure plus a markdown summary; the summary is what a report reads.
     """
-    from tvbo.utils import figure_compare as fc
-    from tvbo.utils.study_layout import study_path
+    from tvbo.report.checks import figures as fc
+    from tvbo.specify.sources.study_layout import study_path
 
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():
@@ -233,7 +235,7 @@ def compare(
         _common.info("nothing compared.")
         return
 
-    from tvbo.utils.report import md_table
+    from tvbo.report.document.report import md_table
 
     out_dir.mkdir(parents=True, exist_ok=True)
     summary = md_table(
@@ -273,7 +275,7 @@ def ab(
 ) -> None:
     """Stage one A/B composite per figure whose ``reference_image:`` names the published figure it reproduces.
 
-    Each composite is :func:`tvbo.utils.report.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
+    Each composite is :func:`tvbo.report.document.report.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
 
     An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
     """
@@ -283,8 +285,8 @@ def ab(
     import matplotlib
 
     import tvbo
-    from tvbo.utils.report import report_figure
-    from tvbo.utils.study_layout import study_path
+    from tvbo.report.document.report import report_figure
+    from tvbo.specify.sources.study_layout import study_path
 
     spec_path = Path(spec).expanduser()
     if not spec_path.is_file():

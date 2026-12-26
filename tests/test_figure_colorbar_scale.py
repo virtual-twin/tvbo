@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 FIELD = np.linspace(-0.5, 0.3, 36).reshape(6, 6)
 """A field whose range straddles zero asymmetrically, so a centred map is visibly truncated."""
@@ -24,8 +24,8 @@ def study(tmp_path):
 
     The container is written where the layout record says an analysis result lives, so the layer's ``iri`` resolves through the same path the run itself writes.
     """
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"corr": (("node", "node2"), FIELD)}, coords={"node": np.arange(6), "node2": np.arange(6)})
     results = study_path("results", root=tmp_path)

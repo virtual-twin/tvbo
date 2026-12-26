@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("pyneuroml")
 
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 
 @pytest.mark.backend_neuroml

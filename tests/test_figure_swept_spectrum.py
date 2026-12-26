@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 RATES, NFFT = [100.0, 200.0, 300.0], 16
 
@@ -18,8 +18,8 @@ RATES, NFFT = [100.0, 200.0, 300.0], 16
 @pytest.fixture
 def study(tmp_path):
     """Spectra of two nodes at three sampling rates and one FFT length, laid out by bin with each rate's frequencies as the coordinate `frequency`, and the last rate's last bin padded."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     bins = NFFT // 2 + 1
     frequency = np.array([np.arange(bins) * fs / NFFT for fs in RATES])

@@ -11,8 +11,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 from matplotlib.table import Table
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 STRATEGIES = ["exploration", "random", "guided"]
 
@@ -20,8 +20,8 @@ STRATEGIES = ["exploration", "random", "guided"]
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with two statistics along ``strategy``."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"observation__mean": ("strategy", [0.842, 1.141, 0.753]), "observation__best": ("strategy", [0.767, 0.761, 0.698])},

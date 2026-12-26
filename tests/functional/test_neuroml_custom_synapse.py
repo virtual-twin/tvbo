@@ -287,7 +287,7 @@ class TestUnknownBaseTypeWarns:
 
     @staticmethod
     def _resolve(ref):
-        from tvbo.adapters.neuroml import _base_type_meta
+        from tvbo.generate.backends.neuroml.adapter import _base_type_meta
 
         # The contract lookup is cached per name, so a warning fires only once per process for a given type.
         _base_type_meta.cache_clear()
@@ -443,7 +443,7 @@ class TestComponentReferences:
 
     def test_contract_exposes_the_reference(self):
         """Ingested from <ComponentReference>, not hardcoded per type."""
-        from tvbo.adapters.neuroml import _base_type_meta
+        from tvbo.generate.backends.neuroml.adapter import _base_type_meta
 
         refs = _base_type_meta("poissonFiringSynapse").get("component_references")
         assert refs == {"synapse": "baseSynapse"}

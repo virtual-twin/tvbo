@@ -3,10 +3,10 @@
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.brian2 import Brian2Adapter
-from tvbo.adapters.diffeq import DiffEqAdapter
-from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
-from tvbo.semantics import features
+from tvbo.generate.backends.brian2.adapter import Brian2Adapter
+from tvbo.generate.backends.julia.diffeq import DiffEqAdapter
+from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
+from tvbo.specify.elaboration import features
 
 DYNAMICS = """
 label: Called directly

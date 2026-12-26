@@ -16,8 +16,8 @@ import xarray as xr  # noqa: E402
 from matplotlib.collections import QuadMesh  # noqa: E402
 from matplotlib.image import AxesImage  # noqa: E402
 
-import tvbo.datamodel.pydantic as P  # noqa: E402
-from tvbo.adapters import bsplot  # noqa: E402
+import tvbo.specify.datamodel.pydantic as P  # noqa: E402
+from tvbo.report.figures import bsplot  # noqa: E402
 
 N = 6
 BAND = np.where(np.abs(np.subtract.outer(np.arange(N), np.arange(N))) == 1, np.arange(N * N).reshape(N, N) + 1.0, 0.0)
@@ -34,8 +34,8 @@ def _close_figures():
 
 @pytest.fixture
 def study(tmp_path):
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)
@@ -188,8 +188,8 @@ def test_an_averaged_layer_refuses_a_style_key_an_image_does_not_take(study):
 
 def test_a_centred_scale_over_no_values_draws_the_matrix(tmp_path):
     """A connectome thresholded to nothing holds no value that is not zero, so there is no scale to centre and the matrix is drawn as it is."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)

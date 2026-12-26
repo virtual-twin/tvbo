@@ -13,12 +13,12 @@ import numpy as np
 import pytest
 
 from tvbo import Dynamics, Network
-from tvbo.codegen.pyrates import (
+from tvbo.generate.backends.pyrates.circuit import (
     to_pyrates_model_yaml,
     to_pyrates_network_yaml,
     to_pyrates_yaml_string,
 )
-from tvbo.datamodel import tvbo_datamodel
+from tvbo.specify.datamodel import tvbo_datamodel
 
 
 class TestDynamicsExport:

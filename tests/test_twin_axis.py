@@ -12,8 +12,8 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 G = np.linspace(1.0, 30.0, 12)
 LYAPUNOV = np.linspace(-0.016, 0.007, 12)
@@ -23,8 +23,8 @@ FC = np.linspace(0.01, 0.6, 12)
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with both quantities over ``G``."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"lyapunov": ("G", LYAPUNOV), "fc": ("G", FC)}, coords={"G": G})
     results = study_path("results", root=tmp_path)

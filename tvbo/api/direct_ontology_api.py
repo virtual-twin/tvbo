@@ -12,8 +12,8 @@ from typing import Any
 import owlready2 as owl
 from sympy import latex, symbols
 
-from tvbo.ontology import owl as ontology
-from tvbo.ontology import query
+from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology import query
 
 _GENERATED_ONTO_PATH = os.path.join(ontology.ONTO_DIR, "tvbo.owl")
 

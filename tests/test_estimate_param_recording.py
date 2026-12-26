@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data.types import ExperimentResult, ObservationResult, _algo_tuned_params
+from tvbo.run.results.types import ExperimentResult, ObservationResult, _algo_tuned_params
 
 
 def _param(name):
@@ -258,7 +258,7 @@ def test_unlabelled_source_falls_back_to_generic(tmp_path):
 
 def _folded_stat_observation(name, source="H_e"):
     """A cumulative per-node statistic — reduction kind ``recurrence``, dims ``("variable", "node")``."""
-    from tvbo.datamodel.tvbo_datamodel import Observation
+    from tvbo.specify.datamodel.tvbo_datamodel import Observation
 
     return Observation(name=name, source=[source], aggregation="mean", reduce="streaming")
 

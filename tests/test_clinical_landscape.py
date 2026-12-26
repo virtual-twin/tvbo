@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 import rdflib
 
-from tvbo.data.registry import curated_key, database_dir, resolve_iri
-from tvbo.ontology.clinical import CLINICAL, clinical_landscape
-from tvbo.ontology.grounding import load_world
-from tvbo.ontology.query import sparql_query
+from tvbo.explore.database import curated_key, database_dir, resolve_iri
+from tvbo.explore.ontology.clinical import CLINICAL, clinical_landscape
+from tvbo.explore.ontology.grounding import load_world
+from tvbo.explore.ontology.query import sparql_query
 
 
 @pytest.fixture(scope="module")
@@ -54,7 +54,7 @@ def _clinical_sources() -> rdflib.Graph:
 
 
 def test_a_clinical_study_with_a_curated_record_is_described_on_the_record():
-    """A study `tvbo/database/studies/` holds a record of is described at that record's IRI, not at a second one in the clinical namespace."""
+    """A study `tvbo/explore/database/studies/` holds a record of is described at that record's IRI, not at a second one in the clinical namespace."""
     curated = {path.stem for path in database_dir("Study").glob("*.yaml")}
     studies = _clinical_sources().subjects(rdflib.RDF.type, rdflib.URIRef(f"{CLINICAL}ClinicalApplicationStudy"))
 

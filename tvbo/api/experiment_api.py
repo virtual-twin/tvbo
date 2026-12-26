@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from tvbo.data.registry import database_dir
+from tvbo.explore.database import database_dir
 from tvbo.utils import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/experiments", tags=["experiments"])
@@ -123,7 +123,7 @@ def _refused_as(status: int):
 
 
 def _resolve_format(fmt: str):
-    from tvbo import export as _export
+    from tvbo.generate import formats as _export
 
     with _refused_as(400):
         return _export.resolve(fmt)
@@ -138,7 +138,7 @@ def _render_response(content: str, fmt, filename: str | None) -> Response:
 @router.get("/formats")
 def get_export_formats():
     """Return supported export formats for UI dropdowns."""
-    from tvbo import export as _export
+    from tvbo.generate import formats as _export
 
     return _export.list_format_dicts()
 

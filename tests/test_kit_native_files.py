@@ -19,10 +19,10 @@ import yaml
 from tests.test_study_kit_analyses import _emit, _rule, _run_on_node
 from tvbo import Network, SimulationStudy
 from tvbo.cli import workflow as kit_cli
-from tvbo.data import dataref
-from tvbo.data.analysis_io import foreign_files
-from tvbo.datamodel import Analysis, DataRef
-from tvbo.export import is_foreign
+from tvbo.specify.sources import dataref
+from tvbo.run.analysis.analysis_io import foreign_files
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.generate.formats import is_foreign
 
 pytestmark = pytest.mark.backend_jax
 

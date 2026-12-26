@@ -18,7 +18,7 @@ bsplot = pytest.importorskip("bsplot")
 
 from tests.test_figure_codegen import TAHER_BASE, _cartesian_figure, _three_node_network
 from tests.test_surface_missing_color import _drawn
-from tvbo.adapters import bsplot as adapter
+from tvbo.report.figures import bsplot as adapter
 
 
 def test_a_surface_panel_draws_at_its_declared_opacity(monkeypatch):

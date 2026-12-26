@@ -9,8 +9,8 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis
 
 SPECTRUM = xr.DataArray(np.arange(10.0).reshape(5, 2), dims=["frequency", "node"], coords={"node": ["a", "b"]})
 FREQUENCY = {"frequency": {"equation": {"rhs": "rfftfreq(nperseg, 1 / rate)"}}}

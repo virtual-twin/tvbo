@@ -13,8 +13,8 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis
 
 PROGRAM = """\
 import os, sys
@@ -360,7 +360,7 @@ def test_a_command_is_stale_once_a_file_it_reads_changes(study, kind):
     """A file or folder a command takes as a path is digested by what it holds, a folder by its listing and contents and a link by its target, so editing it marks the analysis stale, naming it, while its declaration stays the same."""
     from types import SimpleNamespace
 
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     iri, edit = _edit(study, kind)
     analysis = _command(
@@ -391,7 +391,7 @@ def test_a_file_reference_reads_as_a_path_only_where_a_command_takes_it(study):
 def _gate(tmp_path, argv, arguments, files=(), **command):
     """What the native gate reports for a study whose one analysis runs *argv* with *arguments*, *files* laid out under its root."""
     from tvbo import SimulationStudy
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     root = tmp_path / "Cmd2000"
     for name in files:
@@ -544,7 +544,7 @@ def test_the_native_gate_accepts_a_released_program(tmp_path, argv, arguments, f
 def _stale(analysis, root):
     from types import SimpleNamespace
 
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     inventory = SimpleNamespace(analyses=[analysis], datasets=None)
     return stale_or_missing_analyses(inventory, root / "derivatives" / "tvbo", root / "Toy2000.yaml")

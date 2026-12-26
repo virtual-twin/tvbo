@@ -16,8 +16,8 @@ from matplotlib.colors import to_rgb, to_rgba  # noqa: E402
 from matplotlib.image import BboxImage  # noqa: E402
 from PIL import Image  # noqa: E402
 
-import tvbo.datamodel.pydantic as P  # noqa: E402
-from tvbo.adapters import bsplot  # noqa: E402
+import tvbo.specify.datamodel.pydantic as P  # noqa: E402
+from tvbo.report.figures import bsplot  # noqa: E402
 
 TINT = "#808080"
 BOUNDS = [0.5, 0.1, 0.9, 0.4]

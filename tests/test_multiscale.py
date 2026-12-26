@@ -5,7 +5,7 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # License: EUPL v2
 #
-"""Smoke tests for the reservoir multi-scale flattening (``tvbo.multiscale``).
+"""Smoke tests for the reservoir multi-scale flattening (``tvbo.specify.elaboration.multiscale``).
 
 The graph-generator engine (reservoir recurrence, SC loading, weight sampling) is monkeypatched with tiny synthetic arrays so the lowering logic — Kronecker assembly of ``W_global`` and the OOM size guard — is exercised without a real network file.
 """
@@ -13,8 +13,8 @@ The graph-generator engine (reservoir recurrence, SC loading, weight sampling) i
 import numpy as np
 import pytest
 
-from tvbo import multiscale
-from tvbo.graph_generators import catalog, procedural
+from tvbo.specify.elaboration import multiscale
+from tvbo.specify.methods.network.generators import catalog, procedural
 
 R = 3  # macro regions
 N = 4  # reservoir units per region

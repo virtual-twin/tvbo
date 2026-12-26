@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 OSCILLATORS = {
     "id": 1,
@@ -51,8 +51,8 @@ PIECEWISE = {
 def _study(root, experiment):
     """A study holding the result container of *experiment* and the recipe its run writes beside it."""
     from tvbo import SimulationExperiment
-    from tvbo.data.dataref import sidecar_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)
     results.mkdir(parents=True)
@@ -98,7 +98,7 @@ def _network(omega=None, coupling=None):
 def _network_equation(experiment, reorder=False) -> str:
     """The one state equation of *experiment* as a network's."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     (equation,) = report.network_equations_latex(SimulationExperiment.from_dict(experiment), reorder=reorder)
     return equation
@@ -114,7 +114,7 @@ def test_as_written_folds_the_numbers_of_a_product_and_keeps_every_other_node():
     """A product's numbers lead as one coefficient, a sum gets no factor of one before its summand, and a sine keeps the sign its argument was written with."""
     from sympy import Eq, IndexedBase, Sum, Symbol, evaluate, parse_expr, sin
 
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     j, theta = Symbol("j"), Symbol("theta")
     with evaluate(False):
@@ -136,7 +136,7 @@ def test_a_parameter_that_takes_a_value_per_node_is_indexed_by_node():
 def test_a_parameter_the_nodes_set_is_indexed_by_node_in_the_panel_too(tmp_path):
     """A node of the network setting a parameter makes it one value per node, and the panel, rebuilt from the run's recipe, prints the equation the report does."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     nodes = [{"id": n, "label": label, "parameters": {"omega": {"value": 0.1 * n}}} for n, label in ((1, "A"), (2, "B"))]
     experiment = {**OSCILLATORS, "network": {**OSCILLATORS["network"], "nodes": nodes}}
@@ -157,7 +157,7 @@ def test_a_coupling_parameter_named_n_is_not_the_node_count():
 def test_the_report_names_the_coupling_by_its_input_and_prints_its_terms_as_written():
     """The coupling equation and the state equation that reads it use one symbol, and the terms keep the order the recipe writes, not SymPy's canonical `-sin(theta_i - theta_j)` and `b + a gx`."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     offset = _network(
         coupling={"parameters": {"a": {"value": 0.5}, "b": {"value": 0.1}}, "post_expression": {"rhs": "a * gx + b"}}
@@ -278,14 +278,14 @@ def test_an_equation_panel_names_its_experiment_and_nothing_else(study):
 
 def test_a_kit_render_rule_waits_for_the_experiment_an_equation_panel_names():
     """The panel's binding is one of the figure's, so a workflow kit's render rule takes the run's container as an input and binds the script to it."""
-    from tvbo.adapters import figure_workflow
+    from tvbo.report.figures import workflow as figure_workflow
 
     assert [str(ref.experiment) for ref in figure_workflow._figure_bindings(_figure())] == ["1"]
 
 
 def test_a_coupling_neither_form_can_build_prints_no_equation():
     """A coupling whose symbolic form and whose equation both fail leaves its line out rather than failing the report."""
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     class Unbuildable:
         delayed = False

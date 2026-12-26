@@ -10,7 +10,7 @@ This script creates two brain-lobe–level networks:
     SC+FC network where both structural (weight, length) and functional connectivity are aggregated from the DesikanKilliany 84-node avgMatrix (tvboptim dk_average).  BrainStem is excluded (no DK parcellation) giving 8 lobes × 2 hemispheres = 16 nodes.
 
 Pipeline:
-1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/database/networks/``
+1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/explore/database/networks/``
 
 The resulting network has anatomical brain lobes as nodes:
 
@@ -39,7 +39,7 @@ Usage
     # Custom output directory
     python scripts/create_lobar_network.py \\
         --tractogram /path/to/dTOR.tck \\
-        --output-dir tvbo/database/networks/
+        --output-dir tvbo/explore/database/networks/
 """
 
 from __future__ import annotations
@@ -771,7 +771,7 @@ def build_surface_network(
         (vertices, triangles, hemi_index, region_mapping) to skip reloading and remapping.
     """
     from tvbo.classes.network import Network
-    from tvbo.datamodel import tvbo_datamodel
+    from tvbo.specify.datamodel import tvbo_datamodel
 
     if _precomputed is not None:
         vertices, triangles, hemi_index, region_mapping = _precomputed
@@ -856,7 +856,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path(__file__).resolve().parent.parent / "tvbo" / "database" / "networks",
+        default=Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks",
         help="Output directory for HDF5+YAML.",
     )
     parser.add_argument(
@@ -875,7 +875,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from tvbo.data.connectome_build import ensure_mrtrix, run_tck2connectome
+    from tvbo.specify.methods.network.connectome import ensure_mrtrix, run_tck2connectome
 
     args = parse_args()
 

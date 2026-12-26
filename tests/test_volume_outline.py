@@ -11,8 +11,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 from matplotlib.patches import PathPatch
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 @pytest.fixture
@@ -21,8 +21,8 @@ def study(tmp_path):
     import nibabel as nib
     import yaml
 
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     seg = np.zeros((20, 24, 20), dtype=np.int16)
     seg[3:9, 6:18, 6:14] = 1
@@ -103,8 +103,8 @@ def covered(request, study):
     """The study with `seed` wholly behind `target` along the view, plainly, at the value 0, or in a segmentation tilted against the world axes."""
     import nibabel as nib
 
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     path = str(study / "atlas-two_dseg.nii.gz")
     affine = nib.load(path).affine

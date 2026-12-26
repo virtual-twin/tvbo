@@ -14,8 +14,8 @@ import pytest
 import xarray as xr
 import yaml
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis, ProcedureStep
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis, ProcedureStep
 
 TOY = """\
 import numpy as np
@@ -186,7 +186,7 @@ def test_calls_without_an_environment_run_in_this_process(study, monkeypatch):
 
 
 def _stale(analysis, root):
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     inventory = SimpleNamespace(analyses=[analysis], datasets=None)
     return stale_or_missing_analyses(inventory, root / "derivatives" / "tvbo", root / "Toy2000.yaml")
@@ -302,7 +302,7 @@ def test_an_environment_run_states_the_baseline_of_its_driver(study):
 
 def test_the_peak_is_never_below_the_baseline_the_driver_read(study, monkeypatch):
     """The peak sampled from outside misses what the driver grows after its last sample, so the driver's own high-water mark at its end keeps the peak at or above the baseline it read itself."""
-    import tvbo.run.environment as environment
+    import tvbo.run.runtimes.environment as environment
 
     sampled = environment._run
     monkeypatch.setattr(environment, "_run", lambda *args: sampled(*args) and 1)
@@ -438,7 +438,7 @@ def test_an_environment_takes_no_mapping_or_reduction_over_an_axis(study, extra)
 def _gate(root, environment=ENVIRONMENT, output=None, arguments=None):
     """What the native gate reports for a study at *root* whose one analysis is the toy comparator in *environment*, with *output* in place of its own."""
     from tvbo import SimulationStudy
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     analysis = {
         "name": "comparator",

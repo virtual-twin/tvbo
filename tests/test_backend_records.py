@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from tvbo.classes.software import Backend, SimulationTool
-from tvbo.export import registry
+from tvbo.generate.formats import registry
 
 pytestmark = pytest.mark.backend_core
 
@@ -23,7 +23,7 @@ def _individuals(of_class: str) -> set[str]:
 
 
 def _enum(name: str) -> set[str]:
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     return {member.value for member in getattr(datamodel, name)}
 

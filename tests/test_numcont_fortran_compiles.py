@@ -13,9 +13,9 @@ import pytest
 import sympy as sp
 import yaml
 
-from tvbo.codegen.code import FortranPrinter
+from tvbo.generate.printing.code import FortranPrinter
 
-MODELS = Path(__file__).resolve().parents[1] / "tvbo" / "database" / "models"
+MODELS = Path(__file__).resolve().parents[1] / "tvbo" / "explore" / "database" / "models"
 
 
 def _modes(path):
@@ -47,7 +47,7 @@ def test_an_integer_literal_prints_as_a_double_where_fortran_needs_one(expr, pri
 @pytest.mark.parametrize("name", SINGLE_MODE)
 def test_the_auto07p_source_compiles(tmp_path, name):
     from tvbo import Dynamics
-    from tvbo.adapters.numcont import NumContAdapter
+    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 
     model = Dynamics.from_db(name)
     source = tmp_path / "model.f90"
@@ -61,7 +61,7 @@ def test_the_auto07p_source_compiles(tmp_path, name):
 @pytest.mark.parametrize("name", MULTI_MODE)
 def test_a_model_with_modes_is_refused(name):
     from tvbo import Dynamics
-    from tvbo.adapters.numcont import NumContAdapter
+    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 
     model = Dynamics.from_db(name)
     with pytest.raises(ValueError, match="modes"):

@@ -38,4 +38,4 @@ arguments:
       cell.
 callable:
   name: grid_agreement
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

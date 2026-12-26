@@ -43,7 +43,7 @@ Moving a page means moving three things together: the page, its `_freeze/<path>/
 
 ## The phase badge
 
-`_static/phases.yml` declares the six numbered phases, keyed by lifecycle stage, and the six unnumbered chapters, each chapter with a name, an icon and a colour. A phase takes its number, name, icon and colour from its stage in `tvbo/plot/lifecycle.yaml`, the table the lifecycle wheel (`tvbo.plot.lifecycle.wheel`) is drawn from, so the sidebar and the wheel cannot disagree; the script refuses a phase list that is not the stages in their order. A colour is named, never written: `palette.N` for a categorical hue or a role such as `base`, resolved through the palette TVB-O ships.
+`_static/phases.yml` declares the six numbered phases, keyed by lifecycle stage, and the six unnumbered chapters, each chapter with a name, an icon and a colour. A phase takes its number, name, icon and colour from its stage in `tvbo/report/plot/lifecycle.yaml`, the table the lifecycle wheel (`tvbo.report.plot.lifecycle.wheel`) is drawn from, so the sidebar and the wheel cannot disagree; the script refuses a phase list that is not the stages in their order. A colour is named, never written: `palette.N` for a categorical hue or a role such as `base`, resolved through the palette TVB-O ships.
 
 `scripts/build_phase_map.py` walks `_toc.yml` against that file and writes two generated artifacts, both gitignored:
 
@@ -54,7 +54,7 @@ Moving a page means moving three things together: the page, its `_freeze/<path>/
 
 ## One palette
 
-`tvbo/plot/palette.yaml`, inside the package, is where the colours are decided — for the figures a study renders, for the manuscript's, and for these pages. It is a `Palette` in the figure spec, so `tvbo validate schema` checks it like any other TVB-O document, and `tvbo.plot.palette` is the one reader: a figure gets its roles by calling it, and `scripts/build_palette.py` writes the same five roles and five hues into `_static/palette.css` as `--palette-*`.
+`tvbo/report/plot/palette.yaml`, inside the package, is where the colours are decided — for the figures a study renders, for the manuscript's, and for these pages. It is a `Palette` in the figure spec, so `tvbo validate schema` checks it like any other TVB-O document, and `tvbo.report.plot.palette` is the one reader: a figure gets its roles by calling it, and `scripts/build_palette.py` writes the same five roles and five hues into `_static/palette.css` as `--palette-*`.
 
 `styles.css` maps the docs' own semantic names onto those in a single `:root` block and mixes every surface tint and hover state from them with `color-mix`, so a page cannot introduce a colour the palette has not approved, and a figure sitting on that page cannot disagree with it. A checkout of the manuscript is reported, not read: if its `figures/style/palette.yaml` has drifted, the pre-render says so and names the packaged file as the one to copy over it.
 

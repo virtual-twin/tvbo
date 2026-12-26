@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis
 
 REGIONS = ["L.A", "L.B", "R.A"]
 

@@ -80,8 +80,8 @@ def test_a_backend_of_one_dynamics_refuses_a_network_of_several(backend):
 
 
 def test_networkdynamics_reads_an_indexed_local_state_named_x():
-    from tvbo.adapters.networkdynamics import node_expression
-    from tvbo.datamodel import Coupling, Dynamics
+    from tvbo.generate.backends.networkdynamics.adapter import node_expression
+    from tvbo.specify.datamodel import Coupling, Dynamics
 
     model = Dynamics(name="Two", state_variables={name: {"equation": {"rhs": "0"}} for name in ("x", "y")})
     coupling = Coupling(name="c", incoming_states=["x", "y"], post_expression={"rhs": "gx - x_i[0]*x_i[1]"})

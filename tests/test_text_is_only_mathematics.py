@@ -1,4 +1,4 @@
-"""An expression is mathematics or it is refused: nothing a record's author writes in one is run as Python (`tvbo.parse.text`)."""
+"""An expression is mathematics or it is refused: nothing a record's author writes in one is run as Python (`tvbo.specify.equations.text`)."""
 
 import ast
 import copy
@@ -11,9 +11,9 @@ import yaml
 
 import tvbo
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.export import registry
-from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
-from tvbo.parse.text import NotMathematicsError, parse_expr, require_mathematics, sympify
+from tvbo.generate.formats import registry
+from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.specify.equations.text import NotMathematicsError, parse_expr, require_mathematics, sympify
 
 PACKAGE = Path(tvbo.__file__).parent
 

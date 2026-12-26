@@ -12,9 +12,9 @@ import xarray as xr
 import yaml
 
 import tvbo
-from tvbo.analysis import targets as T
-from tvbo.analysis.replication import ANALYSIS_NAME, conforms
-from tvbo.utils.study_layout import study_path
+from tvbo.report.checks import targets as T
+from tvbo.report.checks.replication import ANALYSIS_NAME, conforms
+from tvbo.specify.sources.study_layout import study_path
 
 ANALYSES = ["identity", "speedup", "published_speedup", "couplings", "never_run"]
 
@@ -91,7 +91,7 @@ analyses:
 
 
 def _write(root: Path, name: str, data: dict, coords=None) -> None:
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.dataref import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,7 +164,7 @@ def _one(tmp_path, value, op="lt", bound=1, label=None, data=None, quantity="x",
 
 
 def T_path(results, name):
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.dataref import analysis_container_path
 
     return analysis_container_path(results, name)
 
@@ -212,7 +212,7 @@ def test_pairs_conform_and_partition_the_published_quantities(toy):
 
 def test_the_target_containers_carry_their_inputs_and_digest(toy):
     """Each container's sidecar names what it was written from, what it read and the digest of the declaration, as an analysis sidecar does."""
-    from tvbo.data.dataref import sidecar_path
+    from tvbo.specify.sources.dataref import sidecar_path
 
     study, results = toy
     for path in T.write(study, results):
@@ -456,7 +456,7 @@ def test_malformed_targets_are_refused(toy, edit, message):
 
 def test_an_analysis_may_not_take_a_target_container_name(toy):
     study, _ = toy
-    study.analyses = [*study.analyses, tvbo.datamodel.Analysis(name="target_scores")]
+    study.analyses = [*study.analyses, tvbo.specify.datamodel.Analysis(name="target_scores")]
     with pytest.raises(ValueError, match="'target_scores' would be overwritten"):
         T.check(study)
 
@@ -481,8 +481,8 @@ def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
 
 def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
     """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
-    from tvbo.data.dataref import sidecar_path
-    from tvbo.utils.report import published_values_table
+    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.report.document.report import published_values_table
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -503,7 +503,7 @@ def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
 
 def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
     """A container stands where T5's reading points, so a followed reference would be recorded as an input of the target containers and a re-run of it would name the scorecard stale; neither happens."""
-    from tvbo.data.dataref import sidecar_path
+    from tvbo.specify.sources.dataref import sidecar_path
     from tvbo.run.study import warn_stale_analyses, write_targets
 
     _, results = toy
@@ -556,7 +556,7 @@ def test_no_produced_pair_still_writes_a_conforming_container(tmp_path):
 
 
 def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy):
-    from tvbo.utils.report import Scorecard, published_values_table
+    from tvbo.report.document.report import Scorecard, published_values_table
 
     study, results = toy
     card = Scorecard.from_study(study, results)
@@ -576,7 +576,7 @@ def test_the_report_scores_the_declared_targets_from_the_containers_on_disk(toy)
 
 def test_the_tally_keeps_the_register_in_a_row_of_its_own(toy):
     """The paper's claims are counted by tier; T3, of kind `configured`, is counted in the register row and in no tier."""
-    from tvbo.utils.report import Scorecard, read_md_tables
+    from tvbo.report.document.report import Scorecard, read_md_tables
 
     study, results = toy
     rows = {r["Tier"]: r for r in read_md_tables(Scorecard.from_study(study, results).tally_table())[0].rows}
@@ -587,7 +587,7 @@ def test_the_tally_keeps_the_register_in_a_row_of_its_own(toy):
 
 def test_the_tally_counts_a_tier_it_does_not_know_in_a_row_naming_its_targets():
     """A legacy `targets.md` may hold any tier; the ones the scorecard does not know are counted, visibly, within the total."""
-    from tvbo.utils.report import Scorecard, read_md_tables
+    from tvbo.report.document.report import Scorecard, read_md_tables
 
     card = Scorecard(
         "| ID | Target | Scope | Status |\n|--|--|--|--|\n"
@@ -599,7 +599,7 @@ def test_the_tally_counts_a_tier_it_does_not_know_in_a_row_naming_its_targets():
 
 
 def test_targets_are_ordered_by_letter_then_number():
-    from tvbo.utils.report import Scorecard
+    from tvbo.report.document.report import Scorecard
 
     card = Scorecard.__new__(Scorecard)
     card._adopt([{"ID": i, "Status": "met"} for i in ("V12", "T12", "T2", "V1")], {}, None, ("core",))
@@ -607,7 +607,7 @@ def test_targets_are_ordered_by_letter_then_number():
 
 
 def test_the_report_reflects_an_edited_bound_and_a_changed_input_without_a_rescore(toy):
-    from tvbo.utils.report import Scorecard
+    from tvbo.report.document.report import Scorecard
 
     study, results = toy
     T.write(study, results)
@@ -619,7 +619,7 @@ def test_the_report_reflects_an_edited_bound_and_a_changed_input_without_a_resco
 
 
 def test_a_scorecard_written_from_another_declaration_is_stale(toy):
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     study, results = toy
     T.write(study, results)
@@ -644,7 +644,7 @@ def test_a_partial_run_names_the_scorecard_it_left_stale(toy, tmp_path, caplog):
 
 
 def test_the_pairs_check_runs_for_a_study_that_declares_targets(toy):
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     study, results = toy
     path = T_path(results, ANALYSIS_NAME)
@@ -711,7 +711,7 @@ def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_hold
 
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
     from tvbo.run.study import run_study
 
     spec = tmp_path / "run.yaml"

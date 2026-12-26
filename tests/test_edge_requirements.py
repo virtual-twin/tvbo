@@ -6,9 +6,9 @@
 import numpy as np
 import pytest
 
-from tvbo.adapters.base import edge_needs, require_edge_attributes
+from tvbo.generate.backends.base import edge_needs, require_edge_attributes
 from tvbo.classes.network import Network
-from tvbo.datamodel import tvbo_datamodel as model
+from tvbo.specify.datamodel import tvbo_datamodel as model
 
 W = np.array([[0.0, 1.0, 0.5], [1.0, 0.0, 0.2], [0.5, 0.2, 0.0]])
 L = np.full((3, 3), 10.0)
@@ -148,7 +148,7 @@ class TestRequireEdgeAttributes:
 
 class TestAdapters:
     def test_the_tvboptim_adapter_refuses_a_delayed_coupling_over_weights_alone(self, tmp_path):
-        from tvbo.adapters.tvboptim import TvboptimAdapter
+        from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
 
         exp = _experiment(tmp_path, _DELAYED)
         exp.network.set_matrix("weight", W)
@@ -158,14 +158,14 @@ class TestAdapters:
         TvboptimAdapter(exp).refuse_unrenderable()
 
     def test_declaring_the_coupling_undelayed_is_the_other_fix(self, tmp_path):
-        from tvbo.adapters.tvboptim import TvboptimAdapter
+        from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
 
         exp = _experiment(tmp_path, _UNDELAYED)
         exp.network.set_matrix("weight", W)
         TvboptimAdapter(exp).refuse_unrenderable()
 
     def test_the_tvb_carrier_is_length_alone(self, tmp_path):
-        from tvbo.adapters.base import BaseAdapter
+        from tvbo.generate.backends.base import BaseAdapter
 
         exp = _experiment(tmp_path, _DELAYED)
         exp.network.set_matrix("weight", W)
@@ -176,7 +176,7 @@ class TestAdapters:
 
     def test_the_standalone_tvboptim_graph_refuses_the_same_way(self):
         pytest.importorskip("tvboptim")
-        from tvbo.adapters.tvboptim import to_tvboptim
+        from tvbo.generate.backends.tvboptim.adapter import to_tvboptim
 
         net = Network.from_matrix(W, coupling={"Linear": model.Coupling(iri="tvbo:Linear")})
         with pytest.raises(ValueError, match="length or delay"):

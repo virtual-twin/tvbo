@@ -37,4 +37,4 @@ arguments:
     description: Name of the dimension the units run along.
 callable:
   name: paired_agreement
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

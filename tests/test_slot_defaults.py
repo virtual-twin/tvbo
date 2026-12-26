@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.datamodel import DataRef, Exploration, SimulationExperiment
-from tvbo.datamodel.dialect_tables import SLOT_DEFAULTS
+from tvbo.specify.datamodel import DataRef, Exploration, SimulationExperiment
+from tvbo.specify.datamodel.dialect_tables import SLOT_DEFAULTS
 from tvbo.run.study import apply_overrides
-from tvbo.utils.source import as_written
+from tvbo.specify.sources.origin import as_written
 
 
 def test_n_parallel_has_one_declared_default():

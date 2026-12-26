@@ -10,7 +10,7 @@ import pytest
 import typer
 
 from tvbo.cli.workflow import _bundle_script_artifacts
-from tvbo.data.matrix_io import resolve_staged_path
+from tvbo.specify.sources.matrix_io import resolve_staged_path
 
 
 @pytest.fixture
@@ -69,7 +69,7 @@ def test_a_frozen_spec_source_resolves_from_the_staging_dir(tmp_path, monkeypatc
 
     The rule re-renders `spec/<id>/experiment.yaml`, whose `Parameter.source` still spells the author's relative path. Only the frozen script's reader knew about the staging dir, so a kit could carry the artifact and still fail on the node it was packed for.
     """
-    from tvbo.data.param_io import _resolve_path
+    from tvbo.specify.sources.param_io import _resolve_path
 
     kit = tmp_path / "kit"
     _bundle_script_artifacts(f'w = _load_param("{store}", "wLRE")\n', kit)

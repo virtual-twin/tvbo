@@ -24,7 +24,7 @@ def _sweep(mode="product", **axes):
 
 
 def _coordinates(state, mode, labels, cells=slice(None)):
-    from tvbo.templates.tvboptim.callbacks import cell_coordinates
+    from tvbo.generate.backends.tvboptim.callbacks import cell_coordinates
 
     return cell_coordinates(state, mode, cells, labels)
 

@@ -119,8 +119,8 @@ def _load_from_file(path: Path) -> tuple[str, Any]:
     suffix = path.suffix.lower()
     if suffix not in {".yaml", ".yml"}:
         # Try the registry's importer (e.g. *.bidsdir, *.sedml, *.omex)
-        from tvbo.export import load as _load
-        from tvbo.export import resolve_by_extension
+        from tvbo.generate.formats import load as _load
+        from tvbo.generate.formats import resolve_by_extension
 
         try:
             fmt = resolve_by_extension(suffix)
@@ -132,7 +132,7 @@ def _load_from_file(path: Path) -> tuple[str, Any]:
         return _classify(obj), obj
 
     # YAML — try Study (it can contain Experiments, and a study-of-studies is just one with `studies:`), falling back to Experiment. `declares_study` takes a file that names its own class in the `tvbo_class:` envelope at its word and reads the shape of one that does not.
-    from tvbo.utils.yaml_loader import declares_study
+    from tvbo.specify.sources.yaml_loader import declares_study
 
     looks_like_study = declares_study(path.read_text(encoding="utf-8"))
     # Each fallback's error is kept: when they all fail, the last one (Dynamics) is about the least likely interpretation, so reporting only that sends the reader chasing a "bad Dynamics" that was never what the file is. A spec the running tvbo is too old to parse looked exactly like a malformed Dynamics until the earlier errors were surfaced.

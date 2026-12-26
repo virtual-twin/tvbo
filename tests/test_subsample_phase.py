@@ -12,7 +12,7 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.data.types import SimulationResult
+from tvbo.run.results.types import SimulationResult
 
 from .test_delay_history_from_opening import DT, DURATION, RTOL, A, W
 from .test_tvb_delayed_clock import _settled, _undelayed

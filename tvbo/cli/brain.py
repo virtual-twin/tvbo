@@ -7,7 +7,8 @@ from pathlib import Path
 
 import typer
 
-from . import _common, _portrait
+from tvbo.cli import _common
+from tvbo.report.plot import portrait as _portrait
 
 
 def brain(
@@ -75,7 +76,7 @@ def _spec_text(spec: str | None) -> str:
     if path.exists():
         return path.read_text(encoding="utf-8")
 
-    from tvbo.data import registry
+    from tvbo.explore import database as registry
 
     prefix, _, name = spec.rpartition(":")
     classes = (

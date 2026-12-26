@@ -130,7 +130,7 @@ def test_a_subject_fan_out_passes_each_subject_and_writes_beside_the_others():
         reference_root="results",
     )
     nf = _render_template(
-        "nextflow/main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", result_stem="exp-30_result"
+        "main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", result_stem="exp-30_result"
     )
     command = _task_command(nf)
     assert "--subject=${subject} " in command and "--pin" not in command

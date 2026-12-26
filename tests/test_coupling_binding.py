@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import Feed, accumulated_states, bind, gathers_nothing, wiring
+from tvbo.specify.datamodel import Coupling, Dynamics
+from tvbo.specify.elaboration.coupling import Feed, accumulated_states, bind, gathers_nothing, wiring
 
 MODEL = Dynamics(
     name="TwoStates",

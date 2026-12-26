@@ -12,7 +12,7 @@ import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
 
-RECIPE = "tvbo/database/experiments/RateML_ReducedWongWang.yaml"
+RECIPE = "tvbo/explore/database/experiments/RateML_ReducedWongWang.yaml"
 
 
 @pytest.fixture(scope="module")

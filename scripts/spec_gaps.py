@@ -2,7 +2,7 @@
 
 Usage: `python scripts/spec_gaps.py > spec-gaps.md`
 
-The slots are those of every class a `SimulationExperiment` reaches through its slot ranges and subclasses. A slot counts as read by a module when its name appears there as an attribute, a keyword argument or a word of a string that is not a docstring (a key, a regex, a message); in a Mako template, after a dot or in quotes. The test over-reports reads, since a common name such as `name` is read everywhere, and misses only a slot reached by iteration, so a slot no code names is one no backend or core module spells out. Each adapter module and template directory is one reader, grouped into a backend by its name (`BACKEND_OF` for the exceptions); the modules outside `tvbo/adapters/` and `tvbo/templates/`, those in `CORE` and the scripts under `scripts/` are core. A slot core reads is available to every backend, so only a slot no core module reads can be one backend's alone.
+The slots are those of every class a `SimulationExperiment` reaches through its slot ranges and subclasses. A slot counts as read by a module when its name appears there as an attribute, a keyword argument or a word of a string that is not a docstring (a key, a regex, a message); in a Mako template, after a dot or in quotes. The test over-reports reads, since a common name such as `name` is read everywhere, and misses only a slot reached by iteration, so a slot no code names is one no backend or core module spells out. Each adapter module and template directory is one reader, grouped into a backend by its name (`BACKEND_OF` for the exceptions); the modules outside `tvbo/generate/backends/` and `tvbo/generate/backends/`, those in `CORE` and the scripts under `scripts/` are core. A slot core reads is available to every backend, so only a slot no core module reads can be one backend's alone.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ CORE = frozenset(
         "templates/workflow",
     }
 )
-"""Readers under `tvbo/adapters/` and `tvbo/templates/` that serve every backend: shared rendering, I/O standards, figures, reports and workflows."""
+"""Readers under `tvbo/generate/backends/` and `tvbo/generate/backends/` that serve every backend: shared rendering, I/O standards, figures, reports and workflows."""
 BACKEND_OF = {
     "autodiff": "jax",
     "generic_python": "python",

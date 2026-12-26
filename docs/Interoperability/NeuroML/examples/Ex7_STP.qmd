@@ -117,7 +117,7 @@ print(xml[:3000])
 ## 3. Run Reference
 
 ```{python}
-from tvbo.adapters.neuroml import run_lems_example
+from tvbo.generate.backends.neuroml.adapter import run_lems_example
 
 ref_outputs = run_lems_example("LEMS_NML2_Ex7_STP.xml")
 for name, arr in ref_outputs.items():
@@ -135,6 +135,6 @@ print(f"TVBO: {da.dims}, shape={da.shape}")
 ## 5. Compare & Plot
 
 ```{python}
-from tvbo.adapters.neuroml import plot_lems_comparison
+from tvbo.generate.backends.neuroml.adapter import plot_lems_comparison
 plot_lems_comparison("LEMS_NML2_Ex7_STP.xml", ref_outputs, result.integration.data, title_prefix="Ex7")
 ```

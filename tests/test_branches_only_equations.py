@@ -4,7 +4,7 @@ Both spellings are valid in the schema and `parse_eq` resolves both. Only the fi
 
 It is not hypothetical. Reaching past an equation to `.rhs` yields `None` when the branches are the whole definition, and `None` fails differently in each consumer — the Julia emitter omitted a `NaNMath` import the emitted model then used, the NeuroML templates skipped the element and emitted a component with **no dynamics at all**, and the report raised `SympifyError: None`. None of those is a loud failure at the point of the mistake.
 
-The model here is deliberately small and synthetic rather than added to the database: it exists to be a shape no curated model has, and putting it in `tvbo/database/` would make it part of the published record.
+The model here is deliberately small and synthetic rather than added to the database: it exists to be a shape no curated model has, and putting it in `tvbo/explore/database/` would make it part of the published record.
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ def test_the_report_renders_the_branches(model: Dynamics):
 @pytest.mark.backend_core
 def test_equation_groups_carry_every_collection(model: Dynamics):
     """`report.model_equation_groups` resolves all three, so no template needs to parse."""
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     groups = report.model_equation_groups(model)
     assert [report.equation_name(eq) for eq in groups["state"]] == ["v"]

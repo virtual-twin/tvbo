@@ -1,4 +1,4 @@
-"""One pytree registration in tvbo: a class declares its leaves and its static fields, `tvbo.utils.pytree` does the rest.
+"""One pytree registration in tvbo: a class declares its leaves and its static fields, `tvbo.common.pytree` does the rest.
 
 The bespoke `tree_flatten` pairs are gone, and with them their hazards: a dict in the static half made a treedef unhashable, so a class could be traced once but never cached; a fixed positional tuple of children made `vmap` over one field a reshuffle of every other. Here the static half is one JSON string, the children are keyed by name, and the same rules hold for `Network`, `Noise`, `TimeSeries`, `SimulationState` and `Bunch`.
 """
@@ -26,7 +26,7 @@ def test_no_class_in_tvbo_flattens_itself():
 
 
 def test_a_timeseries_is_traced_by_its_arrays_and_cached_by_its_metadata():
-    from tvbo.data.types import TimeSeries
+    from tvbo.run.results.types import TimeSeries
 
     def make(title="TimeSeries", scale=1.0):
         return TimeSeries(
@@ -57,7 +57,7 @@ def test_a_timeseries_is_traced_by_its_arrays_and_cached_by_its_metadata():
 def test_a_simulation_state_carries_its_noise_sigma_as_a_leaf_and_nt_as_static():
     from tvbo.classes.network import Network
     from tvbo.classes.noise import Noise
-    from tvbo.data.types import SimulationState
+    from tvbo.run.results.types import SimulationState
 
     noise = Noise(noise_type="gaussian", parameters={"sigma": {"value": 0.1}})
     noise.sigma_vec = jnp.array([0.1, 0.2])
@@ -86,7 +86,7 @@ def test_a_simulation_state_carries_its_noise_sigma_as_a_leaf_and_nt_as_static()
 
 def test_a_noise_round_trips():
     """A behaviour mixin registers the generated class, so it must come back — the model declares no ``sigma_vec`` slot and refuses a plain assignment, which left it flattenable and never unflattenable."""
-    from tvbo.datamodel import Noise
+    from tvbo.specify.datamodel import Noise
 
     noise = Noise(noise_type="gaussian", parameters={"sigma": {"value": 0.1}})
     noise.sigma_vec = jnp.array([0.1, 0.2])

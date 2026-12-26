@@ -1,6 +1,6 @@
 """One reader for a declared shape, the sizes it names, and the element axes a per-node equation reads from it.
 
-A shape is a Python tuple of integer literals, ``n_nodes`` and sizes, where a size is a parameter of the same dynamics holding an integer that nothing changes. :mod:`tvbo.codegen.dims` parses it, sizes it, writes it into generated code and types a per-node equation by the element axes it gives each operand, by name, so a readout of shape ``(n_nodes, n)`` is never confused with a matrix of shape ``(n, n)`` even when the network has ``n`` nodes. The parser reads ``a @ b`` as the ``matmul`` the array vocabulary names.
+A shape is a Python tuple of integer literals, ``n_nodes`` and sizes, where a size is a parameter of the same dynamics holding an integer that nothing changes. :mod:`tvbo.specify.elaboration.dims` parses it, sizes it, writes it into generated code and types a per-node equation by the element axes it gives each operand, by name, so a readout of shape ``(n_nodes, n)`` is never confused with a matrix of shape ``(n, n)`` even when the network has ``n`` nodes. The parser reads ``a @ b`` as the ``matmul`` the array vocabulary names.
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ import pytest
 import sympy as sp
 
 from tvbo import Dynamics
-from tvbo.codegen.dims import dynamics_sizes, per_node_dims, resolve_shape, shape_code, shape_dims, shape_terms
-from tvbo.parse.expression import parse_eq
+from tvbo.specify.elaboration.dims import dynamics_sizes, per_node_dims, resolve_shape, shape_code, shape_dims, shape_terms
+from tvbo.specify.equations.expression import parse_eq
 
 
 @pytest.mark.parametrize(
@@ -218,7 +218,7 @@ def test_a_sourced_parameter_is_checked_against_its_sized_shape(monkeypatch, sto
     import xarray as xr
 
     from tvbo import SimulationExperiment
-    from tvbo.data import dataref
+    from tvbo.specify.sources import dataref
 
     monkeypatch.setattr(dataref, "resolve_dataref", lambda spec, **kw: xr.DataArray(np.ones(stored)))
     assert SimulationExperiment.from_string(SOURCED)._resolve_from_experiment_params()["W_out"].shape == kept
@@ -228,7 +228,7 @@ def test_a_sourced_parameter_of_another_shape_is_refused(monkeypatch):
     import xarray as xr
 
     from tvbo import SimulationExperiment
-    from tvbo.data import dataref
+    from tvbo.specify.sources import dataref
 
     monkeypatch.setattr(dataref, "resolve_dataref", lambda spec, **kw: xr.DataArray(np.ones((2, 4))))
     with pytest.raises(

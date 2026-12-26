@@ -14,8 +14,8 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.data import dataref
-from tvbo.semantics import refuse_unsupported
+from tvbo.specify.sources import dataref
+from tvbo.specify.elaboration import refuse_unsupported
 
 from .refusals import lacking, listing, refuses
 
@@ -217,8 +217,8 @@ def _wall_time(*seconds):
 
 def test_an_analysis_reduces_timing_records_over_their_evaluations():
     """The ratio of Fig. 6a-c of Pille2026 as its analysis declares it: per model, the mean wall time of one backend over another's."""
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis
 
     def per_model(*records):
         return xr.concat(records, dim="model").assign_coords(model=["m0", "m1"])
@@ -317,8 +317,8 @@ def test_the_record_reaches_the_container_and_a_used_reference_reads_it(tmp_path
 @pytest.mark.backend_tvboptim
 def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
     pytest.importorskip("tvboptim")
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis
 
     time = _probe(timing={"repeats": 3}).run("tvboptim").timing["wall_time"]
     analysis = Analysis(
@@ -362,7 +362,7 @@ def test_an_exploration_without_one_mapped_execution_is_refused_by_name(explorat
 @pytest.mark.backend_tvboptim
 def test_a_run_whose_algorithms_replace_the_forward_run_and_that_explores_nothing_is_refused():
     pytest.importorskip("tvboptim")
-    from tvbo.templates.tvboptim.utils import refuse_untimed_parts
+    from tvbo.generate.backends.tvboptim.utils import refuse_untimed_parts
 
     refuse_untimed_parts([], forward_run=True)
     refuse_untimed_parts([{"name": "sweep", "strategy": "grid", "sweep_seeding": "independent"}], forward_run=False)
@@ -378,7 +378,7 @@ def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
 @pytest.mark.backend_tvboptim
 def test_the_in_process_engine_for_mixed_dynamics_refuses_the_declaration(monkeypatch):
     pytest.importorskip("tvboptim")
-    from tvbo.adapters import tvboptim as adapter
+    from tvbo.generate.backends.tvboptim import adapter
 
     monkeypatch.setattr(adapter, "is_heterogeneous", lambda experiment: True)
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*HeterogeneousNetwork"):
@@ -443,7 +443,7 @@ def test_a_format_that_writes_the_declaration_out_keeps_it():
 
 
 def test_an_analysis_that_declares_a_timing_record_is_refused():
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
 
     analysis = SimpleNamespace(
         name="mean", execution=SimpleNamespace(timing=SimpleNamespace(warmup=1, repeats=2), backend=None)

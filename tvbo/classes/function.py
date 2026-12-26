@@ -23,16 +23,16 @@ From YAML string:
 
 From datamodel object:
 
-    from tvbo import datamodel as tvbo_datamodel
+    from tvbo.specify import datamodel as tvbo_datamodel
     dm_func = tvbo_datamodel.Function(name='sigmoid', ...)
     func = Function.from_datamodel(dm_func)
 """
 
-from tvbo import datamodel as tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 
 Function = tvbo_datamodel.Function
 LossFunction = tvbo_datamodel.LossFunction
 """The generated classes themselves. What a function does — resolve to a callable, render as code,
-answer for its own symbols — lives in :mod:`tvbo.behaviour.function`, attached where the classes are
+answer for its own symbols — lives in :mod:`tvbo.specify.methods.function`, attached where the classes are
 generated. One declared function now has one class, however it was built and whichever module the
 caller imported."""

@@ -9,8 +9,8 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis
 
 MODELS = ["a", "b", "c"]
 PAIRS = xr.DataArray(np.arange(9.0).reshape(3, 3), dims=["model_i", "model_j"], coords={"model_i": MODELS, "model_j": MODELS})

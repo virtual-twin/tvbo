@@ -10,8 +10,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pytest  # noqa: E402
 
-import tvbo.datamodel.pydantic as P  # noqa: E402
-from tvbo.adapters import bsplot  # noqa: E402
+import tvbo.specify.datamodel.pydantic as P  # noqa: E402
+from tvbo.report.figures import bsplot  # noqa: E402
 
 OUTSIDE = {"option": "numbers", "fontsize": 12, "fontweight": "bold", "outside": True}
 

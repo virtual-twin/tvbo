@@ -1,10 +1,10 @@
 """Brain-network connectivity classes for TVBO.
 
-[`Network`](#tvbo.classes.network.Network) is the generated class with its behaviour (`tvbo.behaviour.network.NetworkBehaviour`): the structural connectivity (weights and tract lengths), parcellation, nodes/edges and declarative transforms of a virtual brain, loaders from HDF5/YAML database files and BIDS derivatives, JAX pytree registration, and graph-Laplacian coupling primitives. [`Connectome`](#tvbo.classes.network.Connectome) is its deprecated alias.
+[`Network`](#tvbo.classes.network.Network) is the generated class with its behaviour (`tvbo.specify.methods.network.NetworkBehaviour`): the structural connectivity (weights and tract lengths), parcellation, nodes/edges and declarative transforms of a virtual brain, loaders from HDF5/YAML database files and BIDS derivatives, JAX pytree registration, and graph-Laplacian coupling primitives. [`Connectome`](#tvbo.classes.network.Connectome) is its deprecated alias.
 """
 
-from tvbo import datamodel as tvbo_datamodel
-from tvbo.behaviour.network import (
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.methods.network import (
     NETWORK_DIR,
     LazyMaterializationWarning,
     get_normative_connectome_data,

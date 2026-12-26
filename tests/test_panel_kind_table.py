@@ -13,8 +13,8 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 from matplotlib.table import Table
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 STRATEGIES = ["exploration", "random", "guided"]
 STATS = {
@@ -29,8 +29,8 @@ STATS = {
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with one output per statistic, each along ``strategy``."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {f"observation__{k}": ("strategy", np.asarray(v)) for k, v in STATS.items()}, coords={"strategy": STRATEGIES}
@@ -87,7 +87,7 @@ def test_every_cell_is_read_by_label_in_the_declared_order(study):
 
 def test_each_heading_is_filled_in_its_columns_colour(study):
     """A heading's fill is its column's declared colour, a palette hue resolved against the palette in force."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     cells = _table(bsplot.render(_figure(), str(study), str(study / "out.png"))).get_celld()
     assert cells[(0, 0)].get_facecolor() == pytest.approx(to_rgba(palette.color("palette.2")))

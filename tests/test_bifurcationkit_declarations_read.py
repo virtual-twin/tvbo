@@ -12,7 +12,7 @@ import yaml
 
 import tvbo
 from tvbo import SimulationExperiment
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
 DATABASE = Path(tvbo.__file__).parent / "database"
 JANSENRIT = DATABASE / "experiments" / "bifurcation" / "JansenRit-bifurcation.yaml"

@@ -20,7 +20,7 @@ __all__ = list(_LAZY_FROM_TYPES)
 
 def __getattr__(name):
     if name in _LAZY_FROM_TYPES:
-        from . import types
+        from tvbo.run.results import types
 
         value = getattr(types, name)
         globals()[name] = value  # cache: later access resolves as a normal global

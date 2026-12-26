@@ -11,8 +11,8 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.codegen.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer  # noqa: E402
-from tvbo.templates.tvboptim.utils import step_identity, step_kind  # noqa: E402
+from tvbo.generate.backends.tvboptim.streaming_reducers import is_windowed_reducer, lookup_streaming_reducer  # noqa: E402
+from tvbo.generate.backends.tvboptim.utils import step_identity, step_kind  # noqa: E402
 
 FC_MATRIX = "tvbo:functions/FCMatrix"
 COMPUTE_FC = "tvboptim.observations.observation.compute_fc"

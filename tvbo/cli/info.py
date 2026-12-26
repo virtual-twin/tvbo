@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 
 def info(

@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.analysis.bifurcation import BifurcationResult
-from tvbo.data.types import ExperimentResult
+from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.run.analysis.bifurcation import BifurcationResult
+from tvbo.run.results.types import ExperimentResult
 
 xr = pytest.importorskip("xarray")
 

@@ -19,13 +19,13 @@ import yaml
 
 from tvbo import Network
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.types import AlgorithmResult
-from tvbo.datamodel import Algorithm
-from tvbo.templates.tvboptim.utils import stage_clock_settings
-from tvbo.utils import yaml_loader
-from tvbo.utils.source import loading_from
+from tvbo.run.results.types import AlgorithmResult
+from tvbo.specify.datamodel import Algorithm
+from tvbo.generate.backends.tvboptim.utils import stage_clock_settings
+from tvbo.specify.sources import yaml_loader
+from tvbo.specify.sources.origin import loading_from
 
-_EXP = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 _PERIOD = 720.0
 _STEP_INCLUDED, _STEP_WINDOWED = 1 / 64, 1 / 32
 _TUNED = ("J_i", "wLRE", "wFFI")
@@ -384,7 +384,7 @@ def test_a_clocked_algorithm_renders_without_the_tvboptim_extra(monkeypatch):
     """Rendering is part of the core install: the first-full-window arithmetic the generated module imports is read from a module that does not import tvboptim."""
     for name in [m for m in sys.modules if m == "tvboptim" or m.startswith("tvboptim.")] + ["tvboptim", "pymoo"]:
         monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.delitem(sys.modules, "tvbo.templates.tvboptim.callbacks", raising=False)
+    monkeypatch.delitem(sys.modules, "tvbo.generate.backends.tvboptim.callbacks", raising=False)
     data = _toy(((8, 4, False),), handed=2)
     _declare(data["algorithms"]["tune"], window_fill="in_stage")
     assert "import first_full_window" in SimulationExperiment.from_dict(data).render_code("tvboptim")

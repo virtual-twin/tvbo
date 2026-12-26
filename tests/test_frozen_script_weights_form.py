@@ -77,7 +77,7 @@ def test_the_case_is_a_dense_script_handed_a_bcoo_against_a_delayed_reference():
     """The frozen script builds a dense length graph, and the run path hands it a BCOO once the delays vanish."""
     from jax.experimental.sparse import BCOO
 
-    from tvbo.adapters.tvboptim import solver_weights
+    from tvbo.generate.backends.tvboptim.adapter import solver_weights
 
     assert "DenseLengthGraph(" in _experiment(FAST).render("tvboptim")
     assert isinstance(solver_weights(_experiment().elaborate().network), BCOO)

@@ -16,11 +16,12 @@ from mako.template import Template
 from PIL import Image
 
 from tvbo import Figure, SimulationStudy, log_level
-from tvbo.adapters.bsplot import adopt_theme
-from tvbo.codegen.python_source import python_source
-from tvbo.datamodel import Theme
+from tvbo.report.figures.bsplot import adopt_theme
+from tvbo.generate.printing.python_source import python_source
+from tvbo.specify.datamodel import Theme
 from tvbo.run.study import figure_image, figure_still, study_path_for
-from tvbo.utils import deep_merge, yaml_loader
+from tvbo.utils import deep_merge
+from tvbo.specify.sources import yaml_loader
 
 HERE = Path(__file__).resolve().parent
 TABS = Template(filename=str(HERE / "_tabs.md.mako"))

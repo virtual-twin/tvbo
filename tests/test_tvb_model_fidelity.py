@@ -19,7 +19,7 @@ import pytest
 pytestmark = pytest.mark.backend_tvb
 
 ABSTRACT = {"Model", "ModelNumbaDfun", "ReducedSetBase"}
-MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "models"
+MODELS_DIR = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "models"
 
 
 def _tvb_classes():
@@ -84,7 +84,7 @@ Empty: the discrete regime traits (Hopfield ``dynamic``, Epileptor ``modificatio
 def test_range_boundary_roundtrip(name):
     import types
 
-    from tvbo.adapters.tvb import (
+    from tvbo.generate.backends.tvb.adapter import (
         _extract_dynamics,
         tvb_state_variable_boundaries,
         tvb_state_variable_ranges,

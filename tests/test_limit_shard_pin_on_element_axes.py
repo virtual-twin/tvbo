@@ -150,7 +150,7 @@ def test_pin_at_the_shared_value_keeps_a_parameter_its_nodes_make_per_node(tmp_p
 )
 def test_a_sweep_slice_takes_the_shard_then_an_even_sample_of_it(n_cells, shard, limit, cells):
     """One slice covers a shard, a ``--limit`` sample, and a sample of a shard, never more cells than the limit."""
-    from tvbo.templates.tvboptim.callbacks import sweep_slice
+    from tvbo.generate.backends.tvboptim.callbacks import sweep_slice
 
     assert list(range(n_cells))[sweep_slice(n_cells, shard, limit)] == cells
 
@@ -178,7 +178,7 @@ def test_a_limited_run_is_named_a_slice_only_when_it_sampled(tmp_path, limit, sp
 
 def test_the_tasks_past_the_last_cell_of_a_built_sweep_write_nothing_and_the_gather_holds_it(tmp_path, monkeypatch):
     """Three tasks over a two-cell builder sweep: the third holds no cell, succeeds and writes no container, and the two containers reassemble into the whole sweep."""
-    from tvbo.data.types import reassemble_experiment_results
+    from tvbo.run.results.types import reassemble_experiment_results
 
     _builder(tmp_path, monkeypatch)
     spec = BUILT.replace("{n: {value: 5}}", "{n: {value: 2}}")

@@ -69,19 +69,19 @@ class TestCurrentImportPaths:
         ("tvbo.classes.function", "Function"),
         ("tvbo.classes.function", "LossFunction"),
         ("tvbo.classes.study", "SimulationStudy"),
-        ("tvbo.ontology.owl", "onto"),
+        ("tvbo.explore.ontology.owl", "onto"),
         ("tvbo.classes.experiment", "SimulationExperiment"),
-        ("tvbo.codegen.code", "parse_eq"),
-        ("tvbo.codegen.templater", None),  # module import
+        ("tvbo.generate.printing.code", "parse_eq"),
+        ("tvbo.generate.printing.templater", None),  # module import
         ("tvbo.classes.network", "Network"),
         ("tvbo.classes.atlas", "Atlas"),
-        ("tvbo.data.types", "TimeSeries"),
-        ("tvbo.datamodel", "tvbo_datamodel"),
-        ("tvbo.datamodel", "Dynamics"),
-        ("tvbo.datamodel", "Parameter"),
-        ("tvbo.datamodel", "Network"),
-        ("tvbo.datamodel", "Equation"),
-        ("tvbo.datamodel.pydantic", "Dynamics"),
+        ("tvbo.run.results.types", "TimeSeries"),
+        ("tvbo.specify.datamodel", "tvbo_datamodel"),
+        ("tvbo.specify.datamodel", "Dynamics"),
+        ("tvbo.specify.datamodel", "Parameter"),
+        ("tvbo.specify.datamodel", "Network"),
+        ("tvbo.specify.datamodel", "Equation"),
+        ("tvbo.specify.datamodel.pydantic", "Dynamics"),
     ]
 
     @pytest.mark.parametrize("module_path,attr", IMPORT_SPECS, ids=[f"{m}.{a}" if a else m for m, a in IMPORT_SPECS])
@@ -136,14 +136,14 @@ class TestClassIdentity:
     def test_dynamics_inherits_from_datamodel(self):
         """Runtime Dynamics should subclass the datamodel Dynamics."""
         from tvbo.classes.dynamics import Dynamics
-        from tvbo.datamodel import Dynamics as DmDynamics
+        from tvbo.specify.datamodel import Dynamics as DmDynamics
 
         assert issubclass(Dynamics, DmDynamics)
 
     def test_network_inherits_from_datamodel(self):
         """Runtime Network should subclass the datamodel Network."""
         from tvbo.classes.network import Network
-        from tvbo.datamodel import Network as DmNetwork
+        from tvbo.specify.datamodel import Network as DmNetwork
 
         assert issubclass(Network, DmNetwork)
 
@@ -172,7 +172,7 @@ class TestDatamodel:
 
     @pytest.mark.parametrize("cls_name", EXPECTED_SCHEMA_CLASSES)
     def test_schema_class_exists(self, cls_name):
-        from tvbo.datamodel import tvbo_datamodel as dm
+        from tvbo.specify.datamodel import tvbo_datamodel as dm
 
         assert hasattr(dm, cls_name), f"tvbo_datamodel should have class '{cls_name}'"
 
@@ -183,7 +183,7 @@ class TestDatamodel:
         """
         import inspect
 
-        from tvbo.datamodel import tvbo_datamodel as dm
+        from tvbo.specify.datamodel import tvbo_datamodel as dm
 
         public = [n for n in dir(dm) if not n.startswith("_")]
         boilerplate = sorted(n for n in public if not inspect.isclass(getattr(dm, n)))
@@ -192,7 +192,7 @@ class TestDatamodel:
         assert len(modules) <= 2, f"tvbo_datamodel leaks modules: {modules}"
 
     def test_pydantic_module_importable(self):
-        from tvbo.datamodel import tvbopydantic
+        from tvbo.specify.datamodel import tvbopydantic
 
         assert hasattr(tvbopydantic, "Dynamics")
 
@@ -205,15 +205,15 @@ class TestSubpackages:
 
     SUBPACKAGES = [
         "tvbo.classes",
-        "tvbo.codegen",
-        "tvbo.ontology",
+        "tvbo.generate.printing",
+        "tvbo.explore.ontology",
         "tvbo.data",
-        "tvbo.datamodel",
-        "tvbo.adapters",
-        "tvbo.templates",
-        "tvbo.parse",
-        "tvbo.plot",
-        "tvbo.analysis",
+        "tvbo.specify.datamodel",
+        "tvbo.generate.backends",
+        "tvbo.generate.templates",
+        "tvbo.specify.equations",
+        "tvbo.report.plot",
+        "tvbo.run.analysis",
         "tvbo.run",
         "tvbo.api",
     ]

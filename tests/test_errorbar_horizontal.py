@@ -10,8 +10,8 @@ import pytest
 import xarray as xr
 from matplotlib.collections import LineCollection
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 MEAN_A = np.array([0.045, 0.06, 0.072])
 MEAN_B = np.array([0.047, 0.058, 0.068])
@@ -21,8 +21,8 @@ SD_A = np.array([0.003, 0.004, 0.006])
 @pytest.fixture
 def study(tmp_path):
     """Each region's mean of two fitted parameters, and the mean ± sd edges of the first."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     edges = np.stack([MEAN_A - SD_A, MEAN_A + SD_A], axis=1)
     ds = xr.Dataset(

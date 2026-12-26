@@ -8,13 +8,16 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo import SimulationExperiment, datamodel
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-from tvbo.adapters.numcont import NumContAdapter
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
+from tvbo import SimulationExperiment
+from tvbo.specify import datamodel
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 from tvbo.classes.optimization import fitted_parameters
-from tvbo.data import dataref, provenance
-from tvbo.utils import keyed_items, parameters_acted_on, report
+from tvbo.specify.sources import dataref
+from tvbo.run import provenance
+from tvbo.utils import keyed_items, parameters_acted_on
+from tvbo.report.document import report
 
 SPEC = """
 id: 1

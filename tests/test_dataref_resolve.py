@@ -1,4 +1,4 @@
-"""Unit tests for the shared cross-experiment DataRef resolver (``tvbo/data/dataref.py``).
+"""Unit tests for the shared cross-experiment DataRef resolver (``tvbo/specify/sources/dataref.py``).
 
 Light — synthetic xarray datasets written to a temp HDF5, no JAX, no big grids. Covers every resolution path the design enumerates: intra-study ``experiment`` id, ``iri`` (trailing number and filesystem path), the ``source_experiment`` fallback, the local no-WHERE guard, ``sel`` nearest on an indexed *and* a non-index coordinate, the ``output`` ``__``-suffix matcher, and ``by_label`` reconcile (identity + permuted).
 """
@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import dataref as dr
+from tvbo.specify.sources import dataref as dr
 
 
 def _ref(**kw):
@@ -373,7 +373,7 @@ def test_a_caller_that_lays_out_by_label_itself_gets_the_source_order(vec_h5):
 
 
 def test_apply_transform_and_none():
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     @bsplot.register_transform("_xsrc_test_last_point")
     def _last(da):
@@ -386,7 +386,7 @@ def test_apply_transform_and_none():
 
 def test_resolve_dataref_with_transform(sweep_h5):
     root, _ = sweep_h5
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     @bsplot.register_transform("_xsrc_test_endpoint")
     def _endpoint(da):
@@ -542,7 +542,7 @@ def test_locate_prefers_the_flat_container_over_the_legacy_one(tmp_path):
 @pytest.fixture
 def two_studies(tmp_path):
     """A study-of-studies holding two members, each with its own `exp-1` under its own results root."""
-    from tvbo.utils.study_layout import file_relpath, study_path
+    from tvbo.specify.sources.study_layout import file_relpath, study_path
 
     marker = file_relpath("dataset_description")
     (tmp_path / marker).write_text('{"Name": "Holder", "BIDSVersion": "1.10.1", "DatasetType": "study"}')
@@ -559,7 +559,7 @@ def two_studies(tmp_path):
 
 
 def _results(root):
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     return study_path("results", root=root)
 
@@ -594,7 +594,7 @@ def test_a_study_outside_the_tree_raises_rather_than_binding_locally(two_studies
 
 def test_an_ambiguous_study_name_raises_rather_than_picking(two_studies):
     """Two members answering to one name is a tree the reference cannot disambiguate, so neither can the resolver."""
-    from tvbo.utils.study_layout import file_relpath, sibling_study_root
+    from tvbo.specify.sources.study_layout import file_relpath, sibling_study_root
 
     duplicate = two_studies / "members" / "Gamma"
     duplicate.mkdir()
@@ -610,7 +610,7 @@ def test_a_study_is_named_by_the_citekey_it_declares(tmp_path):
 
     The manuscript root is the case in the wild: the directory and the recipe are both `tvbo-manuscript`, the recipe declares `citekey: tvbo_manuscript`, and every one of its own bindings names it by that. Matching only the directory and the stem made a study unable to name its own results.
     """
-    from tvbo.utils.study_layout import file_relpath, study_path
+    from tvbo.specify.sources.study_layout import file_relpath, study_path
 
     marker = file_relpath("dataset_description")
     root = tmp_path / "hyphen-named"
@@ -628,7 +628,7 @@ def test_a_study_is_named_by_the_citekey_it_declares(tmp_path):
 
 def test_a_nested_citekey_is_not_mistaken_for_the_documents(tmp_path):
     """Only a root-level `citekey` names the document; one indented under a member describes that member."""
-    from tvbo.utils.study_layout import file_relpath, study_names
+    from tvbo.specify.sources.study_layout import file_relpath, study_names
 
     root = tmp_path / "outer"
     root.mkdir()

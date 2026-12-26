@@ -12,15 +12,15 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 @pytest.fixture
 def study(tmp_path):
     """A study holding a matrix and a series in one analysis container."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"m": (("i", "j"), np.arange(16.0).reshape(4, 4)), "s": ("t", np.linspace(0.0, 1.0, 5))},
@@ -133,7 +133,7 @@ def _markers_figure(theme, scatter_opts=None):
 
 def test_the_themes_marker_edge_outlines_scatter_points_and_line_markers(study):
     """`marker_edge_color` and `marker_edge_width` outline a scatter's points, coloured by their layer, and a line's markers alike, a palette role resolved to its colour."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     fig = _render(study, _markers_figure(P.Theme(marker_edge_color="highlight", marker_edge_width=0.9)))
     points, line = fig.axes[0].collections[0], fig.axes[1].lines[0]

@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.correlated_noise import covariance_factor, fold_amplitudes
+from tvbo.generate.backends.tvboptim.correlated_noise import covariance_factor, fold_amplitudes
 
 
 def _common_mode_over_states():

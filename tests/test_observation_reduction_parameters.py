@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from mako.template import Template
 
-from tvbo.datamodel import (
+from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
     Equation,
@@ -15,7 +15,7 @@ from tvbo.datamodel import (
     Parameter,
     StateVariable,
 )
-from tvbo.templates.tvboptim.utils import resolve_reduction
+from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
 
 def _observer(state_rhs, output_rhs, parameters=None):
@@ -95,7 +95,7 @@ def test_an_observer_without_parameters_resolves_unchanged():
 
 # --- emission: the rendered init/update/finalize triple ------------------------------
 
-_TEMPLATE = "tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako"
+_TEMPLATE = "tvbo-tvboptim-observation.py.mako"
 
 
 def _render(obs):
@@ -168,7 +168,7 @@ def test_the_existence_check_does_not_materialise(tmp_path, monkeypatch):
 
     That must not run the producer or write to disk as a side effect.
     """
-    import tvbo.data.param_io as param_io
+    import tvbo.specify.sources.param_io as param_io
 
     called = []
     monkeypatch.setattr(param_io, "materialise", lambda *a, **k: called.append(1))

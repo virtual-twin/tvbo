@@ -7,7 +7,7 @@ A row-by-row table cannot catch the way this actually decays, which is a seventh
 
 import pytest
 
-from tvbo.templates.tvboptim import utils as U
+from tvbo.generate.backends.tvboptim import utils as U
 
 _CI_KEY = {"LinCoupling": "ci_lin"}.get
 
@@ -47,7 +47,7 @@ def test_every_reserved_scope_is_wired_on_both_sides():
     declared = {v for k, v in vars(U).items() if k.startswith("_") and k.endswith("_SCOPE") and isinstance(v, str)}
     missing = declared - set(_SCOPES)
     assert not missing, (
-        f"reserved scope(s) {sorted(missing)} are declared in tvbo.templates.tvboptim.utils but "
+        f"reserved scope(s) {sorted(missing)} are declared in tvbo.generate.backends.tvboptim.utils but "
         f"are not exercised against BOTH resolvers. Add them to _SCOPES — a scope wired into "
         f"only one of parameter_keypath/axis_keypath binds the wrong leaf silently."
     )

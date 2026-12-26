@@ -11,9 +11,9 @@ import xarray as xr
 import yaml
 
 from tvbo import Network, SimulationExperiment
-from tvbo.adapters import bep034
-from tvbo.data import dataref
-from tvbo.datamodel import DataRef
+from tvbo.share import bep034
+from tvbo.specify.sources import dataref
+from tvbo.specify.datamodel import DataRef
 
 pytestmark = pytest.mark.backend_core
 

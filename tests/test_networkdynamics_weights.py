@@ -664,7 +664,7 @@ def test_each_coupling_evaluation_matches_tvboptims():
 
 def test_the_result_names_each_node_by_its_label_in_row_order():
     """A node's coordinate is its label, as tvboptim and TVB name theirs, or ``node_<id>`` where it declares none, at the row its id resolves to."""
-    from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
+    from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
 
     network = {
         **_probe_digraph_edges(),

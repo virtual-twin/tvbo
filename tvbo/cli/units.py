@@ -37,7 +37,7 @@ def list_units(
     uncurated: bool = typer.Option(False, "--uncurated", help="Show only units carrying no facts."),
 ) -> None:
     """List the unit vocabulary with the QUDT facts behind each value."""
-    from tvbo.utils.units import _vendored
+    from tvbo.specify.units import _vendored
 
     rows = _vendored()
     shown = 0
@@ -58,7 +58,7 @@ def list_units(
 @app.command("show")
 def show(unit: str = typer.Argument(..., help="A UnitEnum value, or any unit string.")) -> None:
     """Print everything TVBO knows about one unit, and say plainly when that is nothing."""
-    from tvbo.utils.units import unit_dimensions, unit_expression, unit_facts
+    from tvbo.specify.units import unit_dimensions, unit_expression, unit_facts
 
     facts = unit_facts(unit)
     if facts is None:
@@ -120,4 +120,4 @@ def add(
     typer.echo(f"To curate {unit}, {recipe}:\n")
     typer.echo(f"  in {where}:")
     typer.echo(entry)
-    typer.echo("\nthen regenerate and review:\n  make gen-units && git diff ontology/ tvbo/data/ontology/")
+    typer.echo("\nthen regenerate and review:\n  make gen-units && git diff ontology/ tvbo/explore/ontology/data/")

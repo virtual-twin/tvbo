@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 app = typer.Typer(
     name="network",
@@ -70,7 +70,7 @@ def build(
 
     A thin wrapper around MRtrix3 ``tck2connectome``: it counts streamlines between parcellation nodes (edge weights) and their mean lengths, then writes a tvbo network (``…_desc-SC_relmat.h5`` + YAML sidecar) you can load with ``tvbo.Network(...)``. The tractogram and parcellation must already be in the same space — this command does not register them.
     """
-    from tvbo.data.connectome_build import (
+    from tvbo.specify.methods.network.connectome import (
         connectome_from_tractogram,
         ensure_mrtrix,
         tck2connectome_commands,

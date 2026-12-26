@@ -9,7 +9,7 @@ description: How to edit the LinkML schema and why the generated dir is off-limi
 audience: maintainer        # maintainer | user | both
 applies_to:                 # globs — used by Copilot/Cursor
   - "schema/**/*.yaml"
-  - "tvbo/datamodel/**"
+  - "tvbo/specify/datamodel/**"
 tags: [schema, codegen]
 requires_extras: []         # e.g. ["jax"] — surfaced in user-target docs
 ---

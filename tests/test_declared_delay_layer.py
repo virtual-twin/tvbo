@@ -437,7 +437,7 @@ def test_an_interpolated_delay_reads_a_stored_delay_layer():
 
 
 def test_an_interpolated_delay_over_a_function_is_refused_where_a_graph_is_built_outside_a_render():
-    from tvbo.adapters.tvboptim import to_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import to_tvboptim
 
     function = _interpolating(transforms=[{"name": "delay", "equation": {"rhs": HALF_UP}}])
     with pytest.raises(NotImplementedError, match="interpolate_delays"):
@@ -554,7 +554,7 @@ def test_the_delays_come_back_in_the_unit_asked_for_whatever_their_source(source
 
 
 def test_a_graph_built_outside_a_render_is_built_on_the_clock_it_is_given():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     exp, expected = _in_another_unit("a layer in ms on a network in seconds")
     graph = _build_graph(exp.network, dt=DT, time_unit="ms")
@@ -594,7 +594,7 @@ def test_a_delay_derived_from_tract_lengths_is_not_materialised_as_a_layer():
 
 
 def test_the_report_states_the_delays_a_run_integrates():
-    from tvbo.utils.report import experiment_facts
+    from tvbo.report.document.report import experiment_facts
 
     weights, steps = _connectome()
     assert experiment_facts(_experiment(weights, steps * SPEED * DT))["Delays"] == "2 mm/ms"
@@ -703,7 +703,7 @@ def test_tract_length_over_speed_is_integrated_on_the_integrations_clock():
 
 
 def test_a_graph_built_from_tract_lengths_holds_delays_on_the_clock_it_is_given():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, steps = _connectome()
     network = _experiment(weights, steps * SPEED * DT).network
@@ -834,7 +834,7 @@ def _half_steps(weights, **declaration):
 
 def test_every_numpy_reader_holds_one_number_for_a_delay_between_two_steps():
     """Each reader scales the lengths and then divides by the speed, so the plain read, the read of a network that declares the same delays, the longest delay and TVB's connectivity hold one float for a delay that falls between two steps. tvboptim's length graph divides in JAX and agrees to rounding."""
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, _ = _connectome()
     exp, step = _half_steps(weights), 1e-4
@@ -961,7 +961,7 @@ def test_a_tract_length_axis_restarted_over_a_recorded_branch_writes_the_lengths
     """A restart over another experiment's recorded branch sets the leaf to each branch value as stated, as a warm-started scan does, so it is named among the writers the clock factor refuses; a grid seeded from an endpoint is scaled."""
     from types import SimpleNamespace
 
-    from tvbo.templates.tvboptim.utils import _unscaled_writers
+    from tvbo.generate.backends.tvboptim.utils import _unscaled_writers
 
     exp = SimpleNamespace(
         explorations={"sweep": SimpleNamespace(space={"network.edges.length": {}})},
@@ -993,7 +993,7 @@ def test_a_generated_network_is_not_asked_for_its_layers_before_it_is_built():
 
 
 def test_a_graph_built_outside_a_render_holds_the_declared_delays():
-    from tvbo.adapters.tvboptim import _build_graph
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
 
     weights, steps = _connectome()
     for form in FORMS:
@@ -1217,9 +1217,9 @@ def _edges_and_lengths(weights, steps, spec=None):
 
 def test_per_edge_delays_beside_tract_lengths_are_what_every_reader_integrates():
     """A network that states a delay on its edges and a distance beside it has one source of delays, its edges (`Network.delay_source`): the tvboptim graph, the longest delay, the run and the report all read them, and the distances delay nothing."""
-    from tvbo.adapters.tvboptim import _build_graph
-    from tvbo.templates.tvboptim.utils import graph_selection
-    from tvbo.utils.report import experiment_facts
+    from tvbo.generate.backends.tvboptim.adapter import _build_graph
+    from tvbo.generate.backends.tvboptim.utils import graph_selection
+    from tvbo.report.document.report import experiment_facts
 
     weights, steps = _connectome()
     exp = _edges_and_lengths(weights, steps)

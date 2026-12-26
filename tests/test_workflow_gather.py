@@ -16,11 +16,11 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.data import analysis_io
-from tvbo.data.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
-from tvbo.data.provenance import _shared_command
-from tvbo.data.types import _recorded_pins, reassemble_experiment_results
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
+from tvbo.run.provenance import _shared_command
+from tvbo.run.results.types import _recorded_pins, reassemble_experiment_results
+from tvbo.specify.datamodel import Analysis, DataRef
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -250,7 +250,7 @@ def test_parts_without_a_record_leave_the_gathered_container_without_one(sweep, 
     [([0.1 + 0.2, 0.3], 1), ([1.0, np.inf], 2), ([1.0, np.nan], 2), ([0.0, 1e-300], 2), ([1, 2], 2)],
 )
 def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
-    from tvbo.data.types import _one_value_per_point
+    from tvbo.run.results.types import _one_value_per_point
 
     assert len(np.unique(_one_value_per_point(values))) == rows
     single = _one_value_per_point(np.array([np.float32(0.1), np.nextafter(np.float32(0.1), np.float32(1))]))
@@ -259,7 +259,7 @@ def test_only_values_a_rounding_apart_are_one_swept_value(values, rows):
 
 def test_a_point_near_zero_and_the_declared_ones_of_a_log_axis_keep_their_rows():
     """Zero computed as 1e-17 on an axis reaching 0.6 is the declared zero, and declared points closer together than that stay apart."""
-    from tvbo.data.types import _one_value_per_point
+    from tvbo.run.results.types import _one_value_per_point
 
     np.testing.assert_array_equal(_one_value_per_point([-0.3, 0.0, -1.4e-17, 0.6], (-0.3, 0.0, 0.6)), [-0.3, 0, 0, 0.6])
     log = [1e-20, 1e-18, 1.0]
@@ -600,7 +600,7 @@ def test_validate_reads_a_record_of_two_machine_classes_as_the_run_does(sweep, t
     """`tvbo validate study` reads the record of cells timed on two machine classes through the run's reader: a ``coordinate`` read of it, which takes no timing, and an analysis mapped over its cells pass, and an analysis reducing it across the cells is listed, as its run is refused."""
     from types import SimpleNamespace
 
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     out = _timed_cells(sweep, tmp_path, MIXED)
     analysis = mean_wall_time[0]
@@ -643,7 +643,7 @@ def test_an_analysis_reading_the_cells_of_one_machine_class_reads_a_record_of_th
 
 @pytest.fixture
 def _mean():
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     bsplot.register_transform("_test_gather_mean")(lambda da: da.mean("evaluation"))
     yield "_test_gather_mean"
@@ -664,9 +664,9 @@ def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(swee
 
 def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
-    from tvbo.adapters import bsplot
-    from tvbo.analysis import targets
-    from tvbo.data import study_manifest
+    from tvbo.report.figures import bsplot
+    from tvbo.report.checks import targets
+    from tvbo.share import study_manifest
 
     if reader == "target":
         return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)
@@ -773,7 +773,7 @@ def test_a_machine_coordinate_a_gather_of_two_classes_does_not_carry_is_refused_
 
 def test_attributes_every_cell_gives_alike_are_kept_however_they_compare():
     """A NaN and a ragged list that every cell gives are the same value, as xarray's ``drop_conflicts`` compares them; a key one cell lacks is dropped."""
-    from tvbo.data.dataref import joined_attrs
+    from tvbo.specify.sources.dataref import joined_attrs
 
     cell = {"missing": np.nan, "bands": [[1], [2, 3]], "host": "node-a"}
     joined = joined_attrs([cell, {**cell, "bands": [[1], [2, 3]]}, {key: cell[key] for key in ("missing", "bands")}])
@@ -925,7 +925,7 @@ def test_a_coordinate_of_a_record_across_two_machine_classes_is_read(sweep, tmp_
 
 def test_a_layer_transform_reads_the_record_whole_whatever_the_reference_selects(sweep, tmp_path, _mean):
     """A layer's transform runs before the reference's selection, so the cells of one class that selection keeps do not keep the transform to that class; the reference's own transform reads what it selected."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     out = _timed_cells(sweep, tmp_path, MIXED)
     layer = {
@@ -948,7 +948,7 @@ def test_a_layer_transform_that_makes_the_axis_its_sel_picks_is_refused_naming_a
     sweep, tmp_path, monkeypatch
 ):
     """The reference's own transform reads after its `sel`, which cannot pick an axis the transform makes, so the refusal names the route that can: an analysis reading the cells of one class computes the transform, and the layer picks from its output."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     monkeypatch.setitem(bsplot.TRANSFORMS, "_test_gather_spectrum", _spectrum)
     out = _timed_cells(sweep, tmp_path, MIXED)
@@ -1402,7 +1402,7 @@ def test_the_kit_targets_one_gathered_result(tmp_path, recipe_text):
 )
 def test_a_cell_is_placed_by_its_pin_read_as_a_number_where_it_is_one(declared, pins):
     """A pin matches its declared value as a number wherever both read as one, a value YAML kept as the text ``1e-3`` and a bool pin included, and by its text otherwise."""
-    from tvbo.data.types import place_pinned_cells
+    from tvbo.run.results.types import place_pinned_cells
 
     cells = place_pinned_cells(["a.h5", "b.h5"], [{"x": pin} for pin in pins], ["x"], {"x": declared})
     assert cells == {(0,): 0, (1,): 1}

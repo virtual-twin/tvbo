@@ -1,6 +1,6 @@
 """Every reader of a ``DataRef`` lays the array out on its own nodes by name unless the reference asks for the stored order.
 
-One rule serves them all (:func:`tvbo.data.dataref.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
+One rule serves them all (:func:`tvbo.specify.sources.dataref.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ import xarray as xr
 import yaml
 
 from tvbo import Network, SimulationExperiment
-from tvbo.data import dataref
-from tvbo.data.analysis_io import container_path
-from tvbo.data.matrix_io import read_staged
+from tvbo.specify.sources import dataref
+from tvbo.run.analysis.analysis_io import container_path
+from tvbo.specify.sources.matrix_io import read_staged
 from tvbo.run import lanes
 
 pytestmark = pytest.mark.backend_core

@@ -10,7 +10,7 @@ Both are rendered to per-tool adapter formats by :mod:`tvbo.skills._render`.
 
 from __future__ import annotations
 
-from ._render import (
+from tvbo.skills._render import (
     CANONICAL_PACKAGE_DIR,
     CANONICAL_REPO_DIR,
     Skill,

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 
 
 @pytest.mark.backend_core
@@ -16,7 +16,7 @@ def test_the_schema_says_which_classes_are_enrichable():
 
     Nothing lists them: declaring the slot is what makes a class's records enrichable, and a subclass inherits the base its parent was given.
     """
-    from tvbo.behaviour._enrich import IriEnrichable
+    from tvbo.specify.methods._enrich import IriEnrichable
 
     for cls_name in ("Coupling", "Dynamics", "Observation", "Function", "LossFunction"):
         assert issubclass(getattr(dm, cls_name), IriEnrichable), cls_name

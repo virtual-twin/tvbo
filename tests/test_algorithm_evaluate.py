@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.datamodel import Algorithm, AlgorithmStage, Parameter
+from tvbo.specify.datamodel import Algorithm, AlgorithmStage, Parameter
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 

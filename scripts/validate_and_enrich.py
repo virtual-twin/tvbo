@@ -10,7 +10,7 @@ import numpy as np
 import yaml
 
 from tvbo import database_path
-from tvbo.data.registry import stem_entities
+from tvbo.explore.database import stem_entities
 
 ATLAS_DIR = str(database_path / "atlases")
 NETWORKS_DIR = str(database_path / "networks")

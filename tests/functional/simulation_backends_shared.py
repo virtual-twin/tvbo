@@ -54,7 +54,7 @@ def _global_inputs_and_coupling_variables(model_file):
     """The number of global coupling inputs the model declares, its local ones (`is_local_coupling`) left out, and the number of its coupling variables."""
     from types import SimpleNamespace
 
-    from tvbo.templates.base.utils import is_local_coupling
+    from tvbo.generate.printing.template_helpers import is_local_coupling
 
     meta = _meta(model_file)
     inputs = sum(

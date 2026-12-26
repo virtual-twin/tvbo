@@ -11,14 +11,14 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 def _draw(root, nodes):
     """The colours of a heatmap of ``v`` over `p` and `C`, stored with a state axis of length 1 and *nodes* nodes."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     values = np.arange(6.0 * nodes).reshape(2, 3, 1, nodes)
     results = study_path("results", root=root)

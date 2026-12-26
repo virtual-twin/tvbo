@@ -11,7 +11,7 @@ import sys
 import pytest
 from sympy import Function, Symbol, pi, srepr
 
-from tvbo.parse.symbols import AUTO, BUILTIN_SHADOW, SymbolContext
+from tvbo.specify.equations.symbols import AUTO, BUILTIN_SHADOW, SymbolContext
 
 MUTATORS = {
     "__setitem__": lambda ctx: ctx.__setitem__("x", Symbol("x")),
@@ -126,7 +126,7 @@ def test_importing_tvbo_does_not_touch_sympys_namespace():
     source = (
         "import sympy.abc, copy;"
         "before = copy.deepcopy(sympy.abc._clash1), copy.deepcopy(sympy.abc._clash2);"
-        "import tvbo, tvbo.classes.equation, tvbo.classes.dynamics, tvbo.parse.symbols;"
+        "import tvbo, tvbo.classes.equation, tvbo.classes.dynamics, tvbo.specify.equations.symbols;"
         "after = (sympy.abc._clash1, sympy.abc._clash2);"
         "assert before == after, f'tvbo mutated sympy.abc: {before} -> {after}'"
     )
@@ -140,7 +140,7 @@ def test_rendering_a_model_does_not_touch_sympys_namespace():
         "import tvbo;"
         "before = copy.deepcopy(sympy.abc._clash1), copy.deepcopy(sympy.abc._clash2);"
         "from tvbo.classes.dynamics import Dynamics;"
-        "from tvbo.data.registry import database_dir;"
+        "from tvbo.explore.database import database_dir;"
         "p = sorted(database_dir('Dynamics').rglob('*.yaml'))[0];"
         "Dynamics.from_file(str(p)).render_code(format='numpy');"
         "after = (sympy.abc._clash1, sympy.abc._clash2);"

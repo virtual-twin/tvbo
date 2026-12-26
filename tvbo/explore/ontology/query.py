@@ -1,0 +1,371 @@
+# Copyright © 2024 Charité Universitätsmedizin Berlin.
+# SPDX-License-Identifier: EUPL-1.2
+
+"""SPARQL-based query helpers for the TVBO ontology.
+
+This module provides thin wrappers around owlready2's SPARQL engine and the low-level triple store to look up ontology classes and individuals by label, synonym, acronym or symbol, traverse relationships (parents and children) and normalise IRIs to their prefixed form.
+"""
+
+from typing import Any
+
+import owlready2
+
+from tvbo.explore.database import NAMESPACE as TVBO_NAMESPACE
+from tvbo.explore.database import full_iri
+from tvbo.explore.ontology import owl as ontology
+
+prefixes = {
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#": "rdf:",
+    "http://www.w3.org/2000/01/rdf-schema#": "rdfs:",
+    "http://www.w3.org/2002/07/owl#": "owl:",
+    TVBO_NAMESPACE: "tvbo:",
+}
+
+
+def iri2prefix(iri: str) -> str:
+    """Abbreviate a full IRI to its prefixed (CURIE-like) form.
+
+    Each known namespace base (`rdf`, `rdfs`, `owl`, `tvbo`) is replaced by its short prefix; an IRI with no matching namespace is returned unchanged.
+
+    Args:
+        iri: The absolute IRI to abbreviate.
+
+    Returns:
+        The IRI with any known namespace base replaced by its prefix.
+    """
+    for base, prefix in prefixes.items():
+        iri = iri.replace(base, prefix)
+    return iri
+
+
+def tvbo_iri(reference) -> str | None:
+    """The full IRI of *reference* when it names a term of the TVB-O namespace, written ``tvbo:X`` or in full, scoped (``tvbo:coupling_functions/Linear``) or not, else ``None``."""
+    iri = full_iri(reference)
+    return iri if iri.startswith(TVBO_NAMESPACE) and iri != TVBO_NAMESPACE else None
+
+
+def class_at_iri(iri: str) -> Any:
+    """The class of the TVB-O ontology at the full IRI *iri*, or ``None`` when it has none there."""
+    found = ontology.onto.world[str(iri)]
+    return found if isinstance(found, owlready2.ThingClass) else None
+
+
+def convert_greek_to_latin(text: str) -> str:
+    """Converts Greek letters and the micro sign (µ) in the input text to their corresponding Latin names.
+
+    Args:
+    text (str): The input text that may contain Greek letters or the micro sign.
+
+    Returns:
+    str: The text with all Greek letters and the micro sign replaced by their Latin names.
+    """
+    greek_to_latin = {
+        "α": "alpha",
+        "β": "beta",
+        "γ": "gamma",
+        "δ": "delta",
+        "ε": "epsilon",
+        "ζ": "zeta",
+        "η": "eta",
+        "θ": "theta",
+        "ι": "iota",
+        "κ": "kappa",
+        "λ": "lambda",
+        "μ": "mu",
+        "µ": "mu",
+        "ν": "nu",
+        "ξ": "xi",
+        "ο": "omicron",
+        "π": "pi",
+        "ρ": "rho",
+        "σ": "sigma",
+        "τ": "tau",
+        "υ": "upsilon",
+        "φ": "phi",
+        "χ": "chi",
+        "ψ": "psi",
+        "ω": "omega",
+        "Α": "Alpha",
+        "Β": "Beta",
+        "Γ": "Gamma",
+        "Δ": "Delta",
+        "Ε": "Epsilon",
+        "Ζ": "Zeta",
+        "Η": "Eta",
+        "Θ": "Theta",
+        "Ι": "Iota",
+        "Κ": "Kappa",
+        "Λ": "Lambda",
+        "Μ": "Mu",
+        "Ν": "Nu",
+        "Ξ": "Xi",
+        "Ο": "Omicron",
+        "Π": "Pi",
+        "Ρ": "Rho",
+        "Σ": "Sigma",
+        "Τ": "Tau",
+        "Υ": "Upsilon",
+        "Φ": "Phi",
+        "Χ": "Chi",
+        "Ψ": "Psi",
+        "Ω": "Omega",
+    }
+
+    return "".join(greek_to_latin.get(char, char) for char in text)
+
+
+def flatten_list(nested_list: list[Any]) -> list[Any]:
+    """Recursively flattens a list of lists.
+
+    Args:
+        nested_list (list): A list that may contain nested lists.
+
+    Returns:
+        list: A flattened list with all elements from nested lists.
+    """
+    flat_list = []
+    for item in nested_list:
+        if isinstance(item, list):
+            flat_list.extend(flatten_list(item))
+        else:
+            flat_list.append(item)
+    return flat_list
+
+
+def sparql_query(query_string: str, flatten_result: bool = True, world: Any = None, params: tuple[Any, ...] = ()) -> list[Any]:
+    """Run a SPARQL query against an ontology world and collect the results.
+
+    Undefined entities are tolerated (`error_on_undefined_entities=False`) so that optional clauses referencing annotation properties absent from the generated ontology match nothing instead of raising.
+
+    Args:
+        query_string: The SPARQL query to execute.
+        flatten_result: If `True`, recursively flatten the result rows into a single flat list; otherwise return the raw rows.
+        world: An owlready2 `World` to query. Defaults to the global runtime ontology's world when `None`.
+        params: Values bound to the query's `??1`, `??2`, … placeholders, so that text such as a search term is passed as data and never parsed as SPARQL.
+
+    Returns:
+        The query results, flattened into a single list when `flatten_result` is `True`, otherwise the raw list of result rows.
+    """
+    # An optional clause may name a property the generated ontology lacks; that matches nothing.
+    world = world if world is not None else ontology.onto.world
+    res: list[Any] = list(world.sparql(query_string, params, error_on_undefined_entities=False))
+    return flatten_list(res) if flatten_result else res
+
+
+def get_class_relationships(class_iri: str | Any) -> list[tuple[Any, Any]]:
+    """Return all direct predicate-object pairs for an ontology class.
+
+    Args:
+        class_iri: Either the class IRI as a string, or an owlready2 entity whose `iri` attribute is used.
+
+    Returns:
+        A list of `(predicate, object)` rows for every triple whose subject is the given class.
+    """
+    if not isinstance(class_iri, str):
+        class_iri = class_iri.iri
+
+    return sparql_query(
+        f"""
+        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        PREFIX owl: <http://www.w3.org/2002/07/owl#>
+        PREFIX tvbo: <https://w3id.org/tvbo/>
+
+        SELECT ?p ?object
+        WHERE {{
+            <{class_iri}> ?p ?object .
+        }}
+        """,
+        flatten_result=False,
+    )
+
+
+def build_filter(field: str, exact: bool, case_sensitive: bool) -> str:
+    """Build a single SPARQL `FILTER` clause matching a variable against the search term bound to `??1`.
+
+    The clause guards the variable with `BOUND` and compares it to the term using either equality (exact) or `CONTAINS` (substring), lowercasing the variable for case-insensitive matching, in which case the bound term must be lowercase too.
+
+    Args:
+        field: Name of the SPARQL variable (without the leading `?`) to test.
+        exact: If `True`, require an exact match; otherwise match a substring.
+        case_sensitive: If `False`, compare the variable through `LCASE`.
+
+    Returns:
+        A SPARQL boolean expression suitable for use inside a `FILTER`.
+    """
+    value = f"?{field}" if case_sensitive else f"LCASE(?{field})"
+    test = f"{value} = ??1" if exact else f"CONTAINS({value}, ??1)"
+    return f"(BOUND(?{field}) && {test})"
+
+
+def label_search(
+    label: str,
+    include: list[str] | None = None,
+    exact_match: str | list[str] | None = None,
+    case_sensitive: bool = False,
+    root_class: Any = None,
+    greek_to_latin: bool = True,
+    ignore_underscore: bool = False,
+    types: list[str] | None = None,
+    onto: Any = None,
+) -> list[owlready2.ThingClass]:
+    """Search the ontology for entities matching a label across several fields.
+
+    Builds a SPARQL query that tests `rdfs:label`, `skos:altLabel`, `skos:notation` (the name the schema or a record gives a term) and each included annotation property (e.g. `synonym`, `acronym`, `symbol`) against the search term, then returns the matching classes and/or individuals.
+    Optionally restricts the results to descendants of a given root class.
+
+    Args:
+        label: The term to search for.
+        include: Extra annotation fields to match on. Bare names are prefixed with `tvbo:`; values containing `:` are used as-is.
+        exact_match: Field name, list of field names, or `"all"` for which matching must be exact rather than substring-based.
+        case_sensitive: Whether comparisons are case sensitive.
+        root_class: If given, keep only results that are descendants of this class (an entity or a label string resolved via `search_one`).
+        greek_to_latin: If `True`, transliterate Greek letters in `label` to their Latin names before searching.
+        ignore_underscore: If `True`, strip underscores from `label`.
+        types: The RDF types to restrict subjects to (e.g. `owl:Class`, `owl:NamedIndividual`).
+        onto: The ontology to query. Defaults to the global runtime ontology.
+
+    Returns:
+        A de-duplicated list of matching ontology entities, optionally filtered to descendants of `root_class`.
+    """
+    if types is None:
+        types = ["owl:Class", "owl:NamedIndividual"]
+    if exact_match is None:
+        exact_match = ["symbol", "acronym", "synonym", "tvbSourceVariable"]
+    if include is None:
+        include = ["synonym", "acronym", "symbol", "tvbSourceVariable"]
+    if greek_to_latin:
+        label = convert_greek_to_latin(label)
+    if ignore_underscore:
+        label = label.replace("_", "")
+
+    label = label.replace("$", "")
+    exact_match = [exact_match] if isinstance(exact_match, str) else exact_match
+
+    optional_clauses = []
+    filters = []
+
+    def add_clause_and_filter(field, field_name):
+        """Append an OPTIONAL clause and its matching filter for one field."""
+        optional_clauses.append(f"OPTIONAL {{ ?subject {field} ?{field_name} . }}")
+        filters.append(
+            build_filter(
+                field_name,
+                "all" in exact_match or field_name in exact_match,
+                case_sensitive,
+            )
+        )
+
+    # Adding label-related clauses and filters
+    add_clause_and_filter("rdfs:label", "label")
+    add_clause_and_filter("skos:altLabel", "altLabel")
+    add_clause_and_filter("skos:notation", "notation")
+
+    # Optional include handling
+    for inc in include:
+        add_clause_and_filter(
+            f"tvbo:{inc}" if ":" not in inc else inc,
+            inc if ":" not in inc else inc.split(":")[1],
+        )
+
+    optional_clauses_str = "\n    ".join(optional_clauses)
+    filters_str = " ||\n        ".join(filters)
+
+    sparql_string = rf"""
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX tvbo: <https://w3id.org/tvbo/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+
+SELECT ?subject
+WHERE {{
+    ?subject a ?type  .
+    {optional_clauses_str}
+    FILTER (?type IN ({", ".join(types)}))
+    FILTER (
+        {filters_str}
+    )
+}}
+    """
+    onto = onto if onto is not None else ontology.onto
+    results = list(set(sparql_query(sparql_string, world=onto.world, params=(label if case_sensitive else label.lower(),))))
+    if root_class:
+        if isinstance(root_class, str):
+            root_class = onto.search_one(label=root_class)
+        results = ontology.intersection(results, root_class.descendants(include_self=False))
+    return results
+
+
+def get_children(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
+    """Return the incoming edges of a class, i.e. entities that point to it.
+
+    Scans the triple store for triples whose object is `cl` and returns each predicate together with the subject entity, giving the class's immediate children in the relationship graph.
+
+    Args:
+        cl: The target class as an owlready2 entity, a label string, or an integer identifier (zero-padded to six digits and resolved by
+            `identifier`).
+        onto: The ontology to query. Defaults to the global runtime ontology.
+
+    Returns:
+        A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form.
+    """
+    onto = onto if onto is not None else ontology.onto
+    world = onto.world
+    if isinstance(cl, str):
+        cl = onto.search_one(label=cl)
+    if isinstance(cl, int):
+        cl = onto.search_one(identifier=str(cl).zfill(6))
+
+    storid = cl.storid
+
+    predicates = world._get_obj_triples_o_p(storid)
+    edges = []
+    for p in predicates:
+        if p < 0:
+            continue
+        for o in world._get_obj_triples_po_s(p=p, o=storid):
+            if o < 0:
+                continue
+            edges.append(
+                (
+                    iri2prefix(world._unabbreviate(p)),
+                    onto.search_one(iri=world._unabbreviate(o)),
+                )
+            )
+    return edges
+
+
+def get_parents(cl: Any, onto: Any = None) -> list[tuple[str, Any]]:
+    """Return the outgoing edges of a class, i.e. entities it points to.
+
+    Scans the triple store for triples whose subject is `cl` and returns each predicate together with the resolvable object entity, giving the class's immediate parents in the relationship graph.
+
+    Args:
+        cl: The source class as an owlready2 entity, a label string, or an integer identifier (zero-padded to six digits and resolved by
+            `identifier`).
+        onto: The ontology to query. Defaults to the global runtime ontology.
+
+    Returns:
+        A list of `(predicate, entity)` tuples, with predicates abbreviated to their prefixed form; objects that do not resolve to an entity are skipped.
+    """
+    onto = onto if onto is not None else ontology.onto
+    world = onto.world
+    if isinstance(cl, str):
+        cl = onto.search_one(label=cl)
+    if isinstance(cl, int):
+        cl = onto.search_one(identifier=str(cl).zfill(6))
+
+    storid = cl.storid
+
+    edges = []
+    for p, o in world._get_obj_triples_s_po(s=storid):
+        if o < 0 or p < 0:
+            continue
+        onto_class = onto.search_one(iri=world._unabbreviate(o))
+        if onto_class:
+            edges.append(
+                (
+                    iri2prefix(world._unabbreviate(p)),
+                    onto_class,
+                )
+            )
+    return edges

@@ -12,9 +12,9 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.data.types import AlgorithmResult
-from tvbo.datamodel import AlgorithmStage, Argument, Equation, Exploration, Function, FunctionCall, Parameter, StateSelection
-from tvbo.templates.tvboptim.callbacks import WallClock
+from tvbo.run.results.types import AlgorithmResult
+from tvbo.specify.datamodel import AlgorithmStage, Argument, Equation, Exploration, Function, FunctionCall, Parameter, StateSelection
+from tvbo.generate.backends.tvboptim.callbacks import WallClock
 from tvbo.utils import Bunch
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
@@ -85,7 +85,7 @@ def test_the_clock_reads_after_the_simulation_and_every_update_target_and_record
 
 def test_a_paused_clock_leaves_the_paused_seconds_out(monkeypatch):
     readings = iter([10.0, 12.0, 15.0, 16.5])
-    monkeypatch.setattr("tvbo.templates.tvboptim.callbacks.time", SimpleNamespace(perf_counter=lambda: next(readings)))
+    monkeypatch.setattr("tvbo.generate.backends.tvboptim.callbacks.time", SimpleNamespace(perf_counter=lambda: next(readings)))
     clock = WallClock()
     with clock.paused():
         pass

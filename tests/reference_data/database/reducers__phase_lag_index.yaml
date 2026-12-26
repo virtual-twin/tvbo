@@ -6,7 +6,7 @@ description: The phase lag index of every two nodes, the modulus of the mean of 
   leave a rounding residual where the two are equal, and a zero lag and the diagonal
   count 0. Streams the curated function PhaseLagIndex.
 replaces:
-- tvbo.analysis.statistics.phase_lag_index
+- tvbo.run.analysis.statistics.phase_lag_index
 backends:
 - tvboptim
 emit_kind: run

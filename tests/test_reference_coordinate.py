@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.datamodel import Analysis, DataRef
 
 N_PARAMS = np.array([10.0, 100.0, 1000.0, 10000.0])
 SECONDS = 0.002 * N_PARAMS**1.5
@@ -72,8 +73,8 @@ def test_a_log_log_slope_takes_its_abscissae_from_the_coordinate_of_its_ordinate
 
 def test_a_coordinate_on_a_figure_binding_is_refused_by_name(tmp_path):
     """A figure draws the values its binding reads, so a coordinate to hand over in their place would be ignored; it is refused before anything is opened."""
-    import tvbo.datamodel.pydantic as P
-    from tvbo.adapters import bsplot
+    import tvbo.specify.datamodel.pydantic as P
+    from tvbo.report.figures import bsplot
 
     layer = P.Layer(
         used=P.DataRef(analysis="timing", output="seconds", coordinate="n_params"),

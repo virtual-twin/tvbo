@@ -8,8 +8,8 @@ from __future__ import annotations
 import pytest
 from pybtex.database import Person
 
-from tvbo.data import bibliography
-from tvbo.utils.report import _format_authors, get_citation, render_citation
+from tvbo.explore import bibliography
+from tvbo.report.document.report import _format_authors, get_citation, render_citation
 
 
 def _people(*names: str) -> list[Person]:
@@ -88,7 +88,7 @@ class _Reference:
 def test_an_ontology_citation_formats_its_authors_the_same_way(author: str, expected: str):
     """`render_citation` and `get_citation` are one formatter, so they cannot disagree.
 
-    `render_citation` used to split each name on whitespace and call the last word the surname. A BibTeX name is written either `First Last` or `Last, First`, and the ontology's citations carry both, so every comma-ordered entry came out garbled — `Wilson, Hugh R. and Cowan, Jack D.` rendered as `R., W. H., D., C. J.`, which is what `tvbo.ontology.owl.get_info` printed for that model.
+    `render_citation` used to split each name on whitespace and call the last word the surname. A BibTeX name is written either `First Last` or `Last, First`, and the ontology's citations carry both, so every comma-ordered entry came out garbled — `Wilson, Hugh R. and Cowan, Jack D.` rendered as `R., W. H., D., C. J.`, which is what `tvbo.explore.ontology.owl.get_info` printed for that model.
     """
     assert render_citation(_Reference(author)).startswith(f"{expected} (1972).")
 
@@ -108,8 +108,8 @@ def test_every_ontology_citation_renders():
 
     `DPA_2014` separated its authors with commas instead of `and`, which the old whitespace split turned into initials rather than rejecting. Now that names are parsed, an author list that is not BibTeX raises — so it has to be caught in CI.
     """
-    from tvbo.ontology.owl import onto
-    from tvbo.utils.report import render_citation
+    from tvbo.explore.ontology.owl import onto
+    from tvbo.report.document.report import render_citation
 
     citations = {ref for cls in onto.classes() for ref in getattr(cls, "has_reference", None) or []}
 

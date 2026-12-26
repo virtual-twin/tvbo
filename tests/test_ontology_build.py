@@ -412,7 +412,7 @@ def test_a_module_header_becomes_the_description_of_a_part_of_the_merged_ontolog
 
 
 def test_the_merged_ontology_holds_no_term_the_owl_api_minted_for_a_parse_error():
-    for path in ("ontology/tvbo.owl", "tvbo/data/ontology/tvbo.owl"):
+    for path in ("ontology/tvbo.owl", "tvbo/explore/ontology/data/tvbo.owl"):
         assert "org.semanticweb.owlapi/error" not in (REPO / path).read_text(encoding="utf-8")
 
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 import sympy as sp
 
-from tvbo.analysis.units import (
+from tvbo.specify.units.check import (
     CONSISTENT,
     INCONSISTENT,
     UNDERDETERMINED,
@@ -83,7 +83,7 @@ def test_an_undeclared_addend_is_inferred_from_the_ones_beside_it():
         parameters={"tau": (10.0, "ms"), "I": (1.0, None)},
     )
 
-    from tvbo.utils.units import unit_expression
+    from tvbo.specify.units import unit_expression
 
     (verdict,) = check_units(model)
     inferred = {str(k): v for k, v in verdict.inferred.items()}
@@ -147,7 +147,7 @@ class TestCuratedModels:
 
         A user function carries no unit, so a call to one is opaque to propagation and the sigmoid's argument cannot be shown dimensionless. Inlining resolves it exactly — `r` is `per_mV` and `v0` is `mV` — which is why no `Function.unit` slot is needed. Four of the model's six equations then check out; the remaining two name genuinely undeclared parameters rather than claiming a contradiction.
         """
-        verdicts = check_units(Dynamics.from_file("tvbo/database/models/Jansen1995.yaml"))
+        verdicts = check_units(Dynamics.from_file("tvbo/explore/database/models/Jansen1995.yaml"))
         statuses = [v.status for v in verdicts]
 
         assert statuses.count(CONSISTENT) == 4, [(v.name, v.status, v.detail) for v in verdicts]
@@ -159,7 +159,7 @@ class TestCuratedModels:
 
         The ratio is exactly `1000/second`, which is `mV_per_ms / mV` — so the report names the discrepancy rather than only flagging one. This is a defect in the curated model's declarations, not in the checker: one of the two units is wrong, and which one is a modelling question. Asserted here so that fixing the model fails this test deliberately.
         """
-        verdicts = check_units(Dynamics.from_file("tvbo/database/models/CakanObermayer.yaml"))
+        verdicts = check_units(Dynamics.from_file("tvbo/explore/database/models/CakanObermayer.yaml"))
         inconsistent = [v for v in verdicts if v.status == INCONSISTENT]
 
         assert len(inconsistent) == 1
@@ -171,7 +171,7 @@ class TestCuratedModels:
 
         Coverage of the whole database — all 106 registered models, including the subdirectories a top-level glob misses — is frozen in `test_unit_verdict_corpus.py`; this only pins the return type.
         """
-        verdicts = check_units(Dynamics.from_file("tvbo/database/models/ZetterbergJansen.yaml"))
+        verdicts = check_units(Dynamics.from_file("tvbo/explore/database/models/ZetterbergJansen.yaml"))
 
         assert verdicts
         assert all(v.status in (CONSISTENT, INCONSISTENT, UNDERDETERMINED) for v in verdicts)

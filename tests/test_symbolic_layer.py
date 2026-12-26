@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo.classes.dynamics import Dynamics
-from tvbo.data.registry import database_dir
+from tvbo.explore.database import database_dir
 
 MODEL_ROOT = database_dir("Dynamics")
 
@@ -29,7 +29,7 @@ def model() -> Dynamics:
 @pytest.fixture
 def count_parses(monkeypatch):
     """Count calls into the parser, wherever they come from."""
-    import tvbo.parse.expression as expression
+    import tvbo.specify.equations.expression as expression
 
     calls = []
     original = expression.parse_expr
@@ -79,7 +79,7 @@ def test_the_two_views_agree_on_every_equation(model: Dynamics):
 
     `get_equations` binds `y0` to a `Symbol`; `symbolic` binds it to `y0(t)` so that `Derivative(y0(t), t)` survives. If the two ever disagreed on *which* equations exist, a report and its generated code would be describing different models.
     """
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     flat = model.get_equations()
     ode = model.symbolic
@@ -122,7 +122,7 @@ def test_rearranging_a_collection_reparses_nothing_and_moves_nothing(model, coun
 
 @pytest.mark.backend_core
 def test_the_cache_never_reaches_the_serialised_record(model: Dynamics):
-    """`tvbo/database/` is the published record; a SymPy cache must not appear in it.
+    """`tvbo/explore/database/` is the published record; a SymPy cache must not appear in it.
 
     `yaml.SafeDumper` cannot represent a SymPy object, so without the `_items` filter this fails loudly — but a filter that stopped working would be caught by nothing else.
     """

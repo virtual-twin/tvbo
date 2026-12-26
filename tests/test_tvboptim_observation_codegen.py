@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment, database_path
-from tvbo.datamodel import Observation as SchemaObservation
-from tvbo.templates.tvboptim.utils import get_observation_refs
-from tvbo.utils import yaml_loader
+from tvbo.specify.datamodel import Observation as SchemaObservation
+from tvbo.generate.backends.tvboptim.utils import get_observation_refs
+from tvbo.specify.sources import yaml_loader
 
 
 def _two_node_bold_experiment(duration=1000.0):
@@ -51,7 +51,7 @@ def test_bold_tvb_metadata_resolves_keyed_parameter_names():
 
 def test_tvboptim_uses_native_monitors_for_tvb_class_references():
     pytest.importorskip("tvboptim")
-    from tvbo.templates.tvboptim.observations import TVBBold, TVBTemporalAverage
+    from tvbo.generate.backends.tvboptim.observations import TVBBold, TVBTemporalAverage
 
     experiment = _two_node_bold_experiment(duration=10.0)
 
@@ -84,7 +84,7 @@ def test_tvb_class_reference_monitors_trace_and_differentiate():
     import jax.numpy as jnp
     from tvboptim.experimental.network_dynamics.result import NativeSolution
 
-    from tvbo.templates.tvboptim.observations import TVBBold, TVBTemporalAverage
+    from tvbo.generate.backends.tvboptim.observations import TVBBold, TVBTemporalAverage
 
     times = jnp.arange(1, 3001) * 1.0
     trajectories = (
@@ -137,7 +137,7 @@ def test_derived_observation_arguments_bind_by_name():
 
     Emitted positionally, the binding was decided by whatever order the datamodel yielded the arguments mapping: a regenerated datamodel reversed it, and a two-spectrum reducer silently began computing `(post - pre)/post` where the recipe declares `(pre - post)/pre`. Every container written after that stored the wrong column, and nothing raised.
     """
-    from tvbo.export.formats import _render_tvboptim
+    from tvbo.generate.formats.builtin import _render_tvboptim
 
     experiment = _two_node_bold_experiment(duration=200.0)
     experiment.observations["ratio"] = SchemaObservation(

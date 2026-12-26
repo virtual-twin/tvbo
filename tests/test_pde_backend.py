@@ -10,7 +10,7 @@ pytest.importorskip("skfem")
 pytest.importorskip("meshio")
 
 from tvbo import SimulationExperiment
-from tvbo.templates.pde.utils import FieldPlanError, field_assembly_plan
+from tvbo.generate.backends.pde.utils import FieldPlanError, field_assembly_plan
 
 
 @pytest.fixture(scope="module")
@@ -186,7 +186,7 @@ def test_a_produced_coefficient_field_needs_no_hand_off(mesh_path, producer_modu
     Without this the PDE backend could express a heterogeneous medium but not *declare* one:
     ``solve_pde`` was None whenever a field parameter existed, so every such experiment needed a Python caller to hand the array to ``build()``, which is the driver a declarative recipe exists to remove. The produced values are checked to reach the operator rather than merely to exist: an array that resolved but was dropped would leave this identical to the constant-coefficient run.
     """
-    from tvbo.data.mesh_io import read_mesh
+    from tvbo.specify.sources.mesh_io import read_mesh
 
     n_nodes = len(read_mesh(mesh_path)[0])
     fast, slow = 0.02, 0.002

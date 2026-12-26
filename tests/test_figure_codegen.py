@@ -2,8 +2,8 @@
 
 Covers the two figure adapters:
 
-* ``tvbo.adapters.bsplot`` — resolves a declarative :class:`Figure` into a codegen context (``build_context``), emits a self-contained ``plot.py`` (``render_code``), and emits + execs it under matplotlib Agg (``render``), plus the register/lookup API a study extends the engine through and the ``_container_path`` PROV resolver.
-* ``tvbo.adapters.figure_workflow`` — lowers a figure's PROV ``used`` edges into a Snakemake render rule (``emit_figure_rules``).
+* ``tvbo.report.figures.bsplot`` — resolves a declarative :class:`Figure` into a codegen context (``build_context``), emits a self-contained ``plot.py`` (``render_code``), and emits + execs it under matplotlib Agg (``render``), plus the register/lookup API a study extends the engine through and the ``_container_path`` PROV resolver.
+* ``tvbo.report.figures.workflow`` — lowers a figure's PROV ``used`` edges into a Snakemake render rule (``emit_figure_rules``).
 
 Figure objects are constructed inline. Tests that need experiment result containers point at the Taher2019 replication study and skip when it (or a specific container) is absent, so the suite is robust on a fresh checkout.
 """
@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
-from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import HOLDS, resolve_dim
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
+from tvbo.report.figures import workflow as fw
+from tvbo.specify.sources.dataref import HOLDS, resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -95,7 +95,7 @@ def test_container_path_unresolved_returns_empty():
 
 def _results(tmp_path):
     """The study's results directory, where every container lives flat."""
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     d = study_path("results", root=tmp_path)
     d.mkdir(parents=True, exist_ok=True)
@@ -316,7 +316,7 @@ def test_build_context_default_letter_format():
 
 def test_build_context_dataclass_flavor_kind_mark_loc():
     """Production loads figures as the *dataclass* datamodel — both ``tvbo figure render`` (``schema.Figure``) and ``SimulationStudy`` (extends ``schema.SimulationStudy``) — whose enum-valued slots are NOT ``==`` a bare string. The rest of this module builds pydantic objects (where the enum is a ``str``), so the adapter must normalise ``kind``/``mark``/``loc`` for the dataclass flavour or custom/image/heatmap dispatch and corner placement break only in production."""
-    from tvbo import datamodel as D
+    from tvbo.specify import datamodel as D
 
     fig = D.Figure(
         name="dc",
@@ -427,7 +427,7 @@ def test_study_code_module_roundtrip(tmp_path, monkeypatch):
 
     (tmp_path / "study_demo_panels.py").write_text(
         textwrap.dedent("""
-        from tvbo.adapters import bsplot
+        from tvbo.report.figures import bsplot
 
         @bsplot.register_panel("demo_roundtrip_panel")
         def demo(fig, ax, ctx):
@@ -645,7 +645,7 @@ def test_render_code_annotation_text_kwargs():
 
 def test_an_annotation_colour_names_a_palette_hue():
     """An annotation's colour resolves against the palette like every other colour option, so a key can be set in the hue of what it names."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     fig = _cartesian_figure()
     fig.panels["a"].annotations = [P.Annotation(text="speech network", x=0.5, y=0.0, color="palette.0")]
@@ -1136,7 +1136,7 @@ def test_a_spine_ends_on_the_ticks_a_panel_declares():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.plot import axis_rule
+    from tvbo.report.plot import axis_rule
 
     ns: dict = {}
     exec(compile(bsplot.render_code(_cartesian_figure(), TAHER_BASE, "out.png"), "<figure>", "exec"), ns)
@@ -1159,7 +1159,7 @@ def test_powers_of_ten_keep_their_minus_under_computer_modern():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.plot import axis_rule
+    from tvbo.report.plot import axis_rule
 
     with plt.rc_context({"mathtext.fontset": "cm"}):
         fig, ax = plt.subplots()
@@ -1177,7 +1177,7 @@ def test_a_log_axis_keeps_its_own_base_under_computer_modern():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.plot import axis_rule
+    from tvbo.report.plot import axis_rule
 
     with plt.rc_context({"mathtext.fontset": "cm"}):
         fig, ax = plt.subplots()
@@ -1236,7 +1236,7 @@ def test_custom_panel_labels_reach_the_rendered_axes(tmp_path, monkeypatch):
 
     (tmp_path / "study_label_panels.py").write_text(
         textwrap.dedent("""
-        from tvbo.adapters import bsplot
+        from tvbo.report.figures import bsplot
 
         @bsplot.register_panel("demo_unlabelled_bars")
         def bars(fig, ax, ctx):
@@ -1346,7 +1346,7 @@ def test_a_blanked_slot_is_not_the_axis_rules_to_place():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.plot import axis_rule
+    from tvbo.report.plot import axis_rule
 
     fig = plt.figure()
     blank, solid = fig.add_subplot(1, 2, 1), fig.add_subplot(1, 2, 2, projection="3d")
@@ -1574,7 +1574,7 @@ def test_a_square_heatmap_is_oriented_by_dim_name_not_by_shape():
     import numpy as np
     import xarray as xr
 
-    from tvbo.adapters.bsplot import heatmap_orientation
+    from tvbo.report.figures.bsplot import heatmap_orientation
 
     # rows = the y parameter, cols = the x parameter: exactly how a swept container arrives.
     C = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
@@ -1592,7 +1592,7 @@ def test_a_heatmap_whose_channels_are_not_dims_keeps_the_shape_fallback():
     import numpy as np
     import xarray as xr
 
-    from tvbo.adapters.bsplot import heatmap_orientation
+    from tvbo.report.figures.bsplot import heatmap_orientation
 
     C = np.arange(6.0).reshape(2, 3)
     da = xr.DataArray(C, dims=["a", "b"])
@@ -1611,7 +1611,7 @@ def test_the_heatmaps_coordinate_arrays_follow_the_dim_names_too():
     import xarray as xr
 
     import tvbo
-    from tvbo.adapters.bsplot import heatmap_orientation
+    from tvbo.report.figures.bsplot import heatmap_orientation
 
     templates = Path(tvbo.__file__).parent / "templates"
     src = (templates / "bsplot" / "tvbo-bsplot-figure.py.mako").read_text()
@@ -2178,7 +2178,7 @@ def test_the_tick_family_is_declared_and_shares_the_theme_s_words():
 
 def test_the_theme_names_every_tick_slot_a_panel_can_override():
     """The theme is the default a panel overrides, so a panel tick slot the theme cannot state would have no figure-wide setting — and a theme slot no panel can override could not be varied per panel."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     per_panel = {"tick_size", "nbins", "tick_prune"}  # answer to one panel's neighbours, not to the house look
     shared = {s for s in bsplot._TICK_SLOTS if not s.startswith(("x", "y", "hide_"))} - per_panel
@@ -2217,7 +2217,7 @@ def test_a_declared_limit_written_as_a_quoted_exponent_is_a_number():
 
 def test_the_legend_shorthands_and_the_object_are_one_slot():
     """A corner, a bare `true` and the object all reach the renderer as the same directives, so a panel that starts with a corner and later needs two columns keeps the word it had."""
-    from tvbo.utils.yaml_loader import _apply_dict_shorthands
+    from tvbo.specify.sources.yaml_loader import _apply_dict_shorthands
 
     assert _apply_dict_shorthands({"legend": "upper right"})["legend"] == {"loc": "upper right"}
     assert _apply_dict_shorthands({"legend": True})["legend"] == {"show": True}

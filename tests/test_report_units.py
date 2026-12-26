@@ -9,13 +9,13 @@ import pytest
 import sympy as sp
 
 from tvbo.classes.dynamics import Dynamics
-from tvbo.utils import report
-from tvbo.utils.units import unit_expression, unit_named
+from tvbo.report.document import report
+from tvbo.specify.units import unit_expression, unit_named
 
 
 @pytest.fixture(scope="module")
 def jansen():
-    return Dynamics.from_file("tvbo/database/models/Jansen1995.yaml")
+    return Dynamics.from_file("tvbo/explore/database/models/Jansen1995.yaml")
 
 
 class TestNamingADerivedUnit:
@@ -39,7 +39,7 @@ class TestNamingADerivedUnit:
         """Five groups of curated units share an expression; that is the whole set."""
         from collections import defaultdict
 
-        from tvbo.utils.units import _vendored
+        from tvbo.specify.units import _vendored
 
         groups = defaultdict(list)
         for unit in _vendored():
@@ -126,7 +126,7 @@ class TestVerdictTable:
 
     def test_an_inconsistency_is_marked_and_explained(self):
         """`CakanObermayer` adds a voltage rate to a voltage; the report names both."""
-        model = Dynamics.from_file("tvbo/database/models/CakanObermayer.yaml")
+        model = Dynamics.from_file("tvbo/explore/database/models/CakanObermayer.yaml")
 
         table = report.unit_verdict_table(report.unit_verdicts(model))
 

@@ -12,7 +12,7 @@ import yaml
 
 from tvbo import Dynamics, Network, SimulationExperiment
 from tvbo.cli.workflow import _freeze_spec_yaml
-from tvbo.data.provenance import _as_mapping, build_provenance
+from tvbo.run.provenance import _as_mapping, build_provenance
 from tvbo.run.study import apply_overrides
 from tvbo.utils import to_yaml
 
@@ -155,7 +155,7 @@ def test_a_provenance_sidecar_holds_no_empty_slot(tmp_path):
 
 
 def test_an_experiment_written_after_its_arguments_were_bound_states_no_value_beside_the_reference(tmp_path, monkeypatch):
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
 
     monkeypatch.setattr(analysis_io, "argument_value", lambda *args, **kwargs: 2.0)
     experiment = SimulationExperiment.from_string(FIT.replace("DOMAIN", "").replace("functions:", "functions:" + SCALED, 1))
@@ -201,7 +201,7 @@ def test_a_document_cannot_state_a_null_by_the_loader_s_key(written):
     ],
 )
 def test_the_record_class_a_slot_holds_is_read_through_a_union_of_member_types(cls_name, slot, held):
-    from tvbo.datamodel.dialect import slot_record
+    from tvbo.specify.datamodel.dialect import slot_record
 
     record, keyed = slot_record(cls_name, slot)
     assert (getattr(record, "__name__", None), keyed) == held
@@ -251,7 +251,7 @@ def test_an_observation_settled_from_its_curated_model_keeps_the_null_its_recipe
 
 def test_a_network_that_states_a_null_of_its_own_is_rebuilt_from_its_pytree():
     jax = pytest.importorskip("jax")
-    from tvbo.datamodel.dialect import stated_nulls
+    from tvbo.specify.datamodel.dialect import stated_nulls
 
     experiment = SimulationExperiment.from_string(NETWORK.replace("network:\n", "network:\n  description: hello\n", 1))
     apply_overrides(experiment, [("network.description", None)])
@@ -263,7 +263,7 @@ def test_a_network_that_states_a_null_of_its_own_is_rebuilt_from_its_pytree():
 def test_a_connectome_is_rebuilt_from_its_pytree_stating_the_nulls_of_its_schema_class():
     jax = pytest.importorskip("jax")
     from tvbo.classes.network import Connectome
-    from tvbo.datamodel.dialect import state_nulls, stated_nulls
+    from tvbo.specify.datamodel.dialect import state_nulls, stated_nulls
 
     coupling = {"c": {"pre_expression": {"rhs": "x_j"}, "parameters": {"G": {"value": 0.5, "domain": {"lo": 0.0, "hi": 3.0}}}}}
     connectome = Connectome(

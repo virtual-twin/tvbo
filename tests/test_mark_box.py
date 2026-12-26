@@ -12,8 +12,8 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 METHODS = ["tuning", "gradient", "random"]
 LOSS = np.array(
@@ -29,8 +29,8 @@ LOSS = np.array(
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with the losses on ``(method, repetition)``."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"loss": (("method", "repetition"), LOSS)}, coords={"method": METHODS, "repetition": np.arange(LOSS.shape[1])}
@@ -89,7 +89,7 @@ def test_the_colour_channel_fills_each_box_as_a_fan_colours_its_lines(study):
 def test_a_layer_colour_fills_every_box(study):
     """``Style.color`` fills every box in the one colour, a palette role included."""
     fig = bsplot.render(_figure(style=P.Style(color="highlight")), str(study), str(study / "out.png"))
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     assert {tuple(b.get_facecolor()) for b in _boxes(fig)} == {to_rgba(palette.highlight())}
 

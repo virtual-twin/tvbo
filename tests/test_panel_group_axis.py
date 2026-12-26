@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.adapters.bsplot import _group_axis
+from tvbo.report.figures.bsplot import _group_axis
 
 BOUNDS = [3, 16, 19]
 LABELS = ["Social", "Motor", "Gambling"]
@@ -79,7 +79,7 @@ def test_both_axes_can_carry_groups_at_once():
     from pathlib import Path
 
     from tests.test_panel_kind_grid import _Panel
-    from tvbo.adapters.bsplot import _resolve_drawable
+    from tvbo.report.figures.bsplot import _resolve_drawable
 
     panel = _Panel(kind="heatmap", opts={"ygroups": {"bounds": BOUNDS}, "xgroups": {"bounds": [2, 4]}})
     got = _resolve_drawable(panel, "p", Path("."))
@@ -91,6 +91,6 @@ def test_a_panel_without_groups_carries_an_empty_list_not_none():
     from pathlib import Path
 
     from tests.test_panel_kind_grid import _Panel
-    from tvbo.adapters.bsplot import _resolve_drawable
+    from tvbo.report.figures.bsplot import _resolve_drawable
 
     assert _resolve_drawable(_Panel(kind="heatmap"), "p", Path("."))["groups"] == []

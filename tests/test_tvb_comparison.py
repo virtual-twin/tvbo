@@ -21,8 +21,8 @@ from mako.template import Template
 from tvb.datatypes import connectivity, equations
 from tvb.simulator import coupling, integrators, models, monitors, simulator
 
-from tvbo.data.types import TimeSeries
-from tvbo.datamodel import Observation
+from tvbo.run.results.types import TimeSeries
+from tvbo.specify.datamodel import Observation
 
 
 def setup_tvb_simulator():
@@ -86,7 +86,7 @@ def load_schema_model():
     print("Loading schema-driven model...")
 
     from tvbo import database_path
-    from tvbo.utils import yaml_loader
+    from tvbo.specify.sources import yaml_loader
 
     observation = yaml_loader.load(
         str(database_path / "observation_models" / "bold_tvb.yaml"),

@@ -14,9 +14,9 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 
-from tvbo import datamodel as tvbo_datamodel
-from tvbo.data.types import TimeSeries
-from tvbo.plot.ontology import draw_custom_nodes
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.run.results.types import TimeSeries
+from tvbo.report.plot.ontology import draw_custom_nodes
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +113,7 @@ def functioninstance2metadata(function_instance, **kwargs):
 
 Function = tvbo_datamodel.Function
 """The generated class. Imported from here for the callers that always have; its behaviour lives in
-:mod:`tvbo.behaviour.function`, which is now the only place a function's behaviour is defined."""
+:mod:`tvbo.specify.methods.function`, which is now the only place a function's behaviour is defined."""
 
 
 class ObservationModel:
@@ -526,4 +526,4 @@ def populate_observation_from_iri(obs, functions_sink=None) -> bool:
 
 
 Observation = tvbo_datamodel.Observation
-"""The generated class. Its factory constructors live in :mod:`tvbo.behaviour.observation`."""
+"""The generated class. Its factory constructors live in :mod:`tvbo.specify.methods.observation`."""

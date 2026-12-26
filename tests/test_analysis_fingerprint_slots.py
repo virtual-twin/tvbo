@@ -7,8 +7,8 @@ from typing import Any
 
 import pydantic
 
-from tvbo.data.study_manifest import _analysis_fingerprint
-from tvbo.datamodel import Analysis
+from tvbo.share.study_manifest import _analysis_fingerprint
+from tvbo.specify.datamodel import Analysis
 
 PROBE = {"name": "a", "equation": {"rhs": "x"}, "apply_on_dimension": "node"}
 """An equation analysis mapped over `node` that sets no slot added since."""

@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.adapters.bsplot import CUSTOM_PANELS, _resolve_drawable, surface_panel
+from tvbo.report.figures.bsplot import CUSTOM_PANELS, _resolve_drawable, surface_panel
 
 
 class _Layer:
@@ -63,7 +63,7 @@ def stub_load_layer(monkeypatch):
     """Layer resolution is tested elsewhere; here the layer is its values."""
     import xarray as xr
 
-    from tvbo.adapters import bsplot as adapter
+    from tvbo.report.figures import bsplot as adapter
 
     monkeypatch.setattr(adapter, "load_layer", lambda layer: xr.DataArray(layer["values"], dims=["vertex"]))
 
@@ -134,7 +134,7 @@ def test_an_out_of_range_vertex_index_names_the_mismatch():
     """A kept-index sidecar that does not match the mesh must be named, not raise a bare IndexError from the scatter."""
     import xarray as xr
 
-    from tvbo.adapters.bsplot import _vertex_values
+    from tvbo.report.figures.bsplot import _vertex_values
 
     da = xr.DataArray([1.0, 2.0], dims=["vertex"], coords={"vertex": [0, 99]})
     with pytest.raises(ValueError, match="reaches vertex 99"):

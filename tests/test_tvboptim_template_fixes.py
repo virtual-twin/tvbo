@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.templates.tvboptim.utils import (
+from tvbo.generate.backends.tvboptim.utils import (
     analysis_settings,
     emission_time_period,
     get_observation_dependencies,
@@ -58,7 +58,7 @@ _RENDER = textwrap.dedent(
     import copy, os, sys
     os.environ.setdefault("JAX_PLATFORMS", "cpu")
     from tvbo import SimulationExperiment
-    from tvbo.data.registry import database_dir
+    from tvbo.explore.database import database_dir
 
     exp = SimulationExperiment.from_file(str(database_dir("SimulationExperiment") / "EI_Tuning_FIC_EIB_Optimization.yaml"))
     for suffix in ("b", "c", "d"):
@@ -219,7 +219,7 @@ def test_other_analysis_types_keep_their_defaults():
 def test_every_lyapunov_renderer_rejects_a_missing_segment_time():
     """The analysis renderer and the warm-start restart read the same settings, so neither measures on an undeclared segment."""
     from tvbo import SimulationExperiment
-    from tvbo.data.registry import database_dir
+    from tvbo.explore.database import database_dir
 
     exp = SimulationExperiment.from_file(str(database_dir("SimulationExperiment") / "TBPTT_JansenRit_FC_Optimization.yaml"))
     del exp.observations["lyapunov"].analysis.parameters["segment_time"]
@@ -231,7 +231,7 @@ def test_every_lyapunov_renderer_rejects_a_missing_segment_time():
 
 
 def _gated_observation(gate=None, period=5.0):
-    from tvbo.datamodel import DerivedVariable, Dynamics, Equation, Observation, Parameter, Partition
+    from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation, Parameter, Partition
 
     grp = [[0, 1, 2], [3, 4, 5]]
     dvs = {
@@ -258,7 +258,7 @@ def _gated_observation(gate=None, period=5.0):
 
 
 def _gate(**overrides):
-    from tvbo.datamodel import PropagationGate
+    from tvbo.specify.datamodel import PropagationGate
 
     return PropagationGate(**{"direction": ["d0", "d1"], "mask": "elements", "min_dispersion": 0.25, **overrides})
 
@@ -291,7 +291,7 @@ def _phases(T=200):
 
 
 def test_an_undeclared_gate_emits_the_plain_reducer():
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
     red = resolve_reduction(_gated_observation(), _experiment())
     assert red["propagation"] is None
@@ -303,7 +303,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     import jax
 
     jax.config.update("jax_enable_x64", True)
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
     data = _phases()
     plain = _fold(resolve_reduction(_gated_observation(), _experiment()), data)
@@ -329,7 +329,7 @@ def test_a_declared_gate_zeroes_only_the_standing_group():
     [({"direction": ["d0", "ghost"]}, "ghost"), ({"mask": "nowhere"}, "nowhere")],
 )
 def test_a_gate_must_name_what_the_observer_defines(overrides, message):
-    from tvbo.templates.tvboptim.utils import resolve_reduction
+    from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
     with pytest.raises(ValueError, match=message):
         resolve_reduction(_gated_observation(_gate(**overrides)), _experiment())

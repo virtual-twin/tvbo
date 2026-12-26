@@ -2,7 +2,7 @@
 
 `render` writes one file per case into a directory, from whichever tvbo is importable; `compare` reports the cases whose files differ between two such directories. A refactoring commit that claims to change no behaviour is checked by rendering the tree before it and the tree after it and comparing.
 
-A case is a recipe and a format. The recipes are every experiment under `tvbo/database/experiments` and `docs`, every experiment of every study under `tvbo/database/studies`, every curated model alone and wrapped in three synthetic experiments (one node, three nodes, three nodes with tract lengths), and every curated coupling function, integrator and observation model. A render that raises is a case too: its file holds the exception type and message, so a refusal that changes its wording or disappears is reported like any other difference.
+A case is a recipe and a format. The recipes are every experiment under `tvbo/explore/database/experiments` and `docs`, every experiment of every study under `tvbo/explore/database/studies`, every curated model alone and wrapped in three synthetic experiments (one node, three nodes, three nodes with tract lengths), and every curated coupling function, integrator and observation model. A render that raises is a case too: its file holds the exception type and message, so a refusal that changes its wording or disappears is reported like any other difference.
 
 `compare --reworded` counts two refusals as identical when they raise the same exception type, so a commit that only rewords refusals proves it turns no refusal into a render and no render into a refusal.
 
@@ -58,13 +58,13 @@ def _network(lengths: bool) -> dict:
 
 
 def _experiment_formats() -> list[str]:
-    from tvbo.export import registry
+    from tvbo.generate.formats import registry
 
     return sorted(f.key for f in registry.list_formats() if f.renderer is not None and f.key not in SKIPPED_FORMATS)
 
 
 def _document(path: Path) -> dict:
-    from tvbo.utils.yaml_loader import load_as_dict
+    from tvbo.specify.sources.yaml_loader import load_as_dict
 
     return load_as_dict(path)
 

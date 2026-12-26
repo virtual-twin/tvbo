@@ -99,7 +99,7 @@ def test_an_unrendered_figure_or_a_missing_original_fails(study):
 
 
 def test_the_credit_is_the_figures_acknowledgement_else_the_studys_authors():
-    from tvbo import datamodel as dm
+    from tvbo.specify import datamodel as dm
 
     study = dm.SimulationStudy(citekey="Toy2000", authors=["Ada Lovelace", "Charles Babbage"], year=2000)
     figure = dm.Figure(name="fig-1_desc-x")

@@ -17,8 +17,8 @@ import pytest
 import xarray as xr
 from matplotlib.collections import QuadMesh
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 LEFT = np.linspace(-0.2, 0.1, 9).reshape(3, 3)
 RIGHT = np.linspace(-0.05, 0.4, 9).reshape(3, 3)
@@ -40,8 +40,8 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding the analyses `left`, `right` and `tri`, each a 3 x 3 field `v` over `i` and `j`."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)
@@ -191,8 +191,8 @@ def test_a_triangle_is_scaled_by_the_cells_it_paints(study, x, y, color_range, p
 )
 def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(study, dims, drawn):
     """One scale for the whole course: the upper triangle of each frame as the mesh orients it, pooled across frames."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     course = np.stack([TRI, -TRI, 2 * TRI])
     coords = {"t": np.arange(3), "i": (dims[1], np.arange(3)), "j": (dims[2], np.arange(3))}
@@ -216,8 +216,8 @@ def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(st
 
 def test_an_animated_matrix_scaled_off_its_diagonal_in_a_group_is_scaled_by_every_frame_s_values_off_it(study):
     """The frames stored last, as a course of FC matrices often is: each frame's diagonal is left out as the mesh orients it, and the values off it are pooled across frames."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     course = np.stack([TRI, -TRI, 2 * TRI], axis=-1)
     coords = {"i": np.arange(3), "j": np.arange(3), "t": np.arange(3)}

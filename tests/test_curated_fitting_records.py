@@ -124,7 +124,7 @@ def test_a_random_delay_graph_is_the_librarys_draw(n_nodes, seed, max_delay):
 
 
 def test_a_random_delay_graph_takes_its_size_from_the_network():
-    from tvbo.graph_generators import random_delay_graph
+    from tvbo.specify.methods.network.generators import random_delay_graph
 
     net = _delay_network(12, 3)
     assert np.asarray(net.matrix("weight", format="dense")).shape == (12, 12)
@@ -132,7 +132,7 @@ def test_a_random_delay_graph_takes_its_size_from_the_network():
 
 
 def test_a_random_delay_graph_is_drawn_in_single_precision_whatever_the_process_runs_in():
-    from tvbo.graph_generators import random_delay_graph
+    from tvbo.specify.methods.network.generators import random_delay_graph
 
     with jax.enable_x64(True):
         double = random_delay_graph(16, seed=2)

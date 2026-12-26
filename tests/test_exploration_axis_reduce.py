@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data.types import ExplorationResult
+from tvbo.run.results.types import ExplorationResult
 from tvbo.utils import Bunch
 
 MU_VALS = np.array([0.1, 0.2, 0.3])

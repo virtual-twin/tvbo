@@ -10,15 +10,15 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 @pytest.fixture
 def study(tmp_path):
     """A loss trajectory, and an analysis holding three correlations by score."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)
@@ -134,7 +134,7 @@ def test_an_order_on_a_free_standing_key_is_refused(study):
 
 def test_a_label_binding_is_a_dependency_of_the_figure():
     """The workflow waits for the result a key entry prints, as it waits for the result a layer plots."""
-    from tvbo.adapters.figure_workflow import _panel_bindings
+    from tvbo.report.figures.workflow import _panel_bindings
 
     used = P.DataRef(analysis="scores")
     panel = _figure([_line(label="{spearman:.2f}", label_used=used)], legend=True).panels["a"]
@@ -144,8 +144,8 @@ def test_a_label_binding_is_a_dependency_of_the_figure():
 @pytest.fixture
 def variants(study):
     """Two curves of one analysis, stored under text labels, beside the question a third result was selected at."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=study)
     xr.Dataset(
@@ -268,7 +268,7 @@ def test_a_key_naming_panels_is_refused_beside_typed_entries_or_an_unknown_panel
 
 def test_the_bindings_of_a_title_and_of_keyed_labels_are_inputs_of_the_figure(variants):
     """A workflow stages what a title and a label read, as it does what a layer draws."""
-    from tvbo.adapters.figure_workflow import _figure_bindings
+    from tvbo.report.figures.workflow import _figure_bindings
 
     figure = _with_key(P.Legend(panels=["a"]), title="Q#{question:.0f}", title_used=P.DataRef(analysis="hard"))
     assert {str(ref.analysis) for ref in _figure_bindings(figure)} == {"variants", "hard"}

@@ -6,7 +6,7 @@ The solver records state variables followed by the auxiliaries that were actuall
 import pytest
 
 from tvbo import Dynamics
-from tvbo.templates.tvboptim.utils import (
+from tvbo.generate.backends.tvboptim.utils import (
     format_channel_index,
     resolve_model_output_indices,
 )

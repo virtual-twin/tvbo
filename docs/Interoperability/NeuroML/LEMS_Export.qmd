@@ -20,7 +20,7 @@ This tutorial walks through the complete LEMS export workflow for three represen
 
 ```{python}
 from tvbo import Dynamics
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 fhn = Dynamics.from_db("Generic2dOscillator")
 adapter = NeuroMLAdapter(fhn)
@@ -138,7 +138,7 @@ The `c_pop0` DerivedParameter is the coupling term that appears in the network n
 
 ```{python}
 from tvbo import SimulationExperiment
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 exp = SimulationExperiment.from_string("""
 label: Generic2dOscillator LEMS Export
@@ -367,4 +367,4 @@ A complete TVBO → LEMS export produces this XML skeleton:
 : The TVBO template generates self-contained LEMS, not standard NeuroML XML. It does not use `<neuroml>` as the root element — `<Lems>` is the root. Use `jnml` directly, not `pynml_run_neuroml2_lems`.
 
 **Missing units dimension**
-: If a parameter has `unit: "mA/cm2"` that isn't in the lookup table, the dimension falls back to `"none"`. Extend `UNITS` in `tvbo/adapters/neuroml.py` or map it in your YAML with a known unit string.
+: If a parameter has `unit: "mA/cm2"` that isn't in the lookup table, the dimension falls back to `"none"`. Extend `UNITS` in `tvbo/generate/backends/neuroml/adapter.py` or map it in your YAML with a known unit string.

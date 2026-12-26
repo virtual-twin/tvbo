@@ -12,7 +12,7 @@ import xarray as xr
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.templates.tvboptim.utils import observation_dims  # noqa: E402
+from tvbo.generate.backends.tvboptim.utils import observation_dims  # noqa: E402
 
 _SPEC = """
 id: 1

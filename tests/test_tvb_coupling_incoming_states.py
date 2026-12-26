@@ -172,7 +172,7 @@ def test_tvb_refuses_a_local_state_it_does_not_gather():
 def test_a_class_rendered_alone_reads_the_row_of_the_state_each_input_names_and_refuses_a_couplings_own_row():
     """Without its coupling a model reads the array TVB fills, one row per state it transmits; a row a coupling's `outsym` declares is known only with that coupling."""
     from tvbo import Dynamics
-    from tvbo.templates.base.utils import coupling_array_rows
+    from tvbo.generate.printing.template_helpers import coupling_array_rows
 
     states = {name: {"equation": {"rhs": "c_a + c_b"}, "coupling_variable": True} for name in ("a", "b")}
     crossed = Dynamics(name="Crossed", state_variables=states, coupling_inputs={"c_a": {"state": "b"}, "c_b": {"state": "a"}})

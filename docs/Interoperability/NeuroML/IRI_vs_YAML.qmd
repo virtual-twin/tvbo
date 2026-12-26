@@ -182,7 +182,7 @@ Run both experiments with jNeuroML and confirm the traces are identical.
 ```{python}
 import sys, os
 sys.path.insert(0, os.path.join(os.path.abspath("."), "examples"))
-from tvbo.adapters.neuroml import run_lems_example
+from tvbo.generate.backends.neuroml.adapter import run_lems_example
 import numpy as np
 
 # Run the database version which uses the IRI — it matches the canonical

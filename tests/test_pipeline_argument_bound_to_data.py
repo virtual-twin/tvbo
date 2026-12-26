@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from tvbo import Coupling, Dynamics, Network, Observation, SimulationExperiment
-from tvbo.datamodel import Argument, DataRef
+from tvbo.specify.datamodel import Argument, DataRef
 
 pytestmark = pytest.mark.backend_tvboptim
 

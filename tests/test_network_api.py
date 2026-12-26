@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from tvbo import Network
 from tvbo.api.network_api import router
-from tvbo.data.registry import stem_entities
+from tvbo.explore.database import stem_entities
 
 BASE_URL = "http://testserver"
 API = "/api/v1/networks"

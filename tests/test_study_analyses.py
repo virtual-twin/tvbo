@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis
-from tvbo.utils.study_layout import study_path
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources.study_layout import study_path
 
 
 @pytest.fixture
@@ -127,7 +128,7 @@ def test_a_transient_analysis_feeds_its_reader_and_leaves_nothing_under_the_stud
 
 def test_a_transient_analysis_is_neither_missing_nor_stale(tmp_path, calls):
     """The manifest's staleness pass skips it: there is no container to be missing, and its readers re-run it."""
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     table = _analysis("table", "spectrum", {"n": {"value": 5}}, persist=False)
     reduction = _analysis("total", "total", {"power": {"used": {"analysis": "table", "output": "power"}}})
@@ -258,7 +259,7 @@ def test_a_sourced_argument_arrives_labelled_not_bare(tmp_path, calls):
 def test_the_container_name_is_a_legal_bids_filename(tmp_path, calls):
     """A name with an underscore in it is not a BIDS entity value, so the writer must not emit one.
 
-    The writer and ``tvbo validate study`` read the same rule from :func:`tvbo.adapters.bids.entity_value`; when this path spelled the name itself, an analysis called ``calcium_c10`` wrote a container the validator rejected.
+    The writer and ``tvbo validate study`` read the same rule from :func:`tvbo.share.bids.entity_value`; when this path spelled the name itself, an analysis called ``calcium_c10`` wrote a container the validator rejected.
     """
     from tvbo.cli.validate import _entity_problems
 
@@ -288,8 +289,8 @@ def test_locate_analysis_container_names_the_fix_when_it_has_not_run(tmp_path):
 
 def test_a_figure_layer_binds_an_analysis_by_name(tmp_path, calls):
     """``used: {analysis: …}`` resolves to the same container the run wrote."""
-    from tvbo.adapters import bsplot
-    from tvbo.datamodel import DataRef
+    from tvbo.report.figures import bsplot
+    from tvbo.specify.datamodel import DataRef
 
     study_dir = tmp_path / "study"
     results = study_path("results", root=study_dir)
@@ -551,7 +552,7 @@ def _from_network(tmp_path, source, name, labels, aliases=None, **declared):
 
 
 def _cohorts(tmp_path):
-    from tvbo.datamodel import Dataset
+    from tvbo.specify.datamodel import Dataset
 
     return [
         Dataset(dataset_id=name, bids_root=str(tmp_path / name), cohorts=[{"cohort_id": name, "members": ["01"]}])
@@ -903,7 +904,7 @@ def test_naming_an_analysis_pulls_in_only_the_inputs_that_are_missing(calls):
 
     An input that already has a container is left alone — recomputing it is what the caller chose not to do. One that has never been produced is pulled in, transitively, because it cannot be read.
     """
-    from tvbo.data.analysis_io import analysis_closure
+    from tvbo.run.analysis.analysis_io import analysis_closure
 
     analyses = [
         _analysis("basis", "spectrum", {"n": {"used": {"experiment": 1, "output": "w"}}}),

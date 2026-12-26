@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data.experiment_result_io import result_tree
-from tvbo.data.types import ExperimentResult
+from tvbo.run.results.io import result_tree
+from tvbo.run.results.types import ExperimentResult
 
 FITTED = {
     "dynamics": {"a": np.array([0.06, 0.05]), "b": np.array([0.05, 0.05])},

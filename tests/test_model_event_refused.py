@@ -10,7 +10,7 @@ import re
 import pytest
 
 from tvbo import Dynamics, SimulationExperiment
-from tvbo.semantics import refuse_unsupported
+from tvbo.specify.elaboration import refuse_unsupported
 
 from .refusals import lacking, listing, refuses
 

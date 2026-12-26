@@ -14,10 +14,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.adapters import bsplot_distributions as panels
-from tvbo.adapters.bsplot import CUSTOM_PANELS, _panel_opts
-from tvbo.adapters.bsplot_distributions import histogram_panel, joint_density_panel
-from tvbo.datamodel import Panel
+from tvbo.report.figures import distributions as panels
+from tvbo.report.figures.bsplot import CUSTOM_PANELS, _panel_opts
+from tvbo.report.figures.distributions import histogram_panel, joint_density_panel
+from tvbo.specify.datamodel import Panel
 
 
 @pytest.fixture

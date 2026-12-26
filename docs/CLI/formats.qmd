@@ -2,7 +2,7 @@
 title: "tvbo formats"
 ---
 
-List every registered I/O format. The registry is open: any package can register a new format by importing `tvbo.export.registry.register(...)` at module load.
+List every registered I/O format. The registry is open: any package can register a new format by importing `tvbo.generate.formats.registry.register(...)` at module load.
 
 ## Synopsis
 
@@ -23,7 +23,7 @@ tvbo formats [--json]
 
 ## Built-in formats
 
-The following ship with `tvbo` (the registry is populated at first import of `tvbo.export.formats`):
+The following ship with `tvbo` (the registry is populated at first import of `tvbo.generate.formats.builtin`):
 
 | Key | Extension | Type | Notes |
 |-----|-----------|------|-------|

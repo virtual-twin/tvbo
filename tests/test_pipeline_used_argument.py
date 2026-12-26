@@ -1,6 +1,6 @@
 """A pipeline-step argument bound with `used:` to a network's array reads that array, embedded in the generated tvboptim code as a module constant.
 
-The reference is resolved when the code is generated, through the one DataRef resolver (:func:`tvbo.data.dataref.resolve_dataref`), and written into the script as the network's edge matrices are, so a run and a kit's frozen script need neither the network file nor the tvbo database. The curated `tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat` declares the empirical FCD histogram `fcd_hist` as a network array; the tests compare what the code embeds and computes with the array its companion file stores.
+The reference is resolved when the code is generated, through the one DataRef resolver (:func:`tvbo.specify.sources.dataref.resolve_dataref`), and written into the script as the network's edge matrices are, so a run and a kit's frozen script need neither the network file nor the tvbo database. The curated `tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat` declares the empirical FCD histogram `fcd_hist` as a network array; the tests compare what the code embeds and computes with the array its companion file stores.
 """
 
 import ast

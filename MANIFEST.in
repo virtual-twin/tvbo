@@ -4,4 +4,4 @@ recursive-include data *
 recursive-include tvbo *
 recursive-exclude tvbo *.pyc
 recursive-include tvbo/data *
-recursive-include tvbo/templates *
+recursive-include tvbo/generate/backends *

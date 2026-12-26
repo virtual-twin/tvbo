@@ -16,8 +16,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 FIELD = np.linspace(-0.5, 0.3, 36).reshape(6, 6)
 """The field the bar keys; its limits, read from the data, are the bar's two ends."""
@@ -33,8 +33,8 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding one container with a single 2-D output, where the layout record says an analysis result lives."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"corr": (("node", "node2"), FIELD)}, coords={"node": np.arange(6), "node2": np.arange(6)})
     results = study_path("results", root=tmp_path)

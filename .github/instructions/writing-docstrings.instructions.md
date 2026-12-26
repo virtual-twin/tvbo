@@ -13,7 +13,7 @@ def render_code(experiment: SimulationExperiment, format: str = "jax") -> str:
     """Render the simulator code for *experiment* without executing it.
 
     Useful for debugging or for running the kernel outside TVBO. Supported
-    formats are listed in [`tvbo.codegen.registry`](../codegen/registry.qmd).
+    formats are listed in [`tvbo.generate.printing.registry`](../codegen/registry.qmd).
 
     Args:
         experiment: The `SimulationExperiment` to render.
@@ -318,4 +318,4 @@ Run before any PR that touches the API.
 - `writing-code` — general coding discipline
 - `running-simulations`, `writing-models` — example skills with concise, link-rich content
 - The quartodoc rendering tests show what good output looks like: open
-  `docs/api/utils/report.qmd` for the rendered form of `tvbo/utils/report.py`'s docstrings.
+  `docs/api/report/document/report.qmd` for the rendered form of `tvbo/report/document/report.py`'s docstrings.

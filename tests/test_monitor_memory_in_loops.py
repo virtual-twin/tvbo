@@ -9,11 +9,11 @@ import pytest
 import yaml
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.utils.source import loading_from
+from tvbo.specify.sources.origin import loading_from
 
 pytestmark = pytest.mark.backend_tvboptim
 
-_FIC_EIB = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_FIC_EIB = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
 def _render(kernel_duration=None, bold=None):

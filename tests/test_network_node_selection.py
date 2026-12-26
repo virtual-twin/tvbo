@@ -18,9 +18,9 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network, SimulationExperiment  # noqa: E402
-from tvbo.data import matrix_io  # noqa: E402
-from tvbo.data.matrix_io import write_matrix  # noqa: E402
-from tvbo.datamodel import Dataset  # noqa: E402
+from tvbo.specify.sources import matrix_io  # noqa: E402
+from tvbo.specify.sources.matrix_io import write_matrix  # noqa: E402
+from tvbo.specify.datamodel import Dataset  # noqa: E402
 from tvbo.run.study import rebuild_invalidated  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
@@ -498,7 +498,7 @@ _PRODUCERS = "import numpy as np\n\ndef square(n):\n    return np.ones((int(n), 
 
 def test_a_produced_layer_has_to_come_in_the_selected_count(stored, tmp_path, monkeypatch):
     """A layer a `producer:` computes is served when it has a row for each kept node and refused, with both counts, when it is built for another number of nodes."""
-    from tvbo.data import param_io
+    from tvbo.specify.sources import param_io
 
     (tmp_path / "selection_producers.py").write_text(_PRODUCERS)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -776,7 +776,7 @@ def test_a_kit_carries_the_selected_network(stored, tmp_path):
 
 
 def test_the_record_holds_the_slot():
-    from tvbo.utils.source import as_written
+    from tvbo.specify.sources.origin import as_written
 
     with as_written():
         record = Network(node_selection={"keep": ["A"]})

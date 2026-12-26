@@ -18,8 +18,8 @@ import pytest
 jax.config.update("jax_enable_x64", True)
 
 from tvbo.classes.observation import Observation as CuratedObservation
-from tvbo.data.types import Bunch
-from tvbo.datamodel import (
+from tvbo.run.results.types import Bunch
+from tvbo.specify.datamodel import (
     DerivedParameter,
     DerivedVariable,
     Dynamics,
@@ -28,7 +28,7 @@ from tvbo.datamodel import (
     Observation,
     StateVariable,
 )
-from tvbo.templates.tvboptim.utils import (
+from tvbo.generate.backends.tvboptim.utils import (
     _assert_transient_on_sample_grid,
     assert_measured_window_is_stable,
     observation_dims,

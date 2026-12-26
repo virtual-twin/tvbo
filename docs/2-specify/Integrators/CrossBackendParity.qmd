@@ -130,7 +130,7 @@ Its step is 2^-13 s, the model's own clock, so each tract's delay and the durati
 
 ## Reference: full parity test
 
-The script lives at `tests/functional/test_simulation_backends_*.py`. The helper above (`strip_stochastics`) is the minimal kernel of those tests and is suitable for ad-hoc verification on any YAML in `tvbo/database/studies/` or `docs/Replication/`.
+The script lives at `tests/functional/test_simulation_backends_*.py`. The helper above (`strip_stochastics`) is the minimal kernel of those tests and is suitable for ad-hoc verification on any YAML in `tvbo/explore/database/studies/` or `docs/Replication/`.
 
 ## See also
 

@@ -16,9 +16,9 @@ import xarray as xr
 from scipy.spatial import ConvexHull
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures import bsplot
+from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 _SQUARE_FACES = np.array([[0, 1, 2], [1, 3, 2]])

@@ -11,8 +11,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo import SimulationExperiment, templates
-from tvbo.datamodel import Observation
+from tvbo import SimulationExperiment
+from tvbo.generate import templates
+from tvbo.specify.datamodel import Observation
 
 from .test_subsample_phase import _stamps_and_y
 from .test_tvb_observation_declared_key import OBSERVED, _assert_subsampled, _spec

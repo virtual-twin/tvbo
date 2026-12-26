@@ -10,8 +10,8 @@ import xarray as xr
 
 pytest.importorskip("jax")
 
-from tvbo.data import analysis_io  # noqa: E402
-from tvbo.data.analysis_io import render_tvboptim  # noqa: E402
+from tvbo.run.analysis import analysis_io  # noqa: E402
+from tvbo.run.analysis.analysis_io import render_tvboptim  # noqa: E402
 
 
 class _Eq:
@@ -120,7 +120,7 @@ def test_a_sweep_compiles_a_kernel_per_fixed_value_and_one_for_every_traced_gain
 
 
 def test_an_analysis_sweeps_the_value_that_selects_the_formula():
-    from tvbo.datamodel import Analysis
+    from tvbo.specify.datamodel import Analysis
 
     analysis = Analysis(
         name="window",

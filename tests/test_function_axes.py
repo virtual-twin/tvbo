@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 
 from tvbo.classes.optimization import fitted_dims
-from tvbo.codegen.dims import EDGE_DIMS, declared_output_dims, expression_dims, shape_dims
-from tvbo.datamodel import OutputDims
-from tvbo.parse.expression import array_syntax, parse_eq
+from tvbo.specify.elaboration.dims import EDGE_DIMS, declared_output_dims, expression_dims, shape_dims
+from tvbo.specify.datamodel import OutputDims
+from tvbo.specify.equations.expression import array_syntax, parse_eq
 
 NODES = SimpleNamespace(network=SimpleNamespace(node_labels=["A", "B", "C"]), dynamics=None, coupling=None)
 
@@ -196,7 +196,7 @@ def _experiment(fcd_dims="", extra=""):
 
 
 def _observation_dims(**spec):
-    from tvbo.templates.tvboptim.utils import observation_dims
+    from tvbo.generate.backends.tvboptim.utils import observation_dims
 
     return observation_dims(_experiment(**spec))
 
@@ -205,7 +205,7 @@ def test_take_lies_on_the_axes_and_labels_of_its_indices():
     """The frequency of each node's peak lies on the node axis argmax leaves, labelled by the node labels, not on the frequencies it reads."""
     pytest.importorskip("jax")
     xr = pytest.importorskip("xarray")
-    from tvbo.data.analysis_io import render_tvboptim
+    from tvbo.run.analysis.analysis_io import render_tvboptim
 
     freqs = np.array([1.0, 2.0, 4.0, 8.0])
     psd = xr.DataArray(
@@ -341,7 +341,7 @@ def test_a_pipeline_argument_carries_the_axes_of_what_it_binds():
 def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves_the_value_to_its_declaration():
     """A recorded model variable is its own column of the window; a list is no scalar, so a percentile over it is unknown; an equation step after a curated function reads that function's `output_dims` and renders a named axis of them; an aggregation after the pipeline leaves a declaration of what it collapses to unrefused; a declared Lyapunov analysis still names its vector."""
     experiment = _experiment(extra=READINGS)
-    from tvbo.templates.tvboptim.utils import observation_axes
+    from tvbo.generate.backends.tvboptim.utils import observation_axes
 
     dims, reads, _ = observation_axes(experiment)
     assert dims["sync_x"] == EDGE_DIMS
@@ -357,7 +357,7 @@ def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves
     ("value", "axes"), [(3, ()), ("2.5", ()), ([5, 95], None), ({"a": 1}, None), ("data_source.gain", None)]
 )
 def test_a_bound_value_is_a_scalar_only_where_it_is_a_number(value, axes):
-    from tvbo.templates.tvboptim.utils import _bound_axes
+    from tvbo.generate.backends.tvboptim.utils import _bound_axes
 
     assert _bound_axes(value, {}, {}) == axes
 
@@ -374,14 +374,14 @@ def test_a_declaration_whose_rank_contradicts_what_is_computed_is_refused():
 
 def test_a_value_without_a_sweep_keeps_its_declared_axes():
     """Without swept axes the value is one cell's own, whatever length its first axis has."""
-    from tvbo.data.types import label_cells
+    from tvbo.run.results.types import label_cells
 
     assert label_cells(np.zeros((1, 3)), name="row", dims=("row", "node")).dims == ("row", "node")
 
 
 def _saved(root, **result):
     xr = pytest.importorskip("xarray")
-    from tvbo.data.types import ExperimentResult
+    from tvbo.run.results.types import ExperimentResult
 
     paths = ExperimentResult(source=NODES, **result).save(str(root), compress=False, record_only=False)
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
@@ -400,7 +400,7 @@ def test_a_single_fit_stores_its_free_parameters_on_their_own_axes(tmp_path):
 
 def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
     """A start drawn as one value per start, which the fit broadcasts over the parameter, lies on the start axis alone."""
-    from tvbo.data.types import OptimizationResult
+    from tvbo.run.results.types import OptimizationResult
     from tvbo.utils import Bunch
 
     starts = Bunch(
@@ -425,7 +425,7 @@ def test_a_multistart_fit_lays_each_parameter_on_its_own_axes(tmp_path):
 
 def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path, caplog):
     """An edge parameter started from one value per node is stored on placeholder axes with a warning, rather than losing the finished fit."""
-    from tvbo.data.types import OptimizationResult
+    from tvbo.run.results.types import OptimizationResult
     from tvbo.utils import Bunch
 
     starts = Bunch(
@@ -436,7 +436,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
         start={"coupling.C.w": np.ones((2, 3))},
     )
     fit = OptimizationResult(name="fit", state=None, starts=starts, parameter_dims={"coupling.C.w": EDGE_DIMS})
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
         ds = _saved(tmp_path, optimizations={"fit": fit})
     assert ds["optimization__fit__fitted__coupling__C__w"].dims == ("start", "repetition", *EDGE_DIMS)
     assert ds["optimization__fit__start__coupling.C.w"].dims == ("start", "coupling.C.w_d0")
@@ -447,7 +447,7 @@ def test_a_parameter_whose_rank_contradicts_its_layout_is_still_written(tmp_path
 
 
 def test_a_placeholder_axis_is_reported_when_saved(tmp_path, caplog):
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
         _saved(tmp_path, observations={"m": np.zeros((2, 3))})
     assert "1 variable(s) on placeholder axes" in caplog.text and "observation__m ('m_d0', 'm_d1')" in caplog.text
 
@@ -457,7 +457,7 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
     pytest.importorskip("tvboptim")
     xr = pytest.importorskip("xarray")
 
-    with caplog.at_level(logging.WARNING, logger="tvbo.data.types"):
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.types"):
         paths = _experiment(extra=BINDINGS).run("tvboptim").save(str(tmp_path), compress=False, record_only=False)
     assert "placeholder axes" not in caplog.text
     with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:

@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import dataref as dr
+from tvbo.specify.sources import dataref as dr
 
 
 def _ref(**kw):

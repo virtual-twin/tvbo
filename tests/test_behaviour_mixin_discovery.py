@@ -19,12 +19,12 @@ from hatch_build import _behaviour_mixins  # noqa: E402
 
 def test_a_mixin_is_discovered_by_its_own_name():
     """``EventBehaviour`` attaches to ``Event``; there is nothing to register."""
-    assert _behaviour_mixins(_ROOT, _SCHEMA)["Event"] == "tvbo.behaviour.event.EventBehaviour"
+    assert _behaviour_mixins(_ROOT, _SCHEMA)["Event"] == "tvbo.specify.methods.event.EventBehaviour"
 
 
 def test_a_mixin_naming_no_schema_class_fails_the_build(tmp_path):
     """Otherwise it attaches to nothing and the helpers vanish with no error."""
-    package = tmp_path / "tvbo" / "behaviour"
+    package = tmp_path / "tvbo" / "specify" / "methods"
     package.mkdir(parents=True)
     (package / "bogus.py").write_text("class NotAClassBehaviour:\n    pass\n")
 

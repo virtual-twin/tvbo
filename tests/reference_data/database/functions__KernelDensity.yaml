@@ -34,4 +34,4 @@ arguments:
     value: scott
 callable:
   name: kernel_density
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

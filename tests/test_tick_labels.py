@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 NODES = ["L.A", "L.B", "R.A", "R.B"]
 SHORTEST = P.Theme(tick_format="shortest")
@@ -19,8 +19,8 @@ SHORTEST = P.Theme(tick_format="shortest")
 @pytest.fixture
 def study(tmp_path):
     """Runtime ratios of five models in two conditions, a series over a log-spaced count and a matrix over four named nodes."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {

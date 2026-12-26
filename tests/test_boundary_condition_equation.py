@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import tvbo_datamodel as dm
+from tvbo.specify.datamodel import tvbo_datamodel as dm
 
 
 def _experiment(bc_equation, tmp_path):

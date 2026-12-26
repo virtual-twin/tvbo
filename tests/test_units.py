@@ -1,8 +1,8 @@
 import pytest
 
 from tvbo import Dynamics
-from tvbo.datamodel import UnitEnum
-from tvbo.utils.units import normalize_unit, unit_to_symbol
+from tvbo.specify.datamodel import UnitEnum
+from tvbo.specify.units import normalize_unit, unit_to_symbol
 
 
 @pytest.mark.parametrize(

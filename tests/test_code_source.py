@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from tvbo.datamodel import pydantic as p
+from tvbo.specify.datamodel import pydantic as p
 from tvbo.utils import (
     _resolve_code_source,
     register_recipe_code_paths,

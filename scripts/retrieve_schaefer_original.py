@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.request import urlretrieve
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUT_DIR = ROOT / "tvbo" / "database" / "atlases" / "schaefer2018_original_mni"
+DEFAULT_OUTPUT_DIR = ROOT / "tvbo" / "explore" / "database" / "atlases" / "schaefer2018_original_mni"
 
 CBIG_BASE_URL = (
     "https://raw.githubusercontent.com/ThomasYeoLab/CBIG/master/"

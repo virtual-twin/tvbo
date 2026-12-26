@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.data import param_io
-from tvbo.datamodel import Callable, FunctionCall, Parameter
+from tvbo.specify.sources import param_io
+from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
 
 pytest.importorskip("h5py")
 
@@ -188,7 +188,7 @@ def _echo_positions(positions=None, hemi="lh"):
 
 def _network(n=3):
     from tvbo.classes.network import Network
-    from tvbo.datamodel import Coordinate, Node
+    from tvbo.specify.datamodel import Coordinate, Node
 
     nodes = [Node(id=i, label=f"n{i}", position=Coordinate(x=float(i), y=1.0, z=2.0)) for i in range(n)]
     return Network(label="net", nodes=nodes)
@@ -264,8 +264,8 @@ def _strength():
 
 def _ran(tmp_path, name):
     """The results directory a study run leaves after running analysis *name*, whose callable is this module's ``_<name>``."""
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis
 
     results = tmp_path / "results"
     analysis_io.run_analysis(Analysis(name=name, callable={"name": f"_{name}", "module": __name__}), results)

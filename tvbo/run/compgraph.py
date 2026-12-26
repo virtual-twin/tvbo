@@ -18,7 +18,7 @@ except ImportError:
 
 
 from tvbo.classes.observation import expand_to_4d
-from tvbo.data.types import TimeSeries
+from tvbo.run.results.types import TimeSeries
 
 
 def initialize_graph_states_with_history(G):
@@ -61,8 +61,8 @@ def coupling_transforms(model, coupling) -> CouplingTransforms:
     """
     from sympy import Symbol, lambdify
 
-    from tvbo.parse.expression import parse_eq
-    from tvbo.semantics.coupling import bind
+    from tvbo.specify.equations.expression import parse_eq
+    from tvbo.specify.elaboration.coupling import bind
     from tvbo.utils import initial_value
 
     binding = bind(model, coupling.fill_post_expression())
@@ -120,8 +120,8 @@ def node_coupling(model, couplings) -> NodeCoupling:
     Raises:
         ValueError: A coupling's post-transform yields fewer rows than an input reads from it.
     """
-    from tvbo.semantics.coupling import wiring
-    from tvbo.templates.base.utils import get_coupling_terms
+    from tvbo.specify.elaboration.coupling import wiring
+    from tvbo.generate.printing.template_helpers import get_coupling_terms
 
     inputs = get_coupling_terms(model)[1]
     pairs: dict[str, list[tuple[int, int]]] = {}
@@ -169,9 +169,9 @@ def integration_step(integration):
     """
     from sympy import Symbol, lambdify
 
-    from tvbo.adapters.base import BaseAdapter
-    from tvbo.datamodel import Integrator
-    from tvbo.parse.expression import parse_eq
+    from tvbo.generate.backends.base import BaseAdapter
+    from tvbo.specify.datamodel import Integrator
+    from tvbo.specify.equations.expression import parse_eq
 
     scheme = (
         integration if integration is not None else Integrator(method=BaseAdapter.declared_integration(None, "method"))
@@ -222,7 +222,7 @@ def simulate_graph_dynamics_with_delay(G, T, dt, integration=None, start=0.0):
 
     The update is synchronous: every node's afferent input is computed from the states at the start of the step before any node advances, so no node reads a neighbour's state from within the step. The input is read by every stage of the step, which is ``coupling_evaluation: per_step``; ``per_stage`` is refused wherever it would integrate another system (`coupling_evaluation_in_effect`).
     """
-    from tvbo.adapters.base import coupling_evaluation_in_effect
+    from tvbo.generate.backends.base import coupling_evaluation_in_effect
 
     if coupling_evaluation_in_effect(integration, G.number_of_nodes()) == "per_stage":
         raise NotImplementedError(

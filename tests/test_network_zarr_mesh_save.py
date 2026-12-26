@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from tvbo import Network
-from tvbo.data import network_io
+from tvbo.specify.sources import network_io
 
 VERTICES = np.arange(12, dtype="float32").reshape(4, 3) / 7
 ELEMENTS = np.array([[0, 1, 2], [1, 2, 3]], dtype="int32")

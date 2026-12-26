@@ -1,4 +1,4 @@
-"""Tests for the mechanics a phase-plane figure is drawn with: the vector field read from the experiment's own dynamics (`tvbo.plot.field`, `mark: stream`) and masses on springs (`kind: spring`).
+"""Tests for the mechanics a phase-plane figure is drawn with: the vector field read from the experiment's own dynamics (`tvbo.report.plot.field`, `mark: stream`) and masses on springs (`kind: spring`).
 
 The result container is written here, with the provenance sidecar an experiment run writes beside it, so the tests need no study on disk.
 """
@@ -11,10 +11,10 @@ import numpy as np
 import pytest
 import yaml
 
-import tvbo.datamodel.pydantic as P
+import tvbo.specify.datamodel.pydantic as P
 from tvbo import Dynamics
-from tvbo.adapters import bsplot
-from tvbo.plot import field
+from tvbo.report.figures import bsplot
+from tvbo.report.plot import field
 
 SPRING = {
     "name": "DampedSpring",

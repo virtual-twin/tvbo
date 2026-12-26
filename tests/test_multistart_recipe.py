@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import DataRef, OptimizationStarts, Range
+from tvbo.specify.datamodel import DataRef, OptimizationStarts, Range
 
-_EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 
 
 def _rww(starts=None, depends_on=None, max_iterations=2, grid_n=None):

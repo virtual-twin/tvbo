@@ -67,7 +67,7 @@ def experiment(coupling: dict, key: str = NAME, events: dict | None = None) -> S
 
 def resolve(coupling: dict, key: str = NAME, events: dict | None = None):
     """The couplings a backend reads from the experiment :func:`experiment` builds, where a parameter nothing reads is refused."""
-    from tvbo.adapters.base import BaseAdapter
+    from tvbo.generate.backends.base import BaseAdapter
 
     return BaseAdapter(experiment(coupling, key, events)).resolve_couplings()
 
@@ -394,8 +394,8 @@ def test_naming_the_global_scaling_never_loads_the_ontology(monkeypatch):
     """A build whose curated coupling declares only ``tvbo:GlobalCouplingScaling`` recognises it by its IRI and never reads the ontology; the integrator's own ontology fill is stubbed out, since it reads the ontology for its own reasons."""
     import traceback
 
-    from tvbo.behaviour.integrator import IntegratorBehaviour
-    from tvbo.ontology import owl
+    from tvbo.specify.methods.integrator import IntegratorBehaviour
+    from tvbo.explore.ontology import owl
 
     loads = []
     real = owl._load_ontology
@@ -452,7 +452,7 @@ def test_the_python_backend_runs_the_default_post_expression(when):
 
 def lems_coupling(coupling: dict, key: str = NAME, after: bool = False) -> tuple[str, str, str]:
     """The post-expression `build_lems_context` hands the LEMS templates for *coupling* on two Linear nodes counted rather than listed, the network form the LEMS Coupling ComponentType is emitted for, then the ``gx`` and ``post`` that ComponentType renders; with *after*, the coupling is put on the network once the experiment is built."""
-    from tvbo.adapters.neuroml import NeuroMLAdapter, build_lems_context
+    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context
 
     network = {"number_of_nodes": 2, "coupling": {key: coupling_spec("x_j", "gx", name=key) if after else coupling}}
     exp = SimulationExperiment(
@@ -485,7 +485,7 @@ def test_the_lems_coupling_applies_the_declared_scaling_once(coupling, key, afte
 @pytest.mark.parametrize("events, unread", [(None, "'G'"), (trip("all_edges"), None)], ids=["unread", "read by an edge event"])
 def test_the_lems_context_refuses_what_nothing_reads_and_counts_an_edge_event(events, unread):
     """`build_lems_context` fills the coupling with the names the experiment's edge events read: a coupling put on the network after construction with an unread ``G`` is refused there, and a ``limit`` an edge event reads is not."""
-    from tvbo.adapters.neuroml import build_lems_context
+    from tvbo.generate.backends.neuroml.adapter import build_lems_context
 
     exp = experiment(coupling_spec("x_j", "gx"), events=events)
     exp.network.coupling[NAME] = Coupling(**coupling_spec("x_j", "gx", parameter("G" if unread else "limit", 2.0)))
@@ -498,7 +498,7 @@ def test_the_lems_context_refuses_what_nothing_reads_and_counts_an_edge_event(ev
 
 def test_the_lems_context_refuses_a_post_expression_written_by_branches_alone():
     """The LEMS Coupling ComponentType takes one expression for ``post``, so a post-expression declared only by branches is refused, naming the coupling, rather than rendered as ``None``."""
-    from tvbo.adapters.neuroml import build_lems_context
+    from tvbo.generate.backends.neuroml.adapter import build_lems_context
 
     spec = coupling_spec("x_j", None, parameter("K", 2.0, SCALING))
     spec["post_expression"] = {

@@ -91,8 +91,8 @@ docs/datamodel
 docs/_site_libs
 .quarto
 docs/_freeze
-tvbo/database/_extra
-tvbo/database/_extra
+tvbo/explore/database/_extra
+tvbo/explore/database/_extra
 manuscript/_notes
 
 manuscript
@@ -114,8 +114,8 @@ _check_*
 docs/Interoperability/Pyrates/_*
 pyrates_run.py
 pyrates_run_*.py
-tvbo/database/studies/**/*.md
-tvbo/database/studies/**/*.png
+tvbo/explore/database/studies/**/*.md
+tvbo/explore/database/studies/**/*.png
 # AUTO-07p continuation artifacts: the generated equation source and everything compiled from it, named after whichever model the page continues.
 c.ivp
 *.f90
@@ -124,17 +124,17 @@ c.ivp
 *.o
 fort.[0-9]*
 docs/Interoperability/BIDS/derivatives/
-# Atlas parcellation volumes are build artifacts rather than tracked files, consolidated under tvbo/database/atlases; the Desikan-Killiany raster is tracked because a curated figure's volume panel reads it, no fetch produces it and templateflow carries no volume segmentation for this template, so a fresh checkout could not draw that figure at all.
-tvbo/database/atlases/*.nii.gz
-!tvbo/database/atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg.nii.gz
+# Atlas parcellation volumes are build artifacts rather than tracked files, consolidated under tvbo/explore/database/atlases; the Desikan-Killiany raster is tracked because a curated figure's volume panel reads it, no fetch produces it and templateflow carries no volume segmentation for this template, so a fresh checkout could not draw that figure at all.
+tvbo/explore/database/atlases/*.nii.gz
+!tvbo/explore/database/atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg.nii.gz
 # Non-BIDS Schaefer generation source (regenerable download; used only by scripts/).
-tvbo/database/atlases/schaefer2018_original_mni
+tvbo/explore/database/atlases/schaefer2018_original_mni
 replication_studies
 
 _archive/database
 
 # Compiled Mako templates
-tvbo/templates/modules/*.py.mako.py
+tvbo/generate/backends/modules/*.py.mako.py
 # Underscore-prefixed files there are run artifacts, except the suite runner and the record the gallery table reads.
 docs/Interoperability/NeuroML/examples/_*.*
 !docs/Interoperability/NeuroML/examples/_run_all_examples.py
@@ -149,10 +149,10 @@ graphify-out
 # Generated LinkML datamodel — produced at build time by hatch_build.py (and by
 # `make gen-linkml` for a from-source checkout). Not tracked so it never conflicts
 # on merges or drifts from schema/tvbo_datamodel.yaml.
-tvbo/datamodel/pydantic.py
-tvbo/datamodel/tvbo_datamodel.schema.json
-tvbo/datamodel/dialect_tables.py
-tvbo/datamodel/_stamp.py
+tvbo/specify/datamodel/pydantic.py
+tvbo/specify/datamodel/tvbo_datamodel.schema.json
+tvbo/specify/datamodel/dialect_tables.py
+tvbo/specify/datamodel/_stamp.py
 
 # Derived ontology, rebuilt by `make gen-owl` / `gen-shacl` / `gen-abox` / `gen-merged`; untracked so it cannot lag its sources, and so a new linkml changes the output without changing the index.
 ontology/tvb-o-struct.owl

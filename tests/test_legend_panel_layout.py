@@ -14,8 +14,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 @pytest.fixture(autouse=True)
@@ -136,8 +136,8 @@ def test_a_movie_checks_its_key_on_its_first_frame_only(tmp_path, monkeypatch):
     import numpy as np
     import xarray as xr
 
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)

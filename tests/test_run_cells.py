@@ -11,8 +11,8 @@ from typer.testing import CliRunner
 
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
-from tvbo.data.types import reassemble_experiment_results
-from tvbo.datamodel import Exploration, ExplorationAxis, Noise, Parameter, Timing
+from tvbo.run.results.types import reassemble_experiment_results
+from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, Timing
 from tvbo.run import study as study_run
 from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.workflow import gathered_axes, plan
@@ -20,7 +20,7 @@ from tvbo.utils import coerce_value
 
 xr = pytest.importorskip("xarray")
 
-_EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 _SEED = "execution.random_seed"
 _W = "ReducedWongWang.w"
 _THREADS = "execution.n_threads"
@@ -306,7 +306,7 @@ def test_an_optimization_starting_from_the_cells_is_refused(tmp_path):
 
 
 def test_a_start_from_a_gathered_whole_run_source_is_refused_naming_it(tmp_path):
-    from tvbo.datamodel import InitialState
+    from tvbo.specify.datamodel import InitialState
 
     path = _gather(tmp_path, (0, 4, True), (3, 2, False))
     exp = _rww()
@@ -395,8 +395,8 @@ def test_the_gather_stacks_every_cell_on_the_axis_and_pads_the_shorter_runs(tmp_
 
 
 def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
-    from tvbo.data.dataref import resolve_dataref
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
+    from tvbo.specify.datamodel import DataRef
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     for i, seed in enumerate((0, 3)):
@@ -414,8 +414,8 @@ def test_a_reference_to_one_cell_reads_back_what_the_cell_wrote(tmp_path):
 
 def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_length(tmp_path):
     """A history the writer stored on `<variable>__iteration` is read back on `iteration`, and the gather's padding mask for that axis is renamed with it, so the cell keeps the iterations it holds."""
-    from tvbo.data.dataref import resolve_dataref
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
+    from tvbo.specify.datamodel import DataRef
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     for seed, n in ((0, 4), (3, 2)):
@@ -428,8 +428,8 @@ def test_a_reference_to_one_cell_reads_a_history_on_a_prefixed_axis_at_its_own_l
 
 
 def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refused(tmp_path):
-    from tvbo.data.dataref import resolve_dataref
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
+    from tvbo.specify.datamodel import DataRef
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     with pytest.raises(
@@ -445,8 +445,8 @@ def test_a_whole_read_along_an_axis_the_cells_hold_at_different_extents_is_refus
 
 
 def test_a_read_of_an_output_some_cells_never_wrote_is_refused_naming_them(tmp_path):
-    from tvbo.data.dataref import resolve_dataref
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
+    from tvbo.specify.datamodel import DataRef
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     out = tmp_path / "out"
@@ -482,7 +482,7 @@ _MEDIAN_ARGUMENTS = {
 
 def _median_of_seeds(**invocation):
     """The median of the loss of the gathered seeds against their wall time on a grid of 5 times, the function given by *invocation*."""
-    from tvbo.datamodel import Analysis
+    from tvbo.specify.datamodel import Analysis
 
     return Analysis(name="median", arguments=_MEDIAN_ARGUMENTS, **invocation)
 
@@ -492,8 +492,8 @@ _HISTORY = {"experiment": 2, "output": "algorithm__tune__history__count"}
 
 def _seen(tmp_path, sel=None, arguments=None, **slots):
     """What :func:`received` is handed of the gathered integer history, read with *sel*, or of *arguments*, by an analysis with *slots* that declares it skips the padding along the seeds unless they declare otherwise."""
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis
 
     SEEN.clear()
     analysis = Analysis(
@@ -507,14 +507,14 @@ def _seen(tmp_path, sel=None, arguments=None, **slots):
 
 
 def _unmarked(da) -> bool:
-    from tvbo.data.dataref import CELL_DTYPE, carries_padding
+    from tvbo.specify.sources.dataref import CELL_DTYPE, carries_padding
 
     return not carries_padding(da) and CELL_DTYPE not in da.attrs
 
 
 def test_a_function_that_skips_padding_takes_each_series_of_the_cells_at_its_own_length(tmp_path):
     """`SharedGridMedian` declares that it skips the padding of the cells along `across`, so its read of two seeds that stopped after 4 and 2 steps is not refused: it gives the median of each seed's own loss, interpolated onto the stretch of time both cover."""
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     path = analysis_io.run_analysis(_median_of_seeds(iri="tvbo:functions/SharedGridMedian"), tmp_path / "out")
@@ -532,10 +532,10 @@ def test_a_function_that_skips_padding_takes_each_series_of_the_cells_at_its_own
 
 def test_a_function_that_declares_no_skipping_is_still_refused_the_padding_of_the_cells(tmp_path):
     """The callable of `SharedGridMedian` stated without its record declares nothing, so its read across the two seeds reaches the padding of the shorter one and is refused."""
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
-    analysis = _median_of_seeds(callable={"module": "tvbo.analysis.statistics", "name": "shared_grid_median"})
+    analysis = _median_of_seeds(callable={"module": "tvbo.run.analysis.statistics", "name": "shared_grid_median"})
     with pytest.raises(ValueError, match=r"hold 'step' at different extents"):
         analysis_io.run_analysis(analysis, tmp_path / "out")
 
@@ -597,7 +597,7 @@ def test_an_analysis_mapped_over_other_cells_hands_a_function_that_skips_padding
 
 def _curated_sweep(*functions, **slots):
     """The arguments of the median of the gathered seeds (:func:`_median_of_seeds`) handed to each of the curated *functions*, `Reduce` among them taking the mean along `dim`."""
-    from tvbo.datamodel import Analysis
+    from tvbo.specify.datamodel import Analysis
 
     mean = {"statistic": {"value": "mean"}} if "tvbo:functions/Reduce" in functions else {}
     return Analysis(
@@ -610,8 +610,8 @@ def _curated_sweep(*functions, **slots):
 
 def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_own_function_declares(tmp_path, monkeypatch):
     """Over two seeds that stopped after 4 and 2 steps, the cell of `SharedGridMedian`, which skips the padding along `across`, takes the loss with NaN behind the shorter seed, and the cell of `Reduce`, which declares nothing, is refused it, before any cell is computed. An analysis that declares the skipping for every function of its sweep is refused, since the declaration is each function's."""
-    from tvbo.analysis import statistics
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import statistics
+    from tvbo.run.analysis import analysis_io
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     handed = []
@@ -632,10 +632,10 @@ def test_each_cell_of_a_sweep_over_curated_functions_reads_the_padding_as_its_ow
 
 
 def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_functions_read(tmp_path):
-    """`tvbo validate study` reads the arguments of a sweep over curated functions as its run does, in the reading of each function (:func:`tvbo.data.analysis_io.prepare_calls`): over the two seeds that stopped after 4 and 2 steps, a sweep over `SharedGridMedian`, which skips the padding along `across`, passes, and one with `Reduce` beside it, which declares nothing, is listed for each argument that reaches the padding, `values` and `times`, as its run is refused at the first."""
+    """`tvbo validate study` reads the arguments of a sweep over curated functions as its run does, in the reading of each function (:func:`tvbo.run.analysis.analysis_io.prepare_calls`): over the two seeds that stopped after 4 and 2 steps, a sweep over `SharedGridMedian`, which skips the padding along `across`, passes, and one with `Reduce` beside it, which declares nothing, is listed for each argument that reaches the padding, `values` and `times`, as its run is refused at the first."""
     from types import SimpleNamespace
 
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
 
@@ -653,9 +653,9 @@ def test_validate_reads_a_sweep_over_curated_functions_once_for_each_way_its_fun
 
 def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone(tmp_path, monkeypatch):
     """With `SharedGridMedian`'s `across` defaulting to the seeds, an analysis that leaves `across` to that default hands the function the ragged loss with NaN behind the shorter seed alike when it names the function by `iri` and when it sweeps over it."""
-    from tvbo.analysis import statistics
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis, dialect
+    from tvbo.run.analysis import statistics
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis, dialect
 
     curated = dialect.curated_entry
 
@@ -681,7 +681,7 @@ def test_a_curated_function_s_default_names_its_skipped_axis_in_a_sweep_as_alone
 
 def _registered(name: str, transform):
     """*transform* registered under *name* for the duration of a test, which is handed the name."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     bsplot.register_transform(name)(transform)
     yield name
@@ -747,8 +747,8 @@ def test_an_entry_of_skips_padding_along_that_names_no_axis_is_refused(tmp_path,
 
 
 def test_a_reference_to_a_cell_no_run_wrote_is_refused_rather_than_matched_to_the_nearest(tmp_path):
-    from tvbo.data.dataref import resolve_dataref
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.sources.dataref import resolve_dataref
+    from tvbo.specify.datamodel import DataRef
 
     _gather(tmp_path, (0, 4, True), (3, 2, False))
     with pytest.raises(KeyError, match=r"no cell at execution.random_seed = 2.*hold \[0, 3\]"):
@@ -951,8 +951,8 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
 
 def _figure_on_cells(tmp_path, *, sel=None, transform=None, ref_transform=None):
     """A one-panel figure drawing the loss of two whole-run seeds that stopped after 3 and 2 steps, gathered into the experiment's container under the study layout of *tmp_path*, its layer's *transform* and its reference's *ref_transform* as named."""
-    import tvbo.datamodel.pydantic as P
-    from tvbo.utils.study_layout import study_path
+    import tvbo.specify.datamodel.pydantic as P
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     parts = []
@@ -988,7 +988,7 @@ def _drawn(tmp_path, figure):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     namespace: dict = {}
     exec(compile(bsplot.render_code(figure, base_dir=tmp_path), "<emitted>", "exec"), namespace)
@@ -1007,7 +1007,7 @@ def _drawn(tmp_path, figure):
 )
 def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
     """A layer's transform reads the array whole, before the layer's selection, so it is refused wherever the array reaches padding, even where the selection made after it keeps to the extent every cell holds."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
     with pytest.raises(ValueError, match=r"'step'"):
@@ -1024,7 +1024,7 @@ def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_p
 
 def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
     """A reference's transform reads what its selection selected, so one within the extent every cell holds is drawn."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
 
     figure = _figure_on_cells(tmp_path, sel={"step": 1}, ref_transform=_seed_mean)
     drawn, namespace = _drawn(tmp_path, figure)

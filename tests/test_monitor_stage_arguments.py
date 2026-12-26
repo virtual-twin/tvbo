@@ -14,7 +14,7 @@ scipy_signal = pytest.importorskip("scipy.signal")
 
 from tvbo import SimulationExperiment, SimulationStudy
 from tvbo.run import study as study_run
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 

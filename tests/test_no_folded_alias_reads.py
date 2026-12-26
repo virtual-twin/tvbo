@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.datamodel import tvbo_datamodel as dm
-from tvbo.datamodel.dialect_tables import SLOT_ALIASES
+from tvbo.specify.datamodel import tvbo_datamodel as dm
+from tvbo.specify.datamodel.dialect_tables import SLOT_ALIASES
 
 ROOT = Path(__file__).resolve().parents[1] / "tvbo"
 
@@ -23,20 +23,20 @@ ACCESSORS = ("getattr", "slot", "_p")
 
 EXEMPT = {
     ("adapters/tvb.py", "sim.integrator", "dt"): "a TVB Simulator being imported FROM; its integrator owns `dt`",
-    ("templates/tvboptim/tvbo-tvboptim-experiment.py.mako", "_res", "dt"): "a tvboptim solution object, which owns `dt`",
+    ("tvbo-tvboptim-experiment.py.mako", "_res", "dt"): "a tvboptim solution object, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-observation.py.mako",
+        "tvbo-tvboptim-observation.py.mako",
         "_out",
         "dt",
     ): "what an external-class monitor returned, which owns `dt`",
-    ("templates/tvboptim/tvbo-tvboptim-experiment.py.mako", "sol", "dt"): "a tvboptim solution being trimmed, which owns `dt`",
+    ("tvbo-tvboptim-experiment.py.mako", "sol", "dt"): "a tvboptim solution being trimmed, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-experiment.py.mako",
+        "tvbo-tvboptim-experiment.py.mako",
         "measured",
         "dt",
     ): "a tvboptim solution being rejoined with its settle, which owns `dt`",
     (
-        "templates/tvboptim/tvbo-tvboptim-observation.py.mako",
+        "tvbo-tvboptim-observation.py.mako",
         "result",
         "dt",
     ): "the tvboptim solution handed to an external-class monitor, which owns `dt`",

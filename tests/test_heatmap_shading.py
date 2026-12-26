@@ -10,15 +10,15 @@ import pytest
 import xarray as xr
 from matplotlib.collections import QuadMesh
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 
 @pytest.fixture
 def study(tmp_path):
     """A study holding one 5 x 4 landscape over two swept parameters."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"loss": (("w", "G"), np.arange(20.0).reshape(5, 4))}, coords={"w": np.linspace(0, 1, 5), "G": np.linspace(0, 1, 4)}

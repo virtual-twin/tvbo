@@ -19,8 +19,8 @@ from matplotlib.colors import to_rgba
 
 bsplot = pytest.importorskip("bsplot")
 
-from tvbo.adapters import bsplot as adapter
-from tvbo.plot import palette
+from tvbo.report.figures import bsplot as adapter
+from tvbo.report.plot import palette
 
 PARCELS = np.array([-1, -1, 0, 0, 1, 1, 2, 2])
 """The region each vertex belongs to, -1 where none does."""

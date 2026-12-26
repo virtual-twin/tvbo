@@ -12,11 +12,11 @@ import xarray as xr
 from typer.testing import CliRunner
 
 import tvbo
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 from tvbo.cli import app
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.report import figure_caption
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.report.document.report import figure_caption
+from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Caption test
 citekey: captiontest
@@ -70,7 +70,7 @@ def test_a_placeholder_panel_states_no_number_and_a_panel_without_one_refuses_a_
 def test_a_caption_opens_with_the_published_item_the_figure_follows(tmp_path):
     figure = _figure(tmp_path, placeholder=True)
     assert not bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After")
-    figure.published_item = tvbo.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
+    figure.published_item = tvbo.specify.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
     assert bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After Fig. 1a of @Toy2000. Group means.")
 
 

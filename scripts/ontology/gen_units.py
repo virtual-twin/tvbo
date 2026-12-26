@@ -4,7 +4,7 @@ Transcribes the unit facts TVBO reasons about from QUDT rather than restating th
 
 - ``ontology/tvb-o-units.ttl`` — the semantic module merged into ``tvbo.owl``. Every ``UnitEnum`` value is described, by the IRI the schema ontology declares for it, with the QUDT facts it was vendored from: ``qudt:conversionMultiplier``, ``qudt:hasDimensionVector``, ``qudt:hasQuantityKind``, ``qudt:symbol`` and ``qudt:ucumCode``. A value QUDT publishes is its QUDT unit; a compound QUDT has no IRI for is the value under ``tvbo:UnitEnum``, with ``qudt:hasFactorUnit`` over vendored atoms, and its facts are *computed* from those atoms, never invented.
 
-- ``tvbo/data/ontology/unit_facts.json`` — the compiled projection ``tvbo.utils.units`` loads at runtime (stdlib ``json``, no rdflib on the hot path).
+- ``tvbo/explore/ontology/data/unit_facts.json`` — the compiled projection ``tvbo.specify.units`` loads at runtime (stdlib ``json``, no rdflib on the hot path).
 
 Two things here are authored by TVBO: ``DECOMPOSITIONS``, the factor-unit reading of the values QUDT publishes no IRI for, and ``UCUM_CODES``, the UCUM codes of the values whose QUDT record states none. Everything else — multiplier, dimension vector, quantity kind, symbol, UCUM code — is copied or derived from the atoms: a compound's UCUM code is its atoms' codes multiplied and divided.
 
@@ -31,7 +31,7 @@ from _schema import enum_member
 REPO = Path(__file__).resolve().parents[2]
 SCHEMA = REPO / "schema" / "units.yaml"
 TTL_OUT = REPO / "ontology" / "tvb-o-units.ttl"
-JSON_OUT = REPO / "tvbo" / "data" / "ontology" / "unit_facts.json"
+JSON_OUT = REPO / "tvbo" / "explore" / "ontology" / "data" / "unit_facts.json"
 
 QUDT_UNIT = "http://qudt.org/vocab/unit/"
 QUDT_FETCH = "https://qudt.org/vocab/unit/"

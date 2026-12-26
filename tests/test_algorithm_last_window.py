@@ -14,7 +14,7 @@ pytest.importorskip("tvboptim")
 xr = pytest.importorskip("xarray")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.data.types import AlgorithmResult, ExperimentResult  # noqa: E402
+from tvbo.run.results.types import AlgorithmResult, ExperimentResult  # noqa: E402
 from tvbo.utils import Bunch  # noqa: E402
 
 SPEC = """

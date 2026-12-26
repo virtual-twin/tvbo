@@ -12,10 +12,10 @@ import os
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-from tvbo.adapters.numcont import NumContAdapter, _warmup_to_steady_state
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
+from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter, _warmup_to_steady_state
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 
 BACKENDS = (BifurcationKitAdapter, NumContAdapter, PyRatesBifurcationAdapter)
 A = 1.0

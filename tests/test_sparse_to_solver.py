@@ -90,7 +90,7 @@ def test_stored_format_reads_the_header():
 def test_a_csr_store_reaches_the_solver_as_bcoo(no_densify):
     from jax.experimental.sparse import BCOO
 
-    from tvbo.adapters.tvboptim import solver_weights
+    from tvbo.generate.backends.tvboptim.adapter import solver_weights
 
     weights = solver_weights(_experiment("sparse").network)
     assert isinstance(weights, BCOO) and weights.nse == RING.nnz
@@ -113,7 +113,7 @@ def test_auto_follows_the_store():
 
 
 def test_auto_never_overrides_lengths_or_transforms():
-    from tvbo.adapters.tvboptim import solver_weights
+    from tvbo.generate.backends.tvboptim.adapter import solver_weights
 
     delayed = _experiment(coupling={"c": {**SPEC["network"]["coupling"]["c"], "delayed": True}})
     delayed.network.set_matrix("length", np.full((N, N), 10.0))
@@ -134,7 +134,7 @@ def test_sparse_against_lengths_or_transforms_is_refused_by_name():
 def test_the_standalone_graph_is_sparse_too(no_densify):
     from tvboptim.experimental.network_dynamics.graph import SparseGraph
 
-    from tvbo.adapters.tvboptim import to_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import to_tvboptim
 
     net = Network.from_matrix(RING, graph_representation="sparse")
     assert isinstance(to_tvboptim(net, delays=False, return_type="graph"), SparseGraph)

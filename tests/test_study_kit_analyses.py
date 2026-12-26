@@ -15,11 +15,11 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import figure_workflow as fw
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import workflow as fw
 from tvbo.cli import app
 from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
-from tvbo.data.analysis_io import container_path
+from tvbo.run.analysis.analysis_io import container_path
 from tvbo.run.study import results_root
 
 pytestmark = pytest.mark.backend_jax
@@ -181,7 +181,7 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "result_stem": "exp-2_result",
         "axes": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in _rule(smk, "exp_2")
 
 

@@ -121,7 +121,7 @@ def machine() -> dict[str, str]:
     """The machine this process runs on, as every timing record names it: its ``host`` name, its ``cpu_model``, and the ``gpu_model`` of each accelerator JAX sees, where it sees one."""
     import socket
 
-    from tvbo.utils.machine import cpu_model, gpu_model
+    from tvbo.common.machine import cpu_model, gpu_model
 
     gpu = gpu_model()
     return {"host": socket.gethostname(), "cpu_model": cpu_model()} | ({"gpu_model": gpu} if gpu else {})

@@ -1,6 +1,6 @@
 """Generate the datamodel — build hook *and* standalone script.
 
-``tvbo/datamodel/pydantic.py``, ``tvbo/datamodel/dialect_tables.py`` and the JSON Schema beside them are pure artifacts generated from ``schema/tvbo_datamodel.yaml`` (and its imports). They are **not** tracked in git (see ``.gitignore``): every wheel / sdist / editable build regenerates them here, so they can neither conflict during merges nor drift out of sync with the schema. Consequently ``linkml`` (the heavy generator toolkit) is a *build-time* only dependency (``[build-system].requires``); importing the generated classes needs only ``pydantic``.
+``tvbo/specify/datamodel/pydantic.py``, ``tvbo/specify/datamodel/dialect_tables.py`` and the JSON Schema beside them are pure artifacts generated from ``schema/tvbo_datamodel.yaml`` (and its imports). They are **not** tracked in git (see ``.gitignore``): every wheel / sdist / editable build regenerates them here, so they can neither conflict during merges nor drift out of sync with the schema. Consequently ``linkml`` (the heavy generator toolkit) is a *build-time* only dependency (``[build-system].requires``); importing the generated classes needs only ``pydantic``.
 
 This single file is used two ways so from-source and build-time codegen are byte-identical:
   * as a **hatchling build hook** (wheel / sdist / editable builds), and
@@ -20,9 +20,9 @@ _NONDETERMINISTIC_PREFIX = "# Generation date:"
 def generate_datamodel(root: str | Path) -> None:
     """Write the generated datamodel from ``schema/tvbo_datamodel.yaml``.
 
-    * ``tvbo/datamodel/pydantic.py``                — Pydantic models, the dialect folded in and behaviour attached,
-    * ``tvbo/datamodel/dialect_tables.py``          — the dialect tables read off the schema,
-    * ``tvbo/datamodel/tvbo_datamodel.schema.json`` — JSON Schema for the ``tvbo validate`` CLI (checked with the lightweight ``jsonschema`` lib, so validation needs no runtime ``linkml``).
+    * ``tvbo/specify/datamodel/pydantic.py``                — Pydantic models, the dialect folded in and behaviour attached,
+    * ``tvbo/specify/datamodel/dialect_tables.py``          — the dialect tables read off the schema,
+    * ``tvbo/specify/datamodel/tvbo_datamodel.schema.json`` — JSON Schema for the ``tvbo validate`` CLI (checked with the lightweight ``jsonschema`` lib, so validation needs no runtime ``linkml``).
     """
     # Imported lazily so this module is importable without `linkml` (the heavy, build-time-only generator) — e.g. when hatchling merely inspects the hook.
     import json
@@ -37,7 +37,7 @@ def generate_datamodel(root: str | Path) -> None:
             f"Cannot generate the datamodel: schema source {schema} is missing. "
             "Ensure `schema/**` ships in the sdist so builds-from-sdist can regenerate."
         )
-    out_dir = root / "tvbo" / "datamodel"
+    out_dir = root / "tvbo" / "specify" / "datamodel"
     out_dir.mkdir(parents=True, exist_ok=True)
     shortcuts, aliases, keyed, lists, defaults, units = _dialect_tables(schema)
     mixins = _mixins(root, schema)
@@ -165,8 +165,8 @@ def _dialect_tables(schema: Path) -> tuple[dict, dict, dict, dict, dict, dict]:
 
 
 def _render_dialect_tables(shortcuts: dict, aliases: dict, keyed: dict, lists: dict, defaults: dict, units: dict) -> str:
-    """The dialect tables as their own module, which :mod:`tvbo.datamodel.dialect` reads and the generated models import, so neither imports the other."""
-    return f'''"""Generated dialect tables — see :mod:`tvbo.datamodel.dialect`.
+    """The dialect tables as their own module, which :mod:`tvbo.specify.datamodel.dialect` reads and the generated models import, so neither imports the other."""
+    return f'''"""Generated dialect tables — see :mod:`tvbo.specify.datamodel.dialect`.
 
 ``SCALAR_SHORTCUTS`` maps ``{{class: {{slot: (slot the bare scalar stands for, multivalued, keyed)}}}}``, from ``annotations.simple_dict_value`` on each range class.
 ``SLOT_ALIASES`` maps ``{{class: {{alias: canonical slot}}}}`` from the schema's ``aliases:``.
@@ -190,8 +190,8 @@ UNIT_SLOTS = {units!r}
 '''
 
 
-#: Attached to every class the schema gives an ``iri``; see :mod:`tvbo.behaviour._enrich`.
-_ENRICHABLE_MIXIN = "tvbo.behaviour._enrich.IriEnrichable"
+#: Attached to every class the schema gives an ``iri``; see :mod:`tvbo.specify.methods._enrich`.
+_ENRICHABLE_MIXIN = "tvbo.specify.methods._enrich.IriEnrichable"
 
 
 def _mixins(root: Path, schema: Path) -> dict[str, list[str]]:
@@ -212,7 +212,7 @@ def _mixins(root: Path, schema: Path) -> dict[str, list[str]]:
 
 
 def _behaviour_mixins(root: Path, schema: Path) -> dict[str, str]:
-    """``{class: dotted path of its behaviour mixin}``, discovered from ``tvbo/behaviour``.
+    """``{class: dotted path of its behaviour mixin}``, discovered from ``tvbo/specify/methods``.
 
     Behaviour is attached where the class is generated rather than in a runtime subclass, so it reaches every object from every construction path — loaded, nested, or built by hand — instead of only the ones some call site remembered to wrap.
 
@@ -226,7 +226,7 @@ def _behaviour_mixins(root: Path, schema: Path) -> dict[str, str]:
 
     known = set(SchemaView(str(schema)).all_classes())
     mixins: dict[str, str] = {}
-    for module in sorted((root / "tvbo" / "behaviour").glob("*.py")):
+    for module in sorted((root / "tvbo" / "specify" / "methods").glob("*.py")):
         if module.stem.startswith("_"):
             continue
         for node in ast.parse(module.read_text(encoding="utf-8")).body:
@@ -237,7 +237,7 @@ def _behaviour_mixins(root: Path, schema: Path) -> dict[str, str]:
                 raise RuntimeError(
                     f"{module.name} defines {node.name}, but the schema has no class {target!r} for it to attach to."
                 )
-            mixins[target] = f"tvbo.behaviour.{module.stem}.{node.name}"
+            mixins[target] = f"tvbo.specify.methods.{module.stem}.{node.name}"
     return mixins
 
 
@@ -281,11 +281,11 @@ _DIALECT_BASE = '''from contextvars import ContextVar as _ContextVar
 
 from pydantic import model_validator as _model_validator
 
-from tvbo.datamodel.dialect import STATED_NULLS as _STATED_NULLS
-from tvbo.datamodel.dialect import fold_slot as _fold_slot
-from tvbo.datamodel.dialect import normalize as _normalize_dialect
-from tvbo.datamodel.dialect import state_nulls as _state_nulls
-from tvbo.datamodel.dialect import unknown_keys as _unknown_keys
+from tvbo.specify.datamodel.dialect import STATED_NULLS as _STATED_NULLS
+from tvbo.specify.datamodel.dialect import fold_slot as _fold_slot
+from tvbo.specify.datamodel.dialect import normalize as _normalize_dialect
+from tvbo.specify.datamodel.dialect import state_nulls as _state_nulls
+from tvbo.specify.datamodel.dialect import unknown_keys as _unknown_keys
 
 _ASSIGNING = _ContextVar("_ASSIGNING", default=False)
 """Whether the next dialect validator to run is the one Pydantic calls on the record being assigned to."""
@@ -299,9 +299,9 @@ class _DialectBase(BaseModel):
 
     The validator runs before validation, once per constructed model, so Pydantic's own recursion reaches every nested member; it only ever handles its own level, and refuses a key that names no slot of its class with the closest slot it may mean. Pydantic validates an assignment against the value assigned, not against the mapping the validator returns, so ``__setattr__`` folds that value first. On an assignment Pydantic hands the validator the whole record and keeps the mapping it returns as the record's other slots, unvalidated, so there the validator only checks the record and returns it as it was: folding it again would merge the curated entry its ``iri`` names back over slots already built, as raw mappings.
 
-    The slots the recipe writes as null over a value the curated record its ``iri`` names gives them are kept on the record built (`tvbo.datamodel.dialect.state_nulls`), and a copy keeps them; `tvbo.utils.record_dict` writes each back as null while it holds none. The merge that finds them lists them on the mapping of the level they belong to, under a key no document can write (`tvbo.datamodel.dialect.STATED_NULLS`), which the validator around the fold takes off before the fold reads it; those of the record's own level the fold hands it through :data:`_BUILT_NULLS`, since the record does not exist yet.
+    The slots the recipe writes as null over a value the curated record its ``iri`` names gives them are kept on the record built (`tvbo.specify.datamodel.dialect.state_nulls`), and a copy keeps them; `tvbo.utils.record_dict` writes each back as null while it holds none. The merge that finds them lists them on the mapping of the level they belong to, under a key no document can write (`tvbo.specify.datamodel.dialect.STATED_NULLS`), which the validator around the fold takes off before the fold reads it; those of the record's own level the fold hands it through :data:`_BUILT_NULLS`, since the record does not exist yet.
 
-    A number in a text slot is read as its text, as YAML reads a recipe's unquoted identifier ``7``, and a path as its text (`tvbo.datamodel.dialect.paths_as_text`); a mapping or a list there is refused.
+    A number in a text slot is read as its text, as YAML reads a recipe's unquoted identifier ``7``, and a path as its text (`tvbo.specify.datamodel.dialect.paths_as_text`); a mapping or a list there is refused.
     """
 
     model_config = ConfigDict(coerce_numbers_to_str=True)
@@ -367,7 +367,7 @@ def _mixin_bases(mixins: dict[str, list[str]]) -> dict[str, list[str]]:
 def _with_dialect_and_behaviour(code: str, mixins: dict[str, list[str]]) -> str:
     """Give the generated models the dialect, and each annotated class its mixins.
 
-    The mixins are imported beside ``_DialectBase``, above every generated class, so a mixin module must not import the datamodel at module scope — the same discipline :mod:`tvbo.datamodel.dialect` follows.
+    The mixins are imported beside ``_DialectBase``, above every generated class, so a mixin module must not import the datamodel at module scope — the same discipline :mod:`tvbo.specify.datamodel.dialect` follows.
     """
     code = code.replace(
         "class ConfiguredBaseModel(BaseModel):",

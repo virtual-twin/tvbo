@@ -181,7 +181,7 @@ def test_lanes_compute_at_the_experiment_s_precision_inside_a_context_setting_an
     """The lanes start from the state settled where they are run, so the setting read there is the one they compute at."""
     import jax
 
-    from tvbo.datamodel import ExecutionConfig
+    from tvbo.specify.datamodel import ExecutionConfig
 
     path = _container(tmp_path / "drive.h5")
     experiment = _experiment(tmp_path, used=f"{{iri: {path}, output: amplitude, reconcile: by_label}}")

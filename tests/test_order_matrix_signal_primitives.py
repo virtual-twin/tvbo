@@ -1,6 +1,6 @@
 """The order statistics, element-wise tests, matrix parts, spectra and windows of the expression vocabulary, each checked against an independent reference.
 
-Every primitive is rendered for jax and numpy, executed in float64, and compared with what a reader would compute by hand or with scipy: ``median`` with the middle of the sorted values, ``percentile`` with linear interpolation worked out on paper, ``spectrogram`` with ``scipy.signal.spectrogram``, ``tukey`` and ``get_window`` with ``scipy.signal``'s windows, ``histogram`` with a count by comparison. The axes each result carries are checked against :func:`tvbo.codegen.dims.expression_dims`.
+Every primitive is rendered for jax and numpy, executed in float64, and compared with what a reader would compute by hand or with scipy: ``median`` with the middle of the sorted values, ``percentile`` with linear interpolation worked out on paper, ``spectrogram`` with ``scipy.signal.spectrogram``, ``tukey`` and ``get_window`` with ``scipy.signal``'s windows, ``histogram`` with a count by comparison. The axes each result carries are checked against :func:`tvbo.specify.elaboration.dims.expression_dims`.
 """
 
 import math
@@ -12,11 +12,11 @@ import scipy.signal
 import scipy.stats
 import sympy as sp
 
-from tvbo.codegen import render_expression
-from tvbo.codegen.code import get_printer, render_verbatim
-from tvbo.codegen.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims
-from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax, parse_eq
-from tvbo.templates.tvboptim.utils import resolve_step_expression
+from tvbo.generate.printing import render_expression
+from tvbo.generate.printing.code import get_printer, render_verbatim
+from tvbo.specify.elaboration.dims import AXIS_ARGUMENTS, axis_symbols, expression_dims
+from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, array_syntax, parse_eq
+from tvbo.generate.backends.tvboptim.utils import resolve_step_expression
 
 FORMATS = ["jax", "numpy"]
 TVN = ("time", "variable", "node")

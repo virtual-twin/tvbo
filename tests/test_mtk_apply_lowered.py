@@ -6,7 +6,7 @@
 import sympy as sp
 
 from tvbo import Dynamics, SimulationExperiment
-from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
+from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
 
 OSCILLATOR = Dynamics.from_string(
     """

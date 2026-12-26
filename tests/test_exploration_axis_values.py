@@ -12,10 +12,10 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment, SimulationStudy
-from tvbo.datamodel import ExplorationAxis
+from tvbo.specify.datamodel import ExplorationAxis
 from tvbo.run import study as study_run
-from tvbo.utils import report
-from tvbo.utils.study_layout import study_path
+from tvbo.report.document import report
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 

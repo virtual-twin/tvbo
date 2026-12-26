@@ -197,7 +197,7 @@ enums:
                 description: "Recording of a derived variable whose equation reads a coupling input, aligned to the state it is recorded beside."
     BackendCapability:
         description: >-
-            A feature a backend either provides or lacks. The first group describes the engine, and its values are the `tvbo:BackendCapability` individuals of `ontology/tvb-o-axioms.ttl`; the second names what an experiment can declare, and a backend that does not list a value an experiment uses refuses that experiment by name (`tvbo.semantics.refuse_unsupported`). Each description of the second group completes the sentence "the backend does not support ...".
+            A feature a backend either provides or lacks. The first group describes the engine, and its values are the `tvbo:BackendCapability` individuals of `ontology/tvb-o-axioms.ttl`; the second names what an experiment can declare, and a backend that does not list a value an experiment uses refuses that experiment by name (`tvbo.specify.elaboration.refuse_unsupported`). Each description of the second group completes the sentence "the backend does not support ...".
         permissible_values:
             Autodiff:
                 description: "Automatic differentiation."

@@ -4,7 +4,7 @@ A node's ``id`` is an identifier, not an index (`Network.node_index_map`): a net
 """
 
 from tvbo.classes.network import Network
-from tvbo.templates.tvboptim.utils import get_node_param_overrides, get_node_state_overrides
+from tvbo.generate.backends.tvboptim.utils import get_node_param_overrides, get_node_state_overrides
 
 
 def _network():

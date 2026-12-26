@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.adapters.bids import build_result_path
+from tvbo.share.bids import build_result_path
 from tvbo.cli.workflow import _kits_root
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.study_layout import study_path
 
 
 @pytest.fixture
@@ -36,7 +36,7 @@ def test_a_kit_is_packaged_into_the_studys_own_build_root(study):
 
 def test_the_build_root_is_hidden_and_untracked(study):
     """A kit reproduces from the spec, so it is a build artifact rather than a published one."""
-    from tvbo.utils.study_layout import is_tracked, load_layout, relpath
+    from tvbo.specify.sources.study_layout import is_tracked, load_layout, relpath
 
     record = load_layout()
     assert relpath("kits", record).startswith(".tvbo/")

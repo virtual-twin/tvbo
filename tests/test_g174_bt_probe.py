@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.analysis.bifurcation import _extract_special_points
+from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.run.analysis.bifurcation import _extract_special_points
 
 from .test_jansenrit_continuation import _needs_auto, _special, experiment  # noqa: F401
 

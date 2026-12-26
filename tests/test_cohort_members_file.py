@@ -8,9 +8,10 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo.data import cohort
-from tvbo.datamodel import Dataset
-from tvbo.utils import to_dict, yaml_loader
+from tvbo.specify.sources import cohort
+from tvbo.specify.datamodel import Dataset
+from tvbo.utils import to_dict
+from tvbo.specify.sources import yaml_loader
 
 IDS = ["s03", "s01", "s07"]
 

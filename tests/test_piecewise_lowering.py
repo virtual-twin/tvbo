@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.codegen.code import get_printer
+from tvbo.generate.printing.code import get_printer
 
 x, mu, thr, a, b, c, d = sp.symbols("x mu thr a b c d")
 SYMBOLS = (x, mu, thr, a, b, c, d)
@@ -179,7 +179,7 @@ def test_lems_takes_one_branch_where_the_operands_are_equal(relation, holds_at_e
                 "render_latex_equations",
             ],
         ),
-        ("tvbo.codegen.templater", ["boolean2bitwise", "equation2class", "model2class", "get_model_info"]),
+        ("tvbo.generate.printing.templater", ["boolean2bitwise", "equation2class", "model2class", "get_model_info"]),
     ],
 )
 def test_no_second_lowering_path_survives(module: str, names: list[str]):

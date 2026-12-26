@@ -11,11 +11,11 @@ import yaml
 from pydantic import BaseModel
 
 from tvbo import Dynamics, Function, LossFunction, Network, SimulationExperiment, SimulationStudy
-from tvbo.export import registry
-from tvbo.ontology import owl
-from tvbo.parse.text import NotMathematicsError, require_inert, require_writable
+from tvbo.generate.formats import registry
+from tvbo.explore.ontology import owl
+from tvbo.specify.equations.text import NotMathematicsError, require_inert, require_writable
 from tvbo.run.study import apply_axis_pins
-from tvbo.templates.tvboptim.utils import kernel_sample_count, resolve_step_expression
+from tvbo.generate.backends.tvboptim.utils import kernel_sample_count, resolve_step_expression
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ def _lems_model(value):
 
 def test_a_lems_constant_is_read_and_never_run(acting):
     pytest.importorskip("lems")
-    from tvbo.parse.lems_loader import lems_model_info
+    from tvbo.generate.backends.neuroml.lems_loader import lems_model_info
 
     text, trace = acting
     assert lems_model_info(_lems_model("3.25"))["parameters"]["a"]["value"] == 3.25

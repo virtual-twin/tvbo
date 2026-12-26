@@ -15,9 +15,9 @@ import scipy.signal
 import xarray as xr
 
 from tests.test_equation_step_dims import _bins
-from tvbo.data.analysis_io import RENDERERS, _as_dataset, _padded_cells, render_tvboptim, run_analysis
-from tvbo.data.dataref import select_labeled
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.analysis_io import RENDERERS, _as_dataset, _padded_cells, render_tvboptim, run_analysis
+from tvbo.specify.sources.dataref import select_labeled
+from tvbo.specify.datamodel import Analysis
 
 
 class _Agg:
@@ -218,7 +218,7 @@ def test_equation_without_rhs_is_refused():
 
 def test_every_cell_of_a_sweep_runs_the_one_compiled_kernel():
     """A sweep calls the renderer once per cell with a new value of a literal argument; the expression lowers to one function and one jitted kernel, so the cells share one compiled executable instead of tracing and compiling the analysis each."""
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
 
     a = _da([1.0, 2.0, 3.0], ["node"], {"node": [0, 1, 2]})
     analysis = _Analysis(rhs="a * scale_swept_once")
@@ -500,7 +500,7 @@ def _seed_container(tmp_path, name, array):
     """Persist *array* as an analysis container so a `used:` ref can resolve it."""
     import xarray as xr
 
-    from tvbo.data.analysis_io import container_path
+    from tvbo.run.analysis.analysis_io import container_path
 
     path = container_path(name, tmp_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -512,7 +512,7 @@ def test_execution_backend_routes_through_the_registry_and_writes_a_container(tm
     """`execution.backend: tvboptim` must reach this renderer and persist labelled axes."""
     import xarray as xr
 
-    from tvbo.data.analysis_io import container_path, run_analysis
+    from tvbo.run.analysis.analysis_io import container_path, run_analysis
 
     _seed_container(tmp_path, "raw", _da([[1.0, 2.0], [3.0, 4.0]], ["subject", "mode"]))
 
@@ -533,7 +533,7 @@ def test_execution_backend_routes_through_the_registry_and_writes_a_container(tm
 
 
 def test_unknown_backend_still_raises_rather_than_falling_back(tmp_path):
-    from tvbo.data.analysis_io import run_analysis
+    from tvbo.run.analysis.analysis_io import run_analysis
 
     _seed_container(tmp_path, "raw", _da([1.0], ["mode"]))
     analysis = _Analysis(name="x", rhs="a")
@@ -650,7 +650,7 @@ def test_parallelism_is_declared_never_inferred(monkeypatch):
 
 
 def test_device_plan_honours_declared_width_and_clamps_to_the_shard():
-    from tvbo.data.analysis_io import _device_plan
+    from tvbo.run.analysis.analysis_io import _device_plan
 
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(batch_size=3))
     assert _device_plan(analysis, 12, None) == (1, 3)
@@ -660,7 +660,7 @@ def test_device_plan_honours_declared_width_and_clamps_to_the_shard():
 
 
 def test_device_plan_shards_no_finer_than_the_item_count():
-    from tvbo.data.analysis_io import _device_plan
+    from tvbo.run.analysis.analysis_io import _device_plan
 
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(n_workers=4))
     n_pmap, _ = _device_plan(analysis, 2, None)
@@ -669,8 +669,8 @@ def test_device_plan_shards_no_finer_than_the_item_count():
 
 def test_auto_width_is_bounded_by_the_per_lane_memory_budget(monkeypatch):
     """`batch_size` unset resolves through the same budget an exploration's auto uses."""
-    from tvbo.data import analysis_io
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.run.analysis import analysis_io
+    from tvbo.generate.backends.tvboptim import callbacks
 
     monkeypatch.setattr(callbacks, "auto_nvmap_budget_bytes", lambda: 1024)
     analysis = _Analysis(apply_on_dimension="subject", execution=_Execution(n_workers=1))
@@ -686,14 +686,14 @@ class _FakeDevice:
 
 
 def _patch_devices(monkeypatch, platform, count):
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     monkeypatch.setattr(callbacks, "_devices", lambda: tuple(_FakeDevice(platform) for _ in range(count)))
 
 
 def test_cpu_replicas_stop_at_the_cores_the_process_may_use(monkeypatch):
     """`xla_force_host_platform_device_count` slices one machine, so replicas past its cores contend rather than compute."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     _patch_devices(monkeypatch, "cpu", 8)
     monkeypatch.setattr(callbacks, "usable_cpu_count", lambda: 2)
@@ -703,7 +703,7 @@ def test_cpu_replicas_stop_at_the_cores_the_process_may_use(monkeypatch):
 
 def test_cpu_slices_within_the_core_budget_still_fan_out(monkeypatch):
     """One cell's integration rarely saturates a large node, so the slices below the core bound are real parallelism."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     _patch_devices(monkeypatch, "cpu", 64)
     monkeypatch.setattr(callbacks, "usable_cpu_count", lambda: 64)
@@ -712,7 +712,7 @@ def test_cpu_slices_within_the_core_budget_still_fan_out(monkeypatch):
 
 def test_accelerators_keep_their_count(monkeypatch):
     """Each GPU is its own hardware, so a grid wide enough to use them all fans out across them."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     _patch_devices(monkeypatch, "gpu", 4)
     assert callbacks.resolve_exploration_n_pmap(1024, 1) == 4
@@ -722,7 +722,7 @@ def test_accelerators_keep_their_count(monkeypatch):
 @pytest.mark.parametrize("grid_n,n_vmap,expected", [(4, 1, 4), (4, 2, 2), (4, 4, 1), (1, 1, 1)])
 def test_no_more_replicas_than_the_grid_has_chunks(monkeypatch, grid_n, n_vmap, expected):
     """Replicas past `ceil(grid_n / n_vmap)` would only pad the batch with cells nobody asked for."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     _patch_devices(monkeypatch, "gpu", 8)
     assert callbacks.resolve_exploration_n_pmap(grid_n, n_vmap) == expected
@@ -730,7 +730,7 @@ def test_no_more_replicas_than_the_grid_has_chunks(monkeypatch, grid_n, n_vmap, 
 
 def test_a_cpuset_narrower_than_the_machine_bounds_the_fan_out(monkeypatch):
     """A container or Slurm allocation gives the process a subset of the host's CPUs; sizing by the host would oversubscribe it."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     monkeypatch.setattr(os, "sched_getaffinity", lambda _pid: {0, 1, 2}, raising=False)
     monkeypatch.delattr(os, "process_cpu_count", raising=False)
@@ -739,7 +739,7 @@ def test_a_cpuset_narrower_than_the_machine_bounds_the_fan_out(monkeypatch):
 
 def test_a_missing_device_list_still_resolves(monkeypatch):
     """JAX absent or refusing to enumerate leaves one replica, not a crash mid-run."""
-    from tvbo.templates.tvboptim import callbacks
+    from tvbo.generate.backends.tvboptim import callbacks
 
     monkeypatch.setattr(callbacks, "_devices", lambda: ())
     assert callbacks.resolve_exploration_n_pmap(1024, 1) == 1
@@ -761,7 +761,7 @@ def test_a_missing_device_list_still_resolves(monkeypatch):
     ],
 )
 def test_accelerator_maps_to_the_jax_platform_name(accelerator, expected):
-    from tvbo.templates.tvboptim.utils import jax_platform
+    from tvbo.generate.backends.tvboptim.utils import jax_platform
 
     assert jax_platform(accelerator) == expected
 

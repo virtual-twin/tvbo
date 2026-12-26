@@ -5,9 +5,9 @@
 
 Core utilities: ``Bunch`` container, PyTree formatting, YAML I/O, and metadata traversal helpers.
 
-Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.plot.utils`` and are re-exported here for backward compatibility.
+Plotting utilities (colors, colormaps, ``multiview``) have moved to ``tvbo.report.plot.utils`` and are re-exported here for backward compatibility.
 
-Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.analysis``.
+Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have moved to ``tvbo.run.analysis``.
 """
 
 import json
@@ -16,7 +16,7 @@ from os.path import abspath, dirname, join
 
 import numpy as np
 
-from tvbo.utils.pytree import Pytree
+from tvbo.common.pytree import Pytree
 
 cm = 1 / 2.54
 ROOT_DIR = abspath(dirname(__file__))
@@ -294,7 +294,7 @@ def connections_delayed(network) -> bool:
 
 
 def coupling_parameters_path(network, coupling) -> str:
-    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.behaviour.experiment._hoist_coupling_parameters` keys them."""
+    """Where generated code reads *coupling*'s parameters in the experiment's parameter collection: ``coupling`` when *network* declares one coupling, ``coupling.<role>`` when it declares several, as `tvbo.specify.methods.experiment._hoist_coupling_parameters` keys them."""
     couplings = network_couplings(network)
     if len(couplings) <= 1:
         return "coupling"
@@ -476,7 +476,7 @@ INTEGRATION_METHODS = {
 }
 """Every integration method tvbo accepts, and the extra spellings that name it.
 
-The canonical key is the entry in ``tvbo/database/integrators/`` and the label of the ontology class carrying the method's symbolic form; the tuple holds the spellings a recipe may write instead. The key itself and its lowercase form are always accepted, so only genuinely different spellings are listed — ``rk4`` for ``RungeKutta4thOrder``, the ``Deterministic``/``Stochastic`` suffixes a TVB import writes (in tvbo a method is stochastic because noise is declared, not because it is spelled so).
+The canonical key is the entry in ``tvbo/explore/database/integrators/`` and the label of the ontology class carrying the method's symbolic form; the tuple holds the spellings a recipe may write instead. The key itself and its lowercase form are always accepted, so only genuinely different spellings are listed — ``rk4`` for ``RungeKutta4thOrder``, the ``Deterministic``/``Stochastic`` suffixes a TVB import writes (in tvbo a method is stochastic because noise is declared, not because it is spelled so).
 
 ``Tsit5`` has no entry in the database and no ontology class: it is an adaptive solver a backend supplies, with no closed-form update expression to render.
 """
@@ -561,7 +561,7 @@ def deep_merge(base: dict, override: dict, *, drop_null: bool = False) -> dict:
     return out
 
 
-# Backward-compatible re-exports (moved to tvbo.plot.utils)
+# Backward-compatible re-exports (moved to tvbo.report.plot.utils)
 def __getattr__(name):
     _plot_names = {
         "get_logo",
@@ -572,7 +572,7 @@ def __getattr__(name):
         "tvb_colors",
     }
     if name in _plot_names:
-        from tvbo.plot import utils as _plot_utils
+        from tvbo.report.plot import utils as _plot_utils
 
         if name == "tvb_colors":
             return _plot_utils.tvb_colors_simple
@@ -645,7 +645,7 @@ def format_pytree_as_string(
 ) -> str:
     """Recursively formats a JAX pytree structure as a string with Unicode box-drawing characters.
 
-    An object is shown by its attributes, leaving out the slots a record states as null (:data:`tvbo.datamodel.dialect.NULLS_ATTRIBUTE`), which are bookkeeping, not state.
+    An object is shown by its attributes, leaving out the slots a record states as null (:data:`tvbo.specify.datamodel.dialect.NULLS_ATTRIBUTE`), which are bookkeeping, not state.
 
     Args:
         pytree (Any): The pytree to format.
@@ -738,7 +738,7 @@ def format_pytree_as_string(
 
         # If it's a dataclass or a custom class with __dict__ attribute
         elif hasattr(pytree, "__dict__"):
-            from tvbo.datamodel.dialect import NULLS_ATTRIBUTE
+            from tvbo.specify.datamodel.dialect import NULLS_ATTRIBUTE
 
             items = [(key, value) for key, value in pytree.__dict__.items() if key != NULLS_ATTRIBUTE]
             for i, (key, value) in enumerate(items):
@@ -799,7 +799,7 @@ def is_unset(value) -> bool:
 def record_dict(model) -> dict:
     """A generated Pydantic model as the mapping a record states it by.
 
-    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its ``iri`` names gives it or an override set to none over a value, is written as ``null`` while it holds none (:func:`tvbo.datamodel.dialect.stated_nulls`), so the record read back under that ``iri`` does not take the value again. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
+    The identifier first, then the schema's own slot order, which is the order the generated class declares its fields in. A slot holding ``None`` or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its ``iri`` names gives it or an override set to none over a value, is written as ``null`` while it holds none (:func:`tvbo.specify.datamodel.dialect.stated_nulls`), so the record read back under that ``iri`` does not take the value again. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an ``inf`` bound stays ``inf`` rather than becoming the ``null`` a JSON round-trip makes of it.
 
     The one place the Pydantic form of a record is turned into data, so `to_yaml` and any other consumer cannot disagree about what the record says.
     """
@@ -808,7 +808,7 @@ def record_dict(model) -> dict:
 
     from pydantic import BaseModel
 
-    from tvbo.datamodel.dialect import identifier_field, stated_nulls
+    from tvbo.specify.datamodel.dialect import identifier_field, stated_nulls
 
     def value_of(value):
         if isinstance(value, BaseModel):
@@ -905,7 +905,7 @@ def traverse_metadata(
 ):
     """Recursively traverses the attributes of a metadata object, calling a callback on each Parameter."""
     if target_instance is None:
-        from tvbo import datamodel as tvbo_datamodel
+        from tvbo.specify import datamodel as tvbo_datamodel
 
         target_instance = tvbo_datamodel.Parameter
     if callback is None:
@@ -918,10 +918,10 @@ def traverse_metadata(
     def _is_datamodel_like(obj):
         try:
             mod = getattr(type(obj), "__module__", "")
-            if mod.startswith("tvbo.datamodel."):
+            if mod.startswith("tvbo.specify.datamodel."):
                 return True
             for base in type(obj).mro():
-                if getattr(base, "__module__", "").startswith("tvbo.datamodel."):
+                if getattr(base, "__module__", "").startswith("tvbo.specify.datamodel."):
                     return True
         except Exception:
             pass

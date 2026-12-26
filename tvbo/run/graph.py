@@ -59,7 +59,7 @@ class GraphRunner:
         """Attach the couplings the nodes' afferent inputs go through, keyed by the role each plays in the network.
 
         Args:
-            couplings: [`Coupling`](../classes/coupling.qmd#Coupling)s by role (`BaseAdapter.resolve_couplings`), which feed each node's coupling inputs as `tvbo.semantics.coupling.wiring` assigns them, a node without afferents included; an empty mapping leaves every node uncoupled.
+            couplings: [`Coupling`](../classes/coupling.qmd#Coupling)s by role (`BaseAdapter.resolve_couplings`), which feed each node's coupling inputs as `tvbo.specify.elaboration.coupling.wiring` assigns them, a node without afferents included; an empty mapping leaves every node uncoupled.
 
         Raises:
             TypeError: An entry of *couplings* is not a `Coupling`.
@@ -85,7 +85,7 @@ class GraphRunner:
             YAML string (or filepath if written to file).
         """
         if format.lower() == "pyrates":
-            from tvbo.codegen.pyrates import network_to_pyrates_yaml_string
+            from tvbo.generate.backends.pyrates.circuit import network_to_pyrates_yaml_string
 
             return network_to_pyrates_yaml_string(self, filepath)
         else:
@@ -134,7 +134,7 @@ class GraphRunner:
 
         A node's `"state"` holds its model's opening, the draw `get_initial_values` makes on *seed* for every node of the graph (each state variable's declared distribution, else its initial value), as tvb and jax open, with each state the node declares in its place (`node_initial_states`), and its `"parameters"` the model's parameters it sets (`node_parameter_arrays`), both read at the node's position in the graph, its declaration order.
         """
-        from tvbo.adapters.base import node_initial_states, node_parameter_arrays
+        from tvbo.generate.backends.base import node_initial_states, node_parameter_arrays
 
         declared = {}
         n_nodes = self.graph.number_of_nodes()

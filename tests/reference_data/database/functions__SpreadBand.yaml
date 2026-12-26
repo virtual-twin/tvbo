@@ -32,4 +32,4 @@ arguments:
       refuses it.
 callable:
   name: spread_band
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

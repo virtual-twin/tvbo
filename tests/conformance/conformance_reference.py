@@ -2,7 +2,7 @@
 
 Nothing in this module reads a fixture or imports tvbo: every number a fixture declares is repeated as a literal, and every trajectory is a closed form or a plain numpy recursion of the declared scheme. A backend is held to these values, so they are the specification's meaning written a second time, by hand.
 
-The conventions they encode, which `tvbo.adapters.base.BaseAdapter.get_integration_info` and the schema state:
+The conventions they encode, which `tvbo.generate.backends.base.BaseAdapter.get_integration_info` and the schema state:
 
 - A run integrates `transient_time + duration` in one pass and hands back the last `duration`.
 - Sample `k` of the measured window is the state after step `k`, stamped `k * dt`, for `k = 1 .. duration / dt`.

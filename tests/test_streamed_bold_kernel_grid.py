@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.datamodel import Argument, Equation, Function, FunctionCall, Observation, Parameter, Range
-from tvbo.templates.tvboptim.utils import kernel_support_steps, kernel_time_range, resolve_reduction
+from tvbo.specify.datamodel import Argument, Equation, Function, FunctionCall, Observation, Parameter, Range
+from tvbo.generate.backends.tvboptim.utils import kernel_support_steps, kernel_time_range, resolve_reduction
 
 
 def _experiment(kernel_range, dt, downsample_period=None, subsample_step=1):

@@ -1,6 +1,6 @@
 """The backend check: generated code, read back into SymPy, states the specification's equations.
 
-The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend emits and so reports that an output changed. This module asks whether the frozen output is right: every reference is read back by `tvbo.analysis.backend_check` and each state variable's derivative is compared with the model's own.
+The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend emits and so reports that an output changed. This module asks whether the frozen output is right: every reference is read back by `tvbo.generate.backend_check` and each state variable's derivative is compared with the model's own.
 
 The references are read from disk rather than rendered again, because the corpus test already holds a fresh render byte-identical to them; reading them keeps this module to parsing and comparing.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.analysis.backend_check import DIFFERS, EQUAL, UNREAD, check_backend
+from tvbo.generate.backend_check import DIFFERS, EQUAL, UNREAD, check_backend
 from tvbo.classes.dynamics import Dynamics
 
 from .test_codegen_golden_corpus import CASES, CORPUS, MODEL_ROOT, _case_id

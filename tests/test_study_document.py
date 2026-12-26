@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from tvbo import SimulationStudy
-from tvbo.plot import backends, lifecycle
-from tvbo.utils import document
+from tvbo.report.plot import backends, lifecycle
+from tvbo.report.document import document
 
 REPO = Path(__file__).resolve().parents[1]
 LIFECYCLE = REPO / "docs" / "0-SimulationStudyLifecycle"
@@ -94,12 +94,12 @@ def test_usage_is_cumulative_and_resolves(tmp_path):
     snippets = [b.split("```python\n")[1] for b in study.report("gfm").split("```\n") if "```python" in b]
     assert snippets[0] == 'from tvbo import SimulationStudy\n\nstudy = SimulationStudy.from_file("inner/study.yaml")\n'
     assert snippets[1] == 'print(study.get_experiment(1).render_code("jax"))\n'
-    assert snippets[2].startswith("from tvbo.platform import TVBOPlatform\n\nplatform = TVBOPlatform(")
+    assert snippets[2].startswith("from tvbo.explore.platform import TVBOPlatform\n\nplatform = TVBOPlatform(")
 
 
 def test_every_usage_operation_parses_and_names_real_attributes():
     from tvbo.classes.study import StudyResult
-    from tvbo.platform import TVBOPlatform
+    from tvbo.explore.platform import TVBOPlatform
 
     owners = {"study": SimulationStudy, "result": StudyResult, "platform": TVBOPlatform}
     assert list(document.USAGE) == ["load", "generate", "run", "figure", "report", "share"]

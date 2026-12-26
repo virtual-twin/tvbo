@@ -20,7 +20,7 @@ from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
 from tvbo.utils import as_list, coerce_value
 
-from . import _common
+from tvbo.cli import _common
 
 app = typer.Typer(name="workflow", no_args_is_help=True)
 
@@ -227,9 +227,9 @@ _ARTEFACT_NAME = {
 }
 
 _TEMPLATE_PATH = {
-    "slurm": "slurm/run.sbatch.mako",
-    "snakemake": "snakemake/study.smk.mako",
-    "nextflow": "nextflow/main.nf.mako",
+    "slurm": "run.sbatch.mako",
+    "snakemake": "study.smk.mako",
+    "nextflow": "main.nf.mako",
 }
 
 
@@ -257,8 +257,8 @@ CONNECTOME = "network"
 
 
 def _networks_parameters_read(experiment) -> list[tuple[object, Path]]:
-    """``(used, sidecar)`` for each parameter of *experiment* that reads a network's quantity through ``used:``, such as its node strengths: the reference, and the file of the network it names (:func:`tvbo.data.dataref.names_a_network`)."""
-    from tvbo.data.dataref import names_a_network
+    """``(used, sidecar)`` for each parameter of *experiment* that reads a network's quantity through ``used:``, such as its node strengths: the reference, and the file of the network it names (:func:`tvbo.specify.sources.dataref.names_a_network`)."""
+    from tvbo.specify.sources.dataref import names_a_network
     from tvbo.utils import traverse_metadata
 
     source_dir = experiment._reference_context()["source_dir"]
@@ -276,12 +276,12 @@ def _networks_parameters_read(experiment) -> list[tuple[object, Path]]:
 def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[object, str, object]]) -> None:
     """Freeze every Network the run reads besides its own connectome into *spec_dir*: one an observation reaches through ``data_source``, and one a parameter reads a quantity of through ``used:`` (:func:`_networks_parameters_read`).
 
-    A kit is self-contained only if EVERY network the run reads travels with it, not just the experiment's own connectome. An EEG/MEG/iEEG observation names its sensor array — and the gain matrix projecting regions onto it — through ``data_source.path``, and a parameter such as a region's node strength names its network by ``iri``; each resolves on the author's machine against the curated database or the study's own ``spec/`` and against neither on a compute node. Each such network is resolved as its readers read it (:func:`tvbo.data.network_io.load_declared_network`, running its ``graph_generator``, so a gain built from inputs the study may not redistribute is baked as numbers rather than as a path into ``sourcedata/``), saved beside the frozen spec under its own name, and the ``path`` or ``iri`` naming it rewritten to the bundled copy. Two networks of one name are refused, since one copy would stand for both, and so is one of the name the experiment's own connectome is frozen under (:data:`CONNECTOME`), which would overwrite it.
+    A kit is self-contained only if EVERY network the run reads travels with it, not just the experiment's own connectome. An EEG/MEG/iEEG observation names its sensor array — and the gain matrix projecting regions onto it — through ``data_source.path``, and a parameter such as a region's node strength names its network by ``iri``; each resolves on the author's machine against the curated database or the study's own ``spec/`` and against neither on a compute node. Each such network is resolved as its readers read it (:func:`tvbo.specify.sources.network_io.load_declared_network`, running its ``graph_generator``, so a gain built from inputs the study may not redistribute is baked as numbers rather than as a path into ``sourcedata/``), saved beside the frozen spec under its own name, and the ``path`` or ``iri`` naming it rewritten to the bundled copy. Two networks of one name are refused, since one copy would stand for both, and so is one of the name the experiment's own connectome is frozen under (:data:`CONNECTOME`), which would overwrite it.
 
     Each reference is rewritten through :func:`_rewrite`, which records it in *restore* — the caller owns that list and undoes it in a ``finally``, so a network that fails to resolve halfway through leaves no half-rewritten spec behind. A ``data_source`` path that does not resolve is fatal (:func:`_common.die`), like an unresolvable dataset file: silently keeping the author's path ships a kit that fails on every node.
     """
-    from tvbo.data.network_io import load_declared_network
-    from tvbo.data.registry import database_dir
+    from tvbo.specify.sources.network_io import load_declared_network
+    from tvbo.explore.database import database_dir
     from tvbo.utils import keyed_items
 
     source_file = getattr(experiment, "_source_file", None)
@@ -328,9 +328,9 @@ def _freeze_referenced_networks(experiment, spec_dir: Path, restore: list[tuple[
 def _stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> None:
     """Copy the file each parameter of *experiment* reads through a relative ``source`` into the kit's ``constants/``, under its own name, and leave that ``source`` as declared.
 
-    The file is the one the authoring run reads (:func:`tvbo.data.param_io._resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.data.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`_bundle_script_artifacts`), and one that names no file is left to the run.
+    The file is the one the authoring run reads (:func:`tvbo.specify.sources.param_io._resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.specify.sources.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`_bundle_script_artifacts`), and one that names no file is left to the run.
     """
-    from tvbo.data.param_io import _resolve_path
+    from tvbo.specify.sources.param_io import _resolve_path
     from tvbo.utils import traverse_metadata
 
     source_dir = experiment._reference_context()["source_dir"]
@@ -359,8 +359,8 @@ def _freeze_spec_yaml(
 
     A list the study keeps out of its recipe stays out of the frozen one. Subjects read from ``dataset.subjects_file``, whether or not the kit bundles the dataset's files, and the members of a bundled cohort read from ``members_file`` or admitted by a ``rule`` are written to files beside the frozen spec (:func:`_write_listing`) and the frozen dataset names those files, so the kit carries each list as data and its specification states no identifier the study's does not.
     """
-    from tvbo.data.cohort import dataset_subjects, find_cohort, lists_from_file
-    from tvbo.datamodel import Dataset
+    from tvbo.specify.sources.cohort import dataset_subjects, find_cohort, lists_from_file
+    from tvbo.specify.datamodel import Dataset
     from tvbo.utils import keyed_items
 
     net = getattr(experiment, "network", None)
@@ -438,7 +438,7 @@ def _kit_dataset_id(experiment) -> str:
         return str(own)
     cohorts = getattr(experiment, "referenced_cohorts", list)()
     if cohorts:
-        from tvbo.data.cohort import _slot, find_cohort
+        from tvbo.specify.sources.cohort import _slot, find_cohort
 
         return str(_slot(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
     return "dataset"
@@ -481,8 +481,8 @@ def _write_listing(spec_dir: Path, kind: str, ident, entries: list, written: dic
 
 def _fan_out_subjects(listed, fan_out: list[str]) -> dict:
     """The dataset's own entries for the subjects in *fan_out*, keyed by subject id in fan-out order; a subject the dataset does not list (one found by discovery) gets a bare ``Subject``."""
-    from tvbo.data.cohort import subject_entries
-    from tvbo.datamodel import Subject
+    from tvbo.specify.sources.cohort import subject_entries
+    from tvbo.specify.datamodel import Subject
 
     entries = subject_entries(listed)
     return {sid: entries.get(sid) or Subject(subject_id=sid) for sid in fan_out}
@@ -697,10 +697,10 @@ STUDY_SPEC = "spec/study.yaml"
 
 
 def _reads_transform(record, *, source_dir=None) -> bool:
-    """Whether *record* (a spec as plain data, or a datamodel object) holds a ``used:`` reference naming a ``transform`` anywhere in it, the one kind of binding a figure's ``code_modules`` may have to register before a run resolves it; given the *source_dir* its references resolve against, a ``used:`` naming a network (:func:`tvbo.data.dataref.names_a_network`) counts too, since the network resolves its layers with their own transforms applied, which *record* does not show."""
+    """Whether *record* (a spec as plain data, or a datamodel object) holds a ``used:`` reference naming a ``transform`` anywhere in it, the one kind of binding a figure's ``code_modules`` may have to register before a run resolves it; given the *source_dir* its references resolve against, a ``used:`` naming a network (:func:`tvbo.specify.sources.dataref.names_a_network`) counts too, since the network resolves its layers with their own transforms applied, which *record* does not show."""
     from types import SimpleNamespace
 
-    from tvbo.data.dataref import names_a_network
+    from tvbo.specify.sources.dataref import names_a_network
 
     if hasattr(record, "model_dump"):
         record = record.model_dump(exclude_none=True)
@@ -755,14 +755,14 @@ def _kit_analyses(
     overrides: dict,
     profile: dict,
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.data.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.data.analysis_io.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject.
+    """The rule of each persisted analysis this kit can run, keyed by name in dependency order, and the ``table:`` conversions the kit stages instead of running (:func:`_stage_table_conversions`). An analysis can run when its ``used:`` edges (:func:`~tvbo.run.analysis.analysis_io.dependencies`), through every transient analysis it recomputes in its own process (:func:`~tvbo.run.analysis.analysis_io.analysis_closure`), read only analyses the kit runs or stages and experiments it runs whole or per subject.
 
-    A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.adapters.figure_workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.data.analysis_io.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.data.analysis_io.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.data.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
+    A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.report.figures.workflow.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.run.analysis.analysis_io.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.run.analysis.analysis_io.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.run.analysis.analysis_io.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
 
     *key_of* maps each spelling an experiment answers to (:func:`tvbo.run.study.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.analysis_iri` of *owner*, :func:`tvbo.run.study.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`_reads_transform`), its Snakemake resources under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
     """
-    from tvbo.adapters.figure_workflow import analyses_read
-    from tvbo.data.analysis_io import (
+    from tvbo.report.figures.workflow import analyses_read
+    from tvbo.run.analysis.analysis_io import (
         _slot,
         analysis_closure,
         analysis_name,
@@ -857,7 +857,7 @@ def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
     """
     import yaml
 
-    from tvbo.utils import yaml_loader
+    from tvbo.specify.sources import yaml_loader
 
     declared = yaml_loader.load_as_dict(str(study._source_file)).get("analyses")
     citekey = getattr(study, "citekey", None)
@@ -878,11 +878,11 @@ def _freeze_study_analyses(study, study_key, out_dir: Path) -> bool:
 def _stage_table_conversions(study, spec: str, names, results_dir: Path, written: set[Path]) -> None:
     """Convert each ``table:`` analysis of *names* on this machine into the kit's *results_dir*, whose rules read its container and sidecar there under the name an analysis writes, so no rule converts it and no node opens its file.
 
-    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.data.analysis_io.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`_kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`).
+    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.analysis_io.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`_kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`).
     """
     import yaml
 
-    from tvbo.data.analysis_io import (
+    from tvbo.run.analysis.analysis_io import (
         _slot,
         analysis_name,
         container_path,
@@ -892,8 +892,8 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
         table_path,
         used_cohorts,
     )
-    from tvbo.data.dataref import locate_analysis_container, sidecar_path
-    from tvbo.data.study_manifest import _analysis_fingerprint
+    from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
+    from tvbo.share.study_manifest import _analysis_fingerprint
 
     source_dir = _study_run.spec_base(spec)
     by_name = {analysis_name(a): a for a in study_analyses(study)}
@@ -945,9 +945,9 @@ def _stage_reference_containers(
 
     *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules or stages as the container of a conversion it ran when it was built (:func:`_kit_analyses`), which are not staged here.
 
-    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.data.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
+    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.specify.sources.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
     """
-    from tvbo.data.dataref import (
+    from tvbo.specify.sources.dataref import (
         AmbiguousContainerError,
         analysis_container_path,
         locate_analysis_container,
@@ -1100,7 +1100,7 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
     if engine == "nextflow":
         config = out_dir / "nextflow.config"
         config.write_text(
-            _render_template("nextflow/nextflow.config.mako", plan=plan, block=plan.engine_block), encoding="utf-8"
+            _render_template("nextflow.config.mako", plan=plan, block=plan.engine_block), encoding="utf-8"
         )
         _common.info(f"wrote {config.relative_to(out_dir)}")
 
@@ -1109,7 +1109,7 @@ def _emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: di
         finalize = out_dir / "finalize.sbatch"
         finalize.write_text(
             _render_template(
-                "slurm/finalize.sbatch.mako",
+                "finalize.sbatch.mako",
                 plan=plan,
                 block=plan.engine_block,
                 bundled_code=bundled_code,
@@ -1153,7 +1153,7 @@ def _refuse_network_references(experiment, parameter_networks) -> None:
     A kit carries the files of the experiment's dataset, the containers of the analyses and experiments it reads and the networks its parameters read (:func:`_freeze_referenced_networks`); any other network file named by a reference is none of these, so the run would fail on the node looking for it. A curated network (``tvbo:<id>``) is installed with the package on the node and passes.
     """
     import tvbo
-    from tvbo.data import dataref
+    from tvbo.specify.sources import dataref
 
     package = Path(tvbo.__file__).resolve().parent
     source_dir = experiment._reference_context().get("source_dir")
@@ -1396,9 +1396,9 @@ def _binds_a_kit_result(experiment, in_kit) -> bool:
 
 
 def _binds_per_subject(experiment) -> list[str]:
-    """The sources of the arguments of *experiment* bound to a value of the running subject's own (:meth:`SimulationExperiment.bound_arguments`), as ``cohort '<name>'`` for a cohort reference that follows the run and ``experiment <id>`` for the result of an experiment saved as one shard per subject (:func:`tvbo.data.dataref.saved_per_subject`); empty when there is none. No script frozen before a subject runs holds such a value, so the code is rendered on the node."""
-    from tvbo.data.cohort import follows_run
-    from tvbo.data.dataref import reference_results_root, saved_per_subject
+    """The sources of the arguments of *experiment* bound to a value of the running subject's own (:meth:`SimulationExperiment.bound_arguments`), as ``cohort '<name>'`` for a cohort reference that follows the run and ``experiment <id>`` for the result of an experiment saved as one shard per subject (:func:`tvbo.specify.sources.dataref.saved_per_subject`); empty when there is none. No script frozen before a subject runs holds such a value, so the code is rendered on the node."""
+    from tvbo.specify.sources.cohort import follows_run
+    from tvbo.specify.sources.dataref import reference_results_root, saved_per_subject
 
     source_file = getattr(experiment, "_source_file", None)
     root = reference_results_root(source_dir=Path(source_file).parent if source_file else None)
@@ -1432,8 +1432,8 @@ def _refuse_results_of_another_study(experiment) -> None:
 
 
 def _authoring_results(experiment):
-    """The results directory of the study *experiment* was loaded from (:func:`tvbo.data.dataref.reference_results_root`), which holds what its kit stages; ``None`` for one loaded from no study."""
-    from tvbo.data.dataref import reference_results_root
+    """The results directory of the study *experiment* was loaded from (:func:`tvbo.specify.sources.dataref.reference_results_root`), which holds what its kit stages; ``None`` for one loaded from no study."""
+    from tvbo.specify.sources.dataref import reference_results_root
 
     return reference_results_root(source_dir=experiment._reference_context()["source_dir"])
 
@@ -1448,7 +1448,7 @@ def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend
     from unittest import mock
 
     from tvbo import SimulationExperiment
-    from tvbo import export as _export
+    from tvbo.generate import formats as _export
 
     try:
         fmt = _export.resolve(backend_name)
@@ -1479,8 +1479,8 @@ def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend
 
 def _spec_stamps(out_dir: Path) -> dict[Path, tuple[str, int]]:
     """Every file under the kit's ``spec/`` and its frozen figure declarations with its content digest and modification time in nanoseconds."""
-    from tvbo.adapters.figure_workflow import FIGURE_SPECS
-    from tvbo.data.provenance import digest_of
+    from tvbo.report.figures.workflow import FIGURE_SPECS
+    from tvbo.run.provenance import digest_of
 
     return {
         f: (digest_of(f).value, f.stat().st_mtime_ns)
@@ -1721,7 +1721,7 @@ def _emit_snakemake_study(
         bundled_code = True
         _common.info(f"bundled figure modules → code/: {', '.join(fig_bundled)}")
     if figs:
-        from tvbo.adapters import figure_workflow
+        from tvbo.report.figures import workflow as figure_workflow
 
         src = getattr(study, "_source_file", None)
         fig_records = figure_workflow.figure_records(src) if src and not stdout else None
@@ -1758,7 +1758,7 @@ def _emit_snakemake_study(
         rule["extras_venv"] = head.container_extras_venv if head else ""
     _refuse_clashing_rules(exp_plans, kit_analyses, fig_ctxs if figs else [])
     text = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         exp_plans=exp_plans,
         kit_analyses=kit_analyses,
         study_spec=STUDY_SPEC,
@@ -1838,7 +1838,7 @@ def _write_snakemake_profile(out_dir: Path, block: dict, plan=None) -> None:
     """
     _container_args = getattr(plan, "container_exec_flags", "") or ""
     text = _render_template(
-        "snakemake/profile.yaml.mako",
+        "profile.yaml.mako",
         jobs=int(block.get("jobs") or 100),
         container=getattr(plan, "container", None),
         container_args=_container_args,
@@ -1905,7 +1905,7 @@ def _warn_unsatisfiable_figure_inputs(out_dir: Path) -> None:
     A figure's PROV ``used`` edges become its rule's ``input:``, and those resolve against the author's tree — right at author time, wrong the moment the kit travels. Analysis containers are the common case: the kit runs experiments, so ``derivatives/tvbo/ana-<name>_result.h5`` has no rule to make it and is an absolute path that does not exist on the target host.
     Such figures are kept out of ``rule all`` and ``all_figures`` (so no advertised target is unsatisfiable), which turns a confusing failure into a listable one — this is the list, and staging these paths is what makes those rules runnable.
     """
-    from tvbo.adapters.figure_workflow import FIGURE_RULES
+    from tvbo.report.figures.workflow import FIGURE_RULES
 
     smk = out_dir / FIGURE_RULES
     if not smk.is_file():
@@ -1938,11 +1938,11 @@ _PATH_HINT = re.compile(r"""["'\s:]((?:/|\./|\.\./|[A-Za-z0-9_.-]+/)[^"'\s,\]}]*
 def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> int:
     """List every file outside the kit that the kit's own files name in ``external_inputs.tsv``; returns the count.
 
-    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.export.is_foreign`) the kit's frozen study names, which no rule opens: the frozen study holds the analyses alone, and each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`_kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
+    Each row gives the file, the spelling a kit file used for it, its size and the kit files that name it, so staging what the kit reads at run time without carrying it, such as a surface mesh, a parcellation or a template volume, is one rsync of a named list. A file the kit carries is not listed: one under the kit, one staged in ``constants/`` under its own name, and one beside the kit file that names it. Nor is a foreign file (:func:`tvbo.generate.formats.is_foreign`) the kit's frozen study names, which no rule opens: the frozen study holds the analyses alone, and each foreign file an analysis names is a table the kit converted when it was built or does not read (:func:`_stage_table_conversions`), or the file of an analysis it leaves out (:func:`_kit_analyses`). A CSV or TSV any other kit file names, such as a network's delimited matrix or a cohort's members, is read on the node and listed. A result's sidecar is not read for paths at all: it records the run that wrote the result, such as the command that built the kit, and no rule opens a path it names.
 
     A relative path is read kit-relative first, since the emitted rules name ``results/…`` and ``figures/…`` targets the kit makes itself. One the kit carries beside the file that names it, where a frozen spec resolves it (a network :func:`_freeze_referenced_networks` freezes), is the kit's too, as long as it stays inside the kit. Any other relative path is resolved against the authoring study's directory, *source_dir*, which is what it meant when it was written.
     """
-    from tvbo.export import is_foreign
+    from tvbo.generate.formats import is_foreign
 
     study_spec = out_dir / STUDY_SPEC
     kit_root = out_dir.resolve()
@@ -1992,16 +1992,16 @@ def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> i
 def _kits_root(spec: str) -> Path:
     """Where kits packaged from *spec* are written by default.
 
-    The study's own build root (:mod:`tvbo.utils.study_layout`, role ``kits``), so a kit lands beside the study it was packaged from rather than in a ``output/`` directory relative to wherever the CLI happened to run. ``--output`` overrides the location and nothing else.
+    The study's own build root (:mod:`tvbo.specify.sources.study_layout`, role ``kits``), so a kit lands beside the study it was packaged from rather than in a ``output/`` directory relative to wherever the CLI happened to run. ``--output`` overrides the location and nothing else.
     """
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     return study_path("kits", root=_study_run.spec_base(spec))
 
 
 def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
-    """Write the revision of *source* into the kit at *out_dir* for its runs to record (:func:`tvbo.data.provenance.plan_revision`), empty where *source* has none, so that a kit inside a repository does not take that repository's."""
-    from tvbo.data.provenance import REVISION_FILE
+    """Write the revision of *source* into the kit at *out_dir* for its runs to record (:func:`tvbo.run.provenance.plan_revision`), empty where *source* has none, so that a kit inside a repository does not take that repository's."""
+    from tvbo.run.provenance import REVISION_FILE
 
     revision = _study_run.followed_revision(source, _study_run.provenance_root(str(source), None)) if source else None
     (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
@@ -2372,7 +2372,7 @@ def _kit_specs(spec_dir: Path) -> list[Path]:
     """The experiment and study specs in a kit's *spec_dir*, a Slurm kit's ``<key>.yaml`` or a Snakemake kit's ``<key>/experiment.yaml``: those whose top level declares ``dynamics``, ``network`` or ``experiments`` and which are not a frozen network (``tvbo_class: tvbo:Network``, whose per-node ``dynamics`` an experiment's can look like); a subject listing declares none of them. Each is read with tvbo's loader, so a spec that includes a fragment with ``!include`` is read as a run reads it, and a file that loader cannot read is passed over."""
     import yaml
 
-    from tvbo.utils.yaml_loader import declared_class, load_as_dict
+    from tvbo.specify.sources.yaml_loader import declared_class, load_as_dict
 
     def _read(path: Path):
         try:
@@ -2424,7 +2424,7 @@ def finalize(
 
     Shards (``tvbo run --shard``) are concatenated by parameter value into the full grid a local run produces; pinned cells (``tvbo run --pin``) are stacked onto the axes they were pinned on, whose values the exploration of *spec* declares (the experiment *experiment* of it when it is a study). The result is written as ``<stem>.h5`` (keyed groups) plus the experiment's recipe as ``<stem>.yaml`` and its frozen network as ``<stem>`` with ``_network`` for ``_result``, written as a run of the whole sweep writes them. No manual post-processing is needed; emitted kits run this as the gather job that follows the parts.
     """
-    from tvbo.data.types import part_files, reassemble_experiment_results, write_dataset_description
+    from tvbo.run.results.types import part_files, reassemble_experiment_results, write_dataset_description
     from tvbo.run.cells import axis_names
 
     sidecar = spec

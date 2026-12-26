@@ -11,8 +11,8 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.data import study_manifest as I
+from tvbo.report.figures import bsplot
+from tvbo.share import study_manifest as I
 
 
 def _write_container(root: Path, name: str, var: str, value) -> None:
@@ -20,7 +20,7 @@ def _write_container(root: Path, name: str, var: str, value) -> None:
 
     Through `analysis_container_path`, so the fixture cannot name the container differently from the code under test.
     """
-    from tvbo.data.dataref import analysis_container_path
+    from tvbo.specify.sources.dataref import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,7 +31,7 @@ def _write_digest(root: Path, name: str, analysis) -> None:
     """Record ``analysis``'s declaration digest in its container's sidecar, as a run would."""
     import yaml
 
-    from tvbo.data.dataref import analysis_container_path, sidecar_path
+    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 
     sidecar = sidecar_path(analysis_container_path(root, name))
     sidecar.write_text(yaml.safe_dump({"declaration_digest": I._analysis_fingerprint(analysis)}))
@@ -39,7 +39,7 @@ def _write_digest(root: Path, name: str, analysis) -> None:
 
 def _nested_results(tmp_path: Path) -> Path:
     """Where the ``toy`` sub-study keeps its results, asked of the layout rather than spelled out."""
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     return study_path("results", root=tmp_path / "nested")
 
@@ -517,7 +517,7 @@ def test_a_missing_container_is_still_reported(tmp_path):
 
 def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_path):
     """The write and the read must agree, or the gate never fires (or always does)."""
-    from tvbo.data.analysis_io import run_analysis
+    from tvbo.run.analysis.analysis_io import run_analysis
 
     analysis = SimpleNamespace(
         name="tally",
@@ -535,7 +535,7 @@ def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_pat
     path = run_analysis(analysis, tmp_path / "output")
     import yaml
 
-    from tvbo.data.dataref import sidecar_path
+    from tvbo.specify.sources.dataref import sidecar_path
 
     record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["declaration_digest"] == I._analysis_fingerprint(analysis)
@@ -618,7 +618,7 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 
     An exception composing figure 1's caption stopped the loop, so every later figure went unrendered even though the images written so far were fine.
     """
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
     from tvbo.run import study as study_run
 
     rendered: list = []
@@ -633,7 +633,7 @@ def test_a_caption_failure_does_not_abort_the_render_loop(tmp_path, monkeypatch)
 
 def test_a_figure_that_fails_to_render_leaves_no_earlier_image(tmp_path, monkeypatch):
     """A failed render kept the previous run's image, and `StudyResult.figure` then returned it as this run's."""
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures import bsplot
     from tvbo.run import study as study_run
 
     monkeypatch.setattr(bsplot, "render", lambda fig, **kw: (_ for _ in ()).throw(ImportError("view_coords")))
@@ -650,7 +650,7 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
 
     Emitting anyway reported numbers the run did not produce, and exited 0. Every study's run reports whether its analysis stage held, and a tree run must act on that.
     """
-    from tvbo.data import study_manifest
+    from tvbo.share import study_manifest
     from tvbo.run import study as study_run
 
     emitted: list = []

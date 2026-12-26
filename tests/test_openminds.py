@@ -21,10 +21,10 @@ from tests.test_cohort_references import MEMBERS, OUTSIDER, SHUFFLED, _study_fil
 from tests.test_provenance_records import STUDY
 from tests.test_study_run_library import _write_demo
 from tvbo.cli import app
-from tvbo.data.dataref import sidecar_path
-from tvbo.export import load
+from tvbo.specify.sources.dataref import sidecar_path
+from tvbo.generate.formats import load
 from tvbo.run.study import results_root, run_experiment, sampled_roots
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.study_layout import study_path
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema"
 MAPPINGS = ("exact_mappings", "close_mappings", "related_mappings", "narrow_mappings", "broad_mappings")
@@ -751,7 +751,7 @@ def test_a_file_named_after_the_model_holds_only_bids_entity_values(demo):
 
 def test_runs_on_different_machines_keep_their_own_environment(tmp_path):
     pytest.importorskip("openminds")
-    from tvbo.adapters.openminds import _computations, _Run
+    from tvbo.share.openminds import _computations, _Run
 
     (tmp_path / "Demo.yaml").write_text(STUDY, encoding="utf-8")
 

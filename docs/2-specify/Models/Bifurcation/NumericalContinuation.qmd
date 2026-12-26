@@ -64,7 +64,7 @@ Each backend monitors **test functions** along the branch:
 | Period-doubling (`PD`)   | Floquet $\mu = -1$ | period of a limit cycle doubles |
 | Torus / Neimark-Sacker (`TR`) | Floquet $|\mu| = 1$, $\mu \neq \pm 1$ | quasiperiodic torus emerges |
 
-These appear as **labelled markers** on every `BifurcationResult.plot()` output in this tutorial. The `BIF_STYLES` registry in `tvbo/analysis/bifurcation.py` defines the marker shape and colour for each type, *consistently across all backends*.
+These appear as **labelled markers** on every `BifurcationResult.plot()` output in this tutorial. The `BIF_STYLES` registry in `tvbo/run/analysis/bifurcation.py` defines the marker shape and colour for each type, *consistently across all backends*.
 
 ## Branch switching
 

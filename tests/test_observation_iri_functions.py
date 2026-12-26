@@ -4,7 +4,7 @@ An observation model whose pipeline calls helper functions by name (an HRF kerne
 `Observation` has no `functions` slot — codegen reads them from `experiment.functions` — so `populate_observation_from_iri` hands them to a `functions_sink` for the experiment to merge. Without that, the pipeline's `function:` refs resolve to nothing and the step degrades to a passthrough.
 """
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 from tvbo.classes.observation import populate_observation_from_iri
 
 

@@ -114,8 +114,8 @@ def refuse_unkept_history(algorithms: dict, explorations: dict, cohort_on_device
 
 
 def refuse_reserved_tracks(algorithms: dict) -> None:
-    """Raise, naming the algorithm and the name, where an algorithm tracks an observation, a function or an update rule's target under a name its history keeps for a track of its own (:data:`tvbo.data.types.HISTORY_TRACKS`), which would replace that quantity's records."""
-    from tvbo.data.types import HISTORY_TRACKS
+    """Raise, naming the algorithm and the name, where an algorithm tracks an observation, a function or an update rule's target under a name its history keeps for a track of its own (:data:`tvbo.run.results.types.HISTORY_TRACKS`), which would replace that quantity's records."""
+    from tvbo.run.results.types import HISTORY_TRACKS
 
     for name, algorithm in algorithms.items():
         tracked = [
@@ -232,15 +232,15 @@ def loss_callee(loss: Any) -> tuple[str, str | None]:
 
 
 def fitted_dims(entry: dict) -> tuple:
-    """The axes a parameter is fitted on, from its parsed entry as :func:`fitted_parameters` resolves it: those its layout gives (:func:`tvbo.codegen.dims.terms_dims`)."""
-    from tvbo.codegen.dims import terms_dims
+    """The axes a parameter is fitted on, from its parsed entry as :func:`fitted_parameters` resolves it: those its layout gives (:func:`tvbo.specify.elaboration.dims.terms_dims`)."""
+    from tvbo.specify.elaboration.dims import terms_dims
 
     return terms_dims(_written_layout(entry))
 
 
 def layout(parameter: Any) -> tuple:
     """The layout *parameter* declares, as shape terms: its ``shape``, else ``(n_nodes,)`` when it is heterogeneous, else a scalar."""
-    from tvbo.codegen.dims import N_NODES, shape_terms
+    from tvbo.specify.elaboration.dims import N_NODES, shape_terms
 
     terms = shape_terms(getattr(parameter, "shape", None))
     if terms is not None:
@@ -250,7 +250,7 @@ def layout(parameter: Any) -> tuple:
 
 def _written_layout(entry: dict) -> tuple | None:
     """The layout a parsed stage entry writes: its ``shape``, else ``(n_nodes,)`` for ``heterogeneous: true`` and a scalar for ``heterogeneous: false``, or None when it writes neither and inherits its parameter's."""
-    from tvbo.codegen.dims import N_NODES, shape_terms
+    from tvbo.specify.elaboration.dims import N_NODES, shape_terms
 
     if entry.get("shape") is not None:
         return shape_terms(entry["shape"])
@@ -268,10 +268,10 @@ def _declared(entry: dict, model: Any, couplings: dict) -> Any:
 def fitted_parameters(stage: Any, experiment: Any, couplings: dict | None = None) -> list[dict]:
     """Every parameter *stage* fits, each as the parsed entry with its layout after inheritance.
 
-    Each entry is parsed by :func:`tvbo.templates.tvboptim.utils.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
+    Each entry is parsed by :func:`tvbo.generate.backends.tvboptim.utils.parse_free_param` against the experiment's dynamics and *couplings* (by default the network's), then given the layout it is fitted at: the one it writes, or else its parameter's own. ``heterogeneous`` and ``shape`` in the result state that layout. A written layout equal to the parameter's own is refused, naming the stage and the parameter.
     """
-    from tvbo.codegen.dims import shape_terms, terms_code
-    from tvbo.templates.tvboptim.utils import parse_free_param
+    from tvbo.specify.elaboration.dims import shape_terms, terms_code
+    from tvbo.generate.backends.tvboptim.utils import parse_free_param
 
     couplings = network_couplings(experiment.network) if couplings is None else couplings
     model = experiment.dynamics

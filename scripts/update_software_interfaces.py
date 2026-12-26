@@ -1,6 +1,6 @@
 """Write the public names TVBO's generated code reaches into each software entry's `interfaces:`.
 
-Reads every golden reference under `tests/reference_data/codegen/` and every curated experiment rendered in each code format the export registry declares, takes the inventory of what that code imports, calls, subclasses and passes as keywords (`tvbo.codegen.inventory`), and asks the installed package about each name (`resolve`). A keyword the callee absorbs in `**kwargs` is model data, not an interface, and is left out.
+Reads every golden reference under `tests/reference_data/codegen/` and every curated experiment rendered in each code format the export registry declares, takes the inventory of what that code imports, calls, subclasses and passes as keywords (`tvbo.generate.inventory`), and asks the installed package about each name (`resolve`). A keyword the callee absorbs in `**kwargs` is model data, not an interface, and is left out.
 
 A name is filed under the `SimulationTool` whose `modules:` lists its top-level module; the names of packages with no entry are printed instead, and so is an unqualified Julia call no single loaded package is known to provide (`tests/test_codegen_inventory.py` holds the list of those). The block is regenerated whole and written last in the file, so the curated part of an entry is never reformatted.
 
@@ -15,7 +15,7 @@ import warnings
 
 import yaml
 
-from tvbo.codegen.inventory import (
+from tvbo.generate.inventory import (
     ABSORBED,
     BASE_CLASS,
     READERS,
@@ -26,7 +26,7 @@ from tvbo.codegen.inventory import (
     resolve,
     software_entries,
 )
-from tvbo.data.registry import database_dir
+from tvbo.explore.database import database_dir
 
 CORPUS = pathlib.Path("tests/reference_data/codegen")
 REALISED_BY_MODEL_BASE = "tvbo:Dynamics"
@@ -35,7 +35,7 @@ REALISED_BY_MODEL_BASE = "tvbo:Dynamics"
 def cases():
     """`(case_id, format, code)` for every golden reference and every curated experiment a code format renders."""
     from tvbo.classes.experiment import SimulationExperiment
-    from tvbo.export import registry
+    from tvbo.generate.formats import registry
 
     yield from corpus_cases(CORPUS)
     formats = [fmt.key for fmt in registry.list_formats() if fmt.language in READERS]

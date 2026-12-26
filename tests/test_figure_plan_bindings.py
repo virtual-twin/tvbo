@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import workflow as fw
+from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 PLAN = {"key": "3", "rule_name": "exp_3", "axes": [], "result_stem": "exp-3_model-M_result"}
 """The kit's plan of experiment 3, one run writing one result."""

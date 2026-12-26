@@ -5,7 +5,7 @@
 
 The public import location for :class:`Dynamics`, alongside the helpers that read a model out of the ontology.
 
-There is no wrapper class: a model's own methods live in [`tvbo.behaviour.dynamics`](../behaviour/dynamics.qmd) and are attached to the generated class itself, so a `Dynamics` carries them however it was built — loaded through LinkML, validated through Pydantic, or resolved onto an edge. The equations live on a [`SymbolicSystem`](../parse/system.qmd), one per model.
+There is no wrapper class: a model's own methods live in [`tvbo.specify.methods.dynamics`](../behaviour/dynamics.qmd) and are attached to the generated class itself, so a `Dynamics` carries them however it was built — loaded through LinkML, validated through Pydantic, or resolved onto an edge. The equations live on a [`SymbolicSystem`](../parse/system.qmd), one per model.
 
 Examples:
     ```python
@@ -35,12 +35,12 @@ from typing import Any
 
 from sympy import Symbol
 
-from tvbo import datamodel as tvbo_datamodel
-from tvbo import templates
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.generate import templates
 from tvbo.classes import equation as _equation_mod
-from tvbo.datamodel import DerivedVariable, Dynamics
-from tvbo.ontology import owl as ontology
-from tvbo.utils import yaml_loader
+from tvbo.specify.datamodel import DerivedVariable, Dynamics
+from tvbo.explore.ontology import owl as ontology
+from tvbo.specify.sources import yaml_loader
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ def populate_from_ontology(model, ontoclass, **kwargs):
     update_parameters(model, ontoclass, **kwargs)
 
 
-## BifurcationResult moved to tvbo.analysis.bifurcation
+## BifurcationResult moved to tvbo.run.analysis.bifurcation
 
 
 def clean_code(code):
@@ -186,7 +186,7 @@ def class2metadata(ontoclass: Any, metadata: Any):
 
     from sympy import Symbol
 
-    from tvbo.parse.expression import parse_eq
+    from tvbo.specify.equations.expression import parse_eq
 
     # First pass: collect all known symbol names to build local_dict
     known_names = (
@@ -289,7 +289,7 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
     # Collect all symbols used in equations if only_used=True
     used_symbols = set()
     if only_used:
-        from tvbo.parse.expression import parse_eq
+        from tvbo.specify.equations.expression import parse_eq
 
         all_names: set[str] = set()
         eq_dicts = [

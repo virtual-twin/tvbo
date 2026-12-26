@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from tvbo import Continuation, Dynamics
-from tvbo.adapters.numcont import _warmup_to_steady_state
+from tvbo.generate.backends.auto7p.adapter import _warmup_to_steady_state
 
 H = 0.5
 STEPS = 4

@@ -1,4 +1,4 @@
-"""The content checks of ``tvbo validate study`` (:mod:`tvbo.utils.study_checks`): one failing study per check, and the clean case beside it."""
+"""The content checks of ``tvbo validate study`` (:mod:`tvbo.report.checks.study`): one failing study per check, and the clean case beside it."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import xarray as xr
 import yaml
 from typer.testing import CliRunner
 
-from tvbo.analysis.replication import pairs_payload
+from tvbo.report.checks.replication import pairs_payload
 from tvbo.cli import app
-from tvbo.data import analysis_io
-from tvbo.data.analysis_io import container_path
-from tvbo.data.dataref import sidecar_path
-from tvbo.utils import study_checks as checks
+from tvbo.run.analysis import analysis_io
+from tvbo.run.analysis.analysis_io import container_path
+from tvbo.specify.sources.dataref import sidecar_path
+from tvbo.report.checks import study as checks
 
 RECIPE = """\
 tvbo_class: tvbo:SimulationStudy
@@ -39,7 +39,7 @@ experiments:
           - {name: declared, callable: {name: after_skip}}
 analyses:
   - name: source
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
   - name: reads_present
     callable: {module: numpy, name: mean}
@@ -51,10 +51,10 @@ analyses:
     callable: {module: toy_module, name: reduce}
     arguments: {x: {used: {experiment: 99, output: V}}}
   - name: reads_unrun
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
     arguments: {score: {used: {experiment: 1, output: V}}, value: {value: 1}, direction: {value: max}}
   - name: replication_pairs
-    callable: {module: tvbo.analysis.statistics, name: at_optimum}
+    callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
     arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
 figures:
   - name: fig-1_desc-toy
@@ -162,7 +162,7 @@ def test_a_declared_reference_image_must_exist(toy):
     ],
 )
 def test_a_published_item_agrees_with_the_number_in_the_figures_name(toy, item, problem):
-    from tvbo.datamodel import PublishedItem
+    from tvbo.specify.datamodel import PublishedItem
 
     study = _load(toy)
     assert checks.published_item_problems(study) == []
@@ -258,7 +258,7 @@ def _with_analyses(root: Path, analyses: str):
 
 
 def test_a_binding_inside_a_stacked_argument_is_checked(toy):
-    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.data.analysis_io.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
+    """Every DataRef an argument reads is checked, the entries of a ``stack`` with its ``used`` (:func:`tvbo.run.analysis.analysis_io.argument_refs`), and the stack is read as the run reads it, its error naming the output its entry lacks."""
     study = _with_analyses(
         toy,
         """\
@@ -418,7 +418,7 @@ def test_each_cell_an_analysis_maps_over_is_cut_as_its_run_cuts_it(tmp_path):
 
 
 def _toy_with(toy: Path, analyses: str, datasets: str = ""):
-    """``(problems, checked, waiting, study)``: the study of *toy* with the *analyses*, YAML list entries, declared after its own and the *datasets*, YAML list entries, as its ``datasets:``, and what :func:`tvbo.utils.study_checks.binding_problems` finds for it."""
+    """``(problems, checked, waiting, study)``: the study of *toy* with the *analyses*, YAML list entries, declared after its own and the *datasets*, YAML list entries, as its ``datasets:``, and what :func:`tvbo.report.checks.study.binding_problems` finds for it."""
     if datasets:
         (toy / "Toy2000.yaml").write_text(RECIPE + f"datasets:\n{textwrap.indent(textwrap.dedent(datasets), '  ')}")
     study = _with_analyses(toy, analyses)
@@ -458,7 +458,7 @@ def test_what_the_run_refuses_once_every_argument_is_read_is_listed_for_the_anal
     "declared, error, refusal",
     [
         (
-            "callable: {module: tvbo.analysis.statistics, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
+            "callable: {module: tvbo.run.analysis.statistics, name: at_optimum}\narguments: {scores: {used: {analysis: source, output: present}}, value: {value: 1}, direction: {value: max}}",
             ValueError,
             "analysis 'refused': reads no argument named `scores`",
         ),
@@ -499,10 +499,10 @@ def test_timing_records_of_two_machine_classes_are_refused_across_the_arguments(
         toy,
         """\
           - name: on_xeon
-            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: on_epyc
-            callable: {module: tvbo.analysis.statistics, name: at_optimum}
+            callable: {module: tvbo.run.analysis.statistics, name: at_optimum}
             arguments: {score: {value: 1}, value: {value: 1}, direction: {value: max}}
           - name: compare
             callable: {module: numpy, name: allclose}

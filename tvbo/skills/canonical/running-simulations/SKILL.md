@@ -30,7 +30,7 @@ Dynamics.list_db(model_type="mean_field")  # filter: mean_field | neural_mass |
 # phase_oscillator | spiking | field | …
 Dynamics.db_overview()  # pandas DataFrame: name, type, description
 
-from tvbo.data.registry import list_entries
+from tvbo.explore.database import list_entries
 
 list_entries("Network")  # curated connectomes (dTOR, Schaefer, HCP, …)
 list_entries("BrainAtlas")  # DesikanKilliany, Schaefer2018, Yeo17, HCPMMP1, …
@@ -190,7 +190,7 @@ Reuse a curated optimization experiment as your starting point instead of wiring
 | `Stimulation_Bayesian_Inference` | Bayesian (MCMC) inference over a stimulation model |
 | `TBPTT_JansenRit_FC_Optimization` | Truncated-BPTT fit of Jansen-Rit to FC |
 
-`tvbo info experiment:<name>` shows an experiment's tasks and explorations before you run it. See `tvbo/classes/` for the `Exploration` metadata slots.
+`tvbo info experiment:<name>` shows an experiment's tasks and explorations before you run it. See `tvbo/specify/methods/` for the `Exploration` metadata slots.
 
 ### When a sweep is slow, time it at two grid sizes first
 
@@ -200,7 +200,7 @@ Guess after you measure, not before. On that sweep the two obvious suspects — 
 
 ## Studies
 
-A `SimulationStudy` aggregates multiple experiments (e.g. parameter sweeps). Load one with `SimulationStudy.from_db(name)` (see `list_entries("SimulationStudy")`), or `tvbo run study:<name>`. See `tvbo/classes/study.py`.
+A `SimulationStudy` aggregates multiple experiments (e.g. parameter sweeps). Load one with `SimulationStudy.from_db(name)` (see `list_entries("SimulationStudy")`), or `tvbo run study:<name>`. See `tvbo/specify/methods/study.py`.
 
 ## Before you trust a number: converge the *statistic*, not the trajectory
 

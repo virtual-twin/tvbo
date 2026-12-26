@@ -11,7 +11,7 @@ from pathlib import Path
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 _META_KEY = re.compile(r"\{\{<\s*meta\s+([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\s*>\}\}")
 
@@ -74,7 +74,7 @@ def verify(
             f"Point it at the tvbo_manuscript.yaml (the study that nests `studies:`)."
         )
 
-    from tvbo.data.study_manifest import verify as _verify
+    from tvbo.share.study_manifest import verify as _verify
 
     base = Path(getattr(obj, "_source_file", spec)).resolve().parent
     keys = set().union(*(_scan_meta_keys(p) for p in manuscript)) if manuscript else None

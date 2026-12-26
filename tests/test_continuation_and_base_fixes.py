@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import BaseAdapter, ContinuationAdapter
-from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
+from tvbo.generate.backends.base import BaseAdapter, ContinuationAdapter
+from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
 
 DYNAMICS = {"name": "Generic2dOscillator", "iri": "tvbo:Generic2dOscillator"}
 COUPLING = {"Linear": {"name": "Linear", "iri": "tvbo:Linear"}}
@@ -157,9 +157,9 @@ def test_an_explicit_model_still_wins():
 
 def test_the_adapter_canonicalises_through_the_one_table(monkeypatch):
     """No registry scan: `tvbo.utils.integration_method` is the one canonicaliser."""
-    import tvbo.data.registry
+    import tvbo.explore.database
 
-    monkeypatch.setattr(tvbo.data.registry, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
+    monkeypatch.setattr(tvbo.explore.database, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
     assert BaseAdapter.canonical_integration_method("rk4") == "RungeKutta4thOrder"
     assert BaseAdapter.canonical_integration_method("tsit5") == "Tsit5"
     assert BaseAdapter.canonical_integration_method("AutoTsit5") == "AutoTsit5"
@@ -174,7 +174,7 @@ def test_the_fixed_step_methods_are_canonical_names():
 
 
 def test_every_canonical_method_has_a_julia_solver_and_its_package():
-    from tvbo.adapters.julia_model import JULIA_SOLVER_PACKAGES, JULIA_SOLVERS
+    from tvbo.generate.backends.julia.model import JULIA_SOLVER_PACKAGES, JULIA_SOLVERS
     from tvbo.utils import INTEGRATION_METHODS
 
     assert set(JULIA_SOLVERS) == set(INTEGRATION_METHODS)
@@ -217,7 +217,7 @@ def test_the_julia_solve_call_names_a_differentialequations_solver(declared, sol
 
 def _schema_window():
     """The window the schema's `Integrator` defaults (`ifabsent`) describe."""
-    from tvbo.datamodel import Integrator
+    from tvbo.specify.datamodel import Integrator
 
     schema = Integrator()
     return schema.step_size, schema.duration, schema.transient_time, BaseAdapter.canonical_integration_method(schema.method)
@@ -288,7 +288,7 @@ def _codim2_experiment(nested, source_point="hopf:all"):
 
 
 def test_bifurcationkit_renders_both_spellings_of_a_codim2_branch_alike():
-    from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
+    from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
     alone, after_primary = (BifurcationKitAdapter(_codim2_experiment(n)).render_code() for n in (["b"], ["I", "b"]))
     assert alone == after_primary
@@ -316,7 +316,7 @@ HOPF_RUN = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: N
 
 @pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
 def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.adapters import numcont
+    from tvbo.generate.backends.auto7p import adapter as numcont
 
     experiment = _codim2_experiment(nested)
     cont = experiment.continuations["eq_in_I"]
@@ -339,7 +339,7 @@ def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
 @pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
 def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
     """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.adapters import numcont
+    from tvbo.generate.backends.auto7p import adapter as numcont
 
     experiment = _codim2_experiment(["b"], source_point)
     cont = experiment.continuations["eq_in_I"]
@@ -352,7 +352,7 @@ def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
 
 
 def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits():
-    from tvbo.adapters import numcont
+    from tvbo.generate.backends.auto7p import adapter as numcont
 
     cont = _codim2_experiment(["I"]).continuations["eq_in_I"]
     auto = SimpleNamespace(run=lambda **kw: pytest.fail("restarted a one-parameter branch as codim-2"))
@@ -363,8 +363,8 @@ def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits():
 
 @pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
 def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-    from tvbo.codegen.pyrates import pyrates_names
+    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+    from tvbo.generate.backends.pyrates.circuit import pyrates_names
 
     experiment = _codim2_experiment(nested)
     cont = experiment.continuations["eq_in_I"]
@@ -386,8 +386,8 @@ def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
 @pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
 def test_pyrates_names_a_codim2_curve_after_its_branch(source_point, stored):
     """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-    from tvbo.codegen.pyrates import pyrates_names
+    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+    from tvbo.generate.backends.pyrates.circuit import pyrates_names
 
     experiment = _codim2_experiment(["b"], source_point)
     cont = experiment.continuations["eq_in_I"]

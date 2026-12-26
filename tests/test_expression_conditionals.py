@@ -10,10 +10,10 @@ import pytest
 import sympy as sp
 from sympy.core.function import AppliedUndef
 
-from tvbo.codegen.code import render_expression
-from tvbo.datamodel import Equation
-from tvbo.parse.expression import array_syntax, parse_eq
-from tvbo.parse.latex import from_latex
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.datamodel import Equation
+from tvbo.specify.equations.expression import array_syntax, parse_eq
+from tvbo.specify.equations.latex import from_latex
 
 V = np.array([-2.0, -1.0, 0.0, 0.5, 1.0, 3.0])
 W = np.array([1.0, -1.0, 2.0, 0.0, 1.0, -3.0])

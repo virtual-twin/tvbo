@@ -15,12 +15,12 @@ import yaml
 
 import tvbo
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import ContinuationAdapter
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-from tvbo.adapters.numcont import NumContAdapter
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-from tvbo.analysis.bifurcation import _label_tokens
-from tvbo.codegen.pyrates import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
+from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+from tvbo.run.analysis.bifurcation import _label_tokens
+from tvbo.generate.backends.pyrates.circuit import PYRATES_REPL, operator_template, pyrates_names, to_pyrates_yaml_string
 
 from .test_continuation_and_base_fixes import AutoSolution
 
@@ -71,7 +71,7 @@ def test_the_two_parameter_curves_are_branches_of_the_equilibrium_continuation(e
 
 def test_the_warm_up_settles_on_an_equilibrium_at_the_declared_start(experiment):
     """The model's rates are per second, so ten time units settle it; at its own input p = 220 the column oscillates and no warm-up ends on an equilibrium."""
-    from tvbo.adapters.numcont import _warmup_to_steady_state
+    from tvbo.generate.backends.auto7p.adapter import _warmup_to_steady_state
 
     cont = experiment.continuations["eq_in_p"]
     for model, settles in (
@@ -149,8 +149,8 @@ def _auto_runs(monkeypatch, experiment) -> list[dict]:
     """The keywords of every ``auto.run`` NumCont makes for *experiment*, against a stand-in AUTO whose equilibrium branch labels three Hopf points and two folds."""
     import sys
 
-    from tvbo.adapters import numcont
-    from tvbo.analysis.bifurcation import BifurcationResult
+    from tvbo.generate.backends.auto7p import adapter as numcont
+    from tvbo.run.analysis.bifurcation import BifurcationResult
 
     class Bundle(list):
         """An AUTO result: its labelled special points, a label lookup returning the label, and no periodic solutions."""
@@ -169,7 +169,7 @@ def _auto_runs(monkeypatch, experiment) -> list[dict]:
         parseC=SimpleNamespace(parseC=dict),
     )
     monkeypatch.setitem(sys.modules, "auto", fake)
-    monkeypatch.setattr("tvbo.utils.auto.check_auto_dir", lambda: None)
+    monkeypatch.setattr("tvbo.generate.backends.auto7p.auto_dir.check_auto_dir", lambda: None)
     monkeypatch.setattr(numcont, "_initial_state_dict", lambda model, cont: {1: 0.0})
     monkeypatch.setattr(
         BifurcationResult,
@@ -263,7 +263,7 @@ def test_the_numcont_jacobian_is_the_derivative_of_the_right_hand_side(experimen
     import numpy as np
     import sympy as sp
 
-    from tvbo.adapters.numcont import _param_values, _state_jacobian
+    from tvbo.generate.backends.auto7p.adapter import _param_values, _state_jacobian
 
     model = experiment.dynamics
     entries = _state_jacobian(model, experiment.continuations["eq_in_p"])
@@ -560,7 +560,7 @@ def test_the_pyrates_script_carries_the_experiments_dynamics(tmp_path):
 
 
 def test_auto_renders_the_numcont_source_it_runs(experiment):
-    from tvbo.export import resolve
+    from tvbo.generate.formats import resolve
 
     assert {resolve(key).key for key in ("auto", "auto-07p", "auto07p", "numcont")} == {"numcont"}
     assert not {"auto", "auto-07p"} & set(resolve("pyrates-bifurcation").aliases)
@@ -573,7 +573,7 @@ def test_the_formats_page_lists_every_built_in_format_with_its_aliases():
     """The page listed `auto` and `auto-07p` under PyRates after they moved to the `numcont` format."""
     import re
 
-    from tvbo.export.formats import _BUILTINS
+    from tvbo.generate.formats.builtin import _BUILTINS
 
     page = (Path(tvbo.__file__).parents[1] / "docs" / "CLI" / "formats.qmd").read_text()
     listed = {}
@@ -589,7 +589,7 @@ def _labelled(params, row, label="bp"):
     """The labels `_reclassify_folds` leaves on an equilibrium branch through *params* whose step *row* BifurcationKit labelled *label*."""
     import xarray as xr
 
-    from tvbo.analysis.bifurcation import BifurcationResult
+    from tvbo.run.analysis.bifurcation import BifurcationResult
 
     branch = xr.Dataset(
         {"param": ("step", list(params)), "specialpoint": ("step", [label if i == row else "" for i in range(len(params))])}

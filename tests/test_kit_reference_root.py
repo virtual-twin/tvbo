@@ -56,7 +56,7 @@ def test_a_nextflow_task_reads_relative_to_the_pipeline_and_not_to_its_work_dire
     exp = SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization")
     planned = _workflow.plan(study_key="s", experiment=exp, backend="jax", engine="nextflow")
     planned.reference_root = root or planned.reference_root
-    nf = _render_template("nextflow/main.nf.mako", plan=planned, block={}, script_relpath=None)
+    nf = _render_template("main.nf.mako", plan=planned, block={}, script_relpath=None)
     assert passed + " \\\\\n" in nf
 
 
@@ -80,7 +80,7 @@ def test_staging_for_an_experiment_without_a_network_constructs_none(tmp_path: P
 
     from tvbo.classes.network import Network
     from tvbo.cli import workflow as kit
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "Toy", "BIDSVersion": "1.9.0"}')
     results = study_path("results", root=tmp_path)

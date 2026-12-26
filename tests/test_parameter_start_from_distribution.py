@@ -21,9 +21,9 @@ import jax.numpy as jnp  # noqa: E402
 
 from tvbo import SimulationExperiment  # noqa: E402
 from tvbo.run import study as study_run  # noqa: E402
-from tvbo.semantics import refuse_unsupported  # noqa: E402
-from tvbo.semantics.features import RUN_NEEDS  # noqa: E402
-from tvbo.utils.jax_precision import computing_at  # noqa: E402
+from tvbo.specify.elaboration import refuse_unsupported  # noqa: E402
+from tvbo.specify.elaboration.features import RUN_NEEDS  # noqa: E402
+from tvbo.common.precision import computing_at  # noqa: E402
 
 from .refusals import lacking, listing, per_backend, refuses  # noqa: E402
 
@@ -632,7 +632,7 @@ def test_tvboptim_refuses_what_it_cannot_honour_by_name(case):
 
 def test_a_free_parameter_is_matched_to_a_start_by_the_keypath_it_binds():
     """``noise.sigma`` with an `initial_value` binds the noise, so a dynamics ``sigma`` that starts from a draw is no second definition of its start; ``Decay.sigma`` binds that parameter and is refused."""
-    from tvbo.templates.tvboptim.utils import parameter_keypath, refuse_initial_value_on_parameter_start
+    from tvbo.generate.backends.tvboptim.utils import parameter_keypath, refuse_initial_value_on_parameter_start
 
     groups = [{"owner_kind": "dynamics", "owner": "Decay", "names": ["sigma"]}]
     free = {"name": "sigma", "coupling_key": None, "dynamics_key": "noise", "initial_value": 0.1}
@@ -856,7 +856,7 @@ execution: {random_seed: 1}
 
 def test_a_coupling_start_is_grouped_under_its_key_in_the_couplings_handed_in():
     """The group, and the function the module emits for it, take the key the template integrates the coupling under, whatever name the network declares it by."""
-    from tvbo.templates.tvboptim.utils import resolve_parameter_starts
+    from tvbo.generate.backends.tvboptim.utils import resolve_parameter_starts
     from tvbo.utils import network_couplings
 
     experiment = SimulationExperiment.from_string(_edge(SAMPLED_W))
@@ -1008,7 +1008,7 @@ def test_a_zip_seed_axis_with_a_streamed_observation_draws_per_cell():
 
 def test_a_format_no_tool_declares_as_a_backend_refuses_every_start(monkeypatch):
     """A format registered without a record supports nothing, so it renders a constant parameter and refuses a drawn one."""
-    from tvbo.export import registry
+    from tvbo.generate.formats import registry
 
     probe = registry.ExportFormat("probe-format", "Probe", ".txt", "text/plain", lambda experiment, **kwargs: "rendered")
     monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)

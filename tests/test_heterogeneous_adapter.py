@@ -1,8 +1,8 @@
-"""Heterogeneous-network tvboptim adapter (``tvbo.adapters.tvboptim``).
+"""Heterogeneous-network tvboptim adapter (``tvbo.generate.backends.tvboptim.adapter``).
 
 Covers the P1 interoperability path: a network with different dynamics per node is lowered to a tvboptim ``HeterogeneousNetwork`` (nodes partitioned into ``NodeGroup``s, edges collapsed into a ``SignalRoute``) and run in process via ``exp.run("tvboptim")``.
 
-The module runs only where the installed tvboptim ships the engine it exercises; :func:`tests.tvboptim_capabilities.require_heterogeneous_engine` owns that judgement and names in the skip reason whatever is missing, and the names it checks are exactly the ones ``tvbo.adapters.tvboptim`` imports.
+The module runs only where the installed tvboptim ships the engine it exercises; :func:`tests.tvboptim_capabilities.require_heterogeneous_engine` owns that judgement and names in the skip reason whatever is missing, and the names it checks are exactly the ones ``tvbo.generate.backends.tvboptim.adapter`` imports.
 """
 
 import numpy as np
@@ -16,7 +16,7 @@ pytest.importorskip("tvboptim")
 require_heterogeneous_engine()
 
 from tvbo import Dynamics, Network, SimulationExperiment  # noqa: E402
-from tvbo.adapters.tvboptim import (  # noqa: E402
+from tvbo.generate.backends.tvboptim.adapter import (  # noqa: E402
     is_heterogeneous,
     to_heterogeneous_network,
     to_tvboptim,

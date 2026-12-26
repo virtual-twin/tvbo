@@ -30,7 +30,7 @@ targets:
       - {label: 1-GPU over 4-GPU time, upper bound, value: speedup_4gpu, op: lt, bound: 4}
 ```
 
-`tvbo run <spec> --targets` writes `ana-replicationpairs_result.h5` (the pairs, with the quantities still `pending` because their container is not written yet, and the `unsourced` ones without a reproduced side, beside them) and `ana-targetscores_result.h5` (one row per target: `status`, `value`, `n_checks`, `detail`, and `published_status` / `published_detail` for the published side). A whole `tvbo run <spec>` writes both after its analyses. `tvbo.utils.report.Scorecard.from_study(study, results_root)` and `published_values_table(study, results_root)` are the tables a report embeds. A study that declares `targets:` declares no analysis named `replication_pairs` or `target_scores`.
+`tvbo run <spec> --targets` writes `ana-replicationpairs_result.h5` (the pairs, with the quantities still `pending` because their container is not written yet, and the `unsourced` ones without a reproduced side, beside them) and `ana-targetscores_result.h5` (one row per target: `status`, `value`, `n_checks`, `detail`, and `published_status` / `published_detail` for the published side). A whole `tvbo run <spec>` writes both after its analyses. `tvbo.report.document.report.Scorecard.from_study(study, results_root)` and `published_values_table(study, results_root)` are the tables a report embeds. A study that declares `targets:` declares no analysis named `replication_pairs` or `target_scores`.
 
 The recipes below write the pairs from a study's own code through `pairs_payload`; a study that declares `targets:` needs none of them.
 
@@ -61,7 +61,7 @@ A term outside either vocabulary, or a missing required field, raises rather tha
 
 ```python
 import h5py
-from tvbo.analysis.replication import conforms
+from tvbo.report.checks.replication import conforms
 
 with h5py.File(container) as f:
     print(conforms(f) or "CONFORMS")  # -> [] when it conforms, else the missing fields
@@ -123,7 +123,7 @@ return {
 
 - **`deviation` is relative, portfolio-wide.** A study that already emits a field of that name meaning an *absolute* difference must rename its own — `difference_mV`, say — and every consumer of it updated. This is the same-name-different-meaning trap the register records as class E, and it is easy to introduce here: the report keeps printing the field with a unit label while the number underneath has become a ratio. Grep the study's `report.qmd` for the field before you take the name.
 - **Label arrays are usually already per row.** `kind`, `published_provenance` and `join_sound` are per-row arrays in every study met so far, even where a flat key listing makes them look like single values. Check the shape before concluding they need re-deriving.
-- **Watch the import indentation.** These row producers are often nested functions with local imports; inserting `from tvbo.analysis.replication import pairs_payload` at column 0 next to an indented `import pandas as pd` silently breaks the module. Parse the file after editing: `python -c "import ast;ast.parse(open(F).read())"`.
+- **Watch the import indentation.** These row producers are often nested functions with local imports; inserting `from tvbo.report.checks.replication import pairs_payload` at column 0 next to an indented `import pandas as pd` silently breaks the module. Parse the file after editing: `python -c "import ast;ast.parse(open(F).read())"`.
 - **A spec that will not load blocks the re-emit.** Where the analysis is spec-driven and the spec no longer loads against the installed tvbo, the study cannot be re-run at all. Studies whose pairs are written by a module invoked directly are unaffected. Check every spec loads before planning a migration: `tvbo run <spec> --analysis __probe__` prints `No analysis named` when the spec is fine, and the rejected keyword when it is not.
 
 ## Runbook — closing the gap on one study

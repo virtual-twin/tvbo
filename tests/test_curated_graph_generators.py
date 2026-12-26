@@ -1,6 +1,6 @@
 """The shipped generators resolve through the typed DAG, end to end from a Network.
 
-The unit tests around ``procedural`` pin the resolver against inline fixtures. These pin the artefacts users actually get: the curated YAML under ``tvbo/database/graph_generators/``, resolved the way ``Network`` resolves it. A fixture can agree with the resolver while the shipped YAML says something else entirely — that gap is exactly what the migration off the engine's numpy table could have opened.
+The unit tests around ``procedural`` pin the resolver against inline fixtures. These pin the artefacts users actually get: the curated YAML under ``tvbo/explore/database/graph_generators/``, resolved the way ``Network`` resolves it. A fixture can agree with the resolver while the shipped YAML says something else entirely — that gap is exactly what the migration off the engine's numpy table could have opened.
 """
 
 from pathlib import Path
@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from tvbo.classes.network import Network
-from tvbo.graph_generators import random_reservoir, weight_shuffle
-from tvbo.graph_generators.procedural import ProceduralError
+from tvbo.specify.methods.network.generators import random_reservoir, weight_shuffle
+from tvbo.specify.methods.network.generators.procedural import ProceduralError
 
 # Captured from the PRE-MIGRATION engine, before the typed DAG existed.
 _GOLDEN = Path(__file__).parent / "data" / "random_reservoir_pre_migration.npz"
@@ -34,7 +34,7 @@ def _reservoir_network(n=30, seed=5, **params):
 @pytest.fixture
 def bound_source(monkeypatch):
     """Bind WeightShuffle's source matrix directly, so the null model needs no I/O."""
-    for module in ("tvbo.graph_generators.load_matrix", "tvbo.graph_generators.catalog.load_matrix"):
+    for module in ("tvbo.specify.methods.network.generators.load_matrix", "tvbo.specify.methods.network.generators.catalog.load_matrix"):
         monkeypatch.setattr(module, lambda _source: SOURCE, raising=True)
 
 
@@ -227,7 +227,7 @@ def test_the_declared_preserve_default_reaches_the_callable(bound_source):
 )
 def test_a_library_generator_builds_the_graph_every_backend_integrates(generator, n_edges):
     """A generator whose curated entry binds a library constructor is resolved, not left as an unconnected network, and builds exactly the graph `library_weights` does."""
-    from tvbo.graph_generators.catalog import library_weights
+    from tvbo.specify.methods.network.generators.catalog import library_weights
 
     net = Network(number_of_nodes=6, graph_generator=generator)
     weights = np.asarray(net.matrix("weight", format="dense"))
@@ -252,7 +252,7 @@ def test_density_from_draws_the_random_graph_at_the_source_networks_density(boun
     """ErdosRenyi's ``density_from`` sets ``p`` to the fraction of the source's off-diagonal entries that are nonzero, 4 of 6 for `SOURCE`."""
     import networkx as nx
 
-    from tvbo.graph_generators.catalog import connection_density
+    from tvbo.specify.methods.network.generators.catalog import connection_density
 
     assert connection_density(SOURCE) == pytest.approx(4 / 6)
     weights = np.asarray(_erdos_renyi(40, density_from="irrelevant://source").matrix("weight", format="dense"))

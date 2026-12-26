@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from matplotlib.artist import Artist
 
-from tvbo.adapters.bsplot import _grid_geometry, _resolve_drawable
+from tvbo.report.figures.bsplot import _grid_geometry, _resolve_drawable
 
 
 class _Opt:
@@ -216,7 +216,7 @@ def test_an_inset_without_bounds_is_refused_with_the_grid_named_as_the_exception
 @pytest.mark.parametrize("kind", ["colorbar", "legend"])
 def test_a_builtin_kind_needs_no_render_and_no_code_modules(kind):
     """The point of these kinds: a shared scale or key with nothing registered by the study."""
-    from tvbo.adapters.bsplot import CUSTOM_PANELS
+    from tvbo.report.figures.bsplot import CUSTOM_PANELS
 
     got = _resolve_drawable(_Panel(kind=kind, opts={}), "p", Path("."))
     assert got["render"] == kind and kind in CUSTOM_PANELS
@@ -224,7 +224,7 @@ def test_a_builtin_kind_needs_no_render_and_no_code_modules(kind):
 
 
 def test_a_legend_names_its_entries_in_parallel_typed_lists():
-    from tvbo.adapters.bsplot import legend_panel
+    from tvbo.report.figures.bsplot import legend_panel
 
     drawn = {}
 
@@ -243,7 +243,7 @@ def test_a_legend_names_its_entries_in_parallel_typed_lists():
 
 
 def _drawn_legend(opts):
-    from tvbo.adapters.bsplot import legend_panel
+    from tvbo.report.figures.bsplot import legend_panel
 
     drawn = {}
 
@@ -264,7 +264,7 @@ def test_a_legend_keys_a_coloured_area_with_a_filled_swatch_in_a_palette_hue():
     from matplotlib.colors import to_rgba
     from matplotlib.patches import Patch
 
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     handles = _drawn_legend({"labels": ["speech network", "trace"], "colors": ["palette.0"], "handles": ["patch"]})
     assert isinstance(handles[0], Patch)
@@ -283,7 +283,7 @@ def test_a_legend_refuses_a_handle_it_cannot_draw():
 
 
 def test_a_legend_with_no_labels_says_what_is_missing():
-    from tvbo.adapters.bsplot import legend_panel
+    from tvbo.report.figures.bsplot import legend_panel
 
     with pytest.raises(ValueError, match="`labels:`"):
         legend_panel(None, None, {"opts": {"colors": ["k"]}})

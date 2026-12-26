@@ -18,9 +18,9 @@ from rdflib.compare import isomorphic
 from rdflib.namespace import PROV, RDF, RDFS
 
 import tvbo
-from tvbo import datamodel
-from tvbo.data import provenance
-from tvbo.utils.study_layout import is_tracked, load_layout, relpath, study_path
+from tvbo.specify import datamodel
+from tvbo.run import provenance
+from tvbo.specify.sources.study_layout import is_tracked, load_layout, relpath, study_path
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_the_environment_names_the_machine(study):
 
 def test_the_environment_names_the_processor(study):
     """Two machines that run the same versions can still round the last digit of a result differently."""
-    from tvbo.utils.machine import cpu_model
+    from tvbo.common.machine import cpu_model
 
     _root, document = _record(study)
     assert document["provenance"]["environment"]["cpu_model"] == cpu_model() != ""

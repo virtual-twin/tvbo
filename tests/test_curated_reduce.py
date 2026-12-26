@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
+from tvbo.run.analysis import analysis_io
 
 from .test_curated_statistics import _curated
 
@@ -37,7 +37,7 @@ def test_none_keeps_every_value_along_an_unlabelled_dimension():
 
 
 def test_the_statistics_stack_on_one_axis_padded_with_nan():
-    """The stacking a `space` does (:func:`tvbo.data.analysis_io._padded_cells`): every statistic's result has the same dimensions, so they concatenate, the shorter padded with NaN."""
+    """The stacking a `space` does (:func:`tvbo.run.analysis.analysis_io._padded_cells`): every statistic's result has the same dimensions, so they concatenate, the shorter padded with NaN."""
     reduce = _curated("Reduce")
     statistics = [("mean",), ("none",)]
     cells = [reduce(VALUES, dim="repetition", statistic=s).to_dataset(name="reduce") for (s,) in statistics]

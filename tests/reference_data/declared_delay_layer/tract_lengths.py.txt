@@ -24,7 +24,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseLengthGraph
 from tvboptim.experimental.network_dynamics.solvers import Euler
 
 # Result classes from tvbo
-from tvbo.data.types import SimulationResult
+from tvbo.run.results.types import SimulationResult
 
 
 def get_solver(block_size=None, solver_kwargs=None):
@@ -649,7 +649,7 @@ def _load_constant(path, key):
     """
     import numpy as np
 
-    from tvbo.data.matrix_io import LazyArrayStore, resolve_staged_path
+    from tvbo.specify.sources.matrix_io import LazyArrayStore, resolve_staged_path
 
     values = np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
     return values if values.dtype.kind in "OSU" else jnp.asarray(values)
@@ -999,8 +999,8 @@ def run_experiment(
 if __name__ == "__main__":
     import pickle
     from pathlib import Path
-    from tvbo.data.types import ExperimentResult
-    from tvbo.log import configure_logging
+    from tvbo.run.results.types import ExperimentResult
+    from tvbo.common.log import configure_logging
 
     # Progress on stderr under TVBO_LOG_LEVEL, the same switch as ``tvbo run``.
     configure_logging()

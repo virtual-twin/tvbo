@@ -1,4 +1,4 @@
-"""``SharedGridMedian``, ``DipTest`` and ``GridLocalMinima``, reached through their records in ``tvbo/database/functions/``.
+"""``SharedGridMedian``, ``DipTest`` and ``GridLocalMinima``, reached through their records in ``tvbo/explore/database/functions/``.
 
 The median of ragged series is taken on the one grid of times every series covers, each series read at its own length; the dip is exact where it is known in closed form, small with a large p value on a uniform sample and large with a small one on two separated modes, and equal to R's diptest, its p value within sampling error; the local minima of a grid are found by its face neighbours, or its corner ones too, with NaN cells never minima and never compared.
 """

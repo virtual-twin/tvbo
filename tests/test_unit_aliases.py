@@ -13,7 +13,7 @@ import re
 import pytest
 import sympy as sp
 
-from tvbo.utils.units import _LEGACY_TO_ENUM, _UNIT_EQUIVALENTS, normalize_unit, unit_expression
+from tvbo.specify.units import _LEGACY_TO_ENUM, _UNIT_EQUIVALENTS, normalize_unit, unit_expression
 
 pytestmark = pytest.mark.backend_core
 
@@ -84,7 +84,7 @@ def test_millimolar_is_mole_per_cubic_metre():
 
     One mM is one mmol per litre and a litre is 10⁻³ m³, so the two prefixes cancel. NeuroML says the same in `NeuroMLCoreDimensions.xml`, giving `mM` and `mol_per_m3` the same power — cited as a second, independent source, since the table under test is not evidence for itself.
     """
-    from tvbo.adapters.neuroml import UNITS
+    from tvbo.generate.backends.neuroml.adapter import UNITS
 
     assert normalize_unit("mM") == "mol_per_m3"
     assert UNITS["mM"] == UNITS["mol_per_m3"]
@@ -95,7 +95,7 @@ def test_every_class_declaring_the_open_slot_canonicalizes_it():
 
     So a class that gains the slot later is covered without anyone remembering, and — the reason this is asserted — a change in how that table is derived fails here instead of silently switching canonicalization off everywhere.
     """
-    from tvbo.datamodel.dialect_tables import UNIT_SLOTS
+    from tvbo.specify.datamodel.dialect_tables import UNIT_SLOTS
 
     covered = set(UNIT_SLOTS)
 

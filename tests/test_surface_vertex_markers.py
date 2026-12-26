@@ -15,7 +15,7 @@ import pytest
 import xarray as xr
 from bsplot.graph.network import create_sphere_mesh
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 

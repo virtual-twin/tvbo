@@ -10,7 +10,7 @@ import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
 
-_EXPERIMENT = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXPERIMENT = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
 @pytest.fixture(scope="module")

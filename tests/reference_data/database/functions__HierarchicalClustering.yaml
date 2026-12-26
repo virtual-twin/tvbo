@@ -40,4 +40,4 @@ arguments:
       is named by its content and not by where scipy happens to draw it.
 callable:
   name: hierarchical_clustering
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

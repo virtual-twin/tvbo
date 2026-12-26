@@ -54,7 +54,7 @@ def test_from_string_keeps_the_declared_order():
 
 
 def test_from_file_keeps_the_declared_order_and_parses_once(tmp_path, monkeypatch):
-    from tvbo.utils import yaml_loader
+    from tvbo.specify.sources import yaml_loader
 
     path = tmp_path / "exp.yaml"
     path.write_text(_SPEC)
@@ -86,7 +86,7 @@ def test_from_dict_leaves_the_callers_mapping_untouched():
 
 
 def test_a_noise_derives_either_spelling_by_one_rule():
-    from tvbo.datamodel import Noise
+    from tvbo.specify.datamodel import Noise
 
     nsig_only = Noise(parameters={"nsig": {"value": 0.5}})
     assert nsig_only.sigma == pytest.approx(1.0)
@@ -148,19 +148,19 @@ def test_a_deterministic_run_has_no_run_noise():
 
 
 def test_the_tvb_noise_template_reads_an_nsig_recipe():
-    from tvbo.templates import lookup
+    from tvbo.generate.templates import lookup
 
     exp = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}")
-    code = lookup.get_template("tvb/tvbo-tvb-noise.py.mako").render(experiment=exp)
+    code = lookup.get_template("tvbo-tvb-noise.py.mako").render(experiment=exp)
 
     assert "noise = Additive(nsig=np.array([0.5" in code
 
 
 def test_the_tvboptim_noise_template_reads_an_nsig_recipe():
-    from tvbo.templates import lookup
+    from tvbo.generate.templates import lookup
 
     exp = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}")
-    code = lookup.get_template("tvboptim/tvbo-tvboptim-noise.py.mako").render(experiment=exp)
+    code = lookup.get_template("tvbo-tvboptim-noise.py.mako").render(experiment=exp)
 
     assert "sigma = 1.0" in code
     assert "AdditiveNoise(" in code
@@ -176,8 +176,8 @@ def _containers(results, *names):
 
 
 def test_a_report_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.data.dataref import AmbiguousContainerError
-    from tvbo.utils import report
+    from tvbo.specify.sources.dataref import AmbiguousContainerError
+    from tvbo.report.document import report
 
     _containers(tmp_path, "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
@@ -188,7 +188,7 @@ def test_a_report_refuses_two_runs_of_one_experiment(tmp_path):
 
 
 def test_a_report_reads_a_missing_result_as_not_run(tmp_path):
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     _containers(tmp_path, "exp-30_desc-A_result.h5")
 
@@ -197,7 +197,7 @@ def test_a_report_reads_a_missing_result_as_not_run(tmp_path):
 
 
 def test_a_report_reads_the_sidecar_beside_the_one_container(tmp_path):
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     _containers(tmp_path, "exp-3_desc-A_result.h5")
     (tmp_path / "exp-3_desc-A_result.yaml").write_text("id: 3\n")
@@ -206,9 +206,9 @@ def test_a_report_reads_the_sidecar_beside_the_one_container(tmp_path):
 
 
 def test_a_figure_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.adapters.bsplot import _container_path
-    from tvbo.data.dataref import AmbiguousContainerError
-    from tvbo.utils.study_layout import study_path
+    from tvbo.report.figures.bsplot import _container_path
+    from tvbo.specify.sources.dataref import AmbiguousContainerError
+    from tvbo.specify.sources.study_layout import study_path
 
     _containers(study_path("results", root=tmp_path), "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
@@ -217,8 +217,8 @@ def test_a_figure_refuses_two_runs_of_one_experiment(tmp_path):
 
 
 def test_a_figure_reads_a_missing_result_as_a_placeholder(tmp_path):
-    from tvbo.adapters.bsplot import _container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.report.figures.bsplot import _container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     _containers(results, "exp-3_desc-A_result.h5", "ana-fig2_result.h5")
@@ -237,8 +237,8 @@ def test_an_unlabelled_template_edge_survives_a_bep017_export(tmp_path):
     import numpy as np
 
     from tvbo import Network
-    from tvbo.data.converters import to_bep017
-    from tvbo.datamodel import tvbo_datamodel
+    from tvbo.specify.sources.converters import to_bep017
+    from tvbo.specify.datamodel import tvbo_datamodel
 
     weights = np.arange(9, dtype="float32").reshape(3, 3)
     net = Network(nodes=[tvbo_datamodel.Node(id=i, label=f"r{i}") for i in range(3)], edges=[], number_of_nodes=3)
@@ -258,7 +258,7 @@ def test_an_unlabelled_template_edge_survives_a_bep017_export(tmp_path):
 
 @pytest.mark.parametrize("name", ["Stimulus", "Phenotype"])
 def test_a_class_the_database_files_nothing_of_offers_no_lookup(name):
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     cls = getattr(datamodel, name)
 
@@ -268,14 +268,14 @@ def test_a_class_the_database_files_nothing_of_offers_no_lookup(name):
 
 
 def test_a_catalogued_class_keeps_its_lookup():
-    from tvbo.datamodel import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     assert "JansenRit" in Dynamics.list_db()
 
 
 def test_a_figure_reads_a_container_named_by_its_file(tmp_path, monkeypatch):
-    """A layer whose `iri` is a container file reads that file, from the working directory or the study root, as `tvbo.data.dataref` already does; a run of another study tree is then drawn where it lies."""
-    from tvbo.adapters.bsplot import _container_path
+    """A layer whose `iri` is a container file reads that file, from the working directory or the study root, as `tvbo.specify.sources.dataref` already does; a run of another study tree is then drawn where it lies."""
+    from tvbo.report.figures.bsplot import _container_path
 
     other = tmp_path / "other" / "derivatives" / "tvbo"
     _containers(other, "exp-6_desc-VEP_result.h5")
@@ -294,7 +294,7 @@ def test_an_unlabelled_axis_is_selected_by_its_position():
     import numpy as np
     import xarray as xr
 
-    from tvbo.data.dataref import index_bare_axes, select_labeled
+    from tvbo.specify.sources.dataref import index_bare_axes, select_labeled
 
     da = xr.DataArray(np.arange(12.0).reshape(2, 3, 2), dims=["point", "time", "node"], coords={"time": [0.0, 0.5, 1.0]})
     picked = select_labeled(da, {"point": 1, "node": 0, "time": 0.4})

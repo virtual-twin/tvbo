@@ -17,7 +17,7 @@ import optax
 
 from tvbo.classes.optimization import optax_optimizer
 
-_EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 
 
 @pytest.mark.parametrize("name", ["adabelief", "rmsprop", "adam", "sgd", "adamaxw"])
@@ -96,7 +96,7 @@ def test_an_unknown_algorithm_is_refused_when_the_code_is_generated():
 
 
 def test_an_unknown_hyperparameter_is_refused_when_the_code_is_generated():
-    from tvbo.datamodel import Parameter
+    from tvbo.specify.datamodel import Parameter
 
     with pytest.raises(ValueError, match=r"optimization stage 'global_optimization'.*takes no hyperparameter 'bogus'"):
         _single_stage("adabelief", [Parameter(name="bogus", value=1.0)]).render_code("tvboptim")

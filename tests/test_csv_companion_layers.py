@@ -14,9 +14,9 @@ import yaml
 from scipy import sparse
 
 from tvbo import Network, SimulationExperiment
-from tvbo import datamodel as tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.classes.network import NETWORK_DIR
-from tvbo.utils.study_layout import is_network_companion
+from tvbo.specify.sources.study_layout import is_network_companion
 
 W = np.array([[0.0, 2 / 7, 5 / 7], [2 / 7, 0.0, 9 / 7], [5 / 7, 9 / 7, 0.0]])
 L = 10 * W + 1 / 3
@@ -199,7 +199,7 @@ def _categorical_network():
 @pytest.mark.parametrize("binary_format", ["h5", "zarr", "csv"])
 def test_a_categorical_attribute_reads_back_declared_in_every_format(tmp_path, binary_format):
     """A per-node code into a vocabulary reads back with its declaration in each format, as ``network.nodes.<name>``, and stays off the nodes themselves; an HDF5 companion holds both arrays at their paths and nothing else for them."""
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     if binary_format == "zarr":
         pytest.importorskip("zarr")
@@ -450,7 +450,7 @@ SCHAEFER = "tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17N
 
 def test_a_curated_schaefer_network_declares_each_parcel_s_functional_network():
     """The curated Schaefer2018 networks declare ``parent_index`` as each parcel's functional network, a code into ``functional_network_labels``, whose entry it names is the network part of the parcel's label."""
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     net = Network(iri=f"tvbo:networks/{SCHAEFER}")
     declared = net.node_template.parameters["functional_network"]
@@ -475,7 +475,7 @@ def test_a_schaefer_vocabulary_s_example_is_a_parcel_of_its_own_network(sidecar)
 )
 def test_a_categorical_attribute_held_as_text_resolves_as_its_text(names):
     """An attribute whose array holds names rather than codes into a vocabulary resolves as those names, never converted to numbers."""
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     net = _network(("weight",))
     net.set_array("nodes/network", names)
@@ -516,7 +516,7 @@ ATLASES = {
 @pytest.mark.parametrize("atlas", sorted(ATLASES))
 def test_an_atlas_network_declares_its_categories_in_one_line(atlas):
     """A network named by its atlas alone declares the categories the atlas gives its regions, each with its vocabulary: Desikan-Killiany each region's hemisphere, from the atlas's terminology, and Schaefer2018 each parcel's functional network, from its curated network."""
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     spec, categories = ATLASES[atlas]
     net = Network(**spec)
@@ -575,7 +575,7 @@ def test_every_curated_network_reads_back_from_csv_as_from_hdf5(tmp_path, name):
     back = {fmt: Network.from_file(str(tmp_path / fmt / "n.yaml")) for fmt in ("h5", "csv")}
     _assert_same_arrays(_companion_arrays(back["csv"]), _companion_arrays(back["h5"]))
     assert back["csv"].node_labels == back["h5"].node_labels
-    from tvbo.data.matrix_io import declared_arrays
+    from tvbo.specify.sources.matrix_io import declared_arrays
 
     declared = {
         fmt: {path: (scope, param.name, param.levels) for path, (scope, param) in declared_arrays(b).items()}

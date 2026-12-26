@@ -24,4 +24,4 @@ arguments:
     value: time
 callable:
   name: phase_locking_value
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

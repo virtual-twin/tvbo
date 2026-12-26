@@ -6,7 +6,7 @@ from pathlib import Path
 
 import typer
 
-from . import export as _export_cmd
+from tvbo.cli import export as _export_cmd
 
 
 def save(

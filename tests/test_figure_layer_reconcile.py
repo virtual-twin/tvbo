@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 BY_LABEL = P.DataRef(analysis="sim", output="fc", reconcile="by_label")
 

@@ -29,4 +29,4 @@ arguments:
       give the same table.
 callable:
   name: node_permutations
-  module: tvbo.analysis.mesh
+  module: tvbo.run.analysis.mesh

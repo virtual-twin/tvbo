@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from tvbo import Network
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 from tvbo.classes.network import NETWORK_DIR
 
 SCHAEFER = "tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-100_desc-SC_relmat"

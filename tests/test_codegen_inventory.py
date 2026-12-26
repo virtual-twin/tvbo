@@ -1,6 +1,6 @@
 """The inventory of names generated code takes from frameworks, and the software entries that record it.
 
-`tvbo.codegen.inventory` reads generated source; `scripts/update_software_interfaces.py` files what it reads under each `SimulationTool`'s `interfaces:`; `tvbo doctor` resolves those against the installed packages. The tests here hold each link: the readers find what a small module visibly uses, resolution tells a present name from a missing, an absorbed and a deprecated one, the entries record every name the golden corpus reaches, and the A-box carries them as individuals.
+`tvbo.generate.inventory` reads generated source; `scripts/update_software_interfaces.py` files what it reads under each `SimulationTool`'s `interfaces:`; `tvbo doctor` resolves those against the installed packages. The tests here hold each link: the readers find what a small module visibly uses, resolution tells a present name from a missing, an absorbed and a deprecated one, the entries record every name the golden corpus reaches, and the A-box carries them as individuals.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pytest
 from rdflib import Graph, Literal
 from rdflib.namespace import RDF
 
-from tvbo.codegen.inventory import (
+from tvbo.generate.inventory import (
     ABSORBED,
     ATTRIBUTE,
     BASE_CLASS,
@@ -34,7 +34,7 @@ from tvbo.codegen.inventory import (
     resolve,
     software_entries,
 )
-from tvbo.codegen.templater import source_language
+from tvbo.generate.printing.templater import source_language
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = REPO / "tests" / "reference_data" / "codegen"
@@ -122,7 +122,7 @@ def test_doctor_fails_on_a_recorded_keyword_the_callee_now_absorbs(monkeypatch, 
     import typer
 
     from tvbo.cli.doctor import doctor
-    from tvbo.codegen import inventory
+    from tvbo.generate import inventory
 
     entry = {"name": "PyYAML", "modules": ["yaml"], "interfaces": {"yaml.safe_dump": {}, "yaml.safe_dump(sort_keys=)": {}}}
     monkeypatch.setattr(inventory, "software_entries", lambda: [(pathlib.Path("PyYAML.yaml"), entry)])

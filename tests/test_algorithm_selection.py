@@ -11,11 +11,11 @@ import numpy as np
 import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.types import AlgorithmResult, ExperimentResult
-from tvbo.datamodel import Algorithm, AlgorithmStage, Parameter, StateSelection
+from tvbo.run.results.types import AlgorithmResult, ExperimentResult
+from tvbo.specify.datamodel import Algorithm, AlgorithmStage, Parameter, StateSelection
 from tvbo.utils import Bunch
 
-_EXP = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 _SEL_TOKENS = ("_sel_better", "restore_best", "selected_iteration", "_sel_in", "_stage_selection")
 
 

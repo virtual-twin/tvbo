@@ -1,4 +1,4 @@
-"""What :mod:`tvbo.codegen.prune` may and may not remove from generated source.
+"""What :mod:`tvbo.generate.printing.prune` may and may not remove from generated source.
 
 The passes exist so backend templates can emit the imports and scaffolding a feature
 *may* need without each one growing a condition that drifts. That only works if they are trusted, and they are only trustworthy if the cases where removing something would change behaviour are pinned. Those cases are the point of this module: side-effecting imports and right-hand sides, names reached through a string, ``__future__``, star imports, closures, rebinding, and the ordering that ``JAX_PLATFORMS`` depends on.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.codegen.prune import (
+from tvbo.generate.printing.prune import (
     prune,
     prune_dead_assignments,
     prune_unused_imports,
@@ -44,13 +44,13 @@ def test_dotted_import_binds_its_root():
 
 def test_a_name_used_only_inside_a_string_is_kept():
     """A class reached by name must survive; the pass errs toward keeping."""
-    src = 'from tvbo.data.types import TimeSeries\n\ncls = registry["TimeSeries"]\n'
+    src = 'from tvbo.run.results.types import TimeSeries\n\ncls = registry["TimeSeries"]\n'
     assert prune_unused_imports(src) == src
 
 
 def test_a_name_mentioned_only_in_a_docstring_is_dropped():
     """Prose naming a class is not a use of it — the distinction from the test above."""
-    src = '"""Builds a TimeSeries."""\n\nfrom tvbo.data.types import TimeSeries\n\nx = 1\n'
+    src = '"""Builds a TimeSeries."""\n\nfrom tvbo.run.results.types import TimeSeries\n\nx = 1\n'
     assert "TimeSeries" not in prune_unused_imports(src).split('"""')[2]
 
 
@@ -277,7 +277,7 @@ def test_retime_leaves_an_attribute_of_the_same_name_alone():
 
     A pipeline function whose input argument is named ``data`` and whose body touches ``ts.data`` had its time branch rewritten to ``ts.t_data`` — ``AttributeError`` on the TimeSeries at run time.
     """
-    from tvbo.templates.base.utils import retime
+    from tvbo.generate.printing.template_helpers import retime
 
     out = retime("jnp.mean(ts.data, axis=0) + data.shape[0]", ["data"])
     assert "ts.data" in out

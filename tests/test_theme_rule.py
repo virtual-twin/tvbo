@@ -14,10 +14,10 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo import datamodel as dm
-from tvbo.adapters import bsplot
-from tvbo.plot import axis_rule, palette
-from tvbo.utils.study_layout import study_path
+from tvbo.specify import datamodel as dm
+from tvbo.report.figures import bsplot
+from tvbo.report.plot import axis_rule, palette
+from tvbo.specify.sources.study_layout import study_path
 
 HOUSE = {
     "ticks": "round",
@@ -582,7 +582,7 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
             {"label": "styled", "theme": {"ticks": "declared"}, "figures": [{"name": "keeps"}]},
         ],
     )
-    from tvbo.behaviour.study import hand_down_theme
+    from tvbo.specify.methods.study import hand_down_theme
 
     hand_down_theme(parent)
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}

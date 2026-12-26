@@ -2,7 +2,7 @@
 
 from tvbo.classes.dynamics import Dynamics
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.ontology import owl as ontology
+from tvbo.explore.ontology import owl as ontology
 
 
 def test_simulation_experiment_auto_components():

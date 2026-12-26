@@ -19,10 +19,11 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network  # noqa: E402
-from tvbo.data import analysis_io, cohort, dataref  # noqa: E402
-from tvbo.data.matrix_io import read_matrix  # noqa: E402
-from tvbo.data.study_manifest import _analysis_fingerprint  # noqa: E402
-from tvbo.datamodel import Analysis, DataRef, Dataset  # noqa: E402
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import cohort, dataref  # noqa: E402
+from tvbo.specify.sources.matrix_io import read_matrix  # noqa: E402
+from tvbo.share.study_manifest import _analysis_fingerprint  # noqa: E402
+from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
 QUERY = {"atlas": "Toy", "desc": "SC", "suffix": "relmat"}
@@ -207,7 +208,7 @@ def test_validate_reads_a_member_named_by_another_result_as_its_run_does(root, t
     """`tvbo validate study` reads the member `sel: {subject: {used: ...}}` takes from `drawn` as the run does, before the member's files are looked for: the analysis passes where `drawn` was run, as its run does, and waits for `drawn` where it was not."""
     from types import SimpleNamespace
 
-    from tvbo.utils import study_checks
+    from tvbo.report.checks import study as study_checks
 
     if drawn:
         xr.Dataset({"observation__member": ((), "02")}).to_netcdf(
@@ -272,7 +273,7 @@ def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root,
     """A cohort renamed after its container was written is one problem ``verify`` reports for that analysis, not a traceback."""
     from types import SimpleNamespace
 
-    from tvbo.data.study_manifest import stale_or_missing_analyses
+    from tvbo.share.study_manifest import stale_or_missing_analyses
 
     results = tmp_path / "results"
     analyses = _analyses()[:1]
@@ -703,7 +704,7 @@ def _write_fc(fc_root, subject: str):
 
 def _kit_study_experiment(root, tmp_path):
     """The fan-out experiment of a study under *tmp_path* that holds the cohort aggregates in its results and each listed subject's FC target."""
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
     analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
@@ -782,7 +783,7 @@ def test_a_kit_stages_the_results_its_experiment_reads_from_experiments_it_does_
     import typer
 
     from tvbo.cli import workflow as kit
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
     results = study_path("results", root=tmp_path)
@@ -912,7 +913,7 @@ def test_a_group_run_reading_a_whole_cohort_outside_its_network_plans_without_a_
 def test_a_kit_stages_an_analysis_a_parameter_reads(root, tmp_path):
     """A parameter sourced from an analysis reads a container the kit has no rule to make, as a network transform's argument does."""
     from tvbo.cli import workflow as kit
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
     analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
@@ -934,7 +935,7 @@ def _on_an_observer_producer_argument(experiment, ref):
 def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it_there(root, tmp_path):
     """A producer's `used:` argument is a reference of the experiment: the kit stages its container, and a run of the kit binds the network the producer reads through to the kit's results."""
     from tvbo.cli import workflow as kit
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
     analysis_io.run_analyses(_analyses(), study_path("results", root=tmp_path), datasets=[_dataset(root)])
@@ -1204,7 +1205,7 @@ def test_held_lengths_masked_through_a_reference_keep_their_delay_flags_until_bo
 
 def test_a_network_built_from_a_datamodel_record_keeps_its_enumerations_and_its_own_copy(root, results):
     """A record's enumerations, its `reconcile: by_label` among them, reach the Network as enumerations, and the Network reads through its own copy of each reference."""
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     record = datamodel.Network(**_network_spec())
     net = Network.from_datamodel(record)
@@ -1216,7 +1217,8 @@ def test_a_network_built_from_a_datamodel_record_keeps_its_enumerations_and_its_
 
 def test_configure_reads_a_network_held_as_a_datamodel_record(root, tmp_path, recwarn):
     """A network that reached the experiment as a plain datamodel record is read like any other: with no lengths its delays are switched off, and nothing is skipped behind a warning."""
-    from tvbo import SimulationStudy, datamodel
+    from tvbo import SimulationStudy
+    from tvbo.specify import datamodel
 
     path = _study_file(root, tmp_path, edges=[{"label": "weight"}], transforms=[])
     experiment = SimulationStudy.from_file(str(path)).get_experiment(1)

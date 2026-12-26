@@ -13,8 +13,8 @@ import textwrap
 import pytest
 
 from tvbo import database_path
-from tvbo.adapters.base import BaseAdapter
-from tvbo.adapters.neuroml import NeuroMLAdapter, build_lems_context, build_std_lems_context
+from tvbo.generate.backends.base import BaseAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context, build_std_lems_context
 from tvbo.classes.experiment import SimulationExperiment
 
 from .test_edge_requirements import _DELAYED, _experiment
@@ -235,7 +235,7 @@ class TestNeuroMLSettle:
         import numpy as np
         import xarray as xr
 
-        from tvbo.adapters.neuroml import LemsClock, _cut_the_settle
+        from tvbo.generate.backends.neuroml.adapter import LemsClock, _cut_the_settle
 
         seconds = np.arange(0, 6.0 + settle + 0.5, 0.5) * 1e-3
         cut, n_settle = _cut_the_settle(
@@ -254,7 +254,7 @@ class TestNeuroMLSettle:
 
 def test_every_input_is_placed_behind_a_settle_or_refused():
     """Each NeuroML input either declares the onset a settle moves, carries timed children, runs stationary, or is refused; the refused ones are exactly the sources timed from the run start."""
-    from tvbo.adapters.smallscale.lowering import CURRENT_INPUT_TYPES, EVENT_SOURCE_TYPES, settle_refusal
+    from tvbo.generate.backends.neuroml.smallscale.lowering import CURRENT_INPUT_TYPES, EVENT_SOURCE_TYPES, settle_refusal
 
     refused = {kind for kind in CURRENT_INPUT_TYPES | EVENT_SOURCE_TYPES if settle_refusal(kind)}
     assert refused == set(RUN_ANCHORED)
@@ -311,7 +311,7 @@ class TestOneWindowReader:
 
     def test_brian2(self, monkeypatch):
         pytest.importorskip("brian2")
-        from tvbo.adapters.brian2 import Brian2Adapter
+        from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 
         _patch_window(monkeypatch, transient_time=2.5)
         ctx = Brian2Adapter(_inline(f"dynamics:{LIF_CELL}")).prepare_context()

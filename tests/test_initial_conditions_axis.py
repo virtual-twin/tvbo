@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import initial_conditions_axis_sv
+from tvbo.generate.backends.tvboptim.utils import initial_conditions_axis_sv
 
 
 # --- resolver (pure string parse) -------------------------------------------

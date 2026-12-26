@@ -19,9 +19,9 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgba
 from scipy.cluster.hierarchy import dendrogram, linkage
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
-from tvbo.adapters.figure_workflow import _panel_bindings
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
+from tvbo.report.figures.workflow import _panel_bindings
 
 POINTS = np.array([[0.0, 0.0], [10.0, 0.0], [0.1, 0.0], [10.0, 0.5], [5.0, 5.0]])
 """Five units whose Ward tree joins 0 with 2 and 1 with 3 first, so its leaf order is not their numbering."""
@@ -45,8 +45,8 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study holding ``clustering`` (the matrix in leaf order, its tree, and the gallery's groups in leaf order), ``unordered`` (the matrix in the units' own order), ``groups`` (each unit's group in the units' own order), ``split`` (a group whose rows are apart), ``partial`` (groups for three units of five) and ``maps`` (one trace per unit, the unit axis bare)."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     results.mkdir(parents=True)
@@ -352,8 +352,8 @@ def test_the_tree_the_groups_and_the_gallery_groups_are_inputs_of_the_render():
 
 def _write(study, name, ds):
     """Write *ds* as the container of the analysis *name* of *study*."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds.to_netcdf(analysis_container_path(study_path("results", root=study), name), engine="h5netcdf")
 
@@ -361,7 +361,7 @@ def _write(study, name, ds):
 @pytest.mark.parametrize("labels", [list("pqrst"), [1, 2, 3, 4, 5]], ids=["names", "numbers from one"])
 def test_the_tree_of_the_curated_clustering_is_drawn_whatever_labels_its_units_carry(study, labels):
     """`HierarchicalClustering` numbers the leaves of its tree by the sorted labels, so its own matrix and tree draw together for units named by anything."""
-    from tvbo.analysis.statistics import hierarchical_clustering
+    from tvbo.run.analysis.statistics import hierarchical_clustering
 
     features = xr.DataArray(np.random.default_rng(0).random((5, 8)), dims=["unit", "f"], coords={"unit": labels})
     _write(study, "named", xr.Dataset(hierarchical_clustering(features, "unit", 0.7)))

@@ -234,7 +234,7 @@ def test_study_rules_do_not_share_one_experiments_resources():
             "depends_on": [],
         }
 
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
 
     grid = smk[smk.index("rule exp_40:") : smk.index("rule exp_1:")]
     sheet = smk[smk.index("rule exp_1:") :]
@@ -277,7 +277,7 @@ def test_declared_walltime_reaches_the_snakemake_rule():
     from tvbo.cli.workflow import _render_template
 
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -327,7 +327,7 @@ def test_retries_escalation_emits_attempt_scaled_resources():
     gpu = {"cpus_per_task": 2, "mem": "128G", "time": "04:00:00", "gres": "gpu:1", "partition": "gpu"}
     cpu = {"cpus_per_task": 4, "mem": "16G", "time": "06:00:00"}
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[ep("41", gpu, 2), ep("50", cpu, 2), ep("1", {}, 0)],
@@ -363,7 +363,7 @@ def test_fanout_snakefile_is_executable_python():
     from tvbo.cli.workflow import _render_template
 
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -740,7 +740,7 @@ def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert "export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):" in smk
     assert "container:" not in smk  # native: no container directive
 
@@ -750,7 +750,7 @@ def test_run_sbatch_exposes_the_layer_via_pythonpath_and_guards_on_setup():
     from tvbo.cli.workflow import _render_template
 
     sb = _render_template(
-        "slurm/run.sbatch.mako", plan=_layer_plan(), block=_layer_plan().engine_block, spec_relpath=None, bundled_code=False
+        "run.sbatch.mako", plan=_layer_plan(), block=_layer_plan().engine_block, spec_relpath=None, bundled_code=False
     )
     assert 'if [ ! -d "${TVBO_EXTRAS}" ]' in sb  # guard: setup.sh must run first
     assert 'TVBO_EXTRAS=$(echo "$(pwd)/.tvbo-extras-venv"/lib/python*/site-packages)' in sb
@@ -781,7 +781,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert ('"export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):${{PYTHONPATH:-}} && "') in smk
     # the layer precedes the run and the rule execs in the image
     assert smk.index("PYTHONPATH=$(echo .tvbo-extras") < smk.index("tvbo run spec/fig6")
@@ -809,7 +809,7 @@ def test_a_venv_rule_opts_out_of_the_study_global_container():
         "depends_on": [],
     }
     venv = {**img, "key": "34", "rule_name": "exp_34", "spec_relpath": "spec/34/experiment.yaml", "container": None}
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
     assert 'container: "docker://img:dev"' in smk  # study-wide global (keyed on the first experiment)
     assert "    container:\n        None" in smk  # the venv rule opts out
     assert smk.count("    container:\n") == 1  # the containerized rule inherits the global, no directive of its own
@@ -839,7 +839,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
             {"name": "conduction_speed", "parameter": "network.conduction_speed", "values": [3, 6]},
         ],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert "--pin=Kuramoto.omega_mean_hz={wildcards.omega_mean_hz}" in smk
     assert "--pin=network.conduction_speed={wildcards.conduction_speed}" in smk
     assert "--set=" not in smk
@@ -953,7 +953,7 @@ def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert ".tvbo-extras-venv" not in smk
 
 
@@ -962,7 +962,7 @@ def test_no_container_layer_means_no_pythonpath_injection():
     from tvbo.cli.workflow import _render_template
 
     plan = _layer_plan(container=None)
-    sb = _render_template("slurm/run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
+    sb = _render_template("run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
     assert "TVBO_EXTRAS" not in sb and "--env PYTHONPATH" not in sb
     assert "singularity exec" not in sb
 
@@ -1074,7 +1074,7 @@ def test_per_experiment_partition_reaches_its_own_rule():
         }
 
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[ep("1", {"partition": "short"}), ep("30", {"partition": "medium", "time": "24:00:00"})],
@@ -1092,7 +1092,7 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
     from tvbo.cli.workflow import _render_template
 
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -1124,7 +1124,7 @@ def test_venv_path_with_a_space_is_shell_quoted():
     from tvbo.cli.workflow import _render_template
 
     smk = _render_template(
-        "snakemake/study.smk.mako",
+        "study.smk.mako",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -1186,11 +1186,11 @@ def test_nextflow_enables_the_container_runtime():
         n_array_tasks=1,
         chunk=1,
     )
-    config = _render_template("nextflow/nextflow.config.mako", plan=plan, block={})
+    config = _render_template("nextflow.config.mako", plan=plan, block={})
     assert "process.container = 'docker://ghcr.io/virtual-twin/tvbo:dev'" in config
     assert "singularity.enabled = true" in config
     assert 'singularity.runOptions = "--bind ${projectDir} --bind /data/cephfs-1"' in config
-    nf = _render_template("nextflow/main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", bundled_code=False)
+    nf = _render_template("main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", bundled_code=False)
     assert "singularity" not in nf and "process.container" not in nf
 
 
@@ -1607,7 +1607,7 @@ def test_a_figure_whose_data_stayed_home_leaves_every_default_target(monkeypatch
 
     Warning about it was not enough: `snakemake` and `snakemake all_figures` are the two targets the kit's own README advertises, and both died on a path from another machine, which reads as a broken kit rather than as one figure whose data did not travel. The rule stays so the figure can be rendered where its container lives.
     """
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.report.figures import workflow as fw
 
     monkeypatch.setattr(
         fw,
@@ -1641,7 +1641,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
     """A BIDS-style figure id such as `fig-02_desc-x` must not leak its hyphens into the rule name, which Snakemake parses as a Python identifier and rejects before any rule runs."""
     import re
 
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.report.figures import workflow as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [{"value": "results/3/x.h5", "raw": False}])
 
@@ -1657,7 +1657,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
 
 def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp_path: Path):
     """A figure whose declaration the kit freezes renders with `tvbo figure render` on that file and reruns when it is edited, and the kit freezes no plot.py for it; one without a frozen declaration keeps running its frozen plot.py."""
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.report.figures import workflow as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [])
 
@@ -1791,7 +1791,7 @@ def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path
 
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.report.figures import workflow as fw
 
     figure = SimpleNamespace(panels=[SimpleNamespace(layers=[SimpleNamespace(used={"experiment": "3"})], annotations=[])])
     keys = {"3": {"key": "3", "axes": [], "out_dir": "results", "result_stem": "exp-3_result"}}
@@ -1963,7 +1963,7 @@ def test_pde_experiment_template_has_main_block():
     """PDE template requires field_dynamics experiments; verify __main__ in source."""
     from pathlib import Path
 
-    src = Path("tvbo/templates/pde/tvbo-pde-fem.py.mako").read_text()
+    src = Path("tvbo-pde-fem.py.mako").read_text()
     assert 'if __name__ == "__main__":' in src
 
 
@@ -2078,14 +2078,14 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
         "benchmark": True,
         "max_iterations": 1,
     }
-    smk = _render_template("snakemake/study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
+    smk = _render_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
     assert "benchmark:" in smk
     assert "result.benchmark.tsv" in smk
     assert "--max-iterations 1" in smk
 
     # Off by default: no benchmark directive, no cap flag.
     ep_off = {**ep, "benchmark": False, "max_iterations": None}
-    smk_off = _render_template("snakemake/study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
+    smk_off = _render_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
     assert "benchmark:" not in smk_off
     assert "--max-iterations" not in smk_off
 
@@ -2196,7 +2196,7 @@ def test_a_constant_missing_on_this_machine_is_reported_not_dropped(tmp_path, ca
 
 def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
     """A figure render computes on the host: under a GPU study block it keeps the run identity (venv, account) but neither the ``gres``, the GPU partition nor the options declared with them, and takes its own partition or the cluster's default. A ``gres`` the figure declares itself is emitted as the executor's native ``gres`` resource, never ``slurm_extra``."""
-    from tvbo.adapters.figure_workflow import _figure_block
+    from tvbo.report.figures.workflow import _figure_block
     from tvbo.run.workflow import rule_resources
 
     study_wf = {
@@ -2226,7 +2226,7 @@ def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
 
 def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to():
     """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; a render that names no partition takes the cluster's default instead."""
-    from tvbo.adapters.figure_workflow import _figure_block
+    from tvbo.report.figures.workflow import _figure_block
 
     profile = {"partition": "gpu", "gres": "gpu:1"}
     assert _figure_block({"slurm": {"mem": "4G"}}, None, profile)[1]["partition"] == ""
@@ -2262,7 +2262,7 @@ def test_the_jobs_cap_is_declarable_and_survives_the_frozen_spec():
 
     Without one a recipe cannot spell `workflow: {snakemake: {jobs: 250}}` at all, and the `--set` route reaches the emitter through the raw merged dict but is dropped when the frozen spec is rebuilt — so the kit re-emits at 100 and the spec no longer re-emits identically without the flags, which is the whole promise of freezing it.
     """
-    from tvbo import datamodel as dm
+    from tvbo.specify import datamodel as dm
     from tvbo.run.workflow import _engine_config_from_dict
 
     assert dm.WorkflowEngineConfig(jobs=250).jobs == 250

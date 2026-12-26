@@ -27,4 +27,4 @@ arguments:
     value: false
 callable:
   name: grid_local_minima
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

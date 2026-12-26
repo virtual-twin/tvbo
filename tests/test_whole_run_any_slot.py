@@ -16,9 +16,9 @@ from typer.testing import CliRunner
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.classes.network import Network
 from tvbo.cli import app
-from tvbo.data.dataref import resolve_dataref
-from tvbo.data.types import reassemble_experiment_results
-from tvbo.datamodel import DataRef, ExplorationAxis
+from tvbo.specify.sources.dataref import resolve_dataref
+from tvbo.run.results.types import reassemble_experiment_results
+from tvbo.specify.datamodel import DataRef, ExplorationAxis
 from tvbo.run import study as study_run
 from tvbo.run.cells import (
     built_cells,
@@ -1612,7 +1612,7 @@ def test_tvbo_run_a_kit_s_plan_and_tvbo_validate_refuse_a_cell_alike(tmp_path):
     """Each builds every cell before any runs, and refuses the one whose axes set one slot."""
     from types import SimpleNamespace
 
-    from tvbo.utils.study_checks import cell_problems
+    from tvbo.report.checks.study import cell_problems
 
     said = "cannot run the cell at Generic2dOscillator.a = 1.0, a = 5.0, where --pin: the axis 'Generic2dOscillator.a' of exploration 'bench' and the axis 'a' of exploration 'bench' set one slot"
 
@@ -1654,7 +1654,7 @@ def _pinned_count(experiment, how, count):
 @pytest.mark.parametrize("count", [3, 2, 6], ids=["declared", "fewer", "all"])
 def test_a_node_count_set_on_a_network_kept_from_a_source_is_the_count_the_cell_holds(tmp_path, how, resolved, count):
     """The declared count too, on a network a study constructs as written and on one resolved already."""
-    from tvbo.utils.source import as_written
+    from tvbo.specify.sources.origin import as_written
 
     with as_written(not resolved):
         experiment = _experiment(network=_stored_six(tmp_path))
@@ -1679,8 +1679,8 @@ _NAMED = (
 
 def _named_and_numeric(root):
     """What the container gathered under *root* holds on the axes of :data:`_NAMED`, checking that a `sel` by the name reads one model's cells and that an equation takes the mean over it."""
-    from tvbo.data import analysis_io
-    from tvbo.datamodel import Analysis
+    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.datamodel import Analysis
 
     with xr.open_dataset(root / f"{_STEM}.h5", engine="h5netcdf") as ds:
         held = (ds["model"].values.tolist(), ds["integration"].values.tolist(), "dynamics" in ds.variables)
@@ -1971,7 +1971,7 @@ def test_a_name_the_container_cannot_hold_beside_what_it_holds_is_refused_by_the
 ):
     from types import SimpleNamespace
 
-    from tvbo.utils.study_checks import cell_problems
+    from tvbo.report.checks.study import cell_problems
 
     def _named():
         return _experiment(
@@ -1991,7 +1991,7 @@ def test_a_name_the_container_cannot_hold_beside_what_it_holds_is_refused_by_the
 
 @pytest.mark.parametrize("path", ["a", "Generic2dOscillator.a", "dynamics.parameters.a.value"])
 def test_a_report_states_a_named_axis_s_parameter_as_swept(path):
-    from tvbo.utils.report import sweep_axes
+    from tvbo.report.document.report import sweep_axes
 
     assert list(sweep_axes(_experiment(_axis(path, 1.0, 2.0, name="x")))) == ["a"]
 

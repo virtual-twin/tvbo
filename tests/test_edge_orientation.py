@@ -1,6 +1,6 @@
 """One directed edge ``a -> b``, sent through every array format, both `edge_matrix_files` declarations, every importer, the companion round trip and every backend's coupling.
 
-Every matrix a Network holds is receiver-row: ``W[1, 0]`` is the weight of the edge ``0 -> 1``, the convention TVB, tvboptim and each tvbo backend reduce with (`tvbo.data.array_formats.CANONICAL_EDGE_DIMS`). A reader that knows its file is written the other way round converts by name; nothing in tvbo transposes a connectivity, which the last test greps for.
+Every matrix a Network holds is receiver-row: ``W[1, 0]`` is the weight of the edge ``0 -> 1``, the convention TVB, tvboptim and each tvbo backend reduce with (`tvbo.specify.sources.array_formats.CANONICAL_EDGE_DIMS`). A reader that knows its file is written the other way round converts by name; nothing in tvbo transposes a connectivity, which the last test greps for.
 """
 
 import re
@@ -12,8 +12,8 @@ import pytest
 import xarray as xr
 
 from tvbo import Network, SimulationExperiment
-from tvbo.data.array_formats import CANONICAL_EDGE_DIMS, read_array
-from tvbo.data.network_io import load_network, save_network
+from tvbo.specify.sources.array_formats import CANONICAL_EDGE_DIMS, read_array
+from tvbo.specify.sources.network_io import load_network, save_network
 
 from .array_files import write_arrays
 
@@ -67,8 +67,8 @@ def _tvb_h5(path):
 
 def test_the_tvb_importers_keep_tvbs_receiver_row(tmp_path):
     """TVB's ``weights[i, j]`` is the connection from ``j`` into ``i``, the orientation its coupling takes on the left of the dot product, so a TVB file is read as it is."""
-    from tvbo import export
-    from tvbo.adapters.tvb import from_tvb_h5, from_tvb_zip
+    from tvbo.generate import formats as export
+    from tvbo.generate.backends.tvb.adapter import from_tvb_h5, from_tvb_zip
 
     for net in (from_tvb_zip(_tvb_zip(tmp_path / "conn.zip")), from_tvb_h5(_tvb_h5(tmp_path / "conn.h5"))):
         assert _is_a_to_b(net.matrix("weight", format="dense"))
@@ -92,7 +92,7 @@ def _bids(tmp_path, matrix):
 
 
 def test_a_bids_relmat_states_no_orientation_so_it_must_be_symmetric(tmp_path):
-    from tvbo import export
+    from tvbo.generate import formats as export
 
     with pytest.raises(ValueError, match="streamlineCount_relmat.dense.tsv: no dims are declared .* not symmetric"):
         Network.from_bids(_bids(tmp_path, A_TO_B), primary_weight="streamlineCount")

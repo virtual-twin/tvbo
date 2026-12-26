@@ -1,0 +1,106 @@
+## -*- coding: utf-8 -*-
+<%doc>
+NetworkDynamics.jl VertexModel from tvbo Dynamics.
+
+Generates:
+  - f!(dx, x, esum, p, t): node-local dynamics
+  - VertexModel constructor with symbolic state/param names
+
+The vertex outputs the states the coupling transmits, the StateMask of layout['mask'], and receives esum, the sum of its edges' outputs, with outdim components. Each coupling input the edges feed is the coupling's post-expression applied once to the component of esum layout['inputs'] names, with the post-expression's parameters carried by the vertex under their coupling_split symbols; an input no coupling feeds, such as a local input, which the connectome does not drive, is zero. A vertex that holds its input per step (coupling_evaluation: per_step) reads esum off its layout['held'] parameters, which a callback sets at the start of every step.
+
+Context: model (Dynamics instance), outdim (components of esum), split (coupling_split of the coupling on the edges, or None), layout (NetworkDynamicsAdapter.vertex_layout)
+</%doc>
+<%page args="model, outdim, layout, split=None"/>
+<%!
+from tvbo.generate.printing import render_expression
+%>
+<%
+sv_names = list(model.state_variables.keys())
+param_names = list(model.parameters.keys())
+ct_names = list(model.coupling_inputs.keys()) if model.coupling_inputs else []
+dv_names = list(model.in_dependency_order('derived_variables').keys()) if model.derived_variables else []
+dp_names = list(model.in_dependency_order('derived_parameters').keys()) if model.derived_parameters else []
+n_sv = len(sv_names)
+n_out = len(layout['outputs'])
+inputs = layout['inputs']
+insym = layout['insym']
+held = layout['held']
+
+# All symbol names the parser must recognize (prevents omega0 → omega*0 etc.)
+all_symbols = sv_names + param_names + ct_names + dv_names + dp_names
+func_names = {str(fname): str(fname) for fname in (getattr(model, 'functions', None) or {}).keys()}
+juliacode = lambda expr: render_expression(expr, format='julia', parameters=all_symbols, user_functions=func_names)
+
+# The post-expression and its parameters reach only a vertex that reads esum
+post = split if split is not None and split['post'] is not None and inputs else None
+post_parameters = post['post_parameters'] if post else []
+post_syms = [sym for _, sym, _ in post_parameters]
+f_params = param_names + post_syms + held
+%>
+
+## ── Node dynamics (f!) ──────────────────────────────────────────────────────
+<%
+# Detect if any state var name shadows the function argument 'x'
+# In that case, rename the argument to '_x' to avoid collision
+arg_x = '_x' if 'x' in sv_names else 'x'
+%>
+% if f_params:
+function ${model.name}_f!(dx, ${arg_x}, esum, (${", ".join(f_params)},), t)
+% else:
+function ${model.name}_f!(dx, ${arg_x}, esum, p, t)
+% endif
+% if n_sv > 1:
+
+    ${", ".join(sv_names)} = ${arg_x}
+% elif n_sv == 1:
+    ${sv_names[0]} = ${arg_x}[1]
+% endif
+% if held:
+    esum = (${", ".join(held)},)
+% endif
+
+    ## Coupling terms: map edge outputs to named coupling variables
+    % for ct in ct_names:
+    % if ct in inputs:
+    ${ct} = ${summed(f'esum[{inputs[ct] + 1}]', post, post_syms)}
+    % else:
+    ${ct} = 0.0
+    % endif
+    % endfor
+    % for fname, fdef in (model.functions or {}).items():
+<%
+    _fargs = fdef.arguments or {}
+    fargs = [str(getattr(arg, "name", arg)) for arg in (_fargs.values() if hasattr(_fargs, "values") else _fargs)]
+    fbody = juliacode(fdef.equation)
+%>
+    ${fname}(${", ".join(fargs)}) = ${fbody}
+    % endfor
+    % for dp in model.in_dependency_order('derived_parameters').values():
+    ${dp.name} = ${juliacode(dp.equation)}
+    % endfor
+    % for dv in model.in_dependency_order('derived_variables').values():
+    ${dv.name} = ${juliacode(dv.equation)}
+    % endfor
+    % for i, sv in enumerate(model.state_variables.values()):
+    dx[${i + 1}] = ${juliacode(sv.equation)}
+    % endfor
+    nothing
+end
+
+## ── VertexModel ─────────────────────────────────────────────────────────────
+vertex_${model.name} = VertexModel(;
+    f = ${model.name}_f!,
+    g = StateMask(${layout['mask']}),
+    sym = [${", ".join(f':{sv}' for sv in sv_names)}],
+% if f_params:
+    psym = [${", ".join([f':{p} => {model.parameters[p].value}' for p in param_names] + [f':{sym} => {value}' for _, sym, value in post_parameters] + [f':{h} => 0.0' for h in held])}],
+% endif
+% if insym:
+    insym = [${", ".join(f':{s}' for s in insym)}],
+% endif
+    name = :${model.name},
+)
+<%def name="summed(x, post, post_syms)">\
+## The coupling input from summed edge input x: the post-expression's function applied to it and the vertex's own states and parameters it reads, or x itself where the post-expression is the identity.
+${x if post is None else f"{post['post_function']}({', '.join([x, *post['post_states'], *([f"({', '.join(post_syms)},)"] if post_syms else [])])})"}\
+</%def>

@@ -5,7 +5,7 @@ import pytest
 from tvboptim.types.parameter import Parameter
 from tvboptim.types.stateutils import collect_parameters, partition_state
 
-from tvbo.data.types import Bunch, OptimizationResult
+from tvbo.run.results.types import Bunch, OptimizationResult
 
 
 def _state(a):
@@ -94,8 +94,8 @@ def test_a_trajectory_observation_the_experiment_does_not_declare_is_refused():
 
 @pytest.mark.backend_tvboptim
 def test_an_iterate_traces_only_what_its_observations_read_and_refuses_a_host_callable():
-    from tvbo.adapters.tvboptim import TvboptimAdapter
-    from tvbo.datamodel import Callable
+    from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
+    from tvbo.specify.datamodel import Callable
 
     experiment = _curated("JR_MEG_FrequencyGradient_Optimization")
     experiment.explorations = None

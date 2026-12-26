@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 _FACES = np.array([[0, 1, 2], [1, 3, 2]])
@@ -142,7 +142,7 @@ def test_an_arrow_layer_on_a_mesh_without_named_vertices_is_refused(tmp_path, mo
 @pytest.mark.parametrize("slots", [{"label": "flow"}, {"style": {"colormap": "viridis"}}, {"encoding": {"color": "axis"}}])
 def test_an_arrow_layer_stating_what_an_arrow_does_not_draw_is_refused(tmp_path, slots):
     """A label, a colormap or a colour encoding on an arrow layer would be dropped, since all its arrows take the one `style.color`, so the layer is refused."""
-    from tvbo import datamodel as dm
+    from tvbo.specify import datamodel as dm
 
     layer = dm.Layer(mark="arrow", used=dm.DataRef(iri="exp-1", output="gradient"), **slots)
     with pytest.raises(ValueError, match="would be dropped"):

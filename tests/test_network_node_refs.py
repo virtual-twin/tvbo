@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from tvbo.templates.tvboptim.utils import (
+from tvbo.generate.backends.tvboptim.utils import (
     collect_network_node_arrays,
     node_const,
     node_label,

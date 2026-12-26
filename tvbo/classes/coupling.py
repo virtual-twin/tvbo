@@ -5,7 +5,7 @@
 
 The public import location for :class:`Coupling`, alongside the helpers that read a coupling function out of the database or the ontology.
 
-There is no wrapper class: the coupling's own methods live in :mod:`tvbo.behaviour.coupling` and are attached to the generated class itself, so a coupling carries them however it was built.
+There is no wrapper class: the coupling's own methods live in :mod:`tvbo.specify.methods.coupling` and are attached to the generated class itself, so a coupling carries them however it was built.
 
 ```{seealso}
 - [Coupling](![wiki]/Coupling/index.html)
@@ -14,8 +14,8 @@ There is no wrapper class: the coupling's own methods live in :mod:`tvbo.behavio
 """
 
 from tvbo.classes import equation as equations
-from tvbo.datamodel import Coupling, Equation, Parameter
-from tvbo.ontology import owl as ontology
+from tvbo.specify.datamodel import Coupling, Equation, Parameter
+from tvbo.explore.ontology import owl as ontology
 
 __all__ = [
     "Coupling",

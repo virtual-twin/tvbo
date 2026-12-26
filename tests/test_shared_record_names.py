@@ -15,7 +15,7 @@ import yaml
 
 from tvbo import Network
 from tvbo.classes.atlas import Atlas
-from tvbo.data import registry
+from tvbo.explore import database as registry
 
 from .refusals import said
 
@@ -142,7 +142,7 @@ def test_an_ambiguous_network_iri_is_refused_by_network_loading():
 
 
 def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
-    from tvbo.graph_generators.catalog import load_matrix
+    from tvbo.specify.methods.network.generators.catalog import load_matrix
 
     with pytest.raises(ValueError, match="Several curated networks"):
         load_matrix("tvbo:networks/Lobar")
@@ -167,7 +167,7 @@ def test_a_generator_type_two_records_share_is_refused_and_not_cached(twin_datab
 
 
 def test_neuroml_export_refuses_a_model_name_two_records_share(twin_database):
-    from tvbo.adapters.neuroml import build_lems_context
+    from tvbo.generate.backends.neuroml.adapter import build_lems_context
     from tvbo.classes.dynamics import Dynamics
 
     with pytest.raises(ValueError, match="Twin"):

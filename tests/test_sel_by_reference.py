@@ -8,8 +8,9 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.datamodel import Analysis, DataRef
 
 RATE = np.arange(12.0).reshape(3, 4)
 """Exp 7's rate on (repetition, time), repetitions labelled 10, 20 and 30."""
@@ -227,7 +228,7 @@ def test_a_gathered_cell_is_read_at_the_referenced_label_as_at_a_written_one(gat
 
 
 def test_the_transform_takes_the_selected_label_as_after_a_written_one(gathered):
-    from tvbo.adapters.bsplot import TRANSFORMS
+    from tvbo.report.figures.bsplot import TRANSFORMS
 
     TRANSFORMS["peak_normalised_test"] = lambda da: da / da.max()
     try:
@@ -253,7 +254,7 @@ def test_a_label_on_an_axis_without_labels_is_refused(gathered):
 
 def test_a_reader_that_does_not_resolve_references_refuses_a_referenced_label_by_name():
     """A figure layer reads its `sel` as written; a label that only a resolved reference holds is refused there, naming it, rather than met as `None`."""
-    from tvbo.adapters.bsplot import _sel_dict
+    from tvbo.report.figures.bsplot import _sel_dict
 
     for read in (dataref.sel_dict, _sel_dict):
         with pytest.raises(ValueError, match=r"'repetition' takes its label from .*'drawn'.*resolve"):
@@ -269,7 +270,7 @@ def test_the_label_reference_is_a_dependency_of_a_network_layer():
 
 def test_a_cohort_reference_with_a_referenced_label_off_subject_follows_the_run():
     """Planning a per-subject fan-out reads only a cohort reference's `subject` entry; a referenced label on another axis neither pins a member nor stops the plan."""
-    from tvbo.data.cohort import follows_run, pinned_members
+    from tvbo.specify.sources.cohort import follows_run, pinned_members
 
     ref = DataRef(cohort="hcp", output="fc", sel={"repetition": {"used": {"analysis": "drawn", "output": "seed"}}})
     assert pinned_members(ref) is None
@@ -282,15 +283,15 @@ REFERENCED_MEMBER = DataRef(cohort="hcp", output="fc", sel={"subject": {"used": 
 
 def test_a_cohort_reference_whose_subject_label_is_referenced_pins_one_member_when_planned():
     """Planning reads the `subject` entry as a pin to the one member the result names, without reading that result, so the reference follows no run and narrows no fan-out."""
-    from tvbo.data.cohort import follows_run
+    from tvbo.specify.sources.cohort import follows_run
 
     assert not follows_run(REFERENCED_MEMBER)
 
 
 def test_the_member_a_referenced_subject_names_is_refused_where_planning_needs_it(tmp_path):
     """A kit's bundle is planned before any run, so it cannot tell which member's files to carry; the refusal names the way out."""
-    from tvbo.data.cohort import members_read
-    from tvbo.datamodel import Dataset
+    from tvbo.specify.sources.cohort import members_read
+    from tvbo.specify.datamodel import Dataset
 
     dataset = Dataset(dataset_id="d", bids_root=str(tmp_path), cohorts=[{"cohort_id": "hcp", "members": ["01", "02"]}])
     with pytest.raises(
@@ -334,7 +335,7 @@ def test_a_trial_read_from_a_reference_goes_to_the_trial_check_as_its_value(held
 
 def test_a_subject_read_from_a_reference_of_one_value_pins_that_member_read_as_its_own():
     """A `subject` read from a reference holding one member along an axis of its own pins that member, read as its own array as a written one is, not as a list of one stacked on `subject`."""
-    from tvbo.data.cohort import pinned_members
+    from tvbo.specify.sources.cohort import pinned_members
 
     resolved = dataref.with_referenced_labels(REFERENCED_MEMBER, lambda used: xr.DataArray(["01"], dims="pick"))
     assert pinned_members(resolved) == (["01"], False)

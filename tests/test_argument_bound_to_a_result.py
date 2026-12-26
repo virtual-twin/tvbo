@@ -1,6 +1,6 @@
 """An argument bound with ``used:`` to another run's or an analysis's output is read when the code is rendered or run, and the code carries the value as it carries the literal it replaces.
 
-A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.data.analysis_io.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
+A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.run.analysis.analysis_io.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
 """
 
 from __future__ import annotations
@@ -18,10 +18,10 @@ import xarray as xr
 from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
-from tvbo.data.dataref import analysis_container_path, sidecar_path
+from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
 from tvbo.run import study as study_run
 from tvbo.run.workflow import result_dependencies
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 
@@ -138,7 +138,7 @@ def test_a_bound_scalar_renders_the_code_its_literal_renders(tmp_path):
 
 def test_a_bound_array_is_a_module_constant_read_from_the_file_it_is_staged_in(tmp_path):
     """The array is staged once under the run's results directory, named by its whole digest, and the script reads it into a module constant instead of carrying it as a literal."""
-    from tvbo.data.matrix_io import read_staged
+    from tvbo.specify.sources.matrix_io import read_staged
 
     code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render_code("tvboptim")
     ((name, path),) = re.findall(r'(_bound_a_\w+) = read_staged\(\s*"([^"]+)",\s*"value",?\s*\)', code)
@@ -260,7 +260,7 @@ def test_a_result_of_another_study_is_not_checked_against_this_studys_shards(tmp
     """This study's Exp 7 is saved per subject; a reference to Exp 7 of the study `Other` reads none of it, so it is not refused as per subject."""
     from types import SimpleNamespace
 
-    from tvbo.behaviour.experiment import _refuse_unanchored
+    from tvbo.specify.methods.experiment import _refuse_unanchored
 
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_LITERAL))
     _shard_per_subject(tmp_path)
@@ -445,7 +445,7 @@ def test_a_value_produced_from_the_experiments_own_result_is_refused_at_load(tmp
 
 def test_the_ring_check_reads_no_network(tmp_path, monkeypatch):
     """An analysis's edges are its arguments' references; the networks it reads are not loaded to find them."""
-    from tvbo.data import analysis_io
+    from tvbo.run.analysis import analysis_io
     from tvbo.run.workflow import refuse_circular_bindings
 
     spec = _study(

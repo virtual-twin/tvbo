@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 from mako.template import Template
 
-OBS_TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako")
+OBS_TEMPLATE = Template(filename="tvbo-tvboptim-observation.py.mako")
 """The observation template, so a harness renders one `<%def>` out of the same file the backend emits from."""
 
 

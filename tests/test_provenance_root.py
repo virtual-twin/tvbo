@@ -1,6 +1,6 @@
 """The frame a run names its recorded inputs in: its study, and when it has no study, its results.
 
-A `used:` edge is only an edge if both ends spell the container the same way, so the frame has to be the study rather than the directory the spec happens to sit in. `tvbo run tvbo/database/experiments/<X>.yaml -o <somewhere>` once resolved it to the installed database, which made every recorded input a path no reader of the results could follow.
+A `used:` edge is only an edge if both ends spell the container the same way, so the frame has to be the study rather than the directory the spec happens to sit in. `tvbo run tvbo/explore/database/experiments/<X>.yaml -o <somewhere>` once resolved it to the installed database, which made every recorded input a path no reader of the results could follow.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def test_a_study_frames_its_records_wherever_the_run_writes(tmp_path):
 
 def test_an_analysis_records_in_the_frame_its_experiments_do(tmp_path, monkeypatch):
     """With no `-o`, an analysis container is named in the same frame as the experiment containers it reads, not in the results directory it was written to."""
-    import tvbo.data.analysis_io as analysis_io
+    import tvbo.run.analysis.analysis_io as analysis_io
     import tvbo.run.study as study_run
 
     database = tmp_path / "database" / "experiments"

@@ -15,7 +15,7 @@ import pytest
 import xarray as xr
 from typer.testing import CliRunner
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 from tvbo.cli import app
 
 TRANSFORM = "_kit_code_module_endpoint"
@@ -86,7 +86,7 @@ figures:
 
 FIGS = f'''"""The figure code of the kit study, registering the transform its experiment reads."""
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 
 
 @bsplot.register_transform("{TRANSFORM}")
@@ -256,7 +256,7 @@ def test_the_gather_of_a_fanned_experiment_that_reads_a_transform_imports_the_fi
 
 def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers(tmp_path, monkeypatch):
     """A hand-run re-gather names the module by its bare name; it resolves from the ``code/`` beside the spec, which only loading the spec puts on the path."""
-    import tvbo.data.types as types
+    import tvbo.run.results.types as types
 
     marker = tmp_path / "imported"
     (tmp_path / "code").mkdir()

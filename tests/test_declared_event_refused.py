@@ -1,6 +1,6 @@
 """An event the experiment declares changes the trajectory or is refused by name; none is dropped.
 
-A stimulus that is an equation of time runs on every backend that integrates (`tvbo.semantics.stimuli`). Any other event needs a backend whose record lists its capability.
+A stimulus that is an equation of time runs on every backend that integrates (`tvbo.specify.elaboration.stimuli`). Any other event needs a backend whose record lists its capability.
 """
 
 from __future__ import annotations

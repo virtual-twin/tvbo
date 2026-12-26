@@ -32,7 +32,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.neuroml import LEMS_EXAMPLES, run_lems_example
+from tvbo.generate.backends.neuroml.adapter import LEMS_EXAMPLES, run_lems_example
 
 EXAMPLE_FILE_RE = re.compile(r"^Ex(?P<num>\d+)_.*\.qmd$")
 LEMS_RE = re.compile(r"run_lems_example\((['\"])(?P<lems>[^'\"]+)\1\)")

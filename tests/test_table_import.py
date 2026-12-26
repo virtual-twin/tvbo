@@ -13,11 +13,12 @@ import xarray as xr
 import yaml
 
 import tvbo
-from tvbo import export
-from tvbo.data import analysis_io, dataref
-from tvbo.data.array_formats import import_table
-from tvbo.data.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
-from tvbo.datamodel import Analysis
+from tvbo.generate import formats as export
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.array_formats import import_table
+from tvbo.share.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
+from tvbo.specify.datamodel import Analysis
 
 pytest.importorskip("openpyxl")
 

@@ -47,4 +47,4 @@ body:
       options:
         - label: I am on the latest release, or I state the version above.
           required: true
-        - label: The generated datamodel is current (`pip install -e .` after switching branches regenerates `tvbo/datamodel/`).
+        - label: The generated datamodel is current (`pip install -e .` after switching branches regenerates `tvbo/specify/datamodel/`).

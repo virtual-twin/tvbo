@@ -44,7 +44,7 @@ def test_resaved_node_array_still_resolves_as_a_reference(tmp_path):
     out.parent.mkdir(parents=True, exist_ok=True)
     Network.load(str(src)).save(str(out))
 
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     resolved = resolve_network_node(Network.load(str(out)), "scale_lo")
     assert resolved is not None, "a re-saved node array must resolve as network.nodes.<name>"
@@ -66,7 +66,7 @@ def test_coordinates_are_not_duplicated_by_the_copy_through(tmp_path):
 @pytest.mark.parametrize("attr", ["missing", "scale_hi"])
 def test_absent_node_array_does_not_resolve_silently(tmp_path, attr):
     src = _network_with_node_arrays(tmp_path, {"scale_lo": np.array([1.0, 2.0])})
-    from tvbo.data.param_io import resolve_network_node
+    from tvbo.specify.sources.param_io import resolve_network_node
 
     assert resolve_network_node(Network.load(str(src)), attr) is None, (
         f"{attr!r} names no node array here, so it must not resolve to anything"

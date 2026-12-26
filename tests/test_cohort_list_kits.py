@@ -23,8 +23,8 @@ from tests.test_cohort_references import (  # noqa: E402
     _study_file,
 )
 from tvbo import SimulationExperiment, SimulationStudy  # noqa: E402
-from tvbo.data import analysis_io  # noqa: E402
-from tvbo.utils.study_layout import study_path  # noqa: E402
+from tvbo.run.analysis import analysis_io  # noqa: E402
+from tvbo.specify.sources.study_layout import study_path  # noqa: E402
 
 root = cohort_case.root  # five subjects' connectomes on disk
 
@@ -137,8 +137,8 @@ def test_a_plan_names_a_subject_file_that_is_missing(tmp_path):
 
 def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     """The staleness digest of an analysis over a cohort is taken from the members the file gives, so a grown list marks its aggregate for a re-run."""
-    from tvbo.data.study_manifest import _analysis_fingerprint
-    from tvbo.datamodel import Dataset
+    from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.specify.datamodel import Dataset
 
     listing = tmp_path / "four.txt"
     listing.write_text("".join(f"{m}\n" for m in MEMBERS[:3]))

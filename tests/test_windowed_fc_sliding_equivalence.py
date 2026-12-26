@@ -12,8 +12,8 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.codegen.reducers import resolve_streaming_reducer
-from tvbo.codegen.streaming_reducers import lookup_streaming_reducer
+from tvbo.generate.printing.reducers import resolve_streaming_reducer
+from tvbo.generate.backends.tvboptim.streaming_reducers import lookup_streaming_reducer
 
 
 def _lowered():

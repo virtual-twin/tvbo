@@ -8,9 +8,9 @@ import pytest
 import scipy.signal
 import sympy as sp
 
-from tvbo.codegen import render_expression
-from tvbo.codegen.dims import Unlabelled, expression_axes, expression_dims
-from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.generate.printing import render_expression
+from tvbo.specify.elaboration.dims import Unlabelled, expression_axes, expression_dims
+from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
 
 jax = pytest.importorskip("jax")
 jax.config.update("jax_enable_x64", True)

@@ -5,7 +5,7 @@
 
 The public import location for :class:`Continuation`.
 
-There is no wrapper class: the factory methods live in :mod:`tvbo.behaviour.continuation` and are attached to the generated class itself, so a continuation carries them however it was built — loaded from YAML, nested inside an experiment, or constructed directly.
+There is no wrapper class: the factory methods live in :mod:`tvbo.specify.methods.continuation` and are attached to the generated class itself, so a continuation carries them however it was built — loaded from YAML, nested inside an experiment, or constructed directly.
 
 ``Continuation()`` requires a ``name``, as the schema does: the one construction site in the package passes it explicitly.
 
@@ -21,6 +21,6 @@ eq_in_I
 >>> exp.continuations[cont.name] = cont
 """
 
-from tvbo.datamodel import Continuation
+from tvbo.specify.datamodel import Continuation
 
 __all__ = ["Continuation"]

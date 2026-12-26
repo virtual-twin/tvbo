@@ -13,7 +13,7 @@ import importlib.util
 import pytest
 
 HETEROGENEOUS_NAMES = ("HeterogeneousNetwork", "NodeGroup", "SignalRoute")
-"""The ``network_dynamics`` names ``tvbo.adapters.tvboptim`` imports to build a heterogeneous run."""
+"""The ``network_dynamics`` names ``tvbo.generate.backends.tvboptim.adapter`` imports to build a heterogeneous run."""
 
 
 def require_heterogeneous_engine():

@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from tvbo.adapters import neuroml
+from tvbo.generate.backends.neuroml import adapter as neuroml
 
 
 class _Captured(Exception):

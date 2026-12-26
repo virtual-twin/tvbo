@@ -11,7 +11,7 @@ import pytest
 from scipy import sparse
 
 from tvbo import Network
-from tvbo.data import network_io
+from tvbo.specify.sources import network_io
 
 FORMATS = ["h5", "zarr", "csv"]
 ROUTE = np.array([[0.0, 1.5], [0.0, 0.0], [2.5, 0.0]])

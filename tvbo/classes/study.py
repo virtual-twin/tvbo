@@ -1,7 +1,7 @@
 (
     """What a study run produces, and the public import location for ``SimulationStudy``.
 
-`StudyResult` and `FigureImage` are what a run hands back — plain objects, not records. The study class itself is the generated one; what it does lives in :mod:`tvbo.behaviour.study`.
+`StudyResult` and `FigureImage` are what a run hands back — plain objects, not records. The study class itself is the generated one; what it does lives in :mod:`tvbo.specify.methods.study`.
 """
     ""
 )
@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from tvbo import datamodel as tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ class FigureImage:
 
 
 class StudyResult(Mapping):
-    """What one :meth:`SimulationStudy.run` produced — the study-level counterpart of the :class:`~tvbo.data.types.ExperimentResult` a single experiment's ``run()`` returns.
+    """What one :meth:`SimulationStudy.run` produced — the study-level counterpart of the :class:`~tvbo.run.results.types.ExperimentResult` a single experiment's ``run()`` returns.
 
     A mapping from experiment to that experiment's outputs, read back from the same container the study's figures read, so a page and the figure it shows cannot report different numbers. Keys are the ``exp-<id>`` spelling the recipe's ``id:`` gives each experiment, which is also the name of the container on disk; the experiment's ``label`` reaches it too, and so does the bare id a figure layer writes (``used: {experiment: 2}``). A bare integer is accepted for that last reason and no other: it is the id, never a position in the list.
 
@@ -70,7 +70,7 @@ class StudyResult(Mapping):
     """
 
     def __init__(self, study, root: Path, results_root: Path, experiments, figures, studies=None):
-        from tvbo.data.dataref import experiment_id
+        from tvbo.specify.sources.dataref import experiment_id
 
         self.study = study
         self.studies = dict(studies or {})
@@ -109,7 +109,7 @@ class StudyResult(Mapping):
 
     def _container(self, key) -> Path:
         """Path to the container of the experiment *key* names, in any spelling the recipe uses."""
-        from tvbo.data.dataref import locate_exp_container
+        from tvbo.specify.sources.dataref import locate_exp_container
 
         resolved = self._by_alias.get(str(getattr(key, "id", key)))
         if resolved is None:
@@ -121,7 +121,7 @@ class StudyResult(Mapping):
 
     def __getitem__(self, key):
         """Experiment *key*'s outputs as an :class:`xarray.DataTree` shaped like the recipe that declared them."""
-        from tvbo.data.experiment_result_io import result_tree
+        from tvbo.run.results.io import result_tree
 
         return result_tree(self._dataset(self._container(key)))
 
@@ -137,7 +137,7 @@ class StudyResult(Mapping):
 
     def analysis(self, name: str):
         """The container the analysis *name* wrote, as a labelled :class:`xarray.Dataset`."""
-        from tvbo.data.dataref import locate_analysis_container
+        from tvbo.specify.sources.dataref import locate_analysis_container
 
         return self._dataset(locate_analysis_container(self.results_root, name))
 
@@ -188,6 +188,6 @@ class StudyResult(Mapping):
 
 
 SimulationStudy = tvbo_datamodel.SimulationStudy
-"""The generated class itself. What a study does lives in :mod:`tvbo.behaviour.study`, attached where
+"""The generated class itself. What a study does lives in :mod:`tvbo.specify.methods.study`, attached where
 the class is generated, so a study nested inside another is already a study — no promotion step, and
 none of the class-rebinding that used to stand in for one."""

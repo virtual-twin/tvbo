@@ -6,7 +6,8 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from tvbo.cli import _portrait, app
+from tvbo.report.plot import portrait as _portrait
+from tvbo.cli import app
 
 runner = CliRunner()
 

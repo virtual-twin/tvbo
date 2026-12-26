@@ -4,8 +4,8 @@ The run replaces a sourced parameter's declared `value` with the other run's out
 """
 
 from tvbo import SimulationExperiment
-from tvbo.datamodel import DataRef, Parameter
-from tvbo.utils.report import _param_signature, _value_text, experiment_table, format_number
+from tvbo.specify.datamodel import DataRef, Parameter
+from tvbo.report.document.report import _param_signature, _value_text, experiment_table, format_number
 
 
 def _sourced():

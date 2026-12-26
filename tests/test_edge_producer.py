@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from tvbo.classes.network import Network
-from tvbo.data import param_io
+from tvbo.specify.sources import param_io
 
 _MODULE = '''
 import numpy as np
@@ -48,13 +48,13 @@ def producer_module(tmp_path, monkeypatch):
 
 
 def _network(producer, label="weight", n=4):
-    from tvbo.datamodel import Edge
+    from tvbo.specify.datamodel import Edge
 
     return Network(number_of_nodes=n, nodes=[], edges=[Edge(label=label, weighted=True, producer=producer)])
 
 
 def _call(name, **arguments):
-    from tvbo.datamodel import Argument, FunctionCall
+    from tvbo.specify.datamodel import Argument, FunctionCall
 
     return FunctionCall(
         callable={"name": name, "module": "edge_producers"},
@@ -92,7 +92,7 @@ def test_a_stored_matrix_wins_over_the_producer(producer_module):
 
 
 def test_output_picks_one_array_out_of_a_producer_returning_several(producer_module):
-    from tvbo.datamodel import Edge
+    from tvbo.specify.datamodel import Edge
 
     call = _call("pair")
     call.output = "length"
@@ -132,7 +132,7 @@ def test_an_edge_without_a_producer_costs_nothing(producer_module):
     """
     import edge_producers
 
-    from tvbo.datamodel import Edge
+    from tvbo.specify.datamodel import Edge
 
     net = Network(number_of_nodes=2, nodes=[], edges=[Edge(label="weight", weighted=True)])
     np.testing.assert_array_equal(np.asarray(net.matrix("weight")), np.zeros((2, 2)))
@@ -141,7 +141,7 @@ def test_an_edge_without_a_producer_costs_nothing(producer_module):
 
 def test_producer_and_a_literal_are_mutually_exclusive(producer_module):
     """The three provenance claims disagree by construction; saying two is a spec error, named after the parameter."""
-    from tvbo.datamodel import Parameter
+    from tvbo.specify.datamodel import Parameter
 
     parameter = Parameter(name="local_connectivity", producer=_call("ring", n=4), value=np.zeros((4, 4)))
     with pytest.raises(ValueError, match="mutually exclusive.*|local_connectivity") as caught:

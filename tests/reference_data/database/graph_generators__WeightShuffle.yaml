@@ -23,5 +23,5 @@ parameters:
 bindings:
   python:
     name: python
-    library: tvbo.graph_generators
+    library: tvbo.specify.methods.network.generators
     callable: weight_shuffle

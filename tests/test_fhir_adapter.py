@@ -8,7 +8,7 @@ import json
 import numpy as np
 import pytest
 
-from tvbo.adapters.fhir import RESEARCH_LABEL, from_fhir, to_fhir
+from tvbo.share.fhir import RESEARCH_LABEL, from_fhir, to_fhir
 from tvbo.classes.phenotype import Phenotype
 
 r4b = pytest.importorskip("fhir.resources.R4B.bundle")
@@ -257,7 +257,7 @@ def test_phenotype_becomes_a_valid_bundle_and_round_trips():
 
 
 def test_cohort_table_is_attributed_to_a_group():
-    from tvbo.datamodel.pydantic import Cohort
+    from tvbo.specify.datamodel.pydantic import Cohort
 
     cohort = Cohort(cohort_id="patients", label="PD patients", members=["01", "ctrl03"], diagnosis=["sct:49049000"])
     bundle = to_fhir(_phenotype(["patients"], {"30525-0": [38.0], "score": [1.0]}), cohort=cohort)
@@ -279,7 +279,7 @@ def test_cohort_table_is_attributed_to_a_group():
 
 def test_icd_diagnoses_round_trip_with_their_version():
     """An ICD-10-GM diagnosis keeps the version its coding states through import and export; an ICD-11 one needs none."""
-    from tvbo.datamodel.pydantic import Cohort
+    from tvbo.specify.datamodel.pydantic import Cohort
 
     icd11 = {"system": "http://id.who.int/icd/release/11/mms", "code": "8A00.0"}
     dataset, _ = from_fhir(_bundle(_condition("Patient/p1", ICD10GM), _condition("Patient/p1", icd11)), dataset_id="ward")

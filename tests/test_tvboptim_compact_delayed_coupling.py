@@ -24,7 +24,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseDelayGraph, Sparse
 from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
 from tvboptim.experimental.network_dynamics.solvers import BoundedSolver, Euler
 
-TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-compact-coupling.py.mako")
+TEMPLATE = Template(filename="tvbo-tvboptim-compact-coupling.py.mako")
 
 
 def _compact_namespace() -> dict:

@@ -120,7 +120,7 @@ def test_the_study_analysis_and_experiment_environments_reach_the_kits_requireme
 )
 def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict, pip: list):
     """Only a ``pypi`` package a run may use is a pip line: a ``dev`` one, needed to build, is not, and an ``optional`` one is. The deprecated ``version`` pins exactly, and the deprecated ``url``, a homepage, is not installed from."""
-    from tvbo.datamodel.pydantic import SoftwareRequirement
+    from tvbo.specify.datamodel.pydantic import SoftwareRequirement
     from tvbo.run.workflow import WorkflowPlan, required
 
     plan = WorkflowPlan.__new__(WorkflowPlan)
@@ -144,7 +144,7 @@ def _packages(owner) -> list[str]:
 
 def test_a_function_and_a_pde_solver_declare_their_packages_in_their_own_environment():
     """The packages a curated function or a PDE solver needs travel with it and reach every reader of the experiment or PDE that uses it."""
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     fooof = {"name": "spectral-fit", "requirements": [{"name": "fooof", "version_spec": "==1.1.1"}]}
     experiment = tvbo.SimulationExperiment(id=1, functions={"aperiodic": {"name": "aperiodic", "environment": fooof}})
@@ -155,7 +155,7 @@ def test_a_function_and_a_pde_solver_declare_their_packages_in_their_own_environ
 
 def test_a_provenance_record_is_not_a_declaration():
     """A record lists the packages a run loaded, not the ones its code needs."""
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     network = tvbo.Network(provenance=datamodel.Provenance(environment={"name": "ran", "requirements": [{"name": "nibabel"}]}))
     assert _packages(network) == []
@@ -179,7 +179,7 @@ def test_an_analysis_run_in_an_interpreter_of_its_own_asks_this_one_for_none_of_
 def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_from_its_source():
     from scipy.signal import welch
 
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     assert [r.name for r in datamodel.Function.from_python(welch).environment.requirements] == ["scipy"]
     double = datamodel.Function(
@@ -247,7 +247,7 @@ def test_the_requirements_an_analysis_workflow_block_sets_are_asked_for_as_the_k
 )
 def test_the_optional_flag_an_older_tvbo_wrote_reads_as_the_role(written: dict, role: str):
     """Every run sidecar an older tvbo wrote carries ``optional`` on each requirement, so the flag still loads, as the role that says the same."""
-    from tvbo.datamodel.pydantic import SoftwareRequirement
+    from tvbo.specify.datamodel.pydantic import SoftwareRequirement
 
     requirement = SoftwareRequirement(name="fooof", **written)
     assert requirement.role == role
@@ -294,7 +294,7 @@ def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypat
 
     experiment = _needing_absent_package()
     monkeypatch.setattr(type(experiment), "_run_backend", lambda self, *a, **k: "ran")
-    monkeypatch.setattr("tvbo.adapters.base.require_observations", lambda *a: None)
+    monkeypatch.setattr("tvbo.generate.backends.base.require_observations", lambda *a: None)
     with study_run.declared_checked():
         assert experiment.run() == "ran"
 
@@ -365,7 +365,7 @@ def test_a_dry_run_of_a_tree_runs_nothing_and_asks_for_nothing(tmp_path: Path):
 
 def test_a_local_function_rebuilt_from_its_record_is_read_from_its_source():
     """A function local to another is not reachable by the name it records, so it is rebuilt from its source code."""
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     def double(x):
         return x * 2

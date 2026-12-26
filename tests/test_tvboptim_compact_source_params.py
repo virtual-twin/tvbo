@@ -23,7 +23,7 @@ from tvboptim.experimental.network_dynamics.dynamics.base import AbstractDynamic
 from tvboptim.experimental.network_dynamics.graph import DenseDelayGraph
 from tvboptim.experimental.network_dynamics.solvers import Euler
 
-TEMPLATE = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-compact-coupling.py.mako")
+TEMPLATE = Template(filename="tvbo-tvboptim-compact-coupling.py.mako")
 N_REGIONS = 4
 KAPPA = 0.3
 

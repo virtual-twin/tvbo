@@ -10,9 +10,10 @@ import re
 import numpy as np
 import pytest
 
-from tvbo import Network, SimulationExperiment, SimulationStudy, datamodel
-from tvbo.datamodel.dialect import RETIRED_SLOTS
-from tvbo.multiscale import _project_weights
+from tvbo import Network, SimulationExperiment, SimulationStudy
+from tvbo.specify import datamodel
+from tvbo.specify.datamodel.dialect import RETIRED_SLOTS
+from tvbo.specify.elaboration.multiscale import _project_weights
 
 RETIRED = {
     "inner_coupling": ({"name": "Inner"}, "write the coupling on the subnetwork"),

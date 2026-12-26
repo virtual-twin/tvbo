@@ -107,7 +107,7 @@ def test_subject_subset_scopes_the_bundle(cohort: Path):
 
 def test_the_enumeration_follows_the_query_and_the_subject_list_it_is_asked_with(cohort: Path, monkeypatch):
     """Subjects found under one query, or listed at one time, do not answer for another, and an unchanged question lists the tree once."""
-    from tvbo.data import cohort as cohort_io
+    from tvbo.specify.sources import cohort as cohort_io
 
     listings = []
     list_tree = cohort_io.subject_sidecars
@@ -232,7 +232,7 @@ def test_a_freeze_that_fails_leaves_the_experiments_dataset_as_it_was(cohort: Pa
 
 def test_the_frozen_dataset_lists_exactly_the_fan_out():
     """A shared tree may hold other experiments' subjects, so the frozen dataset names its own: the dataset's entries for them, or bare ones for subjects found by discovery."""
-    from tvbo.datamodel import Subject
+    from tvbo.specify.datamodel import Subject
 
     listed = {"01": Subject(subject_id="01", group="patient"), "02": Subject(subject_id="02"), "03": Subject(subject_id="03")}
     pinned = _wf._fan_out_subjects(listed, ["03", "01"])

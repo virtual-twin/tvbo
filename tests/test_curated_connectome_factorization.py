@@ -9,8 +9,8 @@ import scipy.sparse
 import xarray as xr
 
 from tvbo import Function
-from tvbo.analysis.connectome import _als, _start
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.connectome import _als, _start
+from tvbo.specify.datamodel import Analysis
 
 NODES = [f"r{i:02d}" for i in range(10)]
 """Region labels whose sorted order is their order here, so the factorization's pairs run as the upper triangle does."""
@@ -144,8 +144,8 @@ def fit(planted):
 def test_the_records_name_the_functions_and_an_analysis_states_only_its_arguments():
     nmf = Analysis(name="subnetworks", iri="tvbo:functions/NonnegativeFactorization", arguments={"rank": 5, "seed": 3})
     cv = Analysis(name="rank_cv", iri="tvbo:functions/NonnegativeFactorizationCrossValidation", arguments={"ranks": [2, 3]})
-    assert (nmf.callable.module, nmf.callable.name) == ("tvbo.analysis.connectome", "nonnegative_factorization")
-    assert (cv.callable.module, cv.callable.name) == ("tvbo.analysis.connectome", "nonnegative_factorization_cross_validation")
+    assert (nmf.callable.module, nmf.callable.name) == ("tvbo.run.analysis.connectome", "nonnegative_factorization")
+    assert (cv.callable.module, cv.callable.name) == ("tvbo.run.analysis.connectome", "nonnegative_factorization_cross_validation")
     assert nmf.arguments["rank"].value == 5 and nmf.arguments["n_starts"].value == 1 and nmf.arguments["tol"].value == 1e-4
     assert cv.arguments["held_out"].value == 0.05 and cv.arguments["max_iter"].value == 100
     assert all(a.description for a in [*nmf.arguments.values(), *cv.arguments.values()])

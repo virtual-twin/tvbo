@@ -8,7 +8,7 @@ import yaml
 from scipy import sparse
 
 from tvbo import Network
-from tvbo.data import matrix_io
+from tvbo.specify.sources import matrix_io
 
 pytest.importorskip("nibabel")
 

@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.codegen.pyrates import to_pyrates_yaml_string
+from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
 
 from .test_initial_state_distribution import N_NODES, ONE_VARIABLE
 

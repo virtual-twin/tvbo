@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
 

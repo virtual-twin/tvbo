@@ -8,8 +8,8 @@ The fixture is Koller2024's 2-D sheet — the construction that motivated Tier 2
 import pytest
 import sympy as sp
 
-from tvbo.codegen.code import render_expression
-from tvbo.graph_generators.procedural import (
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.methods.network.generators.procedural import (
     ProceduralError,
     build,
     partition,

@@ -25,7 +25,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from tvbo import Observation, SimulationExperiment, database_path
-from tvbo.export.formats import _render_tvboptim
+from tvbo.generate.formats.builtin import _render_tvboptim
 
 DT = 4.0
 TR_MS = 1000.0

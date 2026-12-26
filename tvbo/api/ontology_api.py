@@ -10,8 +10,8 @@ import owlready2 as owl
 from sympy import latex, symbols
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.ontology import graph, query
-from tvbo.ontology import owl as ontology
+from tvbo.explore.ontology import graph, query
+from tvbo.explore.ontology import owl as ontology
 
 G = graph.onto2graph(storid=True)
 onto = ontology.onto
@@ -282,7 +282,7 @@ class OntologyAPI:
 
     def get_export_formats(self) -> list:
         """Return supported export format descriptors for UI dropdowns."""
-        from tvbo import export as _export
+        from tvbo.generate import formats as _export
 
         return _export.list_format_dicts()
 
@@ -295,7 +295,7 @@ class OntologyAPI:
     ) -> dict:
         """Render the configured experiment into *directory*.
 
-        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.export.registry`.
+        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.generate.formats.registry`.
 
         Args:
             format: Export format name or alias.
@@ -308,7 +308,7 @@ class OntologyAPI:
         """
         from pathlib import Path
 
-        from tvbo import export as _export
+        from tvbo.generate import formats as _export
 
         fmt = _export.resolve(format)
         out_dir = Path(directory)

@@ -1,4 +1,4 @@
-"""Regression tests for ``tvbo.utils.yaml_loader``.
+"""Regression tests for ``tvbo.specify.sources.yaml_loader``.
 
 Covers the two YAML extensions the wrapper adds on top of LinkML's ``DupCheckYamlLoader``: standard merge keys (``<<: *anchor``) and ``!include`` directives, with file-local anchor scope.
 """
@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tvbo.utils import yaml_loader
+from tvbo.specify.sources import yaml_loader
 
 
 def _write(path: Path, content: str) -> Path:

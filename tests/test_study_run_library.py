@@ -12,9 +12,9 @@ import yaml
 
 import tvbo
 from tests.test_provenance_records import STUDY
-from tvbo.data import provenance
+from tvbo.run import provenance
 from tvbo.run import study as study_run
-from tvbo.utils.study_layout import study_path
+from tvbo.specify.sources.study_layout import study_path
 
 
 def _write_demo(root: Path) -> Path:
@@ -143,7 +143,7 @@ def test_a_limited_study_run_keeps_its_analyses_and_figures_in_the_sample(tmp_pa
 @pytest.mark.parametrize(("results_from", "reads"), [(None, True), ("elsewhere", False)])
 def test_a_limited_study_run_declares_what_its_sample_produces(tmp_path, monkeypatch, results_from, reads):
     """A `--limit` run of one experiment reads that experiment from its sample and everything else from the whole run; `--results-root` names where to read instead."""
-    from tvbo.data import dataref
+    from tvbo.specify.sources import dataref
 
     seen = []
     monkeypatch.setattr(study_run, "run_experiment", lambda *args, **kwargs: seen.append(dataref._SAMPLE.get()))

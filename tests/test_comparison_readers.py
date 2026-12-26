@@ -10,15 +10,15 @@ import pytest
 import sympy as sp
 
 import tvbo
-from tvbo.codegen import render_expression
-from tvbo.codegen.pyrates import operator_template
-from tvbo.codegen.reducers import resolve_streaming_reducer
-from tvbo.codegen.streaming_reducers import StreamingReducerSpec
-from tvbo.data.types import stimulus_signals
-from tvbo.datamodel import DerivedVariable, Dynamics, Equation, Function, Observation, StateVariable
-from tvbo.parse.expression import parse_eq
-from tvbo.templates.pde import utils as pde
-from tvbo.templates.tvboptim.utils import resolve_reduction
+from tvbo.generate.printing import render_expression
+from tvbo.generate.backends.pyrates.circuit import operator_template
+from tvbo.generate.printing.reducers import resolve_streaming_reducer
+from tvbo.generate.backends.tvboptim.streaming_reducers import StreamingReducerSpec
+from tvbo.run.results.types import stimulus_signals
+from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Function, Observation, StateVariable
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.generate.backends.pde import utils as pde
+from tvbo.generate.backends.tvboptim.utils import resolve_reduction
 
 
 def test_an_equality_in_a_piecewise_condition_keeps_its_branch():
@@ -79,7 +79,7 @@ def test_a_field_equation_refuses_a_comparison_on_a_differential_operator_by_nam
 
 def test_brian2_writes_a_comparison_in_arithmetic_as_int():
     """Brian2's equations have no conditional expression; `int(condition)` is how they turn a comparison into 0 or 1."""
-    from tvbo.adapters import brian2
+    from tvbo.generate.backends.brian2 import adapter as brian2
 
     expr = brian2._parse("(v > thresh) * g", brian2._symbols(["thresh", "g"]))
     code = render_expression(str(expr), format="brian2")

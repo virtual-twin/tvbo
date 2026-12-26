@@ -12,10 +12,10 @@ import matplotlib.pyplot as plt
 import pytest
 import yaml
 
-from tvbo.adapters import bsplot
-from tvbo.adapters.bsplot import _style_entries
-from tvbo.plot import palette
-from tvbo.utils.yaml_loader import ENVELOPE_KEYS
+from tvbo.report.figures import bsplot
+from tvbo.report.figures.bsplot import _style_entries
+from tvbo.report.plot import palette
+from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS
 
 
 def _schema() -> dict:
@@ -224,7 +224,7 @@ def test_the_shipped_palette_layer_is_read_as_the_theme(tmp_path):
 
 def test_a_theme_stating_one_role_keeps_the_curated_cycle():
     """A Theme object carries its unset multivalued slots as empty lists; those are not declarations and must not replace the curated palette."""
-    import tvbo.datamodel.pydantic as P
+    import tvbo.specify.datamodel.pydantic as P
 
     fig = P.Figure(name="t", theme=P.Theme(iri="tvbo:themes/default", ink="#000000"))
     theme = bsplot.theme_spec(fig, ".")

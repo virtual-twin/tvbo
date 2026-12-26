@@ -12,7 +12,7 @@ import yaml
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from tvbo.data.registry import _IRI_SCOPES, _curie, database_dir, interface_iri, record_iri
+from tvbo.explore.database import _IRI_SCOPES, _curie, database_dir, interface_iri, record_iri
 
 INTERFACE = "SoftwareInterface"
 """The kind `explore` gives a framework name the generated code uses, recorded under a software entry's `interfaces:`."""

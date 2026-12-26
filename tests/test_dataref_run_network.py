@@ -1,6 +1,6 @@
 """A reference reads the network and the parameter values a run used, from what the run wrote beside its result container.
 
-A multi-node run freezes its network beside its container (``<stem>_network.yaml`` and ``.h5``, :func:`tvbo.data.dataref.network_companion_path`) and its recipe in the container's provenance sidecar (``<stem>.yaml``). ``output: network.<name>`` reads the first and ``output: dynamics.<parameter>`` the second, so a figure or an analysis reads what the run used and never a rebuild of it.
+A multi-node run freezes its network beside its container (``<stem>_network.yaml`` and ``.h5``, :func:`tvbo.specify.sources.dataref.network_companion_path`) and its recipe in the container's provenance sidecar (``<stem>.yaml``). ``output: network.<name>`` reads the first and ``output: dynamics.<parameter>`` the second, so a figure or an analysis reads what the run used and never a rebuild of it.
 
 Self-contained: each run is a small synthetic container, a recipe written as a run's sidecar records one, and a network saved by the writer a run freezes its network with (``Network.save``).
 """
@@ -15,13 +15,14 @@ import pytest
 import xarray as xr
 import yaml
 
-import tvbo.datamodel.pydantic as P
+import tvbo.specify.datamodel.pydantic as P
 from tvbo import Network
-from tvbo.adapters import bsplot
-from tvbo.data import analysis_io, dataref
-from tvbo.data.param_io import resolve_network_node
-from tvbo.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures import bsplot
+from tvbo.run.analysis import analysis_io
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.param_io import resolve_network_node
+from tvbo.specify.datamodel import Analysis, Coordinate, DataRef, Node, Parameter
+from tvbo.specify.sources.study_layout import study_path
 
 LABELS = ["A", "B", "C", "D"]
 WEIGHTS = np.array(

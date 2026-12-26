@@ -10,7 +10,7 @@ import pytest
 
 from tvbo import Network
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.types import AlgorithmResult, ExperimentResult
+from tvbo.run.results.types import AlgorithmResult, ExperimentResult
 from tvbo.utils import Bunch
 
 W = np.array([[0.0, 0.5, 0.25], [0.5, 0.0, 0.75], [0.25, 0.75, 0.0]])

@@ -1,6 +1,6 @@
 """The figure code this study ships beside its specs: one transform and one panel the figure grammar has no words for."""
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import bsplot
 
 
 @bsplot.register_transform("zscore")

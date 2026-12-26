@@ -1,6 +1,6 @@
 """An equation step's axes follow its expression by name, and an axis argument may be a name.
 
-A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.codegen.dims` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
+A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.specify.elaboration.dims` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
 """
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from tvbo.codegen import render_expression
-from tvbo.codegen.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
-from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
-from tvbo.templates.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
+from tvbo.generate.printing import render_expression
+from tvbo.specify.elaboration.dims import AXIS_ARGUMENTS, Unlabelled, axis_symbols, expression_axes, expression_dims, resolve_axis
+from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, parse_eq
+from tvbo.generate.backends.tvboptim.utils import equation_dims, observation_dims, resolve_step_expression
 
 from .hold_experiment import hold_experiment
 
@@ -400,7 +400,7 @@ def _called_functions():
 
 def test_a_call_to_an_experiment_function_is_followed_through_what_its_body_computes():
     """An equation calling an experiment function of several arguments parses as the call, and its axes are those the function's body leaves on the arguments it is passed, an argument it leaves out taking its declared value."""
-    from tvbo.templates.tvboptim.utils import laid_equation
+    from tvbo.generate.backends.tvboptim.utils import laid_equation
 
     env, functions = {"a": ("time", "node"), "g": ("node",)}, _called_functions()
     assert str(laid_equation("reduce_time(a, g)", None, (), env, functions=functions)[0]) == "sum_axis(a*g, time)"

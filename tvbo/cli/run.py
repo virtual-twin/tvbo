@@ -22,7 +22,7 @@ import typer
 from tvbo.run import study as _study_run
 from tvbo.utils import coerce_value
 
-from . import _common
+from tvbo.cli import _common
 
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None:
@@ -447,7 +447,7 @@ def _dispatch_to_engine(
 
     The flags reach the plan as the ``--set`` assignments ``tvbo workflow`` takes: *container* is the image every task runs in, and *out_dir* is the results root, resolved against the directory the command runs in exactly as ``-o`` is for a local run. *out_dir* is also where the kit itself is written.
     """
-    from . import workflow as _workflow_cmd
+    from tvbo.cli import workflow as _workflow_cmd
 
     if engine not in _workflow_cmd._ARTEFACT_NAME:
         supported = "|".join(_workflow_cmd._ARTEFACT_NAME)

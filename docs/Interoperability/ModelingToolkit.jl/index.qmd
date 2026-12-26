@@ -50,7 +50,7 @@ result = exp.run("mtk")
 ## Symbolic Round-Trip
 
 ```python
-from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
+from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
 
 adapter = ModelingToolkitAdapter(exp)
 

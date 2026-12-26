@@ -25,9 +25,9 @@ Markdown("```python\n" + code[:900] + "\n…\n```")
 Generation splits into three jobs, and keeping them apart is what stops a backend from becoming unmaintainable.
 
 ```text
-Adapter    tvbo/adapters/<backend>.py   resolve the spec into typed context
-Printer    tvbo/codegen/code.py         render one expression in the target language
-Template   tvbo/templates/<backend>/    lay out the program around it
+Adapter    tvbo/generate/backends/<backend>.py   resolve the spec into typed context
+Printer    tvbo/generate/printing/code.py         render one expression in the target language
+Template   tvbo/generate/backends/<backend>/    lay out the program around it
 ```
 
 ### The adapter resolves

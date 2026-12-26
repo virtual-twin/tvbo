@@ -12,9 +12,9 @@ import pytest
 import yaml
 
 from tvbo.classes.network import Network
-from tvbo.data.param_io import resolve_network_node
-from tvbo.datamodel import Parameter
-from tvbo.templates.tvboptim.utils import get_node_param_overrides
+from tvbo.specify.sources.param_io import resolve_network_node
+from tvbo.specify.datamodel import Parameter
+from tvbo.generate.backends.tvboptim.utils import get_node_param_overrides
 
 LABELS = ["L.A1", "R.A1", "L.V1"]
 
@@ -109,17 +109,17 @@ def test_an_id_keyed_list_is_still_the_graph(tmp_path):
 
 def test_the_datamodel_constructs_a_node_named_by_label_alone():
     """The dialect gives it the unassigned sentinel, so a study's datamodel pass does not reject it."""
-    from tvbo.datamodel import tvbo_datamodel as dm
-    from tvbo.datamodel.dialect import UNASSIGNED_NODE_ID
+    from tvbo.specify.datamodel import tvbo_datamodel as dm
+    from tvbo.specify.datamodel.dialect import UNASSIGNED_NODE_ID
 
     assert dm.Node(label="L.A1").id == UNASSIGNED_NODE_ID
 
 
 def test_the_generated_datamodel_reads_a_mapping_of_nodes_as_the_label_keyed_list():
     """The dialect folds it, so a study's datamodel pass, which reads records as written, builds the same nodes from either spelling."""
-    from tvbo.datamodel import tvbo_datamodel as dm
-    from tvbo.datamodel.dialect import UNASSIGNED_NODE_ID
-    from tvbo.utils.source import as_written
+    from tvbo.specify.datamodel import tvbo_datamodel as dm
+    from tvbo.specify.datamodel.dialect import UNASSIGNED_NODE_ID
+    from tvbo.specify.sources.origin import as_written
 
     with as_written():
         nodes = dm.Network(nodes={"L.A1": {"parameters": {"a": {"value": -0.1}}}, "R.A1": None}).nodes

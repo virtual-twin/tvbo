@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 BODY = 8.0
 
@@ -20,8 +20,8 @@ BODY = 8.0
 @pytest.fixture
 def study(tmp_path):
     """A study holding two series in one analysis container."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"s": (("k", "t"), np.arange(10.0).reshape(2, 5))}, coords={"k": [0, 1], "t": np.arange(5)})
     results = study_path("results", root=tmp_path)

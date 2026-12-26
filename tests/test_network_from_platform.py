@@ -12,8 +12,8 @@ import yaml
 
 from tvbo import Network
 from tvbo.classes.network import NETWORK_DIR
-from tvbo.data.cohort import BIDS_ENTITY_SHORT_KEYS
-from tvbo.data.registry import renamed_stems, resolve, stem_entities
+from tvbo.specify.sources.cohort import BIDS_ENTITY_SHORT_KEYS
+from tvbo.explore.database import renamed_stems, resolve, stem_entities
 
 BASE_URL = "https://platform.invalid"
 API = f"{BASE_URL}/api/v1/networks"

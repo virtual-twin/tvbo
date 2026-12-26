@@ -559,7 +559,7 @@ def nd_references(tmp_path_factory):
     Generating them here, rather than reading files a developer made once, compares every run against the NetworkDynamics.jl the backend itself calls, and no comparison can pass by finding nothing to compare against: a reference the script fails to write fails the test that reads it.
     """
     pytest.importorskip("juliacall", reason="juliacall not installed")
-    from tvbo.run.julia import run_julia_code
+    from tvbo.run.runtimes.julia import run_julia_code
 
     outdir = tmp_path_factory.mktemp("nd_references")
     run_julia_code(
@@ -650,7 +650,7 @@ class TestNumericalComparison:
     def _require_julia(self):
         """Skip entire class if juliacall is not available."""
         pytest.importorskip("juliacall", reason="juliacall not installed")
-        from tvbo.run.julia import run_julia_code
+        from tvbo.run.runtimes.julia import run_julia_code
 
         try:
             run_julia_code("1+1")
@@ -671,7 +671,7 @@ class TestNumericalComparison:
 
     def test_fhn_numerical(self, nd_references):
         """FitzHugh–Nagumo on the tutorial's DTI weights, edge for edge, from its initial state."""
-        from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
+        from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
 
         ref = _load_reference(nd_references, "fitzhugh_nagumo")
         experiment = _on_reference_inputs("fitzhugh_nagumo", ref, states=["u", "v"])

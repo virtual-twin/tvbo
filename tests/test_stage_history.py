@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.data.types import AlgorithmResult, ExperimentResult
-from tvbo.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
+from tvbo.run.results.types import AlgorithmResult, ExperimentResult
+from tvbo.specify.datamodel import AlgorithmStage, Exploration, FunctionCall, Parameter, StateSelection
 from tvbo.utils import Bunch
 
 _EI = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"

@@ -149,7 +149,7 @@ def test_an_event_the_backend_cannot_apply_is_refused_by_name(backend, old, new,
 
 def test_a_model_with_modes_is_refused_by_the_post_step_backends(tmp_path):
     """The tvboptim and jax backends read events through `post_step_resets`, which refuses an event of a model with more than one mode."""
-    from tvbo.adapters.base import post_step_resets
+    from tvbo.generate.backends.base import post_step_resets
 
     dynamics = _cell(tmp_path).dynamics
     dynamics.number_of_modes = 2
@@ -163,7 +163,7 @@ def test_a_model_with_modes_is_refused_by_the_post_step_backends(tmp_path):
 def test_a_grouped_network_is_refused_by_the_event(tmp_path):
     """The grouped tvboptim scan steps one state per group, which the per-step event wrapper does not reach, so a group whose dynamics declares an event is refused naming it."""
     pytest.importorskip("tvboptim")
-    from tvbo.adapters.tvboptim import run_heterogeneous_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import run_heterogeneous_tvboptim
 
     experiment = _cell(tmp_path)
     with pytest.raises(NotImplementedError, match=r"the heterogeneous tvboptim backend cannot apply event 'spike'"):

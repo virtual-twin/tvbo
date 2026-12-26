@@ -5,8 +5,8 @@ import numpy as np
 
 from tvbo.classes.dynamics import Dynamics
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
-from tvbo.plot.experiment_layout import _auto_experiment_panels
+from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
+from tvbo.report.plot.experiment_layout import _auto_experiment_panels
 from tvbo.run.runners import python_explorations
 from tvbo.utils import Bunch
 

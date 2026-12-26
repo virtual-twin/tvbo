@@ -108,7 +108,7 @@ An equation step, its own or a curated function's named by `iri`, binds by name 
 
 ## Available Observation Models
 
-Pre-defined observation models in `tvbo/database/observation_models/`:
+Pre-defined observation models in `tvbo/explore/database/observation_models/`:
 
 | Model | File | Description |
 |-------|------|-------------|

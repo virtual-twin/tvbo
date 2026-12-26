@@ -240,7 +240,7 @@ fig2.colorbar(sm2, ax=ax_surf, label="u", shrink=0.8)
 
 # The conserved quantity is 1'Mu, so weight by the mass matrix the solver integrates
 # rather than by a second, hand-rolled notion of vertex area.
-from tvbo.data.mesh_fem import p1_mass
+from tvbo.specify.sources.mesh_fem import p1_mass
 
 M_cortex = p1_mass(vertices, gi.darrays[1].data)
 vertex_areas = np.asarray(M_cortex.sum(axis=1)).ravel()
@@ -488,7 +488,7 @@ The `Mesh` class supports two ways to reference mesh geometry:
 
 Supported mesh formats:
 
-Meshes are read by `tvbo.data.mesh_io.read_mesh`, the same reader the rest of TVB-O uses, so a surface behaves identically wherever it appears:
+Meshes are read by `tvbo.specify.sources.mesh_io.read_mesh`, the same reader the rest of TVB-O uses, so a surface behaves identically wherever it appears:
 
 | Format | Extensions | Loader |
 |--------|-----------|--------|

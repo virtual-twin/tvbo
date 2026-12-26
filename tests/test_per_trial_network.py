@@ -247,8 +247,8 @@ def test_an_experiment_realised_per_trial_writes_each_trials_network(load):
 
 @pytest.mark.parametrize("reference", ["network.instrength", "network.edges.weight", "network.edges.length"])
 def test_a_produced_constant_reading_what_varies_per_trial_is_refused_by_name(load, reference):
-    from tvbo.data import param_io
-    from tvbo.datamodel import Callable, FunctionCall, Parameter
+    from tvbo.specify.sources import param_io
+    from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
 
     network = load(_spec()).network
     producer = FunctionCall(
@@ -259,8 +259,8 @@ def test_a_produced_constant_reading_what_varies_per_trial_is_refused_by_name(lo
 
 
 def test_a_produced_constant_reading_the_node_data_is_served(load):
-    from tvbo.data import param_io
-    from tvbo.datamodel import Callable, FunctionCall, Parameter
+    from tvbo.specify.sources import param_io
+    from tvbo.specify.datamodel import Callable, FunctionCall, Parameter
 
     param_io.clear_cache()
     producer = FunctionCall(
@@ -288,8 +288,8 @@ def test_a_weight_axis_beside_a_network_built_per_trial_is_refused(load):
 
 def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
     """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a network realised per trial."""
-    from tvbo.semantics import refuse_unsupported
-    from tvbo.semantics.features import RUN_NEEDS
+    from tvbo.specify.elaboration import refuse_unsupported
+    from tvbo.specify.elaboration.features import RUN_NEEDS
 
     refuse_unsupported(load(_spec(realisation="")), "probe", supports=["ParameterStartNode", "NodeValues", *RUN_NEEDS])
     with pytest.raises(
@@ -302,8 +302,8 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):
     """Written as a result's provenance writes it (``freeze_yaml`` under ``get_network_stem``) and read as a reference to the run's network reads it (``network_companion_path``, ``load_network``)."""
     from tvbo.classes.network import realised_per_trial, trial_seed
-    from tvbo.data.dataref import network_companion_path
-    from tvbo.data.network_io import load_network
+    from tvbo.specify.sources.dataref import network_companion_path
+    from tvbo.specify.sources.network_io import load_network
 
     experiment = load(_spec())
     experiment.network_realisations()
@@ -321,7 +321,7 @@ def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, b
 
 def test_a_read_of_the_network_a_run_froze_refuses_what_varies_per_trial_by_name(load, tmp_path):
     """Read as a figure layer or an analysis argument reads ``network.<name>`` of a run (``output_array`` on its container), from the companion a result's provenance writes (``freeze_yaml`` under ``get_network_stem``)."""
-    from tvbo.data.dataref import output_array
+    from tvbo.specify.sources.dataref import output_array
 
     experiment = load(_spec())
     out = tmp_path / "derivatives"
@@ -346,14 +346,14 @@ def _frozen_run(load, results):
 
 def _weight_at_trial(trial):
     """A reference to experiment 7's ``network.weight`` that selects *trial*, as an analysis argument declares one."""
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.datamodel import DataRef
 
     return DataRef(experiment=7, output="network.weight", sel={"trial": {"name": "trial", "value": trial}})
 
 
 def test_a_reference_selecting_the_trial_the_frozen_network_holds_reads_its_weights(load, tmp_path):
-    from tvbo.data.dataref import network_companion_path, resolve_dataref
-    from tvbo.data.network_io import load_network
+    from tvbo.specify.sources.dataref import network_companion_path, resolve_dataref
+    from tvbo.specify.sources.network_io import load_network
 
     container = _frozen_run(load, tmp_path / "derivatives")
     served = resolve_dataref(_weight_at_trial(0), results_root=tmp_path / "derivatives")
@@ -363,7 +363,7 @@ def test_a_reference_selecting_the_trial_the_frozen_network_holds_reads_its_weig
 
 
 def test_a_reference_selecting_a_trial_the_frozen_network_does_not_hold_is_refused_by_name(load, tmp_path):
-    from tvbo.data.dataref import resolve_dataref
+    from tvbo.specify.sources.dataref import resolve_dataref
 
     _frozen_run(load, tmp_path / "derivatives")
     said = re.escape("`sel: {trial: 1}` selects a realisation of 'network.weight'") + ".*holds trial 0 alone"

@@ -10,7 +10,7 @@ import pytest
 import sympy
 from pydantic import ValidationError
 
-from tvbo.datamodel import Dataset, Dynamics, Equation, Exploration, Observation, Panel, Parameter, SystemType
+from tvbo.specify.datamodel import Dataset, Dynamics, Equation, Exploration, Observation, Panel, Parameter, SystemType
 
 
 def _panel(xlabel):

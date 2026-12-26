@@ -7,15 +7,15 @@
 #
 """The public import location for ``Noise`` and ``Integrator``.
 
-Both are the generated classes. What they do lives in :mod:`tvbo.behaviour.noise` and :mod:`tvbo.behaviour.integrator`, attached where the classes are generated, so a record carries its behaviour however it was built — and, for `Noise`, is a JAX pytree from the moment the class exists rather than from whenever some module imported it.
+Both are the generated classes. What they do lives in :mod:`tvbo.specify.methods.noise` and :mod:`tvbo.specify.methods.integrator`, attached where the classes are generated, so a record carries its behaviour however it was built — and, for `Noise`, is a JAX pytree from the moment the class exists rather than from whenever some module imported it.
 """
 
 from __future__ import annotations
 
 import functools
 
-from tvbo import datamodel as tvbo_datamodel
-from tvbo.ontology.owl import onto
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.explore.ontology.owl import onto
 
 Noise = tvbo_datamodel.Noise
 Integrator = tvbo_datamodel.Integrator

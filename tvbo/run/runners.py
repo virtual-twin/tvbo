@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from tvbo.data.types import (
+from tvbo.run.results.types import (
     ExperimentResult,
     ExplorationResult,
     SimulationResult,
@@ -41,7 +41,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
         raise ValueError(
             f"Backend 'tvb' runs no exploration in-process, and {experiment.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend tvb`), whose tasks run each cell as a TVB run of its own, or run the sweep on a backend that runs explorations (tvboptim)."
         )
-    from tvbo.adapters.base import BaseAdapter
+    from tvbo.generate.backends.base import BaseAdapter
     from tvbo.run.timing import RunTiming
 
     host = experiment._host_observations()  # read before the run, so a missing subject is refused before it
@@ -91,7 +91,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
 def run_tvboptim(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on tvboptim: a network of different dynamics per node through the HeterogeneousNetwork engine, any other through the generated `run_experiment`, handed what the spec resolves outside its own text."""
     # Heterogeneous networks (different dynamics per node) run in process through the tvboptim HeterogeneousNetwork engine rather than the homogeneous codegen path below.
-    from tvbo.adapters.tvboptim import (
+    from tvbo.generate.backends.tvboptim.adapter import (
         handed_network,
         is_heterogeneous,
         run_heterogeneous_tvboptim,
@@ -242,7 +242,7 @@ def run_jax(experiment, initial_conditions, results_root, rendered_code, **kwarg
 
 def run_rateml_cuda(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* through the generated RateML CUDA kernel."""
-    from tvbo.codegen.cuda import run_cuda
+    from tvbo.generate.backends.rateml.cuda import run_cuda
 
     cuda_result = run_cuda(experiment, **kwargs)
     if isinstance(cuda_result, TimeSeries):
@@ -252,7 +252,7 @@ def run_rateml_cuda(experiment, initial_conditions, results_root, rendered_code,
 
 def run_python(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on the in-process Python integrator: the dynamics alone for one node, the graph runner for a network, cut to the measured window."""
-    from tvbo.adapters.base import (
+    from tvbo.generate.backends.base import (
         BaseAdapter,
         declared_node_count,
         on_the_measurement_clock,
@@ -392,7 +392,7 @@ def run_pyrates(
     -------
     ExperimentResult
     """
-    from tvbo.adapters.pyrates import PyRatesAdapter
+    from tvbo.generate.backends.pyrates.adapter import PyRatesAdapter
 
     adapter = PyRatesAdapter(experiment)
     return adapter.run(
@@ -406,42 +406,42 @@ def run_pyrates(
 
 def run_networkdynamics(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on NetworkDynamics.jl through juliacall."""
-    from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
+    from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
 
     return NetworkDynamicsAdapter(experiment).run(**kwargs)
 
 
 def run_modelingtoolkit(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on ModelingToolkit.jl through juliacall."""
-    from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
+    from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
 
     return ModelingToolkitAdapter(experiment).run(**kwargs)
 
 
 def run_julia(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on DifferentialEquations.jl through juliacall."""
-    from tvbo.adapters.diffeq import DiffEqAdapter
+    from tvbo.generate.backends.julia.diffeq import DiffEqAdapter
 
     return DiffEqAdapter(experiment).run(**kwargs)
 
 
 def run_neuroml(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* through the NeuroML/LEMS adapter."""
-    from tvbo.adapters.neuroml import NeuroMLAdapter
+    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
     return NeuroMLAdapter(experiment).run(**kwargs)
 
 
 def run_brian2(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on Brian2."""
-    from tvbo.adapters.brian2 import Brian2Adapter
+    from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 
     return Brian2Adapter(experiment).run(**kwargs)
 
 
 def run_gillespie(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* through the Gillespie adapter."""
-    from tvbo.adapters.gillespie import GillespieAdapter
+    from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
 
     return GillespieAdapter(experiment).run(**kwargs)
 
@@ -460,21 +460,21 @@ def _continuation(adapter_class, experiment, kwargs):
 
 def run_bifurcationkit(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment*'s continuations on BifurcationKit.jl."""
-    from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
+    from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
     return _continuation(BifurcationKitAdapter, experiment, kwargs)
 
 
 def run_pyrates_bifurcation(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment*'s continuations on PyRates/PyCoBi (AUTO-07p)."""
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
+    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 
     return _continuation(PyRatesBifurcationAdapter, experiment, kwargs)
 
 
 def run_numcont(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment*'s continuations on the in-tree AUTO-07p adapter (numcont)."""
-    from tvbo.adapters.numcont import NumContAdapter
+    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 
     return _continuation(NumContAdapter, experiment, kwargs)
 
@@ -557,7 +557,7 @@ def _wrap_bifurcation_result(experiment, bif_result):
 
 def _step_grid(settle: float, duration: float, dt: float) -> np.ndarray:
     """The times a Python run records, *dt* apart from ``-settle`` to *duration*, both ends included, so the settle ends at 0 and the window after it holds the ``duration / dt`` samples every other backend records."""
-    from tvbo.adapters.observation_sampling import tvb_iround
+    from tvbo.specify.elaboration.observation_sampling import tvb_iround
 
     return dt * np.arange(-tvb_iround(settle / dt), tvb_iround(duration / dt) + 1)
 

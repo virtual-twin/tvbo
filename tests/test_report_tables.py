@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.datamodel import Figure
-from tvbo.utils import study_layout as layout_rules
-from tvbo.utils.report import (
+from tvbo.specify.datamodel import Figure
+from tvbo.specify.sources import study_layout as layout_rules
+from tvbo.report.document.report import (
     Scorecard,
     figure_caption,
     figure_label,
@@ -201,7 +201,7 @@ def test_the_public_build_embeds_our_figure_where_it_was_rendered(tmp_path):
 
 def test_an_embedded_figure_is_relative_to_the_render(tmp_path, monkeypatch):
     """LaTeX prefixes a bare image path with `./`, so an absolute one arrives as `./Users/…` and the build fails on an image that is plainly there."""
-    from tvbo.utils.report import embed_path
+    from tvbo.report.document.report import embed_path
 
     figures = tmp_path / "docs" / "figures"
     figures.mkdir(parents=True)
@@ -261,7 +261,7 @@ def test_a_greyscale_scan_is_not_false_coloured(tmp_path):
     import matplotlib.image as mpimg
     import numpy as np
 
-    from tvbo.utils.figure_compare import _pane_image
+    from tvbo.report.checks.figures import _pane_image
 
     grey = tmp_path / "scan.png"
     mpimg.imsave(str(grey), np.linspace(0, 1, 400).reshape(20, 20), cmap="gray")
@@ -274,7 +274,7 @@ def test_a_transparent_original_is_laid_on_white(tmp_path):
     import matplotlib.image as mpimg
     import numpy as np
 
-    from tvbo.utils.figure_compare import _pane_image
+    from tvbo.report.checks.figures import _pane_image
 
     clear = tmp_path / "clear.png"
     mpimg.imsave(str(clear), np.zeros((4, 4, 4)))
@@ -318,7 +318,7 @@ TARGETS_MD = """
 
 
 def _scorecard():
-    from tvbo.utils.report import Scorecard
+    from tvbo.report.document.report import Scorecard
 
     return Scorecard(TARGETS_MD)
 
@@ -357,7 +357,7 @@ def test_the_four_shortfall_kinds_are_reported_separately():
 
     Asserted through ``VERDICTS`` rather than against literal headings, so rewording a label cannot silently turn this into a test of nothing.
     """
-    from tvbo.utils.report import VERDICTS
+    from tvbo.report.document.report import VERDICTS
 
     prose = _scorecard().shortfall_prose()
     assert prose.count("**") >= 8  # a bold lead per group
@@ -368,7 +368,7 @@ def test_the_four_shortfall_kinds_are_reported_separately():
 
 def test_a_public_build_stops_on_a_target_that_is_not_attempted_and_an_internal_one_names_it(monkeypatch):
     """Only `not attempted` stops the public build; `out` and `blocked` pass with their reasons."""
-    from tvbo.utils.report import Scorecard, require_attempted
+    from tvbo.report.document.report import Scorecard, require_attempted
 
     sc = _scorecard()
     monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report_internal.qmd")
@@ -381,7 +381,7 @@ def test_a_public_build_stops_on_a_target_that_is_not_attempted_and_an_internal_
 
 
 def test_a_target_with_no_recorded_reason_says_so_rather_than_going_blank():
-    from tvbo.utils.report import Scorecard
+    from tvbo.report.document.report import Scorecard
 
     sc = Scorecard("| ID | Target | Scope | Status |\n|--|--|--|--|\n| T9 | X | core | out |\n")
     assert "gap" in sc.reason(sc.of("out")[0])
@@ -396,7 +396,7 @@ def test_a_figure_callout_is_red_only_for_an_attempted_and_missed_target():
 
 def test_a_scope_decision_alone_is_not_reported_as_a_failure():
     """A figure carrying only `out`/`blocked` targets is yellow, never red."""
-    from tvbo.utils.report import Scorecard
+    from tvbo.report.document.report import Scorecard
 
     sc = Scorecard("| ID | Target | Fig(s) | Scope | Status |\n|--|--|--|--|--|\n| T7 | X | 9a | extended | out |\n")
     callout = sc.figure_callout(_fig("S_Fig9_x"))
@@ -405,7 +405,7 @@ def test_a_scope_decision_alone_is_not_reported_as_a_failure():
 
 def test_a_computed_caption_becomes_a_crossreferenceable_float():
     """`tbl-cap` takes a literal, so a computed caption needs the cross-reference div."""
-    from tvbo.utils.report import crossref_div
+    from tvbo.report.document.report import crossref_div
 
     out = crossref_div("tbl-x", "| A |\n|---|\n| 1 |", "Caption with 4 items.")
     assert out.startswith("::: {#tbl-x}") and out.rstrip().endswith(":::")
@@ -417,7 +417,7 @@ def test_the_divergence_register_reads_a_register_that_bolds_its_ids():
 
     A pattern demanding a bare id matches nothing on such a file and returns zeros, which a report renders as "no divergences found" — the failure is silent, so it is worth a test.
     """
-    from tvbo.utils.report import divergence_register
+    from tvbo.report.document.report import divergence_register
 
     reg = divergence_register(
         "| id | class | Methods says | Code does | Established | Material? |\n"
@@ -437,7 +437,7 @@ def test_a_class_continued_into_a_second_table_keeps_its_material_rows():
 
     Materiality used to be tracked per class but decided per table, so rows under a second header spelling the column `Changes a number?` were counted in the total and skipped in the tally. Kadak2025 printed 25 of 53 where the file says 37, and Koller2024 — whose only table uses that spelling — scored 0 of 8.
     """
-    from tvbo.utils.report import divergence_register
+    from tvbo.report.document.report import divergence_register
 
     reg = divergence_register(
         "| id | class | Methods says | Code does | Established | Material |\n"
@@ -456,7 +456,7 @@ def test_a_class_continued_into_a_second_table_keeps_its_material_rows():
 
 def test_a_register_without_a_materiality_column_reports_none_not_zero():
     """`material=None` lets a caption say it counted nothing, rather than counting zero."""
-    from tvbo.utils.report import divergence_register
+    from tvbo.report.document.report import divergence_register
 
     reg = divergence_register(
         "| id | class | Methods says | Code does |\n|--|--|--|--|\n| **C1** | C | silent | picks a basis |\n"
@@ -471,7 +471,7 @@ def test_the_integration_time_unit_comes_from_whichever_slot_declared_it():
     Reading `unit` alone made every recipe that omits it fall back to seconds: a 0.5 ms step over 800 ms reported as 0.5 s over 800 s. Same 1000x error as the hardcoded `ms` it replaced, with the affected recipes swapped.
     """
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     exp = SimulationExperiment.from_db("Delay_Speed_Synchronization")
     assert getattr(exp.integration, "unit", None) is None, "fixture must exercise the time_scale fallback"
@@ -485,7 +485,7 @@ def test_a_swept_axis_reaches_the_report():
     `sweep_axes` read `parameters` (the exploration's own hyper-parameters) and iterated the `explorations` mapping's keys, so it returned {} for every curated recipe and no report ever showed a swept range.
     """
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     exp = SimulationExperiment.from_db("Delay_Speed_Synchronization")
     axes = report.sweep_axes(exp)
@@ -524,7 +524,7 @@ def test_a_crowded_table_gives_each_column_the_width_of_its_longest_word():
 def test_a_sweep_over_whole_records_reports_their_labels():
     """An axis whose values are records prints the label of each, in the settings sentence and in the experiment's own report, and never the records."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document import report
 
     methods = [{"method": "Heun", "step_size": step, "duration": 5.0} for step in (0.5, 0.1)]
     axis = {"parameter": "integration", "explored_values": methods, "explored_labels": ["coarse", "fine"]}
@@ -625,7 +625,7 @@ _OURS_REGISTER = """
 
 def test_our_own_faults_are_counted_apart_from_the_published_studys_divergences():
     """A portfolio headline about published work must not be inflated by the replicators' own bugs."""
-    from tvbo.utils.report import divergence_register
+    from tvbo.report.document.report import divergence_register
 
     reg = divergence_register(_OURS_REGISTER)
     assert (reg["total"], reg["material"]) == (4, 2)

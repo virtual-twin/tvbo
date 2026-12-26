@@ -152,7 +152,7 @@ def test_a_coupling_assigned_as_a_mapping_is_still_read():
     Every reader goes through `network_couplings`, which is what keeps a recipe from meaning one thing when it was built and another when it was assigned.
     """
     from tvbo.classes.coupling import Coupling
-    from tvbo.datamodel import Network
+    from tvbo.specify.datamodel import Network
     from tvbo.utils import network_couplings
 
     built = Coupling(iri="tvbo:Sigmoidal")

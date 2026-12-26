@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 LOW, HIGH = 0.52, 0.97
 
@@ -18,8 +18,8 @@ LOW, HIGH = 0.52, 0.97
 @pytest.fixture
 def study(tmp_path):
     """A study holding one landscape spanning 0.52 to 0.97."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     values = np.linspace(LOW, HIGH, 12).reshape(3, 4)
     ds = xr.Dataset({"loss": (("w", "G"), values)}, coords={"w": np.arange(3.0), "G": np.arange(4.0)})

@@ -63,7 +63,7 @@ u0 = [Dt(sys.x) => 2.0]
 Here is the key feature: we send the higher-order system to Julia, let MTK's `mtkcompile` do the structural transformation, and extract the lowered first-order equations back as SymPy.
 
 ```{python}
-from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
+from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
 
 adapter = ModelingToolkitAdapter()
 firstorder_ODE = adapter.lower(exp.dynamics)

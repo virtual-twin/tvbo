@@ -26,7 +26,7 @@ def prune(
 ) -> None:
     """List — or with --delete remove — produced constants these studies have superseded."""
     from tvbo.classes.study import SimulationStudy
-    from tvbo.data import param_io
+    from tvbo.specify.sources import param_io
 
     dead, live = [], set()
     for spec in specs:

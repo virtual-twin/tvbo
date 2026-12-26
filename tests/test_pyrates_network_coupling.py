@@ -195,7 +195,7 @@ def test_an_export_writes_the_edges_a_network_holds_as_matrices():
 
 
 def test_a_graph_runner_exports_with_its_one_coupling():
-    from tvbo.codegen.pyrates import network_operator
+    from tvbo.generate.backends.pyrates.circuit import network_operator
 
     experiment = _experiment()
     coupling = next(iter(experiment.network.coupling.values()))

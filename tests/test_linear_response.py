@@ -1,4 +1,4 @@
-"""Regression tests for ``tvbo.analysis.linear_response`` and its codegen partials.
+"""Regression tests for ``tvbo.run.analysis.linear_response`` and its codegen partials.
 
 The linear-response path builds the network Jacobian ``A`` from a model's dfun metadata and solves the Lyapunov equation ``A P + P A^T + Q = 0`` for the stationary covariance.
 Two things about that are metadata-driven and were not, until these tests, pinned:
@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from tvbo import Dynamics
-from tvbo.analysis.linear_response import (
+from tvbo.run.analysis.linear_response import (
     _coupling_source,
     linear_response_context,
     network_jacobian,
@@ -52,7 +52,7 @@ number_of_modes: 1
 
 
 def _model(spec=_SPEC):
-    from tvbo.utils.yaml_loader import load_as_dict
+    from tvbo.specify.sources.yaml_loader import load_as_dict
 
     return Dynamics(**load_as_dict(spec))
 
@@ -62,7 +62,7 @@ def _weights():
 
 
 def _render(defname, **kwargs):
-    from tvbo import templates
+    from tvbo.generate import templates
 
     return templates.lookup.get_template("_linear_response.py.mako").get_def(defname).render(**kwargs)
 
@@ -185,7 +185,7 @@ def test_settle_step_never_exceeds_the_recipes_own_integration_step(dt, expected
 
     0.1 is a tenth of a millisecond for a millisecond model and a hundred milliseconds for a second-based one — past the stability boundary of a 10 ms inhibitory time constant, which makes the operating point diverge rather than settle. Capping at the recipe's own step leaves every millisecond-unit recipe exactly where it was.
     """
-    from tvbo.templates.tvboptim.utils import _lr_analysis_spec
+    from tvbo.generate.backends.tvboptim.utils import _lr_analysis_spec
 
     spec = _lr_analysis_spec({}, _model(), {}, None, 1.0, dt)
     assert spec["settle_dt"] == expected

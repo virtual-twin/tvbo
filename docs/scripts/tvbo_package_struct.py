@@ -11,27 +11,27 @@ SIDEBAR_AUTO_PATH = os.path.join("api", "_sidebar.auto.yml")
 
 SECTION_TITLES: dict[str, str] = {
     "tvbo": "tvbo",
-    "tvbo.adapters": "Adapters",
-    "tvbo.analysis": "Analysis",
+    "tvbo.generate.backends": "Adapters",
+    "tvbo.run.analysis": "Analysis",
     "tvbo.api": "API",
     "tvbo.bids": "BIDS",
     "tvbo.classes": "Classes",
     "tvbo.cli": "CLI",
-    "tvbo.codegen": "TVB-O Code Generation",
+    "tvbo.generate.printing": "TVB-O Code Generation",
     "tvbo.data": "Data",
-    "tvbo.datamodel": "Data Model",
-    "tvbo.export": "Export",
-    "tvbo.graph_generators": "Graph Generators",
+    "tvbo.specify.datamodel": "Data Model",
+    "tvbo.generate.formats": "Export",
+    "tvbo.specify.methods.network.generators": "Graph Generators",
     "tvbo.jax": "JAX",
-    "tvbo.ontology": "TVB-O Ontology",
-    "tvbo.parse": "Parse",
-    "tvbo.plot": "Plot",
+    "tvbo.explore.ontology": "TVB-O Ontology",
+    "tvbo.specify.equations": "Parse",
+    "tvbo.report.plot": "Plot",
     "tvbo.report": "Report",
     "tvbo.run": "Run",
     "tvbo.skills": "Skills",
-    "tvbo.templates": "Templates",
-    "tvbo.templates.rateml": "RateML",
-    "tvbo.templates.tvboptim": "tvboptim",
+    "tvbo.generate.templates": "Templates",
+    "tvbo.generate.backends.rateml": "RateML",
+    "tvbo.generate.backends.tvboptim": "tvboptim",
     "tvbo.utils": "Utilities",
 }
 """Section heading for each full package name — used instead of the module docstring's first line, and as the sidebar label by ``update_toc_api.py``. A sub-package gets its SHORT name, since the nesting already supplies the context."""
@@ -114,7 +114,7 @@ def collect_packages_and_modules(package_name: str, package_path: str) -> dict[s
 
 
 def pkg_to_subpath(full_pkg: str, package_name: str) -> str:
-    """Return the sub-path used for output files, e.g. 'adapters' for 'tvbo.adapters'.
+    """Return the sub-path used for output files, e.g. 'adapters' for 'tvbo.generate.backends'.
 
     The root package itself maps to '' (files go directly into the api/ dir).
     """
@@ -127,7 +127,7 @@ def pkg_to_subpath(full_pkg: str, package_name: str) -> str:
 def build_sections(package_name: str, package_path: str):
     """Build quartodoc sections where every module gets a Page with an explicit path.
 
-    Using ``kind: page`` + ``path: <subpath>/<module>`` means quartodoc writes output files to ``api/<subpath>/<module>.qmd``.  Because the path is fully qualified, modules with the same basename in different packages never collide (e.g. ``api/adapters/julia.qmd`` vs ``api/run/julia.qmd``).
+    Using ``kind: page`` + ``path: <subpath>/<module>`` means quartodoc writes output files to ``api/<subpath>/<module>.qmd``.  Because the path is fully qualified, modules with the same basename in different packages never collide (e.g. ``api/run/runtimes/juliacall.qmd`` vs ``api/run/runtimes/julia.qmd``).
 
     Each non-root sub-package also gets an ``index`` page that documents the package's ``__init__.py``.
     """

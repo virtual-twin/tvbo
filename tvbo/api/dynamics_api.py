@@ -9,7 +9,7 @@ import json
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
-from tvbo.data.registry import database_dir
+from tvbo.explore.database import database_dir
 from tvbo.utils import to_dict, to_yaml
 
 router = APIRouter(prefix="/api/v1/dynamics", tags=["dynamics"])
@@ -18,7 +18,7 @@ MODEL_DIR = database_dir("Dynamics")
 
 
 def _index_models() -> dict:
-    """Build {name: (Dynamics, yaml_path)} index from tvbo/database/models/."""
+    """Build {name: (Dynamics, yaml_path)} index from tvbo/explore/database/models/."""
     from tvbo.classes.dynamics import Dynamics
 
     models = {}

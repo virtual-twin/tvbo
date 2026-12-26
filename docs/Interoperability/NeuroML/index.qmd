@@ -61,7 +61,7 @@ TVBO uses SymPy internally; the `LEMSPrinter` translates to LEMS-compliant math:
 
 ```python
 from tvbo import Dynamics
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 # Load any TVBO model
 model = Dynamics.from_db("FitzHughNagumo")
@@ -76,7 +76,7 @@ print(xml)
 
 ```python
 from tvbo import SimulationExperiment
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 exp = SimulationExperiment.from_db("Schirner2023_MultiscaleBNM_DM")
 

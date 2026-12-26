@@ -12,8 +12,8 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 CYCLE = ["#4169e1", "#ffd700", "#2f2f2f"]
 
@@ -21,8 +21,8 @@ CYCLE = ["#4169e1", "#ffd700", "#2f2f2f"]
 @pytest.fixture
 def study(tmp_path):
     """A study holding a matrix and two series, and a style sheet setting a colour map and a cycle of its own."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(
         {"m": (("i", "j"), np.arange(9.0).reshape(3, 3)), "s": (("k", "t"), np.arange(6.0).reshape(2, 3))},
@@ -77,7 +77,7 @@ def test_the_studys_theme_sets_them_for_every_figure(study):
 
 def test_a_style_sheet_under_the_theme_does_not_set_them(study):
     """The colours a ``.mplstyle`` sets are replaced by the theme in force, the shipped one when the figure declares none."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     cmap, lines = _drawn(bsplot.render(_figure(style=[str(study / "study.mplstyle")]), str(study), str(study / "out.png")))
     assert cmap == palette.DEFAULT["colormaps"]["sequential"]

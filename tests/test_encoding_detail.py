@@ -10,8 +10,8 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
 
 REPS, STEPS = 4, 6
 
@@ -19,8 +19,8 @@ REPS, STEPS = 4, 6
 @pytest.fixture
 def study(tmp_path):
     """Loss trajectories of four repetitions, each on its own wall-time axis."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     wall = np.arange(1, REPS + 1)[:, None] * np.linspace(0.0, 1.0, STEPS)[None, :]
     ds = xr.Dataset(

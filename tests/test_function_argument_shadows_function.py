@@ -92,27 +92,27 @@ def _executed(code: str, name: str):
 
 
 def _loss_function():
-    from tvbo.datamodel import LossFunction
+    from tvbo.specify.datamodel import LossFunction
 
     return _shadowing(LossFunction).to_callable(format="numpy", inner_func_names=["mean_activity"])
 
 
 def _indexed_function():
-    from tvbo.codegen.functions import generate_indexed_function
+    from tvbo.generate.printing.functions import generate_indexed_function
 
     return _executed(generate_indexed_function(_shadowing(), format="numpy", user_functions=SHADOWED), "spread")
 
 
 def _inline_function():
-    from tvbo.codegen.functions import generate_inline_function
+    from tvbo.generate.printing.functions import generate_inline_function
 
     return eval(generate_inline_function(_shadowing(), format="numpy", user_functions=SHADOWED), {"np": np})
 
 
 def _function_body_only():
-    from tvbo.templates import lookup
+    from tvbo.generate.templates import lookup
 
-    body = lookup.get_template("base/function-def.mako").get_def("function_body_only")
+    body = lookup.get_template("function-def.mako").get_def("function_body_only")
     code = body.render(func=_shadowing(), format="numpy", user_functions=SHADOWED).strip()
     return lambda mean_activity, target: eval(code, {"np": np, "mean_activity": mean_activity, "target": target})
 
@@ -131,7 +131,7 @@ def test_a_name_given_as_a_parameter_and_a_function_is_the_function_only_where_i
     from sympy import Symbol
     from sympy.core.function import AppliedUndef
 
-    from tvbo.parse.expression import parse_eq
+    from tvbo.specify.equations.expression import parse_eq
 
     read = parse_eq("mean_activity - target", parameters=["mean_activity", "target"], functions=["mean_activity"])
     called = parse_eq("kernel(x)", parameters=["kernel", "x"], functions=["kernel"])
@@ -151,7 +151,7 @@ def test_a_name_given_as_a_parameter_and_a_function_is_the_function_only_where_i
 )
 def test_the_names_an_expression_calls_are_its_calls_of_a_name_and_no_method(expression, calls):
     """A method `x.mean` calls no function `mean`; text that is not Python syntax is read by its applied names."""
-    from tvbo.parse.expression import called_names
+    from tvbo.specify.equations.expression import called_names
 
     assert called_names(expression) == calls
 

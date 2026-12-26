@@ -12,7 +12,7 @@ import copy
 
 import pytest
 
-from tvbo.datamodel import Noise
+from tvbo.specify.datamodel import Noise
 
 pytest.importorskip("tvboptim")
 

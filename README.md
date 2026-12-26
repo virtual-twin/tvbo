@@ -260,7 +260,7 @@ Incoming states: $V$; Conduction delays enabled; Symmetry: directed.
 Push an experiment to [tvbo.charite.de](https://tvbo.charite.de), privately, to named colleagues or to the public gallery, and load it back from Python (`pip install tvbo[api]`). [More on sharing](https://virtual-twin.github.io/tvbo/6-share/).
 
 ```python
-from tvbo.platform import TVBOPlatform
+from tvbo.explore.platform import TVBOPlatform
 
 platform = TVBOPlatform("https://tvbo.charite.de", api_key="<your API key>")
 platform.push_experiment(study.get_experiment(1), visibility="shared")

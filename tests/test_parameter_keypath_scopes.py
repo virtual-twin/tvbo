@@ -9,7 +9,7 @@ Every disagreement is silent. A `noise.sigma` ramp routed to `dynamics.sigma` ra
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import parameter_keypath
+from tvbo.generate.backends.tvboptim.utils import parameter_keypath
 
 _COUPLINGS = {"LinCoupling": object(), "KuramotoCoupling": object()}
 _CI_KEY = {"LinCoupling": "ci_lin"}.get
@@ -63,7 +63,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 
     This grammar knew `coupling.` and `external.` and nothing else, so a `noise.sigma` prior sampled a posterior and wrote it into `dynamics.sigma` — a slot the integrator never reads for the amplitude. The chain converges and reports a distribution for the wrong parameter.
     """
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.utils import resolve_config_access
 
     assert resolve_config_access("noise.sigma", set()) == "noise.sigma"
     assert resolve_config_access("network.conduction_speed", set()) == "graph.speed"
@@ -76,7 +76,7 @@ def test_the_config_access_grammar_delegates_to_the_one_resolver():
 @pytest.mark.parametrize("empty", ["", None])
 def test_an_empty_reference_has_no_config_path(empty):
     """Callers distinguish "no knob declared" from "the dynamics scope"."""
-    from tvbo.templates.tvboptim.utils import resolve_config_access
+    from tvbo.generate.backends.tvboptim.utils import resolve_config_access
 
     assert resolve_config_access(empty, set()) is None
 
@@ -210,7 +210,7 @@ def test_no_codegen_site_hardcodes_the_scope_prefixes():
     """
     from pathlib import Path
 
-    import tvbo.templates.tvboptim as _pkg
+    import tvbo.generate.backends.tvboptim as _pkg
 
     src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-experiment.py.mako").read_text()
     assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"

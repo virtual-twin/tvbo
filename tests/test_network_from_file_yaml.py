@@ -9,7 +9,7 @@ WEIGHTS = np.array([[0.0, 1.0, 2.0], [1.0, 0.0, 3.0], [2.0, 3.0, 0.0]])
 def _saved(tmp_path):
     """A plain sidecar + companion pair, `base.yaml` and `base.h5`, as `save_network` writes them."""
     from tvbo.classes.network import Network
-    from tvbo.data.network_io import save_network
+    from tvbo.specify.sources.network_io import save_network
 
     net = Network.from_matrix(WEIGHTS, np.full_like(WEIGHTS, 10.0), labels=["a", "b", "c"])
     save_network(net, tmp_path / "base.yaml")

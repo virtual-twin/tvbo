@@ -8,9 +8,9 @@
 import pytest
 
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import AlgorithmStage, Parameter
+from tvbo.specify.datamodel import AlgorithmStage, Parameter
 
-_EXP = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
 def _multistage_experiment(n_iter=3):

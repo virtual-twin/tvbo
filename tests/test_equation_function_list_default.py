@@ -65,7 +65,7 @@ def test_a_list_of_labels_stays_a_list(fmt):
 
 
 def test_a_default_is_rendered_for_jax_by_the_one_rule_function_definitions_use():
-    from tvbo.templates.tvboptim.utils import render_jax_default
+    from tvbo.generate.backends.tvboptim.utils import render_jax_default
 
     assert render_jax_default([1.0, 2.5]) == "jnp.array([1.0, 2.5])"
     assert render_jax_default(np.array([[1, 2], [3, 4]])) == "jnp.array([[1, 2], [3, 4]])"

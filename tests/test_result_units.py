@@ -15,10 +15,10 @@ import pytest
 import xarray as xr
 import yaml
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
-from tvbo.data import result_units
-from tvbo.data.experiment_result_io import write_container
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures import bsplot
+from tvbo.run.results import units as result_units
+from tvbo.run.results.io import write_container
 
 EXPERIMENT = {
     "id": 1,
@@ -266,7 +266,7 @@ def test_the_script_of_a_kit_states_units_by_the_study_that_emits_it(study, ran,
 
 
 def test_stating_a_unit_marks_no_analysis_stale():
-    from tvbo.data.study_manifest import _analysis_fingerprint
+    from tvbo.share.study_manifest import _analysis_fingerprint
 
     bare = P.Analysis(name="a", callable=P.Callable(name="f", module="m"))
     stated = bare.model_copy(update={"units": P.Analysis(name="a", units={"peak": {"unit": "Hz"}}).units})

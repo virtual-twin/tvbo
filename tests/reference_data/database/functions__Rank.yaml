@@ -15,4 +15,4 @@ arguments:
     description: The scores, lower for a better entry.
 callable:
   name: rank
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics

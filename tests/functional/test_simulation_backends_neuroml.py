@@ -125,7 +125,7 @@ class TestNeuroMLSplitExport:
 
     def test_split_export_creates_three_files(self, tmp_path):
         """export(split=True) creates dynamics, network, simulation files."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -142,7 +142,7 @@ class TestNeuroMLSplitExport:
 
     def test_monolithic_export(self, tmp_path):
         """export(split=False) creates a single simulation file."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -153,7 +153,7 @@ class TestNeuroMLSplitExport:
 
     def test_render_dynamics_standalone(self):
         """render_dynamics() produces valid standalone LEMS with ComponentType."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         adapter = NeuroMLAdapter(model)
@@ -163,7 +163,7 @@ class TestNeuroMLSplitExport:
 
     def test_render_network_includes_dynamics_file(self):
         """render_network(dynamics_file=...) adds Include element."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -173,7 +173,7 @@ class TestNeuroMLSplitExport:
 
     def test_render_simulation_includes_network_file(self):
         """render_simulation(network_file=...) adds Include element."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         model = Dynamics.from_db("Generic2dOscillator")
         exp = SimulationExperiment(dynamics=model)
@@ -192,7 +192,7 @@ class TestNeuroMLValidation:
 
         Validation may fail for complex expressions because of known PyLEMS ExprParser limitations (v0.6.9), but FitzHughNagumo is within what the parser handles, so a failure here is a real regression.
         """
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         exp_file = NEUROML_EXPERIMENTS_DIR / "FitzHughNagumo_Ex9.yaml"
         if not exp_file.exists():
@@ -207,7 +207,7 @@ class TestNeuroMLValidation:
 
         The PyLEMS ExprParser (v0.6.9) cannot handle some compound expressions or certain parameter names (`H`, for instance, clashes with Heaviside), so a failure is xfailed rather than raised; the models are still validated so that a new failure mode shows up as a change in which models xfail.
         """
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         def adapter_and_lems(model):
             adapter = NeuroMLAdapter(SimulationExperiment(dynamics=model))
@@ -231,7 +231,7 @@ _RUN_EXPERIMENT = str(NEUROML_EXPERIMENTS_DIR / "FitzHughNagumo_Ex9.yaml")
 
 def _run_neuroml_backend(backend):
     """Helper: load FHN experiment, run via NeuroMLAdapter, return result."""
-    from tvbo.adapters.neuroml import NeuroMLAdapter
+    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
     exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
     adapter = NeuroMLAdapter(exp)
@@ -285,7 +285,7 @@ class TestNeuroMLRun:
 
     def test_run_invalid_backend(self):
         """ValueError for unsupported backend name."""
-        from tvbo.adapters.neuroml import NeuroMLAdapter
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
         exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
         adapter = NeuroMLAdapter(exp)
