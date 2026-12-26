@@ -15,9 +15,9 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.report.figures import workflow as fw
 from tvbo.report.figures.script import build_context, render
 from tvbo.report.figures.surfaces import surface_panel
+from tvbo.run.workflow.kit import figures as fw
 from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 

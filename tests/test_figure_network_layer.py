@@ -70,7 +70,7 @@ def test_a_node_is_selected_by_its_label(study):
 
 def test_a_network_reference_is_no_container_for_the_render_rule(study):
     """A network is source, not a product of the study, so a figure's render rule does not wait on a container for it."""
-    from tvbo.report.figures import workflow as figure_workflow
+    from tvbo.run.workflow.kit import figures as figure_workflow
 
     fig = _figure({"iri": CURATED, "output": "weight"})
     assert figure_workflow._figure_inputs(fig, study, {}, {}) == []

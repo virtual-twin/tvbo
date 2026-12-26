@@ -3,7 +3,7 @@
 Covers the two figure adapters:
 
 * ``tvbo.report.figures.script`` — resolves a declarative :class:`Figure` into a codegen context (``build_context``), emits a self-contained ``plot.py`` (``render_code``), and emits + execs it under matplotlib Agg (``render``), plus the register/lookup API a study extends the engine through and the ``container_path`` PROV resolver.
-* ``tvbo.report.figures.workflow`` — lowers a figure's PROV ``used`` edges into a Snakemake render rule (``emit_figure_rules``).
+* ``tvbo.run.workflow.kit.figures`` — lowers a figure's PROV ``used`` edges into a Snakemake render rule (``emit_figure_rules``).
 
 Figure objects are constructed inline. Tests that need experiment result containers point at the Taher2019 replication study and skip when it (or a specific container) is absent, so the suite is robust on a fresh checkout.
 """
@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import workflow as fw
 from tvbo.report.figures.captions import _panel_descriptor, compose_caption, panel_annotations
 from tvbo.report.figures.containers import container_path, load_frame, load_layer, used_ref
 from tvbo.report.figures.drawers import CUSTOM_PANELS
@@ -41,6 +40,7 @@ from tvbo.report.figures.slots import (
     style_kwargs,
 )
 from tvbo.report.figures.theme import color_dim
+from tvbo.run.workflow.kit import figures as fw
 from tvbo.specify.sources.array_transforms import TRANSFORMS
 from tvbo.specify.sources.labelled import HOLDS, resolve_dim
 

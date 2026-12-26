@@ -179,9 +179,13 @@ class WorkflowPlan:
 
 
 def analysis_plan(
-    study, analysis, overrides: dict[str, Any] | None = None, profile: dict[str, Any] | None = None
+    study,
+    analysis,
+    overrides: dict[str, Any] | None = None,
+    profile: dict[str, Any] | None = None,
+    engine: str = "snakemake",
 ) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
-    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.run.analysis.sweeps.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
+    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its block for the kit's *engine* (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.run.analysis.sweeps.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
 
     What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``, under the kit's *profile* (:func:`gpu_where_asked`).
 
@@ -195,9 +199,7 @@ def analysis_plan(
 
     own = merge_workflow_spec(None, analysis)
     spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
-    block = gpu_where_asked(
-        engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis), profile
-    )
+    block = gpu_where_asked(engine_resources(spec, engine, analysis), engine_resources(own, engine, analysis), profile)
     distribute = own.get("distribute") or {}
     named = {str(a) for a in distribute.get("workflow") or []}
     if not named and str(distribute.get("by") or "auto").lower() != "workflow":

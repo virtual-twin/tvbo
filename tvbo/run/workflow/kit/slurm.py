@@ -1,4 +1,4 @@
-"""Writes the kit of one experiment for Slurm or Nextflow."""
+"""Writes the Slurm kit of one experiment: an array job over the shards of its sweep and the job that gathers them."""
 
 from __future__ import annotations
 
@@ -13,19 +13,19 @@ from tvbo.run.workflow.kit.frozen import (
     freeze_experiment_spec,
     networks_parameters_read,
 )
-from tvbo.run.workflow.kit.names import ARTEFACT_NAME, TEMPLATE_PATH, result_stem_of
-from tvbo.run.workflow.kit.refusals import refuse_network_references, refuse_unrendered_nextflow_slots
+from tvbo.run.workflow.kit.names import ARTEFACT_NAME, result_stem_of
+from tvbo.run.workflow.kit.refusals import refuse_network_references
 from tvbo.run.workflow.kit.written import read_from_the_study, render_template, write_env_files, write_readme, write_study_name
 
 logger = logging.getLogger(__name__)
 
 
-def engine_file(engine: str, plan, name: str | None = None, **frozen) -> str:
-    """The file *engine* starts a kit from, for *plan*, or its companion template *name*. *frozen* is what the kit holds of the experiment; without it, the file runs the authoring study, reading the results that lie there."""
+def slurm_script(plan, name: str = "run.sbatch.mako", **frozen) -> str:
+    """The script that starts the array job of *plan*, or the one its companion template *name* gives. *frozen* is what the kit holds of the experiment; without it, the script runs the authoring study, reading the results that lie there."""
     if not frozen:
         read_from_the_study(plan)
         frozen = {"script_relpath": None}
-    return render_template(name or TEMPLATE_PATH[engine], plan=plan, block=plan.engine_block, **frozen)
+    return render_template(name, plan=plan, block=plan.engine_block, **frozen)
 
 
 def _refuse_fanned_parameters(plan) -> None:
@@ -34,7 +34,7 @@ def _refuse_fanned_parameters(plan) -> None:
     fanned = [ax.parameter for ax in plan.workflow_axes if ax.kind == "parameters" and {ax.parameter, ax.name} & asked]
     if fanned:
         raise StudyRunError(
-            f"Experiment {plan.experiment_key!r} declares distribute.workflow over parameter axis(es) [{', '.join(fanned)}]: a per-cell fan-out the slurm emitter cannot serve — it shards + vectorizes, so a non-jittable per-cell observation (e.g. a host wave metric) traces inside the vmap and crashes. Emit with `tvbo workflow snakemake` (one --pin per cell)."
+            f"Experiment {plan.experiment_key!r} declares distribute.workflow over parameter axis(es) [{', '.join(fanned)}]: a per-cell fan-out the slurm emitter cannot serve — it shards + vectorizes, so a non-jittable per-cell observation (e.g. a host wave metric) traces inside the vmap and crashes. Emit with `tvbo workflow snakemake` or `tvbo workflow nextflow` (one --pin per cell)."
         )
 
 
@@ -63,39 +63,31 @@ def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
     return frozen
 
 
-def emit_kit(*, engine: str, plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
-    """Write the kit of *experiment* for *engine* under *out_dir*, complete to be moved and run elsewhere.
+def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
+    """Write the kit of *experiment* for Slurm under *out_dir*, complete to be moved and run elsewhere.
 
     Layout::
 
         out_dir/
-          <artefact>            # run.sbatch (with finalize.sbatch) or main.nf (with nextflow.config)
+          run.sbatch            # the array job
+          finalize.sbatch       # the gather of a sweep cut into several tasks
           scripts/<exp>.<ext>   # the code spec/<exp>.yaml renders
           spec/<exp>.yaml       # the experiment as it was frozen
           data/<dataset_id>/    # the dataset files the experiment reads
           README.md             # where it comes from and how to run it
     """
-    if engine == "slurm":
-        _refuse_fanned_parameters(plan)
-    if engine == "nextflow":
-        refuse_unrendered_nextflow_slots(plan.engine_block)
+    _refuse_fanned_parameters(plan)
     networks = networks_parameters_read(experiment)
     refuse_network_references(experiment, networks)
     for folder in ("scripts", "spec"):
         (out_dir / folder).mkdir(parents=True, exist_ok=True)
     write_study_name(out_dir, experiment, plan.source_spec)
     frozen = _freeze(experiment, plan, out_dir, bundle_select, networks)
-    files = {ARTEFACT_NAME[engine]: None}
-    if engine == "nextflow":
-        files["nextflow.config"] = "nextflow.config.mako"
-    if engine == "slurm" and plan.n_array_tasks > 1:
-        files["finalize.sbatch"] = "finalize.sbatch.mako"
-    for file, template in files.items():
-        text = engine_file(engine, plan, template, **frozen, result_stem=result_stem_of(experiment))
+    for file in [ARTEFACT_NAME["slurm"], *(["finalize.sbatch"] if plan.n_array_tasks > 1 else [])]:
+        text = slurm_script(plan, f"{file}.mako", **frozen, result_stem=result_stem_of(experiment))
         (out_dir / file).write_text(text, encoding="utf-8")
         logger.info(f"wrote {file}")
     write_env_files(out_dir, plan, setup=plan.needs_container_layer)
     spec_layout = frozen["spec_relpath"] or f"spec/{plan.experiment_key}.yaml"
-    script = frozen["script_relpath"]
-    write_readme(out_dir, engine=engine, plans=[plan], script_relpath=script, spec_layout=spec_layout)
+    write_readme(out_dir, engine="slurm", plans=[plan], script_relpath=frozen["script_relpath"], spec_layout=spec_layout)
     return out_dir

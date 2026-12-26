@@ -9,6 +9,7 @@ from pathlib import Path
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.workflow.config import workflow_config_from_spec
 from tvbo.run.workflow.kit.code import bundle_callable_modules
+from tvbo.run.workflow.kit.figures import FIGURE_SPECS
 from tvbo.run.workflow.kit.files import bundle_script_artifacts, fan_out_subjects, stage_sourced_parameters, write_listing
 from tvbo.run.workflow.kit.names import STUDY_SPEC, kit_dataset_id
 
@@ -320,7 +321,6 @@ def freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend_
 
 def spec_stamps(out_dir: Path) -> dict[Path, tuple[str, int]]:
     """Every file under the kit's ``spec/`` and its frozen figure declarations with its content digest and modification time in nanoseconds."""
-    from tvbo.report.figures.workflow import FIGURE_SPECS
     from tvbo.run.provenance import digest_of
 
     return {

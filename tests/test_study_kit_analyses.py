@@ -17,9 +17,9 @@ from typer.testing import CliRunner
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.cli import app
-from tvbo.report.figures import workflow as fw
 from tvbo.run.analysis.container import container_path
 from tvbo.run.study.options import results_root
+from tvbo.run.workflow.kit import figures as fw
 from tvbo.run.workflow.kit.files import stage_reference_containers
 from tvbo.run.workflow.kit.names import STUDY_SPEC
 from tvbo.run.workflow.kit.written import render_template
@@ -212,15 +212,27 @@ def _figure_over(**used) -> P.Figure:
 @pytest.mark.parametrize("used", [{"analysis": "mean"}, {"iri": "tvbo:ana/KitLines/mean"}], ids=["short", "iri"])
 def test_a_figure_over_a_kit_analysis_binds_its_rule_and_joins_the_default_target(tmp_path, used):
     (context,) = fw.figure_contexts([_figure_over(**used)], base_dir=tmp_path, kit_analyses=KIT_MEAN)
-    assert context["inputs"] == [{"value": "rules.KitLines_ana_mean.output", "raw": True}]
+    assert context["inputs"] == [{"value": "rules.KitLines_ana_mean.output", "raw": True, "after": "KitLines_ana_mean"}]
+    assert context["after"] == ["KitLines_ana_mean"]
     assert context["kit_satisfiable"] is True
+
+
+def test_a_figure_renders_in_the_image_its_study_names_as_resolved_for_every_rule(tmp_path):
+    """A symbolic or transport-less image is resolved for a figure's rule as for the experiments', so ``container: tvbo`` pulls tvbo's own image rather than a local file named ``tvbo``."""
+    from tvbo.run.workflow.containers import resolve_container_ref
+
+    (context,) = fw.figure_contexts(
+        [_figure_over(analysis="mean")], base_dir=tmp_path, workflow={"container": "tvbo"}, kit_analyses=KIT_MEAN
+    )
+    assert context["container"] == resolve_container_ref("tvbo") and context["container"].startswith("docker://")
 
 
 def test_a_figure_over_a_staged_conversion_names_its_file_and_joins_the_default_target(tmp_path):
     """A conversion the kit stages has no rule, so the figure waits for the staged file under the kit's results directory."""
     staged = {"grid": {"rule_name": None, "iri": "tvbo:ana/KitLines/grid", "output": "ana-grid_result.h5"}}
     (context,) = fw.figure_contexts([_figure_over(analysis="grid")], base_dir=tmp_path, kit_analyses=staged)
-    assert context["inputs"] == [{"value": 'f"{OUT_DIR}/ana-grid_result.h5"', "raw": True}]
+    assert context["inputs"] == [{"value": 'f"{OUT_DIR}/ana-grid_result.h5"', "raw": True, "after": None}]
+    assert context["after"] == []
     assert context["kit_satisfiable"] is True
 
 
@@ -236,7 +248,7 @@ def test_a_figure_reads_the_analyses_its_bindings_name_in_this_study():
 
 def test_an_analysis_of_another_study_with_the_same_name_is_not_the_kits(tmp_path):
     (context,) = fw.figure_contexts([_figure_over(iri="tvbo:ana/Other/mean")], base_dir=tmp_path, kit_analyses=KIT_MEAN)
-    assert {"value": "rules.KitLines_ana_mean.output", "raw": True} not in context["inputs"]
+    assert {"value": "rules.KitLines_ana_mean.output", "raw": True, "after": "KitLines_ana_mean"} not in context["inputs"]
     assert context["kit_satisfiable"] is False
 
 

@@ -94,7 +94,7 @@ def _update_with_files(digest, root: Path, files):
     return digest
 
 
-def _tree_files(folder: Path) -> list[Path]:
+def tree_files(folder: Path) -> list[Path]:
     """Every file beneath *folder*, never entering a hidden folder (``.git``, ``.venv``) or an interpreter's cache (``__pycache__``)."""
     files = []
     for top, folders, names in os.walk(folder):
@@ -104,23 +104,23 @@ def _tree_files(folder: Path) -> list[Path]:
 
 
 def _code_files(folder: Path, names=None) -> list[Path]:
-    """The files of the importable code at the top of *folder*: every file of each package folder holding an ``__init__.py`` (:func:`_tree_files`) and each module file (``.py``, or a compiled ``.so`` or ``.pyd``), of the packages and modules in *names* where given. Data, tooling, nested environments and namespace packages beside them are never read."""
+    """The files of the importable code at the top of *folder*: every file of each package folder holding an ``__init__.py`` (:func:`tree_files`) and each module file (``.py``, or a compiled ``.so`` or ``.pyd``), of the packages and modules in *names* where given. Data, tooling, nested environments and namespace packages beside them are never read."""
     files = []
     for entry in Path(folder).iterdir():
         if entry.name.startswith(".") or (names is not None and entry.name.partition(".")[0] not in names):
             continue
         if entry.is_dir() and (entry / "__init__.py").is_file():
-            files += _tree_files(entry)
+            files += tree_files(entry)
         elif entry.is_file() and entry.suffix in (".py", ".so", ".pyd"):
             files.append(entry)
     return files
 
 
 def _update_with_path(digest, path):
-    """*digest* updated with what the file or folder at *path* holds (:func:`_update_with_files`), and returned: a file by its own content, a folder by every file beneath it (:func:`_tree_files`), a link by its target's."""
+    """*digest* updated with what the file or folder at *path* holds (:func:`_update_with_files`), and returned: a file by its own content, a folder by every file beneath it (:func:`tree_files`), a link by its target's."""
     path = Path(path)
     return (
-        _update_with_files(digest, path, _tree_files(path))
+        _update_with_files(digest, path, tree_files(path))
         if path.is_dir()
         else _update_with_files(digest, path.parent, [path])
     )

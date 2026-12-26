@@ -31,8 +31,9 @@ from tvbo.run.workflow.kit.names import (
     ARTEFACT_NAME,
     kits_root,
 )
-from tvbo.run.workflow.kit.single import emit_kit, engine_file
-from tvbo.run.workflow.kit.study import StudyKit
+from tvbo.run.workflow.kit.nextflow import NextflowKit
+from tvbo.run.workflow.kit.slurm import slurm_script, write_slurm_kit
+from tvbo.run.workflow.kit.snakemake import SnakemakeKit
 from tvbo.run.workflow.kit.written import (
     finalize_kit,
 )
@@ -44,6 +45,9 @@ from tvbo.specify.sources.study_layout import spec_file
 logger = logging.getLogger(__name__)
 
 app = typer.Typer(name="workflow", no_args_is_help=True)
+
+STUDY_KITS = {kit.engine: kit for kit in (SnakemakeKit, NextflowKit)}
+"""The engines whose kit holds a whole study, each with the class that writes it. A Slurm kit holds one experiment."""
 
 BackendOpt = Annotated[
     str | None,
@@ -106,7 +110,7 @@ def _resolve_study_and_experiment(spec: str, experiment_arg: str | None):
     if len(records) > 1:
         ids = ", ".join(sorted(experiment_key(e) for e in records))
         _common.die(
-            f"Study {spec!r} has {len(records)} experiments ({ids}); a single-kit engine will not silently pick the first.\nEmit the WHOLE study as one Snakemake DAG with `tvbo workflow snakemake <spec>` (no --experiment), or pass `--experiment <id>` to emit exactly one."
+            f"Study {spec!r} has {len(records)} experiments ({ids}); a single-kit engine will not silently pick the first.\nEmit the WHOLE study as one pipeline with `tvbo workflow snakemake <spec>` or `tvbo workflow nextflow <spec>` (no --experiment), or pass `--experiment <id>` to emit exactly one."
         )
     return study, runtime_experiment(study, records[0]), study_key
 
@@ -283,21 +287,23 @@ def _emit(
     code_source: str = "spec",
 ) -> Path | None:
     """Write the kit of *spec* for *engine* and return where it is, or print what its engine reads and return None. A kit of one experiment lies under the study's name and its own, one that is a file by itself under that name alone."""
-    if engine == "snakemake":
+    if engine in STUDY_KITS:
         study, experiments, study_key = _study_experiments(spec, experiment)
         spec = _common.followed_document(spec, study or experiments[0])
         overrides = _parse_overrides(override)
-        kit = StudyKit(study, experiments, study_key, spec=spec, backend=backend, overrides=overrides, code_source=code_source)
+        kit = STUDY_KITS[engine](
+            study, experiments, study_key, spec=spec, backend=backend, overrides=overrides, code_source=code_source
+        )
         if stdout:
             return typer.echo(kit.text())
         out_dir = kit.write(output or kits_root(spec) / str(study_key) / engine, bundle_select)
         return finalize_kit(out_dir, pack=pack, source=spec_file(spec))
     plan, exp = _build_plan(spec, engine=engine, backend=backend, experiment=experiment, overrides=override)
     if stdout:
-        return typer.echo(engine_file(engine, plan))
+        return typer.echo(slurm_script(plan))
     names = dict.fromkeys([plan.study_key, plan.experiment_key])
     out_dir = output or kits_root(plan.source_spec).joinpath(*names, engine)
-    emit_kit(engine=engine, plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
+    write_slurm_kit(plan, exp, out_dir, bundle_select)
     return finalize_kit(out_dir, pack=pack, source=spec_file(plan.source_spec))
 
 
@@ -334,6 +340,16 @@ def _validate_code_source(value):
     return value
 
 
+CodeSourceOpt = Annotated[
+    str,
+    typer.Option(
+        "--code-source",
+        help="What each rule or process runs unless $TVBO_CODE_SOURCE says otherwise: 'spec' renders the backend code again from the frozen spec, 'frozen' runs the pre-rendered scripts/<key> as it is (no codegen, so the node needs only tvbo's runtime). The kit always holds both, so it runs either way (see `tvbo workflow submit --code-source`).",
+        callback=_validate_code_source,
+    ),
+]
+
+
 @app.command("snakemake", help="Emit a self-contained Snakemake kit (Snakefile + scripts + spec).")
 @_common.fatal()
 def snakemake(
@@ -364,16 +380,7 @@ def snakemake(
         min=1,
         help="Cap every rule's `tvbo run` to N tuning iterations. --set max_iterations=N.",
     ),
-    code_source: str = typer.Option(
-        "spec",
-        "--code-source",
-        help="Emit-time DEFAULT code source baked into each rule: 'spec' re-renders backend "
-        "code from the frozen spec at run time (back-compat); 'frozen' runs the "
-        "pre-rendered scripts/<key> as-is (no codegen — needs only the node's tvbo "
-        "runtime). BOTH artefacts are always emitted, so the SAME kit runs either way; "
-        "override per run with $TVBO_CODE_SOURCE (see `tvbo workflow submit --code-source`).",
-        callback=_validate_code_source,
-    ),
+    code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
 ) -> None:
     """Emit a self-contained Snakemake kit (`Snakefile` + scripts + frozen spec)."""
@@ -408,6 +415,7 @@ def nextflow(
     override: SetOpt = (),
     stdout: StdoutOpt = False,
     pack: PackOpt = False,
+    code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
 ) -> None:
     """Emit a self-contained Nextflow kit (`main.nf` + scripts + frozen spec)."""
@@ -421,6 +429,7 @@ def nextflow(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        code_source=code_source,
     )
 
 
@@ -563,7 +572,7 @@ def run_workflow(
     code_source: str = typer.Option(
         "spec",
         "--code-source",
-        help="Snakemake only: code source for the emitted-and-run kit — 'spec' re-renders "
+        help="Snakemake and Nextflow only: code source for the emitted-and-run kit — 'spec' re-renders "
         "backend code at run time (default), 'frozen' runs the pre-rendered scripts/<key> "
         "(no codegen). Baked in as the kit's default AND exported for this run; BOTH "
         "artefacts are emitted, so the kit stays submittable either way afterwards.",

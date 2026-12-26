@@ -267,7 +267,7 @@ def test_a_kit_whose_spec_did_not_freeze_freezes_no_script(tmp_path, monkeypatch
     def fail(*_args, **_kwargs):
         raise RuntimeError("no snapshot")
 
-    monkeypatch.setattr("tvbo.run.workflow.kit.single.freeze_experiment_spec", fail)
+    monkeypatch.setattr("tvbo.run.workflow.kit.slurm.freeze_experiment_spec", fail)
     assert "could not snapshot YAML spec: no snapshot" in _emit(study / "exp.yaml", kit, "slurm").output
     assert not script.exists()
 

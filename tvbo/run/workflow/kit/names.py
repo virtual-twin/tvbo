@@ -20,13 +20,6 @@ ARTEFACT_NAME = {
 }
 
 
-TEMPLATE_PATH = {
-    "slurm": "run.sbatch.mako",
-    "snakemake": "study.smk.mako",
-    "nextflow": "main.nf.mako",
-}
-
-
 def kit_dataset_id(experiment) -> str:
     """The identifier a kit files *experiment*'s bundle under, ``data/<id>/``: its own dataset's, else that of the dataset declaring the first cohort it reads, since an experiment may read a cohort of its study's datasets and have none of its own."""
     own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)

@@ -1,8 +1,7 @@
-"""Writes the Snakemake kit of a study: a rule per experiment, analysis and figure."""
+"""Plans the kit of a study, a rule per experiment, analysis and figure, and writes what every workflow engine shares of it."""
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import replace
 from pathlib import Path
@@ -14,6 +13,7 @@ from tvbo.run.workflow.axes import experiment_key
 from tvbo.run.workflow.config import as_plain_dict
 from tvbo.run.workflow.kit.analyses import kit_analyses
 from tvbo.run.workflow.kit.code import bundle_modules, kit_imports
+from tvbo.run.workflow.kit.figures import figure_contexts, figure_records
 from tvbo.run.workflow.kit.files import bundle_dataset, stage_reference_containers, stage_table_conversions
 from tvbo.run.workflow.kit.frozen import (
     authoring_results,
@@ -35,7 +35,6 @@ from tvbo.run.workflow.kit.refusals import (
 )
 from tvbo.run.workflow.kit.written import (
     read_from_the_study,
-    render_template,
     write_env_files,
     write_readme,
     write_study_name,
@@ -51,7 +50,9 @@ logger = logging.getLogger(__name__)
 
 
 class StudyKit:
-    """One Snakefile that gives each experiment of a study a job of its own, per subject and sweep cell where it fans them out, each analysis the kit can run (`kit_analyses`) a rule after the containers it reads, and each figure a rule after all of them.
+    """One pipeline that gives each experiment of a study a job of its own, per subject and sweep cell where it fans them out, each analysis the kit can run (`kit_analyses`) a rule after the containers it reads, and each figure a rule after all of them.
+
+    A class of an engine (`tvbo.run.workflow.kit.snakemake.SnakemakeKit`, `tvbo.run.workflow.kit.nextflow.NextflowKit`) names itself in `engine` and writes the engine's own files from the plan: `_text` and `_write_engine_files`.
 
     `write` freezes each experiment twice, as ``spec/<key>/experiment.yaml``, which a job renders, and as ``scripts/<key>.<ext>``, the code that spec renders. Each rule picks one when it runs from ``$TVBO_CODE_SOURCE``, *code_source* unless set. `text` writes nothing: its rules run ``tvbo run <spec> --experiment <id>``.
 
@@ -67,6 +68,15 @@ class StudyKit:
         code_source: What a job runs by default, ``spec`` or ``frozen``.
     """
 
+    engine: str
+    """The workflow engine the kit is written for."""
+
+    container_call: str
+    """How the engine starts the containers of a run, for the warning that every rule shares one set of binds."""
+
+    stranded: str
+    """What becomes of a figure that reads a container the kit does not make."""
+
     def __init__(self, study, experiments, study_key, *, spec: str, backend: str | None, overrides, code_source: str = "spec"):
         self.study, self.experiments, self.study_key = study, experiments, str(study_key)
         self.spec, self.backend, self.code_source = spec, backend, code_source
@@ -78,38 +88,56 @@ class StudyKit:
         self.analyses, self.tables, self.bundled_code = {}, {}, False
         self.figures = as_list(getattr(study, "figures", None))
         self.figure_contexts, self.figure_modules, self.bundled_modules, self.figure_records = [], [], [], None
+        self.head = None
 
     @property
     def made(self) -> dict[str, dict]:
         """What the kit holds of the study's analyses, by name: the containers its rules write and those it carries converted."""
         return {**self.analyses, **self.tables}
 
-    def text(self) -> str:
-        """The Snakefile and the rules of the figures, for a run beside the study's own files."""
-        self._plan_experiments(None, None)
-        self._plan_figures(None)
-        rules = [self._snakefile()]
-        if self.figures:
-            from tvbo.report.figures.workflow import emit_figure_rules
+    @property
+    def kit_figures(self) -> list[dict]:
+        """The contexts of the figures whose every input the kit makes."""
+        return [context for context in self.figure_contexts if context["kit_satisfiable"]]
 
-            rules.append(emit_figure_rules(self.figures, **self._figure_slots(None), include_all=True))
-        return "\n".join(rules)
+    def text(self) -> str:
+        """What the engine runs, for a run beside the study's own files."""
+        self._plan(None, None)
+        return self._text()
 
     def write(self, out_dir: Path, bundle_select: dict | None = None) -> Path:
         """Write the kit into *out_dir*, its dataset files picked by *bundle_select*. A spec that has not changed keeps the time it was written, so Snakemake reruns nothing for it."""
         out_dir.mkdir(parents=True, exist_ok=True)
         write_study_name(out_dir, self.experiments[0], self.spec)
         stamps = spec_stamps(out_dir)
-        self._plan_experiments(out_dir, bundle_select)
-        self._carry_what_is_read(out_dir)
-        self._plan_figures(out_dir)
-        (out_dir / "Snakefile").write_text(self._snakefile(), encoding="utf-8")
-        logger.info(f"wrote Snakefile ({len(self.rules)} experiment rule(s))")
-        self._write_surroundings(out_dir)
-        if self.figures:
-            self._write_figures(out_dir)
+        self._plan(out_dir, bundle_select)
+        self._write_engine_files(out_dir)
+        layout = "spec/<experiment>/experiment.yaml"
+        write_readme(out_dir, engine=self.engine, plans=self.plans, script_relpath=None, spec_layout=layout)
         keep_unchanged_spec_times(out_dir, stamps)
         return out_dir
+
+    def _text(self) -> str:
+        """The planned kit as the engine reads it."""
+        raise NotImplementedError
+
+    def _write_engine_files(self, out_dir: Path) -> None:
+        """Write what only this engine reads into *out_dir*."""
+        raise NotImplementedError
+
+    def _check_block(self, block: dict) -> None:
+        """Refuse a rule's engine *block* that asks for what the engine's files cannot state."""
+
+    def _plan(self, out_dir: Path | None, bundle_select: dict | None) -> None:
+        """Every rule of the kit, what the rules read frozen into *out_dir* where one is given."""
+        self._plan_experiments(out_dir, bundle_select)
+        if out_dir is not None:
+            self._carry_what_is_read(out_dir)
+        self._plan_figures(out_dir)
+        self._settle_environment()
+        refuse_clashing_rules(self.rules, self.analyses, self.figure_contexts)
+        for rule in [*self.analyses.values(), *self.figure_contexts]:
+            self._check_block(rule["block"])
 
     # ── the experiments ──────────────────────────────────────────────────
 
@@ -123,10 +151,11 @@ class StudyKit:
                 self.overrides,
                 study_key=self.study_key,
                 backend=self.backend,
-                engine="snakemake",
+                engine=self.engine,
                 source_spec=self.spec,
                 experiment_selector=key,
             )
+            self._check_block(plan.engine_block)
             self.block = self.block or (plan.engine_block or {})
             self.plans.append(plan)
             pinned = any(ax.whole_run or ax.kind == "parameters" for ax in plan.workflow_axes)
@@ -176,7 +205,7 @@ class StudyKit:
         }
 
     def _rule(self, experiment, plan, key: str) -> dict:
-        """What ``study.smk.mako`` writes the rule of *experiment* from. Its name carries the study, which Snakemake's Slurm plugin shows in the queue."""
+        """What the engine writes the rule of *experiment* from. Its name carries the study, which Snakemake's Slurm plugin shows in the queue."""
         study, own = rule_key(self.study_key), rule_key(key)
         whole_run = any(ax.whole_run for ax in plan.workflow_axes)
         axes = [{"name": ax.name, "parameter": ax.parameter, "values": list(ax.values)} for ax in plan.workflow_axes]
@@ -232,6 +261,7 @@ class StudyKit:
                 owner=study_id(self.study, self.spec),
                 overrides=self.overrides.values,
                 profile=self.block,
+                engine=self.engine,
             )
         if self.tables:
             results = out_dir / self.rules[0]["out_dir"]
@@ -256,7 +286,7 @@ class StudyKit:
     # ── the figures ──────────────────────────────────────────────────────
 
     def _figure_slots(self, out_dir: Path | None) -> dict:
-        """What every writer of the figure rules takes: where their containers resolve, their workflow with the ``--set`` assignments in, and what the kit makes."""
+        """What every reader of the figures takes: where their containers resolve, their workflow with the ``--set`` assignments in, and what the kit makes."""
         source = getattr(self.study, "_source_file", None)
         return {
             "base_dir": str(Path(source).parent) if source else str(out_dir or ""),
@@ -268,7 +298,7 @@ class StudyKit:
         }
 
     def _plan_figures(self, out_dir: Path | None) -> None:
-        """The rule of each figure. One that reads a container this kit does not make stays out of the default target."""
+        """The rule of each figure. One that reads a container this kit does not make is no part of what the kit runs by default."""
         source = getattr(self.study, "_source_file", None)
         if out_dir is not None:
             self.figure_modules = figure_code_modules(self.figures)
@@ -278,91 +308,42 @@ class StudyKit:
             logger.info(f"bundled figure modules → code/: {', '.join(self.bundled_modules)}")
         if not self.figures:
             return
-        from tvbo.report.figures.workflow import figure_contexts, figure_records
-
         self.figure_records = figure_records(source) if source and out_dir is not None else None
         slots = self._figure_slots(out_dir)
-        self.figure_contexts = figure_contexts(self.figures, **slots, kit_analyses=self.made, profile=self.block)
+        self.figure_contexts = figure_contexts(
+            self.figures, **slots, kit_analyses=self.made, profile=self.block, engine=self.engine
+        )
         stranded = [context["name"] for context in self.figure_contexts if not context["kit_satisfiable"]]
         if stranded:
             logger.info(
-                f"{len(stranded)} figure(s) read containers this kit does not produce and are excluded from the default target (run by name where those containers live): {', '.join(stranded)}"
+                f"{len(stranded)} figure(s) read containers this kit does not produce and {self.stranded}: {', '.join(stranded)}"
             )
 
-    def _write_figures(self, out_dir: Path) -> None:
-        """The declaration and the plot script of each figure, and their rules, which the Snakefile includes."""
-        from tvbo.report.figures.workflow import FIGURE_RULES, write_figure_kit
+    # ── the environment ──────────────────────────────────────────────────
 
-        write_figure_kit(
-            self.figures, out_dir=out_dir, **self._figure_slots(out_dir), include_all=True, kit_analyses=self.made
-        )
-        with (out_dir / "Snakefile").open("a", encoding="utf-8") as snakefile:
-            snakefile.write(f'\n\ninclude: "{FIGURE_RULES.as_posix()}"\n')
-        scripts = sum(1 for context in self.figure_contexts if context["script"])
-        logger.info(f"wrote {FIGURE_RULES} + {scripts} figure plot script(s) (run: `snakemake all_figures`)")
-
-    # ── the kit ──────────────────────────────────────────────────────────
-
-    def _head(self):
-        """The plan the kit's one environment, profile and container are written from: the first experiment's, with what every rule needs."""
+    def _settle_environment(self) -> None:
+        """The plan the kit's one environment and container are written from, the first experiment's with what every rule needs, and whether each analysis rule runs in that environment, which it does unless its own block names another."""
         needed = [package for rule in self.analyses.values() for package in rule["requirements"]]
-        return replace(self.plans[0], requirements=kit_requirements(self.plans, needed))
-
-    def _snakefile(self) -> str:
-        """The Snakefile. An analysis rule runs in the kit's environment unless its own block names another."""
-        head = self._head()
+        self.head = replace(self.plans[0], requirements=kit_requirements(self.plans, needed))
         for rule in self.analyses.values():
-            rule["needs_env_layer"] = replace(head, engine_block=rule["block"]).needs_env_layer
-            rule["extras_venv"] = head.container_extras_venv
-        refuse_clashing_rules(self.rules, self.analyses, self.figure_contexts)
-        transforms = any(rule["reads_transform"] for rule in [*self.rules, *self.analyses.values()])
-        return render_template(
-            "study.smk.mako",
-            exp_plans=self.rules,
-            kit_analyses=self.analyses,
-            study_spec=STUDY_SPEC,
-            block=self.block,
-            bundled_code=self.bundled_code,
-            code_modules=kit_imports(self.figure_modules, self.bundled_modules) if transforms else [],
-            figure_outputs=[context["output"] for context in self.figure_contexts if context["kit_satisfiable"]],
-        )
+            rule["needs_env_layer"] = replace(self.head, engine_block=rule["block"]).needs_env_layer
+            rule["extras_venv"] = self.head.container_extras_venv
 
-    def _write_surroundings(self, out_dir: Path) -> None:
-        """The environment files, the profile and the README. Snakemake hands Apptainer one set of arguments per run, so experiments that bind other paths than the first are named in a warning; it carries ``--nv`` when any rule uses a GPU."""
-        head = self._head()
+    @property
+    def code_modules(self) -> list[str]:
+        """The figure modules the kit carries that a rule reading a ``used:`` transform imports, none where no rule does."""
+        transforms = any(rule["reads_transform"] for rule in [*self.rules, *self.analyses.values()])
+        return kit_imports(self.figure_modules, self.bundled_modules) if transforms else []
+
+    def _write_environment(self, out_dir: Path):
+        """Write the environment files and return the plan every container call is made from, which holds a GPU when any rule uses one. A run has one set of container arguments, so experiments that bind other paths than the first are named in a warning."""
+        head = self.head
         layered = any(rule["needs_env_layer"] for rule in [*self.rules, *self.analyses.values()])
         write_env_files(out_dir, head, setup=layered)
         declared = (head.container_binds, head.container_args)
         apart = sorted({p.experiment_key for p in self.plans[1:] if (p.container_binds, p.container_args) != declared})
         if apart:
             logger.warning(
-                f"experiments {', '.join(apart)} declare container_binds/container_args differing from {head.experiment_key}'s; Snakemake applies one --apptainer-args per run, so {head.experiment_key}'s are used for all rules. Emit those experiments as their own kit if they need different binds."
+                f"experiments {', '.join(apart)} declare container_binds/container_args differing from {head.experiment_key}'s; {self.container_call} per run, so {head.experiment_key}'s are used for all rules. Emit those experiments as their own kit if they need different binds."
             )
-        _write_snakemake_profile(out_dir, self.block, plan=replace(head, gpu=any(p.gpu for p in self.plans)))
-        layout = "spec/<experiment>/experiment.yaml"
-        write_readme(out_dir, engine="snakemake", plans=self.plans, script_relpath=None, spec_layout=layout)
-
-
-def _write_snakemake_profile(out_dir: Path, block: dict, plan=None) -> None:
-    """Ship a SLURM profile so the kit runs from a login node with one command.
-
-    Snakemake 8+/9 submits to the scheduler via an executor plugin: the lightweight ``snakemake`` process runs on the login node and dispatches each rule as its own SLURM job (with the per-rule ``resources:`` in the Snakefile). The profile carries the compute-environment settings — ``executor: slurm``, the concurrent-jobs cap, and the cluster-identity default-resources (partition/account) that don't belong in the workflow definition. Run: ``snakemake --profile profile`` from the kit dir.
-
-    The concurrent-jobs cap comes from the workflow block's ``jobs`` (100 when unset), beside the partition and account it belongs with: a site's queue limit is a property of the run, and a 1000-subject fan-out throttled to a baked-in 100 is a silent slowdown with nothing in the recipe to change.
-    """
-    _container_args = getattr(plan, "container_exec_flags", "") or ""
-    text = render_template(
-        "profile.yaml.mako",
-        jobs=int(block.get("jobs") or 100),
-        container=getattr(plan, "container", None),
-        container_args=_container_args,
-        # YAML 1.2 is a JSON superset, so a JSON string literal is always a valid — and correctly escaped — YAML scalar. container_args is free-form, so it may contain the quote that would otherwise terminate the scalar early.
-        container_args_yaml=json.dumps(_container_args),
-        partition=block.get("partition"),
-        account=block.get("account"),
-        retries=1,
-    )
-    prof = out_dir / "profile"
-    prof.mkdir(parents=True, exist_ok=True)
-    (prof / "config.yaml").write_text(text, encoding="utf-8")
-    logger.info("wrote profile/config.yaml (SLURM executor — `snakemake --profile profile`)")
+        return replace(head, gpu=any(p.gpu for p in self.plans))

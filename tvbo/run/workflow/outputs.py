@@ -37,6 +37,12 @@ def cell_out_relpath(ep: dict, wildcard=_wildcard) -> str:
     return stem + ".h5"
 
 
+def analysis_cell_relpath(output: str, axes: list[dict], wildcard=_wildcard) -> str:
+    """The path under the kit's results where one cell of an analysis whose container is *output* writes, its sweep fanned over *axes*: beside the container, under ``<name>_cells/``, the cell's own path as an experiment's (:func:`cell_out_relpath`), each axis spelled by *wildcard*."""
+    cells = {"axes": axes, "result_stem": output.removesuffix(".h5")}
+    return f"{output.removesuffix('_result.h5')}_cells/{cell_out_relpath(cells, wildcard)}"
+
+
 SHARD_AXIS = "sweep.shard"
 """The parameter name of the axis a sharded sweep fans over: its values are the shards' labels, not values of a model parameter."""
 
@@ -115,9 +121,26 @@ def rule_output_expr(ep: dict) -> str:
     """
     if ep.get("rule_name") is None:
         return f'f"{{OUT_DIR}}/{ep["output"]}"'
-    if gathers(ep):
-        return f"rules.{ep['rule_name']}_gather.output"
-    ref = f"rules.{ep['rule_name']}.output"
-    if cohort_out_relpaths(ep) or not ep["axes"]:
+    ref = f"rules.{producing_rule(ep)}.output"
+    if gathers(ep) or cohort_out_relpaths(ep) or not ep["axes"]:
         return ref
     return f"expand({ref}[0], {fan_expand_kwargs(ep)})"
+
+
+def producing_rule(ep: dict) -> str | None:
+    """The rule a reader of *ep*, an experiment's or an analysis's rule, waits for: its gather where its jobs are gathered (:func:`gathers`), since that writes the one container a reader opens, else the rule itself, every job of a fan-out nothing gathers; ``None`` for a container the kit stages, which no rule makes."""
+    if ep.get("rule_name") is None:
+        return None
+    return ep["rule_name"] + "_gather" if gathers(ep) else ep["rule_name"]
+
+
+BINDING_CHECK = 'if ! python -c \'from tvbo.specify.methods.experiment import SimulationExperimentMethods as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
+"""The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
+
+
+def code_source_lines(script: str, default: str) -> list[str]:
+    """The shell lines with which a kit job picks, when it runs, between its experiment's frozen *script* and its frozen spec: ``$TVBO_CODE_SOURCE``, else *default*, set to ``frozen`` runs the script as it is where it exists, and anything else renders the spec again; they leave the ``tvbo run`` flag in ``$RENDERED``."""
+    return [
+        f'CODE_SOURCE="${{TVBO_CODE_SOURCE:-{default}}}"',
+        f'if [ "$CODE_SOURCE" = frozen ] && [ -f {script} ]; then RENDERED="--rendered {script}"; else RENDERED=""; fi',
+    ]

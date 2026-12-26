@@ -1,6 +1,6 @@
 """A figure's render rule waits for every run and analysis its panels read, a grid cell's, an inset's and a grid template's mesh included.
 
-The rule learns its inputs from the bindings `figure_workflow._panel_bindings` lists, and that walked a panel's own layers, annotations and surface but not the grid cells (`cells:`) and insets the panel draws, nor the mesh a grid's `cell:` template gives every cell. A figure whose only binding to an experiment or an analysis sat in one of them got no input for it, so its rule waited for nothing.
+The rule learns its inputs from the bindings `tvbo.run.workflow.kit.figures._panel_bindings` lists, and that walked a panel's own layers, annotations and surface but not the grid cells (`cells:`) and insets the panel draws, nor the mesh a grid's `cell:` template gives every cell. A figure whose only binding to an experiment or an analysis sat in one of them got no input for it, so its rule waited for nothing.
 
 Self-contained: the kit's plan is a dict, and the one container is an empty file that is located, never opened.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures import workflow as fw
+from tvbo.run.workflow.kit import figures as fw
 from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
@@ -32,7 +32,7 @@ def test_a_run_read_only_in_a_grid_cell_or_an_inset_is_an_input_of_the_figures_r
     """The rule's inputs were empty, so the figure did not wait for experiment 3 (G211)."""
     figure = P.Figure(name="fig", layout="a", panels={"a": P.Panel(panel_key="a", **panel)})
     (context,) = fw.figure_contexts([figure], base_dir=tmp_path, exp_plans=[PLAN])
-    assert context["inputs"] == [{"value": "rules.exp_3.output", "raw": True}]
+    assert context["inputs"] == [{"value": "rules.exp_3.output", "raw": True, "after": "exp_3"}]
 
 
 def test_the_mesh_a_grid_template_gives_every_cell_is_an_input_of_the_figures_rule(tmp_path):

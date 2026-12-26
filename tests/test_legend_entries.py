@@ -135,7 +135,7 @@ def test_an_order_on_a_free_standing_key_is_refused(study):
 
 def test_a_label_binding_is_a_dependency_of_the_figure():
     """The workflow waits for the result a key entry prints, as it waits for the result a layer plots."""
-    from tvbo.report.figures.workflow import _panel_bindings
+    from tvbo.run.workflow.kit.figures import _panel_bindings
 
     used = P.DataRef(analysis="scores")
     panel = _figure([_line(label="{spearman:.2f}", label_used=used)], legend=True).panels["a"]
@@ -269,7 +269,7 @@ def test_a_key_naming_panels_is_refused_beside_typed_entries_or_an_unknown_panel
 
 def test_the_bindings_of_a_title_and_of_keyed_labels_are_inputs_of_the_figure(variants):
     """A workflow stages what a title and a label read, as it does what a layer draws."""
-    from tvbo.report.figures.workflow import _figure_bindings
+    from tvbo.run.workflow.kit.figures import _figure_bindings
 
     figure = _with_key(P.Legend(panels=["a"]), title="Q#{question:.0f}", title_used=P.DataRef(analysis="hard"))
     assert {str(ref.analysis) for ref in _figure_bindings(figure)} == {"variants", "hard"}

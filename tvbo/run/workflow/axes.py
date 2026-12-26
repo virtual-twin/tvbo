@@ -247,7 +247,7 @@ def per_subject_in_study(study, identifier: str) -> bool:
 def refuse_whole_run_placement(
     experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set, backend: str | None
 ) -> None:
-    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis that sets ``execution.accelerator`` in a Nextflow kit, whose process states one set of directives for every task, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm; ``tvbo run`` and a Snakemake or Nextflow kit gather)."""
     from tvbo.run.cells import axis_setting
 
     eid = getattr(experiment, "id", None)
@@ -255,6 +255,10 @@ def refuse_whole_run_placement(
     if backend and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "backend"))):
         raise ValueError(
             f"Experiment {eid!r} sweeps execution.backend over whole runs on its axis {setting!r} (`each_cell: run`), and --backend {backend} would run every cell on one backend. Drop --backend; each cell runs on the backend it sets."
+        )
+    if engine == "nextflow" and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "accelerator"))):
+        raise ValueError(
+            f"Experiment {eid!r} sweeps execution.accelerator over whole runs on its axis {setting!r} (`each_cell: run`), and a Nextflow process states one set of directives for every task, so it cannot ask for a GPU for some cells and none for others. Emit it with `tvbo workflow snakemake`, whose jobs each take the resources their own cell asks for, or split the experiment by accelerator."
         )
     named = [ax.parameter for ax in whole_run if ax.parameter in vectorize or ax.name in vectorize]
     if named:
@@ -270,9 +274,9 @@ def refuse_whole_run_placement(
         raise ValueError(
             f"Experiment {eid!r} fans {', '.join(beside)} out as jobs beside the whole-run cells of {axes} (`each_cell: run`), and the gather places whole-run cells only. Vectorise {', '.join(beside)} (distribute.vectorize) so that each cell sweeps it, or declare it in the exploration whose cells are whole runs."
         )
-    if engine in ("slurm", "nextflow"):
+    if engine == "slurm":
         raise ValueError(
-            f"Experiment {eid!r}: the {engine} kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake`, or run it with `tvbo run`."
+            f"Experiment {eid!r}: the slurm kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake` or `tvbo workflow nextflow`, or run it with `tvbo run`."
         )
 
 

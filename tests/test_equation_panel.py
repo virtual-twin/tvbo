@@ -279,7 +279,7 @@ def test_an_equation_panel_names_its_experiment_and_nothing_else(study):
 
 def test_a_kit_render_rule_waits_for_the_experiment_an_equation_panel_names():
     """The panel's binding is one of the figure's, so a workflow kit's render rule takes the run's container as an input and binds the script to it."""
-    from tvbo.report.figures import workflow as figure_workflow
+    from tvbo.run.workflow.kit import figures as figure_workflow
 
     assert [str(ref.experiment) for ref in figure_workflow._figure_bindings(_figure())] == ["1"]
 

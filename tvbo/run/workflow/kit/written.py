@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tvbo.run.study.options import results_root
 from tvbo.run.study.recording import followed_revision, provenance_root, study_id
+from tvbo.run.workflow.kit.figures import FIGURE_RULES
 from tvbo.run.workflow.kit.names import ARTEFACT_NAME, STUDY_SPEC
 
 logger = logging.getLogger(__name__)
@@ -112,8 +113,6 @@ def _warn_unsatisfiable_figure_inputs(out_dir: Path) -> None:
     A figure's PROV ``used`` edges become its rule's ``input:``, and those resolve against the author's tree — right at author time, wrong the moment the kit travels. Analysis containers are the common case: the kit runs experiments, so ``derivatives/tvbo/ana-<name>_result.h5`` has no rule to make it and is an absolute path that does not exist on the target host.
     Such figures are kept out of ``rule all`` and ``all_figures`` (so no advertised target is unsatisfiable), which turns a confusing failure into a listable one — this is the list, and staging these paths is what makes those rules runnable.
     """
-    from tvbo.report.figures.workflow import FIGURE_RULES
-
     smk = out_dir / FIGURE_RULES
     if not smk.is_file():
         return

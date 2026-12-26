@@ -500,9 +500,9 @@ def test_scalar_set_override_lands_as_one_bind(tmp_path: Path):
     assert as_list(["/a", "/b"]) == ["/a", "/b"]
     assert as_list(None) == []
 
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {}, plan=_container_plan(binds=["/data/cephfs-1"]))
+    write_profile(tmp_path, {}, plan=_container_plan(binds=["/data/cephfs-1"]))
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
 
@@ -975,9 +975,9 @@ def test_profile_carries_container_binds(tmp_path: Path):
 
     A container sees only ``$HOME`` and ``$PWD`` by default, so a home directory that symlinks into another filesystem dangles inside it — and a library that touches such a path at import time fails before the task starts. The binds reach the run as ``apptainer-args``.
     """
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {"partition": "medium"}, plan=_container_plan())
+    write_profile(tmp_path, {"partition": "medium"}, plan=_container_plan())
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
     assert "slurm_partition: medium" in cfg
@@ -1030,11 +1030,11 @@ def test_profile_quotes_container_args_containing_a_quote():
 
     import yaml
 
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     with tempfile.TemporaryDirectory() as td:
         plan = _container_plan(binds=["/data"], args='--env FOO="bar"')
-        _write_snakemake_profile(Path(td), {"partition": "medium"}, plan=plan)
+        write_profile(Path(td), {"partition": "medium"}, plan=plan)
         cfg = yaml.safe_load((Path(td) / "profile" / "config.yaml").read_text())
     assert cfg["apptainer-args"] == '--bind /data --env FOO="bar"'
 
@@ -1045,10 +1045,10 @@ def test_profile_omits_default_resources_when_nothing_to_put_in_it():
 
     import yaml
 
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     with tempfile.TemporaryDirectory() as td:
-        _write_snakemake_profile(Path(td), {}, plan=_container_plan(image=None))
+        write_profile(Path(td), {}, plan=_container_plan(image=None))
         cfg = yaml.safe_load((Path(td) / "profile" / "config.yaml").read_text())
     assert "default-resources" not in cfg
 
@@ -1168,33 +1168,22 @@ def test_experiment_override_does_not_clear_inherited_list():
     assert merged["slurm"]["time"] == "48:00:00"
 
 
-def test_nextflow_enables_the_container_runtime():
-    """`process.container` is inert unless a runtime is switched on, and both are configuration: Nextflow reads them from ``nextflow.config``, never from the pipeline script.
+def test_nextflow_enables_the_container_runtime(tmp_path: Path):
+    """A process's image is inert unless a runtime is switched on, and both are configuration: Nextflow reads them from ``nextflow.config``, never from the pipeline script.
 
-    Without `singularity.enabled` Nextflow runs the task on the bare host and the declared image — and every bind — is silently ignored. The kit's own directory is bound with the declared paths, because a task reads the results tree there.
+    Without `singularity.enabled` Nextflow runs the task on the bare host and the declared image — and every bind — is silently ignored. The kit's own directory is bound with the declared paths, because a task reads and writes the results tree there.
     """
-    from tvbo.run.workflow.kit.written import render_template
-
-    plan = SimpleNamespace(
-        container="docker://ghcr.io/virtual-twin/tvbo:dev",
-        container_exec_flags="--bind /data/cephfs-1",
-        backend=Backend.of("tvboptim"),
-        study_key="s",
-        experiment_key="30",
-        wildcards=[],
-        vectorize_axes=[],
-        workflow_axes=[],
-        out_dir="results",
-        reference_root="results",
-        n_array_tasks=1,
-        chunk=1,
-    )
-    config = render_template("nextflow.config.mako", plan=plan, block={})
-    assert "process.container = 'docker://ghcr.io/virtual-twin/tvbo:dev'" in config
+    out = tmp_path / "kit"
+    image = "docker://ghcr.io/virtual-twin/tvbo:dev"
+    sets = ["--set", f"container={image}", "--set", "container_binds=/data/cephfs-1"]
+    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "jax", "-o", str(out), *sets])
+    assert r.exit_code == 0, r.stdout
+    config = (out / "nextflow.config").read_text()
+    assert f"        container = '{image}'\n" in config
     assert "singularity.enabled = true" in config
     assert 'singularity.runOptions = "--bind ${projectDir} --bind /data/cephfs-1"' in config
-    nf = render_template("main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", bundled_code=False)
-    assert "singularity" not in nf and "process.container" not in nf
+    nf = (out / "main.nf").read_text()
+    assert "singularity" not in nf and "container" not in nf
 
 
 def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
@@ -1202,10 +1191,10 @@ def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
 
     It pins the exact image and needs no pull, which is why the schema carries no staging-directory slot: where a registry reference gets materialised is a run-time concern (``--apptainer-prefix``), not part of the study.
     """
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     plan = _container_plan(image="/data/containers/tvbo-dev.sif")
-    _write_snakemake_profile(tmp_path, {}, plan=plan)
+    write_profile(tmp_path, {}, plan=plan)
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert "software-deployment-method:\n  - apptainer" in cfg
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
@@ -1214,9 +1203,9 @@ def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
 
 def test_profile_omits_apptainer_keys_when_no_container(tmp_path: Path):
     """No `container:` directive means no Apptainer section to configure."""
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {}, plan=_container_plan(image=None))
+    write_profile(tmp_path, {}, plan=_container_plan(image=None))
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert "apptainer" not in cfg
 
@@ -1336,9 +1325,8 @@ def test_workflow_nextflow_emits_kit(tmp_path: Path):
     assert r.exit_code == 0, r.stdout
     nf = (out / "main.nf").read_text()
     assert "nextflow.enable.dsl = 2" in nf
+    assert re.search(r"^process \w*exp_\w+ \{$", nf, re.M)
     assert (out / "plan_revision.txt").is_file()
-    assert "'plan_revision.txt'" in nf  # staged with the spec, for a task whose work directory holds copies
-    assert "process tvbo_run" in nf
 
 
 @pytest.mark.parametrize(
@@ -1346,7 +1334,7 @@ def test_workflow_nextflow_emits_kit(tmp_path: Path):
     [
         ("slurm", "run.sbatch", "#SBATCH --qos=normal", "export OMP_NUM_THREADS=2"),
         ("snakemake", "Snakefile", 'slurm_partition="gpu"', "export OMP_NUM_THREADS=2 &&"),
-        ("nextflow", "main.nf+nextflow.config", "process.clusterOptions = '--gres=gpu:1'", "export OMP_NUM_THREADS=2"),
+        ("nextflow", "main.nf+nextflow.config", "        clusterOptions = '--gres=gpu:1'\n", "export OMP_NUM_THREADS=2"),
     ],
 )
 def test_env_and_options_render_across_engines(tmp_path, engine, artefact, opt_needle, env_needle):
@@ -1618,7 +1606,7 @@ def test_a_figure_whose_data_stayed_home_leaves_every_default_target(monkeypatch
 
     Warning about it was not enough: `snakemake` and `snakemake all_figures` are the two targets the kit's own README advertises, and both died on a path from another machine, which reads as a broken kit rather than as one figure whose data did not travel. The rule stays so the figure can be rendered where its container lives.
     """
-    from tvbo.report.figures import workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(
         fw,
@@ -1652,7 +1640,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
     """A BIDS-style figure id such as `fig-02_desc-x` must not leak its hyphens into the rule name, which Snakemake parses as a Python identifier and rejects before any rule runs."""
     import re
 
-    from tvbo.report.figures import workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [{"value": "results/3/x.h5", "raw": False}])
 
@@ -1668,7 +1656,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
 
 def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp_path: Path):
     """A figure whose declaration the kit freezes renders with `tvbo figure render` on that file and reruns when it is edited, and the kit freezes no plot.py for it; one without a frozen declaration keeps running its frozen plot.py."""
-    from tvbo.report.figures import workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [])
 
@@ -1684,7 +1672,7 @@ def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp
     assert "'figures/specs/declared.yaml'" in declared.split("output:")[0], "the declaration is an input"
     assert "python figures/scripts/plot_bare.py" in bare
 
-    monkeypatch.setattr(fw, "render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
+    monkeypatch.setattr("tvbo.report.figures.script.render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
     fw.write_figure_kit([_Fig("declared"), _Fig("bare")], out_dir=tmp_path, exp_plans=plans, records=records)
     assert (tmp_path / "figures" / "specs" / "declared.yaml").read_text().startswith("name: declared")
     assert (tmp_path / "figures" / "scripts" / "plot_bare.py").read_text() == "# bare\n"
@@ -1811,18 +1799,18 @@ def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path
 
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
-    from tvbo.report.figures import workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     figure = SimpleNamespace(panels=[SimpleNamespace(layers=[SimpleNamespace(used={"experiment": "3"})], annotations=[])])
     keys = {"3": {"key": "3", "axes": [], "out_dir": "results", "result_stem": "exp-3_result"}}
-    from tvbo.report.figures.containers import layer_container
+    from tvbo.report.figures.containers import layer_container, reading_containers
 
-    monkeypatch.setattr(fw, "used_ref", lambda used: "3")
+    monkeypatch.setattr("tvbo.report.figures.containers.used_ref", lambda used: "3")
     monkeypatch.setattr(fw, "_exp_key_of", lambda iri, ks: "3" if iri in ks else None)
 
     paths = fw._kit_containers(figure, keys, "results", {})
     assert paths == {"3": "results/3/exp-3_result.h5"}
-    with fw.reading_containers(paths):
+    with reading_containers(paths):
         assert layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"
     assert layer_container("3", Path("/nonexistent/study")) == "", "the binding ends with the block"
 
@@ -2212,7 +2200,7 @@ def test_a_constant_missing_on_this_machine_is_reported_not_dropped(tmp_path, ca
 
 def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
     """A figure render computes on the host: under a GPU study block it keeps the run identity (venv, account) but neither the ``gres``, the GPU partition nor the options declared with them, and takes its own partition or the cluster's default. A ``gres`` the figure declares itself is emitted as the executor's native ``gres`` resource, never ``slurm_extra``."""
-    from tvbo.report.figures.workflow import _figure_block
+    from tvbo.run.workflow.kit.figures import _figure_block
     from tvbo.run.workflow.resources import rule_resources
 
     study_wf = {
@@ -2242,7 +2230,7 @@ def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
 
 def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to():
     """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; a render that names no partition takes the cluster's default instead."""
-    from tvbo.report.figures.workflow import _figure_block
+    from tvbo.run.workflow.kit.figures import _figure_block
 
     profile = {"partition": "gpu", "gres": "gpu:1"}
     assert _figure_block({"slurm": {"mem": "4G"}}, None, profile)[1]["partition"] == ""
@@ -2252,9 +2240,9 @@ def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to
 # --- shipped SLURM profile: the concurrent-jobs cap ---------------------------
 def _profile_jobs(tmp_path, block):
     """The `jobs:` line of a profile emitted for *block*."""
-    from tvbo.run.workflow.kit.study import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, block, plan=None)
+    write_profile(tmp_path, block, plan=_container_plan(image=None))
     text = (tmp_path / "profile" / "config.yaml").read_text(encoding="utf-8")
     return next(line for line in text.splitlines() if line.startswith("jobs:"))
 

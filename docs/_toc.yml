@@ -1246,7 +1246,7 @@ website:
                           - text: "Theme"
                             href: api/report/figures/theme.qmd
                           - text: "Workflow"
-                            href: api/report/figures/workflow.qmd
+                            href: api/run/workflow/kit/figures.qmd
                       - section: "Plot"
                         href: api/report/plot/index.qmd
                         contents:

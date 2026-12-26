@@ -18,10 +18,7 @@ EXCEPTIONS = {
     ("explore/platform.py", "specify"): "the platform client returns the records it loads",
     ("generate/formats/builtin.py", "share"): "the registry names every format, and openMINDS is written by its own module",
     ("run/study/run.py", "report"): "a study's run draws its figures last",
-    **dict.fromkeys(
-        [(f"run/workflow/kit/{part}.py", "report") for part in ("analyses", "frozen", "study", "written")],
-        "a study's kit draws its figures last",
-    ),
+    ("run/workflow/kit/figures.py", "report"): "a study's kit draws its figures last",
 }
 
 

@@ -23,7 +23,7 @@ import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures.containers import reading_containers
 from tvbo.report.figures.panels import resolve_drawable
 from tvbo.report.figures.script import render, render_code
-from tvbo.report.figures.workflow import _panel_bindings
+from tvbo.run.workflow.kit.figures import _panel_bindings
 
 POINTS = np.array([[0.0, 0.0], [10.0, 0.0], [0.1, 0.0], [10.0, 0.5], [5.0, 5.0]])
 """Five units whose Ward tree joins 0 with 2 and 1 with 3 first, so its leaf order is not their numbering."""
