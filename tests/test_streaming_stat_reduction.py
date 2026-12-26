@@ -228,8 +228,8 @@ def test_a_folded_statistic_and_anything_derived_from_it_declare_the_node_axis()
     stream = _stat_observation("mean", source="r")
     derived = Observation(name="derived", source=["obs"], pipeline=[{"equation": {"rhs": "obs * 2"}}])
     dims = observation_dims(_Exp(observations={"obs": stream, "derived": derived}))
-    assert dims["obs"] == ("node",)
-    assert dims["derived"] == ("node",)
+    assert dims["obs"] == ("variable", "node")
+    assert dims["derived"] == ("variable", "node")
 
 
 def test_a_reshaping_pipeline_declares_its_own_axes_not_its_sources(tmp_path):

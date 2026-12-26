@@ -350,11 +350,8 @@ def test_supplying_the_settle_twice_is_refused():
 
 
 def test_the_emission_grid_names_the_step_each_sample_actually_covers():
-    """`emission_times` is what a caller stamps a streamed value with, so it has to name the step that moves it.
-
-    The streaming path returns bare arrays — there is no `ts` on them the way there is on a materialised `ObservationResult` — so the grid comes from the reduction. Checked by perturbation rather than against the emitting expression, which would only restate it: a sample covers the steps up to its own timestamp and none after, so the step AT `t[m]` must move sample m and the very next step must not. A phase error of one whole period — stamping the first sample at the window's opening step rather than at the end of the period it integrates — is invisible to every other assertion here.
-    """
-    from tvbo.templates.tvboptim.utils import emission_times
+    """A streamed sample is stamped at ``(m + 1)`` emission periods, so the step at that time has to be the last that moves it: checked by perturbation rather than read off the reducer."""
+    from tvbo.templates.tvboptim.utils import emission_time_period
 
     tr, K, ds, n, dt = 6, 40, 3, 4, 1.0
     red = _bold_red(ds, tr, K)
@@ -369,8 +366,7 @@ def test_the_emission_grid_names_the_step_each_sample_actually_covers():
         return np.asarray(finalize(update(init(data[0], n_steps), data)))
 
     reference = _fold(base)
-    times = emission_times(red, reference.shape[0], dt)
-    assert times is not None and len(times) == reference.shape[0]
+    times = (np.arange(reference.shape[0]) + 1) * emission_time_period(red) * dt
 
     def _moved(step):
         got = _fold(base.at[step, 0, :].add(10.0))
@@ -381,17 +377,6 @@ def test_the_emission_grid_names_the_step_each_sample_actually_covers():
         assert m in _moved(at), f"sample {m} is stamped {times[m]:g} but the step at that time does not move it"
         if at + 1 < n_steps:
             assert m not in _moved(at + 1), f"sample {m} is stamped {times[m]:g} but a later step still moves it"
-
-
-def test_a_reduction_that_folds_time_away_has_no_grid():
-    """`emission_times` returns None rather than a plausible-looking axis for a reduction whose output has no time.
-
-    A co-moment FC is a node-by-node matrix and a recurrence is one value per node; handing either a time axis would be inventing one, and the caller needs to be able to tell the difference rather than stamp whatever it is given.
-    """
-    from tvbo.templates.tvboptim.utils import emission_times
-
-    for kind in ("comoment", "recurrence", "wave"):
-        assert emission_times({"kind": kind}, 4, 1.0) is None, kind
 
 
 @pytest.mark.parametrize(
@@ -410,7 +395,7 @@ def test_having_a_period_and_reporting_one_are_different_questions(red, period, 
 
     A `wave` detector decimates on a period and then folds those samples into per-group scalars: it needs a block its slot boundaries align to, and it has no time axis. Deriving the first from the second dropped its block silently back to the 1000-step default — silently, because nothing fails, the run just materialises the trajectory the streaming path exists to avoid, and Koller exp_41 came back at 286 GiB.
     """
-    from tvbo.templates.tvboptim.utils import emission_period_steps, emission_times
+    from tvbo.templates.tvboptim.utils import emission_period_steps, emission_time_period
 
     assert emission_period_steps(red) == period
-    assert (emission_times(red, 3, 1.0) is not None) is has_time
+    assert (emission_time_period(red) is not None) is has_time

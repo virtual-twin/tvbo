@@ -89,7 +89,7 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
 
     The axes are never inferred. An observation's output shape is fixed by the reduction that produced it or stated outright by the recipe's ``dims:``, so codegen emits the names (``_OBSERVATION_DIMS``, from ``utils.observation_dims``) and this only binds them, together with the network's node labels the caller already holds. Inferring from shape instead cannot tell an ``(n_freq, n_node)`` spectrum from an ``(n_node, n_node)`` matrix.
 
-    An observation arrives wrapped — in an :class:`ObservationResult` carrying several named outputs, or in the solver's own solution object. Either way its ``.ys`` buffer is labelled in place, so binding the axes never costs the rest of what the wrapper carries, and the wrapper's own ``.ts`` is what stamps the time axis: a pipeline that subsampled reports the grid it actually sampled, which the integration's step grid no longer describes. A wrapper that refuses the assignment — a frozen solution object — keeps its unlabelled buffer rather than failing the run that produced it.
+    An observation arrives wrapped — in an :class:`ObservationResult` carrying several named outputs, or in the solver's own solution object. Either way its ``.ys`` buffer is labelled in place, so binding the axes never costs the rest of what the wrapper carries, and the wrapper's own ``.ts`` is what stamps the time axis: a pipeline that subsampled reports the grid it actually sampled, which the integration's step grid no longer describes. An :class:`ObservationResult` that carries nothing beside its array, times and names is returned as that labelled array. A wrapper that refuses the assignment — a frozen solution object — keeps its unlabelled buffer rather than failing the run that produced it.
 
     Raises when a declaration contradicts the array it describes. Applying it would reshape the data and dropping it would leave the author's ``dims:`` silently ignored, which is the failure this declaration exists to end. A value with no axes at all is not a contradiction — the reduction that produced it collapsed them, so there is nothing to name. An observation that declares nothing is passed through unlabelled, and the container falls back to positional names.
     """
@@ -100,6 +100,8 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
         names = getattr(raw_data, "variable_names", None)
         labelled = _observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, names, name=name)
         if isinstance(labelled, xr.DataArray):
+            if isinstance(raw_data, ObservationResult) and raw_data.keys() <= {"ys", "ts", "variable_names"}:
+                return labelled
             try:
                 raw_data.ys = labelled
             except (AttributeError, TypeError, dataclasses.FrozenInstanceError):
@@ -1140,7 +1142,6 @@ class SimulationResult:
         state_names=None,
         nodes=None,
         observation_dims=None,
-        observation_times=None,
         units=None,
         n_transient=0,
         **kwargs,
@@ -1164,11 +1165,10 @@ class SimulationResult:
         self.data = data if self._n_transient <= 0 or data is None else data.isel(time=slice(self._n_transient, None))
         # Normalize observations to Bunch so both JAX and tvboptim results have dot-access: result.observations.BOLD_TVB  (not just dict indexing). Observations carry the axis names their reduction declared at codegen, bound to the SAME node labels the trajectory just got — the one place holding both.
         _odims = observation_dims or {}
-        _otimes = observation_times or {}
 
         if observations:
             self.observations = Bunch(
-                {k: _observation_dataarray(v, _odims.get(k), nodes, _otimes.get(k), name=k) for k, v in observations.items()}
+                {k: _observation_dataarray(v, _odims.get(k), nodes, name=k) for k, v in observations.items()}
             )
         else:
             self.observations = Bunch()
