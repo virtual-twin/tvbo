@@ -858,9 +858,7 @@ def run_experiment(
     (InitialState.seed_parameters) loaded from the source run, e.g. a control mask.
     branch_seed: optional whole recorded branch (InitialState.from_experiment,
     source_point='branch') a branch-restart exploration replays per cell.
-    builder_data, stimulus_data, network_data, network_realisations: arrays the experiment
-    reads from other runs or draws anew per trial, by the name each is looked up under.
-    transform_network: the tvbo Network a weight transform callable takes as `network`.
+    builder_data, stimulus_data: arrays the experiment reads from other runs, by the name each is looked up under.
     """
     global _SEED_DYNAMICS, _SEED_PARAMS, _BRANCH_SEED, _STIMULUS_DATA
     _STIMULUS_DATA = stimulus_data
@@ -1039,6 +1037,7 @@ if __name__ == "__main__":
             **raw_results,
             **{
                 "name": "declared delay layer",
+                "settle": 0.0,
                 "units": {"conduction_speed": "mm_per_ms"},
             },
         }
