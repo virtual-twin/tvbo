@@ -602,6 +602,14 @@ def divergence_register(source) -> dict:
     }
 
 
+def composite_path(ours, stage=None) -> Path:
+    """Where the composite of our figure *ours* and its published original stands: under *stage*, else in the layout's restricted figure directory of the study that holds *ours*."""
+    from tvbo.utils.study_layout import study_path, study_root
+
+    directory = study_path("figures_restricted", root=study_root(ours)) if stage is None else Path(stage)
+    return directory / f"{Path(ours).stem}_ab.png"
+
+
 def report_figure(
     ours,
     theirs=None,
@@ -646,11 +654,6 @@ def report_figure(
         return None
     if theirs is None:
         return ours
-    from tvbo.utils.study_layout import study_path, study_root
-
-    stage = Path(stage) if stage is not None else study_path("figures_restricted", root=study_root(ours))
-    stage.mkdir(parents=True, exist_ok=True)
-
     from tvbo.utils.figure_compare import Pane, side_by_side
 
     return side_by_side(
@@ -658,7 +661,7 @@ def report_figure(
             Pane(theirs, f"Original — {credit}", missing or "original not available"),
             Pane(ours, f"TVBO replication{f' ({label})' if label else ''}"),
         ],
-        stage / f"{ours.stem}_ab.png",
+        composite_path(ours, stage),
         width=width,
         dpi=dpi,
     )
