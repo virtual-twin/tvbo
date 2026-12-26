@@ -366,12 +366,12 @@ def _value(d, node):
 
 def counts_from_end(bound) -> bool:
     """Whether the *bound* of a slice is a negative number, which counts from the end of the axis."""
-    return bool(sympify(bound).is_negative)
+    return bool(bound.is_negative)
 
 
 def may_count_from_end(bound) -> bool:
     """Whether the sign of the *bound* of a slice depends on the values in it, as that of ``1 - n`` and of ``-n`` does, which is 0 for ``n = 0``: it subtracts something, and from no length of an axis."""
-    terms = sp.Add.make_args(sympify(bound))
+    terms = sp.Add.make_args(bound)
     subtracted = [term.as_coeff_Mul()[0] < 0 for term in terms]
     from_length = any(
         getattr(call.func, "__name__", None) == "shape"
