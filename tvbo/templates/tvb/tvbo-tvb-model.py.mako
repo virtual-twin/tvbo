@@ -162,8 +162,8 @@ sv_boundaries = tvb_state_variable_boundaries(model)
 % if model.derived_parameters:
     def update_derived_parameters(self):
 
-    % for p in model.parameters:
-        ${p} = self.${p}
+    % for p, parameter in model.parameters.items():
+        ${p} = ${f"self.{p}" if isinstance(parameter.value, (list, tuple)) else f"self.{p}.reshape(self.spatial_param_reshape) if self.{p}.size > 1 else self.{p}"}
     % endfor
 
     % for dp in model.in_dependency_order('derived_parameters').values():

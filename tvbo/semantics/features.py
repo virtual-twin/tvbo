@@ -16,7 +16,7 @@ def features(experiment) -> dict[str, list[str]]:
 
     A model rendered on its own carries only its own events, which are part of the model, so the events it names need nothing; an event without an affect, a condition that only marks a spike, changes no trajectory and needs nothing either.
     """
-    from tvbo.adapters.base import dynamics_library, parameter_starts
+    from tvbo.adapters.base import dynamics_library, nodes_stating_values, parameter_starts
     from tvbo.classes.network import realised_per_trial
     from tvbo.export.registry import StartKind
     from tvbo.utils import keyed_items
@@ -30,6 +30,8 @@ def features(experiment) -> dict[str, list[str]]:
         need(start.kind, start.label)
         if start.per_trial:
             need(StartKind.TRIAL, start.label)
+    for label, names in nodes_stating_values(experiment).items():
+        need("NodeValues", f"node {label!r}, which sets {', '.join(names)}")
     if realised_per_trial(getattr(experiment, "network", None)):
         need(StartKind.TRIAL, "`network.realisation: trial`")
     if hasattr(experiment, "dynamics"):
@@ -55,6 +57,7 @@ RUN_NEEDS = frozenset(
         "DefinedNoise",
         "Observations",
         "NetworkSimulation",
+        "MixedDynamics",
         "DelayedCoupling",
         "DeclaredDelays",
     }
@@ -65,6 +68,7 @@ RUN_NEEDS = frozenset(
 def _run_needs(experiment, need) -> None:
     """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
     from tvbo.adapters.base import declared_node_count, delay_declaration, dynamics_library
+    from tvbo.adapters.smallscale.lowering import node_dynamics_name
     from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas
 
     noise = getattr(getattr(experiment, "integration", None), "noise", None)
@@ -93,6 +97,11 @@ def _run_needs(experiment, need) -> None:
     nodes = declared_node_count(network)
     if nodes > 1:
         need("NetworkSimulation", f"the network of {nodes} nodes")
+    models = dynamics_library(experiment)
+    shared = next(iter(models), None)
+    other = {node_dynamics_name(node, shared) for node in getattr(network, "nodes", None) or []} & {*models} - {shared}
+    if other:
+        need("MixedDynamics", f"the nodes that run {', '.join(sorted(other))} beside {shared}")
     delayed = [str(key) for key, coupling in network_couplings(network).items() if getattr(coupling, "delayed", False)]
     for key in delayed:
         need("DelayedCoupling", f"coupling {key!r}")

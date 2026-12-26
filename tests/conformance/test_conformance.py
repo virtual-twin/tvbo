@@ -64,16 +64,11 @@ DEFECTS = {
     ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
     ("stimulus", "jax"): "fails with a NameError on a stimulus event",
     ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-    ("coupling_local_state", "networkdynamics"): "fails with a JuliaError on a post-expression that reads the target state",
-    ("per_node", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
-    ("noise_per_variable", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
-    ("noise_integration", "networkdynamics"): "fails with a JuliaError on a network that declares no coupling",
 }
 
 RAISES = {
     ("stimulus", "jax"): NameError,
     ("stimulus", "tvb"): NameError,
-    **{case: Exception for case, reason in DEFECTS.items() if "JuliaError" in reason},
 }
 """The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""
 

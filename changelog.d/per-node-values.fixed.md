@@ -1,0 +1,9 @@
+- NetworkDynamics.jl runs a network whose nodes are not coupled, each on its own parameters and initial state. The generated code named an edge model it did not define.
+- NetworkDynamics.jl runs a coupling whose post-expression reads the target node's state, as `x_i`, `x_i[k]` or `<state>_i`.
+- An export that writes one model for all nodes, RateML, LEMS and NeuroML cells, refuses a network whose nodes set a parameter or an initial state for themselves. It wrote the model's values for every node.
+- The PyRates YAML of an experiment states each node's own parameters and initial state.
+- The PyRates YAML delays a connection whose edge states a tract length. It wrote a delay of zero.
+- A tvboptim network of different dynamics gives each node its own parameters and initial state. It ran every node on its model's.
+- Python, jax, TVB and RateML refuse a network whose nodes run different dynamics (`MixedDynamics`). They ran the first model on every node.
+- A parameter a model leaves without a value takes the nodes' where every node sets one. The Python backend ran it as zero, and the others failed.
+- TVB computes a derived parameter from each node's own parameters. Two or more nodes with values of their own failed on a shape.

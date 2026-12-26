@@ -55,6 +55,8 @@ backends:
     - DelayHistoryBuffer
     - ExperimentEvents
     - NetworkSimulation
+    - MixedDynamics
+    - NodeValues
     - DelayedCoupling
     - DeclaredDelays
     integrates_by:
@@ -72,6 +74,7 @@ backends:
     - pyrates_yaml
     supports:
     - CodeGeneration
+    - NodeValues
   pyrates-bifurcation:
     key: pyrates-bifurcation
     label: PyRates continuation

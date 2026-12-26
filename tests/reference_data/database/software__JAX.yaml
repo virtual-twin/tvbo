@@ -34,6 +34,7 @@ backends:
     - NoisePerState
     - Observations
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
     - DelayHistoryBuffer
     - DeclaredScheme

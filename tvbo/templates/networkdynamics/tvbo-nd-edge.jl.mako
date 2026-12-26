@@ -45,10 +45,12 @@ edge_${coupling.name} = EdgeModel(;
     name = :${coupling.name},
 )
 <%def name="post_function(split)">\
-<% post_names = [name for name, _, _ in split['post_parameters']] %>\
-% if split['post'] is not None and post_names:
-${split['post_function']}(gx, (${", ".join(post_names)},)) = ${render_expression(split['post'], format='julia', parameters=post_names + ['gx'])}
-% elif split['post'] is not None:
-${split['post_function']}(gx) = ${render_expression(split['post'], format='julia', parameters=['gx'])}
+% if split['post'] is not None:
+<%
+    inputs = ['gx', *(f'{state}_i' for state in split['post_states'])]
+    names = [name for name, _, _ in split['post_parameters']]
+    arguments = ", ".join(inputs + ([f"({', '.join(names)},)"] if names else []))
+%>\
+${split['post_function']}(${arguments}) = ${render_expression(split['post'], format='julia', parameters=names + inputs)}
 % endif
 </%def>

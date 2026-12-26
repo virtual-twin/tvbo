@@ -198,18 +198,38 @@ class ReducedSetHindmarshRose(Model):
 
     def update_derived_parameters(self):
 
-        a = self.a
-        b = self.b
-        c = self.c
-        d = self.d
-        r = self.r
-        s = self.s
-        xo = self.xo
-        K11 = self.K11
-        K12 = self.K12
-        K21 = self.K21
-        mu = self.mu
-        sigma = self.sigma
+        a = self.a.reshape(self.spatial_param_reshape) if self.a.size > 1 else self.a
+        b = self.b.reshape(self.spatial_param_reshape) if self.b.size > 1 else self.b
+        c = self.c.reshape(self.spatial_param_reshape) if self.c.size > 1 else self.c
+        d = self.d.reshape(self.spatial_param_reshape) if self.d.size > 1 else self.d
+        r = self.r.reshape(self.spatial_param_reshape) if self.r.size > 1 else self.r
+        s = self.s.reshape(self.spatial_param_reshape) if self.s.size > 1 else self.s
+        xo = (
+            self.xo.reshape(self.spatial_param_reshape) if self.xo.size > 1 else self.xo
+        )
+        K11 = (
+            self.K11.reshape(self.spatial_param_reshape)
+            if self.K11.size > 1
+            else self.K11
+        )
+        K12 = (
+            self.K12.reshape(self.spatial_param_reshape)
+            if self.K12.size > 1
+            else self.K12
+        )
+        K21 = (
+            self.K21.reshape(self.spatial_param_reshape)
+            if self.K21.size > 1
+            else self.K21
+        )
+        mu = (
+            self.mu.reshape(self.spatial_param_reshape) if self.mu.size > 1 else self.mu
+        )
+        sigma = (
+            self.sigma.reshape(self.spatial_param_reshape)
+            if self.sigma.size > 1
+            else self.sigma
+        )
         A_ik = self.A_ik
         B_ik = self.B_ik
         C_ik = self.C_ik

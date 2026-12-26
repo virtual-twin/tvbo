@@ -278,6 +278,7 @@ backends:
     - ColouredNoise
     - Observations
     - NetworkSimulation
+    - NodeValues
     - DelayedCoupling
     - DeclaredScheme
     integrates_by:

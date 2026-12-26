@@ -56,7 +56,11 @@ class KuramotoModel2(Model):
 
     def update_derived_parameters(self):
 
-        omega = self.omega
+        omega = (
+            self.omega.reshape(self.spatial_param_reshape)
+            if self.omega.size > 1
+            else self.omega
+        )
 
         self.f = f = 500 * omega / np.pi
 

@@ -291,12 +291,12 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
     from tvbo.semantics import refuse_unsupported
     from tvbo.semantics.features import RUN_NEEDS
 
-    refuse_unsupported(load(_spec(realisation="")), "probe", supports=["ParameterStartNode", *RUN_NEEDS])
+    refuse_unsupported(load(_spec(realisation="")), "probe", supports=["ParameterStartNode", "NodeValues", *RUN_NEEDS])
     with pytest.raises(
         NotImplementedError,
         match="the probe backend does not support ParameterStartTrial, needed by `network.realisation: trial`",
     ):
-        refuse_unsupported(load(_spec()), "probe", supports=["ParameterStartNode", *RUN_NEEDS])
+        refuse_unsupported(load(_spec()), "probe", supports=["ParameterStartNode", "NodeValues", *RUN_NEEDS])
 
 
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):

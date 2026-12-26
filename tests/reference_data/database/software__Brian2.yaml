@@ -70,6 +70,7 @@ backends:
     - Noise
     - Observations
     - NetworkSimulation
+    - MixedDynamics
     - DelayedCoupling
     integrates_by:
     - Euler

@@ -162,14 +162,36 @@ class ReducedSetFitzHughNagumo(Model):
 
     def update_derived_parameters(self):
 
-        tau = self.tau
-        a = self.a
-        b = self.b
-        K11 = self.K11
-        K12 = self.K12
-        K21 = self.K21
-        mu = self.mu
-        sigma = self.sigma
+        tau = (
+            self.tau.reshape(self.spatial_param_reshape)
+            if self.tau.size > 1
+            else self.tau
+        )
+        a = self.a.reshape(self.spatial_param_reshape) if self.a.size > 1 else self.a
+        b = self.b.reshape(self.spatial_param_reshape) if self.b.size > 1 else self.b
+        K11 = (
+            self.K11.reshape(self.spatial_param_reshape)
+            if self.K11.size > 1
+            else self.K11
+        )
+        K12 = (
+            self.K12.reshape(self.spatial_param_reshape)
+            if self.K12.size > 1
+            else self.K12
+        )
+        K21 = (
+            self.K21.reshape(self.spatial_param_reshape)
+            if self.K21.size > 1
+            else self.K21
+        )
+        mu = (
+            self.mu.reshape(self.spatial_param_reshape) if self.mu.size > 1 else self.mu
+        )
+        sigma = (
+            self.sigma.reshape(self.spatial_param_reshape)
+            if self.sigma.size > 1
+            else self.sigma
+        )
         Aik = self.Aik
         Bik = self.Bik
         Cik = self.Cik

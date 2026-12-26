@@ -101,12 +101,6 @@ vertex_${model.name} = VertexModel(;
     name = :${model.name},
 )
 <%def name="summed(x, post, post_syms)">\
-## The coupling input from summed edge input x: the post-expression's function applied to it, or x itself where the post-expression is the identity.
-% if post is None:
-${x}\
-% elif post_syms:
-${post['post_function']}(${x}, (${", ".join(post_syms)},))\
-% else:
-${post['post_function']}(${x})\
-% endif
+## The coupling input from summed edge input x: the post-expression's function applied to it and the vertex's own states and parameters it reads, or x itself where the post-expression is the identity.
+${x if post is None else f"{post['post_function']}({', '.join([x, *post['post_states'], *([f"({', '.join(post_syms)},)"] if post_syms else [])])})"}\
 </%def>
