@@ -40,7 +40,7 @@ is_accessible_for_free: true
 backends:
   neuroml:
     key: neuroml
-    label: NeuroML
+    label: jNeuroML
     aliases:
     - nml
     performs:
@@ -52,6 +52,9 @@ backends:
     - ModelEvents
     - NetworkSimulation
     - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler
   lems:
     key: lems
     label: LEMS
@@ -64,6 +67,9 @@ backends:
     - ModelEvents
     - NetworkSimulation
     - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler
 units:
   s:
     unit: s
