@@ -84,7 +84,7 @@ def load_schema_model():
     print("Loading schema-driven model...")
 
     from tvbo import database_path
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
     from tvbo.specify.sources import yaml_loader
 
     observation = yaml_loader.load(

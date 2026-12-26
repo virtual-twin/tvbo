@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.run import inputs
+from tvbo.run.axes import gathered_axes
 from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.results.shards import reassemble_experiment_results
 from tvbo.run.study.errors import StudyRunError
@@ -18,7 +19,6 @@ from tvbo.run.study.experiment import run_experiment
 from tvbo.run.study.options import RunOptions
 from tvbo.run.study.overrides import apply_overrides
 from tvbo.run.study.pins import apply_axis_pins
-from tvbo.run.workflow.axes import gathered_axes
 from tvbo.run.workflow.planner import plan
 from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, SimulationExperiment, Timing
 from tvbo.specify.records import coerce_value

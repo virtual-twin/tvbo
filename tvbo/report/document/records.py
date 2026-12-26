@@ -72,7 +72,7 @@ def record_report(record, format: str = "markdown", outputfile=None, **options) 
     Raises:
         ValueError: *record* has no report or none that takes one of *options*, or *format* is neither ``markdown`` nor ``pdf``.
     """
-    from tvbo.generate import templates
+    from tvbo.common import templates
     from tvbo.generate.parts import kind_of
 
     kind = kind_of(record)

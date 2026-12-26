@@ -375,6 +375,7 @@ from tvbo.generate.backends.tvboptim.stages import first_full_window
                 if src_name in observations_dict:
                     source_observations_needed.add(src_name)
 
+    source_observations_needed = sorted(source_observations_needed)
     use_sliding_window = has_window_size and len(source_observations_needed) > 0
 
     def window_call(obs):
@@ -632,6 +633,22 @@ def run_${algo_name}(
         s for s, _c in source_monitors if s not in [o[0] for o in monitored_observations]]
     # Monitors that read history from before the window they are handed (`memory_monitors`, filled where the observation template emits each class), so a monitor passed in for one is held to carrying it too.
     _memory_monitors = [o for o in _all_monitors if o in memory_monitors]
+
+    # Observation state the tuning loop carries from one iteration to the next, by its key in the loop state.
+    carried = {
+        **{f"{obs}__buf": f"_{obs}_buffer" for obs in source_observations_needed},
+        **{f"{obs}__acc": f"_{obs}_acc" for obs in streaming_map},
+        **{f"{obs}__mon": f"_{obs}_monitor" for obs, _ in (*monitored_observations, *source_monitors)},
+    }
+
+    # What the algorithm returns beside its histories, a stage run raw or as a result alike. `stage_clock` is where a stage that continues the trajectory picks the clock up, and `window_valid` how many rows of the buffer it is handed hold samples: a full window, which every clocked stage ends on.
+    returned = {
+        **({"stopped_at": "_stopped_at"} if wall_time_budget is not None else {}),
+        **({name: f"_{name}" for name in ("selection", "selected_iteration", "selected_value")} if sel_on else {}),
+        **{f"{obs}_buffer": f"_{obs}_buffer_out" for obs in collectible_observations},
+        **({f"{obs}_buffer": f"_{obs}_buffer" for obs in source_observations_needed} if use_sliding_window else {}),
+        **({"stage_clock": "_clock0 + int(n_iterations)", "window_valid": "int(window_size)"} if clock_on else {}),
+    }
 %>
     if monitors is None:
         monitors = {}
@@ -1039,26 +1056,9 @@ def run_${algo_name}(
             history=result_history,
             post_tuning_observations=post_tuning_observations,
             monitors=_monitors_out,
-% if wall_time_budget is not None:
-            stopped_at=_stopped_at,
-% endif
-% if sel_on:
-            selection=_selection,
-            selected_iteration=_selected_iteration,
-            selected_value=_selected_value,
-% endif
-% for obs in collectible_observations:
-            ${obs}_buffer=_${obs}_buffer_out,
+% for _name, _value in returned.items():
+            ${_name}=${_value},
 % endfor
-% if use_sliding_window:
-% for src_obs in source_observations_needed:
-            ${src_obs}_buffer=_${src_obs}_buffer,
-% endfor
-% endif
-% if clock_on:
-            stage_clock=_clock0 + int(n_iterations),
-            window_valid=int(window_size),
-% endif
         )
 
     # An update rule with no restoring force can drive estimates non-finite, and returning them would write a NaN result as a "successful" run.
@@ -1111,30 +1111,12 @@ def run_${algo_name}(
 % if keeps_iterations:
         iterations=_iterations,
 % endif
-% if wall_time_budget is not None:
-        stopped_at=_stopped_at,
-% endif
 % if window_observations:
         last_window=_last_window,
 % endif
-% if sel_on:
-        selection=_selection,
-        selected_iteration=_selected_iteration,
-        selected_value=_selected_value,
-% endif
-% for obs in collectible_observations:
-        ${obs}_buffer=_${obs}_buffer_out,
+% for _name, _value in returned.items():
+        ${_name}=${_value},
 % endfor
-% if use_sliding_window:
-% for src_obs in source_observations_needed:
-        ${src_obs}_buffer=_${src_obs}_buffer,
-% endfor
-% endif
-% if clock_on:
-        # Where a stage that continues this trajectory picks the clock up, and how many rows of the buffer it is handed hold samples: a full window, which every clocked stage ends on.
-        stage_clock=_clock0 + int(n_iterations),
-        window_valid=int(window_size),
-% endif
     )
 
 
@@ -1699,19 +1681,8 @@ def _${algo_name}_tuning_core_impl(
         _ys = (*_recorded, _wall)
         _ls_out = {
             'state': state, 'key': key,
-% for src_obs in source_observations_needed:
-            '${src_obs}__buf': _${src_obs}_buffer,
-% endfor
-% for dobs_name in streaming_map.keys():
-            '${dobs_name}__acc': _${dobs_name}_acc,
-% endfor
-% for obs, obs_class in monitored_observations:
-            '${obs}__mon': _${obs}_monitor,
-% endfor
-% for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in monitored_observations]:
-            '${src_obs}__mon': _${src_obs}_monitor,
-% endif
+% for _key, _held in carried.items():
+            '${_key}': ${_held},
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <% _tn = get_target_name(rule) %>
@@ -1742,19 +1713,8 @@ def _${algo_name}_tuning_core_impl(
 % endif
     _ls_init = {
         'state': state, 'key': key,
-% for src_obs in source_observations_needed:
-        '${src_obs}__buf': _${src_obs}_buffer,
-% endfor
-% for dobs_name in streaming_map.keys():
-        '${dobs_name}__acc': _${dobs_name}_acc,
-% endfor
-% for obs, obs_class in monitored_observations:
-        '${obs}__mon': _${obs}_monitor,
-% endfor
-% for src_obs, src_class in source_monitors:
-% if src_obs not in [o[0] for o in monitored_observations]:
-        '${src_obs}__mon': _${src_obs}_monitor,
-% endif
+% for _key, _held in carried.items():
+        '${_key}': ${_held},
 % endfor
 % for rule, rule_source, arg_overrides in all_update_rules_with_source:
 <% _tn = get_target_name(rule) %>

@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from tvbo.run.study.errors import StudyRunError
+from tvbo.run.workflow.engines import ENGINES
 from tvbo.run.workflow.kit.files import bundle_dataset, stage_reference_containers
 from tvbo.run.workflow.kit.frozen import (
     authoring_results,
@@ -13,9 +14,15 @@ from tvbo.run.workflow.kit.frozen import (
     freeze_experiment_spec,
     networks_parameters_read,
 )
-from tvbo.run.workflow.kit.names import ARTEFACT_NAME, result_stem_of
+from tvbo.run.workflow.kit.names import result_stem_of
 from tvbo.run.workflow.kit.refusals import refuse_network_references
-from tvbo.run.workflow.kit.written import read_from_the_study, render_template, write_env_files, write_readme, write_study_name
+from tvbo.run.workflow.kit.written import (
+    read_from_the_study,
+    render_kit_template,
+    write_env_files,
+    write_readme,
+    write_study_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +32,7 @@ def slurm_script(plan, name: str = "run.sbatch.mako", **frozen) -> str:
     if not frozen:
         read_from_the_study(plan)
         frozen = {"script_relpath": None}
-    return render_template(name, plan=plan, block=plan.engine_block, **frozen)
+    return render_kit_template(name, plan=plan, block=plan.engine_block, **frozen)
 
 
 def _refuse_fanned_parameters(plan) -> None:
@@ -83,7 +90,7 @@ def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None 
         (out_dir / folder).mkdir(parents=True, exist_ok=True)
     write_study_name(out_dir, experiment, plan.source_spec)
     frozen = _freeze(experiment, plan, out_dir, bundle_select, networks)
-    for file in [ARTEFACT_NAME["slurm"], *(["finalize.sbatch"] if plan.n_array_tasks > 1 else [])]:
+    for file in [ENGINES["slurm"].artefact, *(["finalize.sbatch"] if plan.n_array_tasks > 1 else [])]:
         text = slurm_script(plan, f"{file}.mako", **frozen, result_stem=result_stem_of(experiment))
         (out_dir / file).write_text(text, encoding="utf-8")
         logger.info(f"wrote {file}")

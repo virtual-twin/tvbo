@@ -139,7 +139,13 @@ class BaseAdapter:
         Raises:
             NotImplementedError: If the adapter declares no `TEMPLATE`.
         """
-        return self.render_template(self.render_context(**kwargs))
+        from tvbo.common import templates
+
+        if not self.TEMPLATE:
+            raise NotImplementedError(
+                f"{type(self).__name__} declares no TEMPLATE. Set one, or override render where the backend chooses its template per experiment."
+            )
+        return templates.render(self.TEMPLATE, **self.render_context(**kwargs))
 
     def render_context(self, **kwargs) -> dict:
         """The context `render` renders: `prepare_context`, overridden per key by *kwargs*, once `refuse_unrenderable` has passed the declaration.
@@ -150,21 +156,6 @@ class BaseAdapter:
         context = self.prepare_context()
         context.update(kwargs)
         return context
-
-    def render_template(self, context: dict) -> str:
-        """`TEMPLATE` rendered with *context*.
-
-        Raises:
-            NotImplementedError: If the adapter declares no `TEMPLATE`.
-        """
-        from tvbo.generate import templates
-
-        if not self.TEMPLATE:
-            raise NotImplementedError(
-                f"{type(self).__name__} declares no TEMPLATE. Set one, or override "
-                "render where the backend chooses its template per experiment."
-            )
-        return templates.render(self.TEMPLATE, **context)
 
     # ── Dynamics library ─────────────────────────────────────────────────
 

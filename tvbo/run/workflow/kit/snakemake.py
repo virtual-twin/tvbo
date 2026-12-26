@@ -9,7 +9,7 @@ from pathlib import Path
 from tvbo.run.workflow.kit.figures import emit_figure_rules, write_figure_kit
 from tvbo.run.workflow.kit.names import FIGURE_RULES, STUDY_SPEC
 from tvbo.run.workflow.kit.study import StudyKit
-from tvbo.run.workflow.kit.written import render_template
+from tvbo.run.workflow.kit.written import render_kit_template
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ class SnakemakeKit(StudyKit):
 
     def _snakefile(self) -> str:
         """The rules of the experiments and the analyses."""
-        return render_template(
+        return render_kit_template(
             "study.smk.mako",
             exp_plans=self.rules,
             kit_analyses=self.analyses,
@@ -67,7 +67,7 @@ def write_profile(out_dir: Path, block: dict, plan) -> None:
 
     The concurrent-jobs cap comes from the workflow block's ``jobs`` (100 when unset), beside the partition and account it belongs with: a site's queue limit is a property of the run, and a 1000-subject fan-out throttled to a baked-in 100 is a silent slowdown with nothing in the recipe to change.
     """
-    text = render_template(
+    text = render_kit_template(
         "profile.yaml.mako",
         jobs=int(block.get("jobs") or 100),
         container=plan.container,

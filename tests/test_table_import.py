@@ -19,7 +19,7 @@ from tvbo.run.analysis.digests import source_digests, table_digest
 from tvbo.run.analysis.execute import run_analysis
 from tvbo.run.analysis.order import schedule
 from tvbo.run.analysis.renderers import render_inprocess
-from tvbo.run.study_manifest import analysis_fingerprint, stale_or_missing_analyses
+from tvbo.run.study.manifest import analysis_fingerprint, stale_or_missing_analyses
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref

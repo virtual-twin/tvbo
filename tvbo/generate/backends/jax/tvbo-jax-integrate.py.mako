@@ -5,8 +5,6 @@
 import textwrap
 
 import numpy as np
-import networkx as nx
-from sympy import Symbol
 
 coupling = context.get('coupling')
 integration = experiment.integration
@@ -18,41 +16,7 @@ jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 from tvbo.specify.equations.inlining import referenced_parameters
 read_parameters = [str(name) for name in referenced_parameters(model)]
 
-# Identify output derived vars that depend on dfun arguments (must compute in integrate)
-dfun_args = set(model.coupling_inputs.keys()) | {'t', 'noise', 'stimulus'}
-derived_var_names = list(model.in_dependency_order('derived_variables').keys())
-svars = list(model.state_variables.keys())
-output_vars = list(model.output) if model.output else svars
-G = model.get_dependency_tree()
-
-output_derived_in_integrate = []
-for var_name in output_vars:
-    if var_name in derived_var_names:
-        var_sym = Symbol(var_name)
-        if var_sym in G.nodes():
-            if any(str(a) in dfun_args for a in nx.ancestors(G, var_sym)):
-                output_derived_in_integrate.append(var_name)
-
-# Collect all derived vars needed (dependencies) in topological order
-all_integrate_derived_vars = []
-for var_name in output_derived_in_integrate:
-    var_sym = Symbol(var_name)
-    if var_sym in G.nodes():
-        for anc in nx.ancestors(G, var_sym):
-            anc_name = str(anc)
-            if anc_name in derived_var_names and anc_name not in all_integrate_derived_vars:
-                all_integrate_derived_vars.append(anc_name)
-        if var_name not in all_integrate_derived_vars:
-            all_integrate_derived_vars.append(var_name)
-# Sort topologically
-if all_integrate_derived_vars:
-    subG = G.subgraph([Symbol(n) for n in all_integrate_derived_vars if Symbol(n) in G.nodes()])
-    all_integrate_derived_vars = [str(s) for s in nx.topological_sort(subG) if str(s) in all_integrate_derived_vars]
-
-# Boundaries: a state variable is clamped only when its ``domain`` opts in via
-# enforce == 'clamp' (the legacy ``boundaries`` slot is folded into ``domain``
-# with enforce: clamp by the Dynamics loader). enforce 'none' (default) leaves
-# the trajectory unconstrained, so a domain is pure metadata unless enforced.
+# A state variable is clamped only where its domain states `enforce: clamp`.
 from tvbo.specify.elaboration.values import domain_enforcement
 def _clamp_enforced(sv):
     dom = getattr(sv, "domain", None)
@@ -173,7 +137,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     next_state = _apply_model_events(next_state, params_dfun)
     % endif
 
-% if output_derived_in_integrate:
+% if step_outputs:
     # Compute output derived variables that depend on dfun arguments
     ## Only what the derived-variable and function bodies read: an empty unpack does not parse.
     _p = params_dfun
@@ -196,7 +160,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     % endfor
 
     ## Compute derived variables in dependency order
-    % for dv_name in all_integrate_derived_vars:
+    % for dv_name in step_derived:
     <%
         dv = model.derived_variables[dv_name]
         rendered_eq = jaxcode_obj(dv)
@@ -205,7 +169,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     % endfor
 
     ## Stack output derived vars into array
-    _output_derived = jnp.stack([${', '.join(output_derived_in_integrate)}], axis=0)
+    _output_derived = jnp.stack([${', '.join(step_outputs)}], axis=0)
 % endif
 
 ## Return for scan: carry, result
@@ -225,7 +189,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
     %endif
 % endif
 ## Return for scan: (carry, output) - output may include derived vars
-% if output_derived_in_integrate:
+% if step_outputs:
     % if monitor_node_coupling:
     return (history, next_state), (next_state, cX, _output_derived)
     % else:

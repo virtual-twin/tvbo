@@ -1,4 +1,4 @@
-- Modules nothing used are gone: `tvbo.ontology.config`, `tvbo.ontology.db`, `tvbo.ontology.semanticweb`, `tvbo.ontology.atlas`, `tvbo.classes.parcellation`, `tvbo.plot.network_graph`, `tvbo.plot.analysis` and the first generation of study records in `tvbo.data.db`, with their 31 MB of data and about 90 functions named nowhere in the package, its documentation or its studies. The bibliography is read by `tvbo.data.bibliography`. The curated Gene Ontology tables are kept in `ontology/curation/tvb-go/` of the repository.
+- Modules nothing used are gone: `tvbo.ontology.config`, `tvbo.ontology.db`, `tvbo.ontology.semanticweb`, `tvbo.ontology.atlas`, `tvbo.classes.parcellation`, `tvbo.plot.network_graph`, `tvbo.plot.analysis` and the first generation of study records in `tvbo.data.db`, with their 31 MB of data and about 90 functions named nowhere in the package, its documentation or its studies. The bibliography is read by `tvbo.explore.bibliography`. The curated Gene Ontology tables are kept in `ontology/curation/tvb-go/` of the repository.
 - The `knowledge` extra, whose only reader was `tvbo.ontology.semanticweb`.
 - `TimeSeries.animate`, `plot_eeg`, `plot_power_spectrum` and `compute_normalised_average_power`, copies of what `plot(type="eeg")`, `plot(type="power_spectrum")` and `animate()` of a simulation result draw, and `TimeSeries.compute_dt`, `get_dt`, `get_subspace_by_labels` and `check_identity`.
 - The arguments `weights_kwargs` and `lengths_kwargs` of `Network.plot_overview`, which nothing read.
@@ -6,3 +6,5 @@
 - `ModelingToolkitAdapter.lower`, which is `tvbo.run.analysis.first_order`, and the PyRates helpers `to_pyrates_network_yaml`, `to_pyrates_yaml_string` and `from_pyrates_yaml`, whose circuit is `render("pyrates-yaml")` and which `SimulationExperiment.from_pyrates` reads.
 - `tvbo.explore.ontology.graph.owl2nx_digraph`, which nothing called; `onto2graph` is the graph of the ontology.
 - The `state=` argument of `result.animate(...)`, deprecated for `result.sel(variable=...)`.
+- `TimeSeries.exclude_region`, which nothing called and which failed for a region given by its index; `result.sel(node=...)` selects regions.
+- The keyword arguments of `Network.from_string` and `Network.from_file`, which nothing read.

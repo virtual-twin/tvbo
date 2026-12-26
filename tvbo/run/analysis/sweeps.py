@@ -21,12 +21,12 @@ from tvbo.specify.sources.machines import joined_attrs, with_cell_machines
 
 
 def swept_axes(analysis) -> list:
-    """The axes *analysis* sweeps (:func:`tvbo.run.workflow.axes.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``, or to be the axis :data:`CURATED_AXIS` over the curated functions it invokes.
+    """The axes *analysis* sweeps (:func:`tvbo.run.axes.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``, or to be the axis :data:`CURATED_AXIS` over the curated functions it invokes.
 
     Raises:
         ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, an axis over curated functions on an analysis declaring a form or a ``skips_padding_along`` of its own, or more than one exploration, whose cells no one container could hold.
     """
-    from tvbo.run.workflow.axes import extract_axes
+    from tvbo.run.axes import extract_axes
     from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
 
     name = analysis_name(analysis)

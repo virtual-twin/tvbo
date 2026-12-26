@@ -1,6 +1,6 @@
 """An equation step's axes follow its expression by name, and an axis argument may be a name.
 
-A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.specify.elaboration.dims` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
+A derived observation that reshapes its input (``sum_axis``, ``transpose``, ``matmul``, ``welch``) used to be treated as elementwise, so its result inherited the source's axis names positionally and ``(variable, node)`` binding broke the moment a step dropped an axis. :mod:`tvbo.specify.elaboration.shapes` follows the axes through the expression tree instead, the primitives taking an axis accept the axis's NAME where the operand's axes are known, and the tvboptim backend declares the derived observation's axes from that. Where the axes cannot be followed the observation stays undeclared, for its author to say ``dims:``; a name no axis carries is refused at codegen.
 """
 
 from __future__ import annotations

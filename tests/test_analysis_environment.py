@@ -189,7 +189,7 @@ def test_calls_without_an_environment_run_in_this_process(study, monkeypatch):
 
 
 def _stale(analysis, root):
-    from tvbo.run.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study.manifest import stale_or_missing_analyses
 
     inventory = SimpleNamespace(analyses=[analysis], datasets=None)
     return stale_or_missing_analyses(inventory, root / "derivatives" / "tvbo", root / "Toy2000.yaml")

@@ -220,7 +220,7 @@ def study_names(root: Path | str, layout: StudyLayout | None = None) -> set[str]
 def sibling_study_root(name: str, inside: Path | str) -> Path | None:
     """The root of the study called *name*, resolved from a path inside the tree that holds it.
 
-    A cross-study reference (``tvbo:exp/<study>/exp-N``) names a study rather than a directory, so the name has to be matched against the tree the referring study is itself part of. The search is bounded by :func:`outermost_study_root` and matches on :func:`study_names`, which is the same rule `study_manifest._owning_results_root` applies to a prose binding — the difference is only that this one has no loaded tree to walk and reads the filesystem instead.
+    A cross-study reference (``tvbo:exp/<study>/exp-N``) names a study rather than a directory, so the name has to be matched against the tree the referring study is itself part of. The search is bounded by :func:`outermost_study_root` and matches on :func:`study_names`, which is the same rule `manifest._owning_results_root` applies to a prose binding — the difference is only that this one has no loaded tree to walk and reads the filesystem instead.
 
     Returns ``None`` when *inside* is not part of a study dataset at all: there is then no tree for the name to be resolved within and none for it to contradict, so the caller reads its own results exactly as it did before study segments meant anything.
 

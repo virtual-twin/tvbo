@@ -311,7 +311,7 @@ def usage(
     """
     import json
 
-    from tvbo.generate import templates
+    from tvbo.common import templates
 
     imported, bound = shown if shown is not None else (set(), {})
     values = {"experiment": experiment, "backend": backend, "figure": figure}

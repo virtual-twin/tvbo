@@ -151,7 +151,7 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
     from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.digests import source_digests, table_path
     from tvbo.run.analysis.order import used_cohorts
-    from tvbo.run.study_manifest import analysis_fingerprint
+    from tvbo.run.study.manifest import analysis_fingerprint
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources.containers import locate_analysis_container
     from tvbo.specify.sources.result_records import sidecar_path

@@ -127,7 +127,7 @@ def test_typed_lists_are_frozen_typed_as_before(root, tmp_path):
 
 def test_a_plan_names_a_subject_file_that_is_missing(tmp_path):
     """An experiment that reads no cohort is planned without a subject axis when its subjects cannot be discovered; a subject file that is not there is named instead."""
-    from tvbo.run.workflow.axes import dataset_subject_axis
+    from tvbo.run.axes import dataset_subject_axis
 
     assert dataset_subject_axis(SimulationExperiment(dataset={"dataset_id": "toy"})) is None
     experiment = SimulationExperiment(dataset={"dataset_id": "toy", "subjects_file": str(tmp_path / "gone.txt")})
@@ -138,7 +138,7 @@ def test_a_plan_names_a_subject_file_that_is_missing(tmp_path):
 
 def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     """The staleness digest of an analysis over a cohort is taken from the members the file gives, so a grown list marks its aggregate for a re-run."""
-    from tvbo.run.study_manifest import analysis_fingerprint
+    from tvbo.run.study.manifest import analysis_fingerprint
     from tvbo.specify.datamodel import Dataset
 
     listing = tmp_path / "four.txt"

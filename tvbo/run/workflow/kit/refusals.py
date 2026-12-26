@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tvbo.run.axes import writes_per_subject
 from tvbo.run.study.errors import CELL_ERRORS, StudyRunError
-from tvbo.run.workflow.axes import writes_per_subject
 from tvbo.run.workflow.outputs import gathers
 from tvbo.specify.elaboration.references import of_another_study, reference_experiment
 
@@ -72,7 +72,7 @@ def binds_per_subject(experiment) -> list[str]:
 
 
 def refuse_per_subject_values_without_subjects(experiment) -> None:
-    """Raise, naming the experiment and its sources, where *experiment* binds a value saved per subject (:func:`binds_per_subject`) but runs for no subject of its own (:func:`tvbo.run.workflow.axes.writes_per_subject`), so its rule would find no one value to read on the node."""
+    """Raise, naming the experiment and its sources, where *experiment* binds a value saved per subject (:func:`binds_per_subject`) but runs for no subject of its own (:func:`tvbo.run.axes.writes_per_subject`), so its rule would find no one value to read on the node."""
     sources = binds_per_subject(experiment)
     if sources and not writes_per_subject(experiment):
         raise ValueError(

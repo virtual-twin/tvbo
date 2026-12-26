@@ -127,7 +127,7 @@ class NeuroMLAdapter(BaseAdapter):
 
     def _lems(self, **parts) -> str:
         """A LEMS file of *parts* (``tvbo-lems.xml.mako``)."""
-        from tvbo.generate import templates
+        from tvbo.common import templates
 
         return templates.render(self.TEMPLATE, **parts)
 
@@ -142,7 +142,7 @@ class NeuroMLAdapter(BaseAdapter):
 
     def render_neuroml(self) -> str:
         """The experiment as a NeuroML v2 document: the model as a component type of its own, not as a native NeuroML cell, its component and a network of one cell. `render_lems_wrapper` writes the simulation that runs it."""
-        from tvbo.generate import templates
+        from tvbo.common import templates
 
         document = self._document(one_cell=True)
         blocks = [*document.types, *document.blocks, document.network]
@@ -156,7 +156,7 @@ class NeuroMLAdapter(BaseAdapter):
 
     def render_dynamics(self) -> str:
         """The LEMS file of the model alone, for others to include: the dimensions, the units, its component type and its component."""
-        from tvbo.generate import templates
+        from tvbo.common import templates
 
         document = self._document()
         units = templates.render(

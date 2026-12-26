@@ -29,7 +29,7 @@ def python_source(source, target_class: type[BaseModel]) -> str:
     Returns:
         Python source: the import of every class the expression calls, then one assignment.
     """
-    from tvbo.generate import templates
+    from tvbo.common import templates
     from tvbo.generate.printing.style import format_source
     from tvbo.specify.sources.yaml_loader import load_as_dict, strip_envelope
 

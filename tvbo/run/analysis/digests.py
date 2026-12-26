@@ -265,7 +265,7 @@ def source_digests(analysis, source_dir=None, sha256: str | None = None, targets
     """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.specify.sources.quantities.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
-    from tvbo.run.study_manifest import analysis_fingerprint
+    from tvbo.run.study.manifest import analysis_fingerprint
     from tvbo.specify.sources.quantities import published_quantity
 
     table = slot_of(analysis, "table")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.rateml.utils import KERNEL_NAMES
-from tvbo.generate.formats import VARIABLES
+from tvbo.generate.formats.code_in_record import VARIABLES
 from tvbo.generate.printing.reserved import CKeywordsMixin, refuse_declared_names
 from tvbo.specify.elaboration.nodes import dynamics_library
 from tvbo.specify.equations.dependencies import time_dependent_equations

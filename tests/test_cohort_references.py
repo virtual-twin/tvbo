@@ -23,7 +23,7 @@ from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.execute import run_analyses, run_analysis
 from tvbo.run.analysis.order import used_cohorts
 from tvbo.run.study.errors import StudyRunError
-from tvbo.run.study_manifest import analysis_fingerprint  # noqa: E402
+from tvbo.run.study.manifest import analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
 from tvbo.specify.sources import cohort, dataref
 from tvbo.specify.sources.containers import locate_analysis_container, locate_exp_container
@@ -277,7 +277,7 @@ def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root,
     """A cohort renamed after its container was written is one problem ``verify`` reports for that analysis, not a traceback."""
     from types import SimpleNamespace
 
-    from tvbo.run.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study.manifest import stale_or_missing_analyses
 
     results = tmp_path / "results"
     analyses = _analyses()[:1]

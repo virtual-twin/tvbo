@@ -9,9 +9,9 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+from tvbo.run.axes import dynamics_parameter, is_per_node
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.overrides import apply_overrides, rebuild_invalidated
-from tvbo.run.workflow.axes import dynamics_parameter, is_per_node
 from tvbo.specify.records import keyed_items
 
 logger = logging.getLogger(__name__)

@@ -279,7 +279,7 @@ def test_the_sweep_partials_do_not_respell_the_keypath():
     """
     from pathlib import Path
 
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     src = Path(lookup.get_template("tvbo-tvboptim-sweep.py.mako").filename).read_text()
     assert src.count("axis_keypath(axis)") == 2, "a sweep partial stopped using the shared resolver"

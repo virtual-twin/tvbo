@@ -148,7 +148,7 @@ def test_a_deterministic_run_has_no_run_noise():
 
 
 def test_the_tvb_noise_template_reads_an_nsig_recipe():
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     exp = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}")
     code = lookup.get_template("tvbo-tvb-noise.py.mako").render(experiment=exp)
@@ -156,14 +156,12 @@ def test_the_tvb_noise_template_reads_an_nsig_recipe():
     assert "noise = Additive(nsig=np.array([0.5" in code
 
 
-def test_the_tvboptim_noise_template_reads_an_nsig_recipe():
-    from tvbo.generate.templates import lookup
+@pytest.mark.backend_tvboptim
+def test_the_tvboptim_program_reads_an_nsig_recipe():
+    code = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}").render("tvboptim")
 
-    exp = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}")
-    code = lookup.get_template("tvbo-tvboptim-noise.py.mako").render(experiment=exp)
-
-    assert "sigma = 1.0" in code
-    assert "AdditiveNoise(" in code
+    assert "noise_sigma: float = 1.0," in code
+    assert "AdditiveNoise(sigma=noise_sigma" in code
 
 
 # --------------------------------------------------------------------------- ambiguous result lookups raise

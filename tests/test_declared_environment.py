@@ -120,8 +120,8 @@ def test_the_study_analysis_and_experiment_environments_reach_the_kits_requireme
 )
 def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict, pip: list):
     """Only a ``pypi`` package a run may use is a pip line: a ``dev`` one, needed to build, is not, and an ``optional`` one is. The deprecated ``version`` pins exactly, and the deprecated ``url``, a homepage, is not installed from."""
+    from tvbo.run.requirements import required
     from tvbo.run.workflow.planner import WorkflowPlan
-    from tvbo.run.workflow.requirements import required
     from tvbo.specify.datamodel.pydantic import SoftwareRequirement
 
     plan = WorkflowPlan.__new__(WorkflowPlan)
@@ -138,7 +138,7 @@ def test_a_run_records_every_declared_package(recipe: Path):
 
 
 def _packages(owner) -> list[str]:
-    from tvbo.run.workflow.requirements import declared_requirements
+    from tvbo.run.requirements import declared_requirements
 
     return [r["package"] for r in declared_requirements(owner)]
 
@@ -164,7 +164,7 @@ def test_a_provenance_record_is_not_a_declaration():
 
 def test_an_analysis_run_in_an_interpreter_of_its_own_asks_this_one_for_none_of_its_packages():
     """An environment that names its own interpreter holds the packages it lists, so neither the kit nor the up-front check asks this interpreter for them."""
-    from tvbo.run.workflow.requirements import unmet_requirements
+    from tvbo.run.requirements import unmet_requirements
 
     interpreter = {
         "name": "r-env",
@@ -206,7 +206,7 @@ def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_
     ids=["installed", "version-met", "version-excluded", "absent", "optional", "dev-role", "not-a-specifier", "not-pip"],
 )
 def test_a_declared_pip_package_is_unmet_when_absent_or_at_an_excluded_version(declared: dict, unmet: list):
-    from tvbo.run.workflow.requirements import unmet_requirements
+    from tvbo.run.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(key="Needs", environment={"name": "needs", "requirements": [declared]})
     assert unmet_requirements(study) == unmet
@@ -214,7 +214,7 @@ def test_a_declared_pip_package_is_unmet_when_absent_or_at_an_excluded_version(d
 
 def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run():
     """A kit installs the requirements an experiment's ``workflow`` block sets in place of the declared ones, so the check asks for those."""
-    from tvbo.run.workflow.requirements import unmet_requirements
+    from tvbo.run.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(
         key="Needs",
@@ -226,7 +226,7 @@ def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run
 
 def test_the_requirements_an_analysis_workflow_block_sets_are_asked_for_as_the_kit_installs_them():
     """A kit installs the requirements an analysis's ``workflow`` block sets beside the experiments', so the check asks for those too."""
-    from tvbo.run.workflow.requirements import unmet_requirements
+    from tvbo.run.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(
         key="Needs",
@@ -292,7 +292,7 @@ def test_an_experiment_run_directly_asks_for_its_packages():
 
 def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypatch):
     """A study checks the packages its run needs up front, and its ``workflow`` may replace those an experiment declares, so an experiment the study runs does not ask for its own again."""
-    from tvbo.run.study.requirements import declared_checked
+    from tvbo.run.requirements import declared_checked
 
     experiment = _needing_absent_package()
     monkeypatch.setattr("tvbo.run.experiment.run", lambda *a, **k: "ran")

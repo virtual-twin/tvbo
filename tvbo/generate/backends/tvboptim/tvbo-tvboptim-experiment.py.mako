@@ -135,7 +135,7 @@ state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, as finite clamped bounds wrap it in BoundedSolver.
 noise_cov = get_noise_covariance(model, experiment)
 
-# Resolved by TvboptimAdapter.resolve_couplings, in Python — see tvbo/generate/backends/tvboptim.py.
+# Resolved by TvboptimAdapter.resolve_couplings, in Python (tvbo/generate/backends/tvboptim/adapter.py).
 all_couplings = context['all_couplings']
 
 # External-input scope keys for the shared dotted-ref resolver AND for exploration/free-parameter axes: a swept or fitted `<event>.<param>` writes to `state.external.<event>.<param>`, where the emitted ExternalInput reads it, not to `state.dynamics`. Resolved here because `parameter_keypath` needs it from its first caller onwards.

@@ -171,13 +171,6 @@ class TimeSeries(Pytree):
             sv_data = np.expand_dims(sv_data, 1)
         return self.duplicate(data=sv_data, labels_dimensions=subspace_labels_dimensions)
 
-    def _get_indices_for_labels(self, list_of_labels):
-        list_of_indices_for_labels = []
-        for label in list_of_labels:
-            space_index = np.where(self.space_labels == label)[0][0]
-            list_of_indices_for_labels.append(space_index)
-        return list_of_indices_for_labels
-
     def _check_space_indices(self, list_of_index):
         n_space = self.data.shape[2]
         for idx in list_of_index:
@@ -494,25 +487,6 @@ class TimeSeries(Pytree):
         ts_subset.time = self.time[start_index:end_index]
         ts_subset.data = self.data[start_index:end_index]
         return ts_subset
-
-    def exclude_region(self, region):
-        """Return a copy with one region removed.
-
-        Args:
-            region: The region to drop, given either as an integer index along the spatial axis or as a region label.
-
-        Returns:
-            A new `TimeSeries` without the specified region.
-        """
-        if isinstance(region, int):
-            region_index = region
-        else:
-            region_index = self.get_region_index(region)
-        data = np.delete(self.data, region_index, axis=2)
-        labels_dimensions = deepcopy(self.labels_dimensions)
-        if "Region" in labels_dimensions:
-            labels_dimensions["Region"].remove(region)
-        return self.duplicate(data=data, labels_dimensions=labels_dimensions)
 
     def calculate_frequency(self, state_variable=None, region=0, mode=0) -> float:
         """Calculate the dominant frequency of the time series data using FFT.

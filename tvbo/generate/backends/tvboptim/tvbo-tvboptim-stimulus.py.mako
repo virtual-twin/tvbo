@@ -24,6 +24,15 @@ Design:
 - Spatial weighting: regions + weighting define per-node amplitude masks
 - Parameters: event parameters become class DEFAULT_PARAMS
 </%doc>
+<%def name="node_mask(nodes, weights)" filter="trim">
+## What each node receives of an event: the weight of a node it names, 1 where it weights none, and all nodes alike where it names none.
+<% weighted = list(zip(nodes, weights or [1.0] * len(nodes))) %>
+% if weighted:
+jnp.zeros(network.graph.n_nodes).at[jnp.array([${', '.join(str(node) for node, _ in weighted)}])].set(jnp.array([${', '.join(str(float(weight)) for _, weight in weighted)}]))
+% else:
+jnp.ones(network.graph.n_nodes)
+% endif
+</%def>
 <%
 from tvbo.generate.printing.code import render_expression
 
@@ -247,15 +256,7 @@ class ${class_name}(AbstractExternalInput):
 
     def prepare(self, network, dt: float):
         _n = network.graph.n_nodes
-        % if has_spatial:
-        _mask = jnp.zeros(_n)
-        _regions = [${', '.join(str(r) for r in ev_regions)}]
-        _weights = [${', '.join(str(float(w)) for w in ev_weighting) if ev_weighting else ', '.join('1.0' for _ in ev_regions)}]
-        for _r, _w in zip(_regions, _weights):
-            _mask = _mask.at[_r].set(_w)
-        % else:
-        _mask = jnp.ones(_n)
-        % endif
+        _mask = ${node_mask(ev_regions, ev_weighting)}
         input_data = Bunch(mask=_mask, dt=dt)
         # armed / trigger time / previous (direction-adjusted) condition / step
         # counter — per node. cond_prev starts at +inf so (cond_prev < 0) is False
@@ -327,15 +328,7 @@ class ${class_name}(AbstractExternalInput):
                 "stimulus ${ev_name}: the recording has %d channels for %d nodes; declare `channel`, the column "
                 "each node plays." % (_n_channels, _n)
             )
-        % if has_spatial:
-        _mask = jnp.zeros(_n)
-        _regions = [${', '.join(str(r) for r in ev_regions)}]
-        _weights = [${', '.join(str(float(w)) for w in ev_weighting) if ev_weighting else ', '.join('1.0' for _ in ev_regions)}]
-        for _r, _w in zip(_regions, _weights):
-            _mask = _mask.at[_r].set(_w)
-        % else:
-        _mask = jnp.ones(_n)
-        % endif
+        _mask = ${node_mask(ev_regions, ev_weighting)}
         return Bunch(mask=_mask), Bunch()
 
     def compute(self, t, state, input_data, input_state, params):
@@ -395,16 +388,7 @@ class ${class_name}(DataInput):
             input_data, input_state = super().prepare(network, dt)
         finally:
             self.params.pop("interpolation_type")
-        % if has_spatial:
-        _mask = jnp.zeros(network.graph.n_nodes)
-        _regions = [${', '.join(str(r) for r in ev_regions)}]
-        _weights = [${', '.join(str(float(w)) for w in ev_weighting) if ev_weighting else ', '.join('1.0' for _ in ev_regions)}]
-        for _r, _w in zip(_regions, _weights):
-            _mask = _mask.at[_r].set(_w)
-        % else:
-        _mask = jnp.ones(network.graph.n_nodes)
-        % endif
-        input_data.mask = _mask
+        input_data.mask = ${node_mask(ev_regions, ev_weighting)}
         input_data.t_lo = self.params.times[0]
         input_data.t_hi = self.params.times[-1]
         return input_data, input_state
@@ -470,12 +454,7 @@ class ${class_name}(AbstractExternalInput):
         return Bunch(masks=_masks), Bunch()
         % endif
         % elif has_spatial:
-        # Spatial weighting mask: stimulus applied to specific regions
-        _mask = jnp.zeros(network.graph.n_nodes)
-        _regions = [${', '.join(str(r) for r in ev_regions)}]
-        _weights = [${', '.join(str(float(w)) for w in ev_weighting) if ev_weighting else ', '.join('1.0' for _ in ev_regions)}]
-        for _r, _w in zip(_regions, _weights):
-            _mask = _mask.at[_r].set(_w)
+        _mask = ${node_mask(ev_regions, ev_weighting)}
         % if is_stochastic:
         return Bunch(mask=_mask, u=_u), Bunch()
         % else:

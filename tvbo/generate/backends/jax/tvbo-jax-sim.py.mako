@@ -5,8 +5,6 @@
     # For rendering model objects (DerivedParameter, DerivedVariable, etc.)
     jaxcode_obj = lambda obj: experiment.dynamics.render_equation(obj, format='jax')
     import numpy as np
-    import networkx as nx
-    from sympy import Symbol
 
     integration = experiment.integration if hasattr(experiment, 'integration') else None
     # Per-state sigma from experiment as a fallback; runtime can override via state.noise.sigma_vec
@@ -31,58 +29,10 @@
     svars = list(model.state_variables.keys())
     svars_is_vois = svars == vois
 
-    # Identify output derived variables that depend on dfun arguments (coupling, t, noise, stimulus)
-    # These must be computed inside integrate and returned as part of scan output
-    dfun_args = set(model.coupling_inputs.keys()) | {'t', 'noise', 'stimulus'}
-    derived_var_names = list(model.in_dependency_order('derived_variables').keys())
     derived_param_names = list(model.in_dependency_order('derived_parameters').keys())
     param_names = [p.name for p in model.parameters.values()]
     output_vars = list(model.output) if model.output else svars
     has_output = len(output_vars) > 0
-
-    # Get dependency graph
-    G = model.get_dependency_tree()
-
-    # Categorize output derived vars: those needing integrate vs those computable from trace
-    output_derived_in_integrate = []  # Must be computed in integrate (depend on coupling/t/noise)
-    output_derived_from_trace = []    # Can be computed post-hoc from trace
-
-    for var_name in output_vars:
-        if var_name in derived_var_names:
-            var_sym = Symbol(var_name)
-            if var_sym in G.nodes():
-                ancestors = nx.ancestors(G, var_sym)
-                dfun_deps = [str(a) for a in ancestors if str(a) in dfun_args]
-                if dfun_deps:
-                    output_derived_in_integrate.append(var_name)
-                else:
-                    output_derived_from_trace.append(var_name)
-            else:
-                output_derived_from_trace.append(var_name)
-
-    # Collect ALL derived variables needed in integrate (in dependency order)
-    all_integrate_derived_vars = []
-    for var_name in output_derived_in_integrate:
-        var_sym = Symbol(var_name)
-        if var_sym in G.nodes():
-            ancestors = nx.ancestors(G, var_sym)
-            for anc in ancestors:
-                anc_name = str(anc)
-                if anc_name in derived_var_names and anc_name not in all_integrate_derived_vars:
-                    all_integrate_derived_vars.append(anc_name)
-            if var_name not in all_integrate_derived_vars:
-                all_integrate_derived_vars.append(var_name)
-
-    # Sort by topological order
-    if all_integrate_derived_vars:
-        all_syms = [Symbol(n) for n in all_integrate_derived_vars]
-        subG = G.subgraph([s for s in all_syms if s in G.nodes()])
-        try:
-            topo_order = list(nx.topological_sort(subG))
-            all_integrate_derived_vars = [str(s) for s in topo_order if str(s) in all_integrate_derived_vars]
-        except:
-            pass
-
 %>
 
 import logging
@@ -193,7 +143,7 @@ def ${"integrated" if n_transient else "kernel"}(state):
     latest_carry, res = jax.lax.scan(op, ics, (time_steps, noise))
 
     ## Extract trace and derived vars from scan output
-    % if output_derived_in_integrate:
+    % if step_outputs:
     ## Integrate returned (next_state, _output_derived) or (next_state, cX, _output_derived)
         % if monitor_node_coupling:
     trace, node_coupling, output_derived = res
@@ -205,17 +155,13 @@ def ${"integrated" if n_transient else "kernel"}(state):
     % endif
 
     ## Apply output transformations - output is the declarative specification
-    <%
-    # svars and output_vars already computed at top of template
-    # output_derived_in_integrate and output_derived_from_trace also already computed
-    %>
     % if has_output:
-    % if (output_derived_from_trace or output_derived_in_integrate) and (param_names + derived_param_names):
+    % if (trace_outputs or step_outputs) and (param_names + derived_param_names):
     ## Need parameters for derived variable computations; an empty unpack does not parse.
     ${", ".join(param_names + derived_param_names)} = p.${", p.".join(param_names + derived_param_names)}
     % endif
 
-    % if output_derived_from_trace:
+    % if trace_outputs:
     ## Extract state variables from trace for computing derived vars that don't need coupling
     % for i, svar in enumerate(svars):
     ${svar} = trace[:, [${i}], :]
@@ -230,30 +176,7 @@ def ${"integrated" if n_transient else "kernel"}(state):
     % endfor
 
     ## Compute derived vars that only depend on state vars (can be done from trace)
-    <%
-    # Get dependency-ordered list of needed derived vars for output_derived_from_trace
-    trace_derived_deps = []
-    for var_name in output_derived_from_trace:
-        var_sym = Symbol(var_name)
-        if var_sym in G.nodes():
-            ancestors = nx.ancestors(G, var_sym)
-            for anc in ancestors:
-                anc_name = str(anc)
-                if anc_name in derived_var_names and anc_name not in trace_derived_deps:
-                    trace_derived_deps.append(anc_name)
-            if var_name not in trace_derived_deps:
-                trace_derived_deps.append(var_name)
-    # Sort by topo order
-    if trace_derived_deps:
-        all_syms = [Symbol(n) for n in trace_derived_deps]
-        subG = G.subgraph([s for s in all_syms if s in G.nodes()])
-        try:
-            topo_order = list(nx.topological_sort(subG))
-            trace_derived_deps = [str(s) for s in topo_order if str(s) in trace_derived_deps]
-        except:
-            pass
-    %>
-    % for dv_name in trace_derived_deps:
+    % for dv_name in trace_derived:
     <%
         dv = experiment.dynamics.derived_variables[dv_name]
         rendered_eq = jaxcode_obj(dv)
@@ -262,9 +185,9 @@ def ${"integrated" if n_transient else "kernel"}(state):
     % endfor
     % endif
 
-    % if output_derived_in_integrate:
+    % if step_outputs:
     ## Extract output derived vars computed in integrate (from scan output)
-    % for i, var_name in enumerate(output_derived_in_integrate):
+    % for i, var_name in enumerate(step_outputs):
     ${var_name} = output_derived[:, ${i}:${i+1}, :]
     % endfor
     % endif

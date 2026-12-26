@@ -151,6 +151,14 @@ def refuse_circular_bindings(study) -> None:
                     stack.append((after, [*path, after]))
 
 
+def experiment_key(exp: Any) -> str:
+    """The canonical short key for an experiment.
+
+    An explicit ``key`` if set, else its ``id`` (the usual identifier, e.g. ``40``), else ``name``. Used for job names, result stems, and kit paths so they read ``…-40`` rather than a generic fallback — one source of truth shared by every emitter. :func:`experiment_ids` is the wider *match* set ``--experiment`` selects by.
+    """
+    return str(getattr(exp, "key", None) or getattr(exp, "id", None) or getattr(exp, "name", None) or "experiment")
+
+
 def experiment_ids(exp: Any) -> set[str]:
     """The identifiers an experiment can be selected by.
 

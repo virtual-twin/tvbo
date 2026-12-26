@@ -10,12 +10,10 @@ import subprocess
 from pathlib import Path
 
 from tvbo.run.study.errors import StudyRunError
-from tvbo.run.workflow.kit.names import ARTEFACT_NAME, rule_key
+from tvbo.run.workflow.engines import ENGINES
+from tvbo.run.workflow.kit.names import rule_key
 
 logger = logging.getLogger(__name__)
-
-
-LAUNCHER = {"slurm": "sbatch", "snakemake": "snakemake", "nextflow": "nextflow"}
 
 
 def resolve_launcher(name: str) -> str | None:
@@ -44,7 +42,7 @@ def datalad_launcher() -> str:
 
 def _experiment_targets(kit_dir: Path, experiment: str) -> list:
     """Map a ``--experiment`` selector (``'41,50'``) to a study kit's Snakemake rule targets (``exp_41 exp_50``), so ONE full-study pack runs any subset of its experiments at submit time. Validated against the kit's Snakefile — a typo or an experiment not in the pack fails here, not with an opaque Snakemake ``MissingRuleException`` mid-run."""
-    snakefile = kit_dir / ARTEFACT_NAME["snakemake"]
+    snakefile = kit_dir / ENGINES["snakemake"].artefact
     if not snakefile.is_file():
         raise StudyRunError(f"--experiment needs the kit's {snakefile.name} to validate against, and {kit_dir} has none.")
     # Rules emit as `exp_<key>` (standalone kit) or `<study>_exp_<key>` (study pack); a fanned experiment's rule carries the fan's wildcards, so its `_gather` rule is the target.
@@ -83,8 +81,10 @@ def _execute_engine_artefact(
     Runs from the artefact's own directory so the generated script can use the relative ``spec/`` and ``scripts/`` paths of an emitted kit. *slurm_array* restricts a Slurm submission to an index or range (``'0'`` for a single smoke task, ``'0-3'`` for four); ignored for non-Slurm engines. *dry_run* asks the engine to resolve and report the work without running or queueing it — each engine spells that differently, so it maps to the engine's own flag.
     *profile* (Snakemake only) overrides the kit's shipped ``profile/`` with a named or path profile — e.g. a site profile like ``cubi-v1`` that carries the cluster's canonical executor config; the Snakefile's per-rule ``resources:`` apply on top of whichever profile is used. *cores* (Snakemake only) forces a LOCAL run on that many cores (``'all'`` for every core), overriding only the profile's executor — its container/bind/retry settings still apply — the native local-testing path; the SAME kit submits to the scheduler on HPC when *cores* is unset.
     """
+    if engine not in ENGINES:
+        raise StudyRunError(f"unsupported engine {engine!r}; expected {'|'.join(ENGINES)}")
     # Resolve to an absolute launcher so a venv-installed console script is found even when that venv's bin/ is not on PATH (see :func:`resolve_launcher`).
-    exe = resolve_launcher(LAUNCHER.get(engine, "")) or LAUNCHER.get(engine, "")
+    exe = resolve_launcher(ENGINES[engine].launcher) or ENGINES[engine].launcher
     if experiment and engine != "snakemake":
         raise StudyRunError(f"--experiment selects experiments from a snakemake study kit; this is a {engine!r} kit.")
     if engine == "slurm":
@@ -115,8 +115,6 @@ def _execute_engine_artefact(
         cmd = [exe, "run", artefact.name]
         if dry_run:
             cmd.append("-preview")
-    else:
-        raise StudyRunError(f"unsupported engine {engine!r}; expected {'|'.join(ARTEFACT_NAME)}")
     # Select the frozen-vs-spec code source for this run by exporting TVBO_CODE_SOURCE into the engine's environment; each rule's shell reads it (default = the kit's emit-time default). Inherited by a local run and by any executor that forwards the environment.
     env = None
     if code_source is not None:
@@ -149,7 +147,7 @@ def execute_emitted(
     else:
         _execute_engine_artefact(
             engine,
-            out_dir / ARTEFACT_NAME[engine],
+            out_dir / ENGINES[engine].artefact,
             slurm_array=slurm_array,
             dry_run=dry_run,
             profile=profile,
@@ -172,7 +170,7 @@ def _submit_slurm_chain(out_dir: Path, *, slurm_array: str | None = None, code_s
         cmd.append(f"--export=ALL,TVBO_CODE_SOURCE={code_source}")
         env = {**os.environ, "TVBO_CODE_SOURCE": code_source}
         logger.info(f"code source: TVBO_CODE_SOURCE={code_source}")
-    cmd.append(ARTEFACT_NAME["slurm"])
+    cmd.append(ENGINES["slurm"].artefact)
     logger.info("$ " + " ".join(shlex.quote(c) for c in cmd))
     res = subprocess.run(cmd, check=True, cwd=out_dir, capture_output=True, text=True, env=env)
     job_id = (res.stdout or "").strip().split(";")[0]
@@ -192,9 +190,9 @@ def detect_engine_from_kit(kit_dir: Path) -> str | None:
 
     A kit carries exactly one engine artefact (``run.sbatch`` / ``Snakefile`` / ``main.nf``); its presence names the engine to submit with.
     """
-    for engine, artefact in ARTEFACT_NAME.items():
-        if (kit_dir / artefact).exists():
-            return engine
+    for name, engine in ENGINES.items():
+        if (kit_dir / engine.artefact).exists():
+            return name
     return None
 
 
@@ -272,7 +270,9 @@ def resolve_kit_dir(kit: Path, force: bool = False, dest_override: Path | None =
             return d
     if detect_engine_from_kit(dest):  # artefact sat at the archive root
         return dest
-    raise StudyRunError(f"{kit} did not contain an engine artefact ({', '.join(ARTEFACT_NAME.values())}).")
+    raise StudyRunError(
+        f"{kit} did not contain an engine artefact ({', '.join(engine.artefact for engine in ENGINES.values())})."
+    )
 
 
 def provision_env_layer(kit: Path, *, dry_run: bool) -> None:

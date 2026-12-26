@@ -713,8 +713,8 @@ def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_hold
 
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
+    from tvbo.run.study.manifest import stale_or_missing_analyses
     from tvbo.run.study.run import run_study
-    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")

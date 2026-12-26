@@ -42,7 +42,7 @@ def skipped_axes(analysis) -> list[str]:
 
     Refused, naming the analysis: an entry naming an argument whose text its ``value`` does not write, one read through ``used:``, swept or left to the callable's default, since the axis would be known only once the argument is read.
     """
-    from tvbo.run.workflow.axes import extract_axes
+    from tvbo.run.axes import extract_axes
 
     declared = [str(entry) for entry in as_list(slot_of(analysis, "skips_padding_along"))]
     if not declared:

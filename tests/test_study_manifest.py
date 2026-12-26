@@ -13,7 +13,7 @@ import xarray as xr
 import tvbo
 from tvbo.report.figures.captions import compose_caption
 from tvbo.report.figures.render import render_figures
-from tvbo.run import study_manifest as I
+from tvbo.run.study import manifest as I
 
 
 def _write_container(root: Path, name: str, var: str, value) -> None:
@@ -650,7 +650,7 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
 
     Emitting anyway reported numbers the run did not produce, and exited 0. Every study's run reports whether its analysis stage held, and a tree run must act on that.
     """
-    from tvbo.run import study_manifest
+    from tvbo.run.study import manifest as study_manifest
     from tvbo.run.study.errors import StudyRunError
     from tvbo.run.study.run import run_tree
 

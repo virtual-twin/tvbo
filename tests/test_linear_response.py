@@ -62,7 +62,7 @@ def _weights():
 
 
 def _render(defname, **kwargs):
-    from tvbo.generate import templates
+    from tvbo.common import templates
 
     return templates.lookup.get_template("_linear_response.py.mako").get_def(defname).render(**kwargs)
 

@@ -6,25 +6,17 @@ import shlex
 from dataclasses import dataclass, field
 from typing import Any
 
-from tvbo.run.workflow.axes import (
-    SweepAxis,
-    dataset_subject_axis,
-    experiment_key,
-    extract_axes,
-    narrowed_subjects,
-    per_subject_in_study,
-    place_axes,
-    read_cells,
-    refuse_whole_run_placement,
-)
+from tvbo.run.axes import SweepAxis, dataset_subject_axis, extract_axes, narrowed_subjects
+from tvbo.run.requirements import pip_spec, required
+from tvbo.run.study.selection import per_subject_in_study
 from tvbo.run.workflow.config import Overrides, accelerator, engine_resources, merge_workflow_spec, requests_gpu
 from tvbo.run.workflow.containers import run_container
 from tvbo.run.workflow.outputs import cohort_file_names
-from tvbo.run.workflow.requirements import pip_spec, required
+from tvbo.run.workflow.placement import place_axes, read_cells, refuse_whole_run_placement
 from tvbo.run.workflow.resources import gpu_where_asked
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.elaboration.features import effective_backend, refuse_unoffered_method
-from tvbo.specify.elaboration.references import refuse_per_subject_reads_on_device, result_dependencies
+from tvbo.specify.elaboration.references import experiment_key, refuse_per_subject_reads_on_device, result_dependencies
 from tvbo.specify.records import as_list, deep_merge
 
 

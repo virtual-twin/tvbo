@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import logging
 
+from tvbo.run.axes import SUBJECT_AXIS
+from tvbo.run.requirements import required
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import analysis_iri
 from tvbo.run.workflow.containers import run_container
 from tvbo.run.workflow.kit.figures import analyses_read
 from tvbo.run.workflow.kit.frozen import reads_transform
 from tvbo.run.workflow.kit.names import rule_key
-from tvbo.run.workflow.outputs import SUBJECT_AXIS, analysis_cell_relpath, gathers
+from tvbo.run.workflow.outputs import analysis_cell_relpath, gathers
 from tvbo.run.workflow.planner import analysis_plan
-from tvbo.run.workflow.requirements import required
 from tvbo.specify.records import as_list, slot_of
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ def kit_analyses(
 
     A conversion is no rule: it runs when the kit is built, so a rule that reads it reads its container, and the kit stages each one its rules, its experiments (*read*, the names their :meth:`SimulationExperiment.referenced_analyses` give) or the study's figures (:func:`tvbo.run.workflow.kit.figures.analyses_read`) read, and no other, so a table only the report reads needs no file where the kit is built. Each is ``{rule_name, iri, output}`` with ``rule_name`` None, the entry an experiment or a figure reading it binds (:func:`tvbo.run.workflow.outputs.rule_output_expr`). A staged table whose axes the result of an experiment or an analysis labels (``TableIndex.labels``, :func:`~tvbo.run.analysis.order.dependencies`) is fatal: the kit computes or stages that result, so the table could be converted only after it, on a node that holds no table, and a conversion now would read the result this machine holds, which its digest does not cover. An analysis whose arguments name a foreign file (:func:`~tvbo.run.analysis.digests.foreign_files`) stays out with every rule that reads it, and a warning names them and the conversion to read instead. An analysis that reads anything else (:func:`~tvbo.run.analysis.order.reads_outside_study`, an experiment the kit leaves out, or one whose fanned cells the kit does not gather, :func:`tvbo.run.workflow.outputs.gathers`) stays out, and an experiment of the kit that reads it is staged its container as before.
 
-    *key_of* maps each spelling an experiment answers to (:func:`tvbo.specify.elaboration.references.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.recording.analysis_iri` of *owner*, :func:`tvbo.run.study.recording.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`reads_transform`), its block for the kit's *engine* under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.planner.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.containers.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.workflow.requirements.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.outputs.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
+    *key_of* maps each spelling an experiment answers to (:func:`tvbo.specify.elaboration.references.experiment_ids`) to its kit key. Each rule is ``{rule_name, iri, output, experiments, analyses, reads_transform, block, retries, container, requirements, axes, gathers, cell_output}``: its rule name under *rule_prefix*, as the experiments' are, the IRI its container is recorded under (:func:`tvbo.run.study.recording.analysis_iri` of *owner*, :func:`tvbo.run.study.recording.study_id`), its container's file name, the kit keys of the experiments it waits for, the file names of the analysis containers it reads, staged conversions among them, whether it or a transient analysis it recomputes may read a ``used:`` transform, through a network it names too (:func:`reads_transform`), its block for the kit's *engine* under its workflow block, the ``--set`` *overrides* and the block the kit's *profile* takes its defaults from (:func:`tvbo.run.workflow.planner.analysis_plan`), the retries and the image (:func:`tvbo.run.workflow.containers.run_container`) that workflow sets, the ``requirements`` it sets, which the kit's one environment then holds (:func:`tvbo.run.requirements.kit_requirements`), the axes of its sweep it fans into one rule per cell, whether a gather rule then lays the cells out into the container (:func:`tvbo.run.workflow.outputs.gathers`), and the path under the kit's results its rule writes: the container, or, when it fans any axis, each cell's.
     """
     from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.digests import foreign_files

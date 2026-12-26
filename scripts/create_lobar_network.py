@@ -45,6 +45,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import subprocess
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -875,7 +876,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from tvbo.specify.methods.network.connectome import ensure_mrtrix, run_tck2connectome
+    from tvbo.specify.methods.network.connectome import ensure_mrtrix, tck2connectome_commands
 
     args = parse_args()
 
@@ -927,13 +928,8 @@ def main() -> None:
             print(f"[skip] Using cached CSVs from {workdir}")
         else:
             print("[run ] tck2connectome (weights + lengths) ...")
-            run_tck2connectome(
-                args.tractogram,
-                atlas_nii,
-                weights_csv,
-                lengths_csv,
-                assignments_csv,
-            )
+            for command in tck2connectome_commands(args.tractogram, atlas_nii, weights_csv, lengths_csv, assignments_csv):
+                subprocess.run(command, check=True)
 
         # Parse matrices — tck2connectome outputs N_labels × N_labels CSV where N_labels = max(atlas_label). Our lobar atlas has labels 1..17 so the matrix is 17×17, but tck2connectome may pad to max_label.
         raw_weights = np.loadtxt(weights_csv, delimiter=",")

@@ -10,9 +10,10 @@ from collections.abc import Mapping
 import jax
 import numpy as np
 
+from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
 from tvbo.generate.backends.rateml.cuda import run_cuda
-from tvbo.generate.backends.tvboptim.adapter import is_heterogeneous, record_heterogeneous
+from tvbo.generate.backends.tvboptim.adapter import record_heterogeneous
 from tvbo.generate.formats import refuse_code_in_record, resolve
 from tvbo.generate.parts import alone
 from tvbo.run import inputs, integrate
@@ -61,7 +62,7 @@ def run(
 
 def record(experiment, backend: str, /, code=None, results_root=None, initial_conditions=None, **options) -> Mapping:
     """What *backend* records of the elaborated *experiment*, before it is labelled: by its engine, or by the runtime of its program."""
-    if backend == "tvboptim" and is_heterogeneous(experiment):
+    if backend == "tvboptim" and BaseAdapter(experiment).is_heterogeneous():
         return _heterogeneous_tvboptim(experiment, results_root, **options)
     if backend in ENGINES:
         return ENGINES[backend](experiment, **options)

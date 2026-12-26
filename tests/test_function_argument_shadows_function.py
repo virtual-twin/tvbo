@@ -110,7 +110,7 @@ def _inline_function():
 
 
 def _function_body_only():
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     body = lookup.get_template("function-def.mako").get_def("function_body_only")
     code = body.render(func=_shadowing(), format="numpy", user_functions=SHADOWED).strip()

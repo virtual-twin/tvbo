@@ -8,8 +8,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.requirements import declared_requirements
 from tvbo.run.study.options import RunOptions
-from tvbo.run.workflow.requirements import declared_requirements
 from tvbo.specify.elaboration.analyses import analysis_refs
 from tvbo.specify.sources.study_layout import spec_base, spec_file
 

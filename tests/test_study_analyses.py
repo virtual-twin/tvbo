@@ -133,7 +133,7 @@ def test_a_transient_analysis_feeds_its_reader_and_leaves_nothing_under_the_stud
 
 def test_a_transient_analysis_is_neither_missing_nor_stale(tmp_path, calls):
     """The manifest's staleness pass skips it: there is no container to be missing, and its readers re-run it."""
-    from tvbo.run.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study.manifest import stale_or_missing_analyses
 
     table = _analysis("table", "spectrum", {"n": {"value": 5}}, persist=False)
     reduction = _analysis("total", "total", {"power": {"used": {"analysis": "table", "output": "power"}}})

@@ -210,7 +210,7 @@ def test_no_codegen_site_hardcodes_the_scope_prefixes():
     """
     from pathlib import Path
 
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     src = Path(lookup.get_template("tvbo-tvboptim-experiment.py.mako").filename).read_text()
     assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"

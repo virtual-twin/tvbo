@@ -10,15 +10,15 @@ from typing import Annotated, Any
 import typer
 
 from tvbo.cli import _common
+from tvbo.run.axes import gathered_axes
 from tvbo.run.study.recording import (
     provenance_ctx,
     record_gathered,
 )
 from tvbo.run.study.selection import import_code_modules, runtime_experiment, select_experiments
-from tvbo.run.workflow.axes import experiment_key, gathered_axes
 from tvbo.run.workflow.config import Overrides
+from tvbo.run.workflow.engines import ENGINES
 from tvbo.run.workflow.kit.launch import (
-    LAUNCHER,
     array_spec,
     detect_engine_from_kit,
     execute_emitted,
@@ -28,7 +28,6 @@ from tvbo.run.workflow.kit.launch import (
     resolve_launcher,
 )
 from tvbo.run.workflow.kit.names import (
-    ARTEFACT_NAME,
     kits_root,
 )
 from tvbo.run.workflow.kit.nextflow import NextflowKit
@@ -39,6 +38,7 @@ from tvbo.run.workflow.kit.written import (
 )
 from tvbo.run.workflow.planner import plan_under
 from tvbo.specify.datamodel import Backend
+from tvbo.specify.elaboration.references import experiment_key
 from tvbo.specify.records import coerce_value
 from tvbo.specify.sources.study_layout import spec_file
 
@@ -101,18 +101,13 @@ def _resolve_study_and_experiment(spec: str, experiment_arg: str | None):
 
     Returns ``(study_obj_or_none, experiment_obj, study_key)``. A study with several experiments must be narrowed to exactly one with ``--experiment``: the engine never silently picks the first.
     """
-    study, obj, study_key = _load_spec(spec)
-    if study is None:
-        return None, obj, study_key
-    records = select_experiments(study, experiment_arg)
-    if not records:
-        _common.die(f"Study {spec!r} has no experiments.")
-    if len(records) > 1:
-        ids = ", ".join(sorted(experiment_key(e) for e in records))
+    study, experiments, study_key = _study_experiments(spec, experiment_arg)
+    if len(experiments) > 1:
+        ids = ", ".join(sorted(experiment_key(e) for e in experiments))
         _common.die(
-            f"Study {spec!r} has {len(records)} experiments ({ids}); a single-kit engine will not silently pick the first.\nEmit the WHOLE study as one pipeline with `tvbo workflow snakemake <spec>` or `tvbo workflow nextflow <spec>` (no --experiment), or pass `--experiment <id>` to emit exactly one."
+            f"Study {spec!r} has {len(experiments)} experiments ({ids}); a single-kit engine will not silently pick the first.\nEmit the WHOLE study as one pipeline with `tvbo workflow snakemake <spec>` or `tvbo workflow nextflow <spec>` (no --experiment), or pass `--experiment <id>` to emit exactly one."
         )
-    return study, runtime_experiment(study, records[0]), study_key
+    return study, experiments[0], study_key
 
 
 def _study_experiments(spec: str, experiment: str | None):
@@ -123,11 +118,10 @@ def _study_experiments(spec: str, experiment: str | None):
     study, obj, study_key = _load_spec(spec)
     if study is None:
         return None, [obj], study_key
-    return (
-        study,
-        [runtime_experiment(study, r) for r in select_experiments(study, experiment)],
-        study_key,
-    )
+    records = select_experiments(study, experiment)
+    if not records:
+        _common.die(f"Study {spec!r} has no experiments.")
+    return study, [runtime_experiment(study, record) for record in records], study_key
 
 
 def _build_plan(spec: str, *, engine: str, backend: str, experiment: str | None, overrides: list[str]):
@@ -584,8 +578,8 @@ def run_workflow(
     Use ``--array 0`` to submit only the first array task as a quick smoke test without changing the experiment spec. Use ``--array-throttle`` to cap how many Slurm array tasks run at once, for example ``--array 0-39 --array-throttle 1`` to keep one GPU busy at a time.
     """
     engine = engine.lower()
-    if engine not in ARTEFACT_NAME:
-        _common.die(f"`tvbo workflow run` expects engine one of: {', '.join(ARTEFACT_NAME)}")
+    if engine not in ENGINES:
+        _common.die(f"`tvbo workflow run` expects engine one of: {', '.join(ENGINES)}")
     # Each id becomes its own kit, job and output subdir, so they run in parallel on the cluster.
     _exp_ids = [e.strip() for e in str(experiment).split(",") if e.strip()] if experiment else []
     if len(_exp_ids) > 1:
@@ -718,12 +712,14 @@ def submit_kit(
     kit = resolve_kit_dir(kit.expanduser().resolve(), force=force, dest_override=out.expanduser().resolve() if out else None)
     eng = (engine or "").lower() or detect_engine_from_kit(kit)
     if eng is None:
-        _common.die(f"could not detect an engine in {kit} (expected one of: {', '.join(ARTEFACT_NAME.values())}).")
-    if eng not in ARTEFACT_NAME:
-        _common.die(f"unknown engine {eng!r}; expected one of: {', '.join(ARTEFACT_NAME)}")
-    if not (kit / ARTEFACT_NAME[eng]).exists():
-        _common.die(f"{kit} has no {ARTEFACT_NAME[eng]} (needed for engine {eng!r}).")
-    launcher = LAUNCHER[eng]
+        _common.die(
+            f"could not detect an engine in {kit} (expected one of: {', '.join(engine.artefact for engine in ENGINES.values())})."
+        )
+    if eng not in ENGINES:
+        _common.die(f"unknown engine {eng!r}; expected one of: {', '.join(ENGINES)}")
+    if not (kit / ENGINES[eng].artefact).exists():
+        _common.die(f"{kit} has no {ENGINES[eng].artefact} (needed for engine {eng!r}).")
+    launcher = ENGINES[eng].launcher
     if resolve_launcher(launcher) is None:
         _common.die(
             f"{launcher!r} was not found next to this interpreter or on PATH — "

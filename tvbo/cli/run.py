@@ -448,11 +448,11 @@ def _dispatch_to_engine(
     The flags reach the plan as the ``--set`` assignments ``tvbo workflow`` takes: *container* is the image every task runs in, and *out_dir* is the results root, resolved against the directory the command runs in exactly as ``-o`` is for a local run. *out_dir* is also where the kit itself is written.
     """
     from tvbo.cli import workflow as _workflow_cmd
+    from tvbo.run.workflow.engines import ENGINES
     from tvbo.run.workflow.kit.launch import execute_emitted
-    from tvbo.run.workflow.kit.names import ARTEFACT_NAME
 
-    if engine not in ARTEFACT_NAME:
-        supported = "|".join(ARTEFACT_NAME)
+    if engine not in ENGINES:
+        supported = "|".join(ENGINES)
         _common.die(f"--engine {engine!r} not supported. Use local|{supported}.")
 
     overrides: list[str] = []

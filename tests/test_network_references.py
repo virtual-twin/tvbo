@@ -32,7 +32,7 @@ from tvbo.run.analysis.digests import network_digests
 from tvbo.run.analysis.execute import run_analyses
 from tvbo.run.analysis.order import dependencies, dependents_of, schedule, used_cohorts
 from tvbo.run.study.errors import StudyRunError
-from tvbo.run.study_manifest import analysis_fingerprint  # noqa: E402
+from tvbo.run.study.manifest import analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset, Parameter  # noqa: E402
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref, network_io

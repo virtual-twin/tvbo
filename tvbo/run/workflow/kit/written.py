@@ -9,14 +9,15 @@ from pathlib import Path
 
 from tvbo.run.study.options import results_root
 from tvbo.run.study.recording import followed_revision, provenance_root, study_id
-from tvbo.run.workflow.kit.names import ARTEFACT_NAME, FIGURE_RULES, STUDY_SPEC
+from tvbo.run.workflow.engines import ENGINES
+from tvbo.run.workflow.kit.names import FIGURE_RULES, STUDY_SPEC
 
 logger = logging.getLogger(__name__)
 
 
-def render_template(name: str, **ctx) -> str:
+def render_kit_template(name: str, **ctx) -> str:
     """The template *name* of the workflow engines, filled from *ctx* and the time it is written."""
-    from tvbo.generate.templates import render
+    from tvbo.common.templates import render
 
     return render(name, now=_dt.datetime.now().isoformat(timespec="seconds"), **ctx)
 
@@ -27,17 +28,17 @@ def read_from_the_study(plan) -> None:
 
 
 def write_env_files(out_dir: Path, plan, *, setup: bool) -> None:
-    """Write the kit's environment files from *plan*'s ``requirements``, the study's declared ones (:func:`tvbo.run.workflow.requirements.declared_requirements`) unless the workflow block replaces them.
+    """Write the kit's environment files from *plan*'s ``requirements``, the study's declared ones (:func:`tvbo.run.requirements.declared_requirements`) unless the workflow block replaces them.
 
     ``requirements.txt`` + ``environment.yml`` whenever requirements are declared, and — when *setup* — a one-time ``setup.sh`` that provisions them into a venv (on the container image when one is declared), which the Slurm ``run.sbatch`` and every Snakemake rule put on ``PYTHONPATH``.
     """
     if plan.pip_specs:
-        (out_dir / "requirements.txt").write_text(render_template("requirements.txt.mako", plan=plan), encoding="utf-8")
-        (out_dir / "environment.yml").write_text(render_template("environment.yml.mako", plan=plan), encoding="utf-8")
+        (out_dir / "requirements.txt").write_text(render_kit_template("requirements.txt.mako", plan=plan), encoding="utf-8")
+        (out_dir / "environment.yml").write_text(render_kit_template("environment.yml.mako", plan=plan), encoding="utf-8")
         logger.info("wrote requirements.txt + environment.yml")
     if setup:
         path = out_dir / "setup.sh"
-        path.write_text(render_template("setup.sh.mako", plan=plan), encoding="utf-8")
+        path.write_text(render_kit_template("setup.sh.mako", plan=plan), encoding="utf-8")
         path.chmod(0o755)
         logger.info("wrote setup.sh (provisions declared requirements into a venv)")
 
@@ -48,10 +49,10 @@ def write_readme(out_dir: Path, *, engine: str, plans, script_relpath: str | Non
     *plans* holds one plan per frozen experiment, and *spec_layout* is where the emitter actually put the frozen specs — ``spec/<key>.yaml`` for a one-file kit, ``spec/<experiment>/experiment.yaml`` for the per-experiment directories the snakemake emitter writes (it uses those for a single experiment too, so the layout follows the emitter, not the plan count). Provenance is summed over the whole list, so a study kit reports its real totals rather than whichever experiment happened to be frozen last.
     """
     plans = list(plans)
-    text = render_template(
+    text = render_kit_template(
         "readme.md.mako",
         engine=engine,
-        artefact=ARTEFACT_NAME[engine],
+        artefact=ENGINES[engine].artefact,
         plans=plans,
         head=plans[0],
         study=len(plans) > 1,

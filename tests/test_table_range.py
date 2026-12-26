@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from tvbo.run.analysis.table_import import convert_table
-from tvbo.run.study_manifest import analysis_fingerprint
+from tvbo.run.study.manifest import analysis_fingerprint
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources.table_files import import_table
 

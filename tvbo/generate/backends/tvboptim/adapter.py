@@ -357,16 +357,6 @@ def to_tvboptim(
 # Heterogeneous networks (different dynamics per node on one shared connectome)
 
 
-def is_heterogeneous(experiment) -> bool:
-    """True when the experiment's nodes run more than one distinct dynamics.
-
-    The trigger for the heterogeneous tvboptim path: a homogeneous experiment (one model on every node) uses :func:`to_tvboptim`, a heterogeneous one :func:`to_heterogeneous_network`. Delegates to the adapter-layer predicate every codegen backend already uses, so this path agrees with them about the nodes that declare no ``dynamics`` and fall back to the experiment's.
-    """
-    from tvbo.generate.backends.base import BaseAdapter
-
-    return BaseAdapter(experiment).is_heterogeneous()
-
-
 def _source_readout(source_var, state_names, group_name):
     """Map an ``Edge.source_var`` to a ``SignalRoute`` source (a state name).
 
@@ -458,7 +448,7 @@ def to_heterogeneous_network(
     Parameters
     ----------
     network : Network
-        A heterogeneous tvbo Network (``is_heterogeneous(network)`` is True).
+        A heterogeneous tvbo Network (:meth:`tvbo.generate.backends.base.BaseAdapter.is_heterogeneous`).
     dynamics_lib : mapping, optional
         ``{name: Dynamics}`` resolving each ``Node.dynamics`` reference. Defaults to ``network.dynamics``.
     default_dynamics : str, optional

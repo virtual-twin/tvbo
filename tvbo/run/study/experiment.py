@@ -7,13 +7,13 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.axes import extract_axes
+from tvbo.run.requirements import declared_checked
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.options import RunOptions, results_root
 from tvbo.run.study.overrides import apply_max_iterations, apply_overrides, rebuild_invalidated
 from tvbo.run.study.pins import apply_axis_pins
 from tvbo.run.study.recording import experiment_inputs, provenance_ctx, record_run
-from tvbo.run.study.requirements import declared_checked
-from tvbo.run.workflow.axes import extract_axes
 from tvbo.specify.datamodel import Backend
 from tvbo.specify.elaboration.features import effective_backend
 from tvbo.specify.elaboration.references import experiment_ids
@@ -142,10 +142,10 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
     """
     import tempfile
 
+    from tvbo.run.axes import gathered_axes
     from tvbo.run.cells import axis_names, axis_setting, built_cells, cell_name, pinned_cell
     from tvbo.run.results.io import write_dataset_description
     from tvbo.run.results.shards import reassemble_experiment_results
-    from tvbo.run.workflow.axes import gathered_axes
 
     pinned = {str(parameter) for parameter, _ in shared}
     declared, whole_run = gathered_axes(experiment)

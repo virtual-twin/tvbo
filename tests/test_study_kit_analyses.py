@@ -22,7 +22,7 @@ from tvbo.run.study.options import results_root
 from tvbo.run.workflow.kit import figures as fw
 from tvbo.run.workflow.kit.files import stage_reference_containers
 from tvbo.run.workflow.kit.names import STUDY_SPEC
-from tvbo.run.workflow.kit.written import render_template
+from tvbo.run.workflow.kit.written import render_kit_template
 
 pytestmark = pytest.mark.backend_jax
 
@@ -183,7 +183,7 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "result_stem": "exp-2_result",
         "axes": [],
     }
-    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in _rule(smk, "exp_2")
 
 
@@ -696,3 +696,26 @@ def test_a_table_whose_axis_a_result_of_the_kit_labels_is_refused(tmp_path):
     made = _emit(recipe, root / "kit")
     assert made.exit_code != 0
     assert "'grid'" in made.output and "labeller" in made.output and "labels" in made.output
+
+
+@pytest.mark.parametrize("engine", ["slurm", "snakemake", "nextflow"])
+def test_a_study_without_experiments_makes_no_kit(tmp_path, engine):
+    made = _emit(
+        _write_study(tmp_path, "Empty", "tvbo_class: tvbo:SimulationStudy\nkey: Empty\ntitle: Nothing to run\n", STATS),
+        tmp_path / "kit",
+        engine,
+    )
+    assert made.exit_code != 0
+    assert "has no experiments" in made.output
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_a_cap_of_no_tuning_iterations_reaches_the_rules(tmp_path, engine):
+    """``--set max_iterations=0`` is a cap, not an unset one."""
+    recipe = _write_study(tmp_path, "KitLines", STUDY, STATS)
+    made = CliRunner().invoke(
+        app, ["workflow", engine, str(recipe), "--backend", "jax", "--set", "max_iterations=0", "-o", str(tmp_path / "kit")]
+    )
+    assert made.exit_code == 0, made.output
+    written = (tmp_path / "kit" / {"snakemake": "Snakefile", "nextflow": "main.nf"}[engine]).read_text()
+    assert "--max-iterations 0" in written

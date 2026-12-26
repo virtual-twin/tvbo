@@ -221,23 +221,6 @@ omega = Parameter(name="omega", value=10.0, unit="Hz")  # frequency
 
 ---
 
-## 4. Monitor Units (Coming Soon)
-
-Sampling periods and frequencies will support units:
-
-```python
-# Future API example
-from tvbo.specify.datamodel import Monitor
-
-monitor = Monitor(
-    name="BOLD",
-    period=2.0,
-    period_unit="s",  # TR in seconds
-)
-```
-
----
-
 ## Summary
 
 - Set `distance_unit` and `time_unit` on networks to define the unit system

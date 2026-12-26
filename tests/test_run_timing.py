@@ -371,7 +371,7 @@ def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
 @pytest.mark.backend_tvboptim
 def test_the_in_process_engine_for_mixed_dynamics_refuses_the_declaration(monkeypatch):
     pytest.importorskip("tvboptim")
-    monkeypatch.setattr("tvbo.run.experiment.is_heterogeneous", lambda experiment: True)
+    monkeypatch.setattr("tvbo.generate.backends.base.BaseAdapter.is_heterogeneous", lambda adapter: True)
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*HeterogeneousNetwork"):
         _probe(timing={"repeats": 2}).run("tvboptim")
 

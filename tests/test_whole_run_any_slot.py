@@ -14,6 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
+from tvbo.run.axes import extract_axes
 from tvbo.run.cells import (
     built_cells,
     cell_pins,
@@ -28,7 +29,7 @@ from tvbo.run.study.experiment import _exec_one, pin_run, run_experiment
 from tvbo.run.study.options import RunOptions
 from tvbo.run.study.overrides import apply_overrides, rebuild_invalidated
 from tvbo.run.study.pins import apply_axis_pins
-from tvbo.run.workflow.axes import extract_axes, read_cells
+from tvbo.run.workflow.placement import read_cells
 from tvbo.run.workflow.planner import plan
 from tvbo.run.workflow.resources import rule_resources
 from tvbo.specify.datamodel import DataRef, ExplorationAxis, Network, SimulationExperiment

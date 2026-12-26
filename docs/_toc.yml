@@ -900,6 +900,8 @@ website:
                         href: api/common/ordering.qmd
                       - text: "Precision"
                         href: api/common/precision.qmd
+                      - text: "Templates"
+                        href: api/common/templates.qmd
                   - section: "Explore"
                     href: api/explore/index.qmd
                     contents:
@@ -938,8 +940,6 @@ website:
                         href: api/generate/inventory.qmd
                       - text: "Parts"
                         href: api/generate/parts.qmd
-                      - text: "Templates"
-                        href: api/generate/templates.qmd
                       - section: "Backends"
                         href: api/generate/backends/index.qmd
                         contents:
@@ -1120,6 +1120,10 @@ website:
                         contents:
                           - text: "Builtin"
                             href: api/generate/formats/builtin.qmd
+                          - text: "Code In Record"
+                            href: api/generate/formats/code_in_record.qmd
+                          - text: "Registry"
+                            href: api/generate/formats/registry.qmd
                       - section: "Printing"
                         href: api/generate/printing/index.qmd
                         contents:
@@ -1299,6 +1303,8 @@ website:
                   - section: "Run"
                     href: api/run/index.qmd
                     contents:
+                      - text: "Axes"
+                        href: api/run/axes.qmd
                       - text: "Cells"
                         href: api/run/cells.qmd
                       - text: "Experiment"
@@ -1311,8 +1317,8 @@ website:
                         href: api/run/lanes.qmd
                       - text: "Provenance"
                         href: api/run/provenance.qmd
-                      - text: "Study Manifest"
-                        href: api/run/study_manifest.qmd
+                      - text: "Requirements"
+                        href: api/run/requirements.qmd
                       - text: "Timing"
                         href: api/run/timing.qmd
                       - section: "Analysis"
@@ -1460,6 +1466,8 @@ website:
                             href: api/run/study/errors.qmd
                           - text: "Experiment"
                             href: api/run/study/experiment.qmd
+                          - text: "Manifest"
+                            href: api/run/study/manifest.qmd
                           - text: "Options"
                             href: api/run/study/options.qmd
                           - text: "Overrides"
@@ -1468,8 +1476,6 @@ website:
                             href: api/run/study/pins.qmd
                           - text: "Recording"
                             href: api/run/study/recording.qmd
-                          - text: "Requirements"
-                            href: api/run/study/requirements.qmd
                           - text: "Run"
                             href: api/run/study/run.qmd
                           - text: "Selection"
@@ -1477,18 +1483,18 @@ website:
                       - section: "Workflow"
                         href: api/run/workflow/index.qmd
                         contents:
-                          - text: "Axes"
-                            href: api/run/workflow/axes.qmd
                           - text: "Config"
                             href: api/run/workflow/config.qmd
                           - text: "Containers"
                             href: api/run/workflow/containers.qmd
+                          - text: "Engines"
+                            href: api/run/workflow/engines.qmd
                           - text: "Outputs"
                             href: api/run/workflow/outputs.qmd
+                          - text: "Placement"
+                            href: api/run/workflow/placement.qmd
                           - text: "Planner"
                             href: api/run/workflow/planner.qmd
-                          - text: "Requirements"
-                            href: api/run/workflow/requirements.qmd
                           - text: "Resources"
                             href: api/run/workflow/resources.qmd
                           - section: "Kit"

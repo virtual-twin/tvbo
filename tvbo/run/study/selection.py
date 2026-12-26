@@ -6,8 +6,10 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
+from tvbo.common.ordering import CyclicReads, in_reading_order
+from tvbo.run.axes import writes_per_subject
 from tvbo.run.study.errors import StudyRunError
-from tvbo.specify.elaboration.references import experiment_ids, experiment_owner
+from tvbo.specify.elaboration.references import experiment_ids, experiment_owner, result_dependencies
 
 logger = logging.getLogger(__name__)
 
@@ -35,29 +37,14 @@ def in_dependency_order(records: list, source_file=None) -> list:
     Raises:
         StudyRunError: The records read each other's results in a ring, so none can run first.
     """
-    import heapq
-    from graphlib import CycleError, TopologicalSorter
-
-    from tvbo.specify.elaboration.references import result_dependencies
-
     owner = experiment_owner(records)
-    sorter = TopologicalSorter()
-    for index, record in enumerate(records):
-        sorter.add(index, *{owner(d) for d in result_dependencies(record, source_file)} - {None, index})
+    reads = {i: {owner(d) for d in result_dependencies(record, source_file)} - {i} for i, record in enumerate(records)}
     try:
-        sorter.prepare()
-    except CycleError as exc:
+        return [records[i] for i in in_reading_order(reads)]
+    except CyclicReads as exc:
         raise StudyRunError(
-            f"Experiments {[getattr(records[i], 'id', i) for i in exc.args[1]]} read each other's results, so none of them can run first."
+            f"Experiments {[getattr(records[i], 'id', i) for i in exc.names]} read each other's results, so none of them can run first."
         ) from exc
-    ready: list[int] = []
-    order: list[int] = []
-    while sorter.is_active():
-        for index in sorter.get_ready():
-            heapq.heappush(ready, index)
-        order.append(heapq.heappop(ready))
-        sorter.done(order[-1])
-    return [records[i] for i in order]
 
 
 def refuse_reads_of_later_analyses(records: list, after: list) -> None:
@@ -136,3 +123,12 @@ def transient_reads(study, before, records, source_dir) -> list:
     read = {n for record in records for n in runtime_experiment(study, record).referenced_analyses() if n in transient}
     needed = analysis_closure(before, read, exists=lambda n: n not in transient, source_dir=source_dir, targets=study.targets)
     return [a for a in before if analysis_name(a) in needed]
+
+
+def per_subject_in_study(study, identifier: str) -> bool:
+    """Whether the experiment *study* holds under *identifier* (any spelling :func:`experiment_ids` accepts) writes one result per subject (:func:`writes_per_subject`). An identifier the study does not hold names nothing that does."""
+    try:
+        records = select_experiments(study, identifier)
+    except StudyRunError:
+        return False
+    return any(writes_per_subject(runtime_experiment(study, record)) for record in records)

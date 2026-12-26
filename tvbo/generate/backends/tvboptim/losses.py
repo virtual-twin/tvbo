@@ -174,7 +174,7 @@ def positional_parameters(callee: str, module: str | None, functions: Mapping[st
     """
     import importlib
 
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     function = functions.get(callee)
     if function is not None and not is_simple_callable(function):

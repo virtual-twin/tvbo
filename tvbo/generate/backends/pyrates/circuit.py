@@ -491,7 +491,7 @@ def circuit_of(models: dict, network=None, fortran: bool = False, seed: int | No
     Raises:
         ValueError: *models* is empty.
     """
-    from tvbo.generate import templates
+    from tvbo.common import templates
     from tvbo.specify.datamodel import Network
 
     network = network or Network(number_of_nodes=1)

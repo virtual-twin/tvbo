@@ -186,8 +186,8 @@ def test_a_reference_to_a_quantity_that_cannot_be_read_is_refused_at_load(tmp_pa
 
 
 def test_editing_a_published_number_marks_the_analysis_reading_it_stale(tmp_path):
+    from tvbo.run.study.manifest import stale_or_missing_analyses
     from tvbo.run.study.run import run_study
-    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     study, spec = _study(tmp_path)
     assert run_study(study, str(spec), figures=False)

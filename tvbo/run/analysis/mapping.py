@@ -277,7 +277,7 @@ def aligned(value, arg_dims, dims):
 
 
 def cell_value(declared, value, axis):
-    """*value*, a cell of the sweep *axis* as the axis lists it or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an int where the axis is an integer one for the argument, since an integer argument is bound into the program (:func:`render_tvboptim`), any other number as a float, so that every cell of an axis takes one type however its pin is spelled, and a string unchanged. The declaration decides where it is a number: an integer *declared* makes the axis an integer one where every value it lists is whole, a float one never; where *declared* is no number, the axis is an integer one where every value it lists is an integer (:func:`tvbo.specify.records.is_int`, :func:`tvbo.run.workflow.axes._axis_values`)."""
+    """*value*, a cell of the sweep *axis* as the axis lists it or a ``--pin`` gives it, as the argument declared with the literal *declared* takes it: a whole number as an int where the axis is an integer one for the argument, since an integer argument is bound into the program (:func:`render_tvboptim`), any other number as a float, so that every cell of an axis takes one type however its pin is spelled, and a string unchanged. The declaration decides where it is a number: an integer *declared* makes the axis an integer one where every value it lists is whole, a float one never; where *declared* is no number, the axis is an integer one where every value it lists is an integer (:func:`tvbo.specify.records.is_int`, :func:`tvbo.run.axes._axis_values`)."""
     if not isinstance(value, numbers.Real):
         return value
     if is_int(declared):

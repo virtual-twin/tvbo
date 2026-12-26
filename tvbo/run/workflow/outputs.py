@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-SUBJECT_AXIS = "dataset.active_subject"
-"""The parameter a dataset fan-out's axis names: one cell per subject."""
+from tvbo.run.axes import SUBJECT_AXIS
 
 
 def _wildcard(name: str) -> str:

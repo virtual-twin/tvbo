@@ -106,8 +106,8 @@ def run_analysis(
     if pins:
         record["pins"] = {parameter: as_plain(value) for parameter, value in pins.items()}
     else:
-        # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see study_manifest.stale_or_missing_analyses) and the container has one companion rather than three.
-        from tvbo.run.study_manifest import analysis_fingerprint
+        # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see manifest.stale_or_missing_analyses) and the container has one companion rather than three.
+        from tvbo.run.study.manifest import analysis_fingerprint
 
         sources = source_digests(analysis, source_dir, sha256, targets)
         record["declaration_digest"] = analysis_fingerprint(analysis, cohorts, sources)

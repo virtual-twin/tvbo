@@ -1,6 +1,6 @@
 """One reader for a declared shape, the sizes it names, and the element axes a per-node equation reads from it.
 
-A shape is a Python tuple of integer literals, ``n_nodes`` and sizes, where a size is a parameter of the same dynamics holding an integer that nothing changes. :mod:`tvbo.specify.elaboration.dims` parses it, sizes it, writes it into generated code and types a per-node equation by the element axes it gives each operand, by name, so a readout of shape ``(n_nodes, n)`` is never confused with a matrix of shape ``(n, n)`` even when the network has ``n`` nodes. The parser reads ``a @ b`` as the ``matmul`` the array vocabulary names.
+A shape is a Python tuple of integer literals, ``n_nodes`` and sizes, where a size is a parameter of the same dynamics holding an integer that nothing changes. :mod:`tvbo.specify.elaboration.shapes` parses it, sizes it, writes it into generated code and types a per-node equation by the element axes it gives each operand, by name, so a readout of shape ``(n_nodes, n)`` is never confused with a matrix of shape ``(n, n)`` even when the network has ``n`` nodes. The parser reads ``a @ b`` as the ``matmul`` the array vocabulary names.
 """
 
 from __future__ import annotations

@@ -50,8 +50,8 @@ _AXIS_SLOTS = ("builder", "element_domains", "reduce")
 
 
 def run_cell_axes(experiment) -> list:
-    """The axes of *experiment*'s run explorations as the workflow plan fans them (:func:`tvbo.run.workflow.axes.extract_axes`), sorted by parameter so that no order the author declared them in reaches the cells or the gathered container."""
-    from tvbo.run.workflow.axes import extract_axes
+    """The axes of *experiment*'s run explorations as the workflow plan fans them (:func:`tvbo.run.axes.extract_axes`), sorted by parameter so that no order the author declared them in reaches the cells or the gathered container."""
+    from tvbo.run.axes import extract_axes
 
     return [axis for axis in extract_axes(experiment) if axis.whole_run]
 

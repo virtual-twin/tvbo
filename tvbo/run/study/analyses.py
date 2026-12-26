@@ -7,11 +7,11 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.requirements import declared_checked
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.options import results_root
 from tvbo.run.study.pins import pin_analysis_cell
 from tvbo.run.study.recording import analysis_inputs, analysis_iri, container_vars, emit_provenance, provenance_ctx
-from tvbo.run.study.requirements import declared_checked
 from tvbo.run.study.selection import import_figure_code_modules, select_experiments
 from tvbo.specify.elaboration.references import experiment_ids
 from tvbo.specify.sources.study_layout import spec_base

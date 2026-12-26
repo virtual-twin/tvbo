@@ -13,7 +13,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.generate.templates import lookup
+from tvbo.common.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 

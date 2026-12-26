@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tvbo.generate import templates
+from tvbo.common import templates
 from tvbo.report.figures.captions import letter_identity, mosaic_layout, panel_layout_order
 from tvbo.report.figures.containers import network_layer
 from tvbo.report.figures.keys import keyed_panels, share_groups, shared_colour_groups, shared_keys

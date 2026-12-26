@@ -6,12 +6,12 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.requirements import declared_checked, require_declared
 from tvbo.run.study.analyses import rescore, run_scope, run_study_analyses, study_analysis_stages, warn_stale_analyses
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.experiment import reading_whole_run, run_experiment
 from tvbo.run.study.options import RunOptions, results_root
 from tvbo.run.study.recording import one_revision
-from tvbo.run.study.requirements import declared_checked, require_declared
 from tvbo.run.study.selection import (
     import_figure_code_modules,
     in_dependency_order,
@@ -179,7 +179,7 @@ def run_tree(
     Raises:
         StudyRunError: A study the tree runs declares a package this environment lacks (:func:`require_declared`), checked before the first study starts; a study's analysis stage failed, or a result key does not resolve, and the manifest is not written.
     """
-    from tvbo.run.study_manifest import MANIFEST_NAME, emit_manifest
+    from tvbo.run.study.manifest import MANIFEST_NAME, emit_manifest
     from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
     from tvbo.specify.records import as_list
 

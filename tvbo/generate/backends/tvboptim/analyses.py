@@ -263,7 +263,7 @@ def render_analysis_observations(
     if _lr_obs and model is None:
         lines += [f"# {n}: {str(a.analysis.type)} analysis needs the model threaded — skipped." for n, a in _lr_obs.items()]
     elif _lr_obs:
-        from tvbo.generate import templates
+        from tvbo.common import templates
 
         _spec = _lr_analysis_spec(_lr_obs, model, events, op_constraint, time_si_factor, dt)
         lines += templates.render_def("_linear_response.py.mako", "lr_analysis_block", spec=_spec).strip("\n").split("\n")

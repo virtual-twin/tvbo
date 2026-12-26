@@ -169,7 +169,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
 
 def stale_analyses(study, results_root: Path) -> list[str]:
     """The analysis and target containers written from a declaration other than the one the study holds now, by the digest each records."""
-    from tvbo.run.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study.manifest import stale_or_missing_analyses
 
     source = getattr(study, "_source_file", None)
     return stale_or_missing_analyses(study, results_root, Path(source) if source else None, missing=False)

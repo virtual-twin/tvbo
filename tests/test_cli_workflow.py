@@ -215,7 +215,7 @@ def test_study_rules_do_not_share_one_experiments_resources():
 
     Both directions have shipped broken: with no per-rule block every rule inherited whichever experiment the freeze loop ended on, and with an empty block treated as "unset" a heavyweight experiment's 128G/24h leaked onto every trivial sibling.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     heavy = {"cpus_per_task": 2, "mem": "128G", "time": "24:00:00", "env": [{"name": "OMP_NUM_THREADS", "value": "1"}]}
 
@@ -235,7 +235,7 @@ def test_study_rules_do_not_share_one_experiments_resources():
             "depends_on": [],
         }
 
-    smk = render_template("study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
 
     grid = smk[smk.index("rule exp_40:") : smk.index("rule exp_1:")]
     sheet = smk[smk.index("rule exp_1:") :]
@@ -275,9 +275,9 @@ def test_runtime_minutes_accepts_every_sbatch_walltime_spelling(walltime, minute
 
 def test_declared_walltime_reaches_the_snakemake_rule():
     """End-to-end: a day-prefixed `time:` lands in the rule as `runtime=`."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -306,7 +306,7 @@ def test_retries_escalation_emits_attempt_scaled_resources():
 
     A GPU rule (gres) must NOT raise host mem on retry; it adds an attempt-scaled `nvmap_max` RESOURCE (params callables never receive `attempt`, only resources do) and exports it as TVBO_NVMAP_MAX so the re-run shrinks the on-device vmap batch. A CPU rule scales host mem/time up instead. retries=0 emits none of it (opt-in).
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     def ep(key, block, retries):
         return {
@@ -327,7 +327,7 @@ def test_retries_escalation_emits_attempt_scaled_resources():
 
     gpu = {"cpus_per_task": 2, "mem": "128G", "time": "04:00:00", "gres": "gpu:1", "partition": "gpu"}
     cpu = {"cpus_per_task": 4, "mem": "16G", "time": "06:00:00"}
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -361,9 +361,9 @@ def test_fanout_snakefile_is_executable_python():
 
     Paths are built with f-strings (to interpolate OUT_DIR), and an f-string eats single braces — so a wildcard written as `{subject}` is evaluated as a Python name and the Snakefile dies at parse time with `NameError: name 'subject' is not defined`, before Snakemake sees a single rule. Text assertions sail straight past that, so execute the module instead. `expand`/`f-string` must yield the literal `{subject}` a wildcard needs.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -699,9 +699,9 @@ def test_a_reader_of_an_experiment_plugs_into_its_rule_rather_than_its_paths():
 
 def test_setup_sh_layers_requirements_onto_the_image_via_system_site_venv():
     """setup.sh must build the venv WITH --system-site-packages (so pip installs only the delta and reuses the image's packages) and install with the IMAGE's own pip (so a native wheel like igl is ABI-correct) — not rebuild the SIF."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sh = render_template("setup.sh.mako", plan=_layer_plan())
+    sh = render_kit_template("setup.sh.mako", plan=_layer_plan())
     assert "python -m venv --system-site-packages" in sh
     assert "/w/tvbo-dev.sif" in sh and "--bind /data/cephfs-1" in sh
     # install runs through the container's interpreter, into the venv
@@ -711,9 +711,9 @@ def test_setup_sh_layers_requirements_onto_the_image_via_system_site_venv():
 
 def test_setup_sh_provisions_a_native_venv_when_no_container():
     """With requirements but NO container, setup.sh builds a NATIVE --system-site-packages venv (no `singularity exec` prefix) — so `tvbo workflow submit` provisions the study's deps on the host with no manual `pip install`."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sh = render_template("setup.sh.mako", plan=_layer_plan(container=None, binds=()))
+    sh = render_kit_template("setup.sh.mako", plan=_layer_plan(container=None, binds=()))
     assert "python -m venv --system-site-packages" in sh
     assert "-r requirements.txt" in sh and 'VENV=".tvbo-extras-venv"' in sh
     assert "singularity exec" not in sh  # native: no container to exec into
@@ -722,7 +722,7 @@ def test_setup_sh_provisions_a_native_venv_when_no_container():
 
 def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
     """A native run (no container) still prepends the requirements venv to PYTHONPATH — the Snakemake prepend is a plain shell export, substrate-agnostic — so a host observation's `import igl` resolves without any manual install."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -740,16 +740,16 @@ def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert "export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):" in smk
     assert "container:" not in smk  # native: no container directive
 
 
 def test_run_sbatch_exposes_the_layer_via_pythonpath_and_guards_on_setup():
     """Each task must see the layered deps (PYTHONPATH into the venv site-packages) and fail loudly if setup.sh was never run, rather than crashing mid-import on the node."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sb = render_template(
+    sb = render_kit_template(
         "run.sbatch.mako", plan=_layer_plan(), block=_layer_plan().engine_block, spec_relpath=None, bundled_code=False
     )
     assert 'if [ ! -d "${TVBO_EXTRAS}" ]' in sb  # guard: setup.sh must run first
@@ -763,7 +763,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
 
     Double braces survive Snakemake's `.format()` (single braces are wildcards).
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -781,7 +781,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert ('"export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):${{PYTHONPATH:-}} && "') in smk
     # the layer precedes the run and the rule execs in the image
     assert smk.index("PYTHONPATH=$(echo .tvbo-extras") < smk.index("tvbo run spec/fig6")
@@ -790,7 +790,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
 
 def test_a_venv_rule_opts_out_of_the_study_global_container():
     """Mixed study — most experiments containerized, one declaring a venv. The venv rule must emit `container: None` to opt out of the study-wide `container:`, else apptainer deployment wraps its venv activation in the image and the image's interpreter shadows the venv."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     img = {
         "key": "30",
@@ -809,7 +809,7 @@ def test_a_venv_rule_opts_out_of_the_study_global_container():
         "depends_on": [],
     }
     venv = {**img, "key": "34", "rule_name": "exp_34", "spec_relpath": "spec/34/experiment.yaml", "container": None}
-    smk = render_template("study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
     assert 'container: "docker://img:dev"' in smk  # study-wide global (keyed on the first experiment)
     assert "    container:\n        None" in smk  # the venv rule opts out
     assert smk.count("    container:\n") == 1  # the containerized rule inherits the global, no directive of its own
@@ -820,7 +820,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
 
     The dataset subject axis keeps `--subject`.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -839,7 +839,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
             {"name": "conduction_speed", "parameter": "network.conduction_speed", "values": [3, 6]},
         ],
     }
-    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert "--pin=Kuramoto.omega_mean_hz={wildcards.omega_mean_hz}" in smk
     assert "--pin=network.conduction_speed={wildcards.conduction_speed}" in smk
     assert "--set=" not in smk
@@ -940,7 +940,7 @@ def test_submit_without_a_layer_provisions_nothing(tmp_path, monkeypatch):
 
 def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
     """The layer is strictly opt-in: an experiment that declares no layer emits a bare rule."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "e",
@@ -956,16 +956,16 @@ def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
         "axes": [],
         "depends_on": [],
     }
-    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert ".tvbo-extras-venv" not in smk
 
 
 def test_no_container_layer_means_no_pythonpath_injection():
     """Without a container the run line stays bare — the layer is strictly opt-in."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     plan = _layer_plan(container=None)
-    sb = render_template("run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
+    sb = render_kit_template("run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
     assert "TVBO_EXTRAS" not in sb and "--env PYTHONPATH" not in sb
     assert "singularity exec" not in sb
 
@@ -1058,7 +1058,7 @@ def test_per_experiment_partition_reaches_its_own_rule():
 
     The profile carries one study-wide default; an experiment that overrides it (a long sweep needing a longer-walltime partition) must carry its own, or it is submitted to a sibling's partition and killed at that partition's cap.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     def ep(key, block):
         return {
@@ -1076,7 +1076,7 @@ def test_per_experiment_partition_reaches_its_own_rule():
             "depends_on": [],
         }
 
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -1092,9 +1092,9 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
 
     The kit is emitted by one interpreter and executed by another, so a declared `venv:`/`modules:` must be activated inside the rule or the job dies on `tvbo: command not found` seconds after it starts. The Slurm emitter has always done this; the Snakemake emitter silently ignored both.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -1124,9 +1124,9 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
 
 def test_venv_path_with_a_space_is_shell_quoted():
     """An unquoted path splits into two shell words and `source` reads the wrong file."""
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = render_template(
+    smk = render_kit_template(
         "study.smk.mako",
         block={},
         bundled_code=False,
@@ -1213,7 +1213,7 @@ def test_profile_omits_apptainer_keys_when_no_container(tmp_path: Path):
 def test_study_readme_covers_every_experiment():
     """A whole-study README must describe the whole study, not its last experiment.
 
-    ``_emit_snakemake_study`` freezes each experiment in a loop; deriving the README from the loop variable made an 18-experiment kit announce itself as its final experiment with ``workflow cells: 1``.
+    A kit freezes each experiment in a loop, and a README written from the loop variable would announce an 18-experiment kit as its final experiment with ``workflow cells: 1``.
     """
     from types import SimpleNamespace as NS
 
@@ -1973,7 +1973,7 @@ def test_pde_experiment_template_has_main_block():
     """PDE template requires field_dynamics experiments; verify __main__ in source."""
     from pathlib import Path
 
-    from tvbo.generate.templates import lookup
+    from tvbo.common.templates import lookup
 
     src = Path(lookup.get_template("tvbo-pde-fem.py.mako").filename).read_text()
     assert 'if __name__ == "__main__":' in src
@@ -2070,7 +2070,7 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
 
     Both are run modifiers carried on the exp_plan, never in the frozen workflow block.
     """
-    from tvbo.run.workflow.kit.written import render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "34",
@@ -2088,14 +2088,14 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
         "benchmark": True,
         "max_iterations": 1,
     }
-    smk = render_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
+    smk = render_kit_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
     assert "benchmark:" in smk
     assert "result.benchmark.tsv" in smk
     assert "--max-iterations 1" in smk
 
     # Off by default: no benchmark directive, no cap flag.
     ep_off = {**ep, "benchmark": False, "max_iterations": None}
-    smk_off = render_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
+    smk_off = render_kit_template("study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
     assert "benchmark:" not in smk_off
     assert "--max-iterations" not in smk_off
 

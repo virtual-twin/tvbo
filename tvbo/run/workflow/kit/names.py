@@ -13,13 +13,6 @@ from tvbo.specify.sources.study_layout import spec_base
 logger = logging.getLogger(__name__)
 
 
-ARTEFACT_NAME = {
-    "slurm": "run.sbatch",
-    "snakemake": "Snakefile",
-    "nextflow": "main.nf",
-}
-
-
 def kit_dataset_id(experiment) -> str:
     """The identifier a kit files *experiment*'s bundle under, ``data/<id>/``: its own dataset's, else that of the dataset declaring the first cohort it reads, since an experiment may read a cohort of its study's datasets and have none of its own."""
     own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)

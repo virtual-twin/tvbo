@@ -8,7 +8,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from tvbo.generate.templates import lookup
+from tvbo.common.templates import lookup
 
 OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 """The observation template, so a harness renders one `<%def>` out of the same file the backend emits from."""

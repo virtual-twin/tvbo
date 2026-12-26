@@ -6,6 +6,7 @@ import shlex
 from dataclasses import dataclass, field
 from typing import Any
 
+from tvbo.run.workflow.engines import ENGINES
 from tvbo.specify.records import is_unset
 
 
@@ -51,7 +52,7 @@ def canonicalize_engine_maps(block: dict) -> dict:
 
     The YAML author writes ``env: [{name, value}]`` (a list) while ``--set slurm.env.X=v`` yields a mapping; representing both as a name-keyed map lets the workflow merge (study < experiment < --set) override single entries by name instead of replacing the whole list. The plan later lowers each map back to a list via :func:`_normalize_env` / :func:`_normalize_directives`.
     """
-    for engine in ("slurm", "snakemake", "nextflow"):
+    for engine in ENGINES:
         eng = block.get(engine)
         if isinstance(eng, dict):
             for slot in _ENGINE_MAP_SLOTS:
@@ -148,7 +149,7 @@ def workflow_config_from_spec(spec: dict) -> Any:
         if dist.get("workflow"):
             dc.workflow = list(dist["workflow"])
         wc.distribute = dc
-    for engine in ("slurm", "snakemake", "nextflow"):
+    for engine in ENGINES:
         blk = spec.get(engine)
         if isinstance(blk, dict) and blk:
             setattr(wc, engine, _engine_config_from_dict(blk))

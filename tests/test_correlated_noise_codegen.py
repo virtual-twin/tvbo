@@ -10,7 +10,6 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment
-from tvbo.generate.templates import lookup
 
 _SPEC = """
 id: 9
@@ -66,42 +65,36 @@ _COVARIANCE = """        correlated_over: node
 
 
 def _render(tmp_path, covariance_block):
-    """Render both tvboptim codegen paths for a spec with the given covariance block."""
+    """The tvboptim program of a spec with the given covariance block."""
     spec = _SPEC.replace("        # COVARIANCE\n", covariance_block)
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp = exp.elaborate()
-    experiment_code = exp.render("tvboptim")
-    solver_code = lookup.get_template("tvbo-tvboptim-solver.py.mako").render(experiment=exp)
-    return experiment_code, solver_code
+    return exp.render("tvboptim")
 
 
 def test_plain_noise_omits_the_correlated_solver(tmp_path):
     """Noise without a covariance is independent; the wrapper must not appear."""
-    experiment_code, solver_code = _render(tmp_path, "")
-    for code in (experiment_code, solver_code):
-        assert "CorrelatedNoiseSolver" not in code
+    code = _render(tmp_path, "")
+    assert "CorrelatedNoiseSolver" not in code
 
 
 def test_declared_covariance_emits_the_correlated_solver(tmp_path):
-    """Both codegen paths must wrap the solver — one alone would be dead code."""
-    experiment_code, solver_code = _render(tmp_path, _COVARIANCE)
-    for code in (experiment_code, solver_code):
-        assert "import CorrelatedNoiseSolver" in code or ("CorrelatedNoiseSolver" in code and "covariance_factor" in code)
-        assert "CorrelatedNoiseSolver(" in code
-        assert "axis='node'" in code or 'axis="node"' in code
-        assert "[[1.0, 0.6], [0.6, 1.0]]" in code
+    """A declared covariance wraps the solver."""
+    code = _render(tmp_path, _COVARIANCE)
+    assert "import CorrelatedNoiseSolver" in code or ("CorrelatedNoiseSolver" in code and "covariance_factor" in code)
+    assert "CorrelatedNoiseSolver(" in code
+    assert "axis='node'" in code or 'axis="node"' in code
+    assert "[[1.0, 0.6], [0.6, 1.0]]" in code
 
 
 def test_generated_module_builds_a_wrapping_solver(tmp_path):
     """The emitted `get_solver()` must actually return the wrapper, not just import it.
 
-    Executes the generated solver module, which is what catches a wrapper that is constructed and then dropped (`base_solver` returned instead of the wrapped one).
+    Executes the generated program, which is what catches a wrapper that is constructed and then dropped (`base_solver` returned instead of the wrapped one).
     """
-    _, solver_code = _render(tmp_path, _COVARIANCE)
-    namespace = {"__name__": "generated_solver"}
-    exec(compile(solver_code, "generated_solver.py", "exec"), namespace)
+    namespace = {"__name__": "generated"}
+    exec(compile(_render(tmp_path, _COVARIANCE), "generated.py", "exec"), namespace)
 
     solver = namespace["get_solver"]()
     assert type(solver).__name__ == "_CorrelatedNoiseSolver"

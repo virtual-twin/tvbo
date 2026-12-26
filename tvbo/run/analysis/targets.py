@@ -444,7 +444,7 @@ def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], 
 
 def declaration_digest(study) -> str:
     """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`container_problems`."""
-    from tvbo.run.study_manifest import analysis_fingerprint
+    from tvbo.run.study.manifest import analysis_fingerprint
 
     return analysis_fingerprint(as_list(study.targets))
 

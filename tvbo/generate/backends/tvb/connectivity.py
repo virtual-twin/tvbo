@@ -136,27 +136,7 @@ def from_tvb(connectivity):
 
 
 def from_tvb_surface(connectivity, surface, region_mapping):
-    """Create a multi-level tvbo Network from TVB surface simulation data.
-
-    Produces two linked networks:
-
-    1. **Region-level** (parent): from TVB Connectivity
-    2. **Vertex-level** (child): mesh + region_mapping linking vertices to regions via hierarchical ``node_mapping``
-
-    Parameters
-    ----------
-    connectivity : tvb.datatypes.connectivity.Connectivity
-        Configured TVB Connectivity (region-level).
-    surface : tvb.datatypes.surfaces.Surface
-        TVB CorticalSurface (or any Surface subclass).
-    region_mapping : tvb.datatypes.region_mapping.RegionMapping
-        TVB RegionMapping mapping vertices to regions.
-
-    Returns:
-    -------
-    tuple[Network, Network]
-        ``(region_network, surface_network)``
-    """
+    """The ``(region_network, surface_network)`` pair of a TVB surface simulation (:meth:`Network.from_tvb_surface`)."""
     from tvbo.specify.datamodel import Network
 
     region_net = from_tvb(connectivity)

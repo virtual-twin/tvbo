@@ -21,7 +21,7 @@ experiment ── tvbo.generate (tool) ──> program ── tvbo.run (runtime)
 - `tvbo/generate/backends/<tool>/` — one folder per tool, holding its adapter (`adapter.py`, extending `BaseAdapter` in `backends/base.py`), the modules that resolve what its templates print, and the Mako templates themselves.
 - `tvbo/generate/printing/` — the printers that write a SymPy expression as code of a language (`code.py`, `julia.py`, `lems.py`, `fortran.py`), and the partials several tools share.
 - `tvbo/generate/formats/` — the registry: each format names the function that writes it, its file extension and its `language`, which picks the runtime.
-- `tvbo/generate/templates.py` — `lookup`, the one Mako lookup; a template is named by its file name.
+- `tvbo/common/templates.py` — `lookup`, the one Mako lookup; a template is named by its file name.
 - `tvbo/generate/readers/` and `backend_check.py` — read emitted code back as SymPy and compare it with the specification.
 
 Templates render with **Mako**, the only template engine in the package.

@@ -6,10 +6,10 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+from tvbo.run.requirements import kit_requirements
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import study_id
 from tvbo.run.study.selection import figure_code_modules
-from tvbo.run.workflow.axes import experiment_key
 from tvbo.run.workflow.config import as_plain_dict
 from tvbo.run.workflow.kit.analyses import kit_analyses
 from tvbo.run.workflow.kit.code import bundle_modules, kit_imports
@@ -41,8 +41,7 @@ from tvbo.run.workflow.kit.written import (
 )
 from tvbo.run.workflow.outputs import gathers
 from tvbo.run.workflow.planner import plan_under
-from tvbo.run.workflow.requirements import kit_requirements
-from tvbo.specify.elaboration.references import experiment_ids
+from tvbo.specify.elaboration.references import experiment_ids, experiment_key
 from tvbo.specify.records import as_list, deep_merge
 from tvbo.specify.sources.study_layout import spec_base
 
@@ -81,7 +80,7 @@ class StudyKit:
         self.study, self.experiments, self.study_key = study, experiments, str(study_key)
         self.spec, self.backend, self.code_source = spec, backend, code_source
         self.overrides, modifiers = overrides.without("max_iterations", "smoke", "benchmark")
-        self.max_iterations = modifiers.get("max_iterations") or (1 if modifiers.get("smoke") else None)
+        self.max_iterations = modifiers.get("max_iterations", 1 if modifiers.get("smoke") else None)
         self.benchmark = bool(modifiers.get("benchmark", True))
         self.key_of = {ref: file_safe(experiment_key(e)) for e in experiments for ref in experiment_ids(e)}
         self.plans, self.rules, self.block, self.written = [], [], {}, set()

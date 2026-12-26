@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from importlib import import_module
 
-from tvbo.generate.formats import ExportFormat, Renderer, register
+from tvbo.generate.formats.registry import ExportFormat, Renderer, register
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 

@@ -207,7 +207,7 @@ def test_a_domain_without_n_counts_as_the_grid_builds_it():
     """A domain declaring neither ``n`` nor ``step`` spans 50 points in the workflow plan, as in the generated grid."""
     from types import SimpleNamespace
 
-    from tvbo.run.workflow.axes import _axis_values
+    from tvbo.run.axes import _axis_values
 
     axis = SimpleNamespace(explored_values=None, domain=SimpleNamespace(lo=0.0, hi=1.0, n=None, step=None, log_scale=False))
     assert len(_axis_values(axis)) == 50

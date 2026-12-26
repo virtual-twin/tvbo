@@ -12,9 +12,9 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
+from tvbo.common.templates import lookup
 from tvbo.generate.backends.tvboptim.streaming_reducers import lookup_streaming_reducer
 from tvbo.generate.printing.reducers import resolve_streaming_reducer
-from tvbo.generate.templates import lookup
 
 OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 

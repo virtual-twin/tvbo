@@ -6,8 +6,8 @@ A model ``Dynamics`` declares its constants as ``parameters`` (scalar, or array-
 import numpy as np
 import pytest
 
+from tvbo.common.templates import lookup
 from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
-from tvbo.generate.templates import lookup
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,

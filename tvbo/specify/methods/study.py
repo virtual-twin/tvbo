@@ -337,7 +337,7 @@ class SimulationStudyMethods(Catalogued):
             raise ValueError("part must be one of: main, supplementary, all")
 
         ids = self.experiment_ids() if experiments is None else list(experiments)
-        from tvbo.generate import templates
+        from tvbo.common import templates
         from tvbo.report import document as report
         from tvbo.report.document.equations import Equations
 

@@ -158,7 +158,7 @@ class _Node:
 def _build_tree(sections: list[dict]) -> list[_Node]:
     """Build a tree of _Nodes from the flat quartodoc sections list.
 
-    A section with package ``tvbo.generate.backends.rateml`` becomes a child of ``tvbo.generate.templates`` (if present).  Sections whose parent is not in the set become root nodes.
+    A section with package ``tvbo.generate.backends.rateml`` becomes a child of ``tvbo.generate.backends`` (if present).  Sections whose parent is not in the set become root nodes.
 
     Parent packages that have no section of their own (e.g. no modules) are synthesised as container nodes using SECTION_TITLES from tvbo_package_struct.
     """
@@ -180,7 +180,7 @@ def _build_tree(sections: list[dict]) -> list[_Node]:
 
         nodes[package] = _Node(package, label, index_href, pages)
 
-    # Synthesise missing parents so children nest: tvbo.generate.backends.rateml without tvbo.generate.templates gets an empty container.
+    # Synthesise missing parents so children nest: tvbo.generate.backends.rateml without tvbo.generate.backends gets an empty container.
     for pkg in list(nodes):
         parts = pkg.split(".")
         for i in range(2, len(parts)):

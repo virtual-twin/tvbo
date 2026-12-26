@@ -582,7 +582,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to the elaborated experiment the run read (`elaborate`).
 
         Raises:
-            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.requirements.declared_checked`).
+            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.requirements.declared_checked`).
 
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
@@ -590,7 +590,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         from tvbo.common.precision import computing_at
         from tvbo.generate.backends.base import require_observations
         from tvbo.run import experiment
-        from tvbo.run.study.requirements import declared_checked
+        from tvbo.run.requirements import declared_checked
 
         ensure_configured()  # the switch the CLI uses, so a run logs alike from Python and from the command line
         if "duration" in kwargs:

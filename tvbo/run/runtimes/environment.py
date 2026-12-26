@@ -38,7 +38,7 @@ def interpreter_argv(where: str, environment, *argv: str, paths=()) -> list[str]
 
 
 def run_in_environment(where: str, environment, steps: list[dict], outputs: list[str], kwargs: dict, evaluations: int):
-    """``(outputs, timing, peak)``: the results named in *outputs* after *evaluations* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.runtimes.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.runtimes.command.run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
+    """``(outputs, timing, peak)``: the results named in *outputs* after *evaluations* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.runtimes.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.runtimes.command.run_command`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
 
     *steps* are the library calls in order (:func:`tvbo.run.runtimes.driver.call`) and *kwargs* the inputs they read, an array of one or more dims as a ``.npy`` file and anything else as its value. A driver that fails is refused as the environment call failing, with the end of what it printed.
     """

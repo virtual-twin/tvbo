@@ -341,7 +341,7 @@ class NetworkMethods(
         return self
 
     @classmethod
-    def from_string(cls, yaml_string: str, **kwargs: Any) -> "Network":
+    def from_string(cls, yaml_string: str) -> "Network":
         """Create a Network from a YAML string.
 
         This is a convenience constructor for creating networks directly from YAML specifications, commonly used in notebooks and scripts.
@@ -350,8 +350,6 @@ class NetworkMethods(
         ----------
         yaml_string : str
             YAML string defining the network with nodes and edges.
-        **kwargs : Any
-            Additional keyword arguments passed to Network constructor.
 
         Returns:
         -------
@@ -389,7 +387,7 @@ class NetworkMethods(
     # ── File I/O (§12.4) ─────────────────────────────────────────
 
     @classmethod
-    def from_file(cls, path: str | Path, **kwargs) -> "Network":
+    def from_file(cls, path: str | Path) -> "Network":
         """Load from YAML/JSON sidecar with lazy binary companion.
 
         The sidecar goes through the loader ``SimulationExperiment.from_file`` and ``SimulationStudy.from_file`` use, so ``!include`` fragments, ``<<:`` merge keys and anchors work here exactly as in a recipe, and relative paths resolve against the sidecar's own directory.
