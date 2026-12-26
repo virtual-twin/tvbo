@@ -103,6 +103,7 @@
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E0L2I0M1H0T-3D0 ;
     qudt:hasQuantityKind quantitykind:ElectricPower ;
+    qudt:hasQuantityKind quantitykind:HeatFlowRate ;
     qudt:hasQuantityKind quantitykind:Power ;
     qudt:symbol "W" ;
     qudt:ucumCode "W" .
@@ -123,7 +124,7 @@
 <http://qudt.org/vocab/unit/DAY> a qudt:Unit ;
     qudt:conversionMultiplier 86400 ;
     qudt:hasDimensionVector qkdv:A0E0L0I0M0H0T1D0 ;
-    qudt:hasQuantityKind quantitykind:BiodegredationHalfLife ;
+    qudt:hasQuantityKind quantitykind:BiodegradationHalfLife ;
     qudt:hasQuantityKind quantitykind:FishBiotransformationHalfLife ;
     qudt:hasQuantityKind quantitykind:HalfLife ;
     qudt:hasQuantityKind quantitykind:MeanLifetime ;
@@ -151,6 +152,7 @@
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E0L0I0M0H0T0D1 ;
     qudt:hasQuantityKind quantitykind:AbsoluteActivity ;
+    qudt:hasQuantityKind quantitykind:Absorbance ;
     qudt:hasQuantityKind quantitykind:Absorptance ;
     qudt:hasQuantityKind quantitykind:ActivityCoefficient ;
     qudt:hasQuantityKind quantitykind:AmountOfSubstanceFraction ;
@@ -216,7 +218,7 @@
     qudt:hasQuantityKind quantitykind:LuminousFluxRatio ;
     qudt:hasQuantityKind quantitykind:MadelungConstant ;
     qudt:hasQuantityKind quantitykind:MagneticQuantumNumber ;
-    qudt:hasQuantityKind quantitykind:MagneticSusceptability ;
+    qudt:hasQuantityKind quantitykind:MagneticSusceptibility ;
     qudt:hasQuantityKind quantitykind:MassFraction ;
     qudt:hasQuantityKind quantitykind:MassFractionOfDryMatter ;
     qudt:hasQuantityKind quantitykind:MassFractionOfWater ;
@@ -284,7 +286,6 @@
     qudt:hasQuantityKind quantitykind:TotalAngularMomentumQuantumNumber ;
     qudt:hasQuantityKind quantitykind:TotalIonization ;
     qudt:hasQuantityKind quantitykind:Transmittance ;
-    qudt:hasQuantityKind quantitykind:TransmittanceDensity ;
     qudt:hasQuantityKind quantitykind:VoltageRatio ;
     qudt:hasQuantityKind quantitykind:VolumeFlowRatio ;
     qudt:hasQuantityKind quantitykind:VolumeStrain ;
@@ -313,6 +314,7 @@
     qudt:hasQuantityKind quantitykind:CO2Equivalent ;
     qudt:hasQuantityKind quantitykind:Mass ;
     qudt:hasQuantityKind quantitykind:MassEquivalent ;
+    qudt:hasQuantityKind quantitykind:MolecularMass ;
     qudt:symbol "kg" ;
     qudt:ucumCode "kg" .
 
@@ -350,6 +352,7 @@
 <http://qudt.org/vocab/unit/M> a qudt:Unit ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E0L1I0M0H0T0D0 ;
+    qudt:hasQuantityKind quantitykind:Distance ;
     qudt:hasQuantityKind quantitykind:ElevationRelativeToNAP ;
     qudt:hasQuantityKind quantitykind:GeopotentialHeight ;
     qudt:hasQuantityKind quantitykind:Length ;
@@ -373,6 +376,13 @@
     qudt:hasQuantityKind quantitykind:VoltagePhasor ;
     qudt:symbol "mV" ;
     qudt:ucumCode "mV" .
+
+<https://w3id.org/tvbo/UnitEnum#mV2_per_ms3> a qudt:Unit ;
+    qudt:hasFactorUnit [ qudt:hasUnit unit:MilliSEC ; qudt:exponent -3 ] ;
+    qudt:hasFactorUnit [ qudt:hasUnit unit:MilliV ; qudt:exponent 2 ] ;
+    qudt:conversionMultiplier 1000 ;
+    qudt:hasDimensionVector qkdv:A0E-2L4I0M2H0T-9D0 ;
+    qudt:ucumCode "mV2.ms-3" .
 
 <https://w3id.org/tvbo/UnitEnum#mV_per_ms> a qudt:Unit ;
     qudt:hasFactorUnit [ qudt:hasUnit unit:MilliSEC ; qudt:exponent -1 ] ;
@@ -521,6 +531,7 @@
 <http://qudt.org/vocab/unit/OHM> a qudt:Unit ;
     qudt:conversionMultiplier 1 ;
     qudt:hasDimensionVector qkdv:A0E-2L2I0M1H0T-3D0 ;
+    qudt:hasQuantityKind quantitykind:ElectricalResistance ;
     qudt:hasQuantityKind quantitykind:Impedance ;
     qudt:hasQuantityKind quantitykind:Reactance ;
     qudt:hasQuantityKind quantitykind:Resistance ;
@@ -604,6 +615,7 @@
 <http://qudt.org/vocab/unit/PERCENT> a qudt:Unit ;
     qudt:conversionMultiplier 0.01 ;
     qudt:hasDimensionVector qkdv:A0E0L0I0M0H0T0D1 ;
+    qudt:hasQuantityKind quantitykind:Absorptance ;
     qudt:hasQuantityKind quantitykind:AmountOfSubstanceFraction ;
     qudt:hasQuantityKind quantitykind:BioconcentrationFactor ;
     qudt:hasQuantityKind quantitykind:CoefficientOfPerformance ;

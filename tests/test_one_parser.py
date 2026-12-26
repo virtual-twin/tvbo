@@ -17,7 +17,6 @@ PARSED_ELSEWHERE = {
     "tvbo/generate/backends/pyrates/adapter.py": 1,
     "tvbo/generate/backend_check.py": 1,
     "tvbo/specify/units/check.py": 1,
-    "tvbo/specify/methods/equation.py": 1,
     "tvbo/specify/elaboration/dims.py": 3,
     "tvbo/generate/backends/pyrates/circuit.py": 2,
     "tvbo/specify/methods/network/generators/procedural.py": 1,

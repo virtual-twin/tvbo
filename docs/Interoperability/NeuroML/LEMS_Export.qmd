@@ -144,6 +144,8 @@ exp = SimulationExperiment.from_string("""
 label: Generic2dOscillator LEMS Export
 dynamics:
   name: Generic2dOscillator
+integration:
+  method: euler
 """)
 adapter = NeuroMLAdapter(exp)
 

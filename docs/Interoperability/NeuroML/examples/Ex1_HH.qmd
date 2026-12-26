@@ -128,6 +128,7 @@ dynamics:
                 midpoint: { value: -65, unit: mV }
                 scale:    { value: -80, unit: mV }
 integration:
+  method: euler
   step_size: 0.01
   duration: 150.0
   time_scale: ms
@@ -435,6 +436,7 @@ dynamics:
                   equation: { rhs: "rate * exp((v - midpoint) / scale)" }
                   unit: per_ms
 integration:
+  method: euler
   step_size: 0.01
   duration: 150.0
   time_scale: ms

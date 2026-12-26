@@ -174,6 +174,36 @@ def versioned(tmp_path):
     return tmp_path, git, commit
 
 
+def test_auto_07p_is_recorded_by_the_commit_of_its_tree(versioned, monkeypatch):
+    """AUTO-07p is a source tree and states no version, so its commit is what tells two runs of a continuation apart."""
+    tree, git, _commit = versioned
+    monkeypatch.setenv("AUTO_DIR", str(tree))
+    assert provenance.auto_revision() == git("rev-parse", "HEAD")
+    (tree / "notes.md").write_text("changed\n")
+    assert provenance.auto_revision() == f"{git('rev-parse', 'HEAD')}-dirty"
+    (tree / provenance.AUTO_REVISION_FILE).write_text("a1b2\n")
+    assert provenance.auto_revision() == "a1b2"
+
+
+def test_a_tree_inside_another_repository_has_no_revision(versioned, monkeypatch):
+    """The commit of a repository that merely holds the tree says nothing about AUTO-07p."""
+    (versioned[0] / "auto-07p").mkdir()
+    monkeypatch.setenv("AUTO_DIR", str(versioned[0] / "auto-07p"))
+    assert provenance.auto_revision() is None
+    monkeypatch.delenv("AUTO_DIR")
+    assert provenance.auto_revision() is None
+
+
+@pytest.mark.parametrize("loaded", [False, True])
+def test_the_record_names_auto_07p_where_the_run_loaded_it(versioned, monkeypatch, loaded):
+    monkeypatch.setenv("AUTO_DIR", str(versioned[0]))
+    if loaded:
+        monkeypatch.setitem(sys.modules, "auto", SimpleNamespace())
+    else:
+        monkeypatch.delitem(sys.modules, "auto", raising=False)
+    assert ("AUTO-07p" in {r.name for r in provenance._requirements()}) is loaded
+
+
 def test_the_revision_of_a_plan_is_the_commit_it_was_run_at(versioned):
     root, git, _commit = versioned
     assert provenance.plan_revision(root / "Demo.yaml", root) == git("rev-parse", "HEAD")

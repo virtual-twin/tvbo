@@ -81,6 +81,19 @@ def test_the_backend_spikes_where_lems_does(cell, backend, tmp_path):
     np.testing.assert_allclose(times, reference, atol=1.001 * DT)
 
 
+@pytest.mark.backend_tvboptim
+def test_an_adaptive_method_applies_the_reset(tmp_path):
+    """An adaptive method lands on every declared step, where the reset acts, so the cell spikes as often as by a fourth-order method and each time within one step of it."""
+    pytest.importorskip("tvboptim")
+    reference, times = (
+        _reset_times(_cell(tmp_path, old="method: euler", new=f"method: {method}"), "tvboptim", "v")
+        for method in ("rk4", "Dopri5")
+    )
+    assert reference.size >= 2
+    assert times.size == reference.size
+    np.testing.assert_allclose(times, reference, atol=1.001 * DT)
+
+
 SPIKE = 'affect:\n        rhs: "v = reset; w = w + b"'
 
 
@@ -114,12 +127,6 @@ NON_STATE = r"cannot apply event 'spike'.*: it assigns I_ext, which is not a sta
     "backend, old, new, match",
     [
         (
-            "tvboptim",
-            "method: euler",
-            "method: Dopri5",
-            r"cannot apply event 'spike' \(v > thresh\): an adaptive Diffrax solver",
-        ),
-        (
             "brian2",
             SPIKE,
             SPIKE + '\n    burst:\n      condition:\n        rhs: "w > 1000.0"\n      affect:\n        rhs: "w = 0.0"',
@@ -139,7 +146,7 @@ NON_STATE = r"cannot apply event 'spike'.*: it assigns I_ext, which is not a sta
             r"the brian2 backend applies a cell's event as its threshold and reset.*" + NON_STATE,
         ),
     ],
-    ids=["diffrax", "two-conditioned-events-brian2", "affect-negative", "non-state-jax", "non-state-brian2"],
+    ids=["two-conditioned-events-brian2", "affect-negative", "non-state-jax", "non-state-brian2"],
 )
 def test_an_event_the_backend_cannot_apply_is_refused_by_name(backend, old, new, match, tmp_path):
     """Each refusal names the event and what in its declaration, or in the run's setting, puts it out of the backend's reach."""

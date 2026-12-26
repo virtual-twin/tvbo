@@ -91,6 +91,8 @@ enums:
                 description: "Millivolt per millisecond"
             mV_per_s:
                 description: "Millivolt per second"
+            mV2_per_ms3:
+                description: "Square millivolt per cubic millisecond (dispersion of white noise on the rate of change of a potential)"
             # ── Current ──
             A:
                 meaning: qudt:A

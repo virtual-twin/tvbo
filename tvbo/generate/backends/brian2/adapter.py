@@ -18,6 +18,8 @@ Anything outside this set (non-Poisson spike sources, constant-current inputs, a
 
 from __future__ import annotations
 
+import numpy as np
+
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.neuroml.smallscale.lowering import (
     EVENT_SOURCE_TYPES,
@@ -28,9 +30,9 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import edge_param
+from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
 from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
-from tvbo.specify.elaboration.nodes import dynamics_library, group_nodes_by_dynamics
+from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, group_nodes_by_dynamics
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
 from tvbo.specify.elaboration.starts import refuse_state_distribution
 from tvbo.specify.elaboration.values import initial_value
@@ -138,6 +140,34 @@ def _membrane_noise_sigma(nz):
     # The unit belongs to whichever spelling carried the value, not always `intensity`.
     source = normalize_params(getattr(nz, "parameters", None)).get("sigma") or getattr(nz, "intensity", None)
     return float(sigma), str(getattr(source, "unit", "") or "mV")
+
+
+def _refuse_unread_connections(network) -> None:
+    """Raise where *network* connects its nodes by what this backend does not read: a coupling function, a connectivity no edge states, or a delay on an edge.
+
+    The default coupling, which `elaborate` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
+    """
+    from tvbo.specify.elaboration.elaborate import is_default_coupling
+
+    if declared_node_count(network) < 2:
+        return
+    couplings = [name for name, coupling in network_couplings(network).items() if not is_default_coupling(coupling)]
+    if couplings:
+        raise NotImplementedError(
+            f"the brian2 backend connects cells by edges that each name a synapse in `dynamics` and evaluates no coupling function, so the coupling {', '.join(couplings)} would be accepted and ignored, its delays with it. "
+            "Declare the connections as edges with a synapse, or run the network on a backend that evaluates its coupling (tvboptim, tvb, jax, python, pyrates)."
+        )
+    weights, stated = dense_matrix(network, "weight"), network._edge_matrix(lambda *_: 1.0)
+    if weights is not None and np.any(weights if stated is None else np.where(stated, 0.0, weights)):
+        raise NotImplementedError(
+            "the brian2 backend connects cells by edges that each name a synapse in `dynamics`, so the connections this network holds as a weight matrix and states on no edge would be ignored. "
+            "Declare them as edges with a synapse, or run the network on a backend that reads the matrix (tvboptim, tvb, jax, python, pyrates)."
+        )
+    delayed = [f"{edge.source} to {edge.target}" for edge in network._placed_edges() if _edge_param(edge, "delay", 0.0)]
+    if delayed:
+        raise NotImplementedError(
+            f"the brian2 backend delivers every spike within the step it is fired in, so the `delay` on the edge from {', '.join(delayed)} would be ignored. Remove the delay, or run the network on a backend that integrates it."
+        )
 
 
 def _edge_weight(edge):
@@ -635,6 +665,7 @@ class Brian2Adapter(BaseAdapter):
                 "opens each cell and each synapse at the initial value each of its state variables declares",
             )
         network = exp.network
+        _refuse_unread_connections(network)
         dyn_lib = getattr(network, "dynamics", None) or {}
         nodes = getattr(network, "nodes", None) or []
         edges = getattr(network, "edges", None) or []

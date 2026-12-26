@@ -394,6 +394,7 @@
    "offset": null,
    "quantity_kinds": [
     "ElectricPower",
+    "HeatFlowRate",
     "Power"
    ],
    "qudt": "W",
@@ -459,7 +460,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
-    "BiodegredationHalfLife",
+    "BiodegradationHalfLife",
     "FishBiotransformationHalfLife",
     "HalfLife",
     "MeanLifetime",
@@ -515,6 +516,7 @@
    "offset": null,
    "quantity_kinds": [
     "AbsoluteActivity",
+    "Absorbance",
     "Absorptance",
     "ActivityCoefficient",
     "AmountOfSubstanceFraction",
@@ -580,7 +582,7 @@
     "LuminousFluxRatio",
     "MadelungConstant",
     "MagneticQuantumNumber",
-    "MagneticSusceptability",
+    "MagneticSusceptibility",
     "MassFraction",
     "MassFractionOfDryMatter",
     "MassFractionOfWater",
@@ -648,7 +650,6 @@
     "TotalAngularMomentumQuantumNumber",
     "TotalIonization",
     "Transmittance",
-    "TransmittanceDensity",
     "VoltageRatio",
     "VolumeFlowRatio",
     "VolumeStrain"
@@ -727,7 +728,8 @@
    "quantity_kinds": [
     "CO2Equivalent",
     "Mass",
-    "MassEquivalent"
+    "MassEquivalent",
+    "MolecularMass"
    ],
    "qudt": "KiloGM",
    "symbol": "kg",
@@ -868,6 +870,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "Distance",
     "ElevationRelativeToNAP",
     "GeopotentialHeight",
     "Length"
@@ -950,6 +953,41 @@
    "qudt": "MilliV",
    "symbol": "mV",
    "ucum_code": "mV"
+  },
+  "mV2_per_ms3": {
+   "curated": true,
+   "description": "Square millivolt per cubic millisecond (dispersion of white noise on the rate of change of a potential)",
+   "dimensions": {
+    "ampere": [
+     -2,
+     1
+    ],
+    "kilogram": [
+     2,
+     1
+    ],
+    "meter": [
+     4,
+     1
+    ],
+    "second": [
+     -9,
+     1
+    ]
+   },
+   "factors": {
+    "MilliSEC": -3,
+    "MilliV": 2
+   },
+   "multiplier": [
+    1000,
+    1
+   ],
+   "offset": null,
+   "quantity_kinds": [],
+   "qudt": null,
+   "symbol": null,
+   "ucum_code": "mV2.ms-3"
   },
   "mV_per_ms": {
    "curated": true,
@@ -1504,6 +1542,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "ElectricalResistance",
     "Impedance",
     "Reactance",
     "Resistance"
@@ -1811,6 +1850,7 @@
    ],
    "offset": null,
    "quantity_kinds": [
+    "Absorptance",
     "AmountOfSubstanceFraction",
     "BioconcentrationFactor",
     "CoefficientOfPerformance",

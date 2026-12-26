@@ -1,3 +1,17 @@
+## 0.11.1 – 2026-12-25
+
+### Added
+- The record a run writes beside each result container names the processor it ran on (`environment.cpu_model`, and `environment.gpu_model` where JAX sees an accelerator) and the version of the document it followed (`activities[].plan_revision`): the git commit when the run started, with `-dirty` where the document, a file it names or the code of its study held uncommitted changes. A workflow kit carries the commit it was written from in `plan_revision.txt`, which its runs record, and a gathered sweep names every processor and commit its parts ran with.
+
+### Changed
+- **A glass brain draws the regions below its scale in front of the others.** With `Volume.under_color` declared, a region whose value lies below `vmin`, such as the seeds a distance is measured from, shows its whole outline; it was hidden wherever another region lay before or behind it. It holds for every `intensity_projection`, for a region at the value 0, which was not drawn at all, and for a segmentation tilted against the world axes.
+
+### Fixed
+- The documentation site is under the 1 GB GitHub Pages publishes again: the sidebar, which every page carries, links to the table of the data model's slots instead of listing each of the thousand slots. The site of 0.10.0 was never published for its size.
+- An equation that hands a function a declared name is no longer refused before a run for want of the declaration: a name after a comparison (`Abs(x) <= tolerance`) is not read as the value of a keyword, a `hyperparameter` of an algorithm counts as declared in its rules, so do the outputs a parameter binds from a `producer` (such as `poisson` of `tvbo:functions/MeshOperators`), and `any` and `all`, which the array vocabulary holds, can be called.
+- A sweep that runs each cell as a run of its own is refused as one where it is rendered whole, not for the text of the values it lists.
+- The record of a gathered run names the command that simulated its parts, followed by the one that gathered them; a value that differs between the parts reads `…` (#254).
+
 ## 0.11.0 – 2026-12-24
 
 ### Added

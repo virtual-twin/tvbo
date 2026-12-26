@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         gcc g++ gfortran make git perl \
     && git clone --depth 1 https://github.com/auto-07p/auto-07p /auto-07p \
     && cd /auto-07p && ./configure && make && pip install . \
+    && git rev-parse HEAD > REVISION \
     && rm -rf /auto-07p/.git /auto-07p/doc /auto-07p/demos \
     && apt-get purge -y gcc g++ make && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*

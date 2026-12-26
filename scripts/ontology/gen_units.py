@@ -52,6 +52,7 @@ DIMENSION_VECTOR_RE = re.compile(r"([AELIMHT])(-?\d+(?:\.\d+)?)")
 DECOMPOSITIONS = {
     "mV_per_ms": {"MilliV": 1, "MilliSEC": -1},
     "mV_per_s": {"MilliV": 1, "SEC": -1},
+    "mV2_per_ms3": {"MilliV": 2, "MilliSEC": -3},
     "mm_per_ms": {"MilliM": 1, "MilliSEC": -1},
     "per_mV": {"MilliV": -1},
     "per_mm2": {"MilliM": -2},
