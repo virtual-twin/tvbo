@@ -34,3 +34,9 @@ def test_a_run_keeps_the_experiments_own_clock_unless_the_request_states_one(req
     assert body["time"][-1] == pytest.approx(duration, abs=step)
     assert len(body["data"][0]) == 1 and len(body["data"][0][0]) == 1 and len(body["data"][0][0][0]) == 1
     assert body["state_variables"] == ["x"]
+
+
+def test_a_request_without_a_backend_runs_a_declared_sweep():
+    swept = {**EXPERIMENT, "explorations": {"rates": {"space": [{"parameter": "Leak.k", "explored_values": [0.1, 0.5]}]}}}
+    body = TestClient(app).post("/experiment/run", json={"experiment": swept}).json()
+    assert body["success"], body["error"]

@@ -30,16 +30,16 @@ def test_backends_match_ontology_keys():
     assert keys == {"jax", "tvb", "pyrates", "tvboptim", "networkdynamics", "bifurcationkit", "python", "brian2", "neuroml"}
 
 
-def test_jax_vectorizes_parameters_and_seeds():
-    jax = resolve_backend("jax")
-    assert jax.can_vectorize("parameters")
-    assert jax.can_vectorize("noise_seed")
-    assert jax.can_vectorize("initial_conditions")
+def test_tvboptim_vectorizes_parameters_and_seeds():
+    tvboptim = resolve_backend("tvboptim")
+    assert tvboptim.can_vectorize("parameters")
+    assert tvboptim.can_vectorize("noise_seed")
+    assert tvboptim.can_vectorize("initial_conditions")
 
 
-def test_tvb_does_not_vectorize_anything():
-    tvb = resolve_backend("tvb")
-    assert tvb.vectorize_axes == frozenset()
+def test_only_a_backend_that_sweeps_in_process_vectorizes_an_axis():
+    """The planner leaves a vectorized axis to the run, so a backend whose run refuses a sweep keeps none."""
+    assert {spec.name for spec in list_backends() if spec.vectorize_axes} == {"tvboptim", "pyrates", "bifurcationkit"}
 
 
 def test_alias_resolution():
@@ -72,8 +72,8 @@ def test_workflow_backends_lists_all():
     assert names == set(BACKENDS)
 
 
-def test_workflow_plan_jax_vectorizes_both_axes():
-    r = runner.invoke(app, ["workflow", "plan", EXP, "--backend", "jax", "--json"])
+def test_workflow_plan_tvboptim_vectorizes_both_axes():
+    r = runner.invoke(app, ["workflow", "plan", EXP, "--backend", "tvboptim", "--json"])
     assert r.exit_code == 0, r.stdout
     import json
 
@@ -85,8 +85,10 @@ def test_workflow_plan_jax_vectorizes_both_axes():
     assert p["n_workflow_cells"] == 1
 
 
-def test_workflow_plan_tvb_fans_out_both_axes():
-    r = runner.invoke(app, ["workflow", "plan", EXP, "--backend", "tvb", "--json"])
+@pytest.mark.parametrize("backend", ["tvb", "jax", "nd"])
+def test_a_backend_that_sweeps_nothing_in_process_fans_out_both_axes(tmp_path: Path, backend):
+    spec = _sweep_recipe(tmp_path, "{parameter: network.conduction_speed, explored_values: [1.0, 2.0]}")
+    r = runner.invoke(app, ["workflow", "plan", str(spec), "--backend", backend, "--json"])
     assert r.exit_code == 0, r.stdout
     import json
 
@@ -94,8 +96,32 @@ def test_workflow_plan_tvb_fans_out_both_axes():
     vec = {a["name"] for a in p["vectorize_axes"]}
     wf = {a["name"] for a in p["workflow_axes"]}
     assert vec == set()
-    assert wf == {"a", "b"}
-    assert p["n_workflow_cells"] == 32 * 32
+    assert wf == {"omega", "conduction_speed"}
+    assert p["n_workflow_cells"] == 3 * 2
+
+
+@pytest.mark.parametrize("engine", ["slurm", "snakemake", "nextflow"])
+def test_a_kit_of_a_fit_is_refused_where_no_run_fits(tmp_path: Path, engine):
+    r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "-o", str(tmp_path / "kit")])
+    assert r.exit_code != 0
+    assert "fits no parameter" in str(r.exception) + r.output
+    assert not any((tmp_path / "kit" / written).exists() for written in ("run.sbatch", "Snakefile", "main.nf"))
+
+
+def test_a_slurm_array_is_refused_where_the_backend_cannot_shard_the_sweep(tmp_path: Path):
+    spec = _sweep_recipe(tmp_path)
+    refused = runner.invoke(app, ["workflow", "slurm", str(spec), "--backend", "jax", "-o", str(tmp_path / "jax")])
+    assert refused.exit_code != 0 and "tvbo workflow snakemake" in refused.output
+    assert not (tmp_path / "jax").exists()
+    made = runner.invoke(app, ["workflow", "slurm", str(spec), "--backend", "tvboptim", "-o", str(tmp_path / "tvboptim")])
+    assert made.exit_code == 0, made.output
+
+
+def test_a_paired_sweep_is_not_fanned_into_the_product_of_its_axes(tmp_path: Path):
+    spec = _sweep_recipe(tmp_path, "{parameter: network.conduction_speed, explored_values: [1.0, 2.0, 3.0]}")
+    spec.write_text(spec.read_text().replace("mode: product", "mode: zip"))
+    r = runner.invoke(app, ["workflow", "snakemake", str(spec), "--backend", "jax", "-o", str(tmp_path / "kit")])
+    assert r.exit_code != 0 and "mode: zip" in r.output
 
 
 def test_a_run_venv_wins_over_a_declared_container():
@@ -110,7 +136,7 @@ def test_a_run_venv_wins_over_a_declared_container():
             "plan",
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "--engine",
             "snakemake",
             "--set",
@@ -130,7 +156,7 @@ def test_a_run_venv_wins_over_a_declared_container():
             "plan",
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "--engine",
             "snakemake",
             "--set",
@@ -197,7 +223,7 @@ def test_used_dataref_dependency_ignores_curated_entities():
 
 def test_workflow_snakemake_emits_kit(tmp_path: Path):
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "jax", "-o", str(out)])
+    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "tvboptim", "-o", str(out)])
     assert r.exit_code == 0, r.stdout
     assert (out / "Snakefile").is_file()
     assert (out / "README.md").is_file()
@@ -494,7 +520,7 @@ def test_submit_dry_run_reports_without_queueing(tmp_path: Path, monkeypatch, en
     monkeypatch.setattr("shutil.which", lambda n: f"/usr/bin/{n}")
 
     out = tmp_path / "kit"
-    assert runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "-o", str(out)]).exit_code == 0
+    assert runner.invoke(app, ["workflow", engine, EXP, "--backend", "tvboptim", "-o", str(out)]).exit_code == 0
     r = runner.invoke(app, ["workflow", "submit", str(out), "--dry-run"])
     assert r.exit_code == 0, r.stdout
 
@@ -863,9 +889,9 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
 def test_snakemake_fanned_parameter_experiment_is_spec_only(tmp_path: Path):
     """A workflow-fanned `parameters` sweep (one `--pin` per cell — e.g. a per-cell host observation) must NOT be frozen. A frozen script bakes the model/coupling params at one point and hardcodes the whole grid, so the per-cell `--pin` never reaches them: every cell re-runs the entire grid and a non-jittable host observation traces inside it (TracerArrayConversionError, the Koller exp-41 failure). Such an experiment emits spec-only — no frozen script and no `--rendered`, so it re-renders per cell (where the pin collapses the exploration to the pinned point) even if the kit was packed `--code-source frozen`."""
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "tvb", "-o", str(out), "--code-source", "frozen"])
+    spec = _sweep_recipe(tmp_path)
+    r = runner.invoke(app, ["workflow", "snakemake", str(spec), "--backend", "tvb", "-o", str(out), "--code-source", "frozen"])
     assert r.exit_code == 0, r.stdout
-    # EXP (tvb) fans model/coupling params a,b (kind 'parameters') → no frozen script.
     assert not (out / "scripts").exists(), "a fanned-parameter experiment must not freeze a script"
     smk = (out / "Snakefile").read_text()
     assert "--rendered" not in smk, "the fanned rule must re-render per cell, never run a frozen script"
@@ -905,6 +931,16 @@ workflow:
   distribute:
     workflow: [Kuramoto.omega]
 """
+
+
+def _sweep_recipe(tmp_path: Path, *axes: str) -> Path:
+    """`_FANNED_WORKFLOW_RECIPE` written without its placement, its sweep over *axes* as well."""
+    omega = "      - {parameter: Kuramoto.omega, explored_values: [0.05, 0.06, 0.07]}\n"
+    recipe = tmp_path / "sweep.yaml"
+    recipe.write_text(
+        _FANNED_WORKFLOW_RECIPE.partition("workflow:")[0].replace(omega, omega + "".join(f"      - {axis}\n" for axis in axes))
+    )
+    return recipe
 
 
 def test_slurm_rejects_explicit_per_cell_workflow_fanout(tmp_path: Path):
@@ -1188,7 +1224,7 @@ def test_nextflow_enables_the_container_runtime(tmp_path: Path):
     out = tmp_path / "kit"
     image = "docker://ghcr.io/virtual-twin/tvbo:dev"
     sets = ["--set", f"container={image}", "--set", "container_binds=/data/cephfs-1"]
-    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "jax", "-o", str(out), *sets])
+    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "tvboptim", "-o", str(out), *sets])
     assert r.exit_code == 0, r.stdout
     config = (out / "nextflow.config").read_text()
     assert f"        container = '{image}'\n" in config
@@ -1273,7 +1309,7 @@ def test_study_readme_covers_every_experiment():
 
 def test_workflow_slurm_emits_kit(tmp_path: Path):
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", "slurm", EXP, "--backend", "jax", "-o", str(out)])
+    r = runner.invoke(app, ["workflow", "slurm", EXP, "--backend", "tvboptim", "-o", str(out)])
     assert r.exit_code == 0, r.stdout
     assert (out / "run.sbatch").is_file()
     sbatch = (out / "run.sbatch").read_text()
@@ -1290,7 +1326,7 @@ def test_workflow_slurm_emits_env_exports(tmp_path: Path):
             "slurm",
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "-o",
             str(out),
             "--set",
@@ -1333,7 +1369,7 @@ def test_env_set_merges_by_name_not_replace():
 
 def test_workflow_nextflow_emits_kit(tmp_path: Path):
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "jax", "-o", str(out)])
+    r = runner.invoke(app, ["workflow", "nextflow", EXP, "--backend", "tvboptim", "-o", str(out)])
     assert r.exit_code == 0, r.stdout
     nf = (out / "main.nf").read_text()
     assert "nextflow.enable.dsl = 2" in nf
@@ -1360,7 +1396,7 @@ def test_env_and_options_render_across_engines(tmp_path, engine, artefact, opt_n
             engine,
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "-o",
             str(out),
             "--set",
@@ -1388,7 +1424,7 @@ def test_frozen_spec_captures_merged_workflow_for_reproducibility(tmp_path: Path
             "slurm",
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "-o",
             str(k1),
             "--set",
@@ -1406,7 +1442,7 @@ def test_frozen_spec_captures_merged_workflow_for_reproducibility(tmp_path: Path
 
     # Re-emit from the frozen spec with NO --set → the GPU sbatch is reproduced.
     k2 = tmp_path / "k2"
-    r2 = runner.invoke(app, ["workflow", "slurm", str(spec_yaml), "--backend", "jax", "-o", str(k2)])
+    r2 = runner.invoke(app, ["workflow", "slurm", str(spec_yaml), "--backend", "tvboptim", "-o", str(k2)])
     assert r2.exit_code == 0, r2.stdout
     sbatch = (k2 / "run.sbatch").read_text()
     assert "#SBATCH --partition=gpu" in sbatch
@@ -1416,7 +1452,7 @@ def test_frozen_spec_captures_merged_workflow_for_reproducibility(tmp_path: Path
 
 def test_workflow_stdout_only_does_not_create_kit(tmp_path: Path):
     out = tmp_path / "kit"
-    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "jax", "-o", str(out), "--stdout"])
+    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "tvboptim", "-o", str(out), "--stdout"])
     assert r.exit_code == 0, r.stdout
     assert "rule" in r.stdout
     assert not out.exists()
@@ -1448,7 +1484,7 @@ def test_workflow_run_emits_and_executes_engine(tmp_path: Path, monkeypatch, eng
     out = tmp_path / "kit"
     r = runner.invoke(
         app,
-        ["workflow", "run", engine, EXP, "--backend", "jax", "-o", str(out)],
+        ["workflow", "run", engine, EXP, "--backend", "tvboptim", "-o", str(out)],
     )
     assert r.exit_code == 0, r.stdout
     assert (out / expected_file).is_file()
@@ -1476,7 +1512,7 @@ def test_workflow_run_slurm_chains_gather_when_sharded(tmp_path: Path, monkeypat
     out = tmp_path / "kit"
     r = runner.invoke(
         app,
-        ["workflow", "run", "slurm", EXP, "--backend", "jax", "--set", "distribute.chunk=4", "-o", str(out)],
+        ["workflow", "run", "slurm", EXP, "--backend", "tvboptim", "--set", "distribute.chunk=4", "-o", str(out)],
     )
     assert r.exit_code == 0, r.stdout
     assert (out / "finalize.sbatch").is_file()
@@ -1503,7 +1539,7 @@ def test_workflow_submit_accepts_packaged_archive(tmp_path: Path, monkeypatch):
 
     # emit a kit, then package it into an archive that travels on its own
     emitted = tmp_path / "emit" / "kit"
-    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "jax", "-o", str(emitted)])
+    r = runner.invoke(app, ["workflow", "snakemake", EXP, "--backend", "tvboptim", "-o", str(emitted)])
     assert r.exit_code == 0, r.stdout
     ship = tmp_path / "ship"
     ship.mkdir()
@@ -1523,7 +1559,7 @@ def test_workflow_submit_accepts_packaged_archive(tmp_path: Path, monkeypatch):
 def test_slurm_pack_emits_only_tarball(tmp_path: Path):
     """`tvbo workflow slurm … --pack` writes ONLY <kit>.tar.gz and removes the loose kit directory (the tarball is the shippable artifact; submit/run re-extract it)."""
     kit = tmp_path / "mykit"
-    r = runner.invoke(app, ["workflow", "slurm", EXP, "--backend", "jax", "-o", str(kit), "--pack"])
+    r = runner.invoke(app, ["workflow", "slurm", EXP, "--backend", "tvboptim", "-o", str(kit), "--pack"])
     assert r.exit_code == 0, r.stdout
     assert (tmp_path / "mykit.tar.gz").is_file(), "expected the packed tarball"
     assert not kit.exists(), "--pack must remove the loose kit directory"
@@ -1809,7 +1845,7 @@ def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
 
 
 def test_workflow_run_rejects_unknown_engine():
-    r = runner.invoke(app, ["workflow", "run", "local", EXP, "--backend", "jax"])
+    r = runner.invoke(app, ["workflow", "run", "local", EXP, "--backend", "tvboptim"])
     assert r.exit_code != 0
     combined = (r.stdout or "") + (r.stderr or "")
     assert "expects engine one of" in combined
@@ -1849,7 +1885,7 @@ def test_workflow_run_slurm_array_smoke(tmp_path: Path, monkeypatch):
 
     r = runner.invoke(
         app,
-        ["workflow", "run", "slurm", EXP, "--backend", "jax", "-o", str(out), "--array", "0"],
+        ["workflow", "run", "slurm", EXP, "--backend", "tvboptim", "-o", str(out), "--array", "0"],
     )
     assert r.exit_code == 0, r.stdout
     assert (out / "run.sbatch").is_file(), "kit was not emitted"
@@ -1882,7 +1918,7 @@ def test_workflow_run_slurm_array_throttle(tmp_path: Path, monkeypatch):
             "slurm",
             EXP,
             "--backend",
-            "jax",
+            "tvboptim",
             "-o",
             str(out),
             "--array",
@@ -1951,7 +1987,7 @@ def test_python_experiment_script_has_main_block(fmt):
     if fmt == "jax":
         with pytest.raises(
             ValueError,
-            match=r"jax: the pipeline step 'cauchy_pdf': \['x', 'x0'\] would all be bound to the incoming samples",
+            match=r"jax: the pipeline step 'target_psd_cauchy_pdf': \['x', 'x0'\] would all be bound to the incoming samples",
         ):
             SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization").render("jax")
     if fmt == "tvb":

@@ -200,8 +200,7 @@ tvbo:SpikingSimulation    a tvbo:BackendCapability ; rdfs:label "Spiking (point-
 tvbo:JAX a tvbo:Backend ;
     rdfs:label "JAX"@en ;
     tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration,
-                            tvbo:SDEIntegration, tvbo:SDDEIntegration,
-                            tvbo:ParameterExploration, tvbo:GradientBasedOptimization ;
+                            tvbo:SDEIntegration, tvbo:SDDEIntegration ;
     tvbo:providesCapability tvbo:Autodiff, tvbo:JITCompilation, tvbo:GPUSupport,
                             tvbo:VectorizedRNG, tvbo:DelayHistoryBuffer, tvbo:CodeGeneration,
                             tvbo:DeclaredScheme ;
@@ -212,8 +211,7 @@ tvbo:JAX a tvbo:Backend ;
 tvbo:TVB a tvbo:Backend ;
     rdfs:label "TVB"@en ;
     tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration,
-                            tvbo:SDEIntegration, tvbo:SDDEIntegration,
-                            tvbo:ParameterExploration ;
+                            tvbo:SDEIntegration, tvbo:SDDEIntegration ;
     tvbo:providesCapability tvbo:NumPyExecution, tvbo:BuiltinModelLibrary,
                             tvbo:DelayHistoryBuffer, tvbo:StochasticSolver, tvbo:DeclaredScheme ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
@@ -222,7 +220,7 @@ tvbo:TVB a tvbo:Backend ;
 
 tvbo:PyRates a tvbo:Backend ;
     rdfs:label "PyRates"@en ;
-    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration, tvbo:ParameterExploration ;
     tvbo:providesCapability tvbo:CodeGeneration, tvbo:NetworkXTopology,
                             tvbo:DelayHistoryBuffer ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
@@ -245,11 +243,9 @@ tvbo:tvboptim a tvbo:Backend ;
 
 tvbo:NetworkDynamics a tvbo:Backend ;
     rdfs:label "NetworkDynamics.jl"@en ;
-    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration,
-                            tvbo:SDEIntegration, tvbo:SDDEIntegration,
-                            tvbo:ParameterExploration ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:SDEIntegration ;
     tvbo:providesCapability tvbo:JuliaJIT, tvbo:DiffEqIntegrators,
-                            tvbo:DelayHistoryBuffer, tvbo:StochasticSolver, tvbo:StiffSolver ;
+                            tvbo:StochasticSolver, tvbo:StiffSolver ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
                             <https://w3id.org/tvbo/integrators/Heun>,
                             <https://w3id.org/tvbo/integrators/RungeKutta4thOrder>,

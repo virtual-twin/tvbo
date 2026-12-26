@@ -71,6 +71,12 @@ def _declared_values(func):
     return {a.name: a.value for a in args if getattr(a, 'value', None) is not None}
 
 
+def reads_tvb_stock(observation):
+    """Whether *observation* stands for a BOLD monitor of TVB, whose stock buffer delays the kernel by one interim sample."""
+    reference = getattr(observation, 'class_reference', None)
+    return bool(reference) and str(reference.module) == 'tvb.simulator.monitors' and str(reference.name).startswith('Bold')
+
+
 def build_sampling_overrides(resolved_pipeline, sampling):
     """Resolve sampling-step arguments to integer step counts.
 
@@ -185,6 +191,10 @@ from ${jax_module} import ${name} as ${name}
             return str(func.callable.name)
         return None
 
+    def step_function(func):
+        """The module-level name of a step's function, held apart from the step another observation gives the same name."""
+        return f"{observation.name}_{get_func_name(func)}"
+
     # Resolve function references: if a FunctionCall has only function: name,
     # look up the actual Function definition from experiment.functions
     resolved_pipeline = []
@@ -251,7 +261,7 @@ _jax_${func.callable.name} = ${func.callable.name}  # Store reference to avoid r
 % endfor
 
 % for func in resolved_pipeline:
-${jaxfunc.generate_function(func, get_func_name(func), supplied=params_map[id(func)])}
+${jaxfunc.generate_function(func, step_function(func), supplied=params_map[id(func)], tvb_stock=reads_tvb_stock(observation))}
 
 % endfor
 
@@ -297,7 +307,7 @@ def ${observation.name}(ts: TimeSeries, state=${_state_default}):
         args.append(f"{arg_name}={arg_value}")
     args_str = ', '.join(args)
 %>
-    ${step_names[i_step]} = ${get_func_name(func)}(${args_str})
+    ${step_names[i_step]} = ${step_function(func)}(${args_str})
 % endfor
     return ${step_names[-1]}
 </%def>

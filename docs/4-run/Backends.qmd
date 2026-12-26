@@ -17,7 +17,7 @@ A `SimulationExperiment` is backend-independent: the same spec is compiled to co
 | A reference result to check against | `tvb` |
 | A dependency-light quick run | `python` |
 | Symbolic / custom models, delays | `pyrates` |
-| Julia solvers (stiff, SDDE, performance) | `networkdynamics` |
+| Julia solvers (stiff, SDE, performance) | `networkdynamics` |
 | Spiking / event-driven micro-scale | `brian2` |
 | Continuation & bifurcation diagrams | `bifurcationkit` · `auto` |
 
@@ -54,10 +54,10 @@ These integrate the model forward. Capabilities for the first block are the work
 | `format=` (aliases) | Engine | Best for | Key capabilities |
 |---|---|---|---|
 | **`tvboptim`** *(default)* (`tvb-optim`) | tvboptim (JAX) | fitting, gradient sweeps, per-subject batches | Autodiff · JIT · DelayBuffer · StochasticSolver · CodeGen |
-| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, grids, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
+| **`jax`** (`autodiff`) | pure JAX kernel | fastest forward integration, GPU | Autodiff · JIT · GPU · DelayBuffer · VectorizedRNG · CodeGen |
 | **`tvb`** | The Virtual Brain (NumPy) | reference results, DDE/SDDE, built-in models | NumPy · BuiltinModelLibrary · DelayBuffer · StochasticSolver |
-| **`pyrates`** | PyRates | symbolic/custom models, delays (DDE) | CodeGen · NetworkXTopology · DelayBuffer |
-| **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDDE | JuliaJIT · DiffEq · DelayBuffer · StochasticSolver · StiffSolver |
+| **`pyrates`** | PyRates | symbolic/custom models, delays (DDE), sweeps | CodeGen · NetworkXTopology · DelayBuffer |
+| **`networkdynamics`** (`nd`) | NetworkDynamics.jl | Julia performance, stiff, SDE | JuliaJIT · DiffEq · StochasticSolver · StiffSolver |
 | **`brian2`** (`brian`) | Brian2 | spiking / event-driven micro-scale | Spiking · EventDriven · CodeGen |
 | **`neuroml`** (`nml`, `lems`) | jNeuroML | NeuroML / LEMS export and run | Spiking · EventDriven · CodeGen |
 | **`python`** (`numpy`) | built-in NumPy | dependency-light quick runs | NumPy · DelayBuffer |
@@ -92,7 +92,7 @@ Also reachable via `exp.run(format=…)` as forward/export targets (documented u
 `render_code("cuda")` emits a RateML-style CUDA kernel, one `__global__` function per model integrating every node in a time loop with the delay history held in a ring buffer, and `exp.run("cuda")` compiles it with [PyCUDA](https://documen.tician.de/pycuda/) and
 launches it across `n_work_items` parameter sets in parallel. Its reason to exist is that last part: a parameter sweep costs one launch, not one simulation per point.
 
-It is the least-travelled backend here. Prefer `jax`, which also runs on GPU, is vectorized, differentiable, and is the one the golden corpus covers.
+It is the least-travelled backend here. Prefer `jax`, which also runs on GPU, is differentiable, and is the one the golden corpus covers.
 
 ```python
 exp = SimulationExperiment.from_file("RateML_ReducedWongWang.yaml")
@@ -129,21 +129,18 @@ axis.kind ∈ backend.vectorize_axes  →  vectorized inside one job
 
 | Backend | Vectorize axes |
 |---|---|
-| `jax` | `parameters`, `initial_conditions`, `noise_seed` |
 | `tvboptim` | `parameters`, `initial_conditions`, `noise_seed`, `subjects` |
 | `pyrates` | `parameters` |
-| `networkdynamics` | `parameters` |
 | `bifurcationkit` | `parameters` |
-| `tvb` | *(none; everything fans out)* |
-| `python` | *(none)* |
+| every other | *(none; everything fans out)* |
 
 **Worked example.** A study with two axes, `G` (size 11) and `noise_seed` (size 8):
 
 | Backend | Vectorized | Fanned out | Workflow cells |
 |---|---|---|---|
-| `jax` / `tvboptim` | both | none | 1 |
-| `pyrates` / `networkdynamics` | `G` | `noise_seed` | 8 |
-| `tvb` | none | both | 88 |
+| `tvboptim` | both | none | 1 |
+| `pyrates` | `G` | `noise_seed` | 8 |
+| `tvb` / `jax` / `networkdynamics` | none | both | 88 |
 
 This is the *same* `study.yaml`: work moves between the inside of the simulator and the workflow engine purely on ontology-declared backend capability. An axis's kind is inferred from its dotted path (`…noise_seed`/`.seed` → `noise_seed`; `initial_condition…` → `initial_conditions`; `subject`/`sample` → `subjects`; else `parameters`) and can be overridden:
 

@@ -60,8 +60,6 @@ BACKENDS: dict[str, BackendSpec] = {
                 "DDEIntegration",
                 "SDEIntegration",
                 "SDDEIntegration",
-                "ParameterExploration",
-                "GradientBasedOptimization",
             }
         ),
         capabilities=frozenset(
@@ -75,7 +73,6 @@ BACKENDS: dict[str, BackendSpec] = {
                 "DeclaredScheme",
             }
         ),
-        vectorize_axes=frozenset({"parameters", "initial_conditions", "noise_seed"}),
         aliases=("autodiff",),
         methods=FIXED_STEP,
     ),
@@ -111,7 +108,7 @@ BACKENDS: dict[str, BackendSpec] = {
     "pyrates": BackendSpec(
         name="pyrates",
         label="PyRates",
-        tasks=frozenset({"ODEIntegration", "DDEIntegration"}),
+        tasks=frozenset({"ODEIntegration", "DDEIntegration", "ParameterExploration"}),
         capabilities=frozenset({"CodeGeneration", "NetworkXTopology", "DelayHistoryBuffer"}),
         vectorize_axes=frozenset({"parameters"}),
         methods=frozenset({"Euler", "Heun"}),
@@ -120,7 +117,7 @@ BACKENDS: dict[str, BackendSpec] = {
     "tvb": BackendSpec(
         name="tvb",
         label="TVB",
-        tasks=frozenset({"ODEIntegration", "DDEIntegration", "SDEIntegration", "SDDEIntegration", "ParameterExploration"}),
+        tasks=frozenset({"ODEIntegration", "DDEIntegration", "SDEIntegration", "SDDEIntegration"}),
         capabilities=frozenset(
             {"NumPyExecution", "BuiltinModelLibrary", "DelayHistoryBuffer", "StochasticSolver", "DeclaredScheme"}
         ),
@@ -130,9 +127,8 @@ BACKENDS: dict[str, BackendSpec] = {
     "networkdynamics": BackendSpec(
         name="networkdynamics",
         label="NetworkDynamics.jl",
-        tasks=frozenset({"ODEIntegration", "DDEIntegration", "SDEIntegration", "SDDEIntegration", "ParameterExploration"}),
-        capabilities=frozenset({"JuliaJIT", "DiffEqIntegrators", "DelayHistoryBuffer", "StochasticSolver", "StiffSolver"}),
-        vectorize_axes=frozenset({"parameters"}),
+        tasks=frozenset({"ODEIntegration", "SDEIntegration"}),
+        capabilities=frozenset({"JuliaJIT", "DiffEqIntegrators", "StochasticSolver", "StiffSolver"}),
         aliases=("nd", "networkdynamics.jl"),
         methods=FIXED_STEP | {"Dopri5", "Dopri853", "VODE", "Identity", "Tsit5"},
     ),
@@ -216,6 +212,51 @@ def refuse_unoffered_method(experiment, backend: str, solver: str | None = None)
         f"the {spec.name} backend integrates by {', '.join([*sorted(spec.methods), *sorted(spec.solvers)])}, and not by {method}, {stated}. "
         f"Declare a method it offers under `integration`{f', or run the experiment on a backend that integrates by {method} ({others})' if others else ''}."
     )
+
+
+def refuse_unrun_explorations(experiment, backend: str) -> None:
+    """Raise where *experiment* declares an exploration that a run on *backend* would leave out and return the base simulation alone. One runs where `BackendSpec.tasks` holds ``ParameterExploration`` and beside a continuation, and on brian2 where its strategy is ``continuation``, the ramp that backend steps through."""
+    from tvbo import export
+    from tvbo.utils import keyed_items
+
+    name = backend_name(backend)
+    beside_a_continuation = export.has(backend) and export.resolve(backend).events == "continuation"
+    if beside_a_continuation or _performs(name, "ParameterExploration"):
+        return
+    unrun = [
+        str(key)
+        for key, exploration in keyed_items(getattr(experiment, "explorations", None), "explorations")
+        if not (name == "brian2" and str(getattr(exploration, "strategy", None)) == "continuation")
+    ]
+    if unrun:
+        kit = f"emit a workflow kit (`tvbo workflow snakemake|nextflow --backend {name}`), whose tasks run each cell as a run of its own, or "
+        raise NotImplementedError(
+            f"the {name} backend runs no exploration in-process, and {experiment.label!r} declares {', '.join(unrun)}. "
+            f"To sweep, {kit if name in BACKENDS else ''}use a backend that runs explorations ({_performing('ParameterExploration')})."
+        )
+
+
+def refuse_unrun_optimizations(experiment, backend: str) -> None:
+    """Raise where *experiment* declares an optimization and `BackendSpec.tasks` of *backend* holds no ``GradientBasedOptimization``: a run there would return the base simulation alone, and so would every task of a workflow kit, which the planner therefore refuses too."""
+    from tvbo.utils import keyed_items
+
+    name = backend_name(backend)
+    unrun = [str(key) for key, _ in keyed_items(getattr(experiment, "optimizations", None), "optimizations")]
+    if unrun and not _performs(name, "GradientBasedOptimization"):
+        raise NotImplementedError(
+            f"the {name} backend fits no parameter, and {experiment.label!r} declares the optimization {', '.join(unrun)}. "
+            f"Run it on a backend that fits by gradient descent ({_performing('GradientBasedOptimization')})."
+        )
+
+
+def _performs(name: str, task: str) -> bool:
+    """Whether the backend *name* performs *task*; one `BACKENDS` does not hold performs none."""
+    return name in BACKENDS and BACKENDS[name].supports_task(task)
+
+
+def _performing(task: str) -> str:
+    """The backends that perform *task*, for a message that names where a refused one runs."""
+    return ", ".join(sorted(spec.name for spec in BACKENDS.values() if spec.supports_task(task)))
 
 
 def effective_backend(experiment, requested: str | None = None) -> str:

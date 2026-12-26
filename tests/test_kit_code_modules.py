@@ -140,7 +140,9 @@ def _write_study(tmp_path: Path, study: str) -> str:
 def _emit(tmp_path: Path, study: str, *flags: str):
     """Run ``tvbo workflow snakemake`` on *study* (:func:`_write_study`) into ``tmp_path/kit``."""
     spec = _write_study(tmp_path, study)
-    made = CliRunner().invoke(app, ["workflow", "snakemake", spec, "--backend", "jax", "-o", str(tmp_path / "kit"), *flags])
+    made = CliRunner().invoke(
+        app, ["workflow", "snakemake", spec, "--backend", "tvboptim", "-o", str(tmp_path / "kit"), *flags]
+    )
     assert made.exit_code == 0, made.output
     return made
 

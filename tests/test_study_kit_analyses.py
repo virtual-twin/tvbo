@@ -85,7 +85,7 @@ def _write_study(root: Path, key: str, study: str, stats: str) -> Path:
 
 def _emit(recipe: Path, out: Path, engine: str = "snakemake"):
     """The emission of the *engine* kit of the study *recipe* into *out*."""
-    return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "jax", "-o", str(out)])
+    return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "tvboptim", "-o", str(out)])
 
 
 def _run_on_node(kit: Path, node: Path, monkeypatch, analysis: str) -> Path:
@@ -175,7 +175,7 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "spec_relpath": "spec/2/experiment.yaml",
         "inputs": [],
         "analyses": ["ana-mean_result.h5"],
-        "backend": "jax",
+        "backend": "tvboptim",
         "out_dir": "derivatives/tvbo",
         "reference_root": "derivatives/tvbo",
         "result_stem": "exp-2_result",

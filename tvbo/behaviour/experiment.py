@@ -1907,7 +1907,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
         from tvbo import export as _export
         from tvbo.multiscale import lower
-        from tvbo.run.backends import refuse_unoffered_method
+        from tvbo.run.backends import refuse_unoffered_method, refuse_unrun_explorations, refuse_unrun_optimizations
         from tvbo.run.cells import refuse_unexpanded_run_cells
 
         lower(self)
@@ -1918,14 +1918,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_undrawn_noise(self, format)
         refuse_unoffered_method(self, format, kwargs.get("solver"))
         refuse_unexpanded_run_cells(self)
+        refuse_unrun_explorations(self, format)
+        refuse_unrun_optimizations(self, format)
         _export.refuse_code_in_record(self, format)
 
         if format.lower() == "tvb":
-            declared = [str(name) for name, _ in keyed_items(self.explorations, "explorations")]
-            if declared:
-                raise ValueError(
-                    f"Backend 'tvb' runs no exploration in-process, and {self.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend tvb`), whose tasks run each cell as a TVB run of its own, or run the sweep on a backend that runs explorations (tvboptim)."
-                )
             from tvbo.adapters.base import BaseAdapter
             from tvbo.run.timing import RunTiming
 

@@ -37,7 +37,7 @@ The three emitters (`slurm`/`snakemake`/`nextflow`) share the same flag surface 
 Compute the plan and print it. `--json` emits machine-readable output:
 
 ```bash
-tvbo workflow plan experiment:JR_MEG --backend jax
+tvbo workflow plan experiment:JR_MEG --backend tvboptim
 ```
 
 Sample output:
@@ -45,7 +45,7 @@ Sample output:
 ```text
 study      : default
 experiment : JR_MEG_FrequencyGradient_Optimization
-backend    : jax (JAX)
+backend    : tvboptim (tvboptim)
 engine     : local
 container  : (none)
 out_dir    : out/{wildcards}
@@ -61,7 +61,7 @@ total workflow cells : 1
 chunk                : 1  →  1 array task(s)
 ```
 
-If the same experiment is planned against `--backend tvb` (which has empty `vectorize_axes`), every axis becomes a workflow-fanned axis and produces 88 cells.
+Planned against `--backend tvb` (which has empty `vectorize_axes`), every axis of such a sweep becomes a workflow-fanned axis and produces 88 cells. An experiment that also declares a fit is refused there, because no TVB run fits a parameter.
 
 ## `tvbo workflow slurm` / `snakemake` / `nextflow`
 
@@ -69,16 +69,16 @@ Each command writes a complete kit:
 
 ```bash
 tvbo workflow snakemake experiment:JR_MEG \
-    --backend jax \
+    --backend tvboptim \
     --set slurm.account=tvbo \
     --set slurm.time=02:00:00 \
-    -o ./kits/jr_meg_jax
+    -o ./kits/jr_meg_tvboptim
 ```
 
 Resulting layout (see [Workflow kits anatomy](../3-generate/workflows/workflow-kits.qmd) for details):
 
 ```text
-kits/jr_meg_jax/
+kits/jr_meg_tvboptim/
 ├── Snakefile
 ├── scripts/
 │   └── JR_MEG_FrequencyGradient_Optimization.py
@@ -92,7 +92,7 @@ kits/jr_meg_jax/
 `--stdout` prints the artefact only, suitable for pipelines:
 
 ```bash
-tvbo workflow slurm experiment:JR_MEG --backend jax --stdout > run.sbatch
+tvbo workflow slurm experiment:JR_MEG --backend tvboptim --stdout > run.sbatch
 ```
 
 ## Run and submit
@@ -130,7 +130,7 @@ The three emitters are not interchangeable; they match two different shapes of p
 
 | Use a Slurm array when | Use Snakemake / Nextflow when |
 |------------------------|-------------------------------|
-| Backend vectorizes every swept axis (`tvboptim`, `jax`) | Backend fans axes out (`tvb`) |
+| Backend vectorizes every swept axis (`tvboptim`) | Backend fans axes out (`tvb`, `jax`) |
 | Tasks are identical (`Space[i::N]` slices) | Each cell is a distinct process |
 | You want minimal scheduling overhead | You want file-level resume or a per-cell DAG |
 
@@ -213,10 +213,10 @@ tvbo workflow backends --json
 Sample row:
 
 ```text
-jax  (JAX)
-  tasks         : GradientBasedOptimization, ODEIntegration, ParameterExploration, SDEIntegration
-  capabilities  : Autodiff, CodeGeneration, GPUSupport, JITCompilation, VectorizedRNG
-  vectorize_axes: initial_conditions, noise_seed, parameters
+pyrates  (PyRates)
+  tasks         : DDEIntegration, ODEIntegration, ParameterExploration
+  capabilities  : CodeGeneration, DelayHistoryBuffer, NetworkXTopology
+  vectorize_axes: parameters
 ```
 
 ## How the plan is built

@@ -12,7 +12,7 @@ from rdflib.namespace import RDF, RDFS
 from tvbo import SimulationExperiment
 from tvbo.adapters.tvboptim import SOLVER_MAP
 from tvbo.datamodel import Exploration
-from tvbo.run.backends import BACKENDS, refuse_unoffered_method
+from tvbo.run.backends import BACKENDS, refuse_unoffered_method, refuse_unrun_explorations, refuse_unrun_optimizations
 from tvbo.run.workflow import plan
 from tvbo.utils import INTEGRATION_METHODS
 
@@ -159,3 +159,56 @@ def test_an_offered_method_an_open_vocabulary_and_an_unlisted_backend_pass(backe
 
 def test_a_lems_file_is_written_whatever_the_method():
     assert "<Lems" in _decay("Heun").render("lems")
+
+
+def _swept(**exploration) -> SimulationExperiment:
+    """`_decay` by Euler with one sweep of its rate."""
+    experiment = _decay("Euler")
+    experiment.explorations = {
+        "rates": Exploration(name="rates", space=[{"parameter": "Decay.k", "explored_values": [1.0, 2.0]}], **exploration)
+    }
+    return experiment
+
+
+@pytest.mark.parametrize("backend", ["jax", "python", "tvb", "nd", "mtk", "julia", "lems", "brian2", "cuda"])
+def test_a_run_that_would_leave_a_sweep_out_stops(backend):
+    with pytest.raises(NotImplementedError, match=r"runs no exploration in-process.*declares rates.*\(pyrates, tvboptim\)"):
+        _swept().run(backend)
+
+
+@pytest.mark.parametrize("backend, offered", [("jax", True), ("julia", False), ("cuda", False)])
+def test_a_refused_sweep_is_sent_to_a_kit_only_where_one_can_be_written(backend, offered):
+    with pytest.raises(NotImplementedError) as refused:
+        refuse_unrun_explorations(_swept(), backend)
+    assert (f"--backend {backend}" in str(refused.value)) is offered
+
+
+def test_a_sweep_of_whole_runs_is_sent_to_the_run_that_expands_it():
+    experiment = _decay("Euler")
+    experiment.explorations = {
+        "schemes": Exploration(
+            name="schemes", each_cell="run", space=[{"parameter": "integration.method", "explored_values": ["Euler", "Heun"]}]
+        )
+    }
+    with pytest.raises(Exception, match="tvbo run"):
+        experiment.run("jax")
+
+
+@pytest.mark.parametrize("backend", ["tvboptim", "pyrates", "bifurcation-julia", "auto-07p", "pycobi"])
+def test_a_sweep_passes_where_the_run_integrates_it(backend):
+    refuse_unrun_explorations(_swept(), backend)
+
+
+def test_a_ramp_passes_on_brian2_alone():
+    ramp = _swept(strategy="continuation")
+    refuse_unrun_explorations(ramp, "brian2")
+    with pytest.raises(NotImplementedError, match="runs no exploration in-process"):
+        refuse_unrun_explorations(ramp, "jax")
+
+
+def test_a_run_that_would_leave_a_fit_out_stops():
+    experiment = _decay("Euler")
+    experiment.optimizations = {"rate": {"name": "rate"}}
+    refuse_unrun_optimizations(experiment, "tvboptim")
+    with pytest.raises(NotImplementedError, match=r"jax backend fits no parameter.*optimization rate.*\(tvboptim\)"):
+        experiment.run("jax")
