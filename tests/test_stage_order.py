@@ -12,11 +12,16 @@ import tvbo
 
 ROOT = Path(tvbo.__file__).parent
 STAGES = ("common", "explore", "specify", "generate", "run", "report", "share")
+BESIDE = {"api", "cli", "skills"}
 SHORTCUTS = ("specify/methods/", "run/results/")
 EXCEPTIONS = {
     ("explore/platform.py", "specify"): "the platform client returns the records it loads",
     ("generate/formats/builtin.py", "share"): "the registry names every format, and openMINDS is written by its own module",
-    ("run/study.py", "report"): "a study's run draws its figures last",
+    ("run/study/run.py", "report"): "a study's run draws its figures last",
+    **dict.fromkeys(
+        [(f"run/workflow/kit/{part}.py", "report") for part in ("analyses", "frozen", "study", "written")],
+        "a study's kit draws its figures last",
+    ),
 }
 
 
@@ -64,12 +69,23 @@ def test_a_stage_imports_only_from_the_stages_before_it():
     assert not refused, "\n".join(refused)
 
 
+def test_no_stage_imports_the_command_line_or_the_service():
+    """`tvbo.cli`, `tvbo.api` and `tvbo.skills` call the stages, never the other way round."""
+    called = [
+        f"{path.relative_to(ROOT)}:{line} imports from tvbo.{target}"
+        for stage in STAGES
+        for path in sorted((ROOT / stage).rglob("*.py"))
+        for target, _, line in _imports(path)
+        if target in BESIDE
+    ]
+    assert not called, "\n".join(called)
+
+
 @pytest.mark.parametrize(("file", "target"), sorted(EXCEPTIONS))
 def test_every_exception_is_still_needed(file, target):
     assert (file, target) in {(f, t) for f, t, _, _ in FOUND}
 
 
 def test_every_module_is_in_a_stage_or_stands_beside_them():
-    beside = {"api", "cli", "skills"}
     found = {p.name for p in ROOT.iterdir() if (p / "__init__.py").is_file()}
-    assert found - set(STAGES) == beside & found
+    assert found - set(STAGES) == BESIDE & found

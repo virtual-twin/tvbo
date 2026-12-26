@@ -18,7 +18,7 @@ from tvbo.report.checks import study as checks
 from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.execute import run_analysis
 from tvbo.run.analysis.replication import pairs_payload
-from tvbo.specify.sources.dataref import sidecar_path
+from tvbo.specify.sources.result_records import sidecar_path
 
 RECIPE = """\
 tvbo_class: tvbo:SimulationStudy

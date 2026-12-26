@@ -18,8 +18,8 @@ from tvbo.generate.backends.base import refuse_declared_delays
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, edge_param, network_couplings
 from tvbo.specify.elaboration.nodes import dynamics_library, node_dynamics_name
 from tvbo.specify.elaboration.values import run_seed
-from tvbo.specify.methods.network.edges import _holds_tract
-from tvbo.specify.methods.network.nodes import _label_or_id
+from tvbo.specify.methods.network.edges import has_tract
+from tvbo.specify.methods.network.nodes import label_or_id
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Dynamics
@@ -445,7 +445,7 @@ def nodes_by_model(network, models: dict) -> dict[str, dict]:
     for row, node in enumerate(network.nodes):
         name = node_dynamics_name(node, next(iter(models)))
         own = placed.setdefault(name, {"op": f"{name}_op", "nodes": [], "rows": []})
-        own["nodes"].append(circuit_label(_label_or_id(node.label, node.id)))
+        own["nodes"].append(circuit_label(label_or_id(node.label, node.id)))
         own["rows"].append(row)
     return placed
 
@@ -461,7 +461,7 @@ def _connections(network, time_unit: str | None) -> list[tuple[int, int, float, 
     placed = network._placed_edges()
     weights = None if placed else dense_matrix(network, "weight")
     delays = np.zeros((len(network.nodes),) * 2)
-    if delayed and (network.states_delays() or _holds_tract(network.lengths_matrix)):
+    if delayed and (network.states_delays() or has_tract(network.lengths_matrix)):
         delays = np.nan_to_num(network.calculate_delays(output_unit=time_unit))
     if weights is not None:
         return [(j, i, float(weights[i, j]), float(delays[i, j])) for i, j in np.argwhere(np.asarray(weights) != 0)]

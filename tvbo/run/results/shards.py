@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from tvbo.run.results.grid import _nearest_index
+from tvbo.run.results.grid import nearest_index
 from tvbo.run.results.io import write_container
 from tvbo.run.results.padding import cell_extents, recorded_extents
 from tvbo.specify.units.declared import experiment_units
@@ -53,7 +53,7 @@ def _one_value_per_point(values, declared=()):
     if values.dtype.kind != "f":
         return values
     if declared.size and declared.dtype.kind in "iuf":
-        nearest = declared[_nearest_index(values, declared)]
+        nearest = declared[nearest_index(values, declared)]
         largest = np.abs(declared[np.isfinite(declared)]).max(initial=0)
         near = np.isclose(values, nearest, rtol=0.0, atol=16 * np.finfo(values.dtype).eps * largest)
         values = np.where(near, nearest, values)
@@ -224,7 +224,7 @@ def place_pinned_cells(paths: list[str], pins: list[dict], fanned: list[str], ax
 def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: frozenset[str] = frozenset(), names=None):
     """The cells at *paths*, each one point of the axes it was pinned on (:func:`open_pinned_cells`, :func:`place_pinned_cells`), joined on those axes into one grid.
 
-    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each named in the grid by the name its axis states (*names*, by parameter) before anything below reads it, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.specify.sources.dataref.with_cell_machines`).
+    The cells of an exploration whose every cell is a whole run (*whole_run*, the parameters of its axes) are pinned on exactly those axes, each named in the grid by the name its axis states (*names*, by parameter) before anything below reads it, each holding the whole run, and are joined by :func:`_pad_whole_runs`; any other cells must agree on every axis they hold. Cells timed on different machine classes are all kept, the timing record naming each cell's machine over the pinned axes (:func:`tvbo.specify.sources.machines.with_cell_machines`).
 
     *axes* gives each exploration axis's declared values by parameter, in the order a run of the whole sweep lays them out. A pinned axis is a dimension of the grid, and every point of the grid must be there exactly once. The exploration's outputs and its axis tables are those a run of the whole sweep writes. The base run's variables differ: each cell ran its own base run at its pinned values, so they carry the pinned axes too, one base run per cell, where a run of the whole sweep holds one at the declared values. Each cell's data is read once and joined, so the gather holds the cells and the grid joined from them, about three times the decompressed grid at its peak.
 
@@ -240,7 +240,7 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
         raise ValueError(
             f"the cells under {os.path.dirname(paths[0])!r} are pinned on every swept axis {sorted(axes)}, so each ran its base run alone and holds no exploration output; a run of the whole sweep writes the exploration's, so these cells are not gathered into its container."
         )
-    from tvbo.specify.sources.dataref import with_cell_machines
+    from tvbo.specify.sources.machines import with_cell_machines
 
     named = names or {}
     datasets = [ds.rename({p: n for p, n in named.items() if p in ds.variables}) for ds in datasets]
@@ -277,12 +277,13 @@ def _stack_pinned_cells(paths: list[str], axes: dict[str, tuple], whole_run: fro
 
 
 def _machines_apart(paths: list[str], datasets: list) -> tuple[list, list]:
-    """*datasets*, the cells at *paths*, with the machine each one's timing record names taken off it where they name more than one class, and those machines, none where they name one class or none (:func:`tvbo.specify.sources.dataref.machines_apart`).
+    """*datasets*, the cells at *paths*, with the machine each one's timing record names taken off it where they name more than one class, and those machines, none where they name one class or none (:func:`tvbo.specify.sources.machines.machines_apart`).
 
     Raises:
         ValueError: A cell is itself a gather of cells timed on different classes, whose machines it names along axes this gather does not lay its cells on; it names the cell.
     """
-    from tvbo.specify.sources.dataref import CELL_MACHINE, machines_apart
+    from tvbo.specify.sources.labelled import CELL_MACHINE
+    from tvbo.specify.sources.machines import machines_apart
 
     nested = next(
         (path for path, ds in zip(paths, datasets, strict=True) if any(str(n).startswith(CELL_MACHINE) for n in ds.coords)),
@@ -305,7 +306,7 @@ def _join_cells(datasets: list, cells: dict[tuple, int], fanned: list[str], axes
             return datasets[cells[prefix]].expand_dims({p: [axes[p][i]] for p, i in zip(fanned, prefix, strict=True)})
         return [_nested((*prefix, i), depth + 1) for i in range(len(axes[fanned[depth]]))]
 
-    from tvbo.specify.sources.dataref import joined_attrs
+    from tvbo.specify.sources.machines import joined_attrs
 
     grid = xr.combine_nested(_nested((), 0), concat_dim=fanned, combine_attrs=joined_attrs, **combine)
     return grid.transpose(*(parameter for parameter in axes if parameter in grid.dims), ...)
@@ -348,14 +349,14 @@ def _free_parameters_on_shared_axes(datasets: list) -> list:
 def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], fanned: list[str], axes: dict[str, tuple]):
     """The cells of an exploration whose every cell is a whole run, *datasets* at the points *cells* gives on the *fanned* axes, joined into one grid (:func:`_join_cells`).
 
-    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.specify.sources.dataref.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.specify.sources.dataref.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
+    Whole runs differ where a run decides its own length: a history a wall-time budget cut short, a stop only some fits reached. An axis the cells hold at different labels is joined on its labels, or on its positions where no cell labels it, and padded with NaN, and what each cell holds is recorded on the grid (:func:`recorded_extents`), so a reference that selects one cell reads back, label by label, what the cell wrote, and a reference that reaches padding, labels some of its cells do not hold or an output some of them never wrote, is refused (:func:`tvbo.specify.sources.cells.trim_to_cell`). Each fanned axis is marked ``each_cell: run`` (:data:`tvbo.specify.sources.labelled.WHOLE_RUN_AXIS`), so a reference selects its cells by exact value.
 
     A free parameter that some cells fit as one value and others per node is laid on the nodes in every cell (:func:`_free_parameters_on_shared_axes`).
 
     Raises:
         ValueError: A variable is stored on different axes in different cells, or one cell labels an axis that another holds by position; each names the two cells.
     """
-    from tvbo.specify.sources.dataref import WHOLE_RUN_AXIS
+    from tvbo.specify.sources.labelled import WHOLE_RUN_AXIS
 
     datasets = _free_parameters_on_shared_axes(datasets)
     for name in sorted({str(n) for ds in datasets for n in ds.data_vars}):
@@ -390,7 +391,7 @@ def _pad_whole_runs(paths: list[str], datasets: list, cells: dict[tuple, int], f
 def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
     """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.run.analysis.mapping.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
     from tvbo.run.analysis.mapping import one_machine
-    from tvbo.specify.sources.dataref import machine_of
+    from tvbo.specify.sources.machines import machine_of
 
     one_machine(
         f"gathering {os.path.dirname(paths[0])!r}",

@@ -1,6 +1,6 @@
 """One handler for each array function whose call differs from its library's by more than the name.
 
-Array-manipulation primitives are the ones SymPy cannot represent natively. Each is a handler `(printer, expr) -> code string` in `_ARRAY_FUNCTION_PRINTERS`, shared by the NumPy and JAX printers so a new primitive is one dict entry rather than one per backend. A handler stays backend-agnostic by calling the printer's own rendering primitives — `_cat`, `_render_index`, `_slice_axis`, `_transpose`, `_reduce_axis`, `_shape` — which each printer implements for its own conventions: numpy and jax use Python's 0-based slicing, Julia 1-based and `end`-relative. Adding an operation is therefore one handler, plus one primitive override wherever a backend's syntax genuinely differs, and never the same string-building duplicated across printers.
+Array-manipulation primitives are the ones SymPy cannot represent natively. Each is a handler `(printer, expr) -> code string` in `ARRAY_FUNCTION_PRINTERS`, shared by the NumPy and JAX printers so a new primitive is one dict entry rather than one per backend. A handler stays backend-agnostic by calling the printer's own rendering primitives — `_cat`, `_render_index`, `_slice_axis`, `_transpose`, `_reduce_axis`, `_shape` — which each printer implements for its own conventions: numpy and jax use Python's 0-based slicing, Julia 1-based and `end`-relative. Adding an operation is therefore one handler, plus one primitive override wherever a backend's syntax genuinely differs, and never the same string-building duplicated across printers.
 """
 
 from sympy import Symbol
@@ -193,13 +193,13 @@ SCALINGS = ("density", "spectrum")
 """How ``welch`` and ``spectrogram`` scale a segment's power, as scipy's ``scaling`` does: per unit frequency (``density``, the default), or as power (``spectrum``)."""
 
 
-_SPECTRAL_SIGNATURE = "{}(x, window, fs, noverlap, nfft, detrend[, scaling])"
+SPECTRAL_SIGNATURE = "{}(x, window, fs, noverlap, nfft, detrend[, scaling])"
 """The call ``welch`` and ``spectrogram`` take, as their errors name it."""
 
 
 def _afp_spectral(primitive):
     """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend[, scaling])`` along the leading axis, handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1, and ``scaling`` one of :data:`SCALINGS`, quoted, ``'density'`` where it is left out."""
-    signature = _SPECTRAL_SIGNATURE.format(primitive)
+    signature = SPECTRAL_SIGNATURE.format(primitive)
     at = NAME_ARGUMENTS[primitive]
 
     def handler(p, expr):
@@ -304,7 +304,7 @@ def _afp_sample(distribution, n_params):
     return handler
 
 
-_ARRAY_FUNCTION_PRINTERS = {
+ARRAY_FUNCTION_PRINTERS = {
     "concatenate": _afp_concatenate,
     "window_mean": _afp_window_mean,
     "complete_window_mean": _afp_forward("_complete_window_mean", 2, "complete_window_mean(X, w)"),

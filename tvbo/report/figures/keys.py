@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-from tvbo.report.figures.layers import _SHARED_SCALE, _PrintedLabel
-from tvbo.report.figures.plain import _enum_value, _items
+from tvbo.report.figures.layers import SHARED_SCALE, PrintedLabel
+from tvbo.report.figures.plain import enum_value, plain_items
 
 
-def _keyed_panels(figure) -> dict:
+def keyed_panels(figure) -> dict:
     """``{key panel: [panels it keys]}`` for every ``kind: legend`` panel that names ``panels``, refused where one is unknown, draws no marks of its own, or stands beside entries typed by hand."""
-    panels = dict(_items(figure.panels))
+    panels = dict(plain_items(figure.panels))
     keyed = {}
     for key, panel in panels.items():
         legend = getattr(panel, "legend", None)
         sources = [str(s) for s in (getattr(legend, "panels", None) or [])]
         if not sources:
             continue
-        if _enum_value(getattr(panel, "kind", None)) != "legend":
+        if enum_value(getattr(panel, "kind", None)) != "legend":
             raise ValueError(
                 f"panel {key}: `legend.panels` names what a `kind: legend` panel keys; a panel's own key takes its entries from its own marks."
             )
@@ -27,7 +27,7 @@ def _keyed_panels(figure) -> dict:
         stray = [
             s
             for s in sources
-            if s not in panels or _enum_value(getattr(panels[s], "kind", None)) in ("legend", "colorbar", "grid")
+            if s not in panels or enum_value(getattr(panels[s], "kind", None)) in ("legend", "colorbar", "grid")
         ]
         if stray:
             raise ValueError(
@@ -37,14 +37,14 @@ def _keyed_panels(figure) -> dict:
     return keyed
 
 
-def _key_entries(layers, key, axopts, keyed: bool = False) -> dict:
+def key_entries(layers, key, axopts, keyed: bool = False) -> dict:
     """The key-entry directives the layers of panel *key* declare: the labels keyed by their marker alone, and the declared ``order`` with each label written as a template standing for the labels printed from it.
 
     Refused where the panel draws no key and no free-standing one names it (*keyed*), since the entry they shape is never drawn.
     """
     labels = [layer["style"].get("label") for layer in layers]
     markers = [label for label, layer in zip(labels, layers, strict=True) if layer.get("legend_marker")]
-    printed = [label for label in labels if isinstance(label, _PrintedLabel)]
+    printed = [label for label in labels if isinstance(label, PrintedLabel)]
     if (markers or printed) and not (axopts.get("legend") or keyed):
         slots = [slot for slot, stated in (("legend_marker", markers), ("label_used", printed)) if stated]
         raise ValueError(
@@ -59,15 +59,15 @@ def _printed_order(order, printed) -> list:
     return [match for name in order or [] for match in ([p for p in printed if p == name] or [name])]
 
 
-def _shared_keys(keyed: dict, panels: list[dict]) -> list[dict]:
-    """The free-standing keys of :func:`_keyed_panels` as the template draws them: the key's panel, each panel it keys with the labels keyed there by their marker alone, the key's options, and whether a keyed panel may stand as its placeholder, which leaves the key without that panel's marks."""
+def shared_keys(keyed: dict, panels: list[dict]) -> list[dict]:
+    """The free-standing keys of :func:`keyed_panels` as the template draws them: the key's panel, each panel it keys with the labels keyed there by their marker alone, the key's options, and whether a keyed panel may stand as its placeholder, which leaves the key without that panel's marks."""
     by_key = {p["key"]: p for p in panels}
     keys = []
     for key, sources in keyed.items():
         drawn = [by_key[s] for s in sources]
         labels = [layer["style"].get("label") for p in drawn for layer in p["layers"]]
         opts = by_key[key]["ctx"]["opts"]
-        order = _printed_order(opts.get("order"), [label for label in labels if isinstance(label, _PrintedLabel)])
+        order = _printed_order(opts.get("order"), [label for label in labels if isinstance(label, PrintedLabel)])
         markers = [(p["twin"]["entries"] if p.get("twin") else p["axopts"]).get("key_markers") for p in drawn]
         keys.append(
             {
@@ -80,7 +80,7 @@ def _shared_keys(keyed: dict, panels: list[dict]) -> list[dict]:
     return keys
 
 
-def _legend_kwargs(directives: dict) -> dict:
+def legend_kwargs(directives: dict) -> dict:
     """A panel's resolved legend directives as the keyword arguments of the backend's legend call; an unstated one is left to the theme."""
     out = {"loc": directives["legend"]} if isinstance(directives["legend"], str) else {}
     for directive, kwarg, cast in (
@@ -115,27 +115,27 @@ def _colour_members(drawable, where):
         if layer["mark"] == "heatmap":
             yield (
                 layer,
-                {a: layer["style"].get(a) for a in _SHARED_SCALE},
+                {a: layer["style"].get(a) for a in SHARED_SCALE},
                 f"heatmap layer {layer['output']!r} in {key!r}",
                 [layer],
             )
     if kind == "colorbar":
         ctx = drawable["ctx"]
-        yield drawable, {a: ctx["opts"].get(a) for a in _SHARED_SCALE}, f"colour bar {key!r}", ctx["layers"]
+        yield drawable, {a: ctx["opts"].get(a) for a in SHARED_SCALE}, f"colour bar {key!r}", ctx["layers"]
 
 
-def _share_groups(figure, slot) -> list[list[str]]:
+def share_groups(figure, slot) -> list[list[str]]:
     """The panel keys of each group the figure's ``share_<slot>`` lists, each entry split at its commas, blanks dropped."""
     return [[k.strip() for k in str(g).split(",") if k.strip()] for g in (getattr(figure, f"share_{slot}", None) or [])]
 
 
-def _colour_groups(figure, panels) -> list[dict]:
+def shared_colour_groups(figure, panels) -> list[dict]:
     """Each ``share_color`` group of *figure* as the arguments of :func:`shared_colour_limits`: the layers its values are pooled from and the scale its members declare.
 
     A group reaches every heatmap layer and every ``kind: colorbar`` drawable in its panels, their insets and grid cells included (:func:`_colour_members`), and marks each with the group's index under ``colour_group``, which the emitted script draws it at. Refused, naming the group: a key that is no panel of the figure, a panel in two groups, a panel that draws no heatmap and holds no colour bar, a group that reads no layer, and two members declaring one end, rule, colormap or centre of the scale differently.
     """
     drawables = {p["key"]: p for p in panels}
-    keyed = _share_groups(figure, "color")
+    keyed = share_groups(figure, "color")
     entries = [",".join(keys) for keys in keyed]
     owner: dict = {}
     groups = []

@@ -56,7 +56,7 @@ def read_staged(path, key: str) -> np.ndarray:
     return np.asarray(LazyArrayStore(resolve_staged_path(path), {}).read_dataset(key))
 
 
-def _create_ds(grp, name, *, data, **kwargs):
+def create_ds(grp, name, *, data, **kwargs):
     """Create a dataset in an HDF5 or a Zarr v3 group, with h5py's keywords: ``compression="gzip"`` becomes Zarr's :class:`~zarr.codecs.GzipCodec`, and any other compression raises ``KeyError`` naming it."""
     try:
         import zarr
@@ -123,21 +123,21 @@ def _write_dense(grp, matrix, dtype=None):
     arr = matrix.toarray() if sparse.issparse(matrix) else np.asarray(matrix)
     arr = _at_precision(arr, dtype)
     chunks = tuple(min(s, 128) for s in arr.shape)
-    _create_ds(grp, "data", data=arr, chunks=chunks)
+    create_ds(grp, "data", data=arr, chunks=chunks)
 
 
 def _write_csr(grp, matrix, dtype=None):
     m = _at_precision(csr_matrix(matrix), dtype)
-    _create_ds(grp, "data", data=m.data)
-    _create_ds(grp, "indices", data=m.indices)
-    _create_ds(grp, "indptr", data=m.indptr)
+    create_ds(grp, "data", data=m.data)
+    create_ds(grp, "indices", data=m.indices)
+    create_ds(grp, "indptr", data=m.indptr)
 
 
 def _write_coo(grp, matrix, dtype=None):
     m = _at_precision(coo_matrix(matrix), dtype)
-    _create_ds(grp, "data", data=m.data)
-    _create_ds(grp, "row", data=m.row)
-    _create_ds(grp, "col", data=m.col)
+    create_ds(grp, "data", data=m.data)
+    create_ds(grp, "row", data=m.row)
+    create_ds(grp, "col", data=m.col)
 
 
 _WRITERS = {"dense": _write_dense, "csr": _write_csr, "coo": _write_coo}
@@ -168,7 +168,7 @@ def write_matrix(grp, matrix, fmt: str = "dense", dtype=None):
 # ── Read ──────────────────────────────────────────────────────────────
 
 
-def _read_values(dataset):
+def read_dataset_values(dataset):
     """Every value read in this module, in one place, a variable-length HDF5 string read as text (``<U``), as a save writes a text array, where h5py reads it as bytes.
 
     The array layer's contract is that metadata questions read no values, and a contract nobody can measure is a wish. Routing each read through here gives a test one seam to count.
@@ -198,11 +198,16 @@ def read_matrix(grp):
     fmt = grp.attrs["format"]
     shape = tuple(grp.attrs["shape"])
     if fmt == "dense":
-        return np.asarray(_read_values(grp["data"]))
+        return np.asarray(read_dataset_values(grp["data"]))
     elif fmt == "csr":
-        return csr_matrix((_read_values(grp["data"]), _read_values(grp["indices"]), _read_values(grp["indptr"])), shape=shape)
+        return csr_matrix(
+            (read_dataset_values(grp["data"]), read_dataset_values(grp["indices"]), read_dataset_values(grp["indptr"])),
+            shape=shape,
+        )
     elif fmt == "coo":
-        return coo_matrix((_read_values(grp["data"]), (_read_values(grp["row"]), _read_values(grp["col"]))), shape=shape)
+        return coo_matrix(
+            (read_dataset_values(grp["data"]), (read_dataset_values(grp["row"]), read_dataset_values(grp["col"]))), shape=shape
+        )
     else:
         raise ValueError(f"Unknown matrix format: {fmt}")
 
@@ -515,7 +520,7 @@ class LazyArrayStore:
 
     Holds the path and the sidecar's edge declarations and nothing else at construction. Names, shapes, dtypes and formats come from the sidecar and the file's header; a value is read the first time it is asked for and kept.
 
-    A read returns the array in the format it is stored in — a csr companion yields a csr matrix. Every read routes through :func:`_read_values`, the seam an I/O-counting test measures, a CSV companion's through :func:`read_csv_array`. A CSV holds one array and no header, so a CSV companion is one file per array, each named on the sidecar's record of what it holds (:func:`csv_links`), which also gives what the file does not record. What it holds is read from those links and no file, so ``"length" in store`` is answered from the sidecar, and a listed file that is missing raises when it is read.
+    A read returns the array in the format it is stored in — a csr companion yields a csr matrix. Every read routes through :func:`read_dataset_values`, the seam an I/O-counting test measures, a CSV companion's through :func:`read_csv_array`. A CSV holds one array and no header, so a CSV companion is one file per array, each named on the sidecar's record of what it holds (:func:`csv_links`), which also gives what the file does not record. What it holds is read from those links and no file, so ``"length" in store`` is answered from the sidecar, and a listed file that is missing raises when it is read.
 
     Use as a context manager to hold the file open across many reads; outside one, each read opens and closes the file, which is correct and safe and wrong under iteration.
 

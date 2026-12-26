@@ -12,6 +12,8 @@ import pytest
 import xarray as xr
 
 from tvbo.specify.sources import dataref as dr
+from tvbo.specify.sources.containers import AmbiguousContainerError, cohort_shards, locate_exp_container, saved_per_subject
+from tvbo.specify.sources.result_records import source_producers
 
 
 def _ref(**kw):
@@ -36,20 +38,20 @@ def cohort(tmp_path):
 
 
 def test_a_subject_reads_its_own_shard(cohort):
-    assert dr.locate_exp_container(cohort, 30, subject="02").name == "sub-02_exp-30_desc-Model_result.h5"
-    assert dr.locate_exp_container(cohort, 30, subject="sub-03").name == "sub-03_exp-30_desc-Model_result.h5"
+    assert locate_exp_container(cohort, 30, subject="02").name == "sub-02_exp-30_desc-Model_result.h5"
+    assert locate_exp_container(cohort, 30, subject="sub-03").name == "sub-03_exp-30_desc-Model_result.h5"
 
 
 def test_a_subject_without_a_shard_is_refused(cohort):
     """Falling back to another subject's shard is the plausible wrong answer this exists to prevent."""
     with pytest.raises(FileNotFoundError, match="no shard for subject '99'"):
-        dr.locate_exp_container(cohort, 30, subject="99")
+        locate_exp_container(cohort, 30, subject="99")
 
 
 def test_a_group_source_serves_every_subject(tmp_path):
     """A per-subject fit warm-starts from ONE group fit, which carries no subject entity."""
     (tmp_path / "exp-34_desc-Model_result.h5").write_bytes(b"")
-    assert dr.locate_exp_container(tmp_path, 34, subject="02").name == "exp-34_desc-Model_result.h5"
+    assert locate_exp_container(tmp_path, 34, subject="02").name == "exp-34_desc-Model_result.h5"
 
 
 def test_resolve_dataref_selects_the_subject(cohort):
@@ -89,8 +91,8 @@ def test_a_single_run_is_not_stacked(tmp_path):
 
 def test_cohort_shards_is_none_for_a_single_run(tmp_path, cohort):
     (tmp_path / "exp-5_desc-M_result.h5").write_bytes(b"")
-    assert dr.cohort_shards(tmp_path, 5) is None
-    assert list(dr.cohort_shards(cohort, 30)) == ["01", "02", "03"]
+    assert cohort_shards(tmp_path, 5) is None
+    assert list(cohort_shards(cohort, 30)) == ["01", "02", "03"]
 
 
 @pytest.fixture
@@ -100,46 +102,46 @@ def sessions(tmp_path):
 
 
 def test_a_session_reads_its_own_shard_of_its_subject(sessions):
-    assert dr.locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
+    assert locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
     da = dr.resolve_dataref(_ref(experiment=30, output="J_i"), results_root=sessions, subject="01", session="ses-6-month")
     assert da.dims == ("node",)
     np.testing.assert_array_equal(da.values, 2.0)
 
 
 def test_a_subject_with_one_session_is_read_without_naming_it(sessions):
-    assert dr.locate_exp_container(sessions, 30, subject="02").name.startswith("sub-02_ses-pre_")
+    assert locate_exp_container(sessions, 30, subject="02").name.startswith("sub-02_ses-pre_")
 
 
 def test_several_sessions_of_a_subject_with_none_named_are_refused_by_name(sessions):
     """Reading the first would bind one session's run to another's result."""
-    with pytest.raises(dr.AmbiguousContainerError, match="one per session \\(ses-6month, ses-pre\\)"):
-        dr.locate_exp_container(sessions, 30, subject="01")
+    with pytest.raises(AmbiguousContainerError, match="one per session \\(ses-6month, ses-pre\\)"):
+        locate_exp_container(sessions, 30, subject="01")
 
 
 def test_a_session_without_a_shard_is_refused(sessions):
     with pytest.raises(FileNotFoundError, match="no shard for session 'post' of subject '01'.*it has ses-6month, ses-pre"):
-        dr.locate_exp_container(sessions, 30, subject="01", session="post")
+        locate_exp_container(sessions, 30, subject="01", session="post")
     with pytest.raises(FileNotFoundError, match="no shard for session '6month' of subject '02'"):
-        dr.locate_exp_container(sessions, 30, subject="02", session="6month")
+        locate_exp_container(sessions, 30, subject="02", session="6month")
 
 
 def test_a_subjects_shard_without_a_session_serves_every_session_of_that_subject(cohort):
     """As a group source serves every subject: a fit run once per subject warm-starts each of its sessions."""
-    assert dr.locate_exp_container(cohort, 30, subject="02", session="pre").name == "sub-02_exp-30_desc-Model_result.h5"
+    assert locate_exp_container(cohort, 30, subject="02", session="pre").name == "sub-02_exp-30_desc-Model_result.h5"
 
 
 def test_a_session_without_a_shard_reads_the_subjects_shard_without_a_session(sessions):
     """A subject fitted once and again for one session: every other session, and a run of the subject as a whole, still reads the fit of the subject."""
     shared = sessions / "sub-01_exp-30_desc-Model_result.h5"
     (sessions / "sub-02_ses-pre_exp-30_desc-Model_result.h5").rename(shared)
-    assert dr.locate_exp_container(sessions, 30, subject="01", session="post") == shared
-    assert dr.locate_exp_container(sessions, 30, subject="01") == shared
-    assert dr.locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
+    assert locate_exp_container(sessions, 30, subject="01", session="post") == shared
+    assert locate_exp_container(sessions, 30, subject="01") == shared
+    assert locate_exp_container(sessions, 30, subject="01", session="pre").name.startswith("sub-01_ses-pre_")
 
 
 def test_shards_by_session_are_one_run_and_are_not_stacked(sessions):
-    assert dr.saved_per_subject(sessions, 30)
-    with pytest.raises(dr.AmbiguousContainerError, match="stacking over subject and session is not supported"):
+    assert saved_per_subject(sessions, 30)
+    with pytest.raises(AmbiguousContainerError, match="stacking over subject and session is not supported"):
         dr.resolve_dataref(_ref(experiment=30, output="J_i"), results_root=sessions)
 
 
@@ -148,5 +150,5 @@ def test_source_producers_reads_the_declared_algorithm_order(tmp_path):
     h5 = tmp_path / "exp-34_desc-M_result.h5"
     h5.write_bytes(b"")
     h5.with_suffix(".yaml").write_text("algorithms:\n  fic: {name: fic}\n  fic_eib: {name: fic_eib}\n", encoding="utf-8")
-    assert dr.source_producers(h5) == ["fic_eib", "fic"]
-    assert dr.source_producers(tmp_path / "missing.h5") == []
+    assert source_producers(h5) == ["fic_eib", "fic"]
+    assert source_producers(tmp_path / "missing.h5") == []

@@ -17,11 +17,11 @@ from pathlib import Path
 import yaml
 
 from tvbo.explore.database import (
-    _CATEGORIES,
-    _IRI_RE,
-    _IRI_SCOPES,
-    _LEGACY_SCOPES,
+    CATEGORIES,
     DATABASE_ROOT,
+    IRI_RE,
+    IRI_SCOPES,
+    LEGACY_SCOPES,
     iri_for,
     local_name,
 )
@@ -71,7 +71,7 @@ def _slot_folders() -> dict[str, frozenset[str]]:
     folders: dict[str, set[str]] = defaultdict(set)
     for definition in _json_schema()["$defs"].values():
         for slot, prop in (definition.get("properties") or {}).items():
-            folders[slot] |= {_CATEGORIES[cls] for cls in refs(prop) if cls in _CATEGORIES}
+            folders[slot] |= {CATEGORIES[cls] for cls in refs(prop) if cls in CATEGORIES}
     return {slot: frozenset(found) for slot, found in folders.items()}
 
 
@@ -99,7 +99,7 @@ def _context(keys: tuple[str | None, ...], root: frozenset[str]) -> frozenset[st
 def _record_iri(folder: str, name: str) -> str | None:
     """The canonical IRI of the record the registry resolves *name* to in *folder* (by its ``name:`` or file stem in any case, or a network by its atlas), or ``None`` when it resolves none; raises the registry's ``ValueError`` when several records answer to *name* or *name* is the stem of an archived record."""
     try:
-        return iri_for(_IRI_SCOPES[folder], name)
+        return iri_for(IRI_SCOPES[folder], name)
     except FileNotFoundError:
         return None
 
@@ -107,11 +107,11 @@ def _record_iri(folder: str, name: str) -> str | None:
 def _canonical(value: str, keys: tuple[str | None, ...], root: frozenset[str]) -> Change | None:
     """The change *value* takes at the slot path *keys*, or ``None`` when it is canonical already or names no curated record; a name several records of a folder answer to, or an archived record's stem, is left as written with the registry's refusal as its reason."""
     try:
-        scoped = _IRI_RE.match(value)
+        scoped = IRI_RE.match(value)
         if scoped:
             prefix, scope, name = scoped.group("prefix", "scope", "name")
-            folder = _LEGACY_SCOPES.get(scope, scope)
-            if folder not in _IRI_SCOPES:
+            folder = LEGACY_SCOPES.get(scope, scope)
+            if folder not in IRI_SCOPES:
                 return None
             new = (_record_iri(folder, name) if prefix == "tvbo" else None) or f"{prefix}:{folder}/{name}"
             return Change(0, value, new) if new != value else None
@@ -122,7 +122,7 @@ def _canonical(value: str, keys: tuple[str | None, ...], root: frozenset[str]) -
         context = _context(keys, root)
         if len(context) == 1 and (resolved := _record_iri(next(iter(context)), name)):
             return Change(0, value, resolved)
-        held = frozenset(folder for folder in _IRI_SCOPES if _record_iri(folder, name))
+        held = frozenset(folder for folder in IRI_SCOPES if _record_iri(folder, name))
         if not held:
             return None
         candidates = held & context if context else held
@@ -158,7 +158,7 @@ def _document_folders(document, path: Path | None) -> frozenset[str]:
     if isinstance(document, yaml.MappingNode):
         for key, value in document.value:
             if isinstance(key, yaml.ScalarNode) and key.value == "tvbo_class" and isinstance(value, yaml.ScalarNode):
-                folder = _CATEGORIES.get(local_name(value.value))
+                folder = CATEGORIES.get(local_name(value.value))
                 if folder:
                     return frozenset({folder})
     if path is not None and DATABASE_ROOT is not None:
@@ -166,7 +166,7 @@ def _document_folders(document, path: Path | None) -> frozenset[str]:
             folder = path.resolve().relative_to(DATABASE_ROOT.resolve()).parts[0]
         except ValueError:
             return frozenset()
-        if folder in _IRI_SCOPES:
+        if folder in IRI_SCOPES:
             return frozenset({folder})
     return frozenset()
 

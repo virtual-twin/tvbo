@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from tvbo.specify.records import as_list, keyed_items, slot_of
 from tvbo.specify.sources import dataref as _dref
-from tvbo.specify.sources.dataref import MACHINE, machine_attrs, machine_of
+from tvbo.specify.sources.containers import AmbiguousContainerError
+from tvbo.specify.sources.machines import MACHINE, machine_attrs, machine_of
 
 
-def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
+def padded_to_longest(objs: list, dims: list, points: list[tuple], where: str) -> list:
     """*objs*, labelled arrays or datasets each laid out at its entry of *points*, its values on *dims*, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point.
 
     Any labelled axis keeps its coordinate, for the caller to join by label. An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
@@ -39,7 +40,7 @@ def _pad_end(obj, short: dict):
 def argument_value(arg, where: str, cells=(), skipped=(), **refs):
     """One declared argument's value: its literal ``value`` as written, the labelled array its ``used:`` reference names (:func:`tvbo.specify.sources.dataref.resolve_dataref`, given *refs*), or the arrays its ``stack`` names stacked into one (:func:`_stacked`).
 
-    The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`); *skipped* are the axes its function skips that padding along itself (:func:`_skipped_axes`), along which a ``used:`` read and each entry of a ``stack`` hand the padding over as NaN without its marks (:func:`tvbo.specify.sources.dataref.trim_to_cell`). A ``stack`` reads its entries whole along *cells*, refused where they reach the padding there, since the array it builds keeps no marks for each cell to be trimmed by.
+    The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`); *skipped* are the axes its function skips that padding along itself (:func:`_skipped_axes`), along which a ``used:`` read and each entry of a ``stack`` hand the padding over as NaN without its marks (:func:`tvbo.specify.sources.cells.trim_to_cell`). A ``stack`` reads its entries whole along *cells*, refused where they reach the padding there, since the array it builds keeps no marks for each cell to be trimmed by.
     """
     used = slot_of(arg, "used")
     value = slot_of(arg, "value")
@@ -54,14 +55,14 @@ def argument_value(arg, where: str, cells=(), skipped=(), **refs):
         )
     if stack is not None:
         return _stacked(stack, where, skipped, **refs)
-    return value if used is None else _resolved(used, where, cells=cells, skipped=skipped, **refs)
+    return value if used is None else resolved(used, where, cells=cells, skipped=skipped, **refs)
 
 
-def _resolved(used, where: str, **refs):
+def resolved(used, where: str, **refs):
     """The labelled array the DataRef *used* names (:func:`tvbo.specify.sources.dataref.resolve_dataref`, given *refs*), a missing or ambiguous container refused naming *where*."""
     try:
         return _dref.resolve_dataref(used, **refs)
-    except (FileNotFoundError, _dref.AmbiguousContainerError) as e:
+    except (FileNotFoundError, AmbiguousContainerError) as e:
         raise type(e)(f"{where}: {e}") from e
 
 
@@ -75,7 +76,7 @@ def _stacked(stack, where: str, skipped: list, **refs):
     dims = [str(d) for d in as_list(slot_of(stack, "dims"))]
     keys, arrays = [], []
     for position, item in enumerate(as_list(slot_of(stack, "entries"))):
-        labels = {str(k): _plain(slot_of(v, "value")) for k, v in keyed_items(slot_of(item, "labels"), "labels")}
+        labels = {str(k): as_plain(slot_of(v, "value")) for k, v in keyed_items(slot_of(item, "labels"), "labels")}
         at = f"{where}, stack entry {labels or position}"
         if set(labels) != set(dims):
             raise ValueError(
@@ -104,7 +105,7 @@ def _stacked(stack, where: str, skipped: list, **refs):
             f"{where}: stack entries carry different dimensions {sorted(own)}; entries are stacked along their shared dimensions only."
         )
     order = next(iter(own)) if len(own) == 1 else tuple(sorted(arrays[0].dims))
-    arrays = _padded([a.transpose(*order) for a in arrays], dims, keys, where)
+    arrays = padded_to_longest([a.transpose(*order) for a in arrays], dims, keys, where)
     bare = [d for d in order if not any(d in a.coords for a in arrays)]
     try:
         coords = {d: sorted({k[i] for k in keys}) for i, d in enumerate(dims)}
@@ -144,10 +145,10 @@ def _labelled_by_machine(out, dims: list, coords: dict, machines: dict):
     return out.assign_coords({field: (dims, values.astype(str)) for field, values in labels.items()})
 
 
-def _plain(value):
+def as_plain(value):
     """A declared literal as plain Python, with every string key spelled as `str`. Recursive because the nesting is: a mapping of mappings is one declaration, not two."""
     if isinstance(value, dict):
-        return {str(k): _plain(v) for k, v in value.items()}
+        return {str(k): as_plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_plain(v) for v in value]
+        return [as_plain(v) for v in value]
     return value

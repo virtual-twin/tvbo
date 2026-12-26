@@ -5,20 +5,20 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 
 from tvbo.run.analysis.declared import (
-    _call_output,
-    _invocation_reads,
-    _invoked_callable,
-    _mapped_axes,
-    _refuse_beside,
-    _refuse_unread,
+    call_output,
+    invocation_reads,
+    invoked_callable,
+    mapped_axes,
+    refuse_beside,
+    refuse_unread,
 )
 from tvbo.run.analysis.digests import interpreter_environment
-from tvbo.run.analysis.equations import _per_cell, _refuse_machines_aggregated, _render_equation
-from tvbo.run.analysis.mapping import _carriers, _declared_precision, _entries, _floats_as, _per_entry
-from tvbo.run.analysis.procedures import _procedure_plan, _render_procedure
+from tvbo.run.analysis.equations import per_cell, refuse_machines_aggregated, render_equation
+from tvbo.run.analysis.mapping import axis_carriers, declared_precision, entries, floats_as, per_entry
+from tvbo.run.analysis.procedures import procedure_plan, render_procedure
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.cells import carries_padding
 
 
 def render_inprocess(analysis, kwargs):
@@ -26,9 +26,9 @@ def render_inprocess(analysis, kwargs):
 
     ``callable:`` calls the function with the resolved arguments. ``class_call:`` instantiates the class with its ``constructor_args`` afresh for every call and calls the instance with the resolved arguments, so an analysis carried by a class (a fitted estimator, a stateful reduction) declares the same way a monitor does. Every other form an analysis can declare (:data:`tvbo.specify.datamodel.dialect.ANALYSIS_FORMS`) is refused by name rather than half-executed — ``function:`` and ``equation:`` describe a step inside an observation pipeline, whose inputs come from a running solve, not a container, equations and procedures over containers are lowered by the ``tvboptim`` renderer, and a ``table`` is converted by its importer.
 
-    ``apply_on_dimension`` calls the invocation once per cell of the axes it names (:func:`_per_entry`), as the ``tvboptim`` renderer vmaps an equation over them.
+    ``apply_on_dimension`` calls the invocation once per cell of the axes it names (:func:`per_entry`), as the ``tvboptim`` renderer vmaps an equation over them.
 
-    A declared ``execution.precision`` is honoured as that renderer honours it (:func:`_declared_precision`): the floating arguments are cast to it, their labels kept, and JAX computes at it during the calls, so a curated JAX function such as ``FCDMatrix`` gives the same values whatever precision the process runs at.
+    A declared ``execution.precision`` is honoured as that renderer honours it (:func:`declared_precision`): the floating arguments are cast to it, their labels kept, and JAX computes at it during the calls, so a curated JAX function such as ``FCDMatrix`` gives the same values whatever precision the process runs at.
 
     It imposes no array library: whatever the declared code uses is what runs. The written container is xarray either way.
     """
@@ -37,7 +37,7 @@ def render_inprocess(analysis, kwargs):
     call = slot_of(analysis, "callable")
     if slot_of(call, "command") is not None:
         raise ValueError(f"analysis {name!r}: declares a `callable.command`, which `execution.backend: command` runs.")
-    declared_call = _invoked_callable(analysis)
+    declared_call = invoked_callable(analysis)
     if declared_call is None:
         from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
 
@@ -63,11 +63,11 @@ def render_inprocess(analysis, kwargs):
         invoke = invoked
         if not callable(invoke):
             raise TypeError(f"analysis {name!r}: {slot_of(call, 'name')} is not callable.")
-    precision, at_precision = _declared_precision(slot_of(analysis, "execution"))
-    kwargs = {k: _floats_as(v, precision) for k, v in kwargs.items()}
-    mapped = _mapped_axes(analysis)
+    precision, at_precision = declared_precision(slot_of(analysis, "execution"))
+    kwargs = {k: floats_as(v, precision) for k, v in kwargs.items()}
+    mapped = mapped_axes(analysis)
     with at_precision:
-        return _per_entry(analysis, invoke, kwargs, mapped) if mapped else invoke(**kwargs)
+        return per_entry(analysis, invoke, kwargs, mapped) if mapped else invoke(**kwargs)
 
 
 def render_tvboptim(analysis, kwargs):
@@ -79,25 +79,25 @@ def render_tvboptim(analysis, kwargs):
 
     An integer argument, a literal or a 0-d integer array a ``used:`` reads, is a compile-time constant, bound into the expression as its number as an observation step binds a literal, since it may set the shape of the result (``WelchPSD``'s segment and FFT lengths), which a traced value cannot. So is a 0-d float that stands where the generated code needs a fixed value (:data:`tvbo.specify.elaboration.dims.FIXED_ARGUMENTS`): as the integer a length, count, position or flag takes, a float that is no whole number there being refused by name, and as its float where it decides which formula runs, as ``tukey``'s ``alpha``; a sweep over one compiles one kernel per value. Every other argument is traced, so the cells of a sweep over a gain share one compiled kernel. A 0-d float's exact value is still read where the result's axes are followed, as the frequencies a spectrum lies on (:func:`tvbo.specify.elaboration.dims._frequencies`), without being bound into the kernel.
 
-    How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the first mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`_map_over`).
+    How that map is spread is declared too. By default it is one ``jit``-ed vmap on one device; ``execution.n_workers`` shards the first mapped axis across devices and ``execution.batch_size`` bounds how many lanes are live per device, both through the same tvboptim machinery an experiment's grid uses (see :func:`map_over`).
     ``execution.accelerator`` pins the platform when JAX has not yet initialised.
 
     Host-only work stays host-only: a sparse eigensolve, a CIFTI read or a spin-permutation generator is not JAX-expressible and belongs on the ``inprocess`` renderer. This renderer refuses a ``callable:``/``class_call:`` analysis rather than silently jitting code that was never written to be traced.
 
-    A ``procedure:`` is a sequence of such equations, each lowered here in turn (:func:`_render_procedure`).
+    A ``procedure:`` is a sequence of such equations, each lowered here in turn (:func:`render_procedure`).
 
-    An argument whose cells along the mapped axes hold an axis at different extents (:func:`tvbo.specify.sources.dataref.carries_padding`) cannot be laid on one array with its cells without their padding, so the equation is then evaluated one cell at a time (:func:`_per_cell`).
+    An argument whose cells along the mapped axes hold an axis at different extents (:func:`tvbo.specify.sources.cells.carries_padding`) cannot be laid on one array with its cells without their padding, so the equation is then evaluated one cell at a time (:func:`per_cell`).
     """
     if slot_of(analysis, "procedure") is not None:
-        return _render_procedure(analysis, kwargs)
+        return render_procedure(analysis, kwargs)
     if _padded_arguments(kwargs):
-        return _per_cell(analysis, kwargs)
-    return _render_equation(analysis, kwargs)[0]
+        return per_cell(analysis, kwargs)
+    return render_equation(analysis, kwargs)[0]
 
 
 def _padded_arguments(kwargs: Mapping) -> bool:
-    """Whether an argument of *kwargs* carries the marks of cells padded onto one grid or timed on different machine classes (:func:`tvbo.specify.sources.dataref.carries_padding`), on which :func:`render_tvboptim` evaluates an equation one cell at a time."""
-    return any(_dref.carries_padding(value) for value in kwargs.values() if hasattr(value, "coords"))
+    """Whether an argument of *kwargs* carries the marks of cells padded onto one grid or timed on different machine classes (:func:`tvbo.specify.sources.cells.carries_padding`), on which :func:`render_tvboptim` evaluates an equation one cell at a time."""
+    return any(carries_padding(value) for value in kwargs.values() if hasattr(value, "coords"))
 
 
 def render_command(analysis, kwargs):
@@ -118,7 +118,7 @@ def render_environment(analysis, kwargs):
     name, where = analysis_name(analysis), f"analysis {analysis_name(analysis)!r}"
     call = slot_of(analysis, "callable")
     if slot_of(analysis, "procedure") is not None:
-        plan = _procedure_plan(analysis, list(kwargs))
+        plan = procedure_plan(analysis, list(kwargs))
         equations = [key for _, key, _, _, _, step_call in plan if step_call is None]
         if equations:
             raise ValueError(
@@ -146,7 +146,7 @@ def render_environment(analysis, kwargs):
     environment = slot_of(analysis, "environment")
     returned, timed, peak = run_in_environment(where, environment, steps, list(outputs) or [name], kwargs, evaluations)
     if outputs:
-        produced = {key: _call_output(at, step, returned[key]) for key, (at, step) in outputs.items()}
+        produced = {key: call_output(at, step, returned[key]) for key, (at, step) in outputs.items()}
     else:
         produced = returned[name] if isinstance(returned[name], dict) else {name: returned[name]}
     if timing is None:
@@ -177,42 +177,42 @@ TIMED_RENDERERS = frozenset({"command", "environment"})
 _DEFAULT_RENDERER = "inprocess"
 
 
-def _render(analysis, kwargs):
+def render(analysis, kwargs):
     """Dispatch the declared invocation to the renderer its ``execution.backend`` names (:func:`_renderer`), once what no renderer is handed is refused (:func:`_refuse_before_dispatch`), handing it its operands (:func:`_operands`)."""
     _refuse_before_dispatch(analysis, list(kwargs))
     return _renderer(analysis)(analysis, _operands(analysis, kwargs))
 
 
 def _refuse_before_dispatch(analysis, names: list) -> None:
-    """Refuse, in this order, an ``execution.timing`` on a backend that does not time what it runs (:data:`TIMED_RENDERERS`), a clash of forms (:func:`_refuse_beside`) and an argument of *names* that nothing reads (:func:`_refuse_unread`): what :func:`_render` refuses before it dispatches a call, and ``tvbo validate study`` before it prepares one (:func:`_calls`)."""
-    if slot_of(slot_of(analysis, "execution"), "timing") is not None and _backend(analysis) not in TIMED_RENDERERS:
+    """Refuse, in this order, an ``execution.timing`` on a backend that does not time what it runs (:data:`TIMED_RENDERERS`), a clash of forms (:func:`refuse_beside`) and an argument of *names* that nothing reads (:func:`refuse_unread`): what :func:`render` refuses before it dispatches a call, and ``tvbo validate study`` before it prepares one (:func:`calls`)."""
+    if slot_of(slot_of(analysis, "execution"), "timing") is not None and analysis_backend(analysis) not in TIMED_RENDERERS:
         raise NotImplementedError(
             f"analysis {analysis_name(analysis)!r} declares `execution.timing`, and only an analysis that runs a command (`execution.backend: command`) or in an `environment` times what it runs: any other timing record is a run's, declared under an experiment's `execution`."
         )
-    _refuse_beside(analysis)
-    _refuse_unread(analysis, [analysis], names)
+    refuse_beside(analysis)
+    refuse_unread(analysis, [analysis], names)
 
 
 def _operands(analysis, kwargs: dict) -> dict:
-    """The entries of *kwargs* the invocation of *analysis* reads (:func:`_invocation_reads`), a curated function's and a ``callable`` or ``class_call`` of its own alike: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
-    reads = _invocation_reads(analysis, list(kwargs)) if slot_of(analysis, "coords") else None
+    """The entries of *kwargs* the invocation of *analysis* reads (:func:`invocation_reads`), a curated function's and a ``callable`` or ``class_call`` of its own alike: one only the analysis's own ``coords`` read labels the result (:func:`declared_coordinates`) and is no operand."""
+    reads = invocation_reads(analysis, list(kwargs)) if slot_of(analysis, "coords") else None
     return kwargs if reads is None else {k: v for k, v in kwargs.items() if k in reads}
 
 
-def _calls(analysis, kwargs: dict) -> Iterable[dict]:
-    """The arguments of each call the renderer of *analysis* would make on *kwargs* (:func:`_render`), none made, once what :func:`_render` refuses before it dispatches is refused (:func:`_refuse_before_dispatch`, :func:`_renderer`): its operands (:func:`_operands`) at each cell of the axes it maps over, cut as the cell is reached (:func:`_entries`), as in process and where the ``tvboptim`` renderer evaluates an equation one cell at a time (:func:`_per_cell`), there once an ``aggregate`` over cells of different machine classes is refused (:func:`_refuse_machines_aggregated`); and whole, for the one vectorised call of an equation or procedure that renderer lowers on arguments that carry no padding, once its mapped axes are checked as that call checks them (:func:`_carriers`). The renderer's own refusals of the form it is handed, and what lowering an equation or a procedure refuses, are not made."""
+def calls(analysis, kwargs: dict) -> Iterable[dict]:
+    """The arguments of each call the renderer of *analysis* would make on *kwargs* (:func:`render`), none made, once what :func:`render` refuses before it dispatches is refused (:func:`_refuse_before_dispatch`, :func:`_renderer`): its operands (:func:`_operands`) at each cell of the axes it maps over, cut as the cell is reached (:func:`entries`), as in process and where the ``tvboptim`` renderer evaluates an equation one cell at a time (:func:`per_cell`), there once an ``aggregate`` over cells of different machine classes is refused (:func:`refuse_machines_aggregated`); and whole, for the one vectorised call of an equation or procedure that renderer lowers on arguments that carry no padding, once its mapped axes are checked as that call checks them (:func:`axis_carriers`). The renderer's own refusals of the form it is handed, and what lowering an equation or a procedure refuses, are not made."""
     _refuse_before_dispatch(analysis, list(kwargs))
     tvboptim = _renderer(analysis) is render_tvboptim
-    operands, mapped = _operands(analysis, kwargs), _mapped_axes(analysis)
+    operands, mapped = _operands(analysis, kwargs), mapped_axes(analysis)
     if tvboptim:
         if not _padded_arguments(operands):
-            _carriers(analysis, operands, mapped)
+            axis_carriers(analysis, operands, mapped)
             return [operands]
-        _refuse_machines_aggregated(analysis, operands)
-    return _entries(analysis, operands, mapped)[0]
+        refuse_machines_aggregated(analysis, operands)
+    return entries(analysis, operands, mapped)[0]
 
 
-def _backend(analysis) -> str:
+def analysis_backend(analysis) -> str:
     """The key of :data:`RENDERERS` the analysis's ``execution.backend`` names, lower-cased, ``environment`` for an analysis whose ``environment`` names an interpreter (:func:`interpreter_environment`), else the default renderer's; an ``execution.backend`` beside such an ``environment`` is refused, its interpreter being what runs the calls."""
     backend = slot_of(slot_of(analysis, "execution"), "backend")
     if interpreter_environment(analysis) is not None:
@@ -227,7 +227,7 @@ def _backend(analysis) -> str:
 def _renderer(analysis):
     """The renderer the analysis's ``execution.backend`` names (:data:`RENDERERS`)."""
     backend = slot_of(slot_of(analysis, "execution"), "backend")
-    renderer = RENDERERS.get(_backend(analysis))
+    renderer = RENDERERS.get(analysis_backend(analysis))
     if renderer is None:
         raise NotImplementedError(
             f"analysis {analysis_name(analysis)!r} declares `execution.backend: {backend}`, which "

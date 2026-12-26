@@ -147,8 +147,9 @@ def _nested_result(result, label: str):
 
 
 def _experiment_id(study, block) -> Any:
-    """The declared id of the one experiment of *study* that *block*'s ``experiment`` selects, matched as ``tvbo run --experiment`` matches it (:func:`tvbo.run.study.select_experiments`); a refusal names the block."""
-    from tvbo.run.study import StudyRunError, select_experiments
+    """The declared id of the one experiment of *study* that *block*'s ``experiment`` selects, matched as ``tvbo run --experiment`` matches it (:func:`tvbo.run.study.selection.select_experiments`); a refusal names the block."""
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.selection import select_experiments
 
     try:
         records = select_experiments(study, str(block.experiment))
@@ -242,7 +243,7 @@ def cut(path: Path, select: str) -> str:
 
     A segment names a mapping key, or a list item by its declared ``id``, ``name``, ``citekey`` or ``label``; an ``!include`` on the way is followed into the file it names. A key's lines include the key itself; a list item's are the item; a value that is a whole included file is that file. An empty *select* is the whole file.
     """
-    from tvbo.specify.sources.yaml_loader import _include_path
+    from tvbo.specify.sources.yaml_loader import include_path
 
     path = Path(path).resolve()
     text = path.read_text(encoding="utf-8")
@@ -266,7 +267,7 @@ def cut(path: Path, select: str) -> str:
         else:
             raise ValueError(f"{select!r}: {seg!r} goes below a scalar in {path}")
     if node.tag == "!include":
-        path = _include_path(str(node.value), path.parent)
+        path = include_path(str(node.value), path.parent)
         return path.read_text(encoding="utf-8").strip()
     lines = text.splitlines()
     start, end = (key or node).start_mark, node.end_mark
@@ -282,11 +283,11 @@ def cut(path: Path, select: str) -> str:
 
 def _follow(node, path: Path):
     """*node*, or the root of the file it includes, and the file it now lives in."""
-    from tvbo.specify.sources.yaml_loader import _include_path
+    from tvbo.specify.sources.yaml_loader import include_path
 
     if node.tag != "!include":
         return node, path
-    target = _include_path(str(node.value), path.parent)
+    target = include_path(str(node.value), path.parent)
     return yaml.compose(target.read_text(encoding="utf-8")), target
 
 
@@ -426,7 +427,7 @@ def _methods(ctx, block, level) -> str:
 
 def _catalogue(ctx, block, level) -> str:
     from tvbo.explore import database as registry
-    from tvbo.specify.sources.study_layout import _sentence
+    from tvbo.specify.sources.study_layout import sentence
     from tvbo.specify.sources.yaml_loader import load_as_dict, strip_envelope
 
     rows = []
@@ -443,7 +444,7 @@ def _catalogue(ctx, block, level) -> str:
         for iri in block.entries:
             record = strip_envelope(load_as_dict(str(registry.resolve_iri(str(iri)))))
             label = record.get("label") or record.get("title") or record.get("name") or registry.local_name(str(iri))
-            description = _sentence(record.get("description"))
+            description = sentence(record.get("description"))
             rows.append(f"| {label}<br><sub><code>{iri}</code></sub> | {description + '.' if description else ''} |")
     return "\n".join(rows)
 

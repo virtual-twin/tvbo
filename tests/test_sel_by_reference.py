@@ -12,6 +12,9 @@ from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.order import dependencies
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources import dataref
+from tvbo.specify.sources.labelled import HOLDS
+from tvbo.specify.sources.result_records import network_trial
+from tvbo.specify.sources.selection import Label, sel_dict, select_labeled
 
 RATE = np.arange(12.0).reshape(3, 4)
 """Exp 7's rate on (repetition, time), repetitions labelled 10, 20 and 30."""
@@ -121,19 +124,19 @@ def _grid(g):
 def test_a_label_of_several_values_without_axes_of_its_own_is_refused(label):
     """Several labels that carry no axis would select along none; they are refused rather than read at the first."""
     with pytest.raises(ValueError, match=r"'G' takes 2 labels .*labelled array"):
-        dataref.select_labeled(_grid([0.1, 0.2, 0.3]), {"G": dataref.Label(label)})
+        select_labeled(_grid([0.1, 0.2, 0.3]), {"G": Label(label)})
 
 
 def test_a_float_label_within_roundoff_of_two_held_labels_is_refused_as_held_twice():
     """0.3000000000000001 lies within roundoff of both 0.3 and 0.1 + 0.2; it names two entries, so it is refused rather than read at the nearer."""
     with pytest.raises(ValueError, match=r"0\.3000000000000001.*held more than once"):
-        dataref.select_labeled(_grid([0.1, 0.3, 0.1 + 0.2]), {"G": dataref.Label(0.3000000000000001)})
+        select_labeled(_grid([0.1, 0.3, 0.1 + 0.2]), {"G": Label(0.3000000000000001)})
 
 
 def test_labels_along_the_axis_they_select_take_its_place():
     """Labels read along the axis they select, such as a `coordinate:` of a result sliced along it, pair with nothing: the selection replaces that axis by theirs, rows 0.1 and 0.3 of three."""
     picked = xr.DataArray([0.1, 0.3], dims=["G"], coords={"G": [0.1, 0.3]})
-    da = dataref.select_labeled(_grid([0.1, 0.2, 0.3]), {"G": dataref.Label(picked)})
+    da = select_labeled(_grid([0.1, 0.2, 0.3]), {"G": Label(picked)})
     assert da.dims == ("G", "w") and da["G"].values.tolist() == [0.1, 0.3]
     np.testing.assert_array_equal(da.values, [[0.0, 1.0], [4.0, 5.0]])
 
@@ -142,20 +145,20 @@ def test_a_label_matches_an_axis_label_within_roundoff_of_the_axis_scale():
     """`arange(-0.3, 0.31, 0.1)` holds 2.8e-17 where 0 is meant; the label 0.0 names it, as two axes within roundoff of the axis' largest label are the same labels."""
     axis = np.arange(-0.3, 0.31, 0.1)
     assert axis[3] != 0.0
-    da = dataref.select_labeled(_grid(axis), {"G": dataref.Label(0.0)})
+    da = select_labeled(_grid(axis), {"G": Label(0.0)})
     np.testing.assert_array_equal(da.values, [6.0, 7.0])
 
 
 def test_a_label_on_an_empty_float_axis_is_refused_by_name():
     with pytest.raises(ValueError, match=r"'G' takes the label 0\.1 .*not among"):
-        dataref.select_labeled(_grid([]), {"G": dataref.Label(0.1)})
+        select_labeled(_grid([]), {"G": Label(0.1)})
 
 
 def test_labels_missing_and_labels_held_twice_are_named_apart():
     """Of the labels 0.15 and 0.3, the first is not held and the second held twice; the refusal names each with its own reason."""
     label = xr.DataArray([0.15, 0.3], dims=["cell"])
     with pytest.raises(ValueError, match=r"0\.15 .*not among.*0\.3 .*held more than once"):
-        dataref.select_labeled(_grid([0.1, 0.3, 0.3]), {"G": dataref.Label(label)})
+        select_labeled(_grid([0.1, 0.3, 0.3]), {"G": Label(label)})
 
 
 def test_a_listed_cell_the_grid_does_not_hold_is_refused(cells):
@@ -201,7 +204,7 @@ def gathered(results):
     holds[2, 3] = False
     xr.Dataset(
         {"observation__rate": (("repetition", "time"), rate)},
-        coords={"repetition": [10, 20, 30], "time": [0, 1, 2, 3], f"{dataref.HOLDS}time": (("repetition", "time"), holds)},
+        coords={"repetition": [10, 20, 30], "time": [0, 1, 2, 3], f"{HOLDS}time": (("repetition", "time"), holds)},
     ).to_netcdf(results / "exp-8_model-Toy_result.h5", engine="h5netcdf")
     xr.Dataset(
         {"observation__x": (("branch_point",), [1.0, 2.0, 3.0]), "observation__bare": (("seedpos", "time"), RATE)},
@@ -255,9 +258,9 @@ def test_a_label_on_an_axis_without_labels_is_refused(gathered):
 
 def test_a_reader_that_does_not_resolve_references_refuses_a_referenced_label_by_name():
     """A figure layer reads its `sel` as written; a label that only a resolved reference holds is refused there, naming it, rather than met as `None`."""
-    from tvbo.report.figures.containers import _sel_dict
+    from tvbo.report.figures.containers import plain_sel
 
-    for read in (dataref.sel_dict, _sel_dict):
+    for read in (sel_dict, plain_sel):
         with pytest.raises(ValueError, match=r"'repetition' takes its label from .*'drawn'.*resolve"):
             read(_rate())
 
@@ -329,7 +332,7 @@ def test_a_local_network_reference_reads_several_labels_from_a_reference(tmp_pat
 @pytest.mark.parametrize("held", [2, xr.DataArray([2], dims="pick")], ids=["scalar", "one-along-an-axis"])
 def test_a_trial_read_from_a_reference_goes_to_the_trial_check_as_its_value(held):
     """A trial read from a reference holding one value, a scalar or one entry along an axis of its own, is that value for the trial check, which takes one trial."""
-    assert dataref.network_trial("network.weight", {"trial": dataref.Label(held), "node": "A"}) == (2, {"node": "A"})
+    assert network_trial("network.weight", {"trial": Label(held), "node": "A"}) == (2, {"node": "A"})
 
 
 def test_a_subject_read_from_a_reference_of_one_value_pins_that_member_read_as_its_own():

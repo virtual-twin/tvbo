@@ -591,7 +591,7 @@ def _clamp_domain(rng):
     return rng
 
 
-def _fold_range_boundaries(rng, boundaries):
+def fold_range_boundaries(rng, boundaries):
     """Fold a descriptive range + hard-clamp boundaries into ``(domain, distribution)``.
 
     Mirrors ``adapters.tvb`` so ontology / programmatic imports match file ingestion: the clamp (``boundaries``) becomes the enforced ``domain``; the descriptive range (the IC-sampling support) is preserved as the sampling ``distribution`` — but only when it differs from the clamp, since an identical clamp already conveys it. With no clamp, the descriptive range is the (unenforced) ``domain`` and there is no separate distribution. ``rng``/``boundaries`` are ``Range`` objects or ``None``.
@@ -638,7 +638,7 @@ def dynamics_class2metadata(ontoclass: Any, metadata: Any):
             if range and range[0] is not None and range[1] is not None
             else None
         )
-        _sv_domain, _sv_distribution = _fold_range_boundaries(sv_range, boundaries)
+        _sv_domain, _sv_distribution = fold_range_boundaries(sv_range, boundaries)
 
         td = v.has_derivative.first()
         if k not in metadata.state_variables:

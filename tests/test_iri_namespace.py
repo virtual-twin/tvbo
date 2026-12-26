@@ -80,7 +80,7 @@ def _module_namespaces() -> dict[str, str]:
 @functools.cache
 def _records(folder: str) -> frozenset[str]:
     """The names and file stems of the records *folder* files: every local name a record of *folder* answers to; one several records share is refused by the registry."""
-    index = registry._build_name_index(registry.DATABASE_ROOT / folder)
+    index = registry.build_name_index(registry.DATABASE_ROOT / folder)
     return frozenset(index) | {path.stem for paths in index.values() for path in paths}
 
 
@@ -102,10 +102,10 @@ def _spec_files() -> list[Path]:
     )
 
 
-@pytest.mark.parametrize("folder", sorted(registry._IRI_SCOPES))
+@pytest.mark.parametrize("folder", sorted(registry.IRI_SCOPES))
 def test_every_filed_record_is_an_individual_of_the_abox(folder: str, abox_subjects: set[str]):
     """Each record the registry resolves, one filed in a subfolder too, is the term its :func:`~tvbo.explore.database.record_iri` names."""
-    index = registry._build_name_index(registry.DATABASE_ROOT / folder)
+    index = registry.build_name_index(registry.DATABASE_ROOT / folder)
     unminted = sorted(
         path.stem
         for paths in index.values()
@@ -126,11 +126,11 @@ def test_every_record_iri_a_spec_writes_is_a_term(abox_subjects: set[str]):
     assert not dangling, "record IRIs that name no term:\n" + "\n".join(dangling)
 
 
-@pytest.mark.parametrize("folder", sorted(registry._IRI_SCOPES))
+@pytest.mark.parametrize("folder", sorted(registry.IRI_SCOPES))
 def test_no_two_records_of_a_folder_differ_only_by_case(folder: str):
     """:func:`~tvbo.explore.database.resolve` matches a ``name:`` or stem in any case and refuses one that several records answer to, so two records spelled alike but for case would each be refused under its own spelling; each case-folded spelling a record answers to is spelled one way. A ``name:`` several records share in one spelling, ``Schaefer2018``, is refused by design and named apart by stem."""
     spellings: dict[str, dict[str, set[Path]]] = {}
-    for name, paths in registry._build_name_index(registry.DATABASE_ROOT / folder).items():
+    for name, paths in registry.build_name_index(registry.DATABASE_ROOT / folder).items():
         for path in paths:
             for local in {name, path.stem}:
                 spellings.setdefault(local.lower(), {}).setdefault(local, set()).add(path)

@@ -37,9 +37,9 @@ def list_units(
     uncurated: bool = typer.Option(False, "--uncurated", help="Show only units carrying no facts."),
 ) -> None:
     """List the unit vocabulary with the QUDT facts behind each value."""
-    from tvbo.specify.units import _vendored
+    from tvbo.specify.units import vendored
 
-    rows = _vendored()
+    rows = vendored()
     shown = 0
     for name, facts in sorted(rows.items()):
         if not facts.get("curated"):

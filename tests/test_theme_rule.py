@@ -20,8 +20,8 @@ from tvbo.report.figures.theme import (
     _BODY_SIZED,
     _THEME_RCPARAM_VALUES,
     _THEME_RCPARAMS,
-    _TYPE_SCALES,
     THEME_CONSUMERS,
+    TYPE_SCALES,
     adopt_theme,
     theme_rcparams,
     theme_spec,
@@ -331,7 +331,7 @@ def test_every_theme_slot_has_a_consumer():
     )
     named = {p for ps in _THEME_RCPARAMS.values() for p in ps}
     named |= {p for choices in _THEME_RCPARAM_VALUES.values() for params in choices.values() for p in params}
-    named |= {p for ps in _TYPE_SCALES.values() for p in ps} | set(_BODY_SIZED)
+    named |= {p for ps in TYPE_SCALES.values() for p in ps} | set(_BODY_SIZED)
     assert not [p for p in named if p not in matplotlib.rcParams], "every setting the table names is one the backend has"
 
 

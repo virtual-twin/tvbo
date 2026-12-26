@@ -14,11 +14,12 @@ import xarray as xr
 import yaml
 
 from tvbo.run.analysis import digests
-from tvbo.run.analysis.arguments import _kwargs_of, reference_context
+from tvbo.run.analysis.arguments import kwargs_of, reference_context
 from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.digests import _file_sha256, _update_with_file, source_digests
-from tvbo.run.analysis.execute import _dref, run_analysis
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources import result_records
 
 PROGRAM = """\
 import os, sys
@@ -98,7 +99,7 @@ def test_a_command_reads_its_inputs_and_writes_arrays_the_container_holds(study)
     assert float(ds["observation__total"]) == 1.0
     assert not any(str(v).startswith("observation__timing__") for v in ds.data_vars)
     assert (study / "log.txt").read_text() == "evaluation\n"
-    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(result_records.sidecar_path(path).read_text())
     assert record["command"]["name"] == "toy"
     assert record["command"]["argv"] == ["{python}", "{program}", "{w}", "{offset}", "{log}"]
     assert record["command"]["outputs"]["y"] == {"file": "y.npy", "dims": ["node", "time"]}
@@ -109,7 +110,7 @@ def test_a_timed_command_runs_every_evaluation_from_an_empty_directory_and_store
     """Under `execution.timing` the process runs warmup + repeats times, each in an emptied working directory, and the record has a run's names, with part `command` and no device memory."""
     ds, _ = _run(_command(timing={"warmup": 2, "repeats": 3}), study)
     assert (study / "log.txt").read_text() == "evaluation\n" * 5
-    wall = _dref.output_array(ds, None, "timing__wall_time")
+    wall = result_records.output_array(ds, None, "timing__wall_time")
     assert wall.dims == ("evaluation",) and wall.sizes["evaluation"] == 3 and (wall > 0).all()
     assert list(ds["observation__timing__part_wall_time"]["part"].values) == ["command"]
     assert float(ds["observation__timing__finite"]) == 1.0
@@ -771,7 +772,7 @@ def test_a_stack_compares_machines_along_its_declared_axis_and_labels_each_entry
         name="speedup", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["device"], "entries": entries}}}
     )
     refs = reference_context(study / "derivatives" / "tvbo", source_dir=study)
-    x = _kwargs_of(analysis, refs)[0]["x"]
+    x = kwargs_of(analysis, refs)[0]["x"]
     assert (
         x.sel(device="gpu")["cpu_model"].item() == "AMD EPYC 9334" and x.sel(device="gpu")["gpu_model"].item() == "NVIDIA H200"
     )
@@ -788,7 +789,7 @@ def test_a_stack_of_one_machine_keeps_it_as_attributes(study):
         name="mean", equation={"rhs": "x.mean()"}, arguments={"x": {"stack": {"dims": ["run"], "entries": entries}}}
     )
     refs = reference_context(study / "derivatives" / "tvbo", source_dir=study)
-    x = _kwargs_of(analysis, refs)[0]["x"]
+    x = kwargs_of(analysis, refs)[0]["x"]
     assert x.attrs["cpu_model"] == "Intel Xeon Gold 6140" and "cpu_model" not in x.coords
 
 
@@ -804,7 +805,7 @@ def test_a_scalar_is_read_from_what_the_command_prints_by_its_declared_pattern(s
     ds, path = _run(_printing({"loss": {"stdout": r"loss (\S+) at step"}, "step": {"stdout": r"at step (\d+)"}}), study)
     assert float(ds["observation__loss"]) == 0.25 and ds["observation__loss"].dims == ()
     assert float(ds["observation__step"]) == 2.0
-    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(result_records.sidecar_path(path).read_text())
     assert record["command"]["outputs"]["loss"] == {"stdout": r"loss (\S+) at step"}
 
 

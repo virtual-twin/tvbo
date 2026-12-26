@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 import numpy as np
 import pandas as pd
 
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.names import _LENGTH_MEASURES
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.names import LENGTH_MEASURES
 
 
 def _discover_bids_measures(bids_dir, primary_weight: str | None = None) -> list[str]:
-    """The structural measures of a BEP017 folder that states none, from the ``meas-<name>`` of its relmat files: the weights, then a tract length (:data:`_LENGTH_MEASURES`) when the folder holds one.
+    """The structural measures of a BEP017 folder that states none, from the ``meas-<name>`` of its relmat files: the weights, then a tract length (:data:`LENGTH_MEASURES`) when the folder holds one.
 
     The weights are the measure *primary_weight* names, else ``meas-weight``, matched without regard to case and taken in the folder's spelling, so a folder with measures and none of them the weights is refused, naming its measures and the declarations that name the weights.
     """
@@ -43,7 +43,7 @@ def _discover_bids_measures(bids_dir, primary_weight: str | None = None) -> list
             f"{bids_dir} holds the measures {', '.join(sorted(measures))} and no {wanted!r}, {declared}: "
             "tvbo reads a network's weights from 'weight' unless `primary_weight` names the measure that holds them, or `structural_measures` names them, weights first and the tract length second."
         )
-    length_names = [m for m in measures if m.lower() in _LENGTH_MEASURES]
+    length_names = [m for m in measures if m.lower() in LENGTH_MEASURES]
     return [weights, *length_names[:1]]
 
 
@@ -124,15 +124,15 @@ def _read_bids(bids_dir: Path, atlas, structural_measures, observational_measure
     )
 
 
-def _parcellation_spec(atlas: str) -> dict:
+def parcellation_spec(atlas: str) -> dict:
     """The parcellation an atlas name alone states: labelled by the name, over the atlas of that name."""
     return {"label": atlas, "atlas": {"name": atlas}}
 
 
-def _name_atlas(network, atlas: str | None) -> None:
+def name_atlas(network, atlas: str | None) -> None:
     """Record the atlas a BIDS connectome was read with as its parcellation, once the network holds the nodes read, so centres resolve from the atlas's entities by label; given at construction, a parcellation would resolve that atlas's normative connectome in place of the files read."""
     if atlas and network.parcellation is None:
-        network.parcellation = _parcellation_spec(atlas)
+        network.parcellation = parcellation_spec(atlas)
 
 
 def _declared_length_unit(measure_units: dict, length_measure) -> str | None:
@@ -218,7 +218,7 @@ class BidsFiles:
         if declared_length_unit:
             kwargs.setdefault("distance_unit", declared_length_unit)
         instance = cls(
-            nodes=[_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)],
+            nodes=[datamodel_module().Node(id=i, label=labels[i]) for i in range(n_nodes)],
             edges=[],
             number_of_nodes=n_nodes,
             label=read.atlas or bids_dir.name,
@@ -232,7 +232,7 @@ class BidsFiles:
             instance.set_array(f"edges/{measure}", data)
         object.__setattr__(instance, "_bids_dir", str(bids_dir))
         object.__setattr__(instance, "_bids_measure_units", read.measure_units)
-        _name_atlas(instance, read.atlas)
+        name_atlas(instance, read.atlas)
         return instance
 
     def load_from_bids(
@@ -283,8 +283,8 @@ class BidsFiles:
             self.number_of_nodes = n_nodes
             self.number_of_regions = n_nodes
             if read.labels:
-                self.nodes = [_dm().Node(id=i, label=read.labels[i]) for i in range(n_nodes)]
-            _name_atlas(self, read.atlas)
+                self.nodes = [datamodel_module().Node(id=i, label=read.labels[i]) for i in range(n_nodes)]
+            name_atlas(self, read.atlas)
         if read.observations:
             for measure, data in read.observations.items():
                 self.set_array(f"edges/{measure}", data)

@@ -35,7 +35,7 @@ def _close_figures():
 @pytest.fixture
 def container(tmp_path):
     """A container over hemisphere, coupling and time, written where the layout record says an analysis result lives."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(

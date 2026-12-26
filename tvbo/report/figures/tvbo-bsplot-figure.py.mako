@@ -24,7 +24,10 @@ from tvbo.report.figures.captions import format_fields as _format_fields, signif
 from tvbo.report.figures.blocks import label_colorbar as _label_colorbar, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, draw_key as _draw_key
 from tvbo.report.figures.surfaces import atlas_strip as _atlas_strip
 from tvbo.report.figures.limits import spanned_limits as _spanned_limits
-from tvbo.specify.sources.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
+from tvbo.specify.sources.labelled import HOLDS as _HOLDS, resolve_dim as _resolve_dim
+from tvbo.specify.sources.result_records import match_output as _match_output, output_array as _output_array
+from tvbo.specify.sources.cells import refuse_padding as _refuse_padding
+from tvbo.specify.sources.selection import select_labeled as _select
 from tvbo.report.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.report.plot.capture import capture as _capture
 % for helper in helpers:
@@ -362,7 +365,7 @@ def _fans(da, name):
 def _coord(da, name, axis):
     """Coordinate values along a named dim, or an integer index if it has no coord.
 
-    The index falls back to the dim *name*'s own position when the array declares it, and only then to *axis*. A heatmap whose dims run ``(y, x)`` would otherwise index x by the length of the y axis, and a non-square panel raises inside pcolormesh while a square one silently transposes the field. *name* may be the declared or the stored spelling of an axis (:func:`tvbo.specify.sources.dataref.resolve_dim`).
+    The index falls back to the dim *name*'s own position when the array declares it, and only then to *axis*. A heatmap whose dims run ``(y, x)`` would otherwise index x by the length of the y axis, and a non-square panel raises inside pcolormesh while a square one silently transposes the field. *name* may be the declared or the stored spelling of an axis (:func:`tvbo.specify.sources.labelled.resolve_dim`).
     """
     name = _resolve_dim(da, str(name)) if name else name
     if name and name in da.coords:
@@ -945,7 +948,7 @@ ${ind}    fig.set_layout_engine("tight")
     _ds = _da.coords.to_dataset()
 % else:
     _ds = _open(${repr(L['container'])})
-<% from tvbo.specify.sources.dataref import network_trial; _trial, _sel = network_trial(L['output'], L['sel']) %>\
+<% from tvbo.specify.sources.result_records import network_trial; _trial, _sel = network_trial(L['output'], L['sel']) %>\
     _da = _output_array(_ds, ${repr(L['container'])}, ${repr(L['output'])}${', %r' % _trial if _trial is not None else ''})
 % endif
 % if L['transform']:
@@ -1422,7 +1425,7 @@ ${layout_engine_call('    ')}\
 % if animation:
     _POS = _frame_positions(${repr(animated_sources)}, ${repr(animation['over'])}, ${repr(animation['frames'])}, ${repr(animation.get('window'))})
 
-    def _mosaic():
+    def mosaic_layout():
         """An empty mosaic in a cleared figure, laid out as the still is."""
         fig.clear()
         _reset_render_state()
@@ -1432,7 +1435,7 @@ ${layout_engine_call('        ')}\
 % if measured_panels:
     def _measure(_pos):
         """The extents of the panels whose axes the frames move, drawn at ``_pos``; every other panel spans the same extent on every frame."""
-        _m = _mosaic()
+        _m = mosaic_layout()
 % for p in panels:
 % if p['key'] in measured_panels:
 ${guarded(p, '_m[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        ')}\
@@ -1449,7 +1452,7 @@ ${guarded(p, '_m[' + repr(p['key']) + ']', '_panel_' + str(p['key']), '        '
 
     def _frame(_i):
         """Rebuild the whole mosaic at frame *_i*, which is what lets every panel kind animate — including the ones that swap their own axes."""
-        _compose(fig, _mosaic(), _POS[_i], _PINNED, _SETTLED)
+        _compose(fig, mosaic_layout(), _POS[_i], _PINNED, _SETTLED)
         return []
 
 % if still_outfile:

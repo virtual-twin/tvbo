@@ -10,7 +10,7 @@ import pytest
 import xarray as xr
 
 from tvbo import SimulationExperiment
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.containers import analysis_container_path
 
 MODULE = "loss_used_reference_losses"
 """The study-local module the loss is imported from, written per test beside the spec."""

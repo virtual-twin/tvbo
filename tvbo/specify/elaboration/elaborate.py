@@ -245,7 +245,7 @@ def _spell_out_latex(experiment) -> None:
     from tvbo.specify.equations.latex import from_latex, states_latex
 
     def stated_in_latex(value) -> bool:
-        return isinstance(value, Equation) and bool(value.latex or any(states_latex(text) for *_, text in _texts(value)))
+        return isinstance(value, Equation) and bool(value.latex or any(states_latex(text) for *_, text in texts(value)))
 
     everything = list(_reached(experiment))
     if not any(stated_in_latex(value) for value in everything):
@@ -257,12 +257,12 @@ def _spell_out_latex(experiment) -> None:
         names = {key for value in reached if isinstance(value, dict) for key in value if isinstance(key, str)} - functions
         names |= {f"{state}{end}" for state in states for end in ("_i", "_j")} | {*PLACEHOLDERS, "gx", "t"}
         for equation in filter(stated_in_latex, reached):
-            for part, slot, text in _texts(equation):
+            for part, slot, text in texts(equation):
                 setattr(part, slot, from_latex(text, names, functions))
             equation.latex = False
 
 
-def _texts(equation) -> list[tuple]:
+def texts(equation) -> list[tuple]:
     """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text."""
     return [
         (part, slot, text)

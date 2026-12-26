@@ -6,7 +6,7 @@ from functools import cache
 
 from tvbo.specify.elaboration.dims import shape_terms
 from tvbo.specify.records import as_list, keyed_items, slot_of
-from tvbo.specify.sources.dataref import reference_source
+from tvbo.specify.sources.references import reference_source
 
 
 def present(value):
@@ -15,7 +15,7 @@ def present(value):
 
 
 @cache
-def _symbol_latex(text):
+def symbol_latex(text):
     r"""Render ``text`` as an inline-LaTeX symbol via sympy, memoised per name.
 
     sympy is a heavy import deliberately kept out of this module's import path (as are the other local imports here), so it is imported on first use; a report renders the same few names in every table, so each is rendered once.
@@ -33,14 +33,14 @@ def display_symbol(obj, name):
     When a parameter / variable carries a ``symbol`` slot (e.g. ``w_+`` for an identifier ``w_plus``, or ``S^{(E)}`` for ``S_e``), render *that* symbol so the report matches the source's own notation; otherwise fall back to the element's name. Fully sympy-native — the override string is itself rendered via ``sympy.latex(Symbol(...))``, so it inherits Greek/subscript/superscript handling.
     """
     sym = slot_of(obj, "symbol", None)
-    return _symbol_latex(sym) if sym else _symbol_latex(name)
+    return symbol_latex(sym) if sym else symbol_latex(name)
 
 
 _LISTED = 8
 """How many values a report cell lists before it says how many there are."""
 
 
-def _told_by_span(value) -> bool:
+def told_by_span(value) -> bool:
     """Whether a report cell tells *value* by its count and span: it is a list of more than :data:`_LISTED` numbers."""
     return (
         isinstance(value, (list, tuple))
@@ -56,7 +56,7 @@ def format_number(value, decimals=4):
     """
     if isinstance(value, bool):
         return value
-    if _told_by_span(value):
+    if told_by_span(value):
         finite = [v for v in value if math.isfinite(v)]
         span = f"{format_number(min(finite), decimals)} to {format_number(max(finite), decimals)}" if finite else "none finite"
         missing = f", {len(value) - len(finite)} not finite" if finite and len(finite) < len(value) else ""
@@ -150,7 +150,7 @@ def flag_text(obj, flags=None):
 
     ``flags`` is a list of ``(attr, label)`` pairs; it defaults to the standard parameter flags (``free``, ``heterogeneous``). A purely symbolic shape such as ``(n_nodes,)`` is skipped: it names the broadcast dimension rather than a concrete size, so it carries no information for a reader and would otherwise keep an empty Flags column alive. A concrete shape like ``(84, 84)`` is kept.
     """
-    flags = _PARAM_FLAGS if flags is None else flags
+    flags = PARAM_FLAGS if flags is None else flags
     labels = [label for name, label in flags if slot_of(obj, name, False)]
     for attr, key in (("shape", "shape"), ("source", "data"), ("reported_optimum", "optimum")):
         val = slot_of(obj, attr)
@@ -165,13 +165,13 @@ def flag_text(obj, flags=None):
     return ", ".join(labels) or ""
 
 
-_STATE_VAR_FLAGS = [("coupling_variable", "coupling"), ("stimulation_variable", "stimulation"), ("record", "recorded")]
+STATE_VAR_FLAGS = [("coupling_variable", "coupling"), ("stimulation_variable", "stimulation"), ("record", "recorded")]
 
 
-_PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
+PARAM_FLAGS = [("heterogeneous", "heterogeneous")]
 
 
-def _plural(n, noun):
+def plural(n, noun):
     """``1 state variable`` / ``2 state variables`` — a count with its noun agreed."""
     return f"{n} {noun}" + ("" if n == 1 else "s")
 
@@ -200,7 +200,7 @@ def unit_latex(unit):
     return unit_to_latex(named) if named else latex(unit)
 
 
-def _scalar(value):
+def scalar(value):
     """A value keyed as a number where it is one, so ``6`` and ``6.0`` are one setting.
 
     Compared as text they are two, and the report then invents a difference that does not exist: Jansen1995's coupling writes ``v0: 6.0`` where its model writes ``6``, and the glossary listed $v_0$ twice — once as the model's, once as a symbol the coupling supposedly introduces. The conversion is exact, never rounded, so a genuine difference in the last decimal still reads as one.
@@ -211,7 +211,7 @@ def _scalar(value):
         return str(value)
 
 
-def _initial_text(sv):
+def initial_text(sv):
     """A state variable's starting value: its distribution, else the value it starts at.
 
     An undeclared ``initial_value`` still starts somewhere — ``tvbo.specify.elaboration.values.initial_value`` supplies the fallback the run actually uses — so the report prints what is integrated rather than leaving the cell blank. Today's report drops the column entirely whenever no model declares one, which hides the starting state from every reader.
@@ -223,27 +223,27 @@ def _initial_text(sv):
     return str(format_number(initial_value(sv)))
 
 
-def _source_name(used):
+def source_name(used):
     """What a reader knows the source of a stored value by: its experiment's number, its cohort's or analysis' name, or its IRI."""
     source, name = reference_source(used) or ("", "another run")
     return {"experiment": f"exp {name}", "cohort": f"cohort {name}"}.get(source, str(name))
 
 
-def _sourced_text(p):
+def sourced_text(p):
     """Where a parameter read from another run's result takes its value, or '' for one the recipe sets itself.
 
     A sourced parameter's declared `value` is a placeholder the run replaces, so printing it would state a number that never ran.
     """
     used = slot_of(p, "used")
-    return f"from {_source_name(used)}" if present(used) else ""
+    return f"from {source_name(used)}" if present(used) else ""
 
 
-def _value_text(p, swept=None):
+def value_text(p, swept=None):
     """A parameter's setting: its swept range where a sweep replaces it, where it is read from if another run supplies it, else its value."""
     if swept:
         return swept
-    if _sourced_text(p):
-        return _sourced_text(p)
+    if sourced_text(p):
+        return sourced_text(p)
     value = format_number(slot_of(p, "value", ""))
     dist = distribution_text(slot_of(p, "distribution")) if present(slot_of(p, "distribution")) else ""
     if dist and value in ("", None):
@@ -251,7 +251,7 @@ def _value_text(p, swept=None):
     return f"{value} ({dist})" if dist else str(value)
 
 
-def _meaning(obj, name=""):
+def meaning(obj, name=""):
     """The glossary cell for a symbol: what the recipe says it means, or nothing.
 
     Deliberately does *not* fall back to the symbol's own name — printing "y0" as the meaning of $y_0$ fills the cell without informing anyone, and hides from the author that the description is missing.
@@ -269,7 +269,7 @@ def time_text(value, unit=None, decimals=4):
     return f"{format_number(value, decimals)} {unit or 's'}".strip()
 
 
-def _speed_text(conduction_speed):
+def speed_text(conduction_speed):
     """A conduction speed with its own unit, or "none" where the network has no delays.
 
     A speed is not a time: routing it through :func:`time_text` prints "3 mm_per_ms" or, where the unit is undeclared, the seconds default applied to a velocity.
@@ -282,14 +282,14 @@ def _speed_text(conduction_speed):
     return f"{format_number(value)} {unit_to_symbol(slot_of(conduction_speed, 'unit', None) or 'mm/ms')}"
 
 
-def _reference_text(experiment):
+def reference_text(experiment):
     """The paper figure(s) an experiment targets, from its declared references."""
     refs = as_list(slot_of(experiment, "references", None) or None)
     out = [str(slot_of(r, "label", None) or slot_of(r, "name", None) or r).strip() for r in refs]
     return ", ".join(r for r in out if r)
 
 
-def _id_text(ids):
+def id_text(ids):
     """Experiment ids in numeric order, comma-separated.
 
     Ordering them as text gives ``1, 2, 20, 21, 3, 30`` — Deco2014 records the same three observables across ten experiments and listed them in exactly that order.
@@ -302,6 +302,6 @@ def _id_text(ids):
     return ", ".join(sorted((str(i) for i in ids), key=key))
 
 
-def _slug(text):
+def slug(text):
     """A stable cross-reference slug: lowercase, non-alphanumerics collapsed to hyphens."""
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", str(text).lower())).strip("-") or "x"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.records import keyed_items
 
 
@@ -19,13 +19,13 @@ class Events:
         """
         import owlready2 as owl
 
-        if isinstance(stimulus, _dm().Stimulus):
+        if isinstance(stimulus, datamodel_module().Stimulus):
             self.stimulation = stimulus
         elif isinstance(stimulus, (str, owl.ThingClass)):
-            self.stimulation = _dm().Stimulus.from_ontology(stimulus)
+            self.stimulation = datamodel_module().Stimulus.from_ontology(stimulus)
 
     def _propagate_event_names_to_dynamics(self) -> None:
-        """Hand experiment-level event names down to the _dm().Dynamics before it parses.
+        """Hand experiment-level event names down to the datamodel_module().Dynamics before it parses.
 
         An event's name is a symbol its dfun references, so the Dynamics needs it in its symbolic scope at parse time or the name falls through to SymPy's global namespace (see `Dynamics.get_symbolic_elements`). Only the names travel; the events themselves are lowered later by `_resolve_events`.
         """
@@ -43,7 +43,7 @@ class Events:
             return
         for n in names:
             if n:
-                dynamics.events[str(n)] = _dm().Event(name=str(n))
+                dynamics.events[str(n)] = datamodel_module().Event(name=str(n))
 
     def _resolve_events(self) -> None:
         """Lower declarative stimulus/stimulation Event fields into the form the (shared) tvboptim codegen already consumes — done in Python at load time, exactly like graph-generator resolution, so no template change is needed and a sampled ``weight_distribution`` goes through the same printer-backed sampler a graph generator's `sample` step does.

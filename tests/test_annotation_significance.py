@@ -11,10 +11,10 @@ import xarray as xr
 
 import tvbo
 from tvbo.report.figures import workflow as fw
-from tvbo.report.figures.captions import _annotations, _significance, significance_marks
-from tvbo.report.figures.plain import _items
+from tvbo.report.figures.captions import _significance, panel_annotations, significance_marks
+from tvbo.report.figures.plain import plain_items
 from tvbo.report.figures.script import build_context, render
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Significance test
@@ -96,8 +96,8 @@ def test_the_saved_panel_prints_the_asterisks_its_p_value_earns(tmp_path, monkey
 
 def test_declared_thresholds_replace_the_default_ones(tmp_path):
     figure = _figure(tmp_path, "            significance: {used: {analysis: stats, output: p}, levels: [0.1, 0.01]}\n")
-    panel = dict(_items(figure.panels))["a"]
-    (resolved,) = _annotations(panel, tmp_path)
+    panel = dict(plain_items(figure.panels))["a"]
+    (resolved,) = panel_annotations(panel, tmp_path)
     assert resolved["significance"]["levels"] == [0.1, 0.01]
     assert resolved["significance"]["layer"]["output"] == "p"
     assert _significance(panel.annotations[0].__class__(text="plain"), tmp_path) is None

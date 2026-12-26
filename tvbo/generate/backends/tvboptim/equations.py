@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from tvbo.specify.elaboration.dims import axis_symbols, broadcast_by_name, text_arguments
-from tvbo.specify.elaboration.observation_axes import _call_axes, _followed_calls
+from tvbo.specify.elaboration.observation_axes import call_axes, followed_calls
 from tvbo.specify.elaboration.pipeline import SOURCE_ARG_NAMES, argument_values, literal_arguments
 from tvbo.specify.elaboration.values import iter_parameter_values, to_numeric
 from tvbo.specify.equations.expression import parse_eq
@@ -200,7 +200,7 @@ def resolve_step_expression(
 
     A monitor states what it computes as an equation over its input, and this is what makes that statement generatable instead of decorative. The source binds to whichever local holds the previous step's output; the experiment's own scalars bind to their values; a constant declared with a ``value`` binds to it; and a constant declared as an EXPRESSION -- ``window_size = period / dt`` -- is evaluated here against the experiment's own scalars. That last case is the one that matters: without it the relationship can only be written as a number, correct for one integration grid and silently wrong on every other, or as a ``description`` no code reads, which is how these monitors came to need a Python class to stand in for their own declaration.
 
-    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own. *dims* are the input's axes, which tell a module reduction's axis name (``mean(x, node)``) from a variable there (:func:`tvbo.specify.elaboration.dims.axis_symbols`). *laid_axes* gives the axes each symbol of an equation whose operands are laid by name carries (:class:`LaidEquation`), and its operands are laid on them (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`) once its names are bound. *functions* are the experiment's functions by name, which the equation calls as functions: a call to one whose body is an equation computes that body on what it is passed (:func:`_followed_calls`), as :func:`laid_equation` follows it, so an axis named around the call is one of the axes the call leaves, and a call that stays a call has the axes its function declares (:func:`_call_axes`).
+    ``bound`` maps further symbols to the locals the monitor emits for them, as a time equation's ``t`` binds to the measured window's time stamps. An *input_var* of None binds no generic input name, for an equation over several sources each named on its own. *dims* are the input's axes, which tell a module reduction's axis name (``mean(x, node)``) from a variable there (:func:`tvbo.specify.elaboration.dims.axis_symbols`). *laid_axes* gives the axes each symbol of an equation whose operands are laid by name carries (:class:`LaidEquation`), and its operands are laid on them (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`) once its names are bound. *functions* are the experiment's functions by name, which the equation calls as functions: a call to one whose body is an equation computes that body on what it is passed (:func:`followed_calls`), as :func:`laid_equation` follows it, so an axis named around the call is one of the axes the call leaves, and a call that stays a call has the axes its function declares (:func:`call_axes`).
 
     Returns a backend-independent sympy expression. How ``window_mean`` is spelled is the printer's decision, not this one, which is what lets the same declaration emit for tvboptim, TVB or anything else. With ``preserve_order`` it is instead the equation's own Python-syntax text with every binding in place, for :func:`~tvbo.generate.printing.verbatim.render_verbatim` to print in the authored operation order; the derived constants are still folded to numbers. An equation that is not plain Python arithmetic falls back to the sympy expression, parsed and bound unevaluated, as does one that names an axis (``sum_axis(X, node)``), since only the sympy expression carries an axis name to the printer.
     """
@@ -256,8 +256,8 @@ def resolve_step_expression(
     called = {"iround": _IRound, **{name: sp.Function(name) for name in functions}}
     expr = parse_eq(str(rhs), parameters=known, functions=called, evaluate=not preserve_order)
     with sp.evaluate(not preserve_order):
-        expr = _followed_calls(expr, functions)
-    calls = _call_axes(functions)
+        expr = followed_calls(expr, functions)
+    calls = call_axes(functions)
     scalars = dict.fromkeys(map(str, (*scope, *literals, *derived)), ())
     axes = axis_symbols(
         expr, {**scalars, **dict.fromkeys(generic, tuple(dims))} if dims else scalars, calls
@@ -325,7 +325,7 @@ def equation_step_code(
             user_functions=printed,
             preserve_order=True,
             dims={input_var: dims} if dims else None,
-            calls=_call_axes(functions),
+            calls=call_axes(functions),
         )
     except ValueError as error:
         raise ValueError(f"{where}: {error}") from None

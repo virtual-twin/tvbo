@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import functools
 
-from tvbo.report.figures.plain import _plain, resolve_path
+from tvbo.report.figures.plain import as_plain, resolve_path
 
 
-def _style_dpi(entries, fallback: int = 200) -> int:
+def style_dpi(entries, fallback: int = 200) -> int:
     """The resolution a figure that declares none inherits from its style sheets.
 
     A spec's own `dpi:` still wins. Without one the sheet decides, because the sheet is where every other size in the figure comes from and a resolution set there was silently ignored before.
@@ -94,7 +94,7 @@ def resolve_color(value):
     return palette.as_color(value)
 
 
-def _rgba(value):
+def mesh_colour(value):
     """A declared colour, palette roles included, as the RGBA row a mesh's face colours are written with."""
     import numpy as _np
     from matplotlib.colors import to_rgba
@@ -132,7 +132,7 @@ def color_dim(ds, da, name):
     """
     import numpy as _np
 
-    from tvbo.specify.sources.dataref import match_output
+    from tvbo.specify.sources.result_records import match_output
 
     if name in da.dims:
         vals = da.coords[name].values if name in da.coords else _np.arange(da.sizes[name])
@@ -179,7 +179,7 @@ def fan_entries(ds, da, name, cmap, declared):
     return dim, labels, list(fan_colors(len(labels)))
 
 
-def _resolve_colors(kw: dict) -> dict:
+def resolve_colors(kw: dict) -> dict:
     """*kw* with every colour-bearing option resolved against the palette."""
     return {k: (resolve_color(v) if k in COLOR_OPTS else v) for k, v in kw.items()}
 
@@ -223,7 +223,7 @@ def adopt_theme(figure, theme):
     return figure
 
 
-def _stated(theme) -> dict:
+def stated_theme(theme) -> dict:
     """What a Theme states, as plain Python: a slot left unset is absent, so it never hides the layer beneath it.
 
     An unset multivalued slot arrives empty rather than None and is dropped with the rest. The keyed ``colormaps`` and ``opts`` are flattened to ``{key: value}`` whichever way they were written, as records or as a plain mapping in a curated file.
@@ -232,7 +232,7 @@ def _stated(theme) -> dict:
 
     if theme is None:
         return {}
-    out = {k: v for k, v in (_plain(theme) or {}).items() if v not in (None, [], {})}
+    out = {k: v for k, v in (as_plain(theme) or {}).items() if v not in (None, [], {})}
     for keyed in _KEYED_LOOK:
         if keyed in out:
             out[keyed] = keyed_values(out[keyed])
@@ -247,7 +247,7 @@ def _curated_theme(iri: str) -> dict:
 
     curated = strip_envelope(load_as_dict(str(resolve_iri(str(iri)))))
     curated.pop("iri", None)
-    return _stated(curated)
+    return stated_theme(curated)
 
 
 def _layer(under: dict, over: dict) -> dict:
@@ -272,12 +272,12 @@ def theme_spec(figure, base_dir=None) -> dict:
     auto = getattr(figure, "auto_format", None)
     if auto is True:
         look = _layer(look, {slot: value for slot, value in _curated_theme(_HOUSE_RULE).items() if slot in axis_rule.SLOTS})
-    for stated in (_stated(getattr(figure, "_study_theme", None)), _stated(getattr(figure, "theme", None))):
+    for stated in (stated_theme(getattr(figure, "_study_theme", None)), stated_theme(getattr(figure, "theme", None))):
         iri = stated.pop("iri", None)
         if iri:
             look = _layer(look, _curated_theme(str(iri)))
         look = _layer(look, stated)
-    look = _layer(look, _stated({slot: getattr(figure, slot, None) for slot in _FIGURE_LOOK}))
+    look = _layer(look, stated_theme({slot: getattr(figure, slot, None) for slot in _FIGURE_LOOK}))
     if auto is False:
         for slot in axis_rule.SLOTS:
             look.pop(slot, None)
@@ -355,7 +355,7 @@ _THEME_RCPARAM_VALUES = {
 """The Theme slots whose value selects a set of rcParams rather than being one."""
 
 
-_TYPE_SCALES = {
+TYPE_SCALES = {
     "label_scale": ("axes.labelsize",),
     "tick_label_scale": ("xtick.labelsize", "ytick.labelsize"),
     "title_scale": ("axes.titlesize",),
@@ -377,7 +377,7 @@ THEME_CONSUMERS = frozenset(
         *_THEME_RCPARAMS,
         *_THEME_COLOUR_RCPARAMS,
         *_THEME_RCPARAM_VALUES,
-        *_TYPE_SCALES,
+        *TYPE_SCALES,
         *_FIGURE_LOOK,
         *_SCRIPT_LOOK,
         "font_family",
@@ -440,10 +440,10 @@ def type_scales(theme: dict) -> dict:
     With a body size declared every text size in the figure follows from it, each at its own scale and at the body size where none is stated, so no style sheet's size survives beside a declared one. Without one only the stated scales apply, to whatever body size the style sheets leave in force when the script runs.
     """
     stated = {
-        param: float(theme[slot]) for slot, params in _TYPE_SCALES.items() if theme.get(slot) is not None for param in params
+        param: float(theme[slot]) for slot, params in TYPE_SCALES.items() if theme.get(slot) is not None for param in params
     }
     if theme.get("font_size"):
-        every = [param for params in _TYPE_SCALES.values() for param in params]
+        every = [param for params in TYPE_SCALES.values() for param in params]
         return {**dict.fromkeys((*_BODY_SIZED, *every), 1.0), **stated}
     if theme.get("panel_number_scale") is not None:
         stated["figure.titlesize"] = float(theme["panel_number_scale"])  # the size an unsized panel letter takes
@@ -457,7 +457,7 @@ def letter_case(ident, case):
     return str(ident).upper() if str(case) == "upper" else str(ident).lower()
 
 
-def _style_entries(figure, base_dir, styles=None, themed=False) -> list:
+def style_files(figure, base_dir, styles=None, themed=False) -> list:
     """Classify each style layer as a registered bsplot style or a path to an .mplstyle.
 
     The layers are *styles* where the caller has resolved them against the study's theme, and the figure's own ``style`` otherwise. With none declared, a *themed* figure has no layer at all, its theme being the whole look, and one without a theme takes bsplot's ``tvbo`` style.

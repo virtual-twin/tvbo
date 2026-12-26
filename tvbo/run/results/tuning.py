@@ -130,7 +130,7 @@ class AlgorithmResult(Extras):
         return f"AlgorithmResult(name='{self.name}', n_iterations={n_iter})"
 
 
-def _algo_tuned_params(source) -> dict:
+def algo_tuned_params(source) -> dict:
     """Map each algorithm name to the set of parameters it FITS.
 
     A parameter counts as fit by an algorithm when an ``update_rule`` targets it — the algorithm's own rules or, recursively, those of an algorithm it ``includes``. Lets ``estimate__<param>`` be sourced from the algorithm that actually tunes a parameter rather than one that merely carries it at its initial value (e.g. a FIC pre-pass that holds ``wLRE``/``wFFI`` fixed must not shadow the EIB pass that fits them). Empty dict when *source* exposes no introspectable algorithms; each present algorithm maps to a (possibly empty) set.
@@ -165,7 +165,7 @@ def _algo_tuned_params(source) -> dict:
     return {name: _tuned(name, set()) for name in by_name}
 
 
-def _last_window_attrs(name, algo) -> dict:
+def last_window_attrs(name, algo) -> dict:
     """What a ``last_window__`` variable of algorithm *name* states about itself in the container.
 
     ``iteration`` is ``"last"``: the window is the one the last iteration of the last stage read. A selection restores the tuned parameters and the settled state of its best iterate and leaves the window buffer where the loop ended, so under one the ``estimate__`` values and the evaluation beside the window are the restored iteration's, which need not be the window's. ``selected_iteration`` then names that iteration as the algorithm's own ``selected_iteration`` variable counts it (its last entry under ``scope: stage``; -1 where no iteration was eligible and the last one was kept), and ``description`` says the same in words.

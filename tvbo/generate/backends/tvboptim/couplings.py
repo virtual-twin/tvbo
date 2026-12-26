@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from tvbo.generate.backends.tvboptim.literals import _shape_ndim, get_param_info
+from tvbo.generate.backends.tvboptim.literals import get_param_info, shape_ndim
 from tvbo.specify.elaboration.coupling import bind, is_list_expression, parse_list_elements, wiring
 from tvbo.specify.elaboration.outputs import get_mode_layout
 from tvbo.specify.equations.expression import referenced
@@ -66,7 +66,7 @@ def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1)
     # Identity source-only pre(): the sentinel resolves to "return incoming_states".
     vec_identity = vectorized and vec_identity_sentinel
     # Graph-shaped (n_nodes, n_nodes) params are per-edge; tvboptim requires them declared in EDGE_PARAMS. Read from the declared shape so it holds for optimised weights.
-    edge_params = tuple(sorted(n for n in param_names if _shape_ndim(param_shapes.get(n)) == 2))
+    edge_params = tuple(sorted(n for n in param_names if shape_ndim(param_shapes.get(n)) == 2))
 
     class_name = coupling_key.replace(" ", "").replace("-", "")
     # A delayed coupling integrates over the connectome's nonzero edges (tvbo-tvboptim-compact-coupling.py.mako).

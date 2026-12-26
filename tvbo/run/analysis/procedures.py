@@ -5,32 +5,32 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from tvbo.generate.printing.expressions import declared_coordinates
-from tvbo.run.analysis.declared import _call_output, _coordinate_reads, _named_like_a_call, _procedure_steps, _step_reads
-from tvbo.run.analysis.equations import _render_equation
-from tvbo.run.analysis.mapping import _Overlay
+from tvbo.run.analysis.declared import call_output, coordinate_reads, named_like_a_call, procedure_steps, step_reads
+from tvbo.run.analysis.equations import render_equation
+from tvbo.run.analysis.mapping import Overlay
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources.arguments import _plain
+from tvbo.specify.sources.arguments import as_plain
 
 
-def _render_procedure(analysis, kwargs) -> dict:
-    """The outputs of the analysis's ``procedure``, keyed by name, evaluated in order in this process (:func:`_procedure_plan`): an equation step lowered as an ``equation:`` analysis (:func:`render_tvboptim`) over the arguments and earlier steps its expression reads, on the axes its own ``dims`` declare, else the ones its expression leaves, a ``call`` step calling its library function (:func:`tvbo.run.runtimes.driver.call`), each result a name the later steps read. A procedure beside another invocation, and an argument no step or output reads, are refused before dispatch (:func:`_refuse_beside`, :func:`_refuse_unread`)."""
+def render_procedure(analysis, kwargs) -> dict:
+    """The outputs of the analysis's ``procedure``, keyed by name, evaluated in order in this process (:func:`procedure_plan`): an equation step lowered as an ``equation:`` analysis (:func:`render_tvboptim`) over the arguments and earlier steps its expression reads, on the axes its own ``dims`` declare, else the ones its expression leaves, a ``call`` step calling its library function (:func:`tvbo.run.runtimes.driver.call`), each result a name the later steps read. A procedure beside another invocation, and an argument no step or output reads, are refused before dispatch (:func:`refuse_beside`, :func:`refuse_unread`)."""
     from tvbo.run.runtimes import driver
 
     name = analysis_name(analysis)
     env, outputs, unlabelled_by_declaration = dict(kwargs), {}, {}
-    for kind, key, where, step, reads, call in _procedure_plan(analysis, list(kwargs)):
+    for kind, key, where, step, reads, call in procedure_plan(analysis, list(kwargs)):
         _refuse_unlabelled_beside_labelled(where, sorted(reads), env, unlabelled_by_declaration)
         if call is None:
             equation = slot_of(step, "equation")
-            produced, told = _render_equation(
-                _Overlay(analysis, name=f"{name}.{key}", procedure=None, equation=equation, dims=slot_of(step, "dims")),
+            produced, told = render_equation(
+                Overlay(analysis, name=f"{name}.{key}", procedure=None, equation=equation, dims=slot_of(step, "dims")),
                 {n: value for n, value in env.items() if n in reads},
             )
         else:
             produced, told = driver.call(call, env), True
             if kind != "steps":
-                produced = _call_output(where, step, driver.output(key, produced))
+                produced = call_output(where, step, driver.output(key, produced))
         produced = with_coordinates(where, produced, declared_coordinates(where, slot_of(step, "coords"), env))
         if kind == "steps":
             env[key] = produced
@@ -56,20 +56,20 @@ def _refuse_unlabelled_beside_labelled(where: str, reads: list, env: Mapping, un
                 )
 
 
-def _procedure_plan(analysis, names: list) -> list[tuple]:
+def procedure_plan(analysis, names: list) -> list[tuple]:
     """``(kind, key, where, step, reads, call)`` for each step and then each output of the analysis's ``procedure``, in order, *names* being its arguments and swept axes: what the step reads among them and the earlier steps, and the library call a ``call`` step makes (:func:`_step_call`), ``None`` for an equation step.
 
-    Refused, naming it: an argument, step or output named like a function an expression of the procedure calls (:func:`_named_like_a_call`), a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` or ``coords`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
+    Refused, naming it: an argument, step or output named like a function an expression of the procedure calls (:func:`named_like_a_call`), a step of another type than ``equation`` or ``call``, a ``call`` step without a ``callable`` or with an ``equation``, an equation step with a ``callable`` or ``arguments``, ``dims`` or ``coords`` on a ``call`` step that is no output, a step named like an argument or an earlier step or output, and a step no later step or output reads.
     """
     name = analysis_name(analysis)
     procedure, env, taken, plan, read = slot_of(analysis, "procedure"), list(names), set(names), [], set()
-    clashing = _named_like_a_call(analysis, names)
+    clashing = named_like_a_call(analysis, names)
     if clashing:
         what, key = clashing[0]
         raise ValueError(
             f"analysis {name!r}, {what} {key!r}: is named like the function `{key}`, which an expression of the procedure calls, so its expressions' names would be ambiguous; rename it."
         )
-    for kind, key, step in _procedure_steps(analysis):
+    for kind, key, step in procedure_steps(analysis):
         where = f"analysis {name!r}, procedure {kind} {key!r}"
         operation = str(slot_of(step, "type") or "equation")
         if operation not in ("equation", "call"):
@@ -96,8 +96,8 @@ def _procedure_plan(analysis, names: list) -> list[tuple]:
                 f"{where}: is named like an argument or an earlier step, so its expression's names would be ambiguous."
             )
         call = _step_call(where, step, env) if calls else None
-        reads = _step_reads(step, env)
-        read |= reads | _coordinate_reads(step, env)
+        reads = step_reads(step, env)
+        read |= reads | coordinate_reads(step, env)
         plan.append((kind, key, where, step, reads, call))
         taken.add(key)
         if kind == "steps":
@@ -120,7 +120,7 @@ def _step_call(where: str, step, names: list) -> dict:
         raise ValueError(f"{where}: its `callable` names no `module`; a step calls a function of an installed package.")
     arguments = {}
     for key, arg in arg_items(slot_of(step, "arguments")):
-        at, reads, value = f"{where}, argument {key!r}", slot_of(arg, "of"), _plain(slot_of(arg, "value"))
+        at, reads, value = f"{where}, argument {key!r}", slot_of(arg, "of"), as_plain(slot_of(arg, "value"))
         if slot_of(arg, "used") is not None:
             raise ValueError(
                 f"{at}: reads a `used:`; a step's argument reads a name in scope (`of`) or passes a `value`, and data is read by the analysis's own `arguments`."

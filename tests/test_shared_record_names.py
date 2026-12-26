@@ -74,9 +74,9 @@ def test_every_renamed_stem_resolves_to_its_new_record_with_a_warning_naming_it(
     """Of every folder the registry resolves; ``coordinate_spaces`` is not one, so its rows record the rename for the ontology alone."""
     wrong = []
     for folder, stems in _table()["renamed"].items():
-        if folder not in registry._IRI_SCOPES:
+        if folder not in registry.IRI_SCOPES:
             continue
-        cls_name = registry._IRI_SCOPES[folder]
+        cls_name = registry.IRI_SCOPES[folder]
         for old, new in stems.items():
             with pytest.warns(FutureWarning, match=f"tvbo:{folder}/{new}"):
                 found = registry.resolve(cls_name, old)
@@ -91,10 +91,10 @@ def test_no_record_is_reached_through_the_table():
         held = {p.stem for p in (registry.DATABASE_ROOT / folder).rglob("*.yaml")}
         assert not held & set(stems), f"{folder}/ still holds records under old stems: {sorted(held & set(stems))}"
         assert set(stems.values()) <= held, f"{folder}/ holds no record of {sorted(set(stems.values()) - held)}"
-        for new in set(stems.values()) if folder in registry._IRI_SCOPES else ():
+        for new in set(stems.values()) if folder in registry.IRI_SCOPES else ():
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
-                assert registry.resolve(registry._IRI_SCOPES[folder], new).stem == new
+                assert registry.resolve(registry.IRI_SCOPES[folder], new).stem == new
 
 
 @pytest.mark.parametrize("old", sorted(_table()["archived"]["networks"]))

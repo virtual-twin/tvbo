@@ -53,7 +53,7 @@ def kernel_time_range(
     return lo, hi, _resolved("dt"), "its dt argument (time_range declares neither n nor step)"
 
 
-def _assert_kernel_on_decimated_grid(
+def assert_kernel_on_decimated_grid(
     name: str, step_name: str, step_arguments: Any, fns: dict[str, Any], ds_steps: int, dt: float | None, origin: str
 ) -> None:
     """Require a streamed BOLD's decimated signal and its HRF kernel to be sampled on one grid.

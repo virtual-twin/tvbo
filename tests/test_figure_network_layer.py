@@ -13,7 +13,7 @@ import pytest
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures.script import render
 from tvbo.specify.sources.cohort import network_array
-from tvbo.specify.sources.dataref import network_file
+from tvbo.specify.sources.files import network_file
 from tvbo.specify.sources.network_io import load_declared_network
 
 CURATED = "tvbo:networks/SmileyNetwork"

@@ -67,7 +67,7 @@ def clean_temp():
 _JAX_CONFIGURED = False
 
 
-def _configure_jax_backend():
+def configure_jax_backend():
     """Fall back to CPU when the Metal plugin is broken.
 
     A `jax-metal` plugin at 0.1.1 or older is incompatible with JAX 0.7 and up, and crashes with `UNIMPLEMENTED: default_memory_space is not supported`. Detecting that and falling back to CPU means every downstream JAX call works out of the box; setting `JAX_PLATFORMS` or `jax_default_device` before importing tvbo overrides it.

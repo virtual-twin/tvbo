@@ -16,14 +16,14 @@ _RECOMPUTES = ("iri", "pipeline", "equation", "functions", "class_reference", "d
 """What makes an observation another quantity than its source, so its unit is the one it declares or none."""
 
 
-def _members(holder, slot: str) -> dict:
+def members(holder, slot: str) -> dict:
     """The collection *holder* keeps in *slot* as ``{name: member}``, from a record or a parsed mapping, keyed or listed."""
     held = slot_of(holder, slot) or {}
     pairs = held.items() if hasattr(held, "items") else ((slot_of(member, "name"), member) for member in held)
     return {str(name): member for name, member in pairs}
 
 
-def _unit(declared) -> str | None:
+def stated_unit(declared) -> str | None:
     """The unit *declared* states, itself a unit or a record with one, in the curated spelling where there is one."""
     unit = declared if isinstance(declared, str) else slot_of(declared, "unit")
     text = str(getattr(unit, "value", getattr(unit, "text", unit)) or "").strip()
@@ -32,7 +32,7 @@ def _unit(declared) -> str | None:
 
 def _quantities(holder) -> dict:
     """``{name: unit}`` of every quantity *holder* declares, ``None`` where it states no unit."""
-    return {str(name): _unit(member) for slot in DECLARING_SLOTS for name, member in _members(holder, slot).items()}
+    return {str(name): stated_unit(member) for slot in DECLARING_SLOTS for name, member in members(holder, slot).items()}
 
 
 def _observed(observations: dict, quantities: dict) -> dict:
@@ -40,7 +40,7 @@ def _observed(observations: dict, quantities: dict) -> dict:
 
     def unit(name, seen=()):
         declared = observations[name]
-        own = _unit(declared)
+        own = stated_unit(declared)
         sources = [str(s) for s in as_list(slot_of(declared, "source"))]
         how = slot_of(declared, "aggregation")
         how = str(getattr(how, "value", how) or "none")
@@ -60,12 +60,12 @@ def experiment_units(experiment) -> dict:
     held = {
         f"{key}.{name}": unit
         for slot, scope in (("coupling", network), ("events", experiment))
-        for key, member in _members(scope, slot).items()
+        for key, member in members(scope, slot).items()
         for name, unit in _quantities(member).items()
     }
     bare = {name.rsplit(".", 1)[-1]: unit for name, unit in held.items()}
     quantities = {**held, **bare, **_quantities(network), **_quantities(slot_of(experiment, "dynamics"))}
-    observed = _observed(_members(experiment, "observations"), quantities)
+    observed = _observed(members(experiment, "observations"), quantities)
     return {**quantities, **observed, "time": time_unit_of(experiment, network, default=None)}
 
 
@@ -82,7 +82,7 @@ def analysis_units(analysis) -> dict:
     """``{output or coordinate: unit}`` as *analysis* declares it: in ``units``, and on the variables and axes of the table it converts."""
     table = slot_of(analysis, "table")
     return {
-        name: _unit(member)
+        name: stated_unit(member)
         for slots in ((table, "index"), (table, "variables"), (analysis, "units"))
-        for name, member in _members(*slots).items()
+        for name, member in members(*slots).items()
     }

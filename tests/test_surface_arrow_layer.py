@@ -15,7 +15,7 @@ import pytest
 import xarray as xr
 
 from tvbo.report.figures import surfaces
-from tvbo.report.figures.layers import _resolve_layer
+from tvbo.report.figures.layers import resolve_layer
 from tvbo.report.figures.surfaces import surface_panel
 from tvbo.report.figures.theme import resolve_color
 
@@ -149,4 +149,4 @@ def test_an_arrow_layer_stating_what_an_arrow_does_not_draw_is_refused(tmp_path,
 
     layer = dm.Layer(mark="arrow", used=dm.DataRef(iri="exp-1", output="gradient"), **slots)
     with pytest.raises(ValueError, match="would be dropped"):
-        _resolve_layer(layer, "surface", tmp_path)
+        resolve_layer(layer, "surface", tmp_path)

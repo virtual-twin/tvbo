@@ -12,7 +12,7 @@ import pytest
 
 from tvbo.run.results.experiment import ExperimentResult
 from tvbo.run.results.observations import ObservationResult
-from tvbo.run.results.tuning import _algo_tuned_params
+from tvbo.run.results.tuning import algo_tuned_params
 
 
 def _param(name):
@@ -189,10 +189,10 @@ def _state_with(n, wlre, wffi, ji):
 
 def test_algo_tuned_params_maps_rules_and_includes():
     src = _source_with_algos([f"n{i}" for i in range(2)])
-    tuned = _algo_tuned_params(src)
+    tuned = algo_tuned_params(src)
     assert tuned == {"fic": {"J_i"}, "fic_eib": {"J_i", "wLRE", "wFFI"}}
-    assert _algo_tuned_params(None) == {}
-    assert _algo_tuned_params(SimpleNamespace(algorithms=None)) == {}  # no .algorithms → empty
+    assert algo_tuned_params(None) == {}
+    assert algo_tuned_params(SimpleNamespace(algorithms=None)) == {}  # no .algorithms → empty
 
 
 def test_estimate_prefers_fitting_algorithm_not_pre_pass(tmp_path):

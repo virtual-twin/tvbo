@@ -92,11 +92,11 @@ def _weights(event, network) -> list[float]:
 def _state_signal(experiment, event, models: list, default: str) -> str:
     """State the signal of *event* in each of *models* as `write_out_stimuli` describes it, and return the expression that reads it."""
     from tvbo.specify.datamodel import DerivedVariable, Parameter
-    from tvbo.specify.elaboration.elaborate import _texts
-    from tvbo.specify.records import _declared_names
+    from tvbo.specify.elaboration.elaborate import texts
+    from tvbo.specify.records import declared_names
 
     key = next(str(key) for key, declared in experiment.events.items() if declared is event)
-    taken = {name for model in models for name in _declared_names(model)}
+    taken = {name for model in models for name in declared_names(model)}
 
     def named(suffix):
         name = f"{key}_{suffix}"
@@ -109,9 +109,9 @@ def _state_signal(experiment, event, models: list, default: str) -> str:
     own = {str(parameter): named(parameter) for parameter in event.parameters}
     equation = copy.deepcopy(event.equation)
     equation.parameters = {}
-    for part, slot, text in _texts(equation):
+    for part, slot, text in texts(equation):
         setattr(part, slot, re.sub(r"(?<![\w.])[A-Za-z_]\w*\b(?!\s*\()", lambda symbol: own.get(symbol[0], symbol[0]), text))
-    called = {name: f for name, f in experiment.functions.items() if any(_calls(name, text) for *_, text in _texts(equation))}
+    called = {name: f for name, f in experiment.functions.items() if any(_calls(name, text) for *_, text in texts(equation))}
     weights = _weights(event, experiment.network)
     weight = named("weight") if set(weights) != {1.0} else None
     for model in models:
@@ -131,10 +131,10 @@ def _state_signal(experiment, event, models: list, default: str) -> str:
 
 def _drive(model, name: str, signal: str) -> None:
     """Add *signal*, an expression, to what *name* is in the equations of *model*, as `write_out_stimuli` describes it."""
-    from tvbo.specify.elaboration.elaborate import _texts
+    from tvbo.specify.elaboration.elaborate import texts
 
     if name in model.state_variables:
-        for part, slot, text in _texts(model.state_variables[name].equation):
+        for part, slot, text in texts(model.state_variables[name].equation):
             if slot != "condition":
                 setattr(part, slot, f"{text} + {signal}")
     else:
@@ -156,11 +156,11 @@ def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], def
 
 
 def _equations(model) -> list[tuple]:
-    """The texts of *model*'s functions, derived variables and state equations, as `tvbo.specify.elaboration.elaborate._texts` gives them."""
-    from tvbo.specify.elaboration.elaborate import _texts
+    """The texts of *model*'s functions, derived variables and state equations, as `tvbo.specify.elaboration.elaborate.texts` gives them."""
+    from tvbo.specify.elaboration.elaborate import texts
 
     stated = [*model.functions.values(), *model.derived_variables.values(), *model.state_variables.values()]
-    return [text for variable in stated if variable.equation is not None for text in _texts(variable.equation)]
+    return [text for variable in stated if variable.equation is not None for text in texts(variable.equation)]
 
 
 def _read(name: str) -> str:

@@ -21,7 +21,7 @@ def _write_container(root: Path, name: str, var: str, value) -> None:
 
     Through `analysis_container_path`, so the fixture cannot name the container differently from the code under test.
     """
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -32,10 +32,11 @@ def _write_digest(root: Path, name: str, analysis) -> None:
     """Record ``analysis``'s declaration digest in its container's sidecar, as a run would."""
     import yaml
 
-    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     sidecar = sidecar_path(analysis_container_path(root, name))
-    sidecar.write_text(yaml.safe_dump({"declaration_digest": I._analysis_fingerprint(analysis)}))
+    sidecar.write_text(yaml.safe_dump({"declaration_digest": I.analysis_fingerprint(analysis)}))
 
 
 def _nested_results(tmp_path: Path) -> Path:
@@ -473,8 +474,8 @@ def _analysis(name="tally", rhs="1 + 1"):
 
 def test_fingerprint_tracks_the_declaration_not_the_file():
     """Two analyses differing only in their own body get different digests."""
-    assert I._analysis_fingerprint(_analysis()) == I._analysis_fingerprint(_analysis())
-    assert I._analysis_fingerprint(_analysis()) != I._analysis_fingerprint(_analysis(rhs="2 + 2"))
+    assert I.analysis_fingerprint(_analysis()) == I.analysis_fingerprint(_analysis())
+    assert I.analysis_fingerprint(_analysis()) != I.analysis_fingerprint(_analysis(rhs="2 + 2"))
 
 
 def test_an_unrelated_spec_edit_does_not_mark_an_analysis_stale(tmp_path):
@@ -536,10 +537,10 @@ def test_run_analysis_records_the_fingerprint_it_will_be_checked_against(tmp_pat
     path = run_analysis(analysis, tmp_path / "output")
     import yaml
 
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     record = yaml.safe_load(sidecar_path(path).read_text())
-    assert record["declaration_digest"] == I._analysis_fingerprint(analysis)
+    assert record["declaration_digest"] == I.analysis_fingerprint(analysis)
 
 
 # ------------------------------------------------------- `tvbo verify --manuscript`
@@ -649,11 +650,12 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
 
     Emitting anyway reported numbers the run did not produce, and exited 0. Every study's run reports whether its analysis stage held, and a tree run must act on that.
     """
-    from tvbo.run import study as study_run
     from tvbo.run import study_manifest
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.run import run_tree
 
     emitted: list = []
-    monkeypatch.setattr(study_run, "run_study", lambda *a, **k: False)
+    monkeypatch.setattr("tvbo.run.study.run.run_study", lambda *a, **k: False)
     monkeypatch.setattr(study_manifest, "emit_manifest", lambda *a, **k: emitted.append(a) or (tmp_path / "m.yml", []))
 
     spec = tmp_path / "collection.yaml"
@@ -663,14 +665,14 @@ def test_a_manifest_is_not_written_when_an_analysis_stage_failed(tmp_path, monke
         "title: Demo\nstudies:\n  - !include nested/toy.yaml\nresults:\n  - {key: parcels, value: '379', source: s}\n"
     )
     obj = tvbo.SimulationStudy.from_file(str(spec))
-    with pytest.raises(study_run.StudyRunError, match="manifest was NOT written"):
-        study_run.run_tree(obj, str(spec), tmp_path / "output")
+    with pytest.raises(StudyRunError, match="manifest was NOT written"):
+        run_tree(obj, str(spec), tmp_path / "output")
     assert not emitted, "the manifest was written from a failed run"
 
 
 def test_a_tree_named_by_curie_runs_its_nested_studies_in_their_own_directories(tmp_path):
     """A curated study is run by name (``study:<name>``), which is no path, so where its nested studies write is decided by the file it was loaded from."""
-    from tvbo.run.study import nested_places
+    from tvbo.run.study.run import nested_places
 
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nexperiments: []\n")
@@ -684,14 +686,14 @@ def test_a_tree_named_by_curie_runs_its_nested_studies_in_their_own_directories(
 @pytest.mark.parametrize("results, written", [("", False), ("results:\n  - {key: parcels, value: '379', source: s}\n", True)])
 def test_only_a_study_that_declares_results_writes_a_manifest(tmp_path, monkeypatch, results, written):
     """A study of studies with no `results:` has nothing for a manuscript to read, and an earlier run's manifest is removed rather than left reporting keys the recipe dropped."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.run import run_tree
 
-    monkeypatch.setattr(study_run, "run_study", lambda *a, **k: True)
+    monkeypatch.setattr("tvbo.run.study.run.run_study", lambda *a, **k: True)
     (tmp_path / "nested").mkdir()
     (tmp_path / "nested" / "toy.yaml").write_text("title: Toy\nexperiments: []\n")
     spec = tmp_path / "collection.yaml"
     spec.write_text("title: Demo\nstudies:\n  - !include nested/toy.yaml\n" + results)
     (tmp_path / "manuscript_results.yml").write_text("results: {parcels: '1'}\n")
-    study_run.run_tree(tvbo.SimulationStudy.from_file(str(spec)), str(spec))
+    run_tree(tvbo.SimulationStudy.from_file(str(spec)), str(spec))
     assert (tmp_path / "manuscript_results.yml").exists() is written
     assert not written or "379" in (tmp_path / "manuscript_results.yml").read_text()

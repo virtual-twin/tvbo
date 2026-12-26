@@ -21,7 +21,7 @@ SD_A = np.array([0.003, 0.004, 0.006])
 @pytest.fixture
 def study(tmp_path):
     """Each region's mean of two fitted parameters, and the mean ± sd edges of the first."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     edges = np.stack([MEAN_A - SD_A, MEAN_A + SD_A], axis=1)

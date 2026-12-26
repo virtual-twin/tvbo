@@ -162,7 +162,7 @@ def role_root(role: str, path: Path | str, layout: StudyLayout | None = None) ->
     return next((above for above in path.parents if study_path(role, above, layout) == path), None)
 
 
-def _study_roots(inside: Path | str, layout: StudyLayout | None = None) -> Iterator[Path]:
+def study_roots(inside: Path | str, layout: StudyLayout | None = None) -> Iterator[Path]:
     """Every study dataset ``inside`` belongs to, nearest first: each ancestor, ``inside`` included, that declares itself one.
 
     A BIDS dataset is identified by its own ``dataset_description.json``, so that file is what the walk looks for. Raises once the walk has found none, rather than guessing, because a wrong root silently writes into the wrong study; a caller that stops at the first root never walks further than it.
@@ -186,7 +186,7 @@ def study_root(inside: Path | str, layout: StudyLayout | None = None) -> Path:
 
     A helper handed a figure path can then resolve any other role without its caller passing a root it already implies. Raises when ``inside`` is in no study dataset.
     """
-    return next(_study_roots(inside, layout))
+    return next(study_roots(inside, layout))
 
 
 def outermost_study_root(inside: Path | str, layout: StudyLayout | None = None) -> Path:
@@ -194,7 +194,7 @@ def outermost_study_root(inside: Path | str, layout: StudyLayout | None = None) 
 
     :func:`study_root` answers "which study is this file in", which is what a member's own paths resolve against. This answers "which tree is it part of", which is what a reference from one member to another has to be resolved within: searching wider than the shared root is how a binding silently finds a same-named study in an unrelated checkout.
     """
-    *_, outermost = _study_roots(inside, layout)
+    *_, outermost = study_roots(inside, layout)
     return outermost
 
 
@@ -454,7 +454,7 @@ def _wrap(name: str, body: str) -> str:
     return "\n".join([begin, "", body, "", end])
 
 
-def _sentence(text: Any) -> str:
+def sentence(text: Any) -> str:
     """The first sentence of *text*, whole rather than clipped, its whitespace collapsed; empty for no text."""
     return " ".join(str(text or "").split()).split(". ")[0].rstrip(".")
 
@@ -534,7 +534,7 @@ def _note_for(entry: StudyDirectory | StudyFile | None) -> str:
 
     The first sentence of the entry's own ``description``, whole rather than clipped, so every note is a complete thought and the record stays the only place the text is written.
     """
-    head = _sentence(getattr(entry, "description", None))
+    head = sentence(getattr(entry, "description", None))
     return _uncapitalize(head) if head else ""
 
 

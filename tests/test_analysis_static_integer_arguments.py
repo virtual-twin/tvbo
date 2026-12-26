@@ -12,7 +12,7 @@ pytest.importorskip("jax")
 
 from tvbo.generate.printing.expressions import lowered
 from tvbo.run.analysis.renderers import render_tvboptim  # noqa: E402
-from tvbo.run.analysis.sweeps import _sweep, swept_axes  # noqa: E402
+from tvbo.run.analysis.sweeps import evaluated_sweep, swept_axes  # noqa: E402
 
 
 class _Eq:
@@ -134,7 +134,7 @@ def test_an_analysis_sweeps_the_value_that_selects_the_formula():
         execution={"backend": "tvboptim", "precision": "float64"},
     )
     kwargs = {"n": 16, "alpha": 0.25}
-    swept = _sweep(analysis, swept_axes(analysis), lambda _: (kwargs, {}))["observation__window"]
+    swept = evaluated_sweep(analysis, swept_axes(analysis), lambda _: (kwargs, {}))["observation__window"]
     for alpha in (0.25, 1.0, 0.0):
         np.testing.assert_allclose(
             swept.sel(alpha=alpha).values, scipy.signal.windows.tukey(16, alpha, sym=False), rtol=1e-12, atol=1e-15

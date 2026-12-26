@@ -349,9 +349,8 @@ def test_reuse_writes_nothing_and_refuses_a_stale_drawing(tmp_path):
 
 
 def test_a_run_returns_every_nested_result_at_every_depth(tmp_path, monkeypatch):
-    from tvbo.run import study as study_run
 
-    monkeypatch.setattr(study_run, "run_tree", lambda *a, **k: None)
+    monkeypatch.setattr("tvbo.run.study.run.run_tree", lambda *a, **k: None)
     (tmp_path / "mid").mkdir()
     (tmp_path / "mid" / "inner.yaml").write_text("citekey: Inner\ntitle: Inner\nexperiments: []\n")
     (tmp_path / "mid" / "study.yaml").write_text("citekey: Mid\ntitle: Mid\nstudies:\n  - !include inner.yaml\n")

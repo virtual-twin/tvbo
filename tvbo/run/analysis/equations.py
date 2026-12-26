@@ -5,53 +5,52 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from tvbo.generate.printing.expressions import dims_and_values
-from tvbo.run.analysis.declared import _first_coordinate, _mapped_axes
+from tvbo.run.analysis.declared import first_coordinate, mapped_axes
 from tvbo.run.analysis.mapping import (
-    _aligned,
-    _carriers,
-    _declared_precision,
-    _elementwise_dims,
-    _expression_fn,
-    _fixed_floats,
-    _floats_as,
-    _held,
-    _labelled_axes,
-    _map_over,
-    _Overlay,
-    _per_entry,
-    _pin_accelerator,
+    Overlay,
+    aligned,
+    axis_carriers,
+    declared_precision,
+    elementwise_dims,
+    expression_fn,
+    fixed_floats,
+    floats_as,
+    held,
+    labelled_axes,
+    map_over,
+    per_entry,
+    pin_accelerator,
 )
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.cells import trim_to_cell
+from tvbo.specify.sources.machines import refuse_machines_along
 
 
-def _per_cell(analysis, kwargs) -> dict:
-    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`_per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.specify.sources.dataref.trim_to_cell`), and so is one over an argument whose cells along that axis were timed on different machine classes (:func:`_refuse_machines_aggregated`)."""
-    mapped = _mapped_axes(analysis)
+def per_cell(analysis, kwargs) -> dict:
+    """The ``equation:`` of *analysis* evaluated once per cell of its mapped axes, each argument trimmed to its cell, and the results stacked as an in-process analysis's are (:func:`per_entry`), shaped as the vectorised evaluation shapes them: each cell takes the declared ``dims`` but the mapped axes, and an ``aggregate`` over a mapped axis reduces the stacked cells, a read across them that reaches their padding refused (:func:`tvbo.specify.sources.cells.trim_to_cell`), and so is one over an argument whose cells along that axis were timed on different machine classes (:func:`refuse_machines_aggregated`)."""
+    mapped = mapped_axes(analysis)
     over, reduce = _aggregation(analysis)
     across = over in mapped
-    _refuse_machines_aggregated(analysis, kwargs)
+    refuse_machines_aggregated(analysis, kwargs)
     declared = [d for d in as_list(slot_of(analysis, "dims")) if str(d) not in mapped]
-    view = _Overlay(
+    view = Overlay(
         analysis, apply_on_dimension=None, dims=declared or None, aggregate=None if across else slot_of(analysis, "aggregate")
     )
-    stacked = _per_entry(analysis, lambda **cell: _render_equation(view, cell)[0], kwargs, mapped)
+    stacked = per_entry(analysis, lambda **cell: render_equation(view, cell)[0], kwargs, mapped)
     if not across or reduce is None:
         return stacked
     rest = [d for d in mapped if d != over]
-    return {key: _dref.trim_to_cell(value, rest).reduce(reduce, dim=over) for key, value in stacked.items()}
+    return {key: trim_to_cell(value, rest).reduce(reduce, dim=over) for key, value in stacked.items()}
 
 
-def _refuse_machines_aggregated(analysis, kwargs: Mapping) -> None:
-    """Refuse an argument of *kwargs* whose cells along the mapped axis the ``aggregate`` of *analysis* reduces were timed on different machine classes (:func:`tvbo.specify.sources.dataref.refuse_machines_along`), which :func:`_per_cell` would reduce together."""
+def refuse_machines_aggregated(analysis, kwargs: Mapping) -> None:
+    """Refuse an argument of *kwargs* whose cells along the mapped axis the ``aggregate`` of *analysis* reduces were timed on different machine classes (:func:`tvbo.specify.sources.machines.refuse_machines_along`), which :func:`per_cell` would reduce together."""
     over, reduce = _aggregation(analysis)
-    if over not in _mapped_axes(analysis) or reduce is None:
+    if over not in mapped_axes(analysis) or reduce is None:
         return
     for key, value in kwargs.items():
-        _dref.refuse_machines_along(
-            value, over, f"analysis {analysis_name(analysis)!r}, argument {key!r}, aggregated over {over!r}"
-        )
+        refuse_machines_along(value, over, f"analysis {analysis_name(analysis)!r}, argument {key!r}, aggregated over {over!r}")
 
 
 def _aggregation(analysis) -> tuple:
@@ -66,7 +65,7 @@ def _aggregation(analysis) -> tuple:
     return str(over).split(".")[-1], None if how == "none" else getattr(np, how)
 
 
-def _render_equation(analysis, kwargs) -> tuple:
+def render_equation(analysis, kwargs) -> tuple:
     """The result of the ``equation:`` analysis :func:`render_tvboptim` renders, and whether its expression told the result's axes, so that none of them came from its declared ``dims``."""
     import numpy as np
     import sympy as sp
@@ -86,19 +85,19 @@ def _render_equation(analysis, kwargs) -> tuple:
     constants = (
         {k: int(a) for k, a in scalars.items() if a.dtype.kind in "iu"}
         | {k: v for k, v in kwargs.items() if isinstance(v, str)}
-        | _fixed_floats(analysis, kwargs, {k: a for k, a in scalars.items() if a.dtype.kind == "f"})
+        | fixed_floats(analysis, kwargs, {k: a for k, a in scalars.items() if a.dtype.kind == "f"})
     )
     names = [key for key in kwargs if key not in constants]
-    _pin_accelerator(slot_of(analysis, "execution"))
-    mapped = _mapped_axes(analysis)
-    _carriers(analysis, kwargs, mapped)
-    frame = _elementwise_dims(kwargs, mapped)
+    pin_accelerator(slot_of(analysis, "execution"))
+    mapped = mapped_axes(analysis)
+    axis_carriers(analysis, kwargs, mapped)
+    frame = elementwise_dims(kwargs, mapped)
     lane = frame[len(mapped) :]
-    fn, src, expr = _expression_fn(analysis, names, tuple(constants.items()), dims={k: _held(kwargs[k], lane) for k in names})
+    fn, src, expr = expression_fn(analysis, names, tuple(constants.items()), dims={k: held(kwargs[k], lane) for k in names})
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
-    axes = expression_axes(expr.xreplace(floats), _labelled_axes(kwargs, names, lane))
+    axes = expression_axes(expr.xreplace(floats), labelled_axes(kwargs, names, lane))
     if axes is not None:
-        axes = tuple((d, _first_coordinate(kwargs, names, d)) for d in mapped) + axes
+        axes = tuple((d, first_coordinate(kwargs, names, d)) for d in mapped) + axes
     dims = frame if axes is None else tuple(a for a, _ in axes)
 
     over, reduce = _aggregation(analysis)
@@ -108,15 +107,15 @@ def _render_equation(analysis, kwargs) -> tuple:
             f"expression does not produce (it produces {list(dims)})."
         )
 
-    precision, at_precision = _declared_precision(slot_of(analysis, "execution"))
+    precision, at_precision = declared_precision(slot_of(analysis, "execution"))
     args = []
     for key in names:
         arg_dims, array = dims_and_values(kwargs[key])
-        args.append(_floats_as(_aligned(kwargs[key], arg_dims, frame) if arg_dims else np.asarray(array), precision))
+        args.append(floats_as(aligned(kwargs[key], arg_dims, frame) if arg_dims else np.asarray(array), precision))
     in_axes = tuple(tuple(0 if d in dims_and_values(kwargs[key])[0] else None for key in names) for d in mapped)
 
     with at_precision:
-        produced = _map_over(analysis, fn, names, args, in_axes, mapped)
+        produced = map_over(analysis, fn, names, args, in_axes, mapped)
 
     if reduce is not None:
         produced = reduce(produced, axis=dims.index(over))
@@ -158,5 +157,5 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
     if axes is not None:
         return {d: labels for d, (_, labels) in zip(dims, axes, strict=True) if isinstance(labels, np.ndarray)}
     moving = any(getattr(node.func, "__name__", "") in MOVING for node in sp.preorder_traversal(expr))
-    coords = {d: _first_coordinate(kwargs, names, d) for d in dims if not moving or d in mapped}
+    coords = {d: first_coordinate(kwargs, names, d) for d in dims if not moving or d in mapped}
     return {d: c for d, c in coords.items() if c is not None}

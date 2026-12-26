@@ -10,7 +10,7 @@ import numpy as np
 from tvbo.specify.elaboration.analyses import analysis_refs
 from tvbo.specify.records import as_list
 
-_REDUCTIONS = {
+REDUCTIONS = {
     "max": np.nanmax,
     "min": np.nanmin,
     "mean": np.nanmean,
@@ -20,7 +20,7 @@ _REDUCTIONS = {
 }
 
 
-def _text(value) -> str | None:
+def as_text(value) -> str | None:
     """An enum member or a plain value as its string, None for None."""
     return None if value is None else str(getattr(value, "value", value))
 
@@ -33,18 +33,18 @@ def quantities(targets) -> dict[str, tuple[Any, Any]]:
 def scored(targets) -> list:
     """The targets of *targets*, a study's ``targets:``, that are scored: those that declare no ``status``.
 
-    A target with a declared status reads nothing: no reference its quantities hold is resolved, located or taken as an input anywhere, so what reads one of its quantities, a criterion of a scored target or an analysis, reads only its literal published ``value`` (:func:`_unscored`).
+    A target with a declared status reads nothing: no reference its quantities hold is resolved, located or taken as an input anywhere, so what reads one of its quantities, a criterion of a scored target or an analysis, reads only its literal published ``value`` (:func:`refused_quantities`).
     """
     return [t for t in as_list(targets) if t.status is None]
 
 
-def _unscored(owners, reproduced=(), published=()) -> list[str]:
+def refused_quantities(owners, reproduced=(), published=()) -> list[str]:
     """The quantities a reader names that it may not read, each as a refusal names it: those of a target with a declared status (:func:`scored`) it reads on their reproduced side (*reproduced*) or on a published side that is a reading (*published*). *owners* are the study's quantities by name (:func:`quantities`); a name that is none of them is left to the caller."""
     referenced = {n for n in reproduced if n in owners} | {
         n for n in published if n in owners and getattr(owners[n][1].published, "used", None) is not None
     }
     return [
-        f"quantity {n!r} of target {owners[n][0].id}, which declares status {_text(owners[n][0].status)!r}: a quantity of a target with a declared status is read only by its literal published `value`"
+        f"quantity {n!r} of target {owners[n][0].id}, which declares status {as_text(owners[n][0].status)!r}: a quantity of a target with a declared status is read only by its literal published `value`"
         for n in sorted(referenced)
         if owners[n][0].status is not None
     ]
@@ -56,7 +56,7 @@ _QUANTITY_TAKES_NONE = ("experiment", "analysis", "cohort", "iri", "output", "se
 
 def quantity_problem(ref, declared) -> str | None:
     """Why the reference *ref*, which reads a target quantity (``DataRef.quantity``), cannot be read among *declared*, the study's quantities by name (:func:`quantities`): it declares a slot such a reference takes none of (:data:`_QUANTITY_TAKES_NONE`, ``reconcile: by_label``), or names no quantity, one with no published side, or one of a target with a declared status whose published side is a reading (:func:`scored`); None where it can."""
-    from tvbo.specify.sources.dataref import reconcile_mode
+    from tvbo.specify.sources.node_order import reconcile_mode
 
     name = str(ref.quantity)
     extra = [f"`{s}`" for s in _QUANTITY_TAKES_NONE if getattr(ref, s, None)]
@@ -68,7 +68,7 @@ def quantity_problem(ref, declared) -> str | None:
         return f"reads quantity {name!r}, which is no quantity of the study's targets (have {sorted(declared)})"
     if declared[name][1].published is None:
         return f"reads quantity {name!r}, which has no published side"
-    unscored = _unscored(declared, published=[name])
+    unscored = refused_quantities(declared, published=[name])
     return f"reads {unscored[0]}" if unscored else None
 
 
@@ -153,12 +153,12 @@ def references(study) -> list:
 
 def source_name(ref) -> str:
     """How a reference names its container in a detail line: ``ana-<name>``, ``exp-<id>`` or its ``iri``."""
-    from tvbo.specify.sources.dataref import _source_id_int
+    from tvbo.specify.sources.references import source_id_int
 
     if getattr(ref, "analysis", None) is not None:
         return f"ana-{ref.analysis}"
     if getattr(ref, "experiment", None) is not None:
-        return f"exp-{_source_id_int(ref.experiment)}"
+        return f"exp-{source_id_int(ref.experiment)}"
     return str(getattr(ref, "iri", None) or getattr(ref, "cohort", None))
 
 
@@ -184,11 +184,11 @@ def read(reading, results_root, source_dir=None) -> float | None:
         raise ValueError(f"{where} selects no value")
     if values.dtype.kind in "OSUV":
         raise ValueError(f"{where} holds text ({values.dtype}); a target reads numbers")
-    reduce = _text(reading.reduce)
+    reduce = as_text(reading.reduce)
     if reduce is not None:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            return float(_REDUCTIONS[reduce](values.astype(float)))
+            return float(REDUCTIONS[reduce](values.astype(float)))
     if values.size != 1:
         raise ValueError(f"{where} holds {values.size} values; declare a `reduce`")
     return float(values.reshape(()))

@@ -1,6 +1,6 @@
 """The array file formats tvbo reads, one store class each, and `read_array`, the one function every matrix read in tvbo takes.
 
-A store answers `keys(prefix)`, `info(key)` and `attrs(key)` from the file's header and reads values only in `read(key)`, every value through `matrix_io._read_values`, the seam `tests/test_array_source.py` counts, and a network's CSV companion's through `matrix_io.read_csv_array`. `with store:` holds the file open across reads. A single-array format (NumPy `.npy`, delimited text) has no keys of its own: it holds the one array the caller names, under whatever key the caller asks for. Edge matrices are receiver-row, dims `(target, source)`: `W[i, j]` is the weight of the edge `j -> i`, the convention TVB, tvboptim and every tvbo backend reduce with.
+A store answers `keys(prefix)`, `info(key)` and `attrs(key)` from the file's header and reads values only in `read(key)`, every value through `matrix_io.read_dataset_values`, the seam `tests/test_array_source.py` counts, and a network's CSV companion's through `matrix_io.read_csv_array`. `with store:` holds the file open across reads. A single-array format (NumPy `.npy`, delimited text) has no keys of its own: it holds the one array the caller names, under whatever key the caller asks for. Edge matrices are receiver-row, dims `(target, source)`: `W[i, j]` is the weight of the edge `j -> i`, the convention TVB, tvboptim and every tvbo backend reduce with.
 """
 
 from __future__ import annotations
@@ -159,7 +159,7 @@ class GroupStore(_Store):
             if _is_matrix_group(node):
                 return matrix_io.read_matrix(node)
             if _is_array(node):
-                return np.asarray(matrix_io._read_values(node))
+                return np.asarray(matrix_io.read_dataset_values(node))
         raise KeyError(f"{self.path}: {key!r} is a group, not an array")
 
 
@@ -230,7 +230,7 @@ class MatStore(_Store):
             values = loadmat(handle, variable_names=[key], squeeze_me=False)
         if key not in values:
             raise KeyError(f"{self.path} holds no {key!r}")
-        return matrix_io._read_values(values[key])
+        return matrix_io.read_dataset_values(values[key])
 
 
 _MAT_DTYPES = {
@@ -268,7 +268,7 @@ class NpyStore(_Store):
     def read(self, key: str):
         """The memory-mapped array."""
         with self.open() as mm:
-            return matrix_io._read_values(mm)
+            return matrix_io.read_dataset_values(mm)
 
 
 class NpzStore(_Store):
@@ -298,7 +298,7 @@ class NpzStore(_Store):
         with self.open() as npz:
             if key not in npz.files:
                 raise KeyError(f"{self.path} holds no {key!r}")
-            return matrix_io._read_values(npz[key])
+            return matrix_io.read_dataset_values(npz[key])
 
 
 class TextStore(_Store):
@@ -317,7 +317,7 @@ class TextStore(_Store):
 
     def read(self, key: str):
         """The file's one matrix."""
-        return matrix_io._read_values(np.loadtxt(self.path, delimiter=self.delimiter))
+        return matrix_io.read_dataset_values(np.loadtxt(self.path, delimiter=self.delimiter))
 
 
 class SpreadsheetStore(_Store):
@@ -810,27 +810,27 @@ class ArrayFormat:
     writes: bool = False
 
 
-_ARRAY_FORMATS: dict[str, ArrayFormat] = {}
+ARRAY_FORMATS: dict[str, ArrayFormat] = {}
 
 
 def register_array_format(fmt: ArrayFormat) -> ArrayFormat:
     """Register *fmt* under its key; a key or suffix already taken by another format raises."""
-    taken = _ARRAY_FORMATS.get(fmt.key)
+    taken = ARRAY_FORMATS.get(fmt.key)
     if taken is not None and taken is not fmt:
         raise ValueError(f"Array format key {fmt.key!r} is already registered.")
-    for other in _ARRAY_FORMATS.values():
+    for other in ARRAY_FORMATS.values():
         if other.key != fmt.key and set(other.extensions) & set(fmt.extensions):
             raise ValueError(f"Array format {fmt.key!r} claims a suffix {other.key!r} already claims.")
-    _ARRAY_FORMATS[fmt.key] = fmt
+    ARRAY_FORMATS[fmt.key] = fmt
     return fmt
 
 
 def resolve_array_format(key: str) -> ArrayFormat:
     """The array format registered under *key*."""
     try:
-        return _ARRAY_FORMATS[key]
+        return ARRAY_FORMATS[key]
     except KeyError:
-        raise ValueError(f"No array format registered as {key!r}; known: {sorted(_ARRAY_FORMATS)}.") from None
+        raise ValueError(f"No array format registered as {key!r}; known: {sorted(ARRAY_FORMATS)}.") from None
 
 
 def array_format_for(path: str | Path) -> ArrayFormat:
@@ -842,10 +842,10 @@ def array_format_for(path: str | Path) -> ArrayFormat:
     suffix = path.suffix.lower()
     if not suffix and path.is_dir() and any((path / marker).exists() for marker in ("zarr.json", ".zgroup")):
         suffix = ".zarr"
-    for fmt in _ARRAY_FORMATS.values():
+    for fmt in ARRAY_FORMATS.values():
         if suffix in fmt.extensions:
             return fmt
-    known = sorted(e for f in _ARRAY_FORMATS.values() for e in f.extensions)
+    known = sorted(e for f in ARRAY_FORMATS.values() for e in f.extensions)
     raise ValueError(f"{path} is not an array file tvbo reads: no array format claims {suffix!r} (known: {known}).")
 
 

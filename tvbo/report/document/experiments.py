@@ -3,20 +3,20 @@
 import re
 from typing import NamedTuple
 
-from tvbo.report.document.equations import _source_text
+from tvbo.report.document.equations import source_text
 from tvbo.report.document.tables import table_or_prose
 from tvbo.report.document.values import (
-    _id_text,
-    _reference_text,
-    _source_name,
-    _speed_text,
-    _symbol_latex,
-    _told_by_span,
-    _value_text,
+    id_text,
     name_items,
     present,
     range_text,
+    reference_text,
+    source_name,
+    speed_text,
+    symbol_latex,
     time_text,
+    told_by_span,
+    value_text,
 )
 from tvbo.specify.elaboration.connections import delay_declaration
 from tvbo.specify.records import as_list, slot_of
@@ -46,7 +46,7 @@ def _axis_range(axis):
     values = slot_of(axis, "values", None)
     if present(values):
         output = slot_of(values, "output")
-        return f"output `{output}` of {_source_name(values)}" if present(output) else f"the values of {_source_name(values)}"
+        return f"output `{output}` of {source_name(values)}" if present(output) else f"the values of {source_name(values)}"
     builder = slot_of(axis, "builder", None)
     if present(builder):
         name = slot_of(builder, "name", None) or slot_of(slot_of(builder, "callable", None), "name", None)
@@ -114,7 +114,7 @@ def _edge_delay_text(net, unit=None):
 
 def _delay_text(net, unit=None):
     """The delays a run integrates, as a table cell: the per-edge delays (`_edge_delay_text`), else the conduction speed, and for a network that declares its delays (`Network.delay_declaration`) the declaration. A ``delay`` layer is what runs whatever the speed says, so it stands alone; a transform on ``delay`` rewrites what the edges or the speed give, so it follows them."""
-    derived = _edge_delay_text(net, unit) or _speed_text(slot_of(net, "conduction_speed"))
+    derived = _edge_delay_text(net, unit) or speed_text(slot_of(net, "conduction_speed"))
     declared = delay_declaration(net)
     if declared is None:
         return derived
@@ -144,7 +144,7 @@ def experiment_facts(experiment, shared_parameters=(), told=None):
     """
     net, integ, unit, nodes = _run_frame(experiment)
     swept = sweep_axes(experiment)
-    facts = {"Exp": str(slot_of(experiment, "id", "")), "Fig": _reference_text(experiment)}
+    facts = {"Exp": str(slot_of(experiment, "id", "")), "Fig": reference_text(experiment)}
     facts["Nodes"] = "" if nodes is None else str(nodes)
     facts["Delays"] = _delay_text(net, unit)
     facts["Method"] = str(slot_of(integ, "method", "") or "")
@@ -154,14 +154,14 @@ def experiment_facts(experiment, shared_parameters=(), told=None):
 
     params = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
-        column, value = f"${_symbol_latex(name)}$", slot_of(params.get(name), "value")
-        facts[column] = _value_text(params[name], swept.get(name)) if name in params else ""
-        if told is not None and name not in swept and _told_by_span(value):
+        column, value = f"${symbol_latex(name)}$", slot_of(params.get(name), "value")
+        facts[column] = value_text(params[name], swept.get(name)) if name in params else ""
+        if told is not None and name not in swept and told_by_span(value):
             told[column] = tuple(value)
     for axis, extent in swept.items():
         if axis in params:
             continue
-        facts[f"${_symbol_latex(axis.split('.')[-1])}$"] = extent
+        facts[f"${symbol_latex(axis.split('.')[-1])}$"] = extent
     facts["Part"] = str(slot_of(experiment, "part", "") or "main")
     return facts
 
@@ -222,7 +222,7 @@ def settings_sentence(experiment):
     if swept:
         clauses.append(
             "sweeping "
-            + ", ".join(f"${_symbol_latex(a.split('.')[-1])}$" + (f" over {r}" if r else "") for a, r in swept.items())
+            + ", ".join(f"${symbol_latex(a.split('.')[-1])}$" + (f" over {r}" if r else "") for a, r in swept.items())
         )
     if not clauses:
         return ""
@@ -280,7 +280,7 @@ def _observation_row(name, obs, observed_names):
     )
     return (
         str(slot_of(obs, "label", None) or name),
-        ", ".join(names) if derived else _source_text(names),
+        ", ".join(names) if derived else source_text(names),
         sampling,
         pipeline_text(slot_of(obs, "pipeline", [])),
         str(slot_of(obs, "description", "") or ""),
@@ -325,7 +325,7 @@ def observation_table(experiments):
 
     table = table_or_prose(
         ["Observation", "Experiments", "Source", "Reduction"],
-        [[cells[0], _id_text(ids), cells[1], _reduction(cells)] for cells, ids in rows.items()],
+        [[cells[0], id_text(ids), cells[1], _reduction(cells)] for cells, ids in rows.items()],
     )
     notes = "\n\n".join(f"**{cells[0]}.** {cells[4]}" for cells in rows if cells[4])
     return Observations(table, ", ".join(f"{k} = {v}" for k, v in shared.items()), notes)

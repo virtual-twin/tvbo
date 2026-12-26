@@ -10,9 +10,9 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.sources import cohort as _cohort
-from tvbo.specify.sources.dataref import reconcile_mode
+from tvbo.specify.sources.node_order import reconcile_mode
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ class Dataset:
         ents = _cohort.short_entities(bids)
         matches = networks_with(ents) if ents else []
         if len(matches) == 1:
-            resolved = [str(lbl) for lbl in _dm().Network.load(str(matches[0])).node_labels]
+            resolved = [str(lbl) for lbl in datamodel_module().Network.load(str(matches[0])).node_labels]
             self._model_labels_from_bids = resolved
             return resolved
         return labels
@@ -150,7 +150,7 @@ class Dataset:
         for name, measure in targets.items():
             obs = self.observations[name]
             path = self._find_subject_file(root, active_subject, getattr(obs, "query", None), session)
-            target_net = _dm().Network.load(str(path))
+            target_net = datamodel_module().Network.load(str(path))
             mat = np.asarray(target_net.matrix(measure, format="dense"))
             if mat.ndim != 2:
                 raise ValueError(f"Observation '{name}': measure '{measure}' is not a 2-D matrix in {path.name}.")
@@ -269,7 +269,9 @@ class Dataset:
             if (reconcile_mode(obs) or "by_label") != "by_label":
                 continue
             try:
-                target = _dm().Network.load(str(self._find_subject_file(root, subject, getattr(obs, "query", None), session)))
+                target = datamodel_module().Network.load(
+                    str(self._find_subject_file(root, subject, getattr(obs, "query", None), session))
+                )
             except FileNotFoundError:
                 return {}
             out[name] = self.dataset_reconcile_index(self._shared_labels(model_labels, target), model_labels).tolist()
@@ -459,7 +461,7 @@ class Dataset:
                 note = f"Admitted in the study as {admitted}. {note}"
             description = getattr(declared, "description", None)
             cohorts.append(
-                _dm().Cohort(
+                datamodel_module().Cohort(
                     cohort_id=cohort_id,
                     label=getattr(declared, "label", None),
                     description=f"{description} {note}" if description else note,

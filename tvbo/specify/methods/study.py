@@ -201,7 +201,7 @@ class SimulationStudyMethods(Catalogued):
     def run(self, root=None, *, backend: str | None = None, figures: bool = True):
         """Run the whole study in process — every experiment, its analyses, its declared figures — and return what it produced.
 
-        The Python entry point to what ``tvbo run <recipe>.yaml`` does from a shell, through the same function (:func:`tvbo.run.study.run_study`), so a notebook and the CLI cannot drift apart: every container the run writes records the run in its sidecar either way. Use it wherever the containers are wanted as objects rather than as files: a docs page, a notebook, an embedding application.
+        The Python entry point to what ``tvbo run <recipe>.yaml`` does from a shell, through the same function (:func:`tvbo.run.study.run.run_study`), so a notebook and the CLI cannot drift apart: every container the run writes records the run in its sidecar either way. Use it wherever the containers are wanted as objects rather than as files: a docs page, a notebook, an embedding application.
 
         A study-of-studies runs through the same tree walk the CLI takes: every nested study first, in its own directory, then this study's own content, then the results manifest — and each nested study's own `StudyResult` comes back under `StudyResult.studies`.
 
@@ -215,9 +215,10 @@ class SimulationStudyMethods(Catalogued):
 
         Raises:
             ValueError: The study was built in memory, so there is no recipe to resolve its relative paths against.
-            tvbo.run.study.StudyRunError: The run refused its input or could not finish; the message says why.
+            tvbo.run.study.errors.StudyRunError: The run refused its input or could not finish; the message says why.
         """
-        from tvbo.run.study import RunOptions, has_nested, nested_root, run_study, run_tree
+        from tvbo.run.study.options import RunOptions
+        from tvbo.run.study.run import has_nested, nested_root, run_study, run_tree
 
         spec = getattr(self, "_source_file", None)
         if not spec:
@@ -362,7 +363,7 @@ class SimulationStudyMethods(Catalogued):
 
     def get_experiment(self, experiment_id):
         """Retrieve a single experiment by its declared id."""
-        from tvbo.run.study import study_id
+        from tvbo.run.study.recording import study_id
         from tvbo.specify.datamodel import SimulationExperiment
         from tvbo.specify.sources.origin import loading_from
 

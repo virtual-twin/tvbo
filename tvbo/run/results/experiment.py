@@ -13,15 +13,15 @@ import xarray as xr
 
 from tvbo.generate.printing.expressions import declared_observation_coords
 from tvbo.run.results.exploration import ExplorationResult
-from tvbo.run.results.grid import _is_partial_shard
+from tvbo.run.results.grid import is_partial_shard
 from tvbo.run.results.io import write_container, write_dataset_description
-from tvbo.run.results.labels import _PLACEHOLDER_AXIS, _axis_labels, _node_array_dims
-from tvbo.run.results.observations import _known_observation_dims, _unwrap_observation
-from tvbo.run.results.optimization import OptimizationResult, _jax_array
+from tvbo.run.results.labels import PLACEHOLDER_AXIS, fitting_labels, node_array_dims
+from tvbo.run.results.observations import known_observation_dims, unwrap_observation
+from tvbo.run.results.optimization import OptimizationResult, jax_array
 from tvbo.run.results.simulation import SimulationResult
 from tvbo.run.results.stimuli import stimulus_signals
 from tvbo.run.results.timeseries import trajectory
-from tvbo.run.results.tuning import AlgorithmResult, _algo_tuned_params, _last_window_attrs
+from tvbo.run.results.tuning import AlgorithmResult, algo_tuned_params, last_window_attrs
 from tvbo.specify.elaboration.dims import NODE_AXES
 from tvbo.specify.elaboration.outputs import RESULT_SECTIONS, container_name, placeholder_dims
 from tvbo.specify.pytree import Bunch
@@ -269,11 +269,11 @@ class ExperimentResult:
             return _labels_cache[0]
 
         def _with_node_labels(da):
-            """*da* with the node labels on whichever of its axes is a node axis (:func:`_axis_labels`)."""
-            return da.assign_coords(_axis_labels([str(d) for d in da.dims], da.shape, nodes=_node_labels()))
+            """*da* with the node labels on whichever of its axes is a node axis (:func:`fitting_labels`)."""
+            return da.assign_coords(fitting_labels([str(d) for d in da.dims], da.shape, nodes=_node_labels()))
 
         def _node_count():
-            """How many node labels :func:`_node_labels` resolves, for a size-checked :func:`_node_array_dims`."""
+            """How many node labels :func:`_node_labels` resolves, for a size-checked :func:`node_array_dims`."""
             return len(_node_labels() or ())
 
         _coords_cache: list = []
@@ -294,7 +294,7 @@ class ExperimentResult:
                 if da is not None and hasattr(da, "dims"):
                     by_output[(_san(expl_name), _san(obs_name))] = _observed(obs_name, da)
             # An array-valued axis's materialised points ride along as ``axis_points__<axis>``, aligned with the grid dim of the same name and labelled on their node axes. Written for every run, shards included — the gather pass recognises the reserved prefix and carries the sidecar past its point-concat — so the reassembled artifact is as self-describing as a local one.
-            _shard = _is_partial_shard(expl)
+            _shard = is_partial_shard(expl)
             for ax_label, da in (getattr(expl, "axis_points", None) or {}).items():
                 if da is not None and hasattr(da, "dims"):
                     da = _with_node_labels(da)
@@ -318,7 +318,7 @@ class ExperimentResult:
             if arr is None:
                 return None
             try:
-                arr = _jax_array(arr)
+                arr = jax_array(arr)
                 a = np.asarray(getattr(arr, "values", arr), dtype=float)
             except (ValueError, TypeError):
                 try:  # jax/0-d scalar wrapped as object
@@ -329,14 +329,14 @@ class ExperimentResult:
                 return None
             if a.ndim == 0:
                 return xr.DataArray(a)
-            # An already-labelled value keeps its own dims and coords: observations are named at construction (`_observation_dataarray`), and re-deriving names here, from shape alone, could only contradict them.
+            # An already-labelled value keeps its own dims and coords: observations are named at construction (`observation_dataarray`), and re-deriving names here, from shape alone, could only contradict them.
             if getattr(arr, "dims", None) and len(arr.dims) == a.ndim:
                 return xr.DataArray(a, dims=[str(d) for d in arr.dims], coords=getattr(arr, "coords", None))
             if dims and len(dims) == a.ndim:
                 dims = [str(d) for d in dims]
                 # Labels are asked for only when one of the declared axes is a node axis, so an array with none never pays for resolving them.
                 nodes = _node_labels() if any(d in NODE_AXES for d in dims) else None
-                return xr.DataArray(a, dims=dims, coords=_axis_labels(dims, a.shape, nodes=nodes))
+                return xr.DataArray(a, dims=dims, coords=fitting_labels(dims, a.shape, nodes=nodes))
             # No declared axes: an honest placeholder. A length matching the node count is not evidence of a node axis — a four-sample trace in a four-node network has the same shape — and a guess that lands wrong paints a brain map with the wrong region's value while looking labelled.
             return xr.DataArray(a, dims=placeholder_dims(name, a.ndim))
 
@@ -356,7 +356,7 @@ class ExperimentResult:
             for obs_name, obs in integ_obs.items():
                 if str(obs_name) in _unrecorded:
                     continue
-                da = _unwrap_observation(obs)
+                da = unwrap_observation(obs)
                 if da is not None and not hasattr(da, "dims"):
                     da = _numeric_da(f"integration__{_san(obs_name)}", da)
                 if da is not None and hasattr(da, "dims"):
@@ -445,14 +445,14 @@ class ExperimentResult:
                 continue
             key = f"observation__{_san(obs_name)}"
             # Flatten via _numeric_leaves, not _numeric_da: an observation may return a nested pytree (e.g. a per-hemisphere wave metric {lh:{...}, rh:{...}}), which _numeric_da drops whole (np.asarray(dict) raises → None → silently unsaved). For an array value _numeric_leaves yields the single leaf unchanged, so this is a superset — the same flattening already used for optimization fitted params.
-            for var, da in _numeric_leaves(key, _unwrap_observation(obs)):
+            for var, da in _numeric_leaves(key, unwrap_observation(obs)):
                 data_vars[var] = _observed(obs_name, da) if var == key else da
         _dims_cache: list = []
 
         def _known_dims():
             """The axis names of each observation whose axes are known, resolved once and shared by both fit-outcome writers below."""
             if not _dims_cache:
-                _dims_cache.append(_known_observation_dims(self.source))
+                _dims_cache.append(known_observation_dims(self.source))
             return _dims_cache[0]
 
         def _write_fit_observations(observations, prefix_for, attrs=None):
@@ -462,7 +462,7 @@ class ExperimentResult:
             """
             for obs_name, obs in (observations or {}).items():
                 for var, da in _numeric_leaves(
-                    prefix_for(obs_name), _unwrap_observation(obs), dims=_known_dims().get(str(obs_name))
+                    prefix_for(obs_name), unwrap_observation(obs), dims=_known_dims().get(str(obs_name))
                 ):
                     da = _observed(obs_name, da) if var == prefix_for(obs_name) else da
                     data_vars[var] = da.assign_attrs(attrs) if attrs else da
@@ -542,7 +542,7 @@ class ExperimentResult:
                 return ("iteration", *rest)
             if len(shape) == 1:
                 return ("iteration",)
-            trailing = _node_array_dims(shape[1:], _node_count)
+            trailing = node_array_dims(shape[1:], _node_count)
             return ("iteration", *trailing) if trailing else None
 
         for algo_name, algo in (self.algorithms or {}).items():
@@ -565,7 +565,7 @@ class ExperimentResult:
             _write_fit_observations(
                 getattr(algo, "_extras", {}).get("last_window"),
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__last_window__{_san(n)}",
-                attrs=_last_window_attrs(_san(algo_name), algo),
+                attrs=last_window_attrs(_san(algo_name), algo),
             )
             # A best-iterate selection (Algorithm.selection) records which iteration the tuned state came from and the criterion value that chose it, a scalar for the run or one per stage under scope: stage; `stopped_at` is the iteration a wall-time budget (Algorithm.wall_time_budget) stopped the loop at, a scalar written only when it did.
             for field in ("selected_iteration", "selected_value", "stopped_at"):
@@ -573,8 +573,8 @@ class ExperimentResult:
                 if da is not None:
                     data_vars[f"algorithm__{_san(algo_name)}__{field}"] = da
 
-        # Persist each parameter an algorithm's update rules tune as ``estimate__<param>`` so a from_experiment warm-start can reload it as a prior location (point prior). Kept on LABELLED node axes (``node`` for vectors, ``node_i``+``node_j`` for per-edge matrices) — the same convention FC matrices use — so the consumer reconciles by label with the existing `.sel` path, no bespoke reindex. Container-layer only (values already live in AlgorithmResult.state) → no codegen change; parameters only, so it can't shadow a ``<sv>_final`` key; sourced from the algorithm that FITS each param (last-writer among fitting passes, see _algo_tuned_params), and an algorithm without introspectable rules persists nothing.
-        tuned_by = _algo_tuned_params(self.source) if self.algorithms else {}
+        # Persist each parameter an algorithm's update rules tune as ``estimate__<param>`` so a from_experiment warm-start can reload it as a prior location (point prior). Kept on LABELLED node axes (``node`` for vectors, ``node_i``+``node_j`` for per-edge matrices) — the same convention FC matrices use — so the consumer reconciles by label with the existing `.sel` path, no bespoke reindex. Container-layer only (values already live in AlgorithmResult.state) → no codegen change; parameters only, so it can't shadow a ``<sv>_final`` key; sourced from the algorithm that FITS each param (last-writer among fitting passes, see algo_tuned_params), and an algorithm without introspectable rules persists nothing.
+        tuned_by = algo_tuned_params(self.source) if self.algorithms else {}
         if any(tuned_by.values()):  # nothing tuned → skip the flatten entirely
             estimates = {}
             for algo_name, algo in self.algorithms.items():
@@ -588,7 +588,7 @@ class ExperimentResult:
                     if a.dtype == object or a.size == 0:
                         continue
                     # Label per-node vectors / per-edge matrices so the consumer reconciles by label with `.sel`; anything else (scalar) stays unlabelled.
-                    da = _numeric_da(key, a, dims=_node_array_dims(a.shape, _node_count))
+                    da = _numeric_da(key, a, dims=node_array_dims(a.shape, _node_count))
                     if da is not None:
                         estimates[key] = da
             # Keyed by the parameter's last name segment, so a later fitting pass, or another group's parameter of that name, replaces an earlier one.
@@ -734,7 +734,7 @@ class ExperimentResult:
                 stem = "result"
 
         # A shard's provenance sidecar is written once by the gather pass, not per task.
-        is_shard = any(_is_partial_shard(e) for e in (self.explorations or {}).values())
+        is_shard = any(is_partial_shard(e) for e in (self.explorations or {}).values())
 
         # A sweep's or ensemble's copy of an observation is sampled on the base run's clock, so it takes the base copy's `time` stamps wherever the two have as many samples.
         for _vn, _da in list(data_vars.items()):
@@ -790,7 +790,7 @@ class ExperimentResult:
             if self._extras.get("synapse_state"):
                 _attrs["synapse_recorded"] = [_san(k) for k in self._extras["synapse_state"]]
             placeholders = [
-                f"{name} {da.dims}" for name, da in data_vars.items() if any(_PLACEHOLDER_AXIS.search(str(d)) for d in da.dims)
+                f"{name} {da.dims}" for name, da in data_vars.items() if any(PLACEHOLDER_AXIS.search(str(d)) for d in da.dims)
             ]
             if placeholders:
                 logger.warning(

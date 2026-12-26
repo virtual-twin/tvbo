@@ -4,26 +4,27 @@ from __future__ import annotations
 
 import functools
 
-from tvbo.report.figures.containers import _layer_container, _refuse_unread_slots, _sel_dict, _used_ref
-from tvbo.report.figures.plain import _enum_value, _plain
-from tvbo.report.figures.slots import _COLORBAR_PANEL_DIRECTIVES, _SCALE_ATTRS, _heatmap_kwargs, _style_kwargs
+from tvbo.report.figures.containers import layer_container, plain_sel, refuse_unread_slots, used_ref
+from tvbo.report.figures.plain import as_plain, enum_value
+from tvbo.report.figures.slots import COLORBAR_PANEL_DIRECTIVES, SCALE_ATTRS, heatmap_kwargs, style_kwargs
 from tvbo.report.figures.theme import resolve_color, resolve_colormap
 
 
-def _groups_entry(groups, base_dir) -> dict:
+def groups_entry(groups, base_dir) -> dict:
     """A ``Groups`` record as the plain values :func:`row_groups` and :func:`_facets` read: its binding resolved as a layer's is, its names, colours and type size."""
     return {
-        "used": _resolve_layer(_UsedOnly(groups.used), "cartesian", base_dir, planned=True),
+        "used": resolve_layer(UsedOnly(groups.used), "cartesian", base_dir, planned=True),
         "labels": list(groups.labels or []),
         "colors": list(groups.colors or []),
         "label_size": groups.label_size,
     }
 
 
-class _PrintedLabel(str):
+class PrintedLabel(str):
     """A key label or a title whose fields a result fills: the text as written, whose ``repr`` is the call that prints it, so the emitted script gives each mark its own printed label and two marks sharing one template stay two entries."""
 
     def __new__(cls, text: str, layer: dict):
+        """*text* with the *layer* its fields are printed from."""
         label = super().__new__(cls, text)
         label.layer = layer
         return label
@@ -38,11 +39,11 @@ def _image_style_keys() -> frozenset:
     from matplotlib.artist import ArtistInspector
     from matplotlib.image import AxesImage
 
-    taken = set(ArtistInspector(AxesImage).get_setters()) | set(_SHARED_SCALE)
+    taken = set(ArtistInspector(AxesImage).get_setters()) | set(SHARED_SCALE)
     return frozenset(taken - {"extent", "interpolation", "interpolation_stage"})
 
 
-class _UsedOnly:
+class UsedOnly:
     """A Layer-shaped view of a bare ``DataRef``, so an annotation binding resolves through the one layer resolver instead of a copy of it."""
 
     mark = None
@@ -55,31 +56,31 @@ class _UsedOnly:
         self.used = used
 
 
-def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False):
+def resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False):
     """Resolve one ``Layer`` into the flat dict the template/callables consume.
 
     Under an ``animation`` the layer also gets its frame role. Undeclared, the role is read off the data: a layer carrying the animated dimension is what moves, one that does not is the fixed backdrop. That inference is the whole reason a two-panel movie needs no per-layer annotation, and a `frame:` on the layer overrides it.
 
-    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` or a ``coordinate`` is refused here (:func:`_refuse_unread_slots`), before anything is opened.
+    Every layer and annotation binding a figure draws or prints passes through here, so a ``used`` declaring ``reconcile: by_label`` or a ``coordinate`` is refused here (:func:`refuse_unread_slots`), before anything is opened.
 
-    A ``used`` naming a network (:func:`~tvbo.specify.sources.dataref.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
+    A ``used`` naming a network (:func:`~tvbo.specify.sources.files.names_a_network`) is read from that network (:func:`network_layer`), and the entry carries its sidecar under ``network``; an entry gains ``twin`` when the layer is drawn on its panel's second y axis. Both keys are absent otherwise, so an entry that uses neither is what it always was.
 
-    *planned* is :func:`_container_path`'s: a binding the script draws passes it, so an analysis not yet run is read from the path it writes once it is there; the caption composer does not, since it leaves out the sentence of a placeholder panel whose container is absent.
+    *planned* is :func:`container_path`'s: a binding the script draws passes it, so an analysis not yet run is read from the path it writes once it is there; the caption composer does not, since it leaves out the sentence of a placeholder panel whose container is absent.
 
     The encoding's ``display`` is resolved here to the factor each converted channel is drawn at (:func:`_resolve_display`), so a malformed conversion is refused before any script is written.
     """
-    from tvbo.specify.sources.dataref import names_a_network
+    from tvbo.specify.sources.files import names_a_network
 
     used, enc = layer.used, getattr(layer, "encoding", None)
-    _refuse_unread_slots(used)
-    container = _layer_container(_used_ref(used), base_dir, planned=planned)
+    refuse_unread_slots(used)
+    container = layer_container(used_ref(used), base_dir, planned=planned)
     network = names_a_network(used, base_dir)
     # str() collapses the MarkType enum (dataclass flavor) to a plain string the template compares.
     mark = str(layer.mark) if layer.mark else ("heatmap" if panel_kind == "heatmap" else "line")
     style = getattr(layer, "style", None)
     triangle = getattr(layer, "triangle", None)
     color = getattr(enc, "color", None)
-    kwargs = _heatmap_kwargs(style) if mark == "heatmap" else _style_kwargs(style)
+    kwargs = heatmap_kwargs(style) if mark == "heatmap" else style_kwargs(style)
     label = getattr(layer, "label", None)
     # A `color` ENCODING means one of two things, and the mark decides which. On a `scatter` it is a THIRD QUANTITY per point — the paper's convention of shading a cloud by the variable it is not plotted against — drawn as one artist with `c=`. On a line it fans one artist per entry along the named dim, each labelled with its own coordinate value. Every other mark draws a single artist that keeps its own colour and label.
     _shades_points = bool(color) and mark == "scatter"
@@ -101,12 +102,12 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"arrow layer reading {used.output!r}: {arrow_extras} would be dropped, since every arrow of a layer is drawn in the one `style.color` and a surface panel keys no artist by a label."
         )
-    outline = _plain(getattr(layer, "outline", None))
+    outline = as_plain(getattr(layer, "outline", None))
     if outline is not None and mark != "heatmap":
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `outline` traces the cells a heatmap layer paints, and this layer paints none."
         )
-    straight = outline is not None and _enum_value(outline.get("edge")) == "straight"
+    straight = outline is not None and enum_value(outline.get("edge")) == "straight"
     if straight and not triangle:
         raise ValueError(
             f"heatmap layer reading {used.output!r}: `edge: straight` draws the diagonal of a `triangle`, and this layer paints its whole matrix."
@@ -120,7 +121,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"line layer reading {used.output!r}: `detail` draws its parts alike and `color` tells them apart; declare one of the two."
         )
-    shading = _enum_value(getattr(layer, "shading", None))
+    shading = enum_value(getattr(layer, "shading", None))
     if shading and mark != "heatmap":
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `shading` sets how a heatmap fills its cells, and this layer paints none."
@@ -137,7 +138,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"heatmap layer reading {used.output!r}: `shading: gouraud` blends the colour between values, so there are no cells for an `outline` to trace and no values in a `triangle`'s masked half to blend toward."
         )
-    color_range = _enum_value(getattr(layer, "color_range", None))
+    color_range = enum_value(getattr(layer, "color_range", None))
     if color_range and mark != "heatmap":
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `color_range` sets what a heatmap's colour scale spans, and this layer paints no cells."
@@ -155,9 +156,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
                 f"{mark} layer reading {used.output!r}: `{slot}` shapes the key entry of the layer's `label`, and this layer keys no artist by a label of its own."
             )
     if label_used is not None:
-        kwargs["label"] = _PrintedLabel(
-            str(label), _resolve_layer(_UsedOnly(label_used), "cartesian", base_dir, planned=planned)
-        )
+        kwargs["label"] = PrintedLabel(str(label), resolve_layer(UsedOnly(label_used), "cartesian", base_dir, planned=planned))
     if legend_marker and mark != "line":
         raise ValueError(
             f"{mark} layer reading {used.output!r}: `legend_marker` keys a `line` layer by its marker without the line, and a {mark} has no line to leave out."
@@ -194,7 +193,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         "cmap_declared": bool(getattr(style, "colormap", None)),
         "transform": getattr(layer, "transform", None),
         "ref_transform": getattr(used, "transform", None),
-        "sel": _sel_dict(used),
+        "sel": plain_sel(used),
         "triangle": str(triangle) if triangle else None,
         **({"shading": shading} if shading else {}),
         **({"color_range": color_range} if color_range not in (None, "drawn") else {}),
@@ -221,7 +220,7 @@ def _display_scale(scale, container, name, where: str, absent: bool = False) -> 
                 f"{where}: {name!r} is {source!r} by its declaration, which does not convert to {target!r}."
             ) from None
 
-    unit, factor, origin = _enum_value(scale.unit), scale.factor, scale.origin
+    unit, factor, origin = enum_value(scale.unit), scale.factor, scale.origin
     if (unit is None) == (factor is None) and (unit is not None or origin is None):
         raise ValueError(f"{where}: state the `unit` to show or a `factor`, one of the two, or an `origin`.")
     if factor is not None and not float(factor) > 0:
@@ -254,7 +253,8 @@ def _resolve_display(used, enc, mark, values, container, base_dir) -> dict:
     """
     from tvbo.run.results.units import declaring_container
     from tvbo.specify.records import keyed_items
-    from tvbo.specify.sources.dataref import names_a_network, reference_text
+    from tvbo.specify.sources.files import names_a_network
+    from tvbo.specify.sources.references import reference_text
 
     declaring = declaring_container(container, base_dir) if container else None
     absent = not container and not names_a_network(used, base_dir)
@@ -292,7 +292,7 @@ def _value_channel(mark, panel_kind, enc) -> str | None:
     return "y"
 
 
-def _default_label(layer, channel, fallback="") -> str:
+def default_label(layer, channel, fallback="") -> str:
     """The label a panel that declares none prints on *channel*: the name the resolved *layer* encodes there, or *fallback*, with the factor it is displayed at before it (`1000 × K`) where no unit says what it is displayed in."""
     text, shown = layer[channel] or fallback, layer["display"].get(channel)
     return f"{shown['factor']:g} × {text}" if text and shown and "unit" not in shown and shown["factor"] != 1 else text
@@ -312,7 +312,7 @@ def _shown_unit(layer, channel, values: bool, base_dir) -> str | None:
     return unit_of(declaring_container(layer["container"], base_dir), name)
 
 
-def _label_units(drawables, unit_format: str | None, base_dir) -> None:
+def label_units(drawables, unit_format: str | None, base_dir) -> None:
     """Put the unit of what each axis and colour bar shows behind its label, in place, across panels, insets and grid cells: the theme's ``unit_format`` of the unit's symbol, from the first layer drawn on the axis (:func:`_shown_unit`). An empty label stays empty, and each label of a custom drawer takes the unit of the first layer that encodes its channel. The layers a custom drawer is handed carry the same text as ``unit_text``, by channel, for the axes the drawer makes itself."""
     from tvbo.specify.units import unit_to_symbol
 
@@ -344,7 +344,7 @@ def _label_units(drawables, unit_format: str | None, base_dir) -> None:
         second = next((layer for layer in layers if layer.get("twin")), None)
         for labels in (twin["axopts"], twin["post"]) if twin else ():
             write(labels, "ylabel", second, "y", True)
-        _label_units(drawable["insets"], unit_format, base_dir)
+        label_units(drawable["insets"], unit_format, base_dir)
 
 
 def _frame_role(layer, animation) -> str | None:
@@ -360,5 +360,5 @@ def _frame_role(layer, animation) -> str | None:
     return str(declared) if declared else None
 
 
-_SHARED_SCALE = tuple(_COLORBAR_PANEL_DIRECTIVES[a] for a in (*_SCALE_ATTRS, "center"))
+SHARED_SCALE = tuple(COLORBAR_PANEL_DIRECTIVES[a] for a in (*SCALE_ATTRS, "center"))
 """What a member of a ``share_color`` group declares for the whole group, in the names a colour bar's options and a heatmap layer's style both carry: a colour bar any of them, a heatmap layer its ``colormap`` and, in ``style.opts``, its two ends and ``center``."""

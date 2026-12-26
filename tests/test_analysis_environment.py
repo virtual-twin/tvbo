@@ -16,8 +16,9 @@ import yaml
 
 from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.digests import source_digests
-from tvbo.run.analysis.execute import _dref, run_analysis
+from tvbo.run.analysis.execute import run_analysis
 from tvbo.specify.datamodel import Analysis, ProcedureStep
+from tvbo.specify.sources import result_records
 
 TOY = """\
 import numpy as np
@@ -129,7 +130,7 @@ def test_chained_library_calls_run_in_the_declared_environment(study):
     assert ds["observation__total"].dims == ("node",)
     assert sorted(v for v in ds.data_vars) == ["observation__total"]
     assert _log(study).read_text() == "params\nrun\n"
-    record = yaml.safe_load(_dref.sidecar_path(path).read_text())
+    record = yaml.safe_load(result_records.sidecar_path(path).read_text())
     assert record["environment"] == {"environment_type": "venv", "dataLocation": str(study / "sourcedata" / "toy-env")}
     assert record["procedure"]["steps"]["activity"]["callable"] == "toycomp.run"
 
@@ -241,7 +242,7 @@ def test_an_image_named_by_a_tag_alone_cannot_be_told_unchanged(study):
     assert source_digests(tagged, study) == {"environment": None}
     path = container_path("tagged", study / "derivatives" / "tvbo")
     xr.Dataset({"observation__x": xr.DataArray(1.0)}).to_netcdf(path, engine="h5netcdf")
-    _dref.sidecar_path(path).write_text("declaration_digest: abc\n")
+    result_records.sidecar_path(path).write_text("declaration_digest: abc\n")
     assert _stale(tagged, study) == [
         "tagged: its source environment is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
     ]
@@ -306,8 +307,8 @@ def test_the_peak_is_never_below_the_baseline_the_driver_read(study, monkeypatch
     """The peak sampled from outside misses what the driver grows after its last sample, so the driver's own high-water mark at its end keeps the peak at or above the baseline it read itself."""
     import tvbo.run.runtimes.environment as environment
 
-    sampled = environment._run
-    monkeypatch.setattr(environment, "_run", lambda *args: sampled(*args) and 1)
+    sampled = environment.run_command
+    monkeypatch.setattr(environment, "run_command", lambda *args: sampled(*args) and 1)
     ds, _ = _run(_analysis(study, timing={"warmup": 0, "repeats": 1}), study)
     assert 0 < float(ds["observation__timing__baseline_memory"]) <= float(ds["observation__timing__peak_memory"])
 

@@ -78,13 +78,13 @@ def no_curated_network_with(entities: dict[str, str]) -> str:
         held = f"no curated network is of the atlas {atlas!r}" + (
             f"; the closest curated atlases are: {', '.join(close)}" if close else ""
         )
-    return f"No curated network has the BIDS entities {_spelled(entities)}; {held}."
+    return f"No curated network has the BIDS entities {spelled_name(entities)}; {held}."
 
 
 def _several_curated_networks_with(entities: dict[str, str], found: list[Path]) -> str:
     """The refusal of a lookup of BIDS *entities* that the curated networks *found* all carry, naming each by its IRI and the entities that tell them apart with the values they take, ``none`` for a network whose file name carries no such entity."""
     return (
-        f"Several curated networks have the BIDS entities {_spelled(entities)}, told apart by {told_apart(found)}: "
+        f"Several curated networks have the BIDS entities {spelled_name(entities)}, told apart by {told_apart(found)}: "
         f"{_iris(found)}; state a further entity of the one meant, or name it by its `iri`."
     )
 
@@ -94,7 +94,7 @@ def _iris(sidecars: list[Path]) -> str:
     return ", ".join(record_iri(NETWORK_DIR.name, f) for f in sidecars)
 
 
-def _spelled(entities: dict[str, str]) -> str:
+def spelled_name(entities: dict[str, str]) -> str:
     """BIDS *entities* as a file name spells them, ``atlas-Lobar, rec-dTOR``, and an entity given as ``None`` as ``no seg-``."""
     return ", ".join(f"no {key}-" if value is None else f"{key}-{value}" for key, value in entities.items())
 

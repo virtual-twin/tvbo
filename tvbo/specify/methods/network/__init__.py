@@ -11,18 +11,18 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import numpy as np
 from pydantic import model_validator
 
-from tvbo import _configure_jax_backend as _cfg_jax
+from tvbo import configure_jax_backend as _cfg_jax
 from tvbo.explore.database import (
     record_name,
 )
 from tvbo.explore.database.networks import (
     no_curated_network_at,
 )
-from tvbo.specify.methods._runtime import Shared, _dm
+from tvbo.specify.methods._runtime import Shared, datamodel_module
 from tvbo.specify.methods.network.atlases import AtlasRegions
 from tvbo.specify.methods.network.bids import (
     BidsFiles,
-    _parcellation_spec,
+    parcellation_spec,
 )
 from tvbo.specify.methods.network.catalogue import (
     Catalogue,
@@ -31,14 +31,14 @@ from tvbo.specify.methods.network.delays import Delays
 from tvbo.specify.methods.network.drawn import Drawn
 from tvbo.specify.methods.network.edges import (
     EdgeList,
-    _is_template_edge,
-    _two_sources,
+    is_template_edge,
+    two_sources,
 )
 from tvbo.specify.methods.network.generated import Generated
 from tvbo.specify.methods.network.layers import (
     Layers,
     LazyMaterializationWarning,
-    _resident_form,
+    resident_form,
 )
 from tvbo.specify.methods.network.nodes import (
     NodeList,
@@ -47,8 +47,8 @@ from tvbo.specify.methods.network.references import References
 from tvbo.specify.methods.network.selection import NodeSelection
 from tvbo.specify.methods.network.sources import (
     Sources,
-    _backfill_name_from_iri,
-    _network_ref_string,
+    backfill_name_from_iri,
+    network_ref_string,
 )
 from tvbo.specify.methods.network.transforms import Transforms
 from tvbo.specify.methods.network.trials import (
@@ -130,28 +130,28 @@ class NetworkMethods(
                 raise FileNotFoundError(no_curated_network_at(iri))
             beside = next((slot for slot in ("data_file", "edge_matrix_files", "bids_dir") if data.get(slot)), None)
             if beside:
-                raise ValueError(_two_sources(f"`iri: {iri}`", f"`{beside}: {data[beside]}`"))
+                raise ValueError(two_sources(f"`iri: {iri}`", f"`{beside}: {data[beside]}`"))
             data["data_file"] = path
         if isinstance(data.get("parcellation"), str):
-            data["parcellation"] = _parcellation_spec(data["parcellation"])
+            data["parcellation"] = parcellation_spec(data["parcellation"])
         if isinstance(data.get("edge_matrix_files"), list):
             data["edge_matrix_files"] = [{"path": e} if isinstance(e, str) else e for e in data["edge_matrix_files"]]
         if isinstance(data.get("parcellation"), dict):
             parc = data["parcellation"] = dict(data["parcellation"])
             if parc.get("iri") and not parc.get("atlas"):
                 parc["atlas"] = {"name": record_name(parc["iri"], "BrainAtlas")}
-            _backfill_name_from_iri(parc, "BrainAtlas", nested_key="atlas")
+            backfill_name_from_iri(parc, "BrainAtlas", nested_key="atlas")
         if isinstance(data.get("tractogram"), dict):
             data["tractogram"] = dict(data["tractogram"])
-            _backfill_name_from_iri(data["tractogram"])
+            backfill_name_from_iri(data["tractogram"])
         resolve_edge_var_aliases(data.get("edges"))
         resolve_edge_var_aliases(data.get("edge_template"))
         if isinstance(data.get("dynamics"), dict):
-            from tvbo.specify.sources.yaml_loader import _resolve_dynamics_aliases
+            from tvbo.specify.sources.yaml_loader import resolve_dynamics_aliases
 
             for member in data["dynamics"].values():
                 if isinstance(member, dict):
-                    _resolve_dynamics_aliases(member)
+                    resolve_dynamics_aliases(member)
         return data
 
     def model_post_init(self, context) -> None:
@@ -258,7 +258,7 @@ class NetworkMethods(
             labels = [f"node_{i}" for i in range(n_nodes)]
 
         # Create explicit nodes (cheap - only N objects)
-        nodes = [_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)]
+        nodes = [datamodel_module().Node(id=i, label=labels[i]) for i in range(n_nodes)]
 
         # Build the network with nodes only - matrices stored separately for performance
         instance = cls(
@@ -323,7 +323,7 @@ class NetworkMethods(
         Network
             Self (for chaining).
         """
-        weights = _resident_form(weights)
+        weights = resident_form(weights)
         n_nodes = weights.shape[0]
 
         self.set_array("edges/weight", weights)
@@ -336,7 +336,7 @@ class NetworkMethods(
 
         # Update nodes if labels provided
         if labels is not None:
-            self.nodes = [_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)]
+            self.nodes = [datamodel_module().Node(id=i, label=labels[i]) for i in range(n_nodes)]
 
         return self
 
@@ -559,9 +559,9 @@ class NetworkMethods(
     def __setattr__(self, name: str, value: Any) -> None:
         # Accept Network objects for parent_network
         if name == "parent_network" and value is not None:
-            if isinstance(value, _dm().Network):
+            if isinstance(value, datamodel_module().Network):
                 object.__setattr__(self, "_parent_network_obj", value)
-                value = _network_ref_string(value)
+                value = network_ref_string(value)
 
         super_setattr = super().__setattr__
 
@@ -626,7 +626,7 @@ class NetworkMethods(
         from tvbo.specify.sources.origin import as_written
 
         with as_written():
-            ref = _dm().Network(data_file=data_file)
+            ref = datamodel_module().Network(data_file=data_file)
         for key, value in keyed_items(getattr(self, "coupling", None), "coupling"):
             ref.coupling[key] = value
         if getattr(self, "transforms", None):
@@ -636,7 +636,7 @@ class NetworkMethods(
             ref.edges = [
                 edge
                 for edge in self.edges
-                if _is_template_edge(edge)
+                if is_template_edge(edge)
                 and getattr(edge, "producer", None) is None
                 and (getattr(edge, "used", None) is None or str(edge.label) in unread)
             ]

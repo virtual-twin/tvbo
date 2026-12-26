@@ -19,8 +19,8 @@ jax.config.update("jax_enable_x64", True)
 
 from tvbo.generate.backends.tvboptim.axes import observation_dims
 from tvbo.generate.backends.tvboptim.reductions import (
-    _assert_transient_on_sample_grid,
     assert_measured_window_is_stable,
+    assert_transient_on_sample_grid,
     resolve_reduction,
     streaming_post_eval_plan,
 )
@@ -418,13 +418,13 @@ def test_the_refusal_names_the_consumer_that_will_emit(kind):
     Checked against the guard rather than through a resolved observation because building a partitioned one needs a produced gather table, and what is under test is which consumer the message names — telling a modeller their wave detector is misaligned as a "monitor" sends them looking through an observation they do not have.
     """
     with pytest.raises(ValueError, match=f"{kind} samples"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
 
 
 def test_an_aligned_settle_passes_whatever_the_consumer():
     """The guard is silent where the settle spans whole samples, so it cannot be what refuses a valid recipe."""
     for kind in ("monitor", "wave"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
 
 
 def test_an_optimization_that_re_times_the_scan_is_refused():

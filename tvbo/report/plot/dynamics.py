@@ -26,7 +26,7 @@ def _latex_label(dim, dynamics):
     return f"${sp.latex(expr)}$"
 
 
-def _resolve(dim, dynamics):
+def resolve(dim, dynamics):
     """Parse ``dim`` and substitute derived vars/parameters → expression in state vars only.
 
     Returns ``(latex_label, expr)``.
@@ -65,7 +65,7 @@ def _resolve(dim, dynamics):
     return _latex_label(dim, dynamics), expr
 
 
-def _evaluator(expr, dynamics):
+def rhs_evaluator(expr, dynamics):
     """Lambdify an expression over state variables and time."""
     state_syms = [sp.Symbol(n) for n in dynamics.state_variables]
     t_sym = sp.Symbol("t")
@@ -153,7 +153,7 @@ def _kind_timeseries(dynamics, resolved, trials, time, ax, cmap, alpha, lw):
 
     colors, _ = _trial_colors(len(trials), cmap)
     for d_idx, (label, expr) in enumerate(resolved):
-        evaluator = _evaluator(expr, dynamics)
+        evaluator = rhs_evaluator(expr, dynamics)
         for t_idx, traj in enumerate(trials):
             bsplot.timeseries.plot_ts(
                 axes[d_idx],
@@ -187,14 +187,14 @@ def _kind_phase(dynamics, resolved, trials, time, ax, cmap, alpha, lw, show_ic, 
     else:
         fig = ax.figure
 
-    evaluators = [_evaluator(expr, dynamics) for _, expr in resolved]
+    evaluators = [rhs_evaluator(expr, dynamics) for _, expr in resolved]
     labels = [lbl for lbl, _ in resolved]
     n_trials = len(trials)
     cm = plt.colormaps[cmap]
 
     if color_by is not None:
-        _, color_expr = _resolve(color_by, dynamics)
-        ce = _evaluator(color_expr, dynamics)
+        _, color_expr = resolve(color_by, dynamics)
+        ce = rhs_evaluator(color_expr, dynamics)
         color_vals = np.array([float(ce(traj[:1], time[:1])[0]) for traj in trials])
         color_label = _latex_label(color_by, dynamics)
     elif n_trials > 1:
@@ -475,7 +475,7 @@ def _kind_phaseplane(
 # Public API
 
 
-_KINDS = ("auto", "timeseries", "phase", "vectorfield", "phaseplane")
+KINDS = ("auto", "timeseries", "phase", "vectorfield", "phaseplane")
 
 
 def plot_dynamics(
@@ -549,8 +549,8 @@ def plot_dynamics(
     -------
     matplotlib.figure.Figure
     """
-    if kind not in _KINDS:
-        raise ValueError(f"kind must be one of {_KINDS}, got {kind!r}")
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
 
     ax_given = ax is not None
     state_names = list(dynamics.state_variables)
@@ -565,7 +565,7 @@ def plot_dynamics(
     if kind == "auto":
         kind = "timeseries" if len(dims) == 1 else "phase"
 
-    resolved = [_resolve(d, dynamics) for d in dims]
+    resolved = [resolve(d, dynamics) for d in dims]
 
     if kind == "vectorfield":
         fig = _kind_vectorfield(

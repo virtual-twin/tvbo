@@ -21,7 +21,7 @@ from scipy.cluster.hierarchy import dendrogram, linkage
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures.containers import reading_containers
-from tvbo.report.figures.panels import _resolve_drawable
+from tvbo.report.figures.panels import resolve_drawable
 from tvbo.report.figures.script import render, render_code
 from tvbo.report.figures.workflow import _panel_bindings
 
@@ -47,7 +47,7 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study holding ``clustering`` (the matrix in leaf order, its tree, and the gallery's groups in leaf order), ``unordered`` (the matrix in the units' own order), ``groups`` (each unit's group in the units' own order), ``split`` (a group whose rows are apart), ``partial`` (groups for three units of five) and ``maps`` (one trace per unit, the unit axis bare)."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
@@ -248,14 +248,14 @@ def test_a_row_the_groups_hold_no_group_for_is_refused(study):
 
 def test_a_faceted_grid_draws_one_cell_per_label_each_selecting_and_titled_by_it(study):
     """Without groups the cells follow the bare axis's positions, each selecting one and titled by it."""
-    cells = _resolve_drawable(_gallery(), "g", study)["insets"]
+    cells = resolve_drawable(_gallery(), "g", study)["insets"]
     assert [c["layers"][0]["sel"] for c in cells] == [{"unit": u} for u in range(5)]
     assert [c["axopts"]["title"] for c in cells] == ["0", "1", "2", "3", "4"]
 
 
 def test_the_cells_follow_the_groups_and_each_group_starts_a_row(study):
     """Groups of 2 and 3 cells at two to a row: the first group fills row 0, the second wraps from row 1 into row 2."""
-    cells = _resolve_drawable(_gallery(_gallery_groups()), "g", study)["insets"]
+    cells = resolve_drawable(_gallery(_gallery_groups()), "g", study)["insets"]
     assert [c["layers"][0]["sel"]["unit"] for c in cells] == LEAVES
     tops = sorted({round(c["bounds"][1], 9) for c in cells}, reverse=True)
     rows = [tops.index(round(c["bounds"][1], 9)) for c in cells]
@@ -291,21 +291,21 @@ def test_the_bands_of_two_groups_stand_the_declared_gap_apart(study):
 def test_a_gallery_whose_groups_miss_a_label_of_the_layer_is_refused(study):
     """Groups for three of five units would drop two cells."""
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`groups`"):
-        _resolve_drawable(_gallery(_groups("partial")), "g", study)
+        resolve_drawable(_gallery(_groups("partial")), "g", study)
 
 
 def test_a_facet_beside_two_layers_is_refused(study):
     """A facet splits one layer; with two, which one it splits is not said."""
     layer = P.Layer(used=P.DataRef(analysis="maps", output="v"), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`facet`.*one layer"):
-        _resolve_drawable(_gallery(layers=[layer, layer]), "g", study)
+        resolve_drawable(_gallery(layers=[layer, layer]), "g", study)
 
 
 def test_a_layer_selecting_along_the_facet_already_is_refused(study):
     """A layer that already picks one unit has no units left to split into cells."""
     layer = P.Layer(used=P.DataRef(analysis="maps", output="v", sel={"unit": 1}), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*selects"):
-        _resolve_drawable(_gallery(layers=[layer]), "g", study)
+        resolve_drawable(_gallery(layers=[layer]), "g", study)
 
 
 def test_a_title_on_the_cell_template_of_a_faceted_grid_is_refused(study):
@@ -313,7 +313,7 @@ def test_a_title_on_the_cell_template_of_a_faceted_grid_is_refused(study):
     panel = _gallery()
     panel.cell.title = "unit"
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`title`"):
-        _resolve_drawable(panel, "g", study)
+        resolve_drawable(panel, "g", study)
 
 
 def test_groups_without_a_facet_are_refused(study):
@@ -321,7 +321,7 @@ def test_groups_without_a_facet_are_refused(study):
     panel = _gallery(_gallery_groups())
     panel.grid.facet = None
     with pytest.raises(ValueError, match=r"grid panel 'g'.*`groups`.*`facet`"):
-        _resolve_drawable(panel, "g", study)
+        resolve_drawable(panel, "g", study)
 
 
 def test_a_gallery_whose_container_is_missing_draws_its_placeholder(study):
@@ -336,7 +336,7 @@ def test_a_gallery_whose_container_is_missing_without_a_placeholder_says_so(stud
     """Without a placeholder the missing container is named in the refusal."""
     layer = P.Layer(used=P.DataRef(analysis="not_run", output="v"), encoding=P.Encoding(x="t"))
     with pytest.raises(ValueError, match=r"grid panel 'g'.*not on disk"):
-        _resolve_drawable(_gallery(layers=[layer]), "g", study)
+        resolve_drawable(_gallery(layers=[layer]), "g", study)
 
 
 # ------------------------------------------------------------------ the workflow
@@ -354,7 +354,7 @@ def test_the_tree_the_groups_and_the_gallery_groups_are_inputs_of_the_render():
 
 def _write(study, name, ds):
     """Write *ds* as the container of the analysis *name* of *study*."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds.to_netcdf(analysis_container_path(study_path("results", root=study), name), engine="h5netcdf")

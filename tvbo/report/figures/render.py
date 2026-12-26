@@ -42,9 +42,9 @@ def figure_image(figure, out_dir: Path, base_dir: Path):
 
 def figure_still(figure, image: Path) -> Path | None:
     """The PNG an animated *figure* that declares a ``still`` frame writes beside its movie *image*, or ``None`` when it writes none."""
-    from tvbo.report.figures.script import _animation
+    from tvbo.report.figures.script import animation_slots
 
-    animation = _animation(figure)
+    animation = animation_slots(figure)
     return image.with_suffix(".png") if animation and animation["still"] is not None else None
 
 
@@ -63,7 +63,7 @@ def register_figure_code(base: Path) -> None:
 def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Path] | None = None) -> list[Path]:
     """Emit + run each figure's render script and return the written images.
 
-    The single home for the per-figure render loop, shared by the ``tvbo figure render`` command and by a study run (which renders a study's figures after its experiments, so one command closes the replication loop). ``base_dir`` is the study root each layer's ``used`` IRI resolves against, whose results directory holds the containers; ``origins`` overrides it per figure, for a record ``!include``d from another study (see :func:`tvbo.cli.figures.figure_origins`).
+    The single home for the per-figure render loop, shared by the ``tvbo figure render`` command and by a study run (which renders a study's figures after its experiments, so one command closes the replication loop). ``base_dir`` is the study root each layer's ``used`` IRI resolves against, whose results directory holds the containers; ``origins`` overrides it per figure, for a record ``!include``d from another study (see :func:`tvbo.report.figures.origins.figure_origins`).
 
     Every figure is attempted before anything is raised, so one broken declaration reports itself alongside the others rather than hiding the thirteen behind it; the run still fails, naming all of them. A figure's previous image (and an animation's still) is removed before it renders, so a figure that fails has no image at all rather than the last run's.
 

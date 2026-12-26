@@ -22,7 +22,7 @@ from tvbo.run.analysis.mapping import cell_value
 from tvbo.run.analysis.sweeps import swept_axes
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources.dataref import file_iri
+from tvbo.specify.sources.files import file_iri
 
 WORKDIR = "workdir"
 """The placeholder every template may use for the evaluation's working directory."""
@@ -88,14 +88,14 @@ def render_command(analysis, kwargs: dict) -> dict:
 
         if slot_of(slot_of(analysis, "execution"), "timing") is None:
             fresh()
-            _run(where, argv, workdir, log)
+            run_command(where, argv, workdir, log)
             return read()
         from tvbo.run.timing import NULL_PART, RunTiming
 
         timing, peaks = RunTiming.declared(analysis), {PART: [], NULL_PART: []}
 
         def time_part(part: str, process: list[str], result) -> None:
-            timing.run(part, lambda _: peaks[part].append(_run(where, process, workdir, log)), fresh, result)
+            timing.run(part, lambda _: peaks[part].append(run_command(where, process, workdir, log)), fresh, result)
 
         if slot_of(command, "null_argv"):
             time_part(NULL_PART, _process_argv(where, command, values, paths + [str(workdir)], "null_argv"), lambda _: {})
@@ -265,7 +265,7 @@ def _process_argv(where: str, command, values: dict, paths: list[str], slot: str
     if not argv:
         raise ValueError(f"{where}: the command's `{slot}` is empty; its first entry is the program.")
     if image is None:
-        return [_program(where, argv[0]), *argv[1:]]
+        return [found_program(where, argv[0]), *argv[1:]]
     binds = [_fill(where, str(bind), values) for bind in as_list(slot_of(command, "binds"))]
     return container_argv(where, _fill(where, str(image), values), argv, paths, binds)
 
@@ -283,7 +283,7 @@ def container_argv(where: str, image: str, argv: list[str], paths: list[str], bi
     return [runtime, "exec", *(flag for bind in mounts for flag in ("--bind", bind)), image, *argv]
 
 
-def _program(where: str, program: str) -> str:
+def found_program(where: str, program: str) -> str:
     """The program a command runs: a path that exists, or a name found on ``PATH``."""
     found = (program if Path(program).is_file() else None) if "/" in program else shutil.which(program)
     if found is None:
@@ -291,7 +291,7 @@ def _program(where: str, program: str) -> str:
     return found
 
 
-def _run(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
+def run_command(where: str, argv: list[str], workdir: Path, log: Path, failure: str | None = None) -> int:
     """One evaluation: the process run to its exit in *workdir*, its standard output kept in *log* and its standard error beside it, with the suffix ``.err``, and the peak resident set size of its largest process in bytes (:class:`tvbo.run.timing.ProcessPeak`); refused with the end of what it printed when its status is not zero, as the command's exit or, given *failure*, as that failing."""
     with open(log, "w+b") as out, open(log.with_suffix(".err"), "w+b") as err:
         from tvbo.run.timing import ProcessPeak

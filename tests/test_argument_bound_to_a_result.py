@@ -18,9 +18,13 @@ import xarray as xr
 from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
-from tvbo.run import study as study_run
+from tvbo.run.study.analyses import warn_stale_analyses
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.run import run_study
+from tvbo.run.study.selection import in_dependency_order, runtime_experiment, select_experiments
 from tvbo.specify.elaboration.references import result_dependencies
-from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.result_records import sidecar_path
 from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
@@ -123,7 +127,7 @@ def _kit(spec, kit):
 
 def _experiment(spec, experiment_id=1):
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, str(experiment_id))[0])
+    return runtime_experiment(study, select_experiments(study, str(experiment_id))[0])
 
 
 def test_a_bound_scalar_renders_the_code_its_literal_renders(tmp_path):
@@ -292,7 +296,7 @@ def test_a_run_of_the_study_orders_each_experiment_after_the_one_it_reads(tmp_pa
     reads_one = {**_BOUND, "s_start": "{used: {experiment: 1, output: observation__x_scaled}}"}
     spec = _study(tmp_path, _EXPERIMENT.format(id=2, **reads_one) + _EXPERIMENT.format(id=1, **_LITERAL))
     study = SimulationStudy.from_file(str(spec))
-    assert [e.id for e in study_run.in_dependency_order(study_run.select_experiments(study))] == [1, 2]
+    assert [e.id for e in in_dependency_order(select_experiments(study))] == [1, 2]
 
 
 _READS_ONE = """
@@ -331,10 +335,8 @@ def test_a_whole_run_refuses_an_experiment_that_reads_an_analysis_run_after_the_
         tmp_path, _EXPERIMENT.format(id=2, **_BOUND) + _EXPERIMENT.format(id=1, **_LITERAL), _READS_ONE, containers=False
     )
     study = SimulationStudy.from_file(str(spec))
-    with pytest.raises(
-        study_run.StudyRunError, match=r"Experiment 2 reads analysis 'search', which reads an experiment's result"
-    ):
-        study_run.run_study(study, str(spec), figures=False)
+    with pytest.raises(StudyRunError, match=r"Experiment 2 reads analysis 'search', which reads an experiment's result"):
+        run_study(study, str(spec), figures=False)
     assert not study_path("results", root=tmp_path).exists()
 
 
@@ -401,13 +403,13 @@ def test_a_source_in_another_unit_than_the_argument_is_refused(tmp_path):
 @pytest.mark.parametrize("spelling", ["7", "exp-7"])
 def test_a_kit_renders_on_the_node_an_experiment_whose_bound_source_is_per_subject(tmp_path, spelling):
     """Exp 7 is saved as one shard per subject, so the value is the running subject's and no script frozen before a subject runs can hold it, however the recipe spells Exp 7."""
-    from tvbo.cli.workflow import _binds_per_subject
+    from tvbo.run.workflow.kit.refusals import binds_per_subject
 
     bound = {**_BOUND, "s_start": f"{{used: {{experiment: {spelling}, output: observation__l_s}}}}"}
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **bound))
-    assert not _binds_per_subject(_experiment(spec))
+    assert not binds_per_subject(_experiment(spec))
     _shard_per_subject(tmp_path)
-    assert _binds_per_subject(_experiment(spec))
+    assert binds_per_subject(_experiment(spec))
 
 
 def test_a_partial_run_names_the_experiments_that_read_what_it_recomputed(tmp_path, caplog):
@@ -428,7 +430,7 @@ def test_a_partial_run_names_the_experiments_that_read_what_it_recomputed(tmp_pa
         )
     study = SimulationStudy.from_file(str(spec))
     with caplog.at_level("WARNING", logger="tvbo.run.study"):
-        study_run.warn_stale_analyses([], str(spec), None, experiments={"1"}, records=study.experiments)
+        warn_stale_analyses([], str(spec), None, experiments={"1"}, records=study.experiments)
     assert "2 experiment(s) read a result this run re-computed and were NOT re-run: 2, 4." in caplog.text
 
 
@@ -519,9 +521,9 @@ def test_the_run_order_keeps_the_declared_order_where_nothing_forces_it(monkeypa
     reads = {0: ["4"], 3: ["2"]}
     monkeypatch.setattr(references, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
     records = [SimpleNamespace(id=i) for i in range(5)]
-    assert [r.id for r in study_run.in_dependency_order(records)] == [1, 2, 3, 4, 0]
+    assert [r.id for r in in_dependency_order(records)] == [1, 2, 3, 4, 0]
     named = [SimpleNamespace(id=3), SimpleNamespace(id=2), SimpleNamespace(id=1, name="2")]
-    assert [r.id for r in study_run.in_dependency_order(named)] == [2, 3, 1]
+    assert [r.id for r in in_dependency_order(named)] == [2, 3, 1]
 
 
 def test_an_experiment_of_another_study_is_not_one_of_this_studys(tmp_path):

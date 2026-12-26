@@ -31,7 +31,7 @@ from tvbo.generate.printing.code import render_expression
 assert 'experiment' in context.keys(), "experiment required for stimulus template"
 
 from tvbo.specify.elaboration.stimuli import active_stimulus_events
-from tvbo.generate.backends.tvboptim.literals import _shape_ndim
+from tvbo.generate.backends.tvboptim.literals import shape_ndim
 from tvbo.generate.printing.template_helpers import docstring_text
 stimulus_events = active_stimulus_events(experiment)
 driven = [str(event.name) for event in stimulus_events]
@@ -67,7 +67,7 @@ def param_default(pobj, fallback=0.0):
     """An event parameter's default as code: its value, repeated once per node where its declared shape is per node, so a sweep, a fit or a gradient can write each node's value."""
     value = fallback if pobj is None or pobj.value is None else float(pobj.value)
     shape = str(getattr(pobj, 'shape', None) or '')
-    return f"jnp.full(({n_nodes},), {value})" if _shape_ndim(shape) == 1 and 'n_nodes' in shape else f"{value}"
+    return f"jnp.full(({n_nodes},), {value})" if shape_ndim(shape) == 1 and 'n_nodes' in shape else f"{value}"
 
 def stim_jaxcode(expr, param_names=None):
     """Render event equation to JAX code via SymPy parsing."""

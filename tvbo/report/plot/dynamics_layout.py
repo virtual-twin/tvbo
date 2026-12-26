@@ -32,7 +32,7 @@ def _parameter_values_from_result(result, n_values):
 
 
 def _plot_parameter_sweep_timeseries(dynamics, panel, ax, cache):
-    from tvbo.report.plot.dynamics import _evaluator, _resolve
+    from tvbo.report.plot.dynamics import resolve, rhs_evaluator
 
     parameter = panel.get("parameter") or panel.get("ICS")
     if parameter is None:
@@ -41,8 +41,8 @@ def _plot_parameter_sweep_timeseries(dynamics, panel, ax, cache):
     dims = _coerce_dims(panel)
     if not dims:
         dims = (next(iter(dynamics.state_variables)),)
-    resolved = [_resolve(dim, dynamics) for dim in dims]
-    evaluators = [_evaluator(expr, dynamics) for _, expr in resolved]
+    resolved = [resolve(dim, dynamics) for dim in dims]
+    evaluators = [rhs_evaluator(expr, dynamics) for _, expr in resolved]
 
     values = panel.get("values")
     if values is None:
@@ -113,10 +113,10 @@ def render_dynamics_panel(dynamics, panel, ax, cache):
     Raises:
         ValueError: If `kind` is not one of the supported panel kinds.
     """
-    from tvbo.report.plot.dynamics import _KINDS, plot_dynamics
+    from tvbo.report.plot.dynamics import KINDS, plot_dynamics
 
     kind = panel.get("kind", "timeseries")
-    if kind in _KINDS:
+    if kind in KINDS:
         dims = _coerce_dims(panel)
         kwargs = {
             k: v

@@ -14,7 +14,8 @@ from tvbo.run.results.experiment import ExperimentResult
 from tvbo.run.results.exploration import ExplorationResult
 from tvbo.run.results.observations import ObservationResult
 from tvbo.run.results.simulation import SimulationResult
-from tvbo.specify.sources.dataref import output_array, resolve_dim
+from tvbo.specify.sources.labelled import resolve_dim
+from tvbo.specify.sources.result_records import output_array
 
 xr = pytest.importorskip("xarray")
 

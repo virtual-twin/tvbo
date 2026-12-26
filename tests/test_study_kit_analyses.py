@@ -17,10 +17,12 @@ from typer.testing import CliRunner
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.cli import app
-from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
 from tvbo.report.figures import workflow as fw
 from tvbo.run.analysis.container import container_path
-from tvbo.run.study import results_root
+from tvbo.run.study.options import results_root
+from tvbo.run.workflow.kit.files import stage_reference_containers
+from tvbo.run.workflow.kit.names import STUDY_SPEC
+from tvbo.run.workflow.kit.written import render_template
 
 pytestmark = pytest.mark.backend_jax
 
@@ -181,14 +183,14 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "result_stem": "exp-2_result",
         "axes": [],
     }
-    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in _rule(smk, "exp_2")
 
 
 def test_an_analysis_the_kit_runs_is_not_staged(tmp_path):
     """Its rule writes the container where the experiment reads it, so there is nothing to copy from the authoring tree."""
     reader = SimpleNamespace(id=2, network=None, referenced_analyses=lambda: ["mean"], _source_file=None)
-    assert _stage_reference_containers(reader, tmp_path, made={"mean": "ana-mean_result.h5"}) == []
+    assert stage_reference_containers(reader, tmp_path, made={"mean": "ana-mean_result.h5"}) == []
 
 
 KIT_MEAN = {
@@ -489,7 +491,7 @@ def test_an_analysis_running_in_its_own_venv_is_not_shadowed_by_the_kit_requirem
 
 def test_a_rule_keeps_the_profile_account_and_only_an_experiment_caps_its_batch_on_retry():
     """An empty account leaves the profile's; a GPU experiment keeps its host memory and caps the on-device batch it reads from ``TVBO_NVMAP_MAX``, while a GPU analysis, which reads no cap, raises its memory instead."""
-    from tvbo.run.workflow import rule_resources
+    from tvbo.run.workflow.resources import rule_resources
 
     assert "slurm_account" not in rule_resources({"account": ""})
     gpu = {"gres": "gpu:1", "mem": "8G"}
@@ -500,7 +502,7 @@ def test_a_rule_keeps_the_profile_account_and_only_an_experiment_caps_its_batch_
 
 def test_a_gather_of_cells_holding_any_gres_runs_on_the_host():
     """The gather reads cells back and computes nothing, so it holds none of a ``gres`` rule's allocation, a GPU's or any other, beyond its time and account."""
-    from tvbo.run.workflow import gather_block
+    from tvbo.run.workflow.resources import gather_block
 
     block = {"gres": "tmpspace:100G", "partition": "big", "cpus_per_task": 8, "time": "01:00:00", "account": "lab"}
     assert gather_block({**block, "options": [{"name": "constraint", "value": "x"}]}) == {

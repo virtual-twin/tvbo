@@ -10,12 +10,14 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.run.analysis.arguments import _kwargs_of, reference_context
+from tvbo.run.analysis.arguments import kwargs_of, reference_context
 from tvbo.run.analysis.execute import run_analyses, run_analysis
 from tvbo.run.analysis.order import dependents_of, schedule
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.elaboration.analyses import is_persisted
 from tvbo.specify.sources import dataref
+from tvbo.specify.sources.containers import locate_analysis_container
+from tvbo.specify.sources.result_records import match_output
 from tvbo.specify.sources.study_layout import study_path
 
 
@@ -67,7 +69,7 @@ def test_a_declared_analysis_writes_a_container_a_figure_can_bind(tmp_path, call
     try:
         assert "observation__power" in ds.data_vars
         # `output: power` must address it through the shared suffix rule.
-        assert dataref.match_output(ds.data_vars, "power") == "observation__power"
+        assert match_output(ds.data_vars, "power") == "observation__power"
     finally:
         ds.close()
 
@@ -148,17 +150,17 @@ def test_a_transient_analysis_is_scoped_to_its_study_and_refused_to_a_figure(tmp
     run_analyses([table], study_a)
 
     with pytest.raises(FileNotFoundError, match="persist: false"):
-        dataref.locate_analysis_container(study_a, "table")
-    assert dataref.locate_analysis_container(study_a, "table", transient=True).is_file()
+        locate_analysis_container(study_a, "table")
+    assert locate_analysis_container(study_a, "table", transient=True).is_file()
     with pytest.raises(FileNotFoundError, match="tvbo run"):
-        dataref.locate_analysis_container(study_b, "table")
+        locate_analysis_container(study_b, "table")
 
 
 def test_a_recomputed_transient_analysis_marks_no_other_consumer_stale(tmp_path, calls, caplog):
     """Re-deriving one consumer re-runs the transient table it reads; the table's other consumers keep valid numbers and are not reported stale."""
     import logging
 
-    from tvbo.run.study import warn_stale_analyses
+    from tvbo.run.study.analyses import warn_stale_analyses
 
     table = _analysis("table", "spectrum", {"n": {"value": 5}}, persist=False)
     first = _analysis("first", "total", {"power": {"used": {"analysis": "table", "output": "power"}}})
@@ -182,8 +184,8 @@ def test_two_studies_keep_their_own_transient_container_of_one_name(tmp_path, ca
     run_analyses([_analysis("table", "spectrum", {"n": {"value": 5}}, persist=False)], study_a)
     run_analyses([_analysis("table", "spectrum", {"n": {"value": 3}}, persist=False)], study_b)
 
-    path_a = dataref.locate_analysis_container(study_a, "table", transient=True)
-    path_b = dataref.locate_analysis_container(study_b, "table", transient=True)
+    path_a = locate_analysis_container(study_a, "table", transient=True)
+    path_b = locate_analysis_container(study_b, "table", transient=True)
     assert path_a != path_b
     for path, n in ((path_a, 5), (path_b, 3)):
         ds = xr.open_dataset(path, engine="h5netcdf")
@@ -199,8 +201,8 @@ def test_a_persisted_write_replaces_an_earlier_transient_one(tmp_path, calls):
     run_analyses([_analysis("table", "spectrum", {"n": {"value": 4}})], tmp_path)
 
     kept = tmp_path / "ana-table_result.h5"
-    assert dataref.locate_analysis_container(tmp_path, "table") == kept
-    assert dataref.locate_analysis_container(tmp_path, "table", transient=True) == kept
+    assert locate_analysis_container(tmp_path, "table") == kept
+    assert locate_analysis_container(tmp_path, "table", transient=True) == kept
 
 
 def test_a_report_number_is_refused_a_transient_analysis(tmp_path, calls):
@@ -250,7 +252,7 @@ def test_a_sourced_argument_arrives_labelled_not_bare(tmp_path, calls):
     seen = {}
     run_analysis(_analysis("spec", "spectrum", {"n": {"value": 4}}), tmp_path)
     calls.total = lambda power=None: seen.setdefault("power", power) and {"sum": 0.0}
-    kwargs, _ = _kwargs_of(
+    kwargs, _ = kwargs_of(
         _analysis("agg", "total", {"power": {"used": {"analysis": "spec", "output": "power"}}}),
         reference_context(tmp_path),
     )
@@ -276,7 +278,7 @@ def test_the_reader_finds_what_the_writer_named(tmp_path, calls):
     """The declared name is what a figure or a report asks for; sanitizing is the path's business."""
     run_analysis(_analysis("calcium_c10", "spectrum", {"n": {"value": 3}}), tmp_path)
 
-    assert dataref.locate_analysis_container(tmp_path, "calcium_c10").is_file()
+    assert locate_analysis_container(tmp_path, "calcium_c10").is_file()
 
 
 def test_two_names_that_collapse_to_one_container_are_refused():
@@ -287,21 +289,21 @@ def test_two_names_that_collapse_to_one_container_are_refused():
 
 def test_locate_analysis_container_names_the_fix_when_it_has_not_run(tmp_path):
     with pytest.raises(FileNotFoundError, match="tvbo run"):
-        dataref.locate_analysis_container(tmp_path, "never_ran")
+        locate_analysis_container(tmp_path, "never_ran")
 
 
 def test_a_figure_layer_binds_an_analysis_by_name(tmp_path, calls):
     """``used: {analysis: …}`` resolves to the same container the run wrote."""
-    from tvbo.report.figures.containers import _container_path, _used_ref
+    from tvbo.report.figures.containers import container_path, used_ref
     from tvbo.specify.datamodel import DataRef
 
     study_dir = tmp_path / "study"
     results = study_path("results", root=study_dir)
     run_analysis(_analysis("spec", "spectrum", {"n": {"value": 4}}), results)
 
-    _container_path.cache_clear()
-    key = _used_ref(DataRef(analysis="spec", output="power"))
-    assert _container_path(key, study_dir) == str((results / "ana-spec_result.h5").resolve())
+    container_path.cache_clear()
+    key = used_ref(DataRef(analysis="spec", output="power"))
+    assert container_path(key, study_dir) == str((results / "ana-spec_result.h5").resolve())
 
 
 # ----------------------------------------------------------- reconcile by label

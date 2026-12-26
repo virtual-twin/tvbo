@@ -44,7 +44,7 @@ class Model(NamedTuple):
 
 def _resolved(dynamics):
     """*dynamics*, or the curated model of its name where it states neither a variable nor a parameter and names no NeuroML type."""
-    from tvbo.explore.database import DATABASE_ROOT, _build_name_index
+    from tvbo.explore.database import DATABASE_ROOT, build_name_index
     from tvbo.specify.datamodel import Dynamics
 
     if dynamics is None:
@@ -54,7 +54,7 @@ def _resolved(dynamics):
         dynamics.name
         and not stated
         and DATABASE_ROOT is not None
-        and dynamics.name in _build_name_index(DATABASE_ROOT / "models")
+        and dynamics.name in build_name_index(DATABASE_ROOT / "models")
     ):
         return Dynamics.from_db(dynamics.name)
     return dynamics

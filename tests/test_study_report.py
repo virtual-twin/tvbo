@@ -455,9 +455,9 @@ def test_prose_keeps_its_caption_as_a_lead_in():
 
 def test_experiment_ids_are_listed_in_numeric_order():
     """Ordering ids as text gives 1, 2, 20, 21, 3 — Deco2014 listed ten exactly that way."""
-    from tvbo.report.document.values import _id_text
+    from tvbo.report.document.values import id_text
 
-    assert _id_text([1, 2, 20, 21, 3, 30]) == "1, 2, 3, 20, 21, 30"
+    assert id_text([1, 2, 20, 21, 3, 30]) == "1, 2, 3, 20, 21, 30"
 
 
 def test_a_pipeline_step_is_named_by_what_the_recipe_calls_it():

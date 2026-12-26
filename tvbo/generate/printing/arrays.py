@@ -1,13 +1,13 @@
 """The array functions of an equation, printed for the libraries that work on whole arrays."""
 
-from tvbo.generate.printing.array_calls import _ARRAY_FUNCTION_PRINTERS, _SPECTRAL_SIGNATURE
+from tvbo.generate.printing.array_calls import ARRAY_FUNCTION_PRINTERS, SPECTRAL_SIGNATURE
 from tvbo.specify.elaboration.dims import dims_reader, is_static
 
 
-class _ArrayFunctionPrinterMixin:
+class ArrayFunctionPrinterMixin:
     """Shared printer hooks + backend-abstracted array primitives.
 
-    Routes array primitives (``concatenate``, ``subsample``, ``mode_dot``, …) through ``_ARRAY_FUNCTION_PRINTERS`` and ``Piecewise`` through ``_where3``, deferring to the parent printer otherwise. Kept as a mixin listed first in the MRO so ``super()`` resolves to the concrete SymPy printer base.
+    Routes array primitives (``concatenate``, ``subsample``, ``mode_dot``, …) through ``ARRAY_FUNCTION_PRINTERS`` and ``Piecewise`` through ``_where3``, deferring to the parent printer otherwise. Kept as a mixin listed first in the MRO so ``super()`` resolves to the concrete SymPy printer base.
 
     The ``_*`` primitive methods below emit the **numpy/jax** forms (Python, 0-based slicing). ``JuliaPrinter`` overrides the ones whose syntax differs (1-based, ``end``-relative indexing), so each array op is defined once as a backend-agnostic handler and only its differing syntax is overridden per backend.
     """
@@ -69,7 +69,7 @@ class _ArrayFunctionPrinterMixin:
         return printed if exact else repr(float(expr))
 
     def _print_Function(self, expr):
-        handler = _ARRAY_FUNCTION_PRINTERS.get(expr.func.__name__)
+        handler = ARRAY_FUNCTION_PRINTERS.get(expr.func.__name__)
         if handler is not None:
             return handler(self, expr)
         return self._named_call(expr)
@@ -294,7 +294,7 @@ class _ArrayFunctionPrinterMixin:
         power = f"{af('abs')}({af('fft.rfft')}({seg} * {af('reshape')}({W}, (1, -1) + {trailing}), n={n}, axis=1)) ** 2"
         k = f"{af('arange')}({n} // 2 + 1)"
         weights = f"{af('where')}(({k} == 0) | (2 * {k} == {n}), 1, 2)"
-        signature = _SPECTRAL_SIGNATURE.format(primitive)
+        signature = SPECTRAL_SIGNATURE.format(primitive)
         lengths = f"{self._length(noverlap, signature, 'noverlap')}, {self._length(nfft, signature, 'nfft')}"
         scale = f"({fs}) * {af('sum')}({W} ** 2)" if scaling == "density" else f"{af('sum')}({W}) ** 2"
         return f"(lambda _x, _w, _o, _n: {assemble(power, weights, trailing)} / ({scale}))({x}, {w}, {lengths})"
@@ -451,7 +451,7 @@ class _ArrayFunctionPrinterMixin:
         return f"{rng}.astype(int)"
 
 
-class _ElementwiseLogicMixin:
+class ElementwiseLogicMixin:
     """``&`` and ``|`` taken entry by entry, as nested ``logical_and`` and ``logical_or``, for the array printers: SymPy's own form stacks the operands into one array and reduces it, which refuses two comparisons on different axes, such as a per-model test beside a per-step one, instead of broadcasting them."""
 
     def _print_And(self, expr):

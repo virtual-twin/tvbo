@@ -5,18 +5,18 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.containers import analysis_container_path
 
 
 def container_path(name: str, results_root=None) -> Path:
     """Path an analysis named ``name`` writes, whether or not it exists yet.
 
-    The layout itself is defined once, by :func:`tvbo.specify.sources.dataref.locate_analysis_container`; this is its write-side counterpart, which must not raise on a container that has not been produced.
+    The layout itself is defined once, by :func:`tvbo.specify.sources.containers.locate_analysis_container`; this is its write-side counterpart, which must not raise on a container that has not been produced.
     """
-    return _dref.analysis_container_path(results_root, name)
+    return analysis_container_path(results_root, name)
 
 
-def _as_dataset(name: str, produced, dims=None, node_coords=None):
+def as_dataset(name: str, produced, dims=None, node_coords=None):
     """The callable's return as an xarray ``Dataset`` of ``observation__<key>`` variables.
 
     A mapping contributes one variable per key; a ``Dataset`` keeps its own variable names; a ``DataFrame`` contributes one variable per COLUMN, all sharing a single row dimension, so a table survives the round trip as a table rather than as an unlabelled block; anything else is a single array keyed by the analysis name. A labelled ``DataArray`` passes through with its dims and coordinates intact — that fidelity is the point, since a figure's ``encoding`` names them. An unlabelled array that is the analysis's only output takes the analysis's declared *dims*, and raises when its rank contradicts them; one that declares nothing is named ``<key>_d<i>``.

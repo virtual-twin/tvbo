@@ -177,7 +177,7 @@ def pipeline_step_name(func_call: Any, index: int) -> str:
     inline_callable = slot_of(func_call, "callable")
     if inline_callable:
         return str(slot_of(func_call, "output") or slot_of(inline_callable, "name") or "callable_step")
-    return slot_of(func_call, "name", "step") or f"step{index}"
+    return slot_of(func_call, "name") or f"step{index}"
 
 
 def parse_reference(
@@ -265,15 +265,15 @@ def functions_by_name(experiment: Any) -> dict[str, Any]:
 
 
 def step_identity(step: Any) -> str:
-    """What a pipeline *step* computes, the one key the streaming-reducer registry (:mod:`tvbo.generate.backends.tvboptim.streaming_reducers`) and :data:`_PIPELINE_STEP_KINDS` are looked up by: ``module.name`` for a ``callable``, the ``iri`` of the curated function a step without one names, else the name of its operation (:func:`_step_reducer_name`). A table falls back from the identity to its bare name, the part after the last dot (:func:`tvbo.specify.elaboration.pipeline.by_identity`)."""
+    """What a pipeline *step* computes, the one key the streaming-reducer registry (:mod:`tvbo.generate.backends.tvboptim.streaming_reducers`) and :data:`_PIPELINE_STEP_KINDS` are looked up by: ``module.name`` for a ``callable``, the ``iri`` of the curated function a step without one names, else the name of its operation (:func:`step_reducer_name`). A table falls back from the identity to its bare name, the part after the last dot (:func:`tvbo.specify.elaboration.pipeline.by_identity`)."""
     call = slot_of(step, "callable")
     if slot_of(call, "name"):
         module = slot_of(call, "module")
         return f"{module}.{call.name}" if module else str(call.name)
-    return str(slot_of(step, "iri") or _step_reducer_name(step))
+    return str(slot_of(step, "iri") or step_reducer_name(step))
 
 
-def _step_reducer_name(step: Any) -> str:
+def step_reducer_name(step: Any) -> str:
     """Name of a pipeline step's operation.
 
     A step names its operation in one of three ways and all three occur in curated observation models: a ``callable`` reference, a ``function`` reference, or — for a step that carries its own ``equation`` — the step's own ``name``.
@@ -285,12 +285,12 @@ def _step_reducer_name(step: Any) -> str:
     return str(slot_of(step, "name", "") or "")
 
 
-def _source_names(obs: Any) -> list[str]:
+def source_names(obs: Any) -> list[str]:
     """The names *obs* declares in its ``source``, in order."""
     return [str(slot_of(s, "name", s)) for s in as_list(slot_of(obs, "source"))]
 
 
-def _step_holder(step: Any, functions: Mapping[str, Any]) -> Any:
+def step_holder(step: Any, functions: Mapping[str, Any]) -> Any:
     """What a pipeline *step* computes by: the step itself where it carries an ``equation``, a ``callable`` or ``output_dims`` (an ``iri:`` step carries its curated function's, merged into it), else the experiment function its ``function:`` names, else None."""
     if any(slot_of(step, slot) is not None for slot in ("equation", "callable", "output_dims")):
         return step

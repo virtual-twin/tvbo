@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from tvbo import Network, SimulationExperiment
-from tvbo.run.study import apply_overrides, rebuild_invalidated
+from tvbo.run.study.overrides import apply_overrides, rebuild_invalidated
 
 DESIKAN = "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat"
 SOURCES = pytest.mark.parametrize(

@@ -84,7 +84,7 @@ def clear_cache() -> None:
 # --------------------------------------------------------------------------- helpers
 
 
-def _resolve_path(source: str, source_dir: Path | None) -> Path | None:
+def resolve_path(source: str, source_dir: Path | None) -> Path | None:
     """A path source, resolved against the declaring spec's directory when relative.
 
     Mirrors how ``Network.bids_dir`` / ``Network.data_file`` resolve, so a spec means the same thing wherever it is loaded from and a kit that carries its companion alongside the spec keeps working after it is moved.
@@ -144,7 +144,7 @@ def _mesh_array(net: Any, field: str) -> np.ndarray:
     return np.asarray(arr)
 
 
-_NODE_MEASURES = ("positions", "instrength", "labels")
+NODE_MEASURES = ("positions", "instrength", "labels")
 
 
 def resolve_network_node(net: Any, measure: str) -> np.ndarray | None:
@@ -254,7 +254,7 @@ def _resolve_ref(ref: str, context: Any, where: str) -> Any:
                 f"{where}: {ref!r} names no per-node attribute of this network (no node parameter and no nodes/{attr} dataset)."
             )
         return vec
-    if rest in _NODE_MEASURES:
+    if rest in NODE_MEASURES:
         vec = resolve_network_node(net, rest)
         if vec is None:
             raise ValueError(f"{where}: {ref!r} needs a network that can build {rest!r}, got {type(net).__name__}.")
@@ -356,11 +356,12 @@ def read_artifact(path: Any, key: str | None = None) -> Any:
 def _reference_context(context: Any, ref: Any, where: str) -> dict:
     """What the producer argument reference *ref* resolves against, as keyword arguments of :func:`tvbo.specify.sources.dataref.resolve_dataref`.
 
-    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment._reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. The array is laid out on the network's own nodes by name (:func:`tvbo.specify.sources.dataref.on_node_order`). Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
+    An experiment states its run's subject, datasets and directory (:meth:`SimulationExperiment._reference_context`), and a network what it was bound to (:meth:`Network.bind_references`). Containers are read from the results directory the network was bound to, else from the one the study layout gives that directory, where a kit's staging reads them too. The array is laid out on the network's own nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`). Two references are refused, *where* naming the argument: one with no WHERE, which names an output of a run a producer is computed before, and ``by_label`` without a network.
     """
-    from tvbo.specify.sources import dataref
+    from tvbo.specify.sources.node_order import reconcile_mode
+    from tvbo.specify.sources.references import is_local_ref, reference_results_root
 
-    if dataref.is_local_ref(ref):
+    if is_local_ref(ref):
         raise ValueError(
             f"{where}: its `used:` names no `experiment`, `analysis`, `cohort` or `iri`, and a producer, computed before the run, has no output of the run to read."
         )
@@ -376,8 +377,8 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
         refs["results_root"] = net.reference_results_root(source_dir=refs["source_dir"])
         refs.setdefault("node_order", net.node_order)
     else:
-        refs["results_root"] = dataref.reference_results_root(source_dir=refs["source_dir"])
-        if dataref.reconcile_mode(ref) == "by_label":
+        refs["results_root"] = reference_results_root(source_dir=refs["source_dir"])
+        if reconcile_mode(ref) == "by_label":
             raise ValueError(
                 f"{where}: `reconcile: by_label` lays the array out on a network's node order, and the producer was given no network."
             )
@@ -512,7 +513,7 @@ def is_lazy(param: Any) -> bool:
 def _source_file(param: Any, source_dir: Path | None, name: str) -> Path:
     """The existing file a ``source:`` parameter names, resolved against the spec dir."""
     source = slot_of(param, "source")
-    path = _resolve_path(str(source), source_dir)
+    path = resolve_path(str(source), source_dir)
     if path is None:
         raise ValueError(
             f"Parameter {name!r}: source {source!r} does not resolve to an existing file (source_dir={source_dir})."

@@ -13,7 +13,8 @@ import xarray as xr
 
 from tvbo import SimulationExperiment, SimulationStudy
 from tvbo.report.document.experiments import _axis_range
-from tvbo.run import study as study_run
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.selection import runtime_experiment, select_experiments
 from tvbo.specify.datamodel import ExplorationAxis
 from tvbo.specify.sources.study_layout import study_path
 
@@ -72,7 +73,7 @@ def _study(root, drives=(0.0, 0.1, 0.2), rates=_VALUES, fitted=None):
 
 def _experiment(spec):
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, "1")[0])
+    return runtime_experiment(study, select_experiments(study, "1")[0])
 
 
 def _final_x(k: np.ndarray, c: float) -> np.ndarray:
@@ -86,7 +87,7 @@ def _final_x(k: np.ndarray, c: float) -> np.ndarray:
 def test_each_point_of_a_referenced_array_is_one_cell(tmp_path):
     """The three repetitions' rate vectors, zipped with three drives, give three cells, each at its own vector's final state."""
     spec = _study(tmp_path)
-    study_run.run_experiment(_experiment(spec), str(spec))
+    run_experiment(_experiment(spec), str(spec))
     (container,) = study_path("results", root=tmp_path).glob("exp-1_*_result.h5")
     with xr.open_dataset(container, engine="h5netcdf") as ds:
         final = ds["x_last"].load().squeeze()
@@ -109,14 +110,14 @@ def test_a_zipped_axis_of_another_length_is_refused(tmp_path):
     """Three fitted vectors beside two drives cannot be paired: the run refuses before integrating, naming both lengths and how a reference is cut down."""
     spec = _study(tmp_path, drives=(0.0, 0.1))
     with pytest.raises(ValueError, match=r"MaskDecay\.k 3.*MaskDecay\.c 2.*`sel`|MaskDecay\.c 2.*MaskDecay\.k 3.*`sel`"):
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
 
 
 def test_zipped_lists_of_different_lengths_are_refused_without_a_reference(tmp_path):
     """Two listed axes of three and two points are refused as well, where the sweep would otherwise be cut to the shorter one, and the refusal does not speak of a reference none of them has."""
     spec = _study(tmp_path, drives=(0.0, 0.1), rates="explored_values: [0.113, 0.227, 0.331]")
     with pytest.raises(ValueError, match=r"different numbers of points") as refused:
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
     assert "sel" not in str(refused.value)
 
 
@@ -149,7 +150,7 @@ def test_points_stored_after_the_nodes_are_refused(tmp_path):
     )
     spec = _study(tmp_path, fitted=fitted)
     with pytest.raises(ValueError, match=r"MaskDecay\.k.*\['node', 'repetition'\].*'node'"):
-        study_run.run_experiment(_experiment(spec), str(spec))
+        run_experiment(_experiment(spec), str(spec))
 
 
 def test_a_reference_that_leaves_one_value_is_an_axis_of_one_point(tmp_path):
@@ -159,7 +160,7 @@ def test_a_reference_that_leaves_one_value_is_an_axis_of_one_point(tmp_path):
         drives=(0.1,),
         rates="values: {experiment: 7, output: observation__fitted_k, sel: {start: 0, repetition: 0, node: 0}}",
     )
-    study_run.run_experiment(_experiment(spec), str(spec))
+    run_experiment(_experiment(spec), str(spec))
     (container,) = study_path("results", root=tmp_path).glob("exp-1_*_result.h5")
     with xr.open_dataset(container, engine="h5netcdf") as ds:
         final = ds["x_last"].load().squeeze()

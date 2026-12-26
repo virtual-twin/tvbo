@@ -13,7 +13,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
-from tvbo.specify.elaboration.exploration import _axis_points, _axis_references
+from tvbo.specify.elaboration.exploration import axis_points, axis_references
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -123,11 +123,11 @@ SOURCED = ("seed_dynamics", "seed_params", "branch_seed", "builder_data", "stimu
 def _source_result(experiment, results_root, source_id):
     """Path to the ``from_experiment`` source run's saved result HDF5.
 
-    Delegates to the shared cross-experiment container locator (:func:`tvbo.specify.sources.dataref.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, or ``sim-<id>_`` in a BEP034 dataset, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
+    Delegates to the shared cross-experiment container locator (:func:`tvbo.specify.sources.containers.locate_exp_container`) — globs ``results_root`` (or cwd) by the ``exp-<id>_`` stem, or ``sim-<id>_`` in a BEP034 dataset, skipping the network sidecar, and raises if the source hasn't been run yet. A per-subject source is read at this run's own active subject and session, so a per-subject experiment warm-starts from the same subject's shard. Shared by the seed / branch / parameter resolvers and by every ``DataRef`` consumer, so all locate one code path.
     """
-    from tvbo.specify.sources import dataref as _dref
+    from tvbo.specify.sources.containers import locate_exp_container
 
-    return _dref.locate_exp_container(
+    return locate_exp_container(
         results_root,
         source_id,
         subject=getattr(experiment, "_active_subject", None),
@@ -138,7 +138,7 @@ def _source_result(experiment, results_root, source_id):
 def source_endpoint(experiment, results_root=None):
     """Load the operating point for ``initial_state.method == from_experiment``.
 
-    The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root`` (:func:`_source_result`) and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional, the source's nodes laid out on this network's by name (:func:`tvbo.specify.sources.dataref.on_node_order`): the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
+    The source experiment exposes its settled per-node state as observations named ``<state_variable>_final`` (e.g. ``theta_final``). This locates that experiment's saved result in ``results_root`` (:func:`_source_result`) and reads one ``<sv>_final`` per state variable of *this* experiment. Everything is keyed by name/dim, never positional, the source's nodes laid out on this network's by name (:func:`tvbo.specify.sources.node_order.on_node_order`): the result is a ``{state_variable_name: (n_nodes,)}`` dict that the generated code places into its own canonical rows. For a swept source (an adiabatic ramp) the operating point is the last recorded point (``source_point``; default ``'endpoint'``).
 
     Returns the name-keyed IC dict, or ``None`` when this experiment does not use ``from_experiment``. For ``source_point == 'branch'`` this returns ``None`` — the whole recorded branch is a per-cell seed, resolved by :func:`source_branch`.
     """
@@ -190,14 +190,16 @@ def _source_state(experiment, results_root=None, *, branch: bool):
     # Last-declared first: that is the algorithm whose endpoint the run actually finished at, and guessing would warm-start from an untuned state that looks tuned. A consumer that runs no algorithm of its own reads the order the source declared.
     alg_names = [key for key, _ in keyed_items(getattr(experiment, "algorithms", None), "algorithms")]
     seed_producers = [str(a) for a in reversed(alg_names) if a]
-    from tvbo.specify.sources import dataref as _dref
+    from tvbo.specify.sources.node_order import on_node_order
+    from tvbo.specify.sources.references import refuse_whole_run_source
+    from tvbo.specify.sources.result_records import match_output, source_producers
 
     if not seed_producers:
-        seed_producers = _dref.source_producers(src_h5)
+        seed_producers = source_producers(src_h5)
 
     def _final_key(ds, sv):
         try:
-            return _dref.match_output(ds.data_vars, f"{sv}_final", prefer=seed_producers)
+            return match_output(ds.data_vars, f"{sv}_final", prefer=seed_producers)
         except KeyError as exc:
             if "is recorded by" in str(exc):
                 raise  # an ambiguity, not an absence — its own message names the candidates
@@ -209,11 +211,11 @@ def _source_state(experiment, results_root=None, *, branch: bool):
 
     def _final(ds, sv):
         what = f"initial_state.from_experiment: '{sv}_final' of source experiment {source_id}"
-        return _dref.on_node_order(ds[_final_key(ds, sv)], None, experiment._node_order, what)
+        return on_node_order(ds[_final_key(ds, sv)], None, experiment._node_order, what)
 
     ds = xr.open_dataset(src_h5, engine="h5netcdf")
     try:
-        _dref.refuse_whole_run_source(ds, source_id)
+        refuse_whole_run_source(ds, source_id)
         if not branch:
             seed = {}
             sel = -1 if (point in ("", "endpoint")) else int(point)
@@ -278,6 +280,9 @@ def sourced_parameters(experiment, results_root=None):
     """
     from tvbo.specify.elaboration.dims import dynamics_sizes, resolve_shape, shape_terms
     from tvbo.specify.sources import dataref as _dref
+    from tvbo.specify.sources.node_order import reconcile_by_label
+    from tvbo.specify.sources.references import experiment_id, is_local_ref, refuse_whole_run_source
+    from tvbo.specify.sources.result_records import match_output
 
     ini = getattr(experiment, "initial_state", None)
     is_from_exp = ini is not None and str(getattr(ini, "method", "") or "") == "from_experiment"
@@ -293,7 +298,7 @@ def sourced_parameters(experiment, results_root=None):
             if not nm or nm in wanted:
                 continue
             used = getattr(p, "used", None)
-            if used is not None and not _dref.is_local_ref(used):
+            if used is not None and not is_local_ref(used):
                 wanted[nm] = ("used", used)
                 declared_shapes[nm] = getattr(p, "shape", None)
             elif is_from_exp:
@@ -307,8 +312,8 @@ def sourced_parameters(experiment, results_root=None):
     fallback = None
     if is_from_exp:
         src = getattr(ini, "source_experiment", None)
-        # Normalise the exp-id spelling (``exp-3``/``3``/an Experiment) to the int locate_container globs by, so a from_experiment source written ``exp-3`` does not raise on ``int('exp-3')`` (matches _source_id_int in dataref).
-        _sid = _dref.experiment_id(getattr(src, "id", src)) if src is not None else None
+        # Normalise the exp-id spelling (``exp-3``/``3``/an Experiment) to the int locate_container globs by, so a from_experiment source written ``exp-3`` does not raise on ``int('exp-3')`` (matches source_id_int in dataref).
+        _sid = experiment_id(getattr(src, "id", src)) if src is not None else None
         fallback = int(_sid) if _sid is not None else None
 
     n_nodes = len(experiment.network.nodes) if experiment.network.nodes else None
@@ -369,16 +374,16 @@ def sourced_parameters(experiment, results_root=None):
             raise ValueError("initial_state.method=from_experiment requires source_experiment")
         ds = xr.open_dataset(_source_result(experiment, results_root, fallback), engine="h5netcdf")
         try:
-            _dref.refuse_whole_run_source(ds, fallback)
+            refuse_whole_run_source(ds, fallback)
             for pname, measure in measures:
-                da = ds[_dref.match_output(ds.data_vars, measure)]
+                da = ds[match_output(ds.data_vars, measure)]
                 node_dims = _node_dims(da)
                 for d in [d for d in da.dims if d not in node_dims]:
                     da = da.isel({d: settle})  # settle swept dims to the operating point
                 da = da.load()
                 if any(d in da.coords for d in node_dims):
                     labels, amap = experiment._node_order()
-                    da = _dref.reconcile_by_label(da, amap, labels, node_dims=node_dims)
+                    da = reconcile_by_label(da, amap, labels, node_dims=node_dims)
                 out[pname] = jnp.asarray(da.values)
         finally:
             ds.close()
@@ -390,7 +395,7 @@ def sourced_stimuli(experiment, results_root=None):
 
     A stimulus event whose ``data`` parameter carries a ``used:`` DataRef plays another run's recorded output instead of a file (``dataLocation``). The reference is resolved here, on the Python side where ``results_root`` and the active subject are known, so a per-subject run plays its own subject's recording, and handed to the generated run as ``stimulus_data`` rather than inlined into the code, which is what lets one rendered script serve every subject.
 
-    A stimulus that declares no ``channel`` plays the recording's columns at the nodes themselves, so they are laid out on the network's nodes by name (:func:`tvbo.specify.sources.dataref.on_node_order`); a declared ``channel`` picks columns by their stored position, which the recording then keeps.
+    A stimulus that declares no ``channel`` plays the recording's columns at the nodes themselves, so they are laid out on the network's nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`); a declared ``channel`` picks columns by their stored position, which the recording then keeps.
 
     The recording is laid out ``(trial, sample, channel)``: size-one axes are dropped and the remaining ones kept in the order the source stored them, a leading trial axis first when there are three. A one- or two-axis recording is a single trial. Returns ``None`` when no stimulus sources its samples.
     """
@@ -443,11 +448,11 @@ def _seed_count(experiment):
 def sourced_axes(experiment, results_root=None):
     """Resolve the ``used:`` DataRefs of the exploration axes to arrays, keyed for the run.
 
-    An axis's ``values`` and an ``ExplorationAxis.builder`` argument may source a labelled array from another experiment with ``used:``, such as a fit's per-node vectors to sweep or the operating-point Lyapunov vector a control-mask builder needs. Each is resolved here, on the Python side where ``results_root`` and the network are available, through the one shared ``DataRef`` path (:mod:`tvbo.specify.sources.dataref`), and handed to the generated run as ``builder_data={'<axis>': points, '<axis>::<arg>': array}`` (looked up at runtime by ``_bdv``), so the array is never inlined into the emitted code. An axis's ``values`` give its points along their leading axis (:func:`_axis_points`). Returns ``None`` when no axis sources a value.
+    An axis's ``values`` and an ``ExplorationAxis.builder`` argument may source a labelled array from another experiment with ``used:``, such as a fit's per-node vectors to sweep or the operating-point Lyapunov vector a control-mask builder needs. Each is resolved here, on the Python side where ``results_root`` and the network are available, through the one shared ``DataRef`` path (:mod:`tvbo.specify.sources.dataref`), and handed to the generated run as ``builder_data={'<axis>': points, '<axis>::<arg>': array}`` (looked up at runtime by ``_bdv``), so the array is never inlined into the emitted code. An axis's ``values`` give its points along their leading axis (:func:`axis_points`). Returns ``None`` when no axis sources a value.
     """
-    values, arguments = _axis_references(getattr(experiment, "explorations", None))
+    values, arguments = axis_references(getattr(experiment, "explorations", None))
     out = {key: np.asarray(_resolved(experiment, ref, results_root).values) for key, ref in arguments}
-    out |= {key: _axis_points(key, axis_reference(experiment, ref, results_root)) for key, ref in values}
+    out |= {key: axis_points(key, axis_reference(experiment, ref, results_root)) for key, ref in values}
     return out or None
 
 
@@ -456,7 +461,7 @@ def sourced_loss_arguments(experiment, results_root=None, taken=()):
 
     Each of these would hand a loss the wrong array, so each is refused: a local reference (one of this experiment's own outputs, which the loss reads as ``value: observations.<name>``), an argument name that two different references share, and a name in *taken*, the inputs the run passes under their own names.
     """
-    from tvbo.specify.sources.dataref import is_local_ref
+    from tvbo.specify.sources.references import is_local_ref
 
     refs: dict = {}
     for name, ref in experiment._loss_references():
@@ -481,14 +486,16 @@ def _resolved(experiment, ref, results_root=None):
 
 
 def axis_reference(experiment, ref, results_root=None):
-    """Resolve the ``values`` reference of an exploration axis to its labelled array, each point's nodes laid out on the model's by name (:func:`tvbo.specify.sources.dataref.on_node_order`).
+    """Resolve the ``values`` reference of an exploration axis to its labelled array, each point's nodes laid out on the model's by name (:func:`tvbo.specify.sources.node_order.on_node_order`).
 
-    The leading axis gives the points (:func:`_axis_points`), so an array with no other axis keeps its stored order, also where its points are named like nodes, unless the reference asks for ``by_label``: a zipped axis pairs its points with these by position.
+    The leading axis gives the points (:func:`axis_points`), so an array with no other axis keeps its stored order, also where its points are named like nodes, unless the reference asks for ``by_label``: a zipped axis pairs its points with these by position.
     """
     from tvbo.specify.sources import dataref as _dref
+    from tvbo.specify.sources.node_order import on_node_order, reconcile_mode
+    from tvbo.specify.sources.references import reference_text
 
     da = _dref.resolve_dataref(ref, results_root=results_root, reconcile=False, **experiment._reference_context())
-    mode = _dref.reconcile_mode(ref)
+    mode = reconcile_mode(ref)
     if mode is None and da.ndim < 2:
         return da
-    return _dref.on_node_order(da, mode, experiment._node_order, _dref.reference_text(ref))
+    return on_node_order(da, mode, experiment._node_order, reference_text(ref))

@@ -91,7 +91,7 @@ analyses:
 
 
 def _write(root: Path, name: str, data: dict, coords=None) -> None:
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     path = analysis_container_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,7 +164,7 @@ def _one(tmp_path, value, op="lt", bound=1, label=None, data=None, quantity="x",
 
 
 def T_path(results, name):
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
 
     return analysis_container_path(results, name)
 
@@ -172,7 +172,7 @@ def T_path(results, name):
 def test_targets_load_typed(toy):
     study, _ = toy
     assert [t.id for t in study.targets] == ["T1", "T2", "T3", "T4", "T5"]
-    assert T._text(study.targets[2].kind) == "configured" and T._text(study.targets[0].kind) == "measured"
+    assert T.as_text(study.targets[2].kind) == "configured" and T.as_text(study.targets[0].kind) == "measured"
     assert study.targets[1].quantities[0].published.used.analysis == "published_speedup"
     assert study.targets[0].quantities[0].join_sound is True
 
@@ -212,7 +212,7 @@ def test_pairs_conform_and_partition_the_published_quantities(toy):
 
 def test_the_target_containers_carry_their_inputs_and_digest(toy):
     """Each container's sidecar names what it was written from, what it read and the digest of the declaration, as an analysis sidecar does."""
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     study, results = toy
     for path in T.write(study, results):
@@ -482,7 +482,7 @@ def _with_blocked_quantity(tmp_path, text=STUDY + BLOCKED_QUANTITY):
 def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
     """T5 is blocked, so the analysis its quantity reads need not exist: it is checked, read and recorded nowhere, and T5 scores its declared status."""
     from tvbo.report.document.scorecard import published_values_table
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -503,8 +503,8 @@ def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
 
 def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
     """A container stands where T5's reading points, so a followed reference would be recorded as an input of the target containers and a re-run of it would name the scorecard stale; neither happens."""
-    from tvbo.run.study import warn_stale_analyses, write_targets
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.run.study.analyses import warn_stale_analyses, write_targets
+    from tvbo.specify.sources.result_records import sidecar_path
 
     _, results = toy
     study = _with_blocked_quantity(tmp_path)
@@ -632,7 +632,7 @@ def test_a_scorecard_written_from_another_declaration_is_stale(toy):
 
 
 def test_a_partial_run_names_the_scorecard_it_left_stale(toy, tmp_path, caplog):
-    from tvbo.run.study import warn_stale_analyses
+    from tvbo.run.study.analyses import warn_stale_analyses
 
     study, results = toy
     T.write(study, results)
@@ -691,7 +691,7 @@ targets:
 
 
 def test_a_whole_study_run_scores_the_targets_after_its_analyses(tmp_path):
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")
@@ -701,7 +701,7 @@ def test_a_whole_study_run_scores_the_targets_after_its_analyses(tmp_path):
 
 
 def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_holds(tmp_path):
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1").replace("output: halve}", "output: nothing}"), encoding="utf-8")
@@ -713,7 +713,7 @@ def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_hold
 
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
     from tvbo.run.study_manifest import stale_or_missing_analyses
 
     spec = tmp_path / "run.yaml"

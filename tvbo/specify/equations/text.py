@@ -43,7 +43,7 @@ class NotMathematicsError(ValueError):
 
 
 @cache
-def _namespace() -> dict:
+def namespace() -> dict:
     """What an undeclared name means to SymPy's parser: everything `from sympy import *` brings and Python's built-in functions."""
     names = {name: obj for name, obj in vars(builtins).items() if callable(obj)}
     exec("from sympy import *", names)
@@ -54,7 +54,7 @@ def _is_mathematics(name: str) -> bool:
     """Whether an undeclared `name` may stand in an equation: a mathematical object, or a name nobody defines, which SymPy reads as a symbol, as it does Python's classes."""
     if name.startswith("__"):
         return False
-    known = _namespace().get(name)
+    known = namespace().get(name)
     if name in MATHEMATICAL_FUNCTIONS or not callable(known) or isinstance(known, Basic):
         return True
     if isinstance(known, type):
@@ -143,7 +143,7 @@ def require_writable(text: str) -> None:
         called = [node.func for node in ast.walk(ast.parse(text.strip(), mode="eval")) if isinstance(node, ast.Call)]
     except (SyntaxError, ValueError):
         called = [None]
-    known = all(isinstance(callee, ast.Name) and callee.id in _namespace() for callee in called)
+    known = all(isinstance(callee, ast.Name) and callee.id in namespace() for callee in called)
     if not known or re.search(r"#|[^\S ]", text):
         raise _refusal(text, "it is no name either and could act in generated code")
 
@@ -167,7 +167,7 @@ RESERVED_NAMES = _COMMANDS | vars(builtins).keys()
 
 def _calls_mathematics(name: str) -> bool:
     """Whether `name` is a function SymPy or Python defines as mathematics. Of Python's classes only the numbers are, since `map` calls what it is given."""
-    known = _namespace().get(name)
+    known = namespace().get(name)
     if name in MATHEMATICAL_FUNCTIONS or known in (int, float):
         return True
     return known is not None and _is_mathematics(name) and vars(builtins).get(name) is not known

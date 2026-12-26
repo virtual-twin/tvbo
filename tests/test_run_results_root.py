@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.run.study import results_root
+from tvbo.run.study.options import results_root
 from tvbo.specify.sources.study_layout import spec_base, study_path
 
 

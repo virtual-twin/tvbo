@@ -13,7 +13,7 @@ import os
 from typing import ClassVar
 
 
-def _dm():
+def datamodel_module():
     """The generated datamodel, imported when first needed: the generated module imports the behaviour modules, so none of them can import it at module scope."""
     from tvbo.specify import datamodel
 
@@ -117,7 +117,7 @@ class YamlDocument(Rendered):
 class Catalogued(YamlDocument):
     """A `YamlDocument` the curated database files entries of: loading one by name and listing them.
 
-    Only for a class the registry has a category for. The database category is the schema class the record is, read off the class by `_schema_class` rather than typed into each behaviour, so a runtime subclass looks in the one directory the registry files that class under. A class whose entries are filed under another class's category names that category in `CATEGORY`.
+    Only for a class the registry has a category for. The database category is the schema class the record is, read off the class by `schema_class_of` rather than typed into each behaviour, so a runtime subclass looks in the one directory the registry files that class under. A class whose entries are filed under another class's category names that category in `CATEGORY`.
     """
 
     CATEGORY: ClassVar[str | None] = None
@@ -126,9 +126,9 @@ class Catalogued(YamlDocument):
     @classmethod
     def _database_category(cls) -> str:
         """The registry category this class is looked up in: `CATEGORY`, else its schema class."""
-        from tvbo.specify.methods._enrich import _schema_class
+        from tvbo.specify.methods._enrich import schema_class_of
 
-        return cls.CATEGORY or _schema_class(cls)
+        return cls.CATEGORY or schema_class_of(cls)
 
     @classmethod
     def from_db(cls, name: str):

@@ -19,7 +19,7 @@ from tvbo.report.figures.script import render
 @pytest.fixture
 def study(tmp_path):
     """A study holding a matrix and a series in one analysis container."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(

@@ -8,10 +8,10 @@ import numpy as np
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import as_list, get_func_name, keyed_items
 
-_NETWORK_SCOPE = "network."
+NETWORK_SCOPE = "network."
 
 
-_INITIAL_CONDITIONS_SCOPE = "initial_conditions."
+INITIAL_CONDITIONS_SCOPE = "initial_conditions."
 
 
 def axis_scope(ref: Any, *, couplings: Any = (), external: Any = (), model: Any = None) -> tuple[str | None, str | None, str]:
@@ -22,8 +22,8 @@ def axis_scope(ref: Any, *, couplings: Any = (), external: Any = (), model: Any 
     text = str(ref)
     for scope, prefix in (
         ("noise", NOISE_SCOPE),
-        ("network", _NETWORK_SCOPE),
-        ("initial_conditions", _INITIAL_CONDITIONS_SCOPE),
+        ("network", NETWORK_SCOPE),
+        ("initial_conditions", INITIAL_CONDITIONS_SCOPE),
     ):
         if text.startswith(prefix):
             return scope, None, text[len(prefix) :]
@@ -79,7 +79,7 @@ def slot_step(holder, segment: str):
     return held.fill_function() if isinstance(held, Coupling) else held
 
 
-def _record_class(field, keyed: bool = False):
+def record_class(field, keyed: bool = False):
     """The one record class the datamodel *field* holds, or, *keyed*, that each entry of the keyed collection it holds is; ``None`` for a field of any other type or of several record classes."""
     from pydantic import BaseModel
 
@@ -91,17 +91,17 @@ def _record_class(field, keyed: bool = False):
     return records[0] if len(records) == 1 else None
 
 
-def _fields(holder) -> dict:
+def fields(holder) -> dict:
     """The datamodel fields of *holder*, a record or a record class; none for anything else."""
     return getattr(holder if isinstance(holder, type) else type(holder), "model_fields", {})
 
 
-def _collection(steps):
+def keyed_collection(steps):
     """The datamodel field declaring the keyed collection whose entry the last segment of *steps* (:func:`slot_path`) names, such as the ``parameters`` of ``dynamics.parameters.a``; ``None`` where that segment names a slot of a record."""
     if len(steps) < 2 or not isinstance(steps[-1][0], dict):
         return None
     owner, collection = steps[-2]
-    return _fields(owner).get(collection)
+    return fields(owner).get(collection)
 
 
 def slot_path(experiment, path: str) -> list | None:
@@ -119,8 +119,8 @@ def slot_path(experiment, path: str) -> list | None:
         if len(steps) == len(segments):
             break
         held = None if isinstance(holder, type) else slot_step(holder, segment)
-        field = _fields(holder).get(segment)
-        holder = held if held is not None else (_record_class(field) if field is not None else None)
+        field = fields(holder).get(segment)
+        holder = held if held is not None else (record_class(field) if field is not None else None)
         if holder is None:
             raise LookupError(f"cannot resolve {segments[len(steps)]!r} past {'.'.join(segments[: len(steps)])!r}")
     return steps
@@ -135,7 +135,7 @@ def _slot_field(experiment, path: str):
     if steps is None:
         return None
     holder, leaf = steps[-1]
-    return _collection(steps) or _fields(holder).get(leaf)
+    return keyed_collection(steps) or fields(holder).get(leaf)
 
 
 def takes_numbers(experiment, parameter: str) -> bool:
@@ -165,7 +165,7 @@ def pin_scope(experiment, parameter: str) -> tuple[str | None, str | None, str]:
     if (
         segments[0] == "network"
         and len(segments) == 2
-        and segments[1] not in _fields(_record_class(type(experiment).model_fields["network"]))
+        and segments[1] not in fields(record_class(type(experiment).model_fields["network"]))
     ):
         return "network", None, segments[1]
     if segments[0] in type(experiment).model_fields:
@@ -240,7 +240,7 @@ def refuse_unexpanded_run_cells(experiment) -> None:
 
 
 def model_names(model) -> set[str]:
-    """The names, lower-cased, that the prefix of a parameter's path (``<model>.<parameter>``) may call *model* by: its ``name`` and its ``label`` in any case, and the class the tvboptim code binds it to (:func:`tvbo.specify.records.get_func_name`). The axis classifier of the tvboptim template and a pin (:func:`tvbo.run.study._set_axis_parameter`) read this one set."""
+    """The names, lower-cased, that the prefix of a parameter's path (``<model>.<parameter>``) may call *model* by: its ``name`` and its ``label`` in any case, and the class the tvboptim code binds it to (:func:`tvbo.specify.records.get_func_name`). The axis classifier of the tvboptim template and a pin (:func:`tvbo.run.study.pins._set_axis_parameter`) read this one set."""
     return {
         str(n).lower()
         for n in (model.name, getattr(model, "label", None), get_func_name(model, fallback="GeneratedDynamics"))
@@ -320,7 +320,7 @@ def axis_values(axis):
     return values
 
 
-def _axis_references(explorations) -> tuple[list, list]:
+def axis_references(explorations) -> tuple[list, list]:
     """The ``used:`` references the axes of *explorations* read when the experiment runs, each as ``(key, ref)`` under the key the generated run looks its array up by: the axes' own ``values`` (:func:`axis_values`) under the axis's name, and the builders' arguments under ``<axis>::<argument>``."""
     axes = [axis for expl in as_list(explorations) for axis in as_list(getattr(expl, "space", None))]
     values = [(str(axis.parameter), ref) for axis in axes if (ref := axis_values(axis)) is not None]
@@ -333,12 +333,12 @@ def _axis_references(explorations) -> tuple[list, list]:
     return values, arguments
 
 
-def _axis_points(name: str, da) -> np.ndarray:
+def axis_points(name: str, da) -> np.ndarray:
     """The points of the exploration axis *name* in *da*, the array its ``values`` reference reads: one per entry along the leading axis, or one point where the array holds one value.
 
-    Refused: an array whose leading axis carries node labels (:func:`tvbo.specify.sources.dataref.node_axes`) while other axes follow it, which would sweep the nodes.
+    Refused: an array whose leading axis carries node labels (:func:`tvbo.specify.sources.node_order.node_axes`) while other axes follow it, which would sweep the nodes.
     """
-    from tvbo.specify.sources.dataref import node_axes
+    from tvbo.specify.sources.node_order import node_axes
 
     where = f"exploration axis {name!r}: its `values` reference"
     if da.ndim == 0:

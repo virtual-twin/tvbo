@@ -13,7 +13,7 @@ pytest.importorskip("tvboptim")
 scipy_signal = pytest.importorskip("scipy.signal")
 
 from tvbo import SimulationExperiment, SimulationStudy
-from tvbo.run import study as study_run
+from tvbo.run.study.selection import runtime_experiment, select_experiments
 from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
@@ -92,7 +92,7 @@ observations:
         results / "exp-7_model-Rotor_result.h5", engine="h5netcdf"
     )
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, "1")[0])
+    return runtime_experiment(study, select_experiments(study, "1")[0])
 
 
 @pytest.mark.parametrize("stage", _BOUND.values(), ids=_BOUND.keys())

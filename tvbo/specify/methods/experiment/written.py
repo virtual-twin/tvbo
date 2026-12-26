@@ -5,7 +5,7 @@ from __future__ import annotations
 from tvbo.specify.records import keyed_items, slot_of
 
 
-def _strip_private_yaml_keys(text: str) -> str:
+def strip_private_yaml_keys(text: str) -> str:
     """Drop private/runtime keys (``_source_file``, a codegen ``_coupling_key`` on a Parameter, …) from a serialized YAML at any depth, so the spec round-trips through ``from_file``. A private key line and its whole value block go too. The value block includes deeper-indented lines and a block-sequence value whose ``-`` items YAML writes at the key's own indentation (not deeper); without that case a private list-valued cache (e.g. ``_model_labels_from_bids``) would leave its items orphaned as a bare list at the document root."""
     import re as _re
 
@@ -27,12 +27,12 @@ def _strip_private_yaml_keys(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def _stated_seed(experiment) -> int | None:
+def stated_seed(experiment) -> int | None:
     """The ``random_seed`` the ``execution`` of *experiment* states, each written as a mapping or built as a record; ``None`` when it states none."""
     return slot_of(slot_of(experiment, "execution"), "random_seed")
 
 
-def _hoist_coupling_parameters(parameters, declared: int) -> None:
+def hoist_coupling_parameters(parameters, declared: int) -> None:
     """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
 
     The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
@@ -53,7 +53,7 @@ definition or a binding, so the key belongs to TVBO's grammar rather than to pro
 
 
 DYNAMICS_NAMED_COLLECTIONS = {"functions": "function", "events": "event"}
-"""The same, for the slots a `Dynamics` carries. See `_reject_unnamed_members`."""
+"""The same, for the slots a `Dynamics` carries. See `reject_unnamed_members`."""
 
 
 def _reject_unnamed(kind: str, entries) -> None:
@@ -90,7 +90,7 @@ def _reject_unnamed(kind: str, entries) -> None:
     )
 
 
-def _reject_unnamed_members(experiment) -> None:
+def reject_unnamed_members(experiment) -> None:
     """Hold every addressed key on *experiment* to being a name. See `_reject_unnamed`.
 
     A model's own ``functions`` and ``events`` are emitted the same way and so are held to the same rule. Its ``parameters`` and ``state_variables`` are not, yet: they are emitted as identifiers too, but one shipped NeuroML kinetic scheme keys a parameter ``from``, so enforcing there rejects existing data and is a decision of its own.
@@ -109,7 +109,7 @@ def _reject_unnamed_members(experiment) -> None:
                 _reject_unnamed(kind, entries)
 
 
-def _refuse_written_names(experiment) -> None:
+def refuse_written_names(experiment) -> None:
     """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.specify.elaboration.outputs.container_name`).
 
     An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.specify.elaboration.outputs.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.specify.elaboration.outputs.PART_NAMES` or `tvbo.specify.elaboration.outputs.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.

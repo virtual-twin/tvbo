@@ -22,7 +22,8 @@ from tvbo.run.analysis.table_import import _index_labels
 from tvbo.run.provenance import _shared_command
 from tvbo.run.results.shards import _recorded_pins, reassemble_experiment_results
 from tvbo.specify.datamodel import Analysis, DataRef
-from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container, resolve_dataref
+from tvbo.specify.sources.containers import AmbiguousContainerError, locate_exp_container
+from tvbo.specify.sources.dataref import resolve_dataref
 
 xr = pytest.importorskip("xarray")
 pytest.importorskip("tvboptim")
@@ -770,7 +771,7 @@ def test_a_machine_coordinate_a_gather_of_two_classes_does_not_carry_is_refused_
 
 def test_attributes_every_cell_gives_alike_are_kept_however_they_compare():
     """A NaN and a ragged list that every cell gives are the same value, as xarray's ``drop_conflicts`` compares them; a key one cell lacks is dropped."""
-    from tvbo.specify.sources.dataref import joined_attrs
+    from tvbo.specify.sources.machines import joined_attrs
 
     cell = {"missing": np.nan, "bands": [[1], [2, 3]], "host": "node-a"}
     joined = joined_attrs([cell, {**cell, "bands": [[1], [2, 3]]}, {key: cell[key] for key in ("missing", "bands")}])
@@ -1074,7 +1075,7 @@ def test_finalize_states_a_refusal_rather_than_raising(sweep, tmp_path):
 
 
 def test_a_pin_no_exploration_sweeps_is_not_recorded_as_an_axis():
-    from tvbo.run.study import apply_axis_pins
+    from tvbo.run.study.pins import apply_axis_pins
     from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(
@@ -1124,20 +1125,20 @@ def test_an_optimization_seeded_by_the_exploration_keeps_its_sweep_whole():
     """Each job would refine the best point of its own share, where a run of the whole sweep refines the best of all."""
     from types import SimpleNamespace
 
-    from tvbo.cli.workflow import _unsplittable
+    from tvbo.run.workflow.kit.names import unsplittable
 
     sweep = SimpleNamespace(mode="product", strategy="grid")
     fit = SimpleNamespace(depends_on="sweep")
-    assert "optimization fit starts from the exploration" in _unsplittable(
+    assert "optimization fit starts from the exploration" in unsplittable(
         SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": fit})
     )
     assert (
-        _unsplittable(SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": SimpleNamespace(depends_on=None)}))
+        unsplittable(SimpleNamespace(explorations={"sweep": sweep}, optimizations={"fit": SimpleNamespace(depends_on=None)}))
         is None
     )
     named = SimpleNamespace(name="grid-sweep", mode="product", strategy="grid")
     by_name = SimpleNamespace(depends_on="grid-sweep")
-    assert "optimization fit" in _unsplittable(SimpleNamespace(explorations={"sweep": named}, optimizations={"fit": by_name}))
+    assert "optimization fit" in unsplittable(SimpleNamespace(explorations={"sweep": named}, optimizations={"fit": by_name}))
 
 
 def test_finalize_reads_a_spec_that_includes_a_fragment(sweep, tmp_path, monkeypatch):
@@ -1176,14 +1177,14 @@ def test_finalize_refuses_to_guess_among_several_specs(sweep, tmp_path, monkeypa
 
 
 def test_working_out_the_shard_stem_leaves_the_split_an_experiment_holds():
-    from tvbo.cli.workflow import _shard_stem
+    from tvbo.run.workflow.kit.names import shard_stem
     from tvbo.specify.datamodel import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(CHUNKED)
     experiment._active_split = 1
-    assert "split-0000" in _shard_stem(experiment) and experiment._active_split == 1
+    assert "split-0000" in shard_stem(experiment) and experiment._active_split == 1
     del experiment._active_split
-    _shard_stem(experiment)
+    shard_stem(experiment)
     assert not hasattr(experiment, "_active_split")
 
 

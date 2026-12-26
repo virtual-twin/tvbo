@@ -25,7 +25,7 @@ def study(tmp_path):
 
     The container is written where the layout record says an analysis result lives, so the layer's ``iri`` resolves through the same path the run itself writes.
     """
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"corr": (("node", "node2"), FIELD)}, coords={"node": np.arange(6), "node2": np.arange(6)})

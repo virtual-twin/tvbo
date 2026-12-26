@@ -7,13 +7,13 @@ import logging
 import numpy as np
 import xarray as xr
 
-from tvbo.run.results.labels import _axis_labels
+from tvbo.run.results.labels import fitting_labels
 from tvbo.specify.pytree import Bunch
 
 logger = logging.getLogger(__name__)
 
 
-def _unwrap_observation(obs):
+def unwrap_observation(obs):
     """An observation's array, whatever wrapper it arrived in.
 
     ``.data`` unwraps an ``ObservationResult``, but xarray spells its raw buffer the same way, so the same expression would strip the dims a labelled observation carries. Every site that reaches for an observation's array goes through here.
@@ -21,7 +21,7 @@ def _unwrap_observation(obs):
     return obs if isinstance(obs, xr.DataArray) else getattr(obs, "data", obs)
 
 
-def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variables=None, name=None):
+def observation_dataarray(raw_data, dims=None, nodes=None, times=None, variables=None, name=None):
     """*raw_data* with its observation's DECLARED axes bound to its array, in whatever wrapper it arrived in.
 
     The axes are never inferred. An observation's output shape is fixed by the reduction that produced it or stated outright by the recipe's ``dims:``, so codegen emits the names (``_OBSERVATION_DIMS``, from ``utils.observation_dims``) and this only binds them, together with the network's node labels the caller already holds. Inferring from shape instead cannot tell an ``(n_freq, n_node)`` spectrum from an ``(n_node, n_node)`` matrix.
@@ -35,7 +35,7 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
     if not isinstance(raw_data, xr.DataArray) and hasattr(raw_data, "ys"):
         own_ts = getattr(raw_data, "ts", None)
         names = getattr(raw_data, "variable_names", None)
-        labelled = _observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, names, name=name)
+        labelled = observation_dataarray(raw_data.ys, dims, nodes, times if own_ts is None else own_ts, names, name=name)
         if isinstance(labelled, xr.DataArray):
             if isinstance(raw_data, ObservationResult) and raw_data.keys() <= {"ys", "ts", "variable_names"}:
                 return labelled
@@ -60,10 +60,10 @@ def _observation_dataarray(raw_data, dims=None, nodes=None, times=None, variable
         )
 
     dims = [str(d) for d in dims]
-    return xr.DataArray(a, dims=dims, coords=_axis_labels(dims, a.shape, times, variables, nodes))
+    return xr.DataArray(a, dims=dims, coords=fitting_labels(dims, a.shape, times, variables, nodes))
 
 
-def _known_observation_dims(source) -> dict:
+def known_observation_dims(source) -> dict:
     """The axis names of each of *source*'s observations whose axes are known, keyed by observation name: those it declares, else those tvbo follows through what it computes (:func:`tvbo.generate.backends.tvboptim.axes.observation_dims`), so the container can name them instead of writing an unnamed placeholder dim that no reader can select on.
 
     Labelling is a convenience over an already-finished compute, so it never costs a run: an observation the follower refuses (a ``ValueError``, as a declared ``dims:`` whose rank contradicts what is computed or a reduction the resolver rejects) yields no names, logged rather than swallowed, and the caller falls back to its positional template rather than throwing out of ``save()`` and discarding the result.
@@ -77,7 +77,7 @@ def _known_observation_dims(source) -> dict:
         return {}
 
 
-def _host_reduced_to_observations(name, out):
+def host_reduced_to_observations(name, out):
     """Wrap a cross-trial (``reduce: trials``) pipeline result as named ``xr.DataArray``s.
 
     ``out`` is what the host-side stage returned: an array-like, or a flat dict of array-likes. A single-entry dict stores under the observation's own ``name``; a multi-entry dict stores each entry under ``<name>_<key>``. Nested dicts are refused — the stage contract is arrays.

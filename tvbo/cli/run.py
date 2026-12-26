@@ -20,18 +20,23 @@ from typing import Any
 import typer
 
 from tvbo.cli import _common
-from tvbo.run import study as _study_run
+from tvbo.run.study.analyses import run_named_analyses, write_targets
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions
+from tvbo.run.study.options import results_root as options_results_root
+from tvbo.run.study.run import has_nested, run_study, run_tree
+from tvbo.run.study.selection import import_code_modules
 from tvbo.specify.records import coerce_value
 from tvbo.specify.sources.study_layout import spec_base
 
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None:
     """Re-run the ``tvbo`` command line *argv* (``run SPEC …``), less ``--datalad``, under ``datalad run`` in the dataset holding *spec*: one commit records the command and the results under *out_dir*, else the study's ``derivatives/tvbo``, and ``datalad rerun`` repeats it. ``datalad run -d`` runs the command in the dataset root, so a spec file is named relative to that root. Exits with the run's code."""
-    from tvbo.cli.workflow import datalad_launcher
+    from tvbo.run.workflow.kit.launch import datalad_launcher
 
     datalad = datalad_launcher()
     root = spec_base(spec)
-    outputs = _study_run.results_root(spec, out_dir)
+    outputs = options_results_root(spec, out_dir)
     in_root = os.path.relpath(Path(spec).resolve(), root) if Path(spec).is_file() else spec
     command = ["tvbo", *(in_root if a == spec else a for a in argv if a != "--datalad")]
     message = shlex.join(["tvbo", "run", in_root])
@@ -40,6 +45,7 @@ def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None
     )
 
 
+@_common.fatal()
 def run(
     spec: str = typer.Argument(..., help="Path, CURIE, or DB name."),
     backend: str = typer.Option(
@@ -268,7 +274,7 @@ def run(
 
     if parts_from is not None and analysis is None:
         _common.die("--parts-from gathers the cells of an analysis's sweep; name the analysis with --analysis.")
-    runs_tree = not targets and analysis is None and _study_run.has_nested(obj)
+    runs_tree = not targets and analysis is None and has_nested(obj)
     tree_only = [f for f, v in (("--skip", skip), ("--dry-run", dry_run), ("--manifest-only", manifest_only)) if v]
     if tree_only and not runs_tree:
         # Ignoring --dry-run would run and write everything it was asked only to list.
@@ -282,8 +288,7 @@ def run(
             )
         if not getattr(obj, "targets", None):
             _common.die(f"{spec} declares no `targets:`.")
-        with _common.fatal():
-            _study_run.write_targets(obj, spec, out_dir)
+        write_targets(obj, spec, out_dir)
         return
 
     if runs_tree:
@@ -306,17 +311,16 @@ def run(
                 f"{', '.join(rejected)} would be ignored. Point the flag at the "
                 "study that declares the work."
             )
-        with _common.fatal():
-            _study_run.run_tree(
-                obj,
-                spec,
-                out_dir,
-                backend=backend,
-                figures=figures,
-                skip=skip,
-                dry_run=dry_run,
-                manifest_only=manifest_only,
-            )
+        run_tree(
+            obj,
+            spec,
+            out_dir,
+            backend=backend,
+            figures=figures,
+            skip=skip,
+            dry_run=dry_run,
+            manifest_only=manifest_only,
+        )
         return
 
     if analysis is not None:
@@ -334,9 +338,8 @@ def run(
             )
         pins = _assignments(pin, "--pin", "parameter=value")
         parts = _common.listed_parts(parts_from)
-        _study_run.import_code_modules(code_module)
-        with _common.fatal():
-            _study_run.run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
+        import_code_modules(code_module)
+        run_named_analyses(obj, spec, analysis, out_dir, reads=results_root, pins=pins, parts=parts)
         return
 
     if experiment is not None and kind != "study":
@@ -357,16 +360,13 @@ def run(
         compress=compress,
         save_all=save_all,
     )
-    _study_run.import_code_modules(code_module)
-    with _common.fatal():
-        if kind == "study":
-            _study_run.run_study(
-                obj, spec, out_dir, options=options, experiment=experiment, figures=figures, analyses=analyses
-            )
-            return
-        if kind == "experiment":
-            _study_run.run_experiment(obj, spec, out_dir, options=options)
-            return
+    import_code_modules(code_module)
+    if kind == "study":
+        run_study(obj, spec, out_dir, options=options, experiment=experiment, figures=figures, analyses=analyses)
+        return
+    if kind == "experiment":
+        run_experiment(obj, spec, out_dir, options=options)
+        return
 
     _common.die(f"`tvbo run` does not yet support kind={kind!r}.")
 
@@ -390,8 +390,8 @@ def _run_options(
     shard: str | None,
     compress: bool,
     save_all: bool,
-) -> _study_run.RunOptions:
-    """The flags that shape each experiment's run, as the library's :class:`~tvbo.run.study.RunOptions`.
+) -> RunOptions:
+    """The flags that shape each experiment's run, as the library's :class:`~tvbo.run.study.options.RunOptions`.
 
     A malformed flag is a usage error here, before any experiment starts. ``--smoke`` is shorthand for ``--max-iterations 1``, and an explicit ``--max-iterations`` wins. The ``--rendered`` script is read once, here, and handed to every experiment run as the code it executes in place of generated code.
     """
@@ -405,7 +405,7 @@ def _run_options(
     if shard:
         chunk = _parse_chunk(shard)
         _common.info(f"sharding: cell j runs iff j%{chunk[1]}=={chunk[0]}")
-    return _study_run.RunOptions(
+    return RunOptions(
         backend=backend,
         overrides=_assignments(set_, "--set", "path=value"),
         pins=_assignments(pin, "--pin", "parameter=value"),
@@ -448,9 +448,11 @@ def _dispatch_to_engine(
     The flags reach the plan as the ``--set`` assignments ``tvbo workflow`` takes: *container* is the image every task runs in, and *out_dir* is the results root, resolved against the directory the command runs in exactly as ``-o`` is for a local run. *out_dir* is also where the kit itself is written.
     """
     from tvbo.cli import workflow as _workflow_cmd
+    from tvbo.run.workflow.kit.launch import execute_emitted
+    from tvbo.run.workflow.kit.names import ARTEFACT_NAME
 
-    if engine not in _workflow_cmd._ARTEFACT_NAME:
-        supported = "|".join(_workflow_cmd._ARTEFACT_NAME)
+    if engine not in ARTEFACT_NAME:
+        supported = "|".join(ARTEFACT_NAME)
         _common.die(f"--engine {engine!r} not supported. Use local|{supported}.")
 
     overrides: list[str] = []
@@ -465,15 +467,15 @@ def _dispatch_to_engine(
     )
     if kit_dir is None:
         _common.die("failed to emit workflow kit")
-    _workflow_cmd._execute_emitted(engine, kit_dir)
+    execute_emitted(engine, kit_dir)
 
 
 def _reexec_in_container(image: str, argv: list[str]) -> None:
     """Re-exec ``tvbo`` inside *image* via Singularity (preferred) or Docker.
 
-    *image* is resolved the way a workflow kit resolves its ``container`` (:func:`tvbo.run.workflow.resolve_container_ref`), so ``tvbo`` and a bare ``ghcr.io/…:tag`` name the same image on both paths. Docker takes the reference without its ``docker://`` transport and cannot run a local ``.sif`` or a non-Docker transport at all, which is refused by name. Both paths set ``TVBO_IN_CONTAINER=1`` so the inner run does not re-exec again.
+    *image* is resolved the way a workflow kit resolves its ``container`` (:func:`tvbo.run.workflow.containers.resolve_container_ref`), so ``tvbo`` and a bare ``ghcr.io/…:tag`` name the same image on both paths. Docker takes the reference without its ``docker://`` transport and cannot run a local ``.sif`` or a non-Docker transport at all, which is refused by name. Both paths set ``TVBO_IN_CONTAINER=1`` so the inner run does not re-exec again.
     """
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     ref = resolve_container_ref(image)
     use_singularity = bool(os.environ.get("SINGULARITY_BIND")) or shutil.which("singularity")

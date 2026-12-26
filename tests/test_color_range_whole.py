@@ -20,7 +20,7 @@ MATRIX = np.arange(float(N * N)).reshape(N, N)
 
 @pytest.fixture
 def study(tmp_path):
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"w": (("i", "j"), MATRIX)}, coords={"i": np.arange(N), "j": np.arange(N)})
@@ -81,7 +81,7 @@ def test_off_diagonal_scales_a_shared_colour_bar(study):
 
 def test_off_diagonal_on_an_array_that_is_not_square_is_refused(study):
     """A matrix of three rows and four columns has no diagonal for the scale to leave out."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     rect = xr.Dataset({"w": (("i", "j"), MATRIX[:3])}, coords={"i": np.arange(3), "j": np.arange(N)})

@@ -46,7 +46,7 @@ def prov_label(produced_by: str) -> str:
     Built from the producer's own IRI scope, so a record set and the ``DataRef`` that reaches the same container agree on which thing produced it. ``tvbo:exp/<study>/exp-3`` gives ``exp3``; ``tvbo:ana/<study>/fcGradient`` gives ``anafcGradient``.
     """
     from tvbo.specify.sources.bids import entity_value
-    from tvbo.specify.sources.dataref import iri_scope
+    from tvbo.specify.sources.references import iri_scope
 
     kind, _study, name = iri_scope(produced_by)
     if kind is None:
@@ -113,7 +113,7 @@ REVISION_FILE = "plan_revision.txt"
 """The file at the root of a workflow kit that states the revision of the plan it was written from, since a kit is run where that plan's repository is not."""
 
 STUDY_FILE = "plan_study.txt"
-"""The file at the root of a workflow kit that states the name the plan it was written from records its runs under (:func:`tvbo.run.study.study_id`), which a frozen experiment does not hold."""
+"""The file at the root of a workflow kit that states the name the plan it was written from records its runs under (:func:`tvbo.run.study.recording.study_id`), which a frozen experiment does not hold."""
 
 KIT_ROOT = "TVBO_KIT_ROOT"
 """The environment variable that names the kit a job runs, where the launcher staged the kit's files into a work directory of the job."""
@@ -155,13 +155,13 @@ def auto_revision() -> str | None:
 
 def _code_directories(plan: Path, root: Path) -> set[Path]:
     """The directories the code of the study at *root* that *plan* declares is in: the study's own, the one beside *plan*, and the local one a ``code_source`` names. A ``code_source`` in git states its own version."""
-    from tvbo.specify.sources.code_source import _resolve_code_source
+    from tvbo.specify.sources.code_source import resolve_code_source
     from tvbo.specify.sources.study_layout import study_path
     from tvbo.specify.sources.yaml_loader import load_as_dict
 
     directories = {study_path("code_source", base).resolve() for base in (root, plan.parent)}
     declared = load_as_dict(plan).get("code_source") or {}
-    return directories | ({_resolve_code_source(declared, plan)} if declared.get("path") else set())
+    return directories | ({resolve_code_source(declared, plan)} if declared.get("path") else set())
 
 
 def plan_revision(plan: Path, root: Path) -> str | None:
@@ -298,7 +298,7 @@ def emit(
     """
     import yaml
 
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     record = build_provenance(
         container=container,
@@ -329,7 +329,7 @@ def emit(
 
 
 _ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
-"""The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.RunOptions.as_declared`), and those that change it."""
+"""The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.options.RunOptions.as_declared`), and those that change it."""
 
 _SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
 """The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
@@ -370,7 +370,7 @@ def run_of_parts(containers: list, root: Path) -> dict:
     """
     import yaml
 
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
     from tvbo.specify.sources.yaml_loader import read_recorded
 
     activities, environments, used = [], [], {}
@@ -428,14 +428,14 @@ def input_containers(refs, *, results_root, study_root, subject=None, session=No
     Both ends of a ``prov:used`` edge have to spell a container identically or the graph reads one artifact as two, so this relativises against the study root exactly as :func:`read_records` names the entity it produced. A reference that cannot be resolved is dropped rather than raising: provenance describes a run that already succeeded, and a binding this run never had to read is not a reason to fail it. *subject* and *session* are the reading run's own, whose shard a reference to a per-subject cohort reads.
     """
     from tvbo.specify.records import as_list
-    from tvbo.specify.sources import dataref
+    from tvbo.specify.sources.containers import locate_container
 
     out: list[str] = []
     for ref in as_list(refs):
         if ref is None:
             continue
         try:
-            path = dataref.locate_container(ref, results_root=results_root, subject=subject, session=session)
+            path = locate_container(ref, results_root=results_root, subject=subject, session=session)
         except Exception:  # noqa: BLE001 — an unresolvable binding is a missing edge, never a failed run
             continue
         name = entity_name(path, study_root)
@@ -460,7 +460,7 @@ def read_records(study_root: Path | str, results: Path | str | None = None) -> d
 
     The records live one per container, in that container's sidecar; this reads the study's results directory back as the set they collectively form. The four kinds are reconstructed rather than stored: ``act`` is the activity, ``ent`` is what the sidecar's own location, ``root``, ``outputs``, ``digest`` and ``experiment_yaml_hash`` say about the container, the root absolute, the sidecar named too and each checksum as ``{function: hex digest}``, and ``env``/``soft`` are the environment and the requirements it aggregates. A consumer written against BEP028 therefore reads a tvbo study without knowing where the four went.
 
-    An entity is named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge, or the graph reads one artifact as two: relative to the root its record states (:func:`recorded_root`), and to *study_root* where the record states none. *results* is the directory the sidecars are in, the study's results directory unless a run was redirected with ``-o`` (:func:`tvbo.run.study.results_root`).
+    An entity is named here exactly as :func:`input_containers` names it at the other end of a ``prov:used`` edge, or the graph reads one artifact as two: relative to the root its record states (:func:`recorded_root`), and to *study_root* where the record states none. *results* is the directory the sidecars are in, the study's results directory unless a run was redirected with ``-o`` (:func:`tvbo.run.study.options.results_root`).
 
     A sidecar with no ``provenance:`` is skipped rather than faulted: it describes a container written before the run recorded itself, and refusing to read the directory would lose every record that is there.
 

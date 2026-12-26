@@ -2,7 +2,7 @@
 
 Covers the two figure adapters:
 
-* ``tvbo.report.figures.script`` — resolves a declarative :class:`Figure` into a codegen context (``build_context``), emits a self-contained ``plot.py`` (``render_code``), and emits + execs it under matplotlib Agg (``render``), plus the register/lookup API a study extends the engine through and the ``_container_path`` PROV resolver.
+* ``tvbo.report.figures.script`` — resolves a declarative :class:`Figure` into a codegen context (``build_context``), emits a self-contained ``plot.py`` (``render_code``), and emits + execs it under matplotlib Agg (``render``), plus the register/lookup API a study extends the engine through and the ``container_path`` PROV resolver.
 * ``tvbo.report.figures.workflow`` — lowers a figure's PROV ``used`` edges into a Snakemake render rule (``emit_figure_rules``).
 
 Figure objects are constructed inline. Tests that need experiment result containers point at the Taher2019 replication study and skip when it (or a specific container) is absent, so the suite is robust on a fresh checkout.
@@ -17,11 +17,11 @@ import pytest
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures import workflow as fw
-from tvbo.report.figures.captions import _annotations, _panel_descriptor, compose_caption
-from tvbo.report.figures.containers import _container_path, _load_frame, _used_ref, load_layer
+from tvbo.report.figures.captions import _panel_descriptor, compose_caption, panel_annotations
+from tvbo.report.figures.containers import container_path, load_frame, load_layer, used_ref
 from tvbo.report.figures.drawers import CUSTOM_PANELS
 from tvbo.report.figures.graphs import _edge_values, _frozen_network, network_panel
-from tvbo.report.figures.layers import _resolve_layer
+from tvbo.report.figures.layers import resolve_layer
 from tvbo.report.figures.registry import register_panel, register_transform
 from tvbo.report.figures.script import _PANEL_NUM_LOC, build_context, output_format, render, render_code
 from tvbo.report.figures.slots import (
@@ -29,20 +29,20 @@ from tvbo.report.figures.slots import (
     _KIND_ATTRS,
     _KIND_RENAMES,
     _KIND_SLOTS,
-    _LEGEND_DIRECTIVES,
     _REGION_DECOR,
     _RESHAPED_OPTS,
     _RULE_DECOR,
     _TICK_SLOTS,
+    LEGEND_DIRECTIVES,
     _declared_kind,
     _declared_legend,
-    _panel_opts,
-    _style_kwargs,
+    panel_opts,
     retired_options,
+    style_kwargs,
 )
 from tvbo.report.figures.theme import color_dim
 from tvbo.specify.sources.array_transforms import TRANSFORMS
-from tvbo.specify.sources.dataref import HOLDS, resolve_dim
+from tvbo.specify.sources.labelled import HOLDS, resolve_dim
 
 # --------------------------------------------------------------------------- fixtures / gating
 
@@ -51,7 +51,7 @@ EXP3_IRI = "tvbo:exp/Taher2019/exp-3"
 MISSING_IRI = "tvbo:exp/Taher2019/exp-999"  # deliberately non-existent -> placeholder
 
 # Resolve once so every data-backed test shares the same gate.
-_EXP3_CONTAINER = _container_path(EXP3_IRI, TAHER_BASE) if TAHER_BASE.is_dir() else ""
+_EXP3_CONTAINER = container_path(EXP3_IRI, TAHER_BASE) if TAHER_BASE.is_dir() else ""
 
 requires_exp3 = pytest.mark.skipif(
     not _EXP3_CONTAINER,
@@ -90,17 +90,17 @@ def test_public_surface():
     assert callable(register_transform)
     assert callable(register_panel)
     assert callable(load_layer)
-    assert callable(_style_kwargs)
-    assert callable(_annotations)
+    assert callable(style_kwargs)
+    assert callable(panel_annotations)
 
 
-# --------------------------------------------------------------------------- _container_path
+# --------------------------------------------------------------------------- container_path
 
 
 @requires_exp3
 def test_container_path_resolves_existing():
     """A real experiment IRI resolves to an existing, non-network ``.h5`` container."""
-    path = _container_path(EXP3_IRI, TAHER_BASE)
+    path = container_path(EXP3_IRI, TAHER_BASE)
     assert path
     p = Path(path)
     assert p.is_file()
@@ -110,11 +110,11 @@ def test_container_path_resolves_existing():
 
 def test_container_path_unresolved_returns_empty():
     """An unknown experiment IRI or ``None`` resolves to the empty string, not an error."""
-    assert _container_path(MISSING_IRI, TAHER_BASE) == ""
-    assert _container_path(None, TAHER_BASE) == ""
-    assert _container_path("", TAHER_BASE) == ""
+    assert container_path(MISSING_IRI, TAHER_BASE) == ""
+    assert container_path(None, TAHER_BASE) == ""
+    assert container_path("", TAHER_BASE) == ""
     # Even a plausible-looking IRI under a base with no results directory stays empty.
-    assert _container_path(EXP3_IRI, Path("/nonexistent/base/dir")) == ""
+    assert container_path(EXP3_IRI, Path("/nonexistent/base/dir")) == ""
 
 
 def _results(tmp_path):
@@ -128,47 +128,47 @@ def _results(tmp_path):
 
 def test_container_path_resolves_an_analysis_container(tmp_path):
     """A layer may bind a declared analysis's own container, which is ``ana-<name>_result.h5`` beside the experiment results rather than in a directory of its own. The last IRI segment names the analysis."""
-    _container_path.cache_clear()  # the resolver is lru_cached
+    container_path.cache_clear()  # the resolver is lru_cached
     results = _results(tmp_path)
     result = results / "ana-fig3_result.h5"
     result.write_bytes(b"")  # existence is all the resolver checks
-    assert _container_path("tvbo:result/Deco2014/fig3", tmp_path) == str(result.resolve())
-    assert _container_path("tvbo:result/Deco2014/figX", tmp_path) == ""
+    assert container_path("tvbo:result/Deco2014/fig3", tmp_path) == str(result.resolve())
+    assert container_path("tvbo:result/Deco2014/figX", tmp_path) == ""
 
 
 def test_container_path_resolves_an_experiment_container(tmp_path):
     """An experiment result is ``exp-<id>[_<entities>]_result.h5`` in the results directory, and the network companion beside it is skipped by name."""
-    _container_path.cache_clear()
+    container_path.cache_clear()
     results = _results(tmp_path)
     result = results / "exp-1_model-TsodyksMarkram_result.h5"
     result.write_bytes(b"")
     (results / "exp-1_model-TsodyksMarkram_network.h5").write_bytes(b"")  # companion must be skipped
-    got = _container_path("tvbo:exp/Cortes2013/exp-1", tmp_path)
+    got = container_path("tvbo:exp/Cortes2013/exp-1", tmp_path)
     assert got == str(result.resolve())
     assert "network" not in Path(got).name
 
 
 def test_container_path_no_exp_prefix_collision(tmp_path):
     """The glob is boundary-anchored (``exp-1_*``) so a request for ``exp-1`` never grabs ``exp-10``'s container."""
-    _container_path.cache_clear()
+    container_path.cache_clear()
     results = _results(tmp_path)
     (results / "exp-10_model-M_result.h5").write_bytes(b"")  # only exp-10 exists so far
-    assert _container_path("tvbo:exp/S/exp-1", tmp_path) == ""  # must NOT match exp-10
+    assert container_path("tvbo:exp/S/exp-1", tmp_path) == ""  # must NOT match exp-10
     (results / "exp-1_model-M_result.h5").write_bytes(b"")
-    _container_path.cache_clear()  # the "" above is memoised for these exact args
-    assert _container_path("tvbo:exp/S/exp-1", tmp_path).endswith("exp-1_model-M_result.h5")
+    container_path.cache_clear()  # the "" above is memoised for these exact args
+    assert container_path("tvbo:exp/S/exp-1", tmp_path).endswith("exp-1_model-M_result.h5")
 
 
 def test_container_path_digit_bearing_non_experiment_iri_does_not_misbind(tmp_path):
     """A non-experiment IRI whose last segment merely CONTAINS digits (a connectome/dataset ref like ``rec-avgMatrix_atlas-HCPMMP1``) must not be read as ``exp-1`` and grab exp-1's container. Only a strict ``exp-N`` / ``expN`` / bare-``N`` key yields an exp stem."""
-    _container_path.cache_clear()
+    container_path.cache_clear()
     results = _results(tmp_path)
     (results / "exp-1_model-M_result.h5").write_bytes(b"")  # exp-1 exists...
     # ...but a connectome IRI ending in HCPMMP1 must NOT resolve to it.
-    assert _container_path("tvbo:dataset/rec-avgMatrix_atlas-HCPMMP1", tmp_path) == ""
-    _container_path.cache_clear()
+    assert container_path("tvbo:dataset/rec-avgMatrix_atlas-HCPMMP1", tmp_path) == ""
+    container_path.cache_clear()
     # A genuine experiment ref still resolves.
-    assert _container_path("tvbo:exp/S/exp-1", tmp_path).endswith("exp-1_model-M_result.h5")
+    assert container_path("tvbo:exp/S/exp-1", tmp_path).endswith("exp-1_model-M_result.h5")
 
 
 def test_used_ref_prefers_in_study_experiment_id(tmp_path):
@@ -176,13 +176,13 @@ def test_used_ref_prefers_in_study_experiment_id(tmp_path):
 
     An explicit ``iri`` still wins when both are given.
     """
-    _container_path.cache_clear()
+    container_path.cache_clear()
     results = _results(tmp_path)
     (results / "exp-2_model-M_result.h5").write_bytes(b"")
-    assert _used_ref(P.DataRef(experiment="2")) == "exp-2"
-    assert _container_path(_used_ref(P.DataRef(experiment="2")), tmp_path).endswith("exp-2_model-M_result.h5")
-    assert _used_ref(P.DataRef(iri="tvbo:exp/S/exp-5", experiment="2")) == "tvbo:exp/S/exp-5"
-    assert _used_ref(P.DataRef()) is None
+    assert used_ref(P.DataRef(experiment="2")) == "exp-2"
+    assert container_path(used_ref(P.DataRef(experiment="2")), tmp_path).endswith("exp-2_model-M_result.h5")
+    assert used_ref(P.DataRef(iri="tvbo:exp/S/exp-5", experiment="2")) == "tvbo:exp/S/exp-5"
+    assert used_ref(P.DataRef()) is None
 
 
 # --------------------------------------------------------------------------- build_context
@@ -623,7 +623,7 @@ def test_band_and_rule_with_a_colour_encoding_keep_their_colour_and_label():
             label="lbl",
         )
         layer.mark = mark
-        d = _resolve_layer(layer, "cartesian", TAHER_BASE)
+        d = resolve_layer(layer, "cartesian", TAHER_BASE)
         assert d["style"].get("color") == "C1", f"{mark} lost its style colour"
         assert d["style"].get("label") == "lbl", f"{mark} lost its legend label"
 
@@ -1013,7 +1013,7 @@ def test_a_colour_encoding_drops_the_layer_wide_colour():
         encoding=P.Encoding(x="K", y="delta_omega", color="region"),
         style=P.Style(color="red"),
     )
-    assert "color" not in _resolve_layer(scatter, "cartesian", TAHER_BASE)["style"]
+    assert "color" not in resolve_layer(scatter, "cartesian", TAHER_BASE)["style"]
 
     marker = P.Layer(
         mark="scatter",
@@ -1021,24 +1021,24 @@ def test_a_colour_encoding_drops_the_layer_wide_colour():
         encoding=P.Encoding(x="K", y="delta_omega"),
         style=P.Style(color="red"),
     )
-    assert _resolve_layer(marker, "cartesian", TAHER_BASE)["style"].get("color") == "red"
+    assert resolve_layer(marker, "cartesian", TAHER_BASE)["style"].get("color") == "red"
 
     line = P.Layer(
         used=P.DataRef(iri=EXP3_IRI, output="delta_omega"),
         encoding=P.Encoding(x="K", y="delta_omega", color="region"),
         style=P.Style(color="red"),
     )
-    assert "color" not in _resolve_layer(line, "cartesian", TAHER_BASE)["style"]
+    assert "color" not in resolve_layer(line, "cartesian", TAHER_BASE)["style"]
 
 
 def test_annotations_default_base_dir_resolves_a_used_binding():
-    """``_annotations`` defaults ``base_dir`` to a ``Path``, not the str ``'.'`` — a ``used`` binding routes base_dir into ``_container_path``'s Path arithmetic, which a str would break."""
+    """``panel_annotations`` defaults ``base_dir`` to a ``Path``, not the str ``'.'`` — a ``used`` binding routes base_dir into ``container_path``'s Path arithmetic, which a str would break."""
     panel = P.Panel(
         panel_key="a",
         kind="cartesian",
         annotations=[P.Annotation(text="r = {:.2f}", used=P.DataRef(iri="tvbo:x", output="v"))],
     )
-    out = _annotations(panel)  # no base_dir -> the default must not raise
+    out = panel_annotations(panel)  # no base_dir -> the default must not raise
     assert out[0]["layer"] is not None
 
 
@@ -1683,7 +1683,7 @@ def test_an_x_encoding_naming_a_variable_plots_against_that_variable(tmp_path):
 
     results = _results(tmp_path)
     beta = _abscissa_container(results / "ana-transfer_result.h5")
-    _container_path.cache_clear()
+    container_path.cache_clear()
 
     fig = _cartesian_figure(iri="tvbo:result/S/transfer", output="rate", name="fig_x_var")
     fig.panels["a"].layers[0].encoding = P.Encoding(x="beta", y="rate")
@@ -1709,7 +1709,7 @@ def test_an_encoding_that_names_nothing_raises_rather_than_indexing(tmp_path):
     """An unresolvable name is a mistake in the spec, and silence turns it into a wrong figure."""
     results = _results(tmp_path)
     _abscissa_container(results / "ana-transfer_result.h5")
-    _container_path.cache_clear()
+    container_path.cache_clear()
 
     fig = _cartesian_figure(iri="tvbo:result/S/transfer", output="rate", name="fig_x_bad")
     fig.panels["a"].layers[0].encoding = P.Encoding(x="no_such_thing", y="rate")
@@ -1731,7 +1731,7 @@ def test_a_transform_declared_on_the_used_ref_reaches_the_plotted_values(tmp_pat
 
     results = _results(tmp_path)
     beta = _abscissa_container(results / "ana-transfer_result.h5")
-    _container_path.cache_clear()
+    container_path.cache_clear()
 
     @register_transform("_test_negate")
     def _negate(da):
@@ -1993,8 +1993,8 @@ def test_a_trail_layer_draws_its_history_up_to_the_frame():
 
     da = xr.DataArray(np.arange(10.0), dims=["time"])
     trail = {"frame_dim": "time", "frame_pos": 3, "frame": "trail"}
-    assert _load_frame(da, trail).values.tolist() == [0.0, 1.0, 2.0, 3.0]
-    assert _load_frame(da, {**trail, "frame": "slice"}).values.tolist() == 3.0
+    assert load_frame(da, trail).values.tolist() == [0.0, 1.0, 2.0, 3.0]
+    assert load_frame(da, {**trail, "frame": "slice"}).values.tolist() == 3.0
 
 
 def test_a_declared_still_is_saved_beside_the_movie():
@@ -2121,7 +2121,7 @@ def test_every_axis_directive_the_adapter_applies_comes_from_a_declared_slot():
     )
     assert set(_RULE_DECOR) == set(classes["Rule"]["attributes"]) - {"orientation", "at"}
     assert set(_REGION_DECOR) == set(classes["Region"]["attributes"]) - {"bounds"}
-    assert {d.removeprefix("legend_") for d in _LEGEND_DIRECTIVES} - {"legend"} <= set(classes["Legend"]["attributes"])
+    assert {d.removeprefix("legend_") for d in LEGEND_DIRECTIVES} - {"legend"} <= set(classes["Legend"]["attributes"])
 
 
 def test_each_kinds_vocabulary_is_the_schemas():
@@ -2410,10 +2410,10 @@ def test_the_colour_bar_is_one_object_wherever_it_is_drawn():
 def test_a_kind_s_words_are_refused_only_for_that_kind():
     """`color`, `labels` and `cmap` are a built-in kind's options AND perfectly good keywords for a custom callable. Retiring them everywhere would refuse the callable that has always taken them, so the refusal is per kind."""
     with pytest.raises(ValueError, match=r"surface: \{connectome: <value>\}"):
-        _panel_opts(P.Panel(panel_key="a", kind="surface", opts={"network": P.Argument(name="network", value="x")}))
+        panel_opts(P.Panel(panel_key="a", kind="surface", opts={"network": P.Argument(name="network", value="x")}))
     with pytest.raises(ValueError, match=r"volume: \{image: <value>\}"):
-        _panel_opts(P.Panel(panel_key="a", kind="volume", opts={"volume": P.Argument(name="volume", value="x")}))
-    kept = _panel_opts(
+        panel_opts(P.Panel(panel_key="a", kind="volume", opts={"volume": P.Argument(name="volume", value="x")}))
+    kept = panel_opts(
         P.Panel(
             panel_key="a",
             kind="custom",
@@ -2436,7 +2436,7 @@ def test_a_grid_declares_its_tiling_but_a_per_row_directive_stays_an_option():
         cell=P.Inset(kind="cartesian"),
         layers=panel.layers * 2,
     )
-    opts = _panel_opts(figure.panels["a"])
+    opts = panel_opts(figure.panels["a"])
     assert opts["ncols"] == 2 and opts["col_labels"] == ["Initial", "Fitted"] and opts["wspace"] == 0.05
     assert opts["row.view"] == ["lateral", "medial"], "a per-row directive is not a fixed slot of anything"
 
@@ -2494,7 +2494,7 @@ def test_an_inherited_scale_word_is_not_retired_everywhere():
     assert "colorbar_ticks" in universal and "colorbar" in universal
     assert not {"vmin", "vmax", "symmetric", "percentile", "colormap", "center"} & set(universal)
     assert {"vmin", "vmax"} <= set(retired_options("colorbar")), "a standalone bar did write them loose"
-    kept = _panel_opts(
+    kept = panel_opts(
         P.Panel(
             panel_key="a",
             kind="custom",
@@ -2573,7 +2573,7 @@ def test_every_frame_of_a_movie_shares_one_set_of_axes():
 
     code = render_code(_animated_figure(), TAHER_BASE, "out.gif")
     ast.parse(code)
-    assert "_compose(fig, _mosaic(), _POS[_i], _PINNED, _SETTLED)" in code, (
+    assert "_compose(fig, mosaic_layout(), _POS[_i], _PINNED, _SETTLED)" in code, (
         "every frame is composed on the pinned extents and the first frame's settled letters"
     )
     extents, union, pin = _pinning_fns(code)

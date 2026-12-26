@@ -91,7 +91,7 @@ def test_banded_wheel_refuses_unknown_names():
 
 def test_a_wheel_lights_only_the_named_stages_of_its_current_band():
     """``lit`` keeps the named stages of the current band in full tone and dims its other stages, and needs a current band."""
-    from tvbo.report.plot.lifecycle import _hue, _theme, wheel
+    from tvbo.report.plot.lifecycle import _hue, theme_colours, wheel
 
     bands = ["defined", "scalable", "optimizing"]
     svg = wheel(
@@ -105,7 +105,7 @@ def test_a_wheel_lights_only_the_named_stages_of_its_current_band():
             for s in ("explore", "specify", "generate", "run", "report", "share")
         ],
     )
-    colours = _theme("tvbo:themes/default")
+    colours = theme_colours("tvbo:themes/default")
     for stage, full in (("generate", True), ("run", True), ("specify", False)):
         cell = re.search(rf'class="bcell band-scalable stage-{stage}[^"]*" fill="([^"]+)"', svg).group(1)
         assert (cell == _hue(colours, stage)) is full
@@ -115,10 +115,10 @@ def test_a_wheel_lights_only_the_named_stages_of_its_current_band():
 
 def test_a_locator_lights_only_its_level_and_stage():
     """The corner mark keeps the cells of its level and stage in full tone and dims the rest, so exactly one stage-by-band cell group stands out, and names the level in its centre and nothing else."""
-    from tvbo.report.plot.lifecycle import _hue, _theme, locator
+    from tvbo.report.plot.lifecycle import _hue, locator, theme_colours
 
     svg = locator("tvbo:themes/default", bands=["defined", "scalable", "optimizing"], level="scalable", stage="run")
-    run_hue = _hue(_theme("tvbo:themes/default"), "run")
+    run_hue = _hue(theme_colours("tvbo:themes/default"), "run")
     lit = re.findall(r'class="bcell band-(\w+) stage-(\w+)[^"]*" (?:fill|style)="[^"]*' + run_hue, svg)
     assert lit and set(lit) == {("scalable", "run")}
     assert re.findall(r"<text[^>]*>([^<]*)</text>", svg) == ["L4"]

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.report.document.values import _slug
+from tvbo.report.document.values import slug
 
 _EMPTY_MARKERS = {"", "—", "-", "None", "nan"}
 
@@ -202,7 +202,7 @@ class MarkdownTable(NamedTuple):
     rows: list[dict]
 
 
-def _cells(line: str) -> list[str]:
+def row_cells(line: str) -> list[str]:
     r"""A table row's cells, honouring ``\\|`` escapes inside a cell."""
     parts = _CELL_SPLIT_RE.split(line.strip())
     if parts and not parts[0].strip():
@@ -243,11 +243,11 @@ def read_md_tables(source) -> list[MarkdownTable]:
         if not is_header:
             i += 1
             continue
-        headers = _cells(lines[i])
+        headers = row_cells(lines[i])
         rows = []
         i += 2
         while i < len(lines) and lines[i].lstrip().startswith("|"):
-            cells = _cells(lines[i])
+            cells = row_cells(lines[i])
             rows.append({h: (cells[j] if j < len(cells) else "") for j, h in enumerate(headers)})
             i += 1
         tables.append(MarkdownTable(section, headers, rows))
@@ -270,6 +270,6 @@ def captioned(table, caption, anchor, format="markdown", anchors=None):
         return f"{caption}\n\n{text}\n"
     if format != "qmd":
         return f"{table}\n\n**Table.** {caption}\n"
-    label = f"tbl-{_slug(anchor)}"
+    label = f"tbl-{slug(anchor)}"
     label = anchors.unique_anchor(label) if anchors is not None else label
     return f"{table}\n\n: {caption} {{#{label}}}\n"

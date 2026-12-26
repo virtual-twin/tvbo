@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tvbo.report.document.figures import figure_targets, is_internal
-from tvbo.report.document.tables import _cells, md_table, read_md_tables
+from tvbo.report.document.tables import md_table, read_md_tables, row_cells
 from tvbo.specify.records import as_list
 from tvbo.specify.sources.yaml_loader import looks_like_path
 
@@ -40,7 +40,7 @@ def divergence_register(source) -> dict:
     classes: dict[str, dict] = {}
     scores = False
     for line in text.splitlines():
-        cells = _cells(line) if line.startswith("|") else []
+        cells = row_cells(line) if line.startswith("|") else []
         if cells and cells[0].lower() in ("#", "id"):
             scores = bool(cells) and _MATERIALITY_RE.match(cells[-1]) is not None
             continue
@@ -160,7 +160,7 @@ class Scorecard:
         A row's `Status` is the scored status as :data:`SCORED_VERDICTS` reads it, its `Kind` the target's kind, and its reason the scored detail, followed by the target's own ``description`` where it states one.
         """
         from tvbo.run.analysis.targets import score
-        from tvbo.specify.sources.quantities import _text
+        from tvbo.specify.sources.quantities import as_text
 
         scored = {r["target"]: r for r in score(study, results_root, source_dir)}
         rows, reasons = [], {}
@@ -174,9 +174,9 @@ class Scorecard:
                     "Fig(s)": ", ".join(as_list(target.figures)),
                     "Key params (verbatim)": str(target.key_parameters or ""),
                     "Validation criterion (pass/fail)": str(target.pass_criterion or ""),
-                    "Scope": _text(target.tier) or "",
-                    "Fidelity": _text(target.fidelity) or "",
-                    "Kind": _text(target.kind) or "measured",
+                    "Scope": as_text(target.tier) or "",
+                    "Fidelity": as_text(target.fidelity) or "",
+                    "Kind": as_text(target.kind) or "measured",
                     "Status": SCORED_VERDICTS[status],
                 }
             )
@@ -365,7 +365,7 @@ def published_values_table(study, results_root, source_dir=None, digits: int = 4
     """
     from tvbo.run.analysis.replication import pairs_payload
     from tvbo.run.analysis.targets import pairs
-    from tvbo.specify.sources.quantities import _text, quantities
+    from tvbo.specify.sources.quantities import as_text, quantities
 
     rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
     deviations = pairs_payload(rows)["deviation"] if rows else []
@@ -388,7 +388,7 @@ def published_values_table(study, results_root, source_dir=None, digits: int = 4
                 f"{number:.{digits}g}" if number is not None else "pending",
                 q.unit or "",
                 published.locus or "",
-                _text(published.provenance),
+                as_text(published.provenance),
                 state,
                 f"{deviation:.{digits}g}" if deviation is not None else "",
             ]

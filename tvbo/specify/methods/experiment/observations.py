@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.methods.experiment.written import _reject_unnamed_members
+from tvbo.specify.methods.experiment.written import reject_unnamed_members
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -29,7 +29,7 @@ class Observations:
             self.functions = {}
         for k, v in sink.items():
             self.functions.setdefault(k, v)
-        _reject_unnamed_members(self)  # a curated model may key a function badly too
+        reject_unnamed_members(self)  # a curated model may key a function badly too
 
     @property
     def network_observation_measures(self) -> dict:

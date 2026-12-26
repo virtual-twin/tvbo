@@ -40,7 +40,7 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding the analyses `left`, `right` and `tri`, each a 3 x 3 field `v` over `i` and `j`."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
@@ -191,7 +191,7 @@ def test_a_triangle_is_scaled_by_the_cells_it_paints(study, x, y, color_range, p
 )
 def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(study, dims, drawn):
     """One scale for the whole course: the upper triangle of each frame as the mesh orients it, pooled across frames."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     course = np.stack([TRI, -TRI, 2 * TRI])
@@ -216,7 +216,7 @@ def test_an_animated_triangle_in_a_group_is_scaled_by_what_every_frame_paints(st
 
 def test_an_animated_matrix_scaled_off_its_diagonal_in_a_group_is_scaled_by_every_frame_s_values_off_it(study):
     """The frames stored last, as a course of FC matrices often is: each frame's diagonal is left out as the mesh orients it, and the values off it are pooled across frames."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     course = np.stack([TRI, -TRI, 2 * TRI], axis=-1)

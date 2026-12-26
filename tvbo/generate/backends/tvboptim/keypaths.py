@@ -3,7 +3,7 @@
 from typing import Any
 
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.elaboration.exploration import _INITIAL_CONDITIONS_SCOPE, _NETWORK_SCOPE
+from tvbo.specify.elaboration.exploration import INITIAL_CONDITIONS_SCOPE, NETWORK_SCOPE
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 
 # `network.`-scoped exploration axes sweep a live leaf of the backend graph, so every cell sees its own value without a Network or graph rebuild. Each entry below names the graph leaf carrying an attribute; adding a sweepable edge attribute is one entry here plus a graph leaf that holds it.
@@ -36,9 +36,9 @@ def network_axis_leaf(ref: Any) -> str | None:
     Raises:
         ValueError: the reference is ``network.``-scoped but names an attribute with no live graph leaf to sweep — failing at codegen rather than silently writing the axis into the wrong scope.
     """
-    if not isinstance(ref, str) or not ref.startswith(_NETWORK_SCOPE):
+    if not isinstance(ref, str) or not ref.startswith(NETWORK_SCOPE):
         return None
-    attr = ref[len(_NETWORK_SCOPE) :]
+    attr = ref[len(NETWORK_SCOPE) :]
     label = edge_label(ref)
     if label is not None:
         leaf = _NETWORK_EDGE_GRAPH_LEAVES.get(label)
@@ -117,9 +117,9 @@ def initial_conditions_axis_sv(ref: Any) -> str | None:
     Raises:
         ValueError: the reference is ``initial_conditions.``-scoped but does not name a single state variable (empty, or a further-dotted path) — failing at codegen rather than sweeping nothing.
     """
-    if not isinstance(ref, str) or not ref.startswith(_INITIAL_CONDITIONS_SCOPE):
+    if not isinstance(ref, str) or not ref.startswith(INITIAL_CONDITIONS_SCOPE):
         return None
-    sv = ref[len(_INITIAL_CONDITIONS_SCOPE) :]
+    sv = ref[len(INITIAL_CONDITIONS_SCOPE) :]
     if not sv or "." in sv:
         raise ValueError(
             f"exploration axis '{ref}': the initial_conditions scope takes a single "
@@ -159,9 +159,9 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
         return f"external.{prefix}.{leaf}"
     if prefix in _NOISE_SCOPE_ALIASES:
         return f"noise.{noise_axis_param(f'{NOISE_SCOPE}{leaf}')}"
-    if text.startswith(_NETWORK_SCOPE):
+    if text.startswith(NETWORK_SCOPE):
         return f"graph.{network_axis_leaf(text)}"
-    if text.startswith(_INITIAL_CONDITIONS_SCOPE):
+    if text.startswith(INITIAL_CONDITIONS_SCOPE):
         return f"dynamics._ic_{initial_conditions_axis_sv(text)}"
     if text == _RANDOM_SEED_SCOPE:
         return "dynamics._noise_seed"

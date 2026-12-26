@@ -58,9 +58,9 @@ def recipe_param(experiment, name, group: str = "dynamics"):
 def _result_container(out_dir, experiment) -> Path | None:
     """The saved result of ``experiment`` under ``out_dir``, or None when it has not been run.
 
-    Located by :func:`tvbo.specify.sources.dataref.locate_exp_container`, the lookup every cross-experiment reader shares, so a report reads the container a figure and a warm start read. Several runs of the experiment under ``out_dir`` raise :class:`tvbo.specify.sources.dataref.AmbiguousContainerError` rather than opening whichever sorts first.
+    Located by :func:`tvbo.specify.sources.containers.locate_exp_container`, the lookup every cross-experiment reader shares, so a report reads the container a figure and a warm start read. Several runs of the experiment under ``out_dir`` raise :class:`tvbo.specify.sources.containers.AmbiguousContainerError` rather than opening whichever sorts first.
     """
-    from tvbo.specify.sources.dataref import locate_exp_container
+    from tvbo.specify.sources.containers import locate_exp_container
 
     try:
         return locate_exp_container(out_dir, experiment)
@@ -80,7 +80,7 @@ def result_sidecar(out_dir, experiment) -> dict:
     """The YAML sidecar `tvbo run` wrote beside a result, or an empty dict."""
     import yaml
 
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     path = _result_container(out_dir, experiment)
     sidecar = None if path is None else sidecar_path(path)
@@ -104,7 +104,7 @@ def analysis_dataset(out_dir, name):
     """
     import xarray as xr
 
-    from tvbo.specify.sources.dataref import locate_analysis_container
+    from tvbo.specify.sources.containers import locate_analysis_container
 
     try:  # the resolver that also sees a container left by the pre-record layout
         path = locate_analysis_container(Path(out_dir), name)
@@ -115,7 +115,7 @@ def analysis_dataset(out_dir, name):
 
 def analysis_output(out_dir, name, variable):
     """One named output of a declared analysis, matched by tvbo's own output resolution."""
-    from tvbo.specify.sources.dataref import match_output
+    from tvbo.specify.sources.result_records import match_output
 
     ds = analysis_dataset(out_dir, name)
     if ds is None:

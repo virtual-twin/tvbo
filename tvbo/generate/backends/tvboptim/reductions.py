@@ -5,14 +5,11 @@ from pathlib import Path
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.equations import equation_step_code, observation_scalars
-from tvbo.generate.backends.tvboptim.kernels import _assert_kernel_on_decimated_grid, kernel_support_steps
+from tvbo.generate.backends.tvboptim.kernels import assert_kernel_on_decimated_grid, kernel_support_steps
 from tvbo.generate.backends.tvboptim.literals import get_param_info
 from tvbo.specify.elaboration.dims import expression_dims
-from tvbo.specify.elaboration.observation_axes import OBSERVER_INPUT, _step_axes, reduction_dims
+from tvbo.specify.elaboration.observation_axes import OBSERVER_INPUT, reduction_dims, step_axes
 from tvbo.specify.elaboration.pipeline import (
-    _source_names,
-    _step_holder,
-    _step_reducer_name,
     argument_values,
     equation_constants,
     functions_by_name,
@@ -20,7 +17,10 @@ from tvbo.specify.elaboration.pipeline import (
     literal_arguments,
     obs_source,
     pipeline_step_name,
+    source_names,
+    step_holder,
     step_identity,
+    step_reducer_name,
 )
 from tvbo.specify.elaboration.values import iter_parameter_values, to_numeric
 from tvbo.specify.equations.expression import parse_eq, states_an_expression
@@ -140,7 +140,7 @@ def _resolve_bold_stream(obs: Any, experiment: Any = None) -> dict[str, Any]:
         _ds_origin = "its downsample_period"
     else:
         _ds_origin = f"its downsample_period of {_dsp:g} ms rounded to {red['ds_steps']} integration steps of {_dt:g} ms; a step_size that divides it keeps the two grids one"
-    _assert_kernel_on_decimated_grid(
+    assert_kernel_on_decimated_grid(
         name, kernel_fname, slot_of(kernel_step, "arguments"), _fns, red["ds_steps"], _dt, _ds_origin
     )
 
@@ -182,7 +182,7 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
 
     A step naming a declared Function is that function's call, as the materialised pipeline calls it; any other is its own equation in the authored operation order (:func:`equation_step_code`). Either way the streamed value is the materialised one bit for bit. An argument the reducer cannot supply, anything but the step's input or a literal, raises rather than being guessed.
 
-    The step is followed on the axes the reducer computes the convolution on, the one variable's ``(time, node)``, as the materialised step is followed on its own input (:func:`_step_axes`), and an equation whose operands that lays by name is laid on them, as the materialised monitor lays its own. A function whose equation would be laid there is refused: its laid copies are the materialised monitor's, made for that monitor's input, whose axes are not the convolution's.
+    The step is followed on the axes the reducer computes the convolution on, the one variable's ``(time, node)``, as the materialised step is followed on its own input (:func:`step_axes`), and an equation whose operands that lays by name is laid on them, as the materialised monitor lays its own. A function whose equation would be laid there is refused: its laid copies are the materialised monitor's, made for that monitor's input, whose axes are not the convolution's.
     """
     position = next(i for i, st in enumerate(pipeline) if st is step)
     step_name = pipeline_step_name(step, position)
@@ -197,9 +197,9 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
             feeds.add(str(fed))
     dims = ("time", "node")
     try:
-        laid = _step_axes(
+        laid = step_axes(
             step,
-            _step_holder(step, fns),
+            step_holder(step, fns),
             [dims],
             dict.fromkeys(feeds, dims),
             obs_by_name={},
@@ -256,7 +256,7 @@ def _streamed_step_code(step: Any, obs: Any, name: str, fns: dict[str, Any], dt:
     )
 
 
-def _assert_transient_on_sample_grid(experiment: Any, name: str, period_steps: int, kind: str) -> None:
+def assert_transient_on_sample_grid(experiment: Any, name: str, period_steps: int, kind: str) -> None:
     """Require the settle to be a whole number of an observation's output samples.
 
     The transient is integrated in-band and its leading OUTPUT samples are dropped at finalize, so the observation's sample grid is anchored to the scan while the reported one is anchored to measurement (t=0 is the settle's last step, the boundary the window opens after). The two coincide only when the settle spans whole output periods; otherwise every reported timestamp carries a fractional-period offset that silently changes whenever ``transient_time`` does. Raising here keeps one grid instead of two.
@@ -493,7 +493,7 @@ def _resolve_subsample_stream(obs: Any, experiment: Any = None) -> dict[str, Any
     Returns a reduction dict tagged ``kind: 'stride'`` carrying the decimation in integration steps, or ``None`` when the pipeline is not a pure stride — in which case the caller falls through to the BOLD path, whose error message names what it needs.
     """
     pipeline = as_list(slot_of(obs, "pipeline"))
-    if not pipeline or any(_step_reducer_name(st).lower() not in _STRIDE_REDUCERS for st in pipeline):
+    if not pipeline or any(step_reducer_name(st).lower() not in _STRIDE_REDUCERS for st in pipeline):
         return None
 
     name = str(slot_of(obs, "name", "observation"))
@@ -1145,7 +1145,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
             }
         )
     # Deferred to here rather than to where `period_steps` is resolved, so the message names the consumer that will actually emit: a partitioned observer is a `wave` reducer, and both it and a plain monitor decimate on scan boundaries.
-    _assert_transient_on_sample_grid(
+    assert_transient_on_sample_grid(
         experiment, str(slot_of(obs, "name", "observation")), period_steps or 0, str(red.get("kind"))
     )
     return red
@@ -1190,7 +1190,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         # Fold in-carry reducers: a reduce: streaming observation (BOLD / stat stream) OR a `partition` grouped reduction (kind 'wave'), which writes per-group metrics into a sample-indexed carry the same way — so the base/post-eval run never materialises the trajectory to vmap every frame at once. A plain dynamics observer stays materialised. An observation whose every source is another observation or a static network/dataset reference is never a fold, whatever it declares: only the raw trajectory has reducers, so such an observation is served by the deliverables closure below, computed from the streamed values it sources.
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
-        srcs = _source_names(o)
+        srcs = source_names(o)
         if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
             continue
         streaming[str(n)] = r
@@ -1212,7 +1212,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
             n = str(n)
             if n in available:
                 continue
-            srcs = _source_names(o)
+            srcs = source_names(o)
             obs_srcs = [s for s in srcs if s in obs_by_name]
             # Trajectory-free only when EVERY source is an available observation or a static network/dataset ref; a bare state/column source needs the trajectory.
             if obs_srcs and all(s in available or s.startswith("network.") or s.startswith("dataset.") for s in srcs):

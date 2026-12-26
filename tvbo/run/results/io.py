@@ -42,7 +42,7 @@ import h5py
 import numpy as np
 import yaml
 
-from tvbo.specify.elaboration.outputs import _SEGMENT_SLOTS
+from tvbo.specify.elaboration.outputs import SEGMENT_SLOTS
 
 # YAML hashing
 
@@ -122,7 +122,7 @@ def save_sidecar(
 SEPARATOR = "__"
 """The separator :func:`result_tree` splits a container variable's name on. :meth:`ExperimentResult.save` spells it as a literal ``__`` in every name it builds, so the two change together."""
 
-STRUCTURAL_PREFIXES = frozenset(_SEGMENT_SLOTS) - {"exploration"}
+STRUCTURAL_PREFIXES = frozenset(SEGMENT_SLOTS) - {"exploration"}
 """The path segments the writer emits as structure that a recipe also declares, and which therefore take the recipe's spelling.
 
 Re-spelled only where they carry children. ``exploration`` is absent because the writer names an exploration's outputs by the exploration itself, never by the section. ``estimate`` is deliberately absent: ``estimate__<param>`` is a fitted parameter the writer emits and no recipe section declares, so it has no spelling to be restored to and keeps the writer's own.
@@ -156,7 +156,7 @@ def result_tree(dataset):
     groups: dict[str, dict] = {}
     for name in dataset.data_vars:
         segments = str(name).split(SEPARATOR)
-        path = "/" + "/".join(_SEGMENT_SLOTS[s] if s in STRUCTURAL_PREFIXES else s for s in segments[:-1])
+        path = "/" + "/".join(SEGMENT_SLOTS[s] if s in STRUCTURAL_PREFIXES else s for s in segments[:-1])
         da = dataset[name]
         groups.setdefault(path, {})[segments[-1]] = da.drop_vars([c for c in shared if c in da.coords])
 

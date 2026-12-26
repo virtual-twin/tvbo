@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.run.study import apply_overrides
+from tvbo.run.study.overrides import apply_overrides
 from tvbo.specify.datamodel import DataRef, Exploration, SimulationExperiment
 from tvbo.specify.datamodel.dialect_tables import SLOT_DEFAULTS
 from tvbo.specify.sources.origin import as_written

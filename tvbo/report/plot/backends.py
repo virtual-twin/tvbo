@@ -75,13 +75,13 @@ def svg(theme: str | Path | Mapping = "tvbo:themes/default", *, hue: str = "pale
         theme: The colours, as :func:`tvbo.report.plot.lifecycle.wheel` takes them.
         hue: The palette slot the dots are drawn in; ``palette.2`` is the Generate stage's.
     """
-    from tvbo.report.plot.lifecycle import FONT, _document, _mix, _theme
-    from tvbo.report.plot.palette import _hue
+    from tvbo.report.plot.lifecycle import FONT, document, mix, theme_colours
+    from tvbo.report.plot.palette import hue_named
 
-    colours = _theme(theme)
+    colours = theme_colours(theme)
     page, ink = colours["background"], colours["ink"]
-    dot = _hue(hue, colours["palette"])
-    ring = _mix(ink, page, 0.75)
+    dot = hue_named(hue, colours["palette"])
+    ring = mix(ink, page, 0.75)
     labels, groups = columns()
     step, gap, row_h, label_w, head_h, group_h = 30.0, 14.0, 30.0, 170.0, 130.0, 26.0
     xs, x = [], label_w
@@ -115,4 +115,4 @@ def svg(theme: str | Path | Mapping = "tvbo:themes/default", *, hue: str = "pale
                 if f[k]
                 else f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" fill="none" stroke="{ring}" stroke-width="1.2"/>'
             )
-    return _document(out, (0.0, 0.0, width, height), "Backend capability matrix", page)
+    return document(out, (0.0, 0.0, width, height), "Backend capability matrix", page)

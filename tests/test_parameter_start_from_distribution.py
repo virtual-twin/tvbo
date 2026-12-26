@@ -21,7 +21,8 @@ import jax.numpy as jnp  # noqa: E402
 
 from tvbo import SimulationExperiment  # noqa: E402
 from tvbo.common.precision import computing_at  # noqa: E402
-from tvbo.run import study as study_run  # noqa: E402
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions  # noqa: E402
 from tvbo.specify.elaboration.features import (
     RUN_NEEDS,  # noqa: E402
     refuse_unsupported,  # noqa: E402
@@ -103,8 +104,8 @@ def _final(tmp_path, spec, tag):
     out.mkdir()
     recipe = out / "recipe.yaml"
     recipe.write_text(spec, encoding="utf-8")
-    study_run.run_experiment(
-        SimulationExperiment.from_string(spec), str(recipe), out / "results", options=study_run.RunOptions(backend="tvboptim")
+    run_experiment(
+        SimulationExperiment.from_string(spec), str(recipe), out / "results", options=RunOptions(backend="tvboptim")
     )
     (container,) = sorted((out / "results").glob("*_result.h5"))
     with xr.open_dataset(container, engine="h5netcdf") as ds:

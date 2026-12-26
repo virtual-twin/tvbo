@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from tvbo.report.figures.containers import _triangle_cells, heatmap_orientation, load_layer, spanned_values
+from tvbo.report.figures.containers import heatmap_orientation, load_layer, spanned_values, triangle_cells
 
 
-def _colour_limits(values, opts, symmetric_default: bool):
+def colour_limits(values, opts, symmetric_default: bool):
     """``(vmin, vmax)`` for a brain map, from whichever of them the panel did not declare.
 
     A declared end is a fixed scale to honour, so each is filled independently. ``symmetric`` centres the range on zero, for a map of signed deviations that an off-centre scale would misread; ``percentile`` clips the range so one outlier region cannot wash the map out, at the ``100 - percentile`` and ``percentile`` percentiles, and it applies whether or not the range is centred — a one-sided quantity has outliers too. Ends that leave no range over values that have one, as a percentile of 50 or below with neither end declared or a declared ``vmin`` above the clipped top, are refused.
@@ -34,7 +34,7 @@ def _colour_limits(values, opts, symmetric_default: bool):
     return lo, hi
 
 
-def _limits_source(layers, values):
+def limits_source(layers, values):
     """The values a brain map's colour limits are read from.
 
     A map that animates takes them from the WHOLE animated range rather than from the frame on screen, because limits recomputed per frame make the same colour mean a different number in every frame — an animation that looks like activity spreading when nothing but the scale moved. A still figure has one frame, so this is what it draws.
@@ -48,10 +48,10 @@ def _limits_source(layers, values):
 
 
 def spanned_limits(values, opts):
-    """``(vmin, vmax)`` of a colour bar's scale over *values*: :func:`_colour_limits`, not centred unless *opts* say ``symmetric``, with an end it leaves open spanning the finite values — public API, imported by the emitted plot script, which scales a heatmap by the same rule."""
+    """``(vmin, vmax)`` of a colour bar's scale over *values*: :func:`colour_limits`, not centred unless *opts* say ``symmetric``, with an end it leaves open spanning the finite values — public API, imported by the emitted plot script, which scales a heatmap by the same rule."""
     import numpy as _np
 
-    vmin, vmax = _colour_limits(values, opts, False)
+    vmin, vmax = colour_limits(values, opts, False)
     finite = values[_np.isfinite(values)]
     if finite.size:
         vmin = float(finite.min()) if vmin is None else vmin
@@ -60,7 +60,7 @@ def spanned_limits(values, opts):
 
 
 def _painted_on_disk(layer: dict):
-    """The values a resolved *layer*'s colour scale spans, flat: its whole array, or the cells a ``triangle`` keeps of every frame's matrix as the mesh orients it (:func:`_triangle_cells`, :func:`heatmap_orientation`) unless ``color_range: whole`` scales it over that matrix, the values off every frame's diagonal under ``color_range: off_diagonal`` (:func:`off_diagonal`), or those that are not zero under ``color_range: nonzero``. Nothing while its container is not on disk."""
+    """The values a resolved *layer*'s colour scale spans, flat: its whole array, or the cells a ``triangle`` keeps of every frame's matrix as the mesh orients it (:func:`triangle_cells`, :func:`heatmap_orientation`) unless ``color_range: whole`` scales it over that matrix, the values off every frame's diagonal under ``color_range: off_diagonal`` (:func:`off_diagonal`), or those that are not zero under ``color_range: nonzero``. Nothing while its container is not on disk."""
     import numpy as _np
 
     try:
@@ -73,14 +73,14 @@ def _painted_on_disk(layer: dict):
         n = values.shape[-1]
         values = heatmap_orientation(da, values, layer["x"], layer["y"], n, n)
         if not color_range:
-            return values[..., _triangle_cells(values.shape[-2:], layer["triangle"])]
+            return values[..., triangle_cells(values.shape[-2:], layer["triangle"])]
     return spanned_values(values, color_range)
 
 
 def shared_colour_limits(layers: list, scale: dict) -> dict:
     """The scale every member of one ``share_color`` group is drawn at — public API, imported by the emitted plot script.
 
-    *layers* are the resolved layers the group draws and *scale* what its members declare (:func:`_colour_groups`). The values the layers paint are pooled and scaled by the rule one colour bar follows (:func:`spanned_limits`), and the ``cmap`` and ``center`` a member declares come with the two ends, so map and bar draw each value in one colour. A layer whose container is not on disk adds nothing (:func:`_painted_on_disk`): its panel falls back to its placeholder alone, and a group with nothing on disk leaves each member the ends it declares. Each layer is read whole, since the script hands over the layers as they were resolved, bound to no frame: an animated group keeps one scale on every frame, as :func:`_limits_source` keeps one map's.
+    *layers* are the resolved layers the group draws and *scale* what its members declare (:func:`_colour_groups`). The values the layers paint are pooled and scaled by the rule one colour bar follows (:func:`spanned_limits`), and the ``cmap`` and ``center`` a member declares come with the two ends, so map and bar draw each value in one colour. A layer whose container is not on disk adds nothing (:func:`_painted_on_disk`): its panel falls back to its placeholder alone, and a group with nothing on disk leaves each member the ends it declares. Each layer is read whole, since the script hands over the layers as they were resolved, bound to no frame: an animated group keeps one scale on every frame, as :func:`limits_source` keeps one map's.
     """
     import numpy as _np
 

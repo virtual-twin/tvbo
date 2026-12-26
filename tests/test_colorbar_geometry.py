@@ -20,7 +20,7 @@ FIELD = np.linspace(0.0, 1.0, 36).reshape(6, 6)
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with a single 2-D output."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"w": (("i", "j"), FIELD)}, coords={"i": np.arange(6), "j": np.arange(6)})

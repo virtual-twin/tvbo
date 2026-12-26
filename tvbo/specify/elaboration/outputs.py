@@ -23,11 +23,11 @@ The singular is how :meth:`ExperimentResult.save` names a section in a variable'
 """
 
 
-_SEGMENT_SLOTS = {**RESULT_SECTIONS, "observation": "observations"}
+SEGMENT_SLOTS = {**RESULT_SECTIONS, "observation": "observations"}
 """Every structural path segment under the recipe slot it restores to: the result sections, and ``observation``, which is structure without being a section of its own (observations hang off the run and off each fit)."""
 
 
-PART_NAMES = frozenset({*_SEGMENT_SLOTS, "estimate", "timing", "spikes", "synapse", "event", "population", "axis_points"})
+PART_NAMES = frozenset({*SEGMENT_SLOTS, "estimate", "timing", "spikes", "synapse", "event", "population", "axis_points"})
 """The first segment of each name :meth:`ExperimentResult.save` writes a part's outputs under: the result sections and ``observation``, and ``estimate``, ``timing``, ``spikes``, ``synapse``, ``event``, ``population`` and an exploration's ``axis_points``. An exploration's name is the first segment of its outputs (``<exploration>__results``), so it may take none of these (`tvbo.specify.datamodel.SimulationExperiment.settle`)."""
 
 

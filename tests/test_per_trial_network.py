@@ -301,8 +301,8 @@ def test_a_backend_that_builds_one_network_per_run_refuses_it(load):
 def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, builders, tmp_path):
     """Written as a result's provenance writes it (``freeze_yaml`` under ``get_network_stem``) and read as a reference to the run's network reads it (``network_companion_path``, ``load_network``)."""
     from tvbo.specify.methods.network.trials import realised_per_trial, trial_seed
-    from tvbo.specify.sources.dataref import network_companion_path
     from tvbo.specify.sources.network_io import load_network
+    from tvbo.specify.sources.result_records import network_companion_path
 
     experiment = load(_spec())
     experiment.network_realisations()
@@ -320,7 +320,7 @@ def test_the_network_a_result_freezes_is_trial_0_and_its_sidecar_says_so(load, b
 
 def test_a_read_of_the_network_a_run_froze_refuses_what_varies_per_trial_by_name(load, tmp_path):
     """Read as a figure layer or an analysis argument reads ``network.<name>`` of a run (``output_array`` on its container), from the companion a result's provenance writes (``freeze_yaml`` under ``get_network_stem``)."""
-    from tvbo.specify.sources.dataref import output_array
+    from tvbo.specify.sources.result_records import output_array
 
     experiment = load(_spec())
     out = tmp_path / "derivatives"
@@ -351,8 +351,9 @@ def _weight_at_trial(trial):
 
 
 def test_a_reference_selecting_the_trial_the_frozen_network_holds_reads_its_weights(load, tmp_path):
-    from tvbo.specify.sources.dataref import network_companion_path, resolve_dataref
+    from tvbo.specify.sources.dataref import resolve_dataref
     from tvbo.specify.sources.network_io import load_network
+    from tvbo.specify.sources.result_records import network_companion_path
 
     container = _frozen_run(load, tmp_path / "derivatives")
     served = resolve_dataref(_weight_at_trial(0), results_root=tmp_path / "derivatives")

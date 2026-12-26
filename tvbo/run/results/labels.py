@@ -17,11 +17,11 @@ def declared_mode_axis(data: np.ndarray, modes: int | None) -> tuple:
     return data[..., 0], dims[:-1]
 
 
-_PLACEHOLDER_AXIS = re.compile(r"_d\d+$")
+PLACEHOLDER_AXIS = re.compile(r"_d\d+$")
 """A placeholder axis name, ``<name>_d<i>`` (:func:`placeholder_dims`), which the container gives an axis no declaration names."""
 
 
-def _axis_labels(dims, shape, times=None, variables=None, nodes=None) -> dict:
+def fitting_labels(dims, shape, times=None, variables=None, nodes=None) -> dict:
     """The labels of whichever of *dims* are time, variable or node axes, each only where there are as many labels as the axis is wide, so a list is never hung on an axis it does not describe."""
     given = {
         "time": times,
@@ -35,7 +35,7 @@ def _axis_labels(dims, shape, times=None, variables=None, nodes=None) -> dict:
     }
 
 
-def _node_array_dims(shape, node_count=None):
+def node_array_dims(shape, node_count=None):
     """The node axes an array of *shape* sits on: ``["node"]`` for a per-node vector, the network's edge axes ``["node_i", "node_j"]`` for a per-edge matrix, else ``None``.
 
     *node_count*, a zero-argument callable answering the network's node count, makes the claim size-checked: the axes are named only when every one has that many entries, so a matrix with a single node-sized axis is never read as per-edge. It is called only for a vector or matrix shape, so an array of any other rank never pays for resolving the labels behind it.

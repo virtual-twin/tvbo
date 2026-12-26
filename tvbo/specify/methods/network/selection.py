@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.edges import _is_listed_edge, _is_route
-from tvbo.specify.methods.network.trials import _random_seed
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.edges import is_listed_edge, is_route
+from tvbo.specify.methods.network.trials import random_seed
 from tvbo.specify.records import slot_of
 from tvbo.specify.sources.matrix_io import declared_arrays
 
@@ -66,9 +66,9 @@ class NodeSelection:
             )
         keep = None
         if count < len(carried):
-            drawn = np.sort(np.random.default_rng(_random_seed()).choice(len(carried), size=count, replace=False))
+            drawn = np.sort(np.random.default_rng(random_seed()).choice(len(carried), size=count, replace=False))
             keep = [carried[i] for i in drawn]
-        self.node_selection = _dm().NodeSelection(keep=keep) if keep else None
+        self.node_selection = datamodel_module().NodeSelection(keep=keep) if keep else None
         object.__setattr__(self, "_drawn", (self.node_selection, keep) if keep else None)
 
     def _check_kept_count(self) -> None:
@@ -164,7 +164,7 @@ class NodeSelection:
             raise ValueError("`node_selection` is declared on a network that carries no node to select from.")
         positions = self._selected_positions(selection, carried)
         resident, store = self._resident(), getattr(self, "_store", None)
-        routed = [str(slot_of(edge, "label")) for edge in self.edges or [] if _is_route(edge)]
+        routed = [str(slot_of(edge, "label")) for edge in self.edges or [] if is_route(edge)]
         if routed:
             raise ValueError(
                 f"`node_selection` cannot restrict a network with a route to another network ({routed[0]!r}): its matrix runs over that network's nodes as well."
@@ -190,7 +190,7 @@ class NodeSelection:
         was_at, now_at = self.node_index_map(), {old: new for new, old in enumerate(positions)}
         kept_edges = []
         for edge in edges:
-            if _is_listed_edge(edge) and edge.source is not None and edge.target is not None:
+            if is_listed_edge(edge) and edge.source is not None and edge.target is not None:
                 ends = [now_at.get(was_at.get(end, end)) for end in (edge.source, edge.target)]
                 if None in ends:
                     continue

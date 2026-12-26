@@ -159,7 +159,7 @@ def get_param_info(parameters):
 Example - template usage:
 ```mako
 <%
-from tvbo.generate.backends.tvboptim.utils import get_param_info
+from tvbo.generate.backends.tvboptim.literals import get_param_info
 param_names, param_defaults, param_shapes = get_param_info(model.parameters)
 %>
 ```

@@ -7,7 +7,7 @@ import json
 
 import yaml
 
-from tvbo.cli.figures import figure_origins
+from tvbo.report.figures.origins import figure_origins
 from tvbo.specify.sources.yaml_loader import IncludedMapping, include_origin, load_as_dict
 
 

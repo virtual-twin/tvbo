@@ -3,7 +3,7 @@
 import numpy as np
 import xarray as xr
 
-from tvbo.run.results.observations import _observation_dataarray
+from tvbo.run.results.observations import observation_dataarray
 from tvbo.run.results.timeseries import TimeSeries, trajectory
 from tvbo.specify.pytree import Bunch
 
@@ -61,7 +61,7 @@ class SimulationResult:
 
         if observations:
             self.observations = Bunch(
-                {k: _observation_dataarray(v, _odims.get(k), nodes, name=k) for k, v in observations.items()}
+                {k: observation_dataarray(v, _odims.get(k), nodes, name=k) for k, v in observations.items()}
             )
         else:
             self.observations = Bunch()
@@ -236,19 +236,19 @@ class SimulationResult:
         -------
         matplotlib.animation.FuncAnimation
         """
-        from tvbo.report.plot.animate import _COMPOSITE_TYPES, _PANEL_REGISTRY, animate_multi
+        from tvbo.report.plot.animate import COMPOSITE_TYPES, PANEL_REGISTRY, animate_multi
 
         # List of panels → multi-panel animation
         if isinstance(type, list):
             return animate_multi(self, type, **kwargs)
 
         # Named composite type (e.g. 'pendulum' → ['pendulum_bob', 'timeseries'])
-        if type in _COMPOSITE_TYPES:
-            return animate_multi(self, _COMPOSITE_TYPES[type], **kwargs)
+        if type in COMPOSITE_TYPES:
+            return animate_multi(self, COMPOSITE_TYPES[type], **kwargs)
 
         _known_types = {"network", "phase", "timeseries", None}
         result = self
-        if type not in _known_types and type not in _PANEL_REGISTRY:
+        if type not in _known_types and type not in PANEL_REGISTRY:
             # Treat as variable name selection
             result = self.sel(variable=type)
             type = None

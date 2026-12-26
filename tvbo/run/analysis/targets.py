@@ -21,10 +21,10 @@ import numpy as np
 from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms, pairs_payload
 from tvbo.specify.records import as_list
 from tvbo.specify.sources.quantities import (
-    _text,
-    _unscored,
+    as_text,
     quantities,
     references,
+    refused_quantities,
     scored,
     side_value,
     source_name,
@@ -249,7 +249,7 @@ def check(study) -> None:
             unknown = sorted((bare | pinned) - set(declared))
             problems += [f"{which}: {n!r} is no quantity of the study" for n in unknown]
             if is_scored:
-                problems += [f"{which}: reads {p}" for p in _unscored(owners, reproduced=bare, published=pinned)]
+                problems += [f"{which}: reads {p}" for p in refused_quantities(owners, reproduced=bare, published=pinned)]
             problems += [
                 f"{which}: quantity {n!r} has no reproduced side to read"
                 for n in sorted(bare & set(declared))
@@ -260,7 +260,7 @@ def check(study) -> None:
                 for n in sorted(pinned & set(declared))
                 if declared[n].published is None
             ]
-            if _text(c.op) == "eq" and _is_number(c.bound) and not float(c.bound).is_integer():
+            if as_text(c.op) == "eq" and _is_number(c.bound) and not float(c.bound).is_integer():
                 problems.append(f"{which}: `eq` compares counts and flags, and {c.bound} is not integral")
     taken = {str(getattr(a, "name", "")) for a in as_list(getattr(study, "analyses", None))} & set(CONTAINERS)
     problems += [f"analysis {n!r} would be overwritten by the container the targets write; drop it" for n in sorted(taken)]
@@ -329,7 +329,7 @@ def _held(criterion, value, bound) -> bool:
     Raises:
         ValueError: ``eq`` on a side that is not integral.
     """
-    op = _text(criterion.op)
+    op = as_text(criterion.op)
     if not _finite(value, bound):
         return False
     if op == "eq" and not (float(value).is_integer() and float(bound).is_integer()):
@@ -348,7 +348,7 @@ def _verdict(criteria, readings: _Readings, side: str) -> tuple[str, float, str]
             return NOT_RUN, first, "no container: " + ", ".join(missing)
         held = [_held(c, v, b) for c, v, b in zip(criteria, values, bounds, strict=True)]
         detail = "; ".join(
-            f"{_label(c, readings, side)} = {v:.4g} ({_text(c.op)} {b:.4g}: "
+            f"{_label(c, readings, side)} = {v:.4g} ({as_text(c.op)} {b:.4g}: "
             + ("holds" if ok else "fails" if _finite(v, b) else "non-finite reading")
             + ")"
             for c, v, b, ok in zip(criteria, values, bounds, held, strict=True)
@@ -370,7 +370,7 @@ def _score(study, readings: _Readings) -> list[dict]:
         criteria = as_list(target.criteria)
         published_status, published_detail = "", ""
         if target.status is not None:
-            status, value, detail = _text(target.status), np.nan, str(target.reason)
+            status, value, detail = as_text(target.status), np.nan, str(target.reason)
         elif not criteria:
             status, value, detail = NOT_RUN, np.nan, "no check declared"
         else:
@@ -422,8 +422,8 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
                 "quantity": name,
                 "published": published,
                 "reproduced": reproduced,
-                "kind": _text(target.kind) or "measured",
-                "published_provenance": _text(q.published.provenance),
+                "kind": as_text(target.kind) or "measured",
+                "published_provenance": as_text(q.published.provenance),
                 "join_sound": q.join_sound is not False,
                 "units": q.unit or "",
                 "published_source": q.published.locus or "",
@@ -444,16 +444,17 @@ def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], 
 
 def declaration_digest(study) -> str:
     """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`container_problems`."""
-    from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import analysis_fingerprint
 
-    return _analysis_fingerprint(as_list(study.targets))
+    return analysis_fingerprint(as_list(study.targets))
 
 
 def container_problems(study, results_root, *, missing: bool = True) -> dict[str, str | None]:
     """The target containers by name, each with what is wrong with it or ``None``: that it was written from another ``targets:`` declaration than the study holds now, by the digest its sidecar records, or, with *missing*, that it was not written; empty for a study that declares no targets."""
     import yaml
 
-    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     if not as_list(getattr(study, "targets", None)):
         return {}
@@ -475,7 +476,7 @@ def container_problems(study, results_root, *, missing: bool = True) -> dict[str
 def reads_any(study, *, experiments=(), analyses=()) -> bool:
     """Whether a reference of the study's targets reads one of *experiments*, in any spelling, through its ``experiment`` or its ``iri`` (:func:`tvbo.specify.elaboration.references.reference_experiment`), or one of *analyses* (names)."""
     from tvbo.specify.elaboration.references import reference_experiment
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     wanted = {spelling for e in experiments for spelling in (str(e), experiment_id(e)) if spelling is not None}
     return any(
@@ -495,9 +496,10 @@ def write(study, results_root, source_dir=None, *, compress: bool = True) -> lis
     import xarray as xr
     import yaml
 
-    from tvbo.run.analysis.record import _ref_record
+    from tvbo.run.analysis.record import ref_record
     from tvbo.run.results.io import write_container
-    from tvbo.specify.sources.dataref import analysis_container_path, sidecar_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.result_records import sidecar_path
 
     for name in CONTAINERS:
         path = analysis_container_path(results_root, name)
@@ -519,7 +521,7 @@ def write(study, results_root, source_dir=None, *, compress: bool = True) -> lis
     scores = _score(study, readings)
     row_dim = f"{SCORECARD_NAME}_row"
     table = {key: xr.DataArray(np.array([r[key] for r in scores]), dims=[row_dim]) for key in scores[0]} if scores else {}
-    used = list({yaml.safe_dump(r, sort_keys=True): r for r in map(_ref_record, references(study))}.values())
+    used = list({yaml.safe_dump(r, sort_keys=True): r for r in map(ref_record, references(study))}.values())
     record = {"written_from": "targets", "used": used, "declaration_digest": declaration_digest(study)}
     written = []
     for name, data, coords in (

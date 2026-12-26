@@ -17,7 +17,7 @@ from tvbo.report.figures.script import render, render_code
 @pytest.fixture
 def study(tmp_path):
     """A study holding one 5 x 4 landscape over two swept parameters."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(

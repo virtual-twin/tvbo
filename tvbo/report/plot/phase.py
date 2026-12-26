@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def _extract_2d(result, x_var=None, y_var=None, region=0, mode=0):
+def extract_2d(result, x_var=None, y_var=None, region=0, mode=0):
     """Extract two variable time courses from a SimulationResult → (time, x, y, labels)."""
     data = result.data
     var_names = list(np.atleast_1d(data.coords["variable"].values)) if "variable" in data.coords else []
@@ -50,7 +50,7 @@ def plot_phase(result, x_var=None, y_var=None, region=0, mode=0, ax=None, colorb
     -------
     matplotlib.figure.Figure or None
     """
-    time, x, y, xlabel, ylabel = _extract_2d(result, x_var, y_var, region, mode)
+    time, x, y, xlabel, ylabel = extract_2d(result, x_var, y_var, region, mode)
 
     created = ax is None
     if created:
@@ -112,7 +112,7 @@ def plot_vector_field(
     """
     from sympy import lambdify, symbols
 
-    time, traj_x, traj_y, xlabel, ylabel = _extract_2d(result, x_var, y_var, region, mode)
+    time, traj_x, traj_y, xlabel, ylabel = extract_2d(result, x_var, y_var, region, mode)
 
     # A single hop lands on ExperimentResult, which has no `.dynamics`, so follow the whole chain.
     dynamics = None

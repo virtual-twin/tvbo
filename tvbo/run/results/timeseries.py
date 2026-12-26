@@ -12,7 +12,7 @@ from matplotlib import colormaps
 from matplotlib.animation import FuncAnimation
 
 import tvbo.run.results.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytrees
-from tvbo.run.results.labels import _axis_labels, declared_mode_axis
+from tvbo.run.results.labels import declared_mode_axis, fitting_labels
 from tvbo.specify.pytree import Pytree, format_pytree_as_string
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ def trajectory(data, time=None, variables=None, nodes=None, modes: int | None = 
     """
     data, dims = declared_mode_axis(np.asarray(data), modes)
     numbered = {dim: list(range(width)) for dim, width in zip(dims[1:], data.shape[1:], strict=True)}
-    return xr.DataArray(data, dims=dims, coords=numbered | _axis_labels(dims, data.shape, time, variables, nodes))
+    return xr.DataArray(data, dims=dims, coords=numbered | fitting_labels(dims, data.shape, time, variables, nodes))
 
 
 class TimeSeries(Pytree):

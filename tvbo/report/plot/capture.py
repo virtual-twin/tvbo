@@ -144,13 +144,13 @@ def _command(script: Path) -> list[str]:
 
 def _run_script(command: list[str], script: Path, out: Path) -> Path:
     """Run *command* in *script*'s directory with the absolute path of *out* appended, as :mod:`tvbo.run.runtimes.command` runs a study's command, and return *out*, which it must have written: a program not on this machine is refused by name, and a failing script with the end of what it printed."""
-    from tvbo.run.runtimes.command import _program, _run
+    from tvbo.run.runtimes.command import found_program, run_command
 
     out.unlink(missing_ok=True)  # a script that writes nothing must not leave the last drawing to pass as this one
     with tempfile.TemporaryDirectory() as scratch:
-        _run(
+        run_command(
             str(script),
-            [_program(str(script), command[0]), *command[1:], str(out.resolve())],
+            [found_program(str(script), command[0]), *command[1:], str(out.resolve())],
             script.parent,
             Path(scratch) / "log",
         )

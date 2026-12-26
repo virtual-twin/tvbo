@@ -120,7 +120,8 @@ def test_the_study_analysis_and_experiment_environments_reach_the_kits_requireme
 )
 def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict, pip: list):
     """Only a ``pypi`` package a run may use is a pip line: a ``dev`` one, needed to build, is not, and an ``optional`` one is. The deprecated ``version`` pins exactly, and the deprecated ``url``, a homepage, is not installed from."""
-    from tvbo.run.workflow import WorkflowPlan, required
+    from tvbo.run.workflow.planner import WorkflowPlan
+    from tvbo.run.workflow.requirements import required
     from tvbo.specify.datamodel.pydantic import SoftwareRequirement
 
     plan = WorkflowPlan.__new__(WorkflowPlan)
@@ -130,14 +131,14 @@ def test_the_kit_installs_with_pip_what_pip_installs_as_declared(declared: dict,
 
 def test_a_run_records_every_declared_package(recipe: Path):
     """Provenance compares what the study declared against what ran, so the analyses' packages are among those it looks up."""
-    from tvbo.run.study import provenance_ctx
+    from tvbo.run.study.recording import provenance_ctx
 
     study = tvbo.SimulationStudy.from_file(str(recipe))
     assert set(provenance_ctx(str(recipe), study)["declared"]) == {"nibabel", "lapy", "scipy", "pandas"}
 
 
 def _packages(owner) -> list[str]:
-    from tvbo.run.workflow import declared_requirements
+    from tvbo.run.workflow.requirements import declared_requirements
 
     return [r["package"] for r in declared_requirements(owner)]
 
@@ -163,7 +164,7 @@ def test_a_provenance_record_is_not_a_declaration():
 
 def test_an_analysis_run_in_an_interpreter_of_its_own_asks_this_one_for_none_of_its_packages():
     """An environment that names its own interpreter holds the packages it lists, so neither the kit nor the up-front check asks this interpreter for them."""
-    from tvbo.run.workflow import unmet_requirements
+    from tvbo.run.workflow.requirements import unmet_requirements
 
     interpreter = {
         "name": "r-env",
@@ -205,7 +206,7 @@ def test_a_function_built_from_a_callable_declares_its_package_and_reimports_it_
     ids=["installed", "version-met", "version-excluded", "absent", "optional", "dev-role", "not-a-specifier", "not-pip"],
 )
 def test_a_declared_pip_package_is_unmet_when_absent_or_at_an_excluded_version(declared: dict, unmet: list):
-    from tvbo.run.workflow import unmet_requirements
+    from tvbo.run.workflow.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(key="Needs", environment={"name": "needs", "requirements": [declared]})
     assert unmet_requirements(study) == unmet
@@ -213,7 +214,7 @@ def test_a_declared_pip_package_is_unmet_when_absent_or_at_an_excluded_version(d
 
 def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run():
     """A kit installs the requirements an experiment's ``workflow`` block sets in place of the declared ones, so the check asks for those."""
-    from tvbo.run.workflow import unmet_requirements
+    from tvbo.run.workflow.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(
         key="Needs",
@@ -225,7 +226,7 @@ def test_an_experiment_workflow_block_replaces_the_declared_packages_for_its_run
 
 def test_the_requirements_an_analysis_workflow_block_sets_are_asked_for_as_the_kit_installs_them():
     """A kit installs the requirements an analysis's ``workflow`` block sets beside the experiments', so the check asks for those too."""
-    from tvbo.run.workflow import unmet_requirements
+    from tvbo.run.workflow.requirements import unmet_requirements
 
     study = tvbo.SimulationStudy(
         key="Needs",
@@ -260,18 +261,19 @@ def _needs(key: str, package: str) -> dict:
 
 def test_a_tree_run_asks_before_its_first_study_for_the_packages_of_every_study_it_runs(monkeypatch, tmp_path: Path):
     """A sub-study ``--skip`` drops runs nothing, so its packages are not asked for; those of every study the tree runs are, before the first one starts."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.run import run_tree
 
     ran = []
-    monkeypatch.setattr(study_run, "run_study", lambda study, *_, **__: ran.append(study.key) or True)
+    monkeypatch.setattr("tvbo.run.study.run.run_study", lambda study, *_, **__: ran.append(study.key) or True)
     paper = tvbo.SimulationStudy(
         key="Paper", studies=[_needs("Pang2023", "tvbo-test-absent-package"), _needs("Kept", "numpy")]
     )
     spec = str(tmp_path / "Paper.yaml")
-    with pytest.raises(study_run.StudyRunError, match="tvbo-test-absent-package"):
-        study_run.run_tree(paper, spec)
+    with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
+        run_tree(paper, spec)
     assert ran == []
-    study_run.run_tree(paper, spec, skip=("Pang2023",))
+    run_tree(paper, spec, skip=("Pang2023",))
     assert ran == ["Kept", "Paper"]
 
 
@@ -282,7 +284,7 @@ def _needing_absent_package():
 
 def test_an_experiment_run_directly_asks_for_its_packages():
     """`SimulationExperiment.run()` called on its own refuses an experiment whose declared package is missing before it builds anything, as `tvbo run` does."""
-    from tvbo.run.study import StudyRunError
+    from tvbo.run.study.errors import StudyRunError
 
     with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
         _needing_absent_package().run()
@@ -290,20 +292,18 @@ def test_an_experiment_run_directly_asks_for_its_packages():
 
 def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypatch):
     """A study checks the packages its run needs up front, and its ``workflow`` may replace those an experiment declares, so an experiment the study runs does not ask for its own again."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.requirements import declared_checked
 
     experiment = _needing_absent_package()
     monkeypatch.setattr("tvbo.run.experiment.run", lambda *a, **k: "ran")
     monkeypatch.setattr("tvbo.generate.backends.base.require_observations", lambda *a: None)
-    with study_run.declared_checked():
+    with declared_checked():
         assert experiment.run() == "ran"
 
 
 @pytest.fixture
 def fourth_needs_absent(recipe: Path, monkeypatch) -> list:
     """The study with experiment 4 declaring a package no interpreter has, every other package one tvbo itself installs, and the experiments a run of it runs recorded in place of running them."""
-    from tvbo.run import study as study_run
-
     written = (
         STUDY.replace("{name: pandas}", "{name: tvbo-test-absent-package}")
         .replace('{name: lapy, version_spec: ">=1.6"}', "{name: numpy}")
@@ -311,19 +311,20 @@ def fourth_needs_absent(recipe: Path, monkeypatch) -> list:
     )
     recipe.write_text(written, encoding="utf-8")
     ran = []
-    monkeypatch.setattr(study_run, "run_experiment", lambda experiment, *_, **__: ran.append(experiment.id))
+    monkeypatch.setattr("tvbo.run.study.run.run_experiment", lambda experiment, *_, **__: ran.append(experiment.id))
     return ran
 
 
 def test_a_run_asks_only_for_the_packages_of_the_experiments_it_runs(recipe: Path, fourth_needs_absent: list):
     """``--experiment 3`` does not run experiment 4, so the package only experiment 4 declares is not asked for; selecting experiment 4 asks for it before anything runs."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.run import run_study
 
     study = tvbo.SimulationStudy.from_file(str(recipe))
-    study_run.run_study(study, str(recipe), experiment="3")
+    run_study(study, str(recipe), experiment="3")
     assert fourth_needs_absent == [3]
-    with pytest.raises(study_run.StudyRunError, match="tvbo-test-absent-package"):
-        study_run.run_study(study, str(recipe), experiment="4")
+    with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
+        run_study(study, str(recipe), experiment="4")
     assert fourth_needs_absent == [3]
 
 
@@ -331,20 +332,21 @@ def test_a_run_of_named_analyses_asks_for_none_of_the_experiments_packages(
     recipe: Path, fourth_needs_absent: list, monkeypatch
 ):
     """``--analysis`` runs no experiment, so it asks for the packages of the analyses it runs and the study's own, not experiment 4's."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.analyses import run_named_analyses
 
     produced = []
     monkeypatch.setattr(
-        study_run, "_run_study_analyses", lambda study, analyses, *_, **__: produced.extend(a.name for a in analyses) or True
+        "tvbo.run.study.analyses.run_study_analyses",
+        lambda study, analyses, *_, **__: produced.extend(a.name for a in analyses) or True,
     )
-    study_run.run_named_analyses(tvbo.SimulationStudy.from_file(str(recipe)), str(recipe), "eigenmodes")
+    run_named_analyses(tvbo.SimulationStudy.from_file(str(recipe)), str(recipe), "eigenmodes")
     assert produced == ["eigenmodes"]
     assert fourth_needs_absent == []
 
 
 def test_a_study_run_from_python_refuses_before_it_runs(recipe: Path, fourth_needs_absent: list, tmp_path: Path):
     """``SimulationStudy.run()`` takes the path ``tvbo run`` takes, so it refuses as the CLI does, before any experiment runs."""
-    from tvbo.run.study import StudyRunError
+    from tvbo.run.study.errors import StudyRunError
 
     with pytest.raises(StudyRunError, match="tvbo-test-absent-package"):
         tvbo.SimulationStudy.from_file(str(recipe)).run(root=tmp_path / "out")

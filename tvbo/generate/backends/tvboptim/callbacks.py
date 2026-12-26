@@ -152,7 +152,7 @@ def resolve_lane_split(spec, n_lanes, per_lane_bytes=None) -> tuple[int, int]:
         )
         n_devices = 1
     width = resolve_n_vmap(spec, n_lanes, per_lane_bytes)
-    if _is_auto(spec):
+    if is_auto(spec):
         width = max(width, n_devices) if on_host else width * n_devices
         width = min(width, nvmap_hard_cap() or width)
     width = min(width, int(n_lanes))
@@ -251,11 +251,11 @@ def resolve_exploration_n_vmap(spec, grid_n, observable_fn, state):
 
     Composition both exploration templates call: for ``"auto"`` it estimates per-cell memory (:func:`estimate_per_cell_bytes`) and counts shared-RAM devices (:func:`shared_ram_device_count`) to bound the batch; an explicit integer skips the estimate (and its compile) and passes straight through :func:`resolve_n_vmap`.
     """
-    per_cell = estimate_per_cell_bytes(observable_fn, state) if _is_auto(spec) else None
+    per_cell = estimate_per_cell_bytes(observable_fn, state) if is_auto(spec) else None
     return resolve_n_vmap(spec, grid_n, per_cell, n_pmap=shared_ram_device_count())
 
 
-def _is_auto(spec) -> bool:
+def is_auto(spec) -> bool:
     """True when an ``n_parallel`` spec requests automatic vmap-width resolution."""
     return isinstance(spec, str) and spec.strip().lower() == "auto"
 
@@ -273,7 +273,7 @@ def resolve_n_vmap(spec, grid_n, per_cell_bytes=None, n_pmap=1):
         Positive integer vmap chunk width. An explicit integer bypasses the auto memory budget (the caller opted in), but a ``TVBO_NVMAP_MAX`` env cap, when set, still applies to it — the workflow retry lowers it to shrink a failed cell's batch.
     """
     _cap = nvmap_hard_cap()
-    if not _is_auto(spec):
+    if not is_auto(spec):
         w = max(1, int(spec))
         return min(w, _cap) if _cap else w
     n_pmap = max(1, int(n_pmap))

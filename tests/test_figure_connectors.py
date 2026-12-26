@@ -41,7 +41,7 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study holding ``fit`` (a map over coupling and speed) and ``runs`` (a value per node at each of two cells, the cells recorded as coordinates of the bare ``point`` axis, as a run's container records its explored values)."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
@@ -156,7 +156,7 @@ def test_a_start_on_a_grid_cell_stands_in_that_cell(study):
 )
 def test_a_bound_end_stands_on_the_cell_a_heatmap_draws_by_index(tmp_path, order, layer, cell):
     """A matrix in the order of a clustering is drawn at the indices of its units, so an end bound to unit 3, third in that order, stands on the third row and not at 3."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)

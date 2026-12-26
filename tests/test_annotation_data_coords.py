@@ -18,7 +18,7 @@ import xarray as xr
 
 import tvbo
 from tvbo.report.figures.script import render
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Data coordinates test

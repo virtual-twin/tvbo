@@ -14,7 +14,6 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.run import study as study_run
 from tvbo.run.cells import (
     built_cells,
     cell_pins,
@@ -24,7 +23,14 @@ from tvbo.run.cells import (
     run_cell_axes,
 )
 from tvbo.run.results.shards import reassemble_experiment_results
-from tvbo.run.workflow import _read_cells, extract_axes, plan, rule_resources
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.experiment import _exec_one, pin_run, run_experiment
+from tvbo.run.study.options import RunOptions
+from tvbo.run.study.overrides import apply_overrides, rebuild_invalidated
+from tvbo.run.study.pins import apply_axis_pins
+from tvbo.run.workflow.axes import extract_axes, read_cells
+from tvbo.run.workflow.planner import plan
+from tvbo.run.workflow.resources import rule_resources
 from tvbo.specify.datamodel import DataRef, ExplorationAxis, Network, SimulationExperiment
 from tvbo.specify.records import coerce_value
 from tvbo.specify.sources.dataref import resolve_dataref
@@ -77,7 +83,7 @@ def _experiment(*axes, **sections) -> SimulationExperiment:
 
 
 def _run(experiment, out) -> None:
-    study_run.run_experiment(experiment, "x.yaml", out, options=study_run.RunOptions(compress=False))
+    run_experiment(experiment, "x.yaml", out, options=RunOptions(compress=False))
 
 
 def _plan(experiment):
@@ -88,7 +94,7 @@ def _plan(experiment):
 def _kit_check(experiment, frozen) -> None:
     """The check a kit emitting *experiment* from the spec it froze, *frozen*, makes of every cell, given what its plan read of each cell, built once."""
     whole_run = [axis for axis in extract_axes(experiment) if axis.whole_run]
-    _, networks = _read_cells(experiment, {}, "snakemake", whole_run, backend=None)
+    _, networks = read_cells(experiment, {}, "snakemake", whole_run, backend=None)
     refuse_kit_cells(experiment, frozen, networks)
 
 
@@ -105,14 +111,14 @@ def backends_and_models(tmp_path_factory):
     pytest.importorskip("tvboptim")
     pytest.importorskip("tvb")
     out, ran = tmp_path_factory.mktemp("cells"), []
-    real = study_run._exec_one
+    real = _exec_one
 
     def _recorded(run, backend, *args, **kwargs):
         ran.append((backend, run.dynamics.name))
         return real(run, backend, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(
             _experiment(
                 _axis(_BACKEND, "tvboptim", "tvb"), _axis("dynamics", {"iri": G2D}, {"iri": KURAMOTO}), execution=_TIMING
@@ -191,9 +197,9 @@ def test_a_network_size_axis_runs_each_cell_on_a_network_of_its_size(tmp_path):
 @pytest.mark.parametrize("pins", [(), (("integration", "fine"),)])
 def test_a_duration_an_axis_over_the_integration_would_replace_is_refused(tmp_path, pins):
     axis = _axis("integration", {**_HEUN, "step_size": 1.0}, {**_HEUN, "step_size": 0.5}, explored_labels=["coarse", "fine"])
-    options = study_run.RunOptions(duration=3.0, pins=pins)
-    with pytest.raises(study_run.StudyRunError, match="--duration does not apply .* pin or whole-run axis 'integration'"):
-        study_run.run_experiment(_experiment(axis), "x.yaml", tmp_path, options=options)
+    options = RunOptions(duration=3.0, pins=pins)
+    with pytest.raises(StudyRunError, match="--duration does not apply .* pin or whole-run axis 'integration'"):
+        run_experiment(_experiment(axis), "x.yaml", tmp_path, options=options)
     assert not list(tmp_path.rglob("*_result.h5"))
 
 
@@ -233,8 +239,8 @@ def test_a_backend_asked_for_every_cell_of_a_backend_axis_is_refused(tmp_path):
     experiment = _experiment(_axis(_BACKEND, "tvboptim", "tvb"))
     said = _kit(tmp_path, experiment, "--backend", "tvb")
     assert said.exit_code != 0 and "--backend tvb would run every cell on one backend" in str(said.exception)
-    with pytest.raises(study_run.StudyRunError, match=r"--backend does not apply to experiment 9"):
-        study_run.run_experiment(experiment, "x.yaml", tmp_path, options=study_run.RunOptions(backend="tvb"))
+    with pytest.raises(StudyRunError, match=r"--backend does not apply to experiment 9"):
+        run_experiment(experiment, "x.yaml", tmp_path, options=RunOptions(backend="tvb"))
 
 
 _REFERENCED = {"iri": G2D, "parameters": {"a": {"name": "a", "used": {"experiment": 1, "output": "a"}}}}
@@ -354,7 +360,7 @@ def test_an_axis_a_cell_cannot_set_is_refused_by_name_before_any_cell_runs(axis,
     with pytest.raises(ValueError, match=said):
         plan(study_key="s", experiment=_experiment(axis), backend=None, engine="snakemake")
     with pytest.raises(ValueError, match=said):
-        study_run.run_experiment(_experiment(axis), "x.yaml", tmp_path)
+        run_experiment(_experiment(axis), "x.yaml", tmp_path)
     assert not list(tmp_path.iterdir())
 
 
@@ -372,8 +378,8 @@ def test_a_sweep_in_one_program_is_refused_what_only_a_whole_run_sets(slots, sai
 
 
 def test_an_accelerator_axis_is_refused_by_tvbo_run_which_starts_one_process(tmp_path):
-    with pytest.raises(study_run.StudyRunError, match=r"sweeps `execution.accelerator` over whole runs"):
-        study_run.run_experiment(_experiment(_axis("execution.accelerator", "cpu", "gpu")), "x.yaml", tmp_path)
+    with pytest.raises(StudyRunError, match=r"sweeps `execution.accelerator` over whole runs"):
+        run_experiment(_experiment(_axis("execution.accelerator", "cpu", "gpu")), "x.yaml", tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -391,10 +397,10 @@ def test_an_accelerator_axis_is_refused_by_tvbo_run_which_starts_one_process(tmp
 def test_a_pin_at_a_label_the_axis_does_not_list_is_refused_naming_its_labels(axis, label, labels):
     (parameter,) = (declared["parameter"] for declared in axis.values())
     with pytest.raises(
-        study_run.StudyRunError,
+        StudyRunError,
         match=rf"--pin {re.escape(parameter)}={re.escape(str(label))}: exploration axis '{parameter}' labels its points {labels}",
     ):
-        study_run.apply_axis_pins(_experiment(axis), [(parameter, label)])
+        apply_axis_pins(_experiment(axis), [(parameter, label)])
 
 
 def test_a_pin_at_a_label_naming_two_points_is_refused():
@@ -405,8 +411,8 @@ def test_a_pin_at_a_label_naming_two_points_is_refused():
 
 @pytest.mark.parametrize("parameter", ["nosuch", "network.nosuch", "Generic2dOscillator.nosuch", "integration.nosuch"])
 def test_a_pin_that_resolves_to_nothing_is_refused_naming_the_pin(parameter):
-    with pytest.raises(study_run.StudyRunError, match=rf"^--pin: cannot resolve axis parameter '{re.escape(parameter)}': "):
-        study_run.apply_axis_pins(_experiment(), [(parameter, 1.0)])
+    with pytest.raises(StudyRunError, match=rf"^--pin: cannot resolve axis parameter '{re.escape(parameter)}': "):
+        apply_axis_pins(_experiment(), [(parameter, 1.0)])
 
 
 @pytest.mark.parametrize("order", [1, -1], ids=["sorted", "reversed"])
@@ -414,7 +420,7 @@ def test_a_model_parameter_is_set_on_the_model_a_dynamics_pin_sets_whatever_orde
     experiment = _experiment(_axis("dynamics", {"iri": G2D}, {"iri": SUPHOPF}), _axis("a", 7.0))
     for pins, model in zip(cell_pins(run_cell_axes(experiment)), ["Generic2dOscillator", "SupHopf"], strict=True):
         run = copy.deepcopy(experiment)
-        study_run.apply_axis_pins(run, pins[::order])
+        apply_axis_pins(run, pins[::order])
         assert (run.dynamics.name, run.dynamics.parameters["a"].value) == (model, 7.0)
 
 
@@ -424,7 +430,7 @@ def test_a_cell_whose_model_has_no_parameter_an_axis_sets_is_refused_naming_it_b
     with pytest.raises(ValueError, match=said):
         plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
     with pytest.raises(ValueError, match=said):
-        study_run.run_experiment(experiment, "x.yaml", tmp_path)
+        run_experiment(experiment, "x.yaml", tmp_path)
     assert not list(tmp_path.iterdir())
 
 
@@ -457,7 +463,7 @@ explorations:
         [7.0],
         ["1e-3"],
     ]
-    study_run.apply_axis_pins(experiment, [("description", coerce_value("1e-3"))])
+    apply_axis_pins(experiment, [("description", coerce_value("1e-3"))])
     assert experiment.description == "1e-3"
 
 
@@ -469,7 +475,7 @@ def test_text_labels_that_read_back_to_themselves_name_their_cells(tmp_path):
     ):
         plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
     experiment = _experiment(_axis("description", "1", "2"))
-    study_run.apply_axis_pins(experiment, [("description", coerce_value("2"))])
+    apply_axis_pins(experiment, [("description", coerce_value("2"))])
     assert experiment.description == "2"
 
 
@@ -477,17 +483,15 @@ def test_text_labels_that_read_back_to_themselves_name_their_cells(tmp_path):
 def test_a_pin_beside_a_whole_run_axis_left_unpinned_is_set_in_each_cell_on_what_that_cell_runs(tmp_path):
     pytest.importorskip("tvboptim")
     experiment = _experiment(_axis("dynamics", {"iri": G2D}, {"iri": SUPHOPF}), _axis("a", 7.0, 8.0))
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append((run.dynamics.name, run.dynamics.parameters["a"].value, run._pinned_axes["a"]))
         return real(run, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
-        study_run.run_experiment(
-            experiment, "x.yaml", tmp_path, options=study_run.RunOptions(compress=False, pins=[("a", 8.0)])
-        )
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
+        run_experiment(experiment, "x.yaml", tmp_path, options=RunOptions(compress=False, pins=[("a", 8.0)]))
     assert ran == [("Generic2dOscillator", 8.0, 8.0), ("SupHopf", 8.0, 8.0)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert (ds["dynamics"].values.tolist(), float(ds["a"])) == ([G2D, SUPHOPF], 8.0)
@@ -505,13 +509,11 @@ def test_an_axis_over_the_whole_execution_record_counts_as_one_on_the_backend_or
     if slot == _BACKEND:
         with pytest.raises(ValueError, match=r"sweeps execution.backend over whole runs on its axis 'execution'"):
             plan(study_key="s", experiment=experiment, backend="tvb", engine="snakemake")
-        with pytest.raises(study_run.StudyRunError, match=r"--backend does not apply to experiment 9"):
-            study_run.run_experiment(experiment, "x.yaml", tmp_path, options=study_run.RunOptions(backend="tvb"))
+        with pytest.raises(StudyRunError, match=r"--backend does not apply to experiment 9"):
+            run_experiment(experiment, "x.yaml", tmp_path, options=RunOptions(backend="tvb"))
     else:
-        with pytest.raises(
-            study_run.StudyRunError, match=r"sweeps `execution.accelerator` over whole runs on its axis 'execution'"
-        ):
-            study_run.run_experiment(experiment, "x.yaml", tmp_path)
+        with pytest.raises(StudyRunError, match=r"sweeps `execution.accelerator` over whole runs on its axis 'execution'"):
+            run_experiment(experiment, "x.yaml", tmp_path)
     assert not list(tmp_path.iterdir())
 
 
@@ -561,7 +563,7 @@ def test_a_cell_that_cannot_be_built_is_refused_naming_it_before_any_cell_runs(t
         plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
     out = tmp_path / "out"
     with pytest.raises(ValueError, match=said):
-        study_run.run_experiment(experiment, "x.yaml", out)
+        run_experiment(experiment, "x.yaml", out)
     assert not out.exists()
 
 
@@ -604,9 +606,7 @@ def test_a_run_pinned_on_an_axis_named_like_a_variable_it_writes_is_refused_rath
         "grid": {"name": "grid", "space": {**_axis("a", 1.0, 2.0), **_axis("Generic2dOscillator.b", -10.0, -9.0)}}
     }
     with pytest.raises(ValueError, match=r"pinned on the axis 'a', .* also writes the variable 'a'"):
-        study_run.run_experiment(
-            experiment, "x.yaml", tmp_path, options=study_run.RunOptions(compress=False, pins=[("a", 1.0)])
-        )
+        run_experiment(experiment, "x.yaml", tmp_path, options=RunOptions(compress=False, pins=[("a", 1.0)]))
 
 
 def test_an_axis_reads_the_numbers_it_lists_as_floats_and_keeps_every_other_value():
@@ -649,7 +649,7 @@ def test_a_cell_one_axis_cannot_build_is_refused_naming_it_before_any_cell_runs(
         plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
     out = tmp_path / "out"
     with pytest.raises(ValueError, match=said):
-        study_run.run_experiment(experiment, "x.yaml", out)
+        run_experiment(experiment, "x.yaml", out)
     assert not out.exists()
 
 
@@ -668,7 +668,7 @@ def test_a_pin_names_the_model_by_any_name_its_axis_may_call_it(prefix):
     """The model's name in any case, and its label, as the classifier of a rendered sweep reads an axis's prefix."""
     experiment = _experiment(dynamics={"iri": G2D, "label": "Osc"})
     experiment.explorations = {"grid": {"name": "grid", "space": _axis(f"{prefix}.a", 1.0, 2.0)}}
-    study_run.apply_axis_pins(experiment, [(f"{prefix}.a", 2.0)])
+    apply_axis_pins(experiment, [(f"{prefix}.a", 2.0)])
     assert experiment.dynamics.parameters["a"].value == 2.0
 
 
@@ -680,7 +680,7 @@ def test_a_boolean_axis_labels_its_cells_true_and_false(tmp_path):
     assert said.exit_code == 0, said.output
     assert "EXP_EXP_9_FIND_FIXPOINT = ['true', 'false']" in (tmp_path / "kit" / "Snakefile").read_text()
     pinned = copy.deepcopy(experiment)
-    study_run.apply_axis_pins(pinned, [("execution.find_fixpoint", coerce_value("false"))])
+    apply_axis_pins(pinned, [("execution.find_fixpoint", coerce_value("false"))])
     assert pinned.execution.find_fixpoint is False
     assert pinned._pinned_axes == {"execution.find_fixpoint": False}
 
@@ -694,7 +694,7 @@ def test_an_axis_named_like_a_variable_the_container_writes_is_refused_at_plan(t
     with pytest.raises(ValueError, match=said):
         plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
     with pytest.raises(ValueError, match=said):
-        study_run.run_experiment(experiment, "x.yaml", tmp_path)
+        run_experiment(experiment, "x.yaml", tmp_path)
     assert not list(tmp_path.iterdir())
 
 
@@ -704,7 +704,7 @@ def test_a_kit_check_that_cannot_pin_a_cell_names_the_experiment_and_the_cell(tm
 
     experiment = _experiment(_axis("network.label", "a", "b"))
     frozen, networks = copy.deepcopy(experiment), _plan(experiment).cell_networks
-    monkeypatch.setattr(study_run, "apply_axis_pins", _unreadable)
+    monkeypatch.setattr("tvbo.run.study.pins.apply_axis_pins", _unreadable)
     with pytest.raises(
         ValueError, match=r"the cell at network.label = 'a' cannot be pinned on the spec a kit freezes: disk gone"
     ):
@@ -757,7 +757,7 @@ def test_each_cell_of_a_kit_retries_as_its_own_resources_say():
 @pytest.mark.backend_jax
 def test_each_cell_of_a_backend_and_a_precision_axis_runs_at_its_own_precision_in_one_process(tmp_path):
     pytest.importorskip("tvboptim")
-    written, real = [], study_run._exec_one
+    written, real = [], _exec_one
 
     def _recorded(run, backend, out_dir, *args, **kwargs):
         real(run, backend, out_dir, *args, **kwargs)
@@ -765,7 +765,7 @@ def test_each_cell_of_a_backend_and_a_precision_axis_runs_at_its_own_precision_i
             written.append((backend, run.execution.precision, ds[_TRAJECTORY].dtype.name))
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(_experiment(_axis(_BACKEND, "tvboptim", "jax"), _axis("execution.precision", "float64", "float32")), tmp_path)
     assert written == [
         ("tvboptim", "float64", "float64"),
@@ -826,13 +826,13 @@ def test_a_run_that_sets_no_other_model_names_the_model_its_dynamics_declares_wh
     """Only a pin that sets another model keeps the one declared before it in the result stem."""
     kuramoto = _experiment(dynamics={"iri": KURAMOTO}).dynamics
     unpinned, pinned = _experiment(_axis("Generic2dOscillator.a", 1.0, 2.0)), _experiment(_axis("a", 1.0, 2.0))
-    study_run.apply_axis_pins(unpinned, [])
-    study_run.apply_axis_pins(pinned, [("a", 1.0)])
+    apply_axis_pins(unpinned, [])
+    apply_axis_pins(pinned, [("a", 1.0)])
     for experiment in (unpinned, pinned):
         experiment.dynamics = copy.deepcopy(kuramoto)
         assert experiment.get_result_stem() == "exp-9_model-Kuramoto_result"
     cell = copy.deepcopy(_experiment(_axis("dynamics", *_DYNAMICS)))
-    study_run.apply_axis_pins(cell, [("dynamics", KURAMOTO)])
+    apply_axis_pins(cell, [("dynamics", KURAMOTO)])
     assert (cell.dynamics.name, cell.get_result_stem()) == ("Kuramoto", _STEM)
 
 
@@ -874,7 +874,7 @@ def test_a_pin_sets_the_noise_amplitude_a_swept_grid_sweeps():
     """An in-program axis a kit fans with `--pin noise.sigma=...`, and a whole-run axis whose cells pin it."""
     experiment = _experiment(integration=copy.deepcopy(_NOISY))
     experiment.explorations = {"grid": {"name": "grid", "space": _axis("noise.sigma", 0.1, 0.2)}}
-    study_run.apply_axis_pins(experiment, [("noise.sigma", coerce_value("0.2"))])
+    apply_axis_pins(experiment, [("noise.sigma", coerce_value("0.2"))])
     assert (experiment.integration.noise.parameters["sigma"].value, experiment.explorations) == (0.2, {})
     experiment = _experiment(_axis("noise.sigma", 0.1, 0.2), integration=copy.deepcopy(_NOISY))
     plan(study_key="s", experiment=experiment, backend=None, engine="snakemake")
@@ -884,7 +884,7 @@ def test_a_pin_sets_the_noise_amplitude_a_swept_grid_sweeps():
 def test_a_pin_sets_the_parameter_of_an_external_input_a_swept_grid_sweeps():
     experiment = _experiment(events=copy.deepcopy(_STIMULUS))
     experiment.explorations = {"grid": {"name": "grid", "space": _axis("stimulus.amplitude", 0.4, 0.8)}}
-    study_run.apply_axis_pins(experiment, [("stimulus.amplitude", coerce_value("0.8"))])
+    apply_axis_pins(experiment, [("stimulus.amplitude", coerce_value("0.8"))])
     assert (experiment.events["stimulus"].parameters["amplitude"].value, experiment.explorations) == (0.8, {})
 
 
@@ -906,7 +906,7 @@ def test_a_sweep_of_a_parameter_inside_a_whole_run_axis_over_two_models_plans():
 
 def test_a_pin_collapses_a_sweep_on_its_slot_however_the_sweep_spells_it():
     experiment = _experiment(explorations={"grid": {"name": "grid", "space": _axis("a", 5.0, 6.0)}})
-    study_run.apply_axis_pins(experiment, [("Generic2dOscillator.a", 6.0)])
+    apply_axis_pins(experiment, [("Generic2dOscillator.a", 6.0)])
     assert (experiment.dynamics.parameters["a"].value, experiment.explorations, experiment._pinned_axes) == (
         6.0,
         {},
@@ -970,7 +970,7 @@ def test_an_axis_on_the_noise_amplitude_a_state_variable_declares_and_one_on_noi
     with pytest.raises(ValueError, match=rf"and the axis 'noise.sigma' of exploration 'bench' set one slot, {re.escape(own)}"):
         _plan(experiment)
     experiment.explorations = {"bench": {"name": "bench", "each_cell": "run", "space": _axis("noise.sigma", 0.1, 0.2)}}
-    study_run.apply_axis_pins(experiment, [("noise.sigma", 0.2)])
+    apply_axis_pins(experiment, [("noise.sigma", 0.2)])
     assert experiment.dynamics.state_variables["V"].noise.parameters["sigma"].value == 0.2
 
 
@@ -1003,7 +1003,7 @@ def test_a_noise_axis_beside_models_driving_noises_the_declared_model_does_not_s
     if declared:
         experiment.dynamics.state_variables[declared].noise = _noisy(declared)[declared]["noise"]
     _plan(experiment)
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         noise = run.dynamics.state_variables[driven].noise.parameters["sigma"].value
@@ -1011,7 +1011,7 @@ def test_a_noise_axis_beside_models_driving_noises_the_declared_model_does_not_s
         return real(run, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(experiment, tmp_path)
     assert ran == [(sigma, sigma, {}) for _ in ("m1", "m2") for sigma in (0.2, 0.3)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
@@ -1071,8 +1071,8 @@ def test_a_cell_of_an_axis_over_an_entry_runs_as_the_experiment_declaring_that_e
     pytest.importorskip("tvboptim")
     axis, sections, *_ = _RECORDS[kind]
     (parameter,) = axis
-    options = study_run.RunOptions(compress=False, pins=[(parameter, "two")])
-    study_run.run_experiment(_experiment(axis, **copy.deepcopy(sections)), "x.yaml", tmp_path / "cell", options=options)
+    options = RunOptions(compress=False, pins=[(parameter, "two")])
+    run_experiment(_experiment(axis, **copy.deepcopy(sections)), "x.yaml", tmp_path / "cell", options=options)
     _run(_experiment(**copy.deepcopy(_DECLARING[kind])), tmp_path / "one")
     with (
         xr.open_dataset(tmp_path / "cell" / f"{_STEM}.h5", engine="h5netcdf") as cell,
@@ -1137,7 +1137,7 @@ def test_a_cell_that_fails_to_build_however_is_named_with_its_failure_chained(mo
 
     experiment = _experiment(_axis("network.label", "a", "b"))
     frozen, networks = copy.deepcopy(experiment), _plan(experiment).cell_networks
-    monkeypatch.setattr(study_run, "rebuild_invalidated", _broken)
+    monkeypatch.setattr("tvbo.run.study.pins.rebuild_invalidated", _broken)
     with pytest.raises(ValueError, match=r"cannot run the cell at network.label = 'a', where no rebuild") as built:
         _plan(experiment)
     with pytest.raises(
@@ -1158,17 +1158,17 @@ def test_a_point_read_from_a_reference_is_set_on_the_model_a_listed_axis_sets_by
         return _experiment(_axis("dynamics", {"iri": G2D}, {"iri": SUPHOPF}), held)
 
     _plan(_referencing())
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append((run.dynamics.name, run.dynamics.parameters["a"].value))
         return real(run, *args, **kwargs)
 
-    job = study_run.RunOptions(compress=False, pins=[("dynamics", SUPHOPF)], results_root=tmp_path)
+    job = RunOptions(compress=False, pins=[("dynamics", SUPHOPF)], results_root=tmp_path)
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(_referencing(), tmp_path)
-        study_run.run_experiment(_referencing(), "x.yaml", tmp_path / "job", options=job)
+        run_experiment(_referencing(), "x.yaml", tmp_path / "job", options=job)
     assert ran == [("Generic2dOscillator", 0.7), ("SupHopf", 0.7), ("SupHopf", 0.7)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds["dynamics"].values.tolist() == [G2D, SUPHOPF] and float(ds["a"]) == 0.7
@@ -1197,14 +1197,14 @@ _OMEGAS = _axis("dynamics", {"iri": KURAMOTO}, {"iri": KURAMOTO, "label": "Slow"
 @pytest.mark.backend_tvboptim
 def test_a_parameter_named_by_its_owner_beside_a_dynamics_axis_is_set_on_the_model_each_cell_runs(tmp_path):
     pytest.importorskip("tvboptim")
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append((run._pinned_axes["dynamics"], run.dynamics.parameters["omega"].value))
         return real(run, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(_experiment(_OMEGAS, _axis("Kuramoto.omega", 1.0, 2.0)), tmp_path)
     assert ran == [("plain", 1.0), ("slow", 1.0), ("plain", 2.0), ("slow", 2.0)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
@@ -1244,17 +1244,17 @@ def test_every_cell_of_an_experiment_declaring_no_model_writes_under_its_stem_by
     def _modelless():
         return _experiment(_axis("dynamics", *_DYNAMICS), dynamics=None)
 
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append(run.get_result_stem())
         return real(run, *args, **kwargs)
 
-    job = study_run.RunOptions(compress=False, pins=[("dynamics", KURAMOTO)])
+    job = RunOptions(compress=False, pins=[("dynamics", KURAMOTO)])
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(_modelless(), tmp_path / "run")
-        study_run.run_experiment(_modelless(), "x.yaml", tmp_path / "job", options=job)
+        run_experiment(_modelless(), "x.yaml", tmp_path / "job", options=job)
     assert ran == [_modelless().get_result_stem()] * 3 == ["exp-9_result"] * 3
     for out in ("run", "job"):
         assert [path.name for path in (tmp_path / out).glob("*_result.h5")] == ["exp-9_result.h5"]
@@ -1275,12 +1275,12 @@ def test_a_cap_on_iterations_caps_each_cell_of_an_axis_on_an_iteration_count_by_
         run.algorithms = None
         return real(run, *args, **kwargs)
 
-    capped = study_run.RunOptions(compress=False, max_iterations=2)
-    job = study_run.RunOptions(compress=False, max_iterations=2, pins=[("algorithms.a.n_iterations", 2000)])
+    capped = RunOptions(compress=False, max_iterations=2)
+    job = RunOptions(compress=False, max_iterations=2, pins=[("algorithms.a.n_iterations", 2000)])
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(SimulationExperiment, "run", _recorded)
-        study_run.run_experiment(_counted(), "x.yaml", tmp_path / "run", options=capped)
-        study_run.run_experiment(_counted(), "x.yaml", tmp_path / "job", options=job)
+        run_experiment(_counted(), "x.yaml", tmp_path / "run", options=capped)
+        run_experiment(_counted(), "x.yaml", tmp_path / "job", options=job)
     assert ran == [2, 2, 2]
 
 
@@ -1303,17 +1303,17 @@ def test_each_cell_of_a_noise_amplitude_axis_runs_and_is_recorded_at_its_value_z
     def _quiet():
         return _experiment(_axis("noise.sigma", 0.0, 0.1), integration=copy.deepcopy(_QUIET))
 
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append((run.integration.noise.parameters["sigma"].value, run._pinned_axes, run.explorations))
         return real(run, *args, **kwargs)
 
-    job = study_run.RunOptions(compress=False, pins=[("noise.sigma", 0.0)])
+    job = RunOptions(compress=False, pins=[("noise.sigma", 0.0)])
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(_quiet(), tmp_path / "run")
-        study_run.run_experiment(_quiet(), "x.yaml", tmp_path / "job", options=job)
+        run_experiment(_quiet(), "x.yaml", tmp_path / "job", options=job)
     assert ran == [(sigma, {"noise.sigma": sigma}, {}) for sigma in (0.0, 0.1, 0.0)]
     with xr.open_dataset(tmp_path / "run" / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds["noise.sigma"].values.tolist() == [0.0, 0.1]
@@ -1324,7 +1324,7 @@ def test_each_cell_of_a_noise_amplitude_axis_runs_and_is_recorded_at_its_value_z
 def test_a_grid_pinned_at_a_noise_amplitude_of_zero_drops_its_axis_and_records_the_pin():
     experiment = _experiment(integration=copy.deepcopy(_QUIET))
     experiment.explorations = {"grid": {"name": "grid", "space": _axis("noise.sigma", 0.0, 0.1)}}
-    study_run.apply_axis_pins(experiment, [("noise.sigma", 0.0)])
+    apply_axis_pins(experiment, [("noise.sigma", 0.0)])
     assert (experiment.integration.noise.parameters["sigma"].value, experiment.explorations, experiment._pinned_axes) == (
         0.0,
         {},
@@ -1334,14 +1334,14 @@ def test_a_grid_pinned_at_a_noise_amplitude_of_zero_drops_its_axis_and_records_t
 
 def _ran_parameters(experiment, out, *read) -> list:
     """What each of *read* takes of each run of *experiment* written into *out* by `tvbo run`."""
-    ran, real = [], study_run._exec_one
+    ran, real = [], _exec_one
 
     def _recorded(run, *args, **kwargs):
         ran.append(tuple(take(run) for take in read))
         return real(run, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(study_run, "_exec_one", _recorded)
+        patched.setattr("tvbo.run.study.experiment._exec_one", _recorded)
         _run(experiment, out)
     return ran
 
@@ -1391,7 +1391,7 @@ def test_models_differing_only_in_a_parameter_beside_a_coupling_s_parameter_of_i
 
 def test_a_pin_on_a_coupling_s_parameter_beside_an_unpinned_axis_over_models_holding_one_of_its_name_is_set():
     experiment = _experiment(_TWINS, network=_network("Linear"))
-    study_run.apply_axis_pins(experiment, [("Linear.a", 0.5)])
+    apply_axis_pins(experiment, [("Linear.a", 0.5)])
     assert (_coupling_a(experiment), list(experiment.explorations["bench"].space)) == (0.5, ["dynamics"])
 
 
@@ -1492,7 +1492,7 @@ def _noise(experiment, state):
 def test_a_noise_amplitude_pin_keeps_an_axis_on_the_amplitude_of_a_noise_it_does_not_set():
     experiment = _noises(_experiment(), _TWO_NOISES)
     experiment.explorations = {"grid": {"name": "grid", "space": _axis(_V_SIGMA, 0.0, 0.1)}}
-    study_run.apply_axis_pins(experiment, [("noise.sigma", 0.3)])
+    apply_axis_pins(experiment, [("noise.sigma", 0.3)])
     assert (_noise(experiment, "V"), _noise(experiment, "W"), list(experiment.explorations["grid"].space)) == (
         0.0,
         0.3,
@@ -1505,14 +1505,14 @@ def test_a_pin_on_one_noise_s_amplitude_beside_a_noise_amplitude_sweep_setting_i
     experiment = _noises(_experiment(), {"V": 0.1, "W": 0.05})
     experiment.explorations = {"grid": {"name": "grid", "space": _axis("noise.sigma", 0.2, 0.3)}}
     said = rf"the pin '{re.escape(_V_SIGMA)}' sets {re.escape(_V_SIGMA)}, one of the slots the axis 'noise.sigma' of exploration 'grid' sets and not all of them"
-    with pytest.raises(study_run.StudyRunError, match=said):
-        study_run.apply_axis_pins(experiment, [(_V_SIGMA, 0.2)])
+    with pytest.raises(StudyRunError, match=said):
+        apply_axis_pins(experiment, [(_V_SIGMA, 0.2)])
 
 
 def test_a_pin_silencing_one_noise_leaves_a_noise_amplitude_sweep_on_the_noises_still_driven():
     experiment = _noises(_experiment(), {"V": 0.1, "W": 0.05})
     experiment.explorations = {"grid": {"name": "grid", "space": _axis("noise.sigma", 0.2, 0.3)}}
-    study_run.apply_axis_pins(experiment, [(_V_SIGMA, 0.0)])
+    apply_axis_pins(experiment, [(_V_SIGMA, 0.0)])
     assert (_noise(experiment, "V"), list(experiment.explorations["grid"].space), getattr(experiment, "_pinned_axes", {})) == (
         0.0,
         ["noise.sigma"],
@@ -1523,7 +1523,7 @@ def test_a_pin_silencing_one_noise_leaves_a_noise_amplitude_sweep_on_the_noises_
 @pytest.mark.parametrize("order", [1, -1], ids=["model-first", "parameter-first"])
 def test_a_pin_on_the_model_sets_a_parameter_named_by_that_model_whatever_order_the_pins_come_in(order):
     experiment = _experiment()
-    study_run.apply_axis_pins(experiment, [("dynamics", {"iri": KURAMOTO}), ("Kuramoto.omega", 3.0)][::order])
+    apply_axis_pins(experiment, [("dynamics", {"iri": KURAMOTO}), ("Kuramoto.omega", 3.0)][::order])
     assert (experiment.dynamics.name, experiment.dynamics.parameters["omega"].value) == ("Kuramoto", 3.0)
 
 
@@ -1580,9 +1580,9 @@ def test_a_sweep_inside_each_cell_on_a_slot_a_whole_run_axis_sets_in_some_cells_
 def test_two_pins_on_one_slot_are_refused_naming_both(second):
     experiment = _experiment(explorations={"grid": {"name": "grid", "space": _axis("a", 1.0, 2.0)}})
     with pytest.raises(
-        study_run.StudyRunError, match=rf"the pins 'a' and '{re.escape(second)}' set one slot, dynamics.parameters.a.value"
+        StudyRunError, match=rf"the pins 'a' and '{re.escape(second)}' set one slot, dynamics.parameters.a.value"
     ):
-        study_run.apply_axis_pins(experiment, [("a", 1.0), (second, 2.0)])
+        apply_axis_pins(experiment, [("a", 1.0), (second, 2.0)])
 
 
 @pytest.mark.parametrize(
@@ -1644,7 +1644,7 @@ def _pinned_count(experiment, how, count):
     if how == "pin":
         return pinned_cell(experiment, [(_N, count)])
     run = copy.deepcopy(experiment)
-    study_run.rebuild_invalidated(study_run.apply_overrides(run, [(_N, count)]), run)
+    rebuild_invalidated(apply_overrides(run, [(_N, count)]), run)
     return run
 
 
@@ -1707,8 +1707,8 @@ def test_an_axis_named_and_one_labelled_by_numbers_are_gathered_so_by_tvbo_run_a
     spec = tmp_path / "experiment.yaml"
     spec.write_text(_experiment(*_NAMED).freeze_yaml(tmp_path), encoding="utf-8")
     for i, (pins, _) in enumerate(built_cells(_experiment(*_NAMED))):
-        job = study_run.RunOptions(compress=False, pins=[(p, coerce_value(str(label))) for p, label in pins])
-        study_run.run_experiment(_experiment(*_NAMED), "x.yaml", tmp_path / "cells" / str(i), options=job)
+        job = RunOptions(compress=False, pins=[(p, coerce_value(str(label))) for p, label in pins])
+        run_experiment(_experiment(*_NAMED), "x.yaml", tmp_path / "cells" / str(i), options=job)
     said = runner.invoke(
         app,
         ["workflow", "finalize", str(tmp_path / "cells"), "-o", str(tmp_path / "kit"), "--spec", str(spec), "--stem", _STEM],
@@ -1768,7 +1768,7 @@ def test_a_cell_or_a_set_whose_value_is_the_entry_the_experiment_declares_nulls_
     )
     ((_, cell),) = list(built_cells(experiment))
     set_on = copy.deepcopy(experiment)
-    study_run.apply_overrides(
+    apply_overrides(
         set_on, [("optimizations.fc_fitting", yaml.safe_load(_REFINING)["experiments"][0]["optimizations"]["fc_fitting"])]
     )
     assert (
@@ -1802,9 +1802,9 @@ def test_a_named_axis_labelled_by_numbers_up_to_infinity_is_read_by_its_name_and
 def _set_three_ways(path, value, sections, read) -> list:
     """What *read* takes of the experiment of *sections* with *value* set at *path* by `--set`, by a pin and by a whole-run axis."""
     by_set = _experiment(**copy.deepcopy(sections))
-    study_run.rebuild_invalidated(study_run.apply_overrides(by_set, [(path, copy.deepcopy(value))]), by_set)
+    rebuild_invalidated(apply_overrides(by_set, [(path, copy.deepcopy(value))]), by_set)
     by_pin = _experiment(**copy.deepcopy(sections))
-    study_run.apply_axis_pins(by_pin, [(path, copy.deepcopy(value))])
+    apply_axis_pins(by_pin, [(path, copy.deepcopy(value))])
     ((_, by_axis),) = list(
         built_cells(_experiment(_axis(path, copy.deepcopy(value), explored_labels=["v"]), **copy.deepcopy(sections)))
     )
@@ -1892,20 +1892,20 @@ def _per_node(axis: str = "ElemDecay.k", seeds: str = _SEEDS):
 
 def test_an_element_pin_beside_a_whole_run_axis_left_unpinned_is_set_in_each_cell():
     experiment = _per_node()
-    shared = study_run.pin_run(experiment, [("ElemDecay.k[0]", 0.9)], None)
+    shared = pin_run(experiment, [("ElemDecay.k[0]", 0.9)], None)
     held = [run.network.nodes[0].parameters["k"].value for _, run in built_cells(experiment, shared=shared)]
     assert held == [0.9, 0.9]
 
 
 def test_an_element_pin_on_an_axis_spelled_by_a_slot_path_is_an_element_pin():
     experiment = _per_node("dynamics.k", seeds="")
-    study_run.apply_axis_pins(experiment, [("dynamics.k[0]", 0.9)])
+    apply_axis_pins(experiment, [("dynamics.k[0]", 0.9)])
     assert experiment.network.nodes[0].parameters["k"].value == 0.9
 
 
 def test_a_pin_spelling_a_whole_run_axis_s_slot_otherwise_pins_that_axis():
     experiment = _experiment(_axis("a", 1.0, 2.0), _axis("execution.random_seed", 0, 1))
-    shared = study_run.pin_run(experiment, [("Generic2dOscillator.a", 2.0)], None)
+    shared = pin_run(experiment, [("Generic2dOscillator.a", 2.0)], None)
     assert shared == [("a", 2.0)]
     assert [(dict(pins)["execution.random_seed"], _model_a(run)) for pins, run in built_cells(experiment, shared=shared)] == [
         (0, 2.0),
@@ -1922,8 +1922,8 @@ def test_a_pin_spelling_an_in_program_axis_s_slot_otherwise_is_gathered_beside_a
             "grid": {"name": "grid", "space": _axis("a", 1.0, 2.0)},
         }
     )
-    pinned = study_run.RunOptions(compress=False, pins=[("Generic2dOscillator.a", 2.0)])
-    study_run.run_experiment(experiment, "x.yaml", tmp_path, options=pinned)
+    pinned = RunOptions(compress=False, pins=[("Generic2dOscillator.a", 2.0)])
+    run_experiment(experiment, "x.yaml", tmp_path, options=pinned)
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert (ds["execution.random_seed"].values.tolist(), float(ds["a"])) == ([0, 1], 2.0)
 
@@ -1998,7 +1998,7 @@ def test_a_report_states_a_named_axis_s_parameter_as_swept(path):
 def test_a_pin_named_by_the_declared_model_is_refused_beside_a_pin_that_sets_another_model():
     experiment = _experiment(_axis("a", 1.0, 2.0), _axis("execution.random_seed", 0, 1))
     pins = [("dynamics", "tvbo:models/Kuramoto"), ("Generic2dOscillator.a", 2.0)]
-    shared = study_run.pin_run(experiment, pins, None)
+    shared = pin_run(experiment, pins, None)
     assert shared == pins
     with pytest.raises(ValueError, match="Generic2dOscillator"):
         list(built_cells(experiment, shared=shared))
@@ -2030,7 +2030,7 @@ integration: {duration: 10.0, step_size: 1.0}
 def test_a_parameter_a_recipe_or_a_value_leaves_unbounded_stays_unbounded_in_the_cell_and_read_back(declared, value, set_by):
     experiment = SimulationExperiment.from_string(_UNBOUNDED % declared)
     if set_by == "set":
-        study_run.apply_overrides(experiment, [("dynamics.parameters.w", value)])
+        apply_overrides(experiment, [("dynamics.parameters.w", value)])
     else:
         axis = {"explored_labels": ["one"], "explored_values": [value]}
         space = {"w": {"each_cell": "run", "space": {"dynamics.parameters.w": axis}}}
@@ -2046,7 +2046,7 @@ def test_a_null_set_in_an_entry_that_keeps_its_curated_record_empties_the_slot(s
     recipe = "observations: {b: {iri: tvbo:observation_models/bold_tvb}}\n"
     experiment = SimulationExperiment.from_string(recipe)
     before = experiment.observations["b"]
-    study_run.apply_overrides(experiment, [("observations.b", {slot: None})])
+    apply_overrides(experiment, [("observations.b", {slot: None})])
     experiment.settle()
     entry = experiment.observations["b"]
     assert getattr(before, slot) and not getattr(entry, slot)

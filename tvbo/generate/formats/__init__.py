@@ -139,12 +139,12 @@ def _equation_functions() -> frozenset[str]:
     """The functions any equation may call beside those of mathematics: the array vocabulary, the choices by a condition, NumPy's element-wise functions and the differential operators of a field equation."""
     import numpy as np
 
-    from tvbo.generate.backends.pde.utils import _OPERATOR_NAMES
-    from tvbo.generate.printing.array_names import _MODULE_ARRAY_FUNCTIONS
-    from tvbo.specify.equations.expression import _CHOICES, ARRAY_FUNCTIONS
+    from tvbo.generate.backends.pde.utils import OPERATOR_NAMES
+    from tvbo.generate.printing.array_names import MODULE_ARRAY_FUNCTIONS
+    from tvbo.specify.equations.expression import ARRAY_FUNCTIONS, CHOICES
 
     elementwise = {name for name, function in vars(np).items() if isinstance(function, np.ufunc)}
-    named = {*ARRAY_FUNCTIONS, *_CHOICES, *_MODULE_ARRAY_FUNCTIONS, *_OPERATOR_NAMES, *elementwise}
+    named = {*ARRAY_FUNCTIONS, *CHOICES, *MODULE_ARRAY_FUNCTIONS, *OPERATOR_NAMES, *elementwise}
     return frozenset({*named, "iround", "cross", "norm", "bandpass"})
 
 
@@ -179,7 +179,7 @@ def _slots(kind: type) -> tuple[tuple[str, bool], ...]:
     return tuple((slot, slot in quoted) for slot in kind.model_fields)
 
 
-_VARIABLES = (
+VARIABLES = (
     "parameters",
     "derived_parameters",
     "derived_variables",
@@ -192,12 +192,12 @@ _VARIABLES = (
 
 
 def _variables(node) -> set[str]:
-    """The names of the variables *node* declares in its own slots (``_VARIABLES``), the outputs a parameter binds from its producer among them (:func:`tvbo.specify.sources.param_io.bundle_outputs`), with those of the model an experiment runs."""
+    """The names of the variables *node* declares in its own slots (``VARIABLES``), the outputs a parameter binds from its producer among them (:func:`tvbo.specify.sources.param_io.bundle_outputs`), with those of the model an experiment runs."""
     from tvbo.specify.records import keyed_items
     from tvbo.specify.sources.param_io import bundle_outputs
 
     slots = getattr(type(node), "model_fields", ())
-    held = [item for slot in _VARIABLES if slot in slots for item in keyed_items(getattr(node, slot), slot)]
+    held = [item for slot in VARIABLES if slot in slots for item in keyed_items(getattr(node, slot), slot)]
     names = {str(name) for name, _ in held}
     names.update(output for _, variable in held for output in bundle_outputs(variable))
     models = getattr(node, "dynamics", None) or {} if "dynamics" in slots else {}
@@ -222,7 +222,7 @@ def _mentions(node) -> set[str]:
 def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names: Iterable[str] = ()) -> None:
     """Raise where text of *record*, an experiment or a part of one that writes code of its own, could act in the code the backend *key* generates (:func:`tvbo.specify.equations.text.require_writable`): a name, a value or a reference that holds a quote, a call or a line break. Every slot is checked but those a template quotes (``_QUOTED``). An equation (``_EQUATIONS``) may hold more, since a backend writes some as they stand, and call the functions the record declares, the *functions* its caller defines beside it, the arguments of the function it is the body of and the array vocabulary (:func:`tvbo.specify.equations.text.require_inert`). An equation a parser would read is not checked where Python code is written and the record gives its own `pycode` in its place.
 
-    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``_VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`) and the *names* its caller binds beside it. An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
+    A name the code around an equation does not define would be whatever the language defines under it, such as a function. So an equation written as it stands names, and any other equation hands to a function that could apply it, only what the records around it declare and what their code gives, the time `t` everywhere. In a model, a coupling or an integrator, whose equations become functions of their own, that is the variables (``VARIABLES``) of the records from there down, beside ``_EDGE_NAMES`` in a coupling and ``_STEP_NAMES`` and the stages in an integration step. Elsewhere it is also what those records mention (:func:`_mentions`) and the *names* its caller binds beside it. An event adds ``_EVENT_NAMES``, and an equation a parser reads ``_GIVEN`` and the variables of the experiment's model, which a coupling may read by name. The condition and the effect of an event of the experiment are Julia's own where the code is Julia: they read every value by name from `u` and `p`, and name nothing of the record.
 
     The one check `render`, the run path and the code a part writes on its own share. A parameter of a node or an edge may be a mere property of the region, such as its colour, so it is checked where a model or a coupling declares one of its name, whose value it then replaces. A format that does not integrate (`ExportFormat.integrates`) writes a declaration, not code, and is not checked.
     """

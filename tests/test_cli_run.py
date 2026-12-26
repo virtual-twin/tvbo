@@ -10,7 +10,11 @@ import pytest
 from tvbo.cli import run as run_cli
 from tvbo.report.figures import render as figure_render
 from tvbo.report.figures.render import render_study_figures
-from tvbo.run import study as study_run
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions
+from tvbo.run.study.overrides import apply_max_iterations
+from tvbo.run.study.pins import apply_axis_pins
 
 
 @pytest.mark.parametrize(
@@ -34,7 +38,7 @@ def test_dispatch_to_engine_uses_kit_dir_not_file(monkeypatch, tmp_path: Path, e
         calls.append({"cmd": cmd, "cwd": cwd})
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
 
     kit_dir = tmp_path / "kit"
     run_cli._dispatch_to_engine(
@@ -67,7 +71,7 @@ def test_dispatch_to_engine_slurm_single_task_no_gather(monkeypatch, tmp_path: P
         calls.append({"cmd": cmd, "cwd": cwd})
         return subprocess.CompletedProcess(cmd, 0, stdout="27452074\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
 
     kit_dir = tmp_path / "kit"
     run_cli._dispatch_to_engine(
@@ -91,14 +95,14 @@ def test_dispatch_to_engine_carries_the_container_and_the_results_root_into_the_
 
     Both flags reach the plan as the assignments ``tvbo workflow --set`` parses, so each must be spelled as a bare key: written flag-style (``--set=container=…``) the key parses as ``set`` and the kit runs bare, writing into its own ``derivatives/tvbo/``. ``-o`` is relative to where the command runs, as it is for a local run, even though the tasks run from the kit directory.
     """
-    from tvbo.run import workflow as _workflow
+    from tvbo.run.workflow.planner import plan as planner_plan
 
     monkeypatch.setattr(
-        "tvbo.cli.workflow.subprocess.run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
+        "tvbo.run.workflow.kit.launch.subprocess.run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
     )
     plans = []
-    real_plan = _workflow.plan
-    monkeypatch.setattr(_workflow, "plan", lambda *a, **k: plans.append(real_plan(*a, **k)) or plans[-1])
+    real_plan = planner_plan
+    monkeypatch.setattr("tvbo.run.workflow.planner.plan", lambda *a, **k: plans.append(real_plan(*a, **k)) or plans[-1])
     monkeypatch.chdir(tmp_path)
 
     image = "ghcr.io/the-virtual-brain/tvbo:0.7.0"
@@ -218,12 +222,12 @@ def test_a_shard_on_a_backend_the_registry_does_not_know_is_refused_by_name(tmp_
 
     The refusal names the backend and every axis it would have to fan out, rather than a traceback from the registry lookup.
     """
-    with pytest.raises(study_run.StudyRunError, match=r"'nosuch' is declared by no tool record.*Osc\.a"):
-        study_run.run_experiment(
+    with pytest.raises(StudyRunError, match=r"'nosuch' is declared by no tool record.*Osc\.a"):
+        run_experiment(
             _exp_with_sweep(),
             str(tmp_path / "sweep.yaml"),
             tmp_path / "out",
-            options=study_run.RunOptions(backend="nosuch", shard=(0, 2)),
+            options=RunOptions(backend="nosuch", shard=(0, 2)),
         )
     assert not (tmp_path / "out").exists()
 
@@ -296,7 +300,7 @@ def _exp_with_sweep():
 def test_pin_sets_the_dynamics_param_and_drops_the_axis():
     """--pin must BOTH set the base parameter (so the representative run uses it) AND remove the axis from the sweep — else the exploration re-expands it and the cell is not a point."""
     exp = _exp_with_sweep()
-    study_run.apply_axis_pins(exp, [("Osc.a", 0.5)])
+    apply_axis_pins(exp, [("Osc.a", 0.5)])
     assert exp.dynamics.parameters["a"].value == 0.5  # base param set
     assert not (exp.explorations or {})  # emptied exploration removed
 
@@ -329,7 +333,7 @@ def test_pin_leaves_other_axes_sweeping():
             }
         },
     )
-    study_run.apply_axis_pins(exp, [("Osc.a", 0.5)])
+    apply_axis_pins(exp, [("Osc.a", 0.5)])
     assert exp.dynamics.parameters["a"].value == 0.5
     remaining = list(exp.explorations["g"].space or {})
     assert remaining and all("Osc.a" not in str(getattr(exp.explorations["g"].space[k], "parameter", k)) for k in remaining)
@@ -367,7 +371,7 @@ def test_max_iterations_caps_algorithms_and_stages_only_downward():
         },
         optimizations={"grad": SimpleNamespace(max_iterations=66)},
     )
-    study_run.apply_max_iterations(exp, 1)
+    apply_max_iterations(exp, 1)
     assert exp.algorithms["fic"].n_iterations == 1
     assert exp.algorithms["fic_eib"].n_iterations == 1
     assert [s.n_iterations for s in exp.algorithms["fic_eib"].stages] == [1, 1]
@@ -375,13 +379,13 @@ def test_max_iterations_caps_algorithms_and_stages_only_downward():
 
     # A count already below the cap is left untouched.
     exp2 = SimpleNamespace(algorithms={"a": _algo(1)}, optimizations={})
-    study_run.apply_max_iterations(exp2, 5)
+    apply_max_iterations(exp2, 5)
     assert exp2.algorithms["a"].n_iterations == 1
 
 
 def test_max_iterations_none_is_a_no_op():
     exp = SimpleNamespace(algorithms={"a": _algo(200)}, optimizations={})
-    study_run.apply_max_iterations(exp, None)
+    apply_max_iterations(exp, None)
     assert exp.algorithms["a"].n_iterations == 200
 
 
@@ -512,7 +516,7 @@ def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path)
 
 
 def test_the_session_reaches_the_run_beside_its_subject():
-    options = study_run.RunOptions(subject="01", session="pre")
+    options = RunOptions(subject="01", session="pre")
     assert options.backend_kwargs() == {"active_subject": "01", "active_session": "pre"}
 
 
@@ -545,7 +549,7 @@ def test_an_experiment_is_not_selected_out_of_an_experiment_spec(monkeypatch, tm
     """An experiment spec is the one experiment its run runs, so `--experiment` could only be ignored."""
     _die_raises(monkeypatch)
     monkeypatch.setattr("tvbo.cli._common.resolve_spec", lambda spec: ("experiment", SimpleNamespace(name="e")))
-    monkeypatch.setattr(study_run, "run_experiment", lambda *a, **k: pytest.fail("ran"))
+    monkeypatch.setattr("tvbo.run.study.run.run_experiment", lambda *a, **k: pytest.fail("ran"))
 
     with pytest.raises(SystemExit, match="--experiment selects an experiment of a study"):
         run_cli.run(str(tmp_path / "exp-3.yaml"), analysis=None, **_run_kwargs(experiment="2"))
@@ -640,7 +644,7 @@ def test_a_tree_flag_on_a_run_that_is_no_tree_is_refused(tmp_path: Path, monkeyp
     spec = tmp_path / "toy.yaml"
     spec.write_text(TOY_STUDY, encoding="utf-8")
     for runner in ("run_study", "write_targets", "run_named_analyses"):
-        monkeypatch.setattr(study_run, runner, lambda *a, **k: pytest.fail("the run went ahead"))
+        monkeypatch.setattr(f"tvbo.cli.run.{runner}", lambda *a, **k: pytest.fail("the run went ahead"))
     res = CliRunner().invoke(app, ["run", str(spec), flag, *mode])
     assert res.exit_code != 0
     assert flag.split("=")[0] in res.output

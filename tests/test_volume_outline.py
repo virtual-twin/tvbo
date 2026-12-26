@@ -17,7 +17,7 @@ from tvbo.report.figures.script import render
 
 def _write_distances(root, seed, target):
     """Write the value of each region into the container the panel reads."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)

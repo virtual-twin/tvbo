@@ -69,9 +69,10 @@ def _as_lane_parameter(event: str, name: str, values: xr.DataArray, labels: list
 def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root=None) -> list[LaneParameter]:
     """The experiment's lane-varying event parameters, every one on the same lane axis.
 
-    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.specify.sources.dataref.resolve_dataref`, laid out on the network's nodes by name (:func:`tvbo.specify.sources.dataref.on_node_order`); the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
+    Without `lanes`, each event parameter whose `used:` DataRef names a container (an `iri`, an `experiment` or an `analysis`) is resolved through `tvbo.specify.sources.dataref.resolve_dataref`, laid out on the network's nodes by name (:func:`tvbo.specify.sources.node_order.on_node_order`); the `data` parameter of a data-driven stimulus is a recording, not a lane parameter, and is left to the stimulus. With `lanes`, its `<event>.<parameter>` variables are the values instead, which is how a caller that holds the arrays in memory runs the same sweep without writing them first. Raises when nothing varies per lane or the parameters disagree on the lane axis.
     """
     from tvbo.specify.sources import dataref
+    from tvbo.specify.sources.references import is_local_ref
 
     labels = _node_labels(experiment)
     found: list[LaneParameter] = []
@@ -88,7 +89,7 @@ def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root
     else:
         for event, name, param in _event_parameters(experiment):
             ref = getattr(param, "used", None)
-            if ref is None or name == "data" or dataref.is_local_ref(ref):
+            if ref is None or name == "data" or is_local_ref(ref):
                 continue
             values = dataref.resolve_dataref(ref, results_root=results_root, node_order=experiment.network.node_order)
             found.append(_as_lane_parameter(event, name, values, labels))

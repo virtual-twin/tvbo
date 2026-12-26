@@ -8,7 +8,7 @@ import numpy as np
 
 from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.methods.experiment.written import _hoist_coupling_parameters, _stated_seed
+from tvbo.specify.methods.experiment.written import hoist_coupling_parameters, stated_seed
 from tvbo.specify.methods.network.delays import NoDelays
 from tvbo.specify.methods.network.trials import drawing_from, realised_per_trial
 from tvbo.specify.pytree import Bunch, traverse_metadata
@@ -155,7 +155,7 @@ class Opening:
         n_trials = self._largest_n_trials()
         if not realised_per_trial(self.network) or n_trials < 2:
             return None
-        with drawing_from(_stated_seed(self.execution)):
+        with drawing_from(stated_seed(self.execution)):
             return self.network.trial_realisations(n_trials)
 
     def _delay_step(self) -> float | None:
@@ -247,7 +247,7 @@ class Opening:
             callback_kwargs={"parameters": parameters},
             keys_to_exclude=keys_to_exclude,
         )
-        _hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
+        hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
         return parameters
 
     @property

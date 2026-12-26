@@ -5,8 +5,8 @@ Three gaps kept a chain of per-subject experiments (fit -> forward run -> driven
 
 from __future__ import annotations
 
-from tvbo.cli.workflow import _render_template
-from tvbo.run import workflow as _workflow
+from tvbo.run.workflow.kit.written import render_template
+from tvbo.run.workflow.planner import plan
 from tvbo.specify.datamodel import SimulationExperiment
 
 _EVENT_SOURCED = """
@@ -32,7 +32,7 @@ events:
 
 def test_a_stimulus_playing_another_run_depends_on_it():
     exp = SimulationExperiment.from_string(_EVENT_SOURCED)
-    assert _workflow.plan(study_key="s", experiment=exp, backend="tvboptim").depends_on == ["60"]
+    assert plan(study_key="s", experiment=exp, backend="tvboptim").depends_on == ["60"]
 
 
 def _ep(key, axes, depends_on=(), vectorized=False):
@@ -57,7 +57,7 @@ _SUBJECTS = [{"name": "subject", "parameter": "dataset.active_subject", "values"
 
 
 def test_a_subject_waits_for_its_own_source_and_searches_the_shared_root():
-    smk = _render_template(
+    smk = render_template(
         "study.smk.mako",
         exp_plans=[_ep("60", _SUBJECTS), _ep("61", _SUBJECTS, depends_on=["60"])],
         block={},
@@ -72,7 +72,7 @@ def test_a_subject_waits_for_its_own_source_and_searches_the_shared_root():
 
 def test_a_source_outside_the_kit_leaves_no_empty_input_block():
     """A warm start from a result staged by hand has no rule to wait for; an `input:` with nothing under it is a Snakefile syntax error."""
-    smk = _render_template("study.smk.mako", exp_plans=[_ep("30", _SUBJECTS, depends_on=["34"])], block={}, bundled_code=False)
+    smk = render_template("study.smk.mako", exp_plans=[_ep("30", _SUBJECTS, depends_on=["34"])], block={}, bundled_code=False)
     rule = smk[smk.index("rule exp_30:") :]
     assert "input:" not in rule
     assert '"--results-root results "' in rule
@@ -80,7 +80,7 @@ def test_a_source_outside_the_kit_leaves_no_empty_input_block():
 
 def test_a_grid_source_is_still_awaited_whole():
     grid = [{"name": "k", "parameter": "Model.k", "values": [1.0, 2.0]}]
-    smk = _render_template(
+    smk = render_template(
         "study.smk.mako",
         exp_plans=[_ep("5", grid, vectorized=True), _ep("61", _SUBJECTS, depends_on=["5"])],
         block={},
@@ -95,7 +95,7 @@ def test_a_grid_source_is_still_awaited_whole():
 def test_a_rule_declares_its_frozen_spec_as_input():
     """Editing a frozen spec file makes it newer than the rule's output, so Snakemake reruns that rule and no other."""
     ep = {**_ep("7", []), "inputs": ["spec/7/experiment.yaml", "spec/7/network.h5"]}
-    smk = _render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
     rule = smk[smk.index("rule exp_7:") :]
     inputs = rule[rule.index("input:") : rule.index("output:")]
     assert '"spec/7/experiment.yaml",' in inputs and '"spec/7/network.h5",' in inputs

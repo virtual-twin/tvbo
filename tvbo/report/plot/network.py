@@ -46,7 +46,7 @@ def _node_in_strengths(G, log: bool = True) -> np.ndarray:
     return s
 
 
-def _threshold_graph(G, W_flat, percentile: float):
+def threshold_graph(G, W_flat, percentile: float):
     """Remove edges whose weight is below *percentile* of *W_flat*."""
     if percentile <= 0:
         return
@@ -55,7 +55,7 @@ def _threshold_graph(G, W_flat, percentile: float):
     G.remove_edges_from(to_remove)
 
 
-def _resolve_positions(G, pos, network=None, plot_brain=None):
+def resolve_positions(G, pos, network=None, plot_brain=None):
     """Return a ``{node_id: (x, y)}`` dict for 2-D layout.
 
     Parameters

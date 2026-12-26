@@ -1,6 +1,6 @@
 """The array formats tvbo reads, each through its store, and `read_array`, the one function a matrix outside a companion is read with.
 
-A store answers names and headers without reading a value, which the `_read_values` seam counts; the delimiter of a text file follows its suffix unless declared; a matrix is a DataArray under declared dims, never under dims guessed from its shape.
+A store answers names and headers without reading a value, which the `read_dataset_values` seam counts; the delimiter of a text file follows its suffix unless declared; a matrix is a DataArray under declared dims, never under dims guessed from its shape.
 """
 
 import io
@@ -34,8 +34,8 @@ S = W + W.T
 @pytest.fixture
 def value_reads(monkeypatch):
     reads = []
-    original = matrix_io._read_values
-    monkeypatch.setattr(matrix_io, "_read_values", lambda dataset: reads.append(dataset) or original(dataset))
+    original = matrix_io.read_dataset_values
+    monkeypatch.setattr(matrix_io, "read_dataset_values", lambda dataset: reads.append(dataset) or original(dataset))
     return reads
 
 

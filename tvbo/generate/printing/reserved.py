@@ -2,7 +2,7 @@
 
 import keyword
 
-from tvbo.specify.records import _DECLARING_SLOTS, _declared_names
+from tvbo.specify.records import DECLARING_SLOTS, declared_names
 
 
 class _ReservedWordsMixin:
@@ -31,14 +31,14 @@ class _ReservedWordsMixin:
         return f"{self._print(expr.base)}[{', '.join(self._print(index) for index in expr.indices)}]"
 
 
-class _PythonKeywordsMixin(_ReservedWordsMixin):
+class PythonKeywordsMixin(_ReservedWordsMixin):
     """Python's keywords as the reserved words of a printer of Python code; SymPy's own list leaves out ``async`` and ``await``."""
 
     reserved_language = "Python"
     reserved_words = frozenset(keyword.kwlist)
 
 
-class _JuliaKeywordsMixin(_ReservedWordsMixin):
+class JuliaKeywordsMixin(_ReservedWordsMixin):
     """Julia's reserved words, those its manual lists, as the reserved words of a printer of Julia code; SymPy's Julia printer has none. ``public``, a keyword only at the start of a top-level statement, is a name everywhere an expression stands."""
 
     reserved_language = "Julia"
@@ -47,7 +47,7 @@ class _JuliaKeywordsMixin(_ReservedWordsMixin):
     )
 
 
-class _CKeywordsMixin(_ReservedWordsMixin):
+class CKeywordsMixin(_ReservedWordsMixin):
     """C's keywords, and those C++ adds, which CUDA code is compiled as, as the reserved words of a printer of C code; SymPy's C printer writes a symbol named like a keyword under another name than the code around it declares."""
 
     reserved_language = "C"
@@ -56,7 +56,7 @@ class _CKeywordsMixin(_ReservedWordsMixin):
     )
 
 
-_RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (_PythonKeywordsMixin, _JuliaKeywordsMixin)}
+_RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (PythonKeywordsMixin, JuliaKeywordsMixin)}
 """The printer of each output language (:func:`tvbo.generate.parts.source_language`) that reserves words and declares every name of a record, by that language. The one C format, the CUDA kernel, writes functions and couplings in place and checks the variables it declares itself."""
 
 
@@ -67,10 +67,10 @@ def refuse_reserved_names(models, language: str) -> None:
         refuse_declared_names(models, printer.reserved_words, f"a reserved word of {printer.reserved_language}")
 
 
-def refuse_declared_names(models, taken, meaning: str, slots=_DECLARING_SLOTS) -> None:
+def refuse_declared_names(models, taken, meaning: str, slots=DECLARING_SLOTS) -> None:
     """Refuse a model, a coupling, an experiment or a function among *models* that declares one of the names *taken* in one of its *slots*, naming the name, what it is in the generated code (*meaning*) and the record."""
     for model in models:
-        declared = sorted(set(_declared_names(model, slots)) & taken)
+        declared = sorted(set(declared_names(model, slots)) & taken)
         if declared:
             raise ValueError(
                 f"{getattr(model, 'name', None) or getattr(model, 'label', None)!r} declares {declared[0]!r}, {meaning}, which the code generated from it would write as a name; name it otherwise."

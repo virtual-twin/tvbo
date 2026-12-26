@@ -8,7 +8,7 @@ import numpy as np
 import scipy.sparse
 import xarray as xr
 
-from tvbo.specify.sources.dataref import SUBJECT_DIM
+from tvbo.specify.sources.containers import SUBJECT_DIM
 
 
 def consistency_threshold(weight: xr.DataArray, density: float, length: xr.DataArray | None = None) -> dict[str, xr.DataArray]:

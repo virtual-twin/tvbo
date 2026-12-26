@@ -9,7 +9,7 @@ from tvbo.generate.printing.expressions import dims_and_values, names_read
 from tvbo.run.analysis.digests import interpreter_environment
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources.arguments import _plain
+from tvbo.specify.sources.arguments import as_plain
 
 
 def _import_attr(module: str, attr: str, name: str):
@@ -30,19 +30,19 @@ def _import_attr(module: str, attr: str, name: str):
     return obj
 
 
-def _mapped_axes(analysis) -> list[str]:
+def mapped_axes(analysis) -> list[str]:
     """The axes ``apply_on_dimension`` names, as the containers name them: a swept parameter by its whole path."""
     return [str(d) for d in as_list(slot_of(analysis, "apply_on_dimension"))]
 
 
-def _skipped_axes(analysis) -> list[str]:
+def skipped_axes(analysis) -> list[str]:
     """The axes along which the analysis's function skips the padding of cells itself, as its ``skips_padding_along`` names them, less the axes the analysis maps over, whose cells reach each call one at a time, trimmed (:func:`_per_entry`).
 
     An entry naming an argument the function is handed, the analysis's own or else one of the curated function whose call it makes (:func:`_own_curated_entry`), stands for the axis name its ``value`` writes; any other entry is an axis name, which an argument has to carry (:func:`_kwargs_of`).
 
     Refused, naming the analysis: an entry naming an argument whose text its ``value`` does not write, one read through ``used:``, swept or left to the callable's default, since the axis would be known only once the argument is read.
     """
-    from tvbo.run.workflow import extract_axes
+    from tvbo.run.workflow.axes import extract_axes
 
     declared = [str(entry) for entry in as_list(slot_of(analysis, "skips_padding_along"))]
     if not declared:
@@ -50,7 +50,7 @@ def _skipped_axes(analysis) -> list[str]:
     curated = arg_items((_own_curated_entry(analysis) or {}).get("arguments"))
     arguments = {**dict(curated), **dict(arg_items(slot_of(analysis, "arguments")))}
     swept = {axis.parameter for axis in extract_axes(analysis)}
-    mapped = _mapped_axes(analysis)
+    mapped = mapped_axes(analysis)
     axes = []
     for entry in declared:
         if entry in arguments:
@@ -65,14 +65,14 @@ def _skipped_axes(analysis) -> list[str]:
     return axes
 
 
-def _first_coordinate(kwargs, names, d):
+def first_coordinate(kwargs, names, d):
     """The coordinate values of axis *d* on the first argument that labels it, or ``None``."""
     return next(
         (kwargs[k].coords[d].values for k in names if d in dims_and_values(kwargs[k])[0] and d in kwargs[k].coords), None
     )
 
 
-def _procedure_steps(analysis):
+def procedure_steps(analysis):
     """``(kind, key, step)`` for each step and then each output of the analysis's ``procedure``, in order."""
     procedure = slot_of(analysis, "procedure")
     for kind in ("steps", "output"):
@@ -80,32 +80,32 @@ def _procedure_steps(analysis):
             yield kind, key, step
 
 
-def _named_like_a_call(analysis, names: list) -> list[tuple[str, str]]:
+def named_like_a_call(analysis, names: list) -> list[tuple[str, str]]:
     """``(what, key)`` for each of *names*, the analysis's arguments and swept axes, and each step and output of its ``procedure``, named like a function an expression of the procedure applies (:func:`tvbo.specify.equations.expression.called_names`), a step's, an output's or one of their coordinates'."""
     from tvbo.specify.equations.expression import called_names
 
     rhs = [
         slot_of(slot_of(holder, "equation"), "rhs")
-        for _, _, step in _procedure_steps(analysis)
+        for _, _, step in procedure_steps(analysis)
         for holder in (step, *(c for _, c in arg_items(slot_of(step, "coords"), "coords")))
     ]
     called = set().union(*(called_names(str(r)) for r in rhs if r is not None))
-    named = [("argument", key) for key in names] + [(f"procedure {k}", key) for k, key, _ in _procedure_steps(analysis)]
+    named = [("argument", key) for key in names] + [(f"procedure {k}", key) for k, key, _ in procedure_steps(analysis)]
     return [(what, key) for what, key in named if key in called]
 
 
-def _step_reads(step, env: list) -> set:
-    """The names among *env* a procedure step takes as operands: those its equation's expression names, or those its call's arguments read (``of``), a string ``value`` equal to one counted too, so that :func:`_step_call` refuses it by name rather than the argument going unread. What its coordinates read (:func:`_coordinate_reads`) only labels its result."""
+def step_reads(step, env: list) -> set:
+    """The names among *env* a procedure step takes as operands: those its equation's expression names, or those its call's arguments read (``of``), a string ``value`` equal to one counted too, so that :func:`_step_call` refuses it by name rather than the argument going unread. What its coordinates read (:func:`coordinate_reads`) only labels its result."""
     if slot_of(step, "callable") is not None:
         named = (
-            slot_of(a, "of") if slot_of(a, "of") is not None else _plain(slot_of(a, "value"))
+            slot_of(a, "of") if slot_of(a, "of") is not None else as_plain(slot_of(a, "value"))
             for _, a in arg_items(slot_of(step, "arguments"))
         )
         return {str(n) for n in named if isinstance(n, str)} & set(env)
     return set(names_read(slot_of(slot_of(step, "equation"), "rhs"), tuple(env)))
 
 
-def _coordinate_reads(holder, names: list) -> set:
+def coordinate_reads(holder, names: list) -> set:
     """The entries of *names* the expressions of *holder*'s ``coords`` read."""
     return {
         n
@@ -114,7 +114,7 @@ def _coordinate_reads(holder, names: list) -> set:
     }
 
 
-def _call_output(where: str, step, value):
+def call_output(where: str, step, value):
     """What a ``call`` output returned (:func:`tvbo.run.runtimes.driver.output`), one array, under the ``dims`` the step declares, whose number must match the array's, a scalar declaring none. Refused, naming the output: a mapping, which an analysis with one ``callable`` stores one array per entry, and an array whose dims contradict those declared, an array of one dim or more declaring none included, dims being never inferred from a shape."""
     import numpy as np
     import xarray as xr
@@ -131,10 +131,10 @@ def _call_output(where: str, step, value):
     return xr.DataArray(value, dims=dims)
 
 
-def _reads(analysis, names: list):
-    """The entries of *names* the analysis reads: those its invocation reads (:func:`_invocation_reads`) and those its own ``coords`` read (:func:`_coordinate_reads`), or ``None`` where its invocation's reads cannot be told."""
-    reads = _invocation_reads(analysis, names)
-    return None if reads is None else reads | _coordinate_reads(analysis, names)
+def read_entries(analysis, names: list):
+    """The entries of *names* the analysis reads: those its invocation reads (:func:`invocation_reads`) and those its own ``coords`` read (:func:`coordinate_reads`), or ``None`` where its invocation's reads cannot be told."""
+    reads = invocation_reads(analysis, names)
+    return None if reads is None else reads | coordinate_reads(analysis, names)
 
 
 def _invoked(form):
@@ -160,7 +160,7 @@ def _curated_arguments(analysis) -> set[str] | None:
     return {name for name, _ in arg_items(arguments)} if arguments else None
 
 
-def _invocation_reads(analysis, names: list):
+def invocation_reads(analysis, names: list):
     """The entries of *names* the analysis's ``equation``, any step or output of its ``procedure`` (its ``coords`` included), a placeholder of its ``callable.command``, the curated function its ``iri`` names (:func:`_curated_arguments`) or a ``callable`` or ``class_call`` of its own (:func:`_callable_parameters`) read, every entry where that callable takes any keyword (``**kwargs``), or ``None`` for an invocation whose reads cannot be told (a callable whose signature cannot be read or that runs in an interpreter ``environment``, a procedure with an equation step that has no expression, a call step reading a name not in scope, or an argument, step or output named like a function its expressions call, which :func:`_procedure_plan` refuses by name)."""
     command = slot_of(slot_of(analysis, "callable"), "command")
     if command is not None:
@@ -168,10 +168,10 @@ def _invocation_reads(analysis, names: list):
 
         return placeholders(command) & set(names)
     if slot_of(analysis, "procedure") is not None:
-        if _named_like_a_call(analysis, names):
+        if named_like_a_call(analysis, names):
             return None
         env, read = list(names), set()
-        for _, key, step in _procedure_steps(analysis):
+        for _, key, step in procedure_steps(analysis):
             calls = str(slot_of(step, "type") or "equation") == "call"
             if not calls and slot_of(slot_of(step, "equation"), "rhs") is None:
                 return None
@@ -181,7 +181,7 @@ def _invocation_reads(analysis, names: list):
                 if slot_of(a, "of") is not None
             ):
                 return None
-            read |= _step_reads(step, env) | _coordinate_reads(step, env)
+            read |= step_reads(step, env) | coordinate_reads(step, env)
             env.append(key)
         return read & set(names)
     rhs = slot_of(slot_of(analysis, "equation"), "rhs")
@@ -198,7 +198,7 @@ def _invocation_reads(analysis, names: list):
     return {p.name for p in parameters if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)} & set(names)
 
 
-def _invoked_callable(analysis) -> tuple | None:
+def invoked_callable(analysis) -> tuple | None:
     """``(invoked, is_class)``: the ``callable`` or ``class_call`` *analysis* declares, as imported, and whether it is the class; ``None`` where it declares neither."""
     call = slot_of(analysis, "callable")
     form = call if call is not None else slot_of(analysis, "class_call")
@@ -210,10 +210,10 @@ def _invoked_callable(analysis) -> tuple | None:
 
 
 def _callable_parameters(analysis) -> list | None:
-    """The parameters of the ``callable`` *analysis* declares, or of the ``__call__`` of its ``class_call`` as an instance is called, without the ``self`` a plain method takes and a ``staticmethod`` or ``classmethod`` does not, each as its own signature states them, a ``functools.wraps`` wrapper's and not the function it wraps (:func:`_invoked_callable`); ``None`` where it declares neither, its ``callable`` runs a ``command``, it runs in an interpreter ``environment`` (:func:`interpreter_environment`), which imports it there, or its signature cannot be read."""
+    """The parameters of the ``callable`` *analysis* declares, or of the ``__call__`` of its ``class_call`` as an instance is called, without the ``self`` a plain method takes and a ``staticmethod`` or ``classmethod`` does not, each as its own signature states them, a ``functools.wraps`` wrapper's and not the function it wraps (:func:`invoked_callable`); ``None`` where it declares neither, its ``callable`` runs a ``command``, it runs in an interpreter ``environment`` (:func:`interpreter_environment`), which imports it there, or its signature cannot be read."""
     if slot_of(slot_of(analysis, "callable"), "command") is not None or interpreter_environment(analysis) is not None:
         return None
-    declared = _invoked_callable(analysis)
+    declared = invoked_callable(analysis)
     if declared is None:
         return None
     invoked, is_class = declared
@@ -240,9 +240,9 @@ def _taken_by_position(views: list, unread: list) -> str:
     return ""
 
 
-def _refuse_unread(analysis, views: list, names: list) -> None:
-    """Refuse an argument of *names* that none of *views*, the analysis or the function each cell of its ``iri`` sweep invokes, reads (:func:`_reads`), so a misspelt name cannot pass unnoticed; one view whose reads cannot be told accepts every name."""
-    reads = [_reads(view, names) for view in views]
+def refuse_unread(analysis, views: list, names: list) -> None:
+    """Refuse an argument of *names* that none of *views*, the analysis or the function each cell of its ``iri`` sweep invokes, reads (:func:`read_entries`), so a misspelt name cannot pass unnoticed; one view whose reads cannot be told accepts every name."""
+    reads = [read_entries(view, names) for view in views]
     if any(r is None for r in reads):
         return
     unread = sorted(set(names).difference(*reads))
@@ -266,7 +266,7 @@ def _declares(analysis, slot: str):
     return interpreter_environment(analysis) if slot == "environment" else slot_of(analysis, slot)
 
 
-def _refuse_beside(analysis) -> None:
+def refuse_beside(analysis) -> None:
     """Refuse an analysis declaring two of :data:`tvbo.specify.datamodel.dialect.ANALYSIS_FORMS`, or one, or an interpreter ``environment``, beside a slot it takes none of (:data:`_TAKES_NONE`), before any renderer or importer could run one and drop the other."""
     from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
 

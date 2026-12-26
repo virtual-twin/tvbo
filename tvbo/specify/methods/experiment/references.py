@@ -11,9 +11,9 @@ from typing import Any, ClassVar
 import numpy as np
 
 from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.elaboration.exploration import _axis_references
+from tvbo.specify.elaboration.exploration import axis_references
 from tvbo.specify.methods._references import Referencing
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.pytree import traverse_metadata
 from tvbo.specify.records import as_list, keyed_items
 from tvbo.specify.sources import cohort as _cohort
@@ -28,9 +28,10 @@ def _unit_name(unit) -> str:
 
 
 def _refuse_unanchored(ref, root, subject, where: str, source_file=None) -> None:
-    """Raise, naming *where*, for a bound reference with no one value to read: another experiment's or an analysis's output when no results directory *root* is known, as for an experiment outside a study run without a results root, and a value saved per subject (:func:`tvbo.specify.sources.dataref.saved_per_subject`, :func:`tvbo.specify.sources.cohort.follows_run`) when no *subject* is running, which would read every subject's value stacked. A result of another study than the one *source_file* belongs to is none of this study's experiments (:func:`tvbo.specify.elaboration.references.reference_experiment`)."""
+    """Raise, naming *where*, for a bound reference with no one value to read: another experiment's or an analysis's output when no results directory *root* is known, as for an experiment outside a study run without a results root, and a value saved per subject (:func:`tvbo.specify.sources.containers.saved_per_subject`, :func:`tvbo.specify.sources.cohort.follows_run`) when no *subject* is running, which would read every subject's value stacked. A result of another study than the one *source_file* belongs to is none of this study's experiments (:func:`tvbo.specify.elaboration.references.reference_experiment`)."""
     from tvbo.specify.elaboration.references import reference_experiment
-    from tvbo.specify.sources.dataref import iri_scope, saved_per_subject
+    from tvbo.specify.sources.containers import saved_per_subject
+    from tvbo.specify.sources.references import iri_scope
 
     source = reference_experiment(ref, source_file)
     if root is None and (source is not None or ref.analysis is not None or iri_scope(ref.iri)[0] is not None):
@@ -75,7 +76,7 @@ class References(Referencing):
         from tvbo.specify.sources.param_io import producer_references
 
         net = getattr(self, "network", None)
-        if not isinstance(net, _dm().Network) or not (net.declares_references() or producer_references(self)):
+        if not isinstance(net, datamodel_module().Network) or not (net.declares_references() or producer_references(self)):
             return
         context = self._reference_context()
         del context["node_order"]  # the network lays what it reads out on its own nodes
@@ -84,12 +85,13 @@ class References(Referencing):
     def _refuse_per_subject_reads_on_device(self, results_root=None) -> None:
         """Raise before an on-device cohort run reads something one subject at a time (:func:`tvbo.specify.elaboration.references.refuse_per_subject_reads_on_device`): a cohort through a reference that follows the run, or an experiment whose saved result under the run's results directory is one shard per subject."""
         from tvbo.specify.elaboration.references import refuse_per_subject_reads_on_device, result_dependencies
-        from tvbo.specify.sources import dataref as _dref
+        from tvbo.specify.sources.containers import saved_per_subject
+        from tvbo.specify.sources.references import reference_results_root
 
         source_file = getattr(self, "_source_file", None)
-        root = _dref.reference_results_root(results_root, Path(source_file).parent if source_file else None)
+        root = reference_results_root(results_root, Path(source_file).parent if source_file else None)
 
-        per_subject = [d for d in result_dependencies(self) if _dref.saved_per_subject(root, d)]
+        per_subject = [d for d in result_dependencies(self) if saved_per_subject(root, d)]
         refuse_per_subject_reads_on_device(self, per_subject)
 
     def _reference_context(self) -> dict:
@@ -115,20 +117,21 @@ class References(Referencing):
         return [*([own] if own is not None else []), *as_list(getattr(self, "_study_datasets", None))]
 
     def declared_references(self) -> list:
-        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: those its own declaration holds (:meth:`held_references`), the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.specify.sources.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`).
+        """Every ``used:`` reference this experiment reads from outside itself, in the order a plan records them: those its own declaration holds (:meth:`held_references`), the arguments of every producer it declares, an observer's constants among them (:func:`tvbo.specify.sources.param_io.producer_references`), then the network's layers and transform arguments (:meth:`Network.declared_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.selection.with_label_references`).
 
-        A local reference (:func:`tvbo.specify.sources.dataref.is_local_ref`) names one of this experiment's own outputs and is left out. A plan's ordering edges, the per-subject fan-out, a kit's bundle and the cohorts a kit carries are all read from this one list, so a reference counts in each wherever it is declared.
+        A local reference (:func:`tvbo.specify.sources.references.is_local_ref`) names one of this experiment's own outputs and is left out. A plan's ordering edges, the per-subject fan-out, a kit's bundle and the cohorts a kit carries are all read from this one list, so a reference counts in each wherever it is declared.
         """
-        from tvbo.specify.sources.dataref import is_local_ref, with_label_references
         from tvbo.specify.sources.param_io import producer_references
+        from tvbo.specify.sources.references import is_local_ref
+        from tvbo.specify.sources.selection import with_label_references
 
         net = getattr(self, "network", None)
         refs = with_label_references(self.held_references() + producer_references(self))
-        refs += net.declared_references() if isinstance(net, _dm().Network) else []
+        refs += net.declared_references() if isinstance(net, datamodel_module().Network) else []
         return [ref for ref in refs if not is_local_ref(ref)]
 
     def held_references(self) -> list:
-        """The ``used:`` references the experiment's own declaration holds, local ones included: the sourced parameters of the dynamics and of each coupling, the events' parameters (a stimulus recording), the exploration axes' ``values`` and builders' arguments (:func:`_axis_references`), the optimization losses' arguments (:meth:`_loss_references`) and the bound arguments (:meth:`bound_arguments`)."""
+        """The ``used:`` references the experiment's own declaration holds, local ones included: the sourced parameters of the dynamics and of each coupling, the events' parameters (a stimulus recording), the exploration axes' ``values`` and builders' arguments (:func:`axis_references`), the optimization losses' arguments (:meth:`_loss_references`) and the bound arguments (:meth:`bound_arguments`)."""
         net = getattr(self, "network", None)
         holders = [getattr(getattr(self, "dynamics", None), "parameters", None)]
         holders += [getattr(coupling, "parameters", None) for coupling in network_couplings(net).values()]
@@ -139,7 +142,7 @@ class References(Referencing):
             for _, item in keyed_items(held, "parameters")
             if getattr(item, "used", None) is not None
         ]
-        refs += [ref for found in _axis_references(getattr(self, "explorations", None)) for _, ref in found]
+        refs += [ref for found in axis_references(getattr(self, "explorations", None)) for _, ref in found]
         refs += [ref for _, ref in self._loss_references()]
         return refs + [argument.used for _, argument in self.bound_arguments()]
 
@@ -151,14 +154,15 @@ class References(Referencing):
 
         Each is resolved when the code is rendered or run (:meth:`arguments_bound`), so the script carries the value as it carries a literal. Left out are a local reference, which names one of this experiment's own outputs, a reference to a network's array, which the code generator embeds as a module constant (:func:`tvbo.generate.backends.tvboptim.graph.collect_used_argument_arrays`), and the arguments a reader resolves itself when the experiment runs: those under :attr:`RESOLVED_WHERE_READ`, under a parameter's ``producer`` or ``source_arguments``, under an exploration axis's ``builder`` (``explorations.*.space.*.builder``), an optimization loss's arguments (``optimizations.*.loss.arguments``), which a fit resolves when it runs (:func:`tvbo.run.inputs.sourced_loss_arguments`), and a reference's ``sel`` entries, whose labels the reference reads when it is resolved (:func:`tvbo.specify.sources.dataref.resolve_dataref`).
         """
-        from tvbo.specify.sources.dataref import is_local_ref, names_a_network
+        from tvbo.specify.sources.files import names_a_network
+        from tvbo.specify.sources.references import is_local_ref
 
         source_dir = self._reference_context()["source_dir"]
         read_by_parameters: list[list] = []
         found = []
 
         def keep(_name, item, path):
-            if isinstance(item, _dm().Parameter):
+            if isinstance(item, datamodel_module().Parameter):
                 read_by_parameters.extend([*path, slot] for slot in ("producer", "source_arguments"))
                 if tuple(str(part) for part in path[-3:-1]) != ("equation", "parameters"):
                     return
@@ -183,7 +187,7 @@ class References(Referencing):
             for name, value in vars(self).items()
             if not name.startswith("_") and name not in self.RESOLVED_WHERE_READ
         }
-        traverse_metadata(SimpleNamespace(**own), (_dm().Argument, _dm().Parameter), callback=keep)
+        traverse_metadata(SimpleNamespace(**own), (datamodel_module().Argument, datamodel_module().Parameter), callback=keep)
         return found
 
     def staged_arrays(self) -> list:
@@ -196,14 +200,14 @@ class References(Referencing):
             if isinstance(argument.value, StagedArray):
                 found[argument.value.name] = argument.value
 
-        traverse_metadata(self, (_dm().Argument, _dm().Parameter), callback=keep)
+        traverse_metadata(self, (datamodel_module().Argument, datamodel_module().Parameter), callback=keep)
         return [found[name] for name in sorted(found)]
 
     @contextmanager
     def references_bound(self, results_root=None, *, arguments: bool = True, subject_pending: bool = False):
         """Bind what this experiment's references read in a run whose containers lie under *results_root*: its network's and its producers' ``used:`` references (:meth:`_bind_network_references`), which stay bound after the block as a run leaves them, and, when *arguments*, its bound arguments, which hold their values while the block runs (:meth:`arguments_bound`).
 
-        :meth:`run` executes inside it, its arguments held unless it runs pre-rendered code, and a kit renders its frozen script inside it (``tvbo.cli.workflow._freeze_backend_script``), so the two render the same code. *subject_pending* states that the code is rendered before the subject it runs for is named, as a kit's frozen script is: an experiment that reads the running subject's own member of a cohort (:meth:`per_subject_cohorts`) then leaves its references unbound, and each subject's run binds its own member.
+        :meth:`run` executes inside it, its arguments held unless it runs pre-rendered code, and a kit renders its frozen script inside it (``tvbo.run.workflow.kit.frozen.freeze_backend_script``), so the two render the same code. *subject_pending* states that the code is rendered before the subject it runs for is named, as a kit's frozen script is: an experiment that reads the running subject's own member of a cohort (:meth:`per_subject_cohorts`) then leaves its references unbound, and each subject's run binds its own member.
         """
         if not (subject_pending and self.per_subject_cohorts()):
             self._bind_network_references(results_root)
@@ -214,12 +218,12 @@ class References(Referencing):
     def arguments_bound(self, results_root=None):
         """Hold, while the block runs, each bound argument's value (:meth:`bound_arguments`) as its ``value`` in place of its reference, which is restored after it.
 
-        The value is read through :func:`tvbo.specify.sources.arguments.argument_value`, against *results_root*, else the results of the study the experiment belongs to (:func:`tvbo.specify.sources.dataref.reference_results_root`), and what the experiment's references resolve against (:meth:`_reference_context`). A scalar is held as the Python literal it is, so the code rendered inside the block is the code the same literal renders; an array is staged in a file named by its content (:func:`tvbo.specify.sources.param_io.stage_array`), under ``$TVBO_CONSTANTS_DIR`` when it is set, as a kit rule sets it, else in the results directory's ``constants/``, and held as the module constant a generated module reads it into (:class:`tvbo.specify.sources.matrix_io.StagedArray`), which a kit stages in its ``constants/``. Refused, naming the argument: a source that does not exist, another run's or an analysis's output when no results directory is known, a value saved per subject when no subject is running, a scalar that is not finite, which no literal spells, and a source whose ``units`` differ from the argument's ``unit``, which is not converted. Nothing reshapes the value: an argument declares no shape, so an array whose ``sel`` leaves several values is carried whole.
+        The value is read through :func:`tvbo.specify.sources.arguments.argument_value`, against *results_root*, else the results of the study the experiment belongs to (:func:`tvbo.specify.sources.references.reference_results_root`), and what the experiment's references resolve against (:meth:`_reference_context`). A scalar is held as the Python literal it is, so the code rendered inside the block is the code the same literal renders; an array is staged in a file named by its content (:func:`tvbo.specify.sources.param_io.stage_array`), under ``$TVBO_CONSTANTS_DIR`` when it is set, as a kit rule sets it, else in the results directory's ``constants/``, and held as the module constant a generated module reads it into (:class:`tvbo.specify.sources.matrix_io.StagedArray`), which a kit stages in its ``constants/``. Refused, naming the argument: a source that does not exist, another run's or an analysis's output when no results directory is known, a value saved per subject when no subject is running, a scalar that is not finite, which no literal spells, and a source whose ``units`` differ from the argument's ``unit``, which is not converted. Nothing reshapes the value: an argument declares no shape, so an array whose ``sel`` leaves several values is carried whole.
 
         The values are held on the experiment itself, so two threads must not bind the same experiment at once.
         """
         from tvbo.specify.sources.arguments import argument_value
-        from tvbo.specify.sources.dataref import reference_results_root
+        from tvbo.specify.sources.references import reference_results_root
 
         bound = self.bound_arguments()
         declared = [(argument.value, argument.used) for _, argument in bound]

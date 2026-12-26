@@ -20,7 +20,7 @@ BODY = 8.0
 @pytest.fixture
 def study(tmp_path):
     """A study holding two series in one analysis container."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"s": (("k", "t"), np.arange(10.0).reshape(2, 5))}, coords={"k": [0, 1], "t": np.arange(5)})

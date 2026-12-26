@@ -8,26 +8,26 @@ import numpy as np
 from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import edge_param
-from tvbo.specify.methods.network.edges import _declares_its_matrix, _edge_name, _is_route, _is_template_edge
+from tvbo.specify.methods.network.edges import declares_its_matrix, edge_name, is_route, is_template_edge
 from tvbo.specify.methods.network.names import (
-    _FORMER_WEIGHT_NAMES,
-    _alias_group,
-    _array_key,
-    _companion_name,
-    _is_delay_name,
-    _is_length_name,
-    _is_weight_name,
+    FORMER_WEIGHT_NAMES,
+    alias_group,
+    array_key,
+    companion_name,
+    is_delay_name,
+    is_length_name,
+    is_weight_name,
 )
-from tvbo.specify.methods.network.sources import _reading
+from tvbo.specify.methods.network.sources import reading
 from tvbo.specify.records import slot_of
 
 
-def _unheld_weight(name, store) -> KeyError:
+def unheld_weight(name, store) -> KeyError:
     """The error for a weight the sidecar declares as *name* and the companion *store* does not hold, which `matrix` raises rather than serve zeros and `save` rather than write a network without it."""
-    return KeyError(f"The sidecar declares the layer {name!r}, and {_companion_name(store)} does not hold it.")
+    return KeyError(f"The sidecar declares the layer {name!r}, and {companion_name(store)} does not hold it.")
 
 
-def _read_held(store, name):
+def read_held(store, name):
     """The layer *name* from the companion *store*, which holds it.
 
     A layer the companion holds and cannot read, such as a group without its ``data``, raises ``OSError`` naming the layer and the companion, chained to the reader's error. h5py raises a ``KeyError`` for it, which a caller that takes a ``KeyError`` for an absent layer would read as one.
@@ -35,7 +35,7 @@ def _read_held(store, name):
     try:
         return store[name]
     except KeyError as exc:
-        raise OSError(f"{_companion_name(store)} holds the layer {name!r}, and it cannot be read: {exc}") from exc
+        raise OSError(f"{companion_name(store)} holds the layer {name!r}, and it cannot be read: {exc}") from exc
 
 
 class LazyMaterializationWarning(UserWarning):
@@ -45,7 +45,7 @@ class LazyMaterializationWarning(UserWarning):
     """
 
 
-def _resident_form(data):
+def resident_form(data):
     """``data`` as the resident set holds it: a scipy sparse matrix stays sparse, anything else becomes an ndarray.
 
     Callers pass loaded matrices through this rather than ``np.asarray``, which wraps a sparse matrix in a 0-d object array.
@@ -76,7 +76,7 @@ class Layers:
         store = getattr(self, "_store", None)
         if store is None or not hasattr(store, "info"):
             return []
-        routes = {str(slot_of(edge, "label")).lower() for edge in self.edges or [] if _is_route(edge)}
+        routes = {str(slot_of(edge, "label")).lower() for edge in self.edges or [] if is_route(edge)}
         try:
             names = [name for name in store.names if str(name).lower() not in routes]
         except (AttributeError, OSError, KeyError):
@@ -253,22 +253,22 @@ class Layers:
 
         `arrays` is keyed by path and carries meshes and edge parameters besides, so every caller that means "the matrices this network holds" reads this instead of filtering the paths itself.
         """
-        return {name: value for key, value in self._get_arrays().items() if (name := _edge_name(key)) is not None}
+        return {name: value for key, value in self._get_arrays().items() if (name := edge_name(key)) is not None}
 
     def set_array(self, path: str, data) -> None:
         """Hold ``data`` as the array at ``path`` (a bare name means an edge matrix).
 
         The one write into the resident set. A scipy sparse matrix is kept sparse; anything else becomes an ndarray. Declares no template edge — :meth:`set_matrix` does, for an edge matrix that should reach the sidecar.
         """
-        self._resident()[_array_key(path)] = _resident_form(data)
+        self._resident()[array_key(path)] = resident_form(data)
 
     def array(self, path: str):
         """The array at ``path``, resident or read from the companion on first use; ``None`` when there is neither.
 
-        A bare name is an edge matrix; ``mesh/vertices`` or ``nodes/coordinates`` is any dataset the companion carries. What this reads is kept, so the residency `repr` reports is exactly what has been paid for. Reads come back in their stored format. A companion matrix of a layer an edge declares with ``used:`` or ``producer:``, under any spelling of its name (:meth:`_declares_layer`), is not this network's and is not read from the companion. A layer the companion holds and cannot read raises (:func:`_read_held`), and so does a dataset it holds, such as one whose CSV is missing; a companion that cannot be opened holds nothing.
+        A bare name is an edge matrix; ``mesh/vertices`` or ``nodes/coordinates`` is any dataset the companion carries. What this reads is kept, so the residency `repr` reports is exactly what has been paid for. Reads come back in their stored format. A companion matrix of a layer an edge declares with ``used:`` or ``producer:``, under any spelling of its name (:meth:`_declares_layer`), is not this network's and is not read from the companion. A layer the companion holds and cannot read raises (:func:`read_held`), and so does a dataset it holds, such as one whose CSV is missing; a companion that cannot be opened holds nothing.
         """
-        key = _array_key(path)
-        if (name := _edge_name(key)) is not None:
+        key = array_key(path)
+        if (name := edge_name(key)) is not None:
             self._read_sourced_layers([name])
         resident = self._get_arrays()
         if key in resident:
@@ -283,7 +283,7 @@ class Layers:
         if not held:
             return None
         # Outside the try, so what the companion holds and cannot read raises.
-        value = store.read_dataset(key) if name is None else _read_held(store, name)
+        value = store.read_dataset(key) if name is None else read_held(store, name)
         resident[key] = value
         return value
 
@@ -302,7 +302,7 @@ class Layers:
         for path in paths:
             if out.array(path) is not None:
                 continue
-            derived = _is_delay_name(path) and out.delay_source() == "lengths"
+            derived = is_delay_name(path) and out.delay_source() == "lengths"
             declared = None if "/" in path or derived else out.matrix(path, apply_transforms=False)
             if declared is None:
                 raise KeyError(f"{path!r} is neither resident, in the companion, nor declared by the edges of {self}")
@@ -346,7 +346,7 @@ class Layers:
         >>> net.set_matrix("weight", W_dense)
         >>> net.set_matrix("local_connectivity", LC_sparse_csr)
         """
-        if _is_weight_name(name) and self.primary_weight:
+        if is_weight_name(name) and self.primary_weight:
             name = self.primary_weight
         self._get_arrays()
         self.set_array(name, data)
@@ -380,11 +380,11 @@ class Layers:
             return bool(placed) or bool(self.nodes) or (self.number_of_nodes or 0) >= 1
         if not placed:
             return False
-        if _is_length_name(name):
+        if is_length_name(name):
             if any(edge_param(e, "length") or edge_param(e, "distance") for e in placed):
                 return True
             return any(self._compute_euclidean_distance(e.source, e.target) is not None for e in placed)
-        if _is_delay_name(name):
+        if is_delay_name(name):
             return self.delay_source() == "edges"
         return any(edge_param(e, name) is not None for e in placed)
 
@@ -409,7 +409,7 @@ class Layers:
         """
         from tvbo.specify.sources.matrix_io import ArrayInfo
 
-        key = _array_key(name)
+        key = array_key(name)
         arrays = self._get_arrays()
         if key in arrays:
             a = arrays[key]
@@ -429,16 +429,16 @@ class Layers:
     def _layer_names(self, name) -> tuple:
         """The names the layer *name* goes by on this network, most specific first.
 
-        The weights are the edge ``primary_weight`` names, then ``weight``, and that edge answers to ``weight`` as well, so one sidecar can carry several connectivity variants (band-specific reweightings, shuffled controls) and present one of them as the weights. Any other layer is spelled as :func:`_alias_group` spells it. Every lookup of a layer goes through this: a matrix and its transforms (:meth:`_matrix_names`), a layer an edge declares or sources (:meth:`_declares_layer`, :meth:`sources_layer`) and a source's entry of a layer (:meth:`_answers_to`).
+        The weights are the edge ``primary_weight`` names, then ``weight``, and that edge answers to ``weight`` as well, so one sidecar can carry several connectivity variants (band-specific reweightings, shuffled controls) and present one of them as the weights. Any other layer is spelled as :func:`alias_group` spells it. Every lookup of a layer goes through this: a matrix and its transforms (:meth:`_matrix_names`), a layer an edge declares or sources (:meth:`_declares_layer`, :meth:`sources_layer`) and a source's entry of a layer (:meth:`_answers_to`).
         """
         primary = str(self.primary_weight or "").lower()
         if str(name).lower() not in {"weight", primary} - {""}:
-            return _alias_group(name)
+            return alias_group(name)
         return tuple(dict.fromkeys((primary or "weight", "weight")))
 
     def _answers_to(self, mine, theirs) -> bool:
         """Whether the layer entry *mine* this network wrote and the entry *theirs* its source loaded are one layer: both template edges, both routes or neither, and one layer under any name it goes by (:meth:`_layer_names`)."""
-        if not (_is_template_edge(mine) and _is_template_edge(theirs)) or _is_route(mine) != _is_route(theirs):
+        if not (is_template_edge(mine) and is_template_edge(theirs)) or is_route(mine) != is_route(theirs):
             return False
         return bool(mine.label) and str(getattr(theirs, "label", "") or "").lower() in self._layer_names(mine.label)
 
@@ -447,18 +447,18 @@ class Layers:
         if not name:
             return False
         names = self._layer_names(name)
-        return any(_declares_its_matrix(e) and str(getattr(e, "label", "") or "").lower() in names for e in edges or [])
+        return any(declares_its_matrix(e) and str(getattr(e, "label", "") or "").lower() in names for e in edges or [])
 
     def _matrix_names(self, name: str) -> tuple:
-        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`_layer_names`). Without a ``primary_weight`` the weights are ``weight``, and a network that holds no ``weight`` and an edge of a name a weight is often given (:data:`_FORMER_WEIGHT_NAMES`) is refused naming it."""
-        if _is_weight_name(name) and not self.primary_weight:
+        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`_layer_names`). Without a ``primary_weight`` the weights are ``weight``, and a network that holds no ``weight`` and an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`) is refused naming it."""
+        if is_weight_name(name) and not self.primary_weight:
             self._refuse_undeclared_weights()
         return self._layer_names(name)
 
     def _refuse_undeclared_weights(self) -> None:
-        """Refuse a network that holds no ``weight`` edge, declares no ``primary_weight`` and holds an edge of a name a weight is often given (:data:`_FORMER_WEIGHT_NAMES`), which nothing would read as its weights."""
+        """Refuse a network that holds no ``weight`` edge, declares no ``primary_weight`` and holds an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`), which nothing would read as its weights."""
         held = {str(n).lower(): str(n) for n in self.matrix_names}
-        spelled = next((held[n] for n in _FORMER_WEIGHT_NAMES if n in held), None)
+        spelled = next((held[n] for n in FORMER_WEIGHT_NAMES if n in held), None)
         if spelled is not None and "weight" not in held:
             raise ValueError(
                 f"This network holds the edge {spelled!r} and no 'weight', and declares no `primary_weight`: tvbo reads a network's weights "
@@ -481,7 +481,7 @@ class Layers:
 
         ``delay`` is a layer like the others with one more source behind the explicit edges: a network that stores none and declares none per edge answers with tract length over conduction speed (`calculate_delays` states the order and the units).
 
-        Two layers that are each computed from the other are refused, naming the chain (`_reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.elaborate` refuses it once (`refuse_transforms_without_a_layer`).
+        Two layers that are each computed from the other are refused, naming the chain (`reading`). A declared transform whose target names no layer of this network is not looked for here: `SimulationExperiment.elaborate` refuses it once (`refuse_transforms_without_a_layer`).
 
         Parameters
         ----------
@@ -499,9 +499,9 @@ class Layers:
         -------
         np.ndarray or scipy.sparse matrix or None
         """
-        delay = _is_delay_name(name)
+        delay = is_delay_name(name)
         if apply_transforms or delay:
-            with _reading(self, "delay" if delay else self._layer_names(name)[0]):
+            with reading(self, "delay" if delay else self._layer_names(name)[0]):
                 return self._matrix(name, format, apply_transforms, dt)
         return self._matrix(name, format, apply_transforms, dt)
 
@@ -510,20 +510,20 @@ class Layers:
         from scipy import sparse
         from scipy.sparse import coo_matrix, csr_matrix, lil_matrix
 
-        delay = _is_delay_name(name)
+        delay = is_delay_name(name)
         weights = "weight" in self._layer_names(name)
         mat, unheld = (self._delays(dt=dt, apply_transforms=apply_transforms)[0], None) if delay else self._stored(name)
         if mat is None:
             if weights:
                 mat = self._weights_from_edges()
-            elif _is_length_name(name):
+            elif is_length_name(name):
                 mat = self._lengths_from_edges()
 
         # No edges is zero weights, not absent ones: a single-node model and an uncoupled ensemble are both legitimate, and every consumer builds an (n, n) array from this.
         _unconnected = False
         if mat is None and weights:
             if unheld is not None:
-                raise _unheld_weight(unheld, getattr(self, "_store", None))
+                raise unheld_weight(unheld, getattr(self, "_store", None))
             n = len(self.nodes) if self.nodes else (self.number_of_nodes or self.number_of_regions or 0)
             if n > 0:
                 mat, _unconnected = np.zeros((n, n), dtype=np.float64), True
@@ -579,7 +579,7 @@ class Layers:
 
         found = _spelled(self.edge_arrays())
         if found is not None:
-            return arrays[_array_key(found)], None
+            return arrays[array_key(found)], None
         if store is None:
             return None, None
         found = _spelled(getattr(store, "names", None) or getattr(store, "arrays", {}).keys())
@@ -588,5 +588,5 @@ class Layers:
         # A declared layer the companion does not hold reads as it would in memory, and only a weight that would be served as zeros raises, in `matrix`; a layer it holds is read, and an error reading it is raised.
         if found not in store:
             return None, found
-        mat = arrays[_array_key(found)] = _read_held(store, found)
+        mat = arrays[array_key(found)] = read_held(store, found)
         return mat, None

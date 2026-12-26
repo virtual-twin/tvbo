@@ -11,10 +11,15 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.run import inputs
-from tvbo.run import study as study_run
 from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.results.shards import reassemble_experiment_results
-from tvbo.run.workflow import gathered_axes, plan
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions
+from tvbo.run.study.overrides import apply_overrides
+from tvbo.run.study.pins import apply_axis_pins
+from tvbo.run.workflow.axes import gathered_axes
+from tvbo.run.workflow.planner import plan
 from tvbo.specify.datamodel import Exploration, ExplorationAxis, Noise, Parameter, SimulationExperiment, Timing
 from tvbo.specify.records import coerce_value
 
@@ -131,7 +136,7 @@ def test_values_its_slot_cannot_take_are_refused_when_planned(values, said, tmp_
     ):
         plan(study_key="s", experiment=_rww(*values), backend="tvboptim", engine="snakemake")
     with pytest.raises(ValueError, match=rf"axis 'execution.random_seed'.*{said}"):
-        study_run.run_experiment(_rww(*values), "x.yaml", tmp_path)
+        run_experiment(_rww(*values), "x.yaml", tmp_path)
 
 
 _REFUSED = [
@@ -149,7 +154,7 @@ _REFUSED = [
 @pytest.mark.parametrize("slots, said", _REFUSED)
 def test_what_only_a_sweep_in_one_program_reads_is_refused_by_a_run(slots, said, tmp_path):
     with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
-        study_run.run_experiment(_rww(0, 1, **slots), "x.yaml", tmp_path)
+        run_experiment(_rww(0, 1, **slots), "x.yaml", tmp_path)
 
 
 @pytest.mark.parametrize("slots, said", _REFUSED)
@@ -162,7 +167,7 @@ def test_an_axis_without_static_values_is_refused(tmp_path):
     exp = _rww(0, 1)
     exp.explorations["seeds"].space[_SEED].explored_values = []
     with pytest.raises(ValueError, match=r"axis 'execution.random_seed' without `domain` or `explored_values`"):
-        study_run.run_experiment(exp, "x.yaml", tmp_path)
+        run_experiment(exp, "x.yaml", tmp_path)
 
 
 _SELECTED = {"experiment": 1, "output": "optimization__guided__selected__w"}
@@ -208,8 +213,8 @@ def test_each_cell_runs_at_the_value_its_referenced_axis_reads_and_records_it(tm
         ran.append((run.execution.random_seed, run.dynamics.parameters["w"].value))
         _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_W: 0.42})
 
-    monkeypatch.setattr(study_run, "_exec_one", _cell)
-    study_run.run_experiment(_referencing(tmp_path, ((), 0.42)), "x.yaml", tmp_path)
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", _cell)
+    run_experiment(_referencing(tmp_path, ((), 0.42)), "x.yaml", tmp_path)
     assert ran == [(0, 0.42), (3, 0.42)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds[_SEED].values.tolist() == [0, 3] and ds[_W].ndim == 0 and float(ds[_W]) == 0.42
@@ -219,7 +224,7 @@ def test_an_axis_whose_reference_holds_several_values_is_refused_when_its_cells_
     with pytest.raises(
         ValueError, match=r"axis 'ReducedWongWang.w': its `values` reference holds 2 point\(s\).*reads one value"
     ):
-        study_run.run_experiment(_referencing(tmp_path, (("start",), [0.4, 0.5])), "x.yaml", tmp_path)
+        run_experiment(_referencing(tmp_path, (("start",), [0.4, 0.5])), "x.yaml", tmp_path)
 
 
 _REFUSED_ON_THE_AXIS = [
@@ -236,12 +241,12 @@ def test_what_only_a_sweep_in_one_program_reads_is_refused_where_every_axis_read
     axis, slots, said, tmp_path, monkeypatch
 ):
     """Held at the one value its reference reads, the axis empties the exploration, which a run then drops; the plan and the run refuse what it declares first, as they do beside a static axis."""
-    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused exploration ran"))
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", lambda *_, **__: pytest.fail("a refused exploration ran"))
     match = rf"exploration 'again' runs each cell as a whole run.*{said}"
     with pytest.raises(ValueError, match=match):
         plan(study_key="s", experiment=_again(tmp_path, axis, **slots), backend="tvboptim", engine="snakemake")
     with pytest.raises(ValueError, match=match):
-        study_run.run_experiment(_again(tmp_path, axis, **slots), "x.yaml", tmp_path)
+        run_experiment(_again(tmp_path, axis, **slots), "x.yaml", tmp_path)
 
 
 def test_a_reference_beside_listed_points_is_refused_when_the_run_is_planned(tmp_path):
@@ -263,9 +268,9 @@ def test_a_reference_beside_listed_points_is_refused_when_the_run_is_planned(tmp
     ],
 )
 def test_a_referenced_value_its_slot_cannot_take_is_refused_naming_the_axis(parameter, held, said, tmp_path, monkeypatch):
-    monkeypatch.setattr(study_run, "_exec_one", lambda *_, **__: pytest.fail("a refused cell ran"))
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", lambda *_, **__: pytest.fail("a refused cell ran"))
     with pytest.raises(ValueError, match=rf"exploration 'seeds' runs each cell as a whole run.*{said}"):
-        study_run.run_experiment(_referencing(tmp_path, ((), held), parameter), "x.yaml", tmp_path)
+        run_experiment(_referencing(tmp_path, ((), held), parameter), "x.yaml", tmp_path)
 
 
 def test_a_referenced_value_is_pinned_in_the_type_of_its_slot(tmp_path, monkeypatch):
@@ -276,8 +281,8 @@ def test_a_referenced_value_is_pinned_in_the_type_of_its_slot(tmp_path, monkeypa
         pinned.append(run._pinned_axes[_THREADS])
         _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_THREADS: 2})
 
-    monkeypatch.setattr(study_run, "_exec_one", _cell)
-    study_run.run_experiment(_referencing(tmp_path, ((), 2.0), _THREADS), "x.yaml", tmp_path)
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", _cell)
+    run_experiment(_referencing(tmp_path, ((), 2.0), _THREADS), "x.yaml", tmp_path)
     assert pinned == [2, 2] and all(type(value) is int for value in pinned)
 
 
@@ -302,7 +307,7 @@ def test_an_optimization_starting_from_the_cells_is_refused(tmp_path):
     exp = _rww(0, 1)
     exp.optimizations["fc_fitting"].depends_on = "seeds"
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting' starting from it"):
-        study_run.run_experiment(exp, "x.yaml", tmp_path)
+        run_experiment(exp, "x.yaml", tmp_path)
 
 
 def test_a_start_from_a_gathered_whole_run_source_is_refused_naming_it(tmp_path):
@@ -327,7 +332,7 @@ def test_the_unpinned_experiment_is_refused_by_the_renderer():
 @pytest.mark.parametrize("seed", [0, 3])
 def test_a_pinned_cell_renders_the_code_of_the_run_it_stands_for(seed):
     cell = _rww(0, 3)
-    study_run.apply_axis_pins(cell, [(_SEED, seed)])
+    apply_axis_pins(cell, [(_SEED, seed)])
     member = _rww()
     member.execution.random_seed = seed
     assert not cell.explorations
@@ -377,8 +382,8 @@ def test_an_engine_without_a_gather_for_whole_run_cells_is_refused(engine):
     "flag, options", [("--shard", {"shard": (0, 2)}), ("--limit", {"limit": 1}), ("--rendered", {"rendered_code": "run.py"})]
 )
 def test_a_run_refuses_what_applies_to_one_program(flag, options, tmp_path):
-    with pytest.raises(study_run.StudyRunError, match=rf"{flag} does not apply.*whole run"):
-        study_run.run_experiment(_rww(0, 1), "x.yaml", tmp_path, options=study_run.RunOptions(**options))
+    with pytest.raises(StudyRunError, match=rf"{flag} does not apply.*whole run"):
+        run_experiment(_rww(0, 1), "x.yaml", tmp_path, options=RunOptions(**options))
 
 
 def test_the_gather_stacks_every_cell_on_the_axis_and_pads_the_shorter_runs(tmp_path):
@@ -507,7 +512,8 @@ def _seen(tmp_path, sel=None, arguments=None, **slots):
 
 
 def _unmarked(da) -> bool:
-    from tvbo.specify.sources.dataref import CELL_DTYPE, carries_padding
+    from tvbo.specify.sources.cells import carries_padding
+    from tvbo.specify.sources.labelled import CELL_DTYPE
 
     return not carries_padding(da) and CELL_DTYPE not in da.attrs
 
@@ -854,7 +860,7 @@ def _kit(tmp_path, exp, *args) -> str:
 
 def test_a_snakemake_kit_fans_whole_run_cells_and_gathers_them_on_the_cluster(tmp_path):
     said = _kit(tmp_path, _rww(3, 0), "-o", tmp_path / "kit")
-    assert "1 axis(es) of whole-run cells → spec-mode per cell" in said
+    assert "each job renders its own run" in said
     smk = (tmp_path / "kit" / "Snakefile").read_text()
     assert "EXP_EXP_2_RANDOM_SEED = [3.0, 0.0]" in smk
     cell, gather = smk.split("rule exp_exp_2:", 1)[1].split("rule exp_exp_2_gather:", 1)
@@ -873,7 +879,7 @@ def test_a_kit_renders_no_script_for_whole_run_cells_on_a_noise_seed_axis(tmp_pa
         "integration.noise.seed": {"parameter": "integration.noise.seed", "explored_values": [0, 3]}
     }
     said = " ".join(_kit(tmp_path, exp, "-o", tmp_path / "kit").split())
-    assert "1 axis(es) of whole-run cells → spec-mode per cell" in said and "did not render" not in said
+    assert "each job renders its own run" in said and "did not render" not in said
     assert not (tmp_path / "kit" / "scripts").exists()
 
 
@@ -925,11 +931,11 @@ def test_tvbo_run_runs_each_cell_as_the_pinned_run_and_gathers_them(tmp_path):
         exp.execution.timing = Timing(repeats=1, warmup=0)
         return exp
 
-    options = study_run.RunOptions(backend="tvboptim", compress=False)
-    study_run.run_experiment(_fit(0, 1), "x.yaml", tmp_path / "cells", options=options)
+    options = RunOptions(backend="tvboptim", compress=False)
+    run_experiment(_fit(0, 1), "x.yaml", tmp_path / "cells", options=options)
     member = _fit()
     member.execution.random_seed = 1
-    study_run.run_experiment(member, "x.yaml", tmp_path / "member", options=options)
+    run_experiment(member, "x.yaml", tmp_path / "member", options=options)
     (gathered,) = (tmp_path / "cells").glob("*_result.h5")
     (single,) = (tmp_path / "member").glob("*_result.h5")
     assert (tmp_path / "cells" / gathered.name.replace(".h5", ".yaml")).is_file()
@@ -1008,13 +1014,13 @@ def _drawn(tmp_path, figure):
 )
 def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_path, _seed_mean):
     """A layer's transform reads the array whole, before the layer's selection, so it is refused wherever the array reaches padding, even where the selection made after it keeps to the extent every cell holds."""
-    from tvbo.report.figures.containers import _container_path, load_layer
+    from tvbo.report.figures.containers import container_path, load_layer
 
     figure = _figure_on_cells(tmp_path, sel=sel, transform=_seed_mean if transform else None)
     with pytest.raises(ValueError, match=r"'step'"):
         _drawn(tmp_path, figure)
     layer = {
-        "container": _container_path("tvbo:exp/S/exp-7", tmp_path),
+        "container": container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": sel,
         "transform": _seed_mean if transform else None,
@@ -1025,13 +1031,13 @@ def test_a_figure_layer_that_would_draw_padding_is_refused(sel, transform, tmp_p
 
 def test_a_figure_layer_within_the_extent_every_cell_holds_is_drawn(tmp_path, _seed_mean):
     """A reference's transform reads what its selection selected, so one within the extent every cell holds is drawn."""
-    from tvbo.report.figures.containers import _container_path, load_layer
+    from tvbo.report.figures.containers import container_path, load_layer
 
     figure = _figure_on_cells(tmp_path, sel={"step": 1}, ref_transform=_seed_mean)
     drawn, namespace = _drawn(tmp_path, figure)
     assert drawn == [[pytest.approx(0.6)]] or np.allclose(np.ravel(drawn), [0.6])
     layer = {
-        "container": _container_path("tvbo:exp/S/exp-7", tmp_path),
+        "container": container_path("tvbo:exp/S/exp-7", tmp_path),
         "output": "loss",
         "sel": {"step": 1},
         "ref_transform": _seed_mean,
@@ -1053,9 +1059,9 @@ def test_a_pin_on_a_coupling_s_parameter_beside_an_axis_reading_the_model_s_para
         ran.append((run.execution.random_seed, run.dynamics.parameters["w"].value, coupling))
         _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed, pins={_W: 0.42})
 
-    monkeypatch.setattr(study_run, "_exec_one", _cell)
-    pinned = study_run.RunOptions(pins=[("FastLinearCoupling.w", coerce_value("5"))])
-    study_run.run_experiment(exp, "x.yaml", tmp_path, options=pinned)
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", _cell)
+    pinned = RunOptions(pins=[("FastLinearCoupling.w", coerce_value("5"))])
+    run_experiment(exp, "x.yaml", tmp_path, options=pinned)
     assert ran == [(0, 0.42, 5), (3, 0.42, 5)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds[_SEED].values.tolist() == [0, 3] and float(ds[_W]) == 0.42
@@ -1064,8 +1070,8 @@ def test_a_pin_on_a_coupling_s_parameter_beside_an_axis_reading_the_model_s_para
 @pytest.mark.parametrize(
     "write",
     [
-        lambda run: study_run.apply_axis_pins(run, [("Linear.a", 0.5)]),
-        lambda run: study_run.apply_overrides(run, [("network.coupling.Linear.parameters.a.value", 0.5)]),
+        lambda run: apply_axis_pins(run, [("Linear.a", 0.5)]),
+        lambda run: apply_overrides(run, [("network.coupling.Linear.parameters.a.value", 0.5)]),
     ],
     ids=["pin", "set"],
 )

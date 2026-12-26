@@ -183,7 +183,7 @@ def declared_model(experiment) -> str | None:
 
 
 def stem_model(experiment) -> str | None:
-    """The model *experiment*'s result's ``model-`` entity names: the one it declared before a pin set another, none where it declared none, which :func:`tvbo.run.study.apply_axis_pins` keeps as ``_declared_model`` so every cell of a whole-run exploration writes under the experiment's one stem, else the one its dynamics declares (:func:`declared_model`)."""
+    """The model *experiment*'s result's ``model-`` entity names: the one it declared before a pin set another, none where it declared none, which :func:`tvbo.run.study.pins.apply_axis_pins` keeps as ``_declared_model`` so every cell of a whole-run exploration writes under the experiment's one stem, else the one its dynamics declares (:func:`declared_model`)."""
     return getattr(experiment, "_declared_model", declared_model(experiment))
 
 

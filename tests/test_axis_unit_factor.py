@@ -49,7 +49,7 @@ def _close_figures():
 @pytest.fixture
 def container(tmp_path):
     """A container over coupling and speed, and over time in ms, written where the layout record says an analysis result lives."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"v": (("K", "speed"), V), "trace": ("time", TRACE)}, coords={"K": K, "speed": SPEED, "time": TIME})
@@ -132,7 +132,7 @@ def test_a_colour_bar_keying_a_converted_field_prints_the_converted_numbers(tmp_
 
 def test_a_variable_recorded_beside_the_values_is_converted_like_a_coordinate(tmp_path):
     """Pille2026 Fig. 4a: each repetition's loss against its own wall time, stored in seconds as a variable of the same container and drawn in minutes, one line per repetition, also where `sel` keeps some of them."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     wall = np.array([[60.0, 120.0, 180.0], [90.0, 150.0, 240.0], [30.0, 300.0, 600.0]])

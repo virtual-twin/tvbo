@@ -19,6 +19,7 @@ from pathlib import Path
 import typer
 
 import tvbo
+from tvbo.cli import _common
 
 app = typer.Typer(name="study", no_args_is_help=True)
 
@@ -51,11 +52,11 @@ LICENSE_TEXTS = TEMPLATE_DIR / "LICENSES"
 
 
 def _seeded(template: str, study: str, license: str = "CC-BY-4.0") -> str:
-    """The text of ``template``, with the study's own name, its licence, the tvbo version, the tvbo image its CI runs in (:func:`~tvbo.run.workflow.default_container_image`) and today's date substituted.
+    """The text of ``template``, with the study's own name, its licence, the tvbo version, the tvbo image its CI runs in (:func:`~tvbo.run.workflow.containers.default_container_image`) and today's date substituted.
 
     The name has three spellings, because the templates predate the scaffolder and use the angle-bracket placeholders an author filled in by hand: ``{study}`` and ``<Study>`` take the name as given, ``<study>`` its lowercase form (the one that appears inside identifiers and filenames).
     """
-    from tvbo.run.workflow import default_container_image
+    from tvbo.run.workflow.containers import default_container_image
 
     source = TEMPLATE_DIR / template
     if not source.is_file():
@@ -90,7 +91,7 @@ def _version_control(root: Path, git: bool, datalad: bool) -> None:
     if datalad and (root / ".datalad").is_dir():
         typer.echo("  datalad  already a dataset; none made")
     elif datalad:
-        from tvbo.cli.workflow import datalad_launcher
+        from tvbo.run.workflow.kit.launch import datalad_launcher
 
         subprocess.run([datalad_launcher(), "create", "--force", "-c", "text2git", str(root)], check=True, capture_output=True)
         typer.echo("  datalad  dataset created (its configuration is DataLad's one commit; nothing of the scaffold is saved)")
@@ -104,7 +105,7 @@ def _version_control(root: Path, git: bool, datalad: bool) -> None:
             typer.echo("  git      repository made; nothing committed")
 
 
-def _checked_templates(template, record) -> tuple[str, ...]:
+def checked_templates(template, record) -> tuple[str, ...]:
     """*template* as the record's own kinds, or a usage error naming the ones it declares.
 
     A name is matched against the record, never registered by being typed, so an undeclared one selects no entry and would otherwise scaffold, render or validate the general study and report success.
@@ -118,6 +119,7 @@ def _checked_templates(template, record) -> tuple[str, ...]:
 
 
 @app.command("init")
+@_common.fatal()
 def init(
     name: str = typer.Argument(..., help="Study name; also the dataset name and the entry recipe's stem."),
     parent: Path = typer.Option(Path(), "--in", "-C", help="Directory to create the study in."),
@@ -163,7 +165,7 @@ def init(
     from tvbo.specify.sources import study_layout as layout_rules
 
     record = layout_rules.load_layout()
-    templates = _checked_templates(template, record)
+    templates = checked_templates(template, record)
     if slim and (git or datalad or ci is not None):
         raise typer.BadParameter(
             "--slim writes no version control and no CI; leave out --git, --datalad and --ci, or scaffold with --full."
@@ -263,7 +265,7 @@ def show_layout(
     from tvbo.specify.sources import study_layout as layout_rules
 
     record = layout_rules.load_layout()
-    templates = _checked_templates(template, record)
+    templates = checked_templates(template, record)
     if sync:
         for dest in sync:
             if not dest.is_file():

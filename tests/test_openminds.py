@@ -22,8 +22,9 @@ from tests.test_provenance_records import STUDY
 from tests.test_study_run_library import _write_demo
 from tvbo.cli import app
 from tvbo.generate.formats import load
-from tvbo.run.study import results_root, run_experiment, sampled_roots
-from tvbo.specify.sources.dataref import sidecar_path
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import results_root, sampled_roots
+from tvbo.specify.sources.result_records import sidecar_path
 from tvbo.specify.sources.study_layout import study_path
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema"

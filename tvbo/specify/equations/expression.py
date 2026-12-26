@@ -50,7 +50,7 @@ from sympy.printing.printer import Printer
 
 from tvbo.specify.datamodel import Equation
 from tvbo.specify.equations.latex import from_latex, states_latex
-from tvbo.specify.equations.text import _namespace, parse_expr
+from tvbo.specify.equations.text import namespace, parse_expr
 
 # Terms print in the order they are written. `init_printing` would set this too, but it also makes Jupyter render integers as images.
 Printer.set_global_settings(order="none")
@@ -351,13 +351,13 @@ def _refuse_keyword_names(expression: str) -> None:
 _RENAMED = {"maximum": "Max", "minimum": "Min", "heaviside": "Heaviside"}
 """The array libraries' element-wise names of functions SymPy names itself."""
 
-_CHOICES = frozenset({"where", "ifelse"})
+CHOICES = frozenset({"where", "ifelse"})
 """The functions that choose between two values by a condition, NumPy's and JAX's ``where`` and Julia's ``ifelse``: each is a ``Piecewise`` of two branches."""
 
 _ARRAY_MODULES = frozenset({"np", "jnp", "numpy"})
 """The module names an array function may be written under, as in ``jnp.where``."""
 
-_CONDITIONAL = re.compile(rf"\b(?:if|and|or|not|{'|'.join(sorted(_CHOICES | _RENAMED.keys()))})\b")
+_CONDITIONAL = re.compile(rf"\b(?:if|and|or|not|{'|'.join(sorted(CHOICES | _RENAMED.keys()))})\b")
 """A word of :class:`_ArraySyntax`'s conditionals."""
 
 _CONNECTIVES = {ast.And: "And", ast.Or: "Or"}
@@ -391,7 +391,7 @@ def _choice(condition, value, otherwise) -> ast.Call:
 
 
 def _piecewise(condition, value, otherwise):
-    """The choice :func:`_choice` writes, for a call of :data:`_CHOICES` in text that is not Python syntax (implicit multiplication, ``where(x > 0, 2x, 0)``), which only SymPy's parser reads."""
+    """The choice :func:`_choice` writes, for a call of :data:`CHOICES` in text that is not Python syntax (implicit multiplication, ``where(x > 0, 2x, 0)``), which only SymPy's parser reads."""
     if not isinstance(condition, (Boolean, Symbol)):
         condition = Ne(condition, 0)
     return Piecewise((value, condition), (otherwise, true))
@@ -400,7 +400,7 @@ def _piecewise(condition, value, otherwise):
 class _ArraySyntax(ast.NodeTransformer):
     """Writes the array syntax and the conditionals a SymPy expression cannot hold in terms it can, and records in ``changed`` whether it wrote anything; a call of a name in *defined*, a function of the caller's own, is left as it is.
 
-    Every spelling of a choice is one ``Piecewise``: ``a if c else b``, ``where(c, a, b)`` and ``ifelse(c, a, b)`` (:data:`_CHOICES`), also under the name of an array module (``jnp.where``). ``and``, ``or``, ``not`` and a chained comparison become ``And``, ``Or`` and ``Not``, and ``maximum``, ``minimum`` and ``heaviside`` the SymPy functions of that meaning (:data:`_RENAMED`).
+    Every spelling of a choice is one ``Piecewise``: ``a if c else b``, ``where(c, a, b)`` and ``ifelse(c, a, b)`` (:data:`CHOICES`), also under the name of an array module (``jnp.where``). ``and``, ``or``, ``not`` and a chained comparison become ``And``, ``Or`` and ``Not``, and ``maximum``, ``minimum`` and ``heaviside`` the SymPy functions of that meaning (:data:`_RENAMED`).
 
     ``a @ b`` becomes ``matmul(a, b)``, the array product the vocabulary names, since a SymPy symbol has no ``@``. A comparison that arithmetic applies to, the ``p <= alpha`` of ``(p <= alpha) * mask``, becomes ``Piecewise((1, p <= alpha), (0, True))``, 1 where it holds and 0 where not, since a SymPy relational is a truth value and takes no arithmetic. A comparison anywhere else (a ``Piecewise`` condition, an index, an argument of ``any``) stays a comparison. Wherever it stands, ``==`` becomes ``Eq`` and ``!=`` becomes ``Ne`` (:data:`_EQUALITIES`). A name in an axis or a name position (:data:`tvbo.specify.elaboration.dims.AXIS_ARGUMENTS`, :data:`tvbo.specify.elaboration.dims.NAME_ARGUMENTS`) that a Python builtin function holds becomes ``Symbol("<name>")``, so ``sum(x, bin)`` reads the axis ``bin`` rather than the builtin (:data:`_BUILTIN_FUNCTIONS`).
     """
@@ -425,7 +425,7 @@ class _ArraySyntax(ast.NodeTransformer):
         qualified = isinstance(func, ast.Attribute) and getattr(func.value, "id", None) in _ARRAY_MODULES
         name = func.attr if qualified else getattr(func, "id", None)
         if name not in self.defined:
-            if name in _CHOICES and len(node.args) == 3 and not node.keywords:
+            if name in CHOICES and len(node.args) == 3 and not node.keywords:
                 self.changed = True
                 return self.visit(_choice(*node.args))
             if name in _RENAMED:
@@ -558,7 +558,7 @@ def parse_eq(
     local_dict.setdefault("IndexedBase", IndexedBase)
     local_dict.setdefault("Mean", Mean)  # Custom Mean function for indexed averaging
     local_dict.setdefault("sqrt", sqrt)
-    for name in _CHOICES:
+    for name in CHOICES:
         local_dict.setdefault(name, _piecewise)
 
     # Merge array functions (user-provided local_dict takes precedence)
@@ -645,7 +645,7 @@ def parse_eq(
 
     for name in _quantity_names(expression):
         local_dict.setdefault(name, Symbol(name))
-    for name in called_names(expression) - local_dict.keys() - _namespace().keys():
+    for name in called_names(expression) - local_dict.keys() - namespace().keys():
         local_dict[name] = Function(name)
 
     indexed_pattern = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\[")

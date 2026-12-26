@@ -16,7 +16,7 @@ import xarray as xr
 import yaml
 
 import tvbo.specify.datamodel.pydantic as P
-from tvbo.report.figures.containers import _used_ref, reading_containers
+from tvbo.report.figures.containers import reading_containers, used_ref
 from tvbo.report.figures.registry import register_panel, register_transform
 from tvbo.report.figures.script import build_context, render
 from tvbo.run.results import units as result_units
@@ -260,7 +260,7 @@ def test_the_script_of_a_kit_states_units_by_the_study_that_emits_it(study, ran,
         for path in (study / "derivatives" / "tvbo").glob("exp-1_*"):
             path.unlink()
     figure = _time_panel(1, unit="s", origin="stim.onset")
-    ref = str(_used_ref(figure.panels["a"].layers[0].used))
+    ref = str(used_ref(figure.panels["a"].layers[0].used))
     with reading_containers({ref: f"{out_dir}/exp-1/exp-1_model-M_result.h5"}):
         panel = build_context(figure, study, "out.png")["panels"][0]
     shown = panel["layers"][0]["display"]["x"]
@@ -268,8 +268,8 @@ def test_the_script_of_a_kit_states_units_by_the_study_that_emits_it(study, ran,
 
 
 def test_stating_a_unit_marks_no_analysis_stale():
-    from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import analysis_fingerprint
 
     bare = P.Analysis(name="a", callable=P.Callable(name="f", module="m"))
     stated = bare.model_copy(update={"units": P.Analysis(name="a", units={"peak": {"unit": "Hz"}}).units})
-    assert _analysis_fingerprint(stated) == _analysis_fingerprint(bare)
+    assert analysis_fingerprint(stated) == analysis_fingerprint(bare)

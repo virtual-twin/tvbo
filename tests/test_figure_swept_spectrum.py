@@ -18,7 +18,7 @@ RATES, NFFT = [100.0, 200.0, 300.0], 16
 @pytest.fixture
 def study(tmp_path):
     """Spectra of two nodes at three sampling rates and one FFT length, laid out by bin with each rate's frequencies as the coordinate `frequency`, and the last rate's last bin padded."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     bins = NFFT // 2 + 1

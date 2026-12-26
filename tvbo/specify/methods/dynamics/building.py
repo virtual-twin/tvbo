@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sympy import Eq
 
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 
 
 class Building:
@@ -18,7 +18,7 @@ class Building:
         slots = {key: value for key, value in slots.items() if value is not None}
         if equation is not None:
             slots["equation"] = _equation(equation, str(name))
-        getattr(self, collection)[str(name)] = getattr(_dm(), kind)(name=str(name), **slots)
+        getattr(self, collection)[str(name)] = getattr(datamodel_module(), kind)(name=str(name), **slots)
         return self
 
     def add_parameter(self, name: str, value=None, unit=None, description=None, domain=None, definition=None, symbol=None):
@@ -63,9 +63,9 @@ class Building:
             stimulation_variable: Whether a stimulus acts on it.
             symbol: How it is displayed.
         """
-        from tvbo.specify.sources.ontology import _fold_range_boundaries
+        from tvbo.specify.sources.ontology import fold_range_boundaries
 
-        valid, distribution = _fold_range_boundaries(_range(domain), _range(boundaries))
+        valid, distribution = fold_range_boundaries(_range(domain), _range(boundaries))
         self._add(
             "state_variables",
             "StateVariable",
@@ -88,7 +88,8 @@ class Building:
         equation = _equation(expression, str(name))
         if conditionals:
             equation.conditionals = [
-                _dm().ConditionalBlock(condition=str(condition), expression=str(value)) for value, condition in conditionals
+                datamodel_module().ConditionalBlock(condition=str(condition), expression=str(value))
+                for value, condition in conditionals
             ]
         return self._add(
             "derived_variables", "DerivedVariable", name, equation, unit=unit, description=description, symbol=symbol
@@ -103,7 +104,7 @@ class Building:
     def add_function(self, name: str, expression=None, *, arguments=(), description=None, definition=None):
         """Add a function of *arguments*, names or a mapping of names to `Argument`, that the model's equations call by *name*."""
         given = arguments if isinstance(arguments, dict) else dict.fromkeys(arguments)
-        arguments = {str(key): value or _dm().Argument(name=str(key)) for key, value in given.items()}
+        arguments = {str(key): value or datamodel_module().Argument(name=str(key)) for key, value in given.items()}
         return self._add(
             "functions", "Function", name, expression, arguments=arguments, description=description, definition=definition
         )
@@ -143,16 +144,16 @@ class Building:
 
 def _equation(expression, lhs: str):
     """*expression* as an `Equation` of *lhs*, unless it states its own left side."""
-    if isinstance(expression, _dm().Equation):
+    if isinstance(expression, datamodel_module().Equation):
         return expression
     if isinstance(expression, Eq):
-        return _dm().Equation(lhs=str(expression.lhs), rhs=str(expression.rhs))
-    return _dm().Equation(lhs=lhs, rhs=expression)
+        return datamodel_module().Equation(lhs=str(expression.lhs), rhs=str(expression.rhs))
+    return datamodel_module().Equation(lhs=lhs, rhs=expression)
 
 
 def _range(domain):
     """*domain* as a `Range`, None for None."""
-    if domain is None or isinstance(domain, _dm().Range):
+    if domain is None or isinstance(domain, datamodel_module().Range):
         return domain
     stated = domain if isinstance(domain, dict) else dict(zip(("lo", "hi", "step"), domain, strict=False))
-    return _dm().Range(**{key: value for key, value in stated.items() if value is not None})
+    return datamodel_module().Range(**{key: value for key, value in stated.items() if value is not None})

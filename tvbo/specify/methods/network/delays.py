@@ -4,26 +4,26 @@ import numpy as np
 from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import edge_param
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.edges import _holds_tract, _is_route, _is_template_edge
-from tvbo.specify.methods.network.names import _DELAY_TARGETS
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.edges import has_tract, is_route, is_template_edge
+from tvbo.specify.methods.network.names import DELAY_TARGETS
 
 
 class NoDelays(ValueError):
     """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
 
 
-def _default_conduction_speed():
+def default_conduction_speed():
     """The conduction speed a network holds when it states none."""
-    return _dm().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
+    return datamodel_module().Parameter(name="conduction_speed", label="v", value=3.0, unit="mm_per_ms")
 
 
-def _ensure_conduction_speed(network) -> None:
+def ensure_conduction_speed(network) -> None:
     """Give *network* the default `conduction_speed` parameter where it declares none."""
     if network.parameters is None:
         network.parameters = {}
     if "conduction_speed" not in network.parameters:
-        network.parameters["conduction_speed"] = _default_conduction_speed()
+        network.parameters["conduction_speed"] = default_conduction_speed()
 
 
 class Delays:
@@ -131,7 +131,7 @@ class Delays:
         A network whose lengths are absent, or of which none is above zero, integrates no delay from them, so units that give no time are no error there. The lengths are read only where the units fail, and lengths read through a reference no run has bound are taken to hold a tract.
         """
         return self._length_factor(
-            *self._clock_and_home(time_unit), lambda: self.delays_await_binding() or _holds_tract(self.lengths_matrix)
+            *self._clock_and_home(time_unit), lambda: self.delays_await_binding() or has_tract(self.lengths_matrix)
         )
 
     def _length_factor(self, unit: str, home: str, holds_tract) -> float:
@@ -145,7 +145,7 @@ class Delays:
 
     def _lengths_in(self, lengths, unit: str, home: str):
         """*lengths* times `_length_factor`, the array itself at a factor of 1."""
-        factor = self._length_factor(unit, home, lambda: _holds_tract(lengths))
+        factor = self._length_factor(unit, home, lambda: has_tract(lengths))
         return lengths if factor == 1.0 else lengths * factor
 
     def edge_delay_clock_factor(self, time_unit: str | None = None) -> float:
@@ -201,7 +201,7 @@ class Delays:
 
     def _delay_layer_declared(self) -> bool:
         """Whether a ``delay`` layer exists under either spelling: a matrix in hand or on file, or a layer entry under ``edges:`` of that label."""
-        if set(_DELAY_TARGETS) & {str(n).lower() for n in self.matrix_names}:
+        if set(DELAY_TARGETS) & {str(n).lower() for n in self.matrix_names}:
             return True
         return self._delay_layer_edge() is not None
 
@@ -209,9 +209,9 @@ class Delays:
         """The layer entry under ``edges:`` (no endpoints, no other network) that names the ``delay`` layer, or ``None``."""
         for edge in self.edges or []:
             if (
-                _is_template_edge(edge)
-                and not _is_route(edge)
-                and str(getattr(edge, "label", "") or "").lower() in _DELAY_TARGETS
+                is_template_edge(edge)
+                and not is_route(edge)
+                and str(getattr(edge, "label", "") or "").lower() in DELAY_TARGETS
             ):
                 return edge
         return None

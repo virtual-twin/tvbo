@@ -1,6 +1,6 @@
 """The companion store reads one array at a time, and a metadata question reads none.
 
-These pin the contract by counting value reads through the one seam every read in `tvbo.specify.sources.matrix_io` takes, `_read_values`, rather than by timing. A surface companion carries a mesh beside its connectivity, and a sensor companion carries a non-square leadfield; the reads a caller pays for are exactly the ones it names.
+These pin the contract by counting value reads through the one seam every read in `tvbo.specify.sources.matrix_io` takes, `read_dataset_values`, rather than by timing. A surface companion carries a mesh beside its connectivity, and a sensor companion carries a non-square leadfield; the reads a caller pays for are exactly the ones it names.
 """
 
 import os
@@ -19,13 +19,13 @@ h5py = pytest.importorskip("h5py")
 def value_reads(monkeypatch):
     """Dataset paths whose values were read, in order."""
     reads: list[str] = []
-    original = matrix_io._read_values
+    original = matrix_io.read_dataset_values
 
     def counting(dataset):
         reads.append(dataset.name)
         return original(dataset)
 
-    monkeypatch.setattr(matrix_io, "_read_values", counting)
+    monkeypatch.setattr(matrix_io, "read_dataset_values", counting)
     return reads
 
 
@@ -205,7 +205,7 @@ class TestNetworkOverTheStore:
 
 def test_a_sparse_network_still_counts_as_having_matrices(companion, tmp_path):
     """`np.asarray(csr).size` is 1, so a size test reported every sparse network as empty."""
-    from tvbo.cli.workflow import _network_has_matrices
+    from tvbo.run.workflow.kit.frozen import _network_has_matrices
     from tvbo.specify.sources.network_io import load_network
 
     path, _, _ = companion

@@ -7,7 +7,7 @@ from typing import Any
 
 from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel
 from tvbo.generate.backends.tvboptim.keypaths import axis_keypath
-from tvbo.generate.backends.tvboptim.literals import _shape_ndim, free_parameter_ref, render_jax_default
+from tvbo.generate.backends.tvboptim.literals import free_parameter_ref, render_jax_default, shape_ndim
 from tvbo.specify.elaboration.distributions import samples_over_time
 from tvbo.specify.elaboration.starts import StartKind
 from tvbo.specify.equations.expression import parse_eq
@@ -79,7 +79,7 @@ def _start_shape(start: Any) -> tuple[int, str | None]:
             f'{start.label}: a start fills one value per node (`shape: "(n_nodes,)"`, or no shape on a dynamics parameter) or, on a coupling parameter, one per connection '
             f'(`shape: "(n_nodes, n_nodes)"`), and the parameter declares shape {declared!r}.'
         )
-    return _shape_ndim(shape), shape
+    return shape_ndim(shape), shape
 
 
 def _draw_code(start: Any, random_seed: int) -> tuple[str, bool, int]:
@@ -145,7 +145,7 @@ def _owner_parameter_starts(
             raise ValueError(f"{reader.label}: its equation reads {name!r}, which has no literal `value` to evaluate it from.")
         shape = getattr(parameter, "shape", None)
         value = list(parameter.value) if isinstance(parameter.value, (list, tuple)) else float(parameter.value)
-        ranks[name] = _shape_ndim(shape) if shape else 0
+        ranks[name] = shape_ndim(shape) if shape else 0
         inputs[name] = f"jnp.full({shape}, {value})" if shape and not isinstance(value, list) else render_jax_default(value)
 
     def resolve(name: str, chain: tuple[str, ...]) -> None:

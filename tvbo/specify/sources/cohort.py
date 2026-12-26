@@ -15,8 +15,10 @@ import numpy as np
 
 from tvbo.explore.database import stem_entities
 from tvbo.specify.records import as_list, keyed_items, normalize_params, slot_of
-from tvbo.specify.sources.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
+from tvbo.specify.sources.containers import SUBJECT_DIM, of_session, session_label
 from tvbo.specify.sources.participants_table import TABLE_SUFFIXES, read_table, table_column
+from tvbo.specify.sources.references import reference_text
+from tvbo.specify.sources.selection import plain_label, sel_entry
 
 BIDS_ENTITY_SHORT_KEYS = {
     "template": "tpl",
@@ -69,7 +71,7 @@ def subject_sidecars(root: Path, subject: str = "*") -> list[Path]:
 def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, session=None) -> Path:
     """The one sidecar of *subject* under *root* matching *ents* and *suffix*; none raises ``FileNotFoundError``, several ``ValueError``.
 
-    *session* is the running session of that subject, ``None`` for a run of the subject as a whole. Among the matches it keeps the files of that session, and where the subject has none of it, the files that carry no ``ses-`` entity, which every session of the subject shares (:func:`tvbo.specify.sources.dataref.of_session`). A query that fixes ``session`` itself is read as written, whichever session runs.
+    *session* is the running session of that subject, ``None`` for a run of the subject as a whole. Among the matches it keeps the files of that session, and where the subject has none of it, the files that carry no ``ses-`` entity, which every session of the subject shares (:func:`tvbo.specify.sources.containers.of_session`). A query that fixes ``session`` itself is read as written, whichever session runs.
     """
     sub = str(subject).removeprefix("sub-")
     matches = [f for s, f in match_subject_files(subject_sidecars(root, sub), ents, suffix) if s == sub]
@@ -522,7 +524,7 @@ def network_array(net, output: str, name: str):
 
     from tvbo.specify.elaboration.outputs import placeholder_dims
     from tvbo.specify.sources.matrix_io import declared_arrays
-    from tvbo.specify.sources.param_io import _NODE_MEASURES, resolve_network_node
+    from tvbo.specify.sources.param_io import NODE_MEASURES, resolve_network_node
 
     labels = [str(lbl) for lbl in net.node_labels]
     repeated = sorted(lbl for lbl, n in Counter(labels).items() if n > 1)
@@ -564,7 +566,7 @@ def network_array(net, output: str, name: str):
     if vector is None:
         carried = sorted({str(key) for node in net.nodes or [] for key in normalize_params(getattr(node, "parameters", None))})
         raise KeyError(
-            f"{name} holds no edge matrix, per-node quantity or network array named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*_NODE_MEASURES, *carried]}; network arrays: {sorted(network_arrays)})."
+            f"{name} holds no edge matrix, per-node quantity or network array named {output!r} (edge matrices: {list(net.matrix_names)}; per-node quantities: {[*NODE_MEASURES, *carried]}; network arrays: {sorted(network_arrays)})."
         )
     if attribute == "positions":
         return xr.DataArray(

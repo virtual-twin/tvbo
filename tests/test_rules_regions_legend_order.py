@@ -18,7 +18,7 @@ from tvbo.report.figures.script import render
 @pytest.fixture
 def study(tmp_path):
     """A study holding two rate traces over time."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     t = np.linspace(0.0, 1000.0, 50)

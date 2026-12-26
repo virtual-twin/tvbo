@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 
 from tvbo.explore.database.networks import NETWORK_DIR
 from tvbo.specify.elaboration.connections import connections_delayed, edge_param
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.records import normalize_params
 
 
@@ -205,7 +205,7 @@ class Drawn:
             if gain_edge is not None:
                 ref = getattr(gain_edge, "target_network", None)
                 if ref:
-                    target = _dm().Network.from_file(str(NETWORK_DIR / ref))
+                    target = datamodel_module().Network.from_file(str(NETWORK_DIR / ref))
 
         if target is not None:
             return self._build_projection_graph(
@@ -622,20 +622,20 @@ class Drawn:
         plot_brain_surface : 3-D brain surface rendering with bsplot tvbo.report.plot.network.plot_graph_networkx : NetworkX backend tvbo.report.plot.network.plot_graph_bsplot : bsplot backend
         """
         from tvbo.report.plot.network import (
-            _resolve_positions,
-            _threshold_graph,
             plot_graph_bsplot,
             plot_graph_networkx,
+            resolve_positions,
+            threshold_graph,
         )
 
         G = self.graph
 
         # Threshold edges
         if threshold_percentile > 0:
-            _threshold_graph(G, self._weights_matrix(), threshold_percentile)
+            threshold_graph(G, self._weights_matrix(), threshold_percentile)
 
         # Resolve node positions
-        resolved_pos = _resolve_positions(
+        resolved_pos = resolve_positions(
             G,
             pos,
             network=self,

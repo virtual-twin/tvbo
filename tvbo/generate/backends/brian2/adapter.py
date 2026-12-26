@@ -194,7 +194,7 @@ def _base_unit(unit):
     return _BASE_UNIT[_brian2_unit(unit)]
 
 
-def _brian2_const(value, unit):
+def brian2_const(value, unit):
     """A Brian2 constant literal for a script, e.g. ``0.2 * nS`` or ``0.5 / ms``."""
     bu = _brian2_unit(unit)
     if not bu:
@@ -204,19 +204,19 @@ def _brian2_const(value, unit):
     return f"{value} * {bu}"
 
 
-def _dict_literal(entries):
+def dict_literal(entries):
     """A dict literal for a script, ``{'key': value, ...}``, each value written as the code it already is."""
     return "{" + ", ".join(f"'{k}': {v}" for k, v in entries) + "}"
 
 
-def _ns_literal(ns):
+def ns_literal(ns):
     """A namespace ``{name: (value, unit)}`` as a script literal of Brian2 constants."""
-    return _dict_literal((k, _brian2_const(v, u)) for k, (v, u) in ns.items())
+    return dict_literal((k, brian2_const(v, u)) for k, (v, u) in ns.items())
 
 
-def _monitor_literal(populations):
+def monitor_literal(populations):
     """The script's spike monitors of *populations*, as ``{'pop': mon_pop, ...}``."""
-    return _dict_literal((p, f"mon_{p}") for p in populations)
+    return dict_literal((p, f"mon_{p}") for p in populations)
 
 
 # ── Symbolic synapse reduction ────────────────────────────────────────

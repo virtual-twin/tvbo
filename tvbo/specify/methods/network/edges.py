@@ -4,17 +4,17 @@ import numpy as np
 from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import edge_param
-from tvbo.specify.methods._runtime import _dm, fill_unstated
-from tvbo.specify.methods.network.names import _array_key
+from tvbo.specify.methods._runtime import datamodel_module, fill_unstated
+from tvbo.specify.methods.network.names import array_key
 from tvbo.specify.records import slot_of
 
 
-def _holds_tract(lengths) -> bool:
+def has_tract(lengths) -> bool:
     """Whether *lengths* hold a tract: some length above zero. An array that is not NumPy's cannot be looked at here and counts as holding one."""
     return lengths is not None and not (isinstance(lengths, np.ndarray) and not np.any(lengths > 0))
 
 
-def _precision_of(M):
+def precision_of(M):
     """A context in which JAX computes at *M*'s precision: 64-bit JAX for a concrete 64-bit matrix, the caller's own setting otherwise.
 
     JAX computes in 32 bits unless told otherwise, so a transform of a float64 connectome would come back rounded to float32. A traced *M* keeps the precision its trace was built with.
@@ -27,27 +27,27 @@ def _precision_of(M):
     return enable_x64(True) if concrete_64 else contextlib.nullcontext()
 
 
-def _declares_its_matrix(edge) -> bool:
+def declares_its_matrix(edge) -> bool:
     """Whether a template edge states where its whole matrix comes from: read through ``used:`` or computed by ``producer:``."""
     return getattr(edge, "used", None) is not None or getattr(edge, "producer", None) is not None
 
 
-def _is_template_edge(edge) -> bool:
+def is_template_edge(edge) -> bool:
     """Whether *edge* has no endpoints, so it names a matrix layer of the network and connects no two nodes."""
     return slot_of(edge, "source") is None and slot_of(edge, "target") is None
 
 
-def _is_route(edge) -> bool:
+def is_route(edge) -> bool:
     """Whether *edge* runs to or from another network (``source_network`` / ``target_network``), so it is no connectivity of the network that lists it."""
     return bool(slot_of(edge, "source_network") or slot_of(edge, "target_network"))
 
 
-def _is_listed_edge(edge) -> bool:
+def is_listed_edge(edge) -> bool:
     """Whether *edge* connects two of the network's own nodes: it has an endpoint and names no other network."""
-    return not _is_template_edge(edge) and not _is_route(edge)
+    return not is_template_edge(edge) and not is_route(edge)
 
 
-def _read_or_listed(source: str, listed: list) -> str:
+def read_or_listed(source: str, listed: list) -> str:
     """The refusal of a network that names *source* for its connectivity and lists edges between its own nodes beside it."""
     first = listed[0]
     return (
@@ -57,13 +57,13 @@ def _read_or_listed(source: str, listed: list) -> str:
     )
 
 
-def _two_sources(first: str, second: str) -> str:
+def two_sources(first: str, second: str) -> str:
     """The refusal of a network that names both *first* and *second* as the source of its connectivity."""
     return f"This network names {first} and {second} as the source of its connectivity. A network is read from one source: drop one of the two."
 
 
-def _edge_name(key: str) -> str | None:
-    """The edge a companion path names, or ``None`` where it names something else — the inverse of :func:`_array_key`.
+def edge_name(key: str) -> str | None:
+    """The edge a companion path names, or ``None`` where it names something else — the inverse of :func:`array_key`.
 
     ``edges/weight`` is the ``weight`` edge; ``mesh/vertices`` and ``edges/weight/edge_parameters/length`` are not edge matrices, and a caller that reads the resident keys as edge names offers them as matrices nothing can serve.
     """
@@ -81,13 +81,13 @@ class EdgeList:
         if not authored:
             return
         mine = {id(edge) for edge in authored}
-        declared = [edge for edge in authored if _declares_its_matrix(edge)]
-        named = [edge for edge in authored if not _declares_its_matrix(edge)]
+        declared = [edge for edge in authored if declares_its_matrix(edge)]
+        named = [edge for edge in authored if not declares_its_matrix(edge)]
         edges, placed = [], set()
         for edge in self.edges or []:
             if id(edge) in mine:
                 edges.append(edge)
-            elif _is_template_edge(edge) and self._declares_layer(declared, edge.label):
+            elif is_template_edge(edge) and self._declares_layer(declared, edge.label):
                 continue
             elif (owner := next((own for own in named if self._answers_to(own, edge)), None)) is None:
                 edges.append(edge)
@@ -98,7 +98,7 @@ class EdgeList:
         held = {id(edge) for edge in edges}
         self.edges = edges + [edge for edge in authored if id(edge) not in held]
         resident = self._resident()
-        for key in [k for k in resident if self._declares_layer(declared, _edge_name(k))]:
+        for key in [k for k in resident if self._declares_layer(declared, edge_name(k))]:
             del resident[key]
 
     def _placed_edges(self) -> list:
@@ -299,7 +299,7 @@ class EdgeList:
             else:
                 new_rows, new_cols, new_data = sources, targets, values
 
-            existing = arrays.get(_array_key(name))
+            existing = arrays.get(array_key(name))
 
             if existing is None:
                 mat = coo_matrix((new_data, (new_rows, new_cols)), shape=(n, n))
@@ -314,7 +314,7 @@ class EdgeList:
                 data = np.concatenate([existing.data, new_data])
                 mat = coo_matrix((data, (rows, cols)), shape=existing.shape)
 
-            arrays[_array_key(name)] = mat
+            arrays[array_key(name)] = mat
 
             self._ensure_template_edge(name)
 
@@ -325,7 +325,7 @@ class EdgeList:
         """
         from scipy import sparse
 
-        mat = self._get_arrays().get(_array_key(name))
+        mat = self._get_arrays().get(array_key(name))
 
         for e in self.edges or []:
             lbl = getattr(e, "label", None) or getattr(e, "name", None)
@@ -349,7 +349,7 @@ class EdgeList:
 
             fmt = auto_format(mat)
 
-        edge = _dm().Edge(label=name, format=fmt, weighted=True)
+        edge = datamodel_module().Edge(label=name, format=fmt, weighted=True)
         if not self.edges:
             self.edges = []
         self.edges.append(edge)

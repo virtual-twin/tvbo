@@ -19,7 +19,7 @@ SHORTEST = P.Theme(tick_format="shortest")
 @pytest.fixture
 def study(tmp_path):
     """Runtime ratios of five models in two conditions, a series over a log-spaced count and a matrix over four named nodes."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(

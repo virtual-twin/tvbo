@@ -373,14 +373,12 @@ EXPERIMENT = "id: 1\ndynamics:\n  name: Decay\n  state_variables:\n    x: {equat
 
 def test_a_code_module_that_does_not_import_is_warned_about_by_name_and_the_run_goes_on(tmp_path, monkeypatch):
     """A miss that matters surfaces where it matters, as the registry's "is not registered" error naming the transform."""
-    from tvbo.run import study as study_run
-
     (tmp_path / "_kit_raises_on_import.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
     spec = tmp_path / "experiment.yaml"
     spec.write_text(EXPERIMENT, encoding="utf-8")
     ran_with = []
-    monkeypatch.setattr(study_run, "run_experiment", lambda experiment, *a, **k: ran_with.append(experiment))
+    monkeypatch.setattr("tvbo.cli.run.run_experiment", lambda experiment, *a, **k: ran_with.append(experiment))
 
     ran = CliRunner().invoke(
         app, ["run", str(spec), "--code-module", "_kit_no_such_module", "--code-module", "_kit_raises_on_import"]
@@ -395,7 +393,7 @@ def test_a_code_module_that_does_not_import_is_warned_about_by_name_and_the_run_
 
 def test_a_module_beside_the_interpreter_root_is_not_taken_for_an_installed_one(tmp_path, monkeypatch):
     """A root is a directory, so a sibling whose name merely starts with it is not inside it."""
-    from tvbo.cli.workflow import _installed_module
+    from tvbo.run.workflow.kit.code import _installed_module
 
     (tmp_path / "py").mkdir()
     study = tmp_path / "py-study" / "figs.py"
@@ -409,22 +407,22 @@ def test_a_module_beside_the_interpreter_root_is_not_taken_for_an_installed_one(
 
 def test_a_binding_frozen_beside_the_experiment_spec_counts_as_read(tmp_path):
     """A kit freezes an experiment's network, and its `used:` layers with it, into its own file beside experiment.yaml, so a transform read there is read by the experiment's run."""
-    from tvbo.cli.workflow import _spec_reads_transform
+    from tvbo.run.workflow.kit.frozen import spec_reads_transform
 
     (tmp_path / "experiment.yaml").write_text("id: 2\nnetwork: {data_file: network.h5}\n", encoding="utf-8")
-    assert not _spec_reads_transform(tmp_path)
+    assert not spec_reads_transform(tmp_path)
     (tmp_path / "network.yaml").write_text(
         f"layers:\n  weight: {{used: {{experiment: 1, output: xi, transform: {TRANSFORM}}}}}\n", encoding="utf-8"
     )
-    assert _spec_reads_transform(tmp_path)
+    assert spec_reads_transform(tmp_path)
 
 
 def test_a_frozen_file_that_reads_as_no_single_yaml_document_is_passed_over(tmp_path):
-    from tvbo.cli.workflow import _spec_reads_transform
+    from tvbo.run.workflow.kit.frozen import spec_reads_transform
 
     (tmp_path / "experiment.yaml").write_text("id: 2\n", encoding="utf-8")
     (tmp_path / "several.yaml").write_text("a: 1\n---\nb: 2\n", encoding="utf-8")
-    assert not _spec_reads_transform(tmp_path)
+    assert not spec_reads_transform(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -439,12 +437,12 @@ def test_a_frozen_file_that_reads_as_no_single_yaml_document_is_passed_over(tmp_
 )
 def test_an_analysis_may_read_a_transform_through_a_network_it_names(tmp_path, used, reads):
     """A network an analysis names resolves its layers with their transforms applied, which the analysis record does not show; a result container it names by ``iri`` is no network."""
-    from tvbo.cli.workflow import _reads_transform
+    from tvbo.run.workflow.kit.frozen import reads_transform
 
     for name in ("networks/sc.yaml", "derivatives/tvbo/sub-01_result.h5"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("", encoding="utf-8")
-    assert _reads_transform({"name": "a", "arguments": {"w": {"used": used}}}, source_dir=tmp_path) is reads
+    assert reads_transform({"name": "a", "arguments": {"w": {"used": used}}}, source_dir=tmp_path) is reads
 
 
 @pytest.mark.parametrize("branch", ["experiment", "analysis"])

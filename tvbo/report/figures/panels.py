@@ -5,30 +5,30 @@ from __future__ import annotations
 from pathlib import Path
 
 from tvbo.report.figures.blocks import tick_count
-from tvbo.report.figures.captions import _annotations, _title
+from tvbo.report.figures.captions import panel_annotations, panel_title
 from tvbo.report.figures.containers import (
-    _bound_container,
-    _equation_container,
-    _labels_along,
-    _refuse_repeated,
-    _sel_dict,
+    bound_container,
+    equation_container,
+    labels_along,
     load_layer,
+    plain_sel,
     reading_containers,
+    refuse_repeated,
 )
-from tvbo.report.figures.keys import _key_entries, _legend_kwargs
-from tvbo.report.figures.layers import _default_label, _groups_entry, _resolve_layer, _UsedOnly
-from tvbo.report.figures.plain import _enum_value, _plain, resolve_path
-from tvbo.report.figures.rows import _group_marks, _group_of, _group_runs
+from tvbo.report.figures.keys import key_entries, legend_kwargs
+from tvbo.report.figures.layers import UsedOnly, default_label, groups_entry, resolve_layer
+from tvbo.report.figures.plain import as_plain, enum_value, resolve_path
+from tvbo.report.figures.rows import group_marks, group_runs, groups_by_label
 from tvbo.report.figures.slots import (
-    _DRAWER_DIRECTIVES,
-    _KEY_ENTRY_DIRECTIVES,
-    _LEGEND_DIRECTIVES,
-    _POST_FORMAT_OPTS,
-    _axopts,
-    _panel_opts,
+    DRAWER_DIRECTIVES,
+    KEY_ENTRY_DIRECTIVES,
+    LEGEND_DIRECTIVES,
+    POST_FORMAT_OPTS,
+    axis_directives,
+    panel_opts,
 )
-from tvbo.report.figures.surfaces import _STRIP_MARKS
-from tvbo.report.figures.theme import _TYPE_SCALES, resolve_color
+from tvbo.report.figures.surfaces import STRIP_MARKS
+from tvbo.report.figures.theme import TYPE_SCALES, resolve_color
 from tvbo.report.plot.capture import stated_options
 
 
@@ -180,13 +180,13 @@ _BUILTIN_PANELS = {"surface", "volume", "network", "colorbar", "legend", "spring
 
 
 # Kinds whose axes span what no frame moves (a mesh, a brain, a picture, a key), so a movie has no extent to pin on them.
-_FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
+FIXED_EXTENT_KINDS = {"surface", "volume", "network", "image", "colorbar", "legend"}
 
 
 class _GridCell:
     """One cell of a ``grid`` panel: the shared ``cell:`` template with this cell's overrides.
 
-    Shaped like a Panel so it resolves through :func:`_resolve_drawable` — a grid cell must draw exactly as the same kind draws in a mosaic slot, and a second resolution path is how the two would drift apart. It carries the grid's ``placeholder``, so a cell whose data is missing falls back to the grid's label as a mosaic panel falls back to its own, and a cell drawn from data shows none.
+    Shaped like a Panel so it resolves through :func:`resolve_drawable` — a grid cell must draw exactly as the same kind draws in a mosaic slot, and a second resolution path is how the two would drift apart. It carries the grid's ``placeholder``, so a cell whose data is missing falls back to the grid's label as a mosaic panel falls back to its own, and a cell drawn from data shows none.
     """
 
     opts_are_resolved = True
@@ -307,7 +307,7 @@ def _grid_cells(panel, key, base_dir, opts) -> tuple:
     An opt named ``row.<name>`` or ``col.<name>`` supplies ``<name>`` one value per row or column, which is how an option that belongs to the ROW — the same frames shown laterally and then medially — is declared once instead of repeated in every cell of it.
     """
     template = getattr(panel, "cell", None)
-    template_opts = _panel_opts(template) if template is not None else {}
+    template_opts = panel_opts(template) if template is not None else {}
     declared = list(getattr(panel, "cells", None) or [])
     layers = list(getattr(panel, "layers", None) or [])
     if declared and layers:
@@ -344,7 +344,7 @@ def _grid_cells(panel, key, base_dir, opts) -> tuple:
         merged.update({k: v[min(r, len(v) - 1)] for k, v in row_opts.items() if len(v)})
         merged.update({k: v[min(c, len(v) - 1)] for k, v in col_opts.items() if len(v)})
         cell = item if declared else None
-        merged.update(_panel_opts(cell) if cell is not None else {})
+        merged.update(panel_opts(cell) if cell is not None else {})
         if facets:
             merged["title"] = str(facets[n])
         cell_layers = list(getattr(cell, "layers", None) or []) if declared else [item]
@@ -352,7 +352,7 @@ def _grid_cells(panel, key, base_dir, opts) -> tuple:
 
     boxes, labels = _grid_geometry(opts, len(cells), places, groups)
     resolved = [
-        dict(_resolve_drawable(cell, f"{key}_cell{i}", base_dir), bounds=box)
+        dict(resolve_drawable(cell, f"{key}_cell{i}", base_dir), bounds=box)
         for i, (cell, box) in enumerate(zip(cells, boxes, strict=False))  # nrows crops: fewer boxes than cells is legal
     ]
     for entry, label in zip(resolved, facets, strict=False):
@@ -370,7 +370,7 @@ def _facets(panel, key, base_dir, opts) -> tuple | None:
 
     Returns ``(labels, places, groups)``: the label of the layer each cell draws, in the order the cells are drawn; each cell's ``(row, column)``, each group starting a row and wrapping at ``ncols`` within itself, or held in one row where ``ncols`` is unset; and each group as ``(first row, last row, name, colour)``, the cells forming one group where the grid declares no ``groups``. The labels are read from the study's own containers, also while a kit binds its script to the ones its rules will write (:func:`reading_containers`). Returns ``None`` when a container is not on disk and the grid declares a ``placeholder``, which then is the panel; without one that is refused.
     """
-    from tvbo.specify.sources.dataref import resolve_dim
+    from tvbo.specify.sources.labelled import resolve_dim
 
     facet, template = opts["facet"], panel.cell
     declared, layers = list(getattr(panel, "cells", None) or []), list(getattr(panel, "layers", None) or [])
@@ -382,7 +382,7 @@ def _facets(panel, key, base_dir, opts) -> tuple | None:
             f"grid panel {key!r}: `facet` titles each cell by its label, and `cell:` declares a `title` the labels would replace."
         )
     (layer,) = layers
-    if facet in (_sel_dict(layer.used) or {}):
+    if facet in (plain_sel(layer.used) or {}):
         raise ValueError(
             f"grid panel {key!r}: `facet` draws a cell per label of {facet!r}, and its layer already selects one."
         )
@@ -390,9 +390,9 @@ def _facets(panel, key, base_dir, opts) -> tuple | None:
     where = f"grid panel {key!r}: `groups`"
     try:
         with reading_containers({}):  # the study's own containers: a kit's are written after its script is generated
-            groups = _groups_entry(record, base_dir) if record is not None else None
-            da = load_layer(_resolve_layer(layer, _enum_value(template.kind), base_dir, planned=True))
-            group_of = _group_of(groups["used"], where) if groups else None
+            groups = groups_entry(record, base_dir) if record is not None else None
+            da = load_layer(resolve_layer(layer, enum_value(template.kind), base_dir, planned=True))
+            group_of = groups_by_label(groups["used"], where) if groups else None
     except FileNotFoundError as err:
         if getattr(panel, "placeholder", None):
             return None
@@ -402,16 +402,16 @@ def _facets(panel, key, base_dir, opts) -> tuple | None:
         raise ValueError(
             f"grid panel {key!r}: `facet` names {facet!r}, which is no axis of {layer.used.output!r}: {', '.join(map(str, da.dims))}."
         )
-    labels = _labels_along(da, dim)
-    _refuse_repeated(labels, f"grid panel {key!r}: `facet` {facet!r}")
+    labels = labels_along(da, dim)
+    refuse_repeated(labels, f"grid panel {key!r}: `facet` {facet!r}")
     runs = [(None, 0, len(labels) - 1)]
     if group_of is not None:
         if set(group_of) != set(labels):
             raise ValueError(
                 f"{where} places the labels {list(group_of)}, and the layer's {facet!r} runs over {labels}. A cell is drawn per label, so the groups must place every label of the layer and no other."
             )
-        labels, runs = list(group_of), _group_runs(list(group_of.values()), where)
-    names, colours = _group_marks(len(runs), groups, where) if groups else ([None], [None])
+        labels, runs = list(group_of), group_runs(list(group_of.values()), where)
+    names, colours = group_marks(len(runs), groups, where) if groups else ([None], [None])
     ncols = int(opts.get("ncols") or max(last - first + 1 for _, first, last in runs))
     places, spans = [], []
     for (_group, first, last), name, colour in zip(runs, names, colours, strict=True):
@@ -446,7 +446,7 @@ def _inset_bounds(inset, key, i) -> list:
 
 def _strip_entry(strip, base_dir) -> dict:
     """A panel's ``atlas_strip`` as its template entry: the recipe with its ``axis`` as plain text and ``positions``, the name of the emitted script's variable holding that axis's node positions."""
-    axis = _enum_value(strip.axis)
+    axis = enum_value(strip.axis)
     return {**stated_options(strip), "axis": axis, "positions": f"_{axis}", "base_dir": str(base_dir)}
 
 
@@ -458,14 +458,14 @@ def _row_marks(panel, key, layers, opts, base_dir) -> dict:
             raise ValueError(
                 f"panel {key}: `{slot}` stands beside the rows of the panel's last layer, which only a heatmap layer draws; this panel's last layer is {layers[-1]['mark'] if layers else 'missing'!r}."
             )
-    side = _enum_value(getattr(tree, "side", None)) or "left"
+    side = enum_value(getattr(tree, "side", None)) or "left"
     if side not in ("left", "right"):
         raise ValueError(f"panel {key}: `row_tree` stands on the `left` or `right` of the rows it joins, not {side!r}.")
     entries = {"row_tree": None, "row_groups": None}
     if tree is not None:
         entries["row_tree"] = {
             "panel": key,
-            "used": _resolve_layer(_UsedOnly(tree.used), "cartesian", base_dir, planned=True),
+            "used": resolve_layer(UsedOnly(tree.used), "cartesian", base_dir, planned=True),
             "side": side,
             "fraction": 0.2 if tree.fraction is None else tree.fraction,
             "pad": tree.pad or 0.0,
@@ -474,7 +474,7 @@ def _row_marks(panel, key, layers, opts, base_dir) -> dict:
         }
     if groups is not None:
         entries["row_groups"] = {
-            **_groups_entry(groups, base_dir),
+            **groups_entry(groups, base_dir),
             "panel": key,
             "side": opts.get("ytick_side") or "left",
             "pad": 0.1 if groups.pad is None else groups.pad,
@@ -483,32 +483,32 @@ def _row_marks(panel, key, layers, opts, base_dir) -> dict:
     return entries
 
 
-def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False) -> dict:
+def resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False) -> dict:
     """Resolve one drawable — a mosaic Panel or an Inset — into its template entry.
 
     An inset is a panel in everything that draws, so both go through this one function and the template emits both from one partial. Splitting them would let an inset's heatmap, triangle gap or colourbar quietly diverge from the identical panel beside it.
     """
     kind = str(panel.kind)  # datamodel enum -> plain string (flavor-agnostic)
-    opts = _panel_opts(panel)
+    opts = panel_opts(panel)
     if kind == "table":
         _refuse_table_extras(panel, key)
     elif getattr(panel, "table", None) is not None:
         raise ValueError(f"panel {key}: `table` sets what a `kind: table` panel prints, and this panel is a {kind!r} one.")
     if kind == "equation":
-        opts["container"] = _equation_container(panel, key, opts, base_dir)
+        opts["container"] = equation_container(panel, key, opts, base_dir)
     elif getattr(panel, "equation", None) is not None:
         raise ValueError(
             f"panel {key}: `equation` names the experiment a `kind: equation` panel typesets, and this panel is a {kind!r} one."
         )
     if opts.get("mesh_result") is not None:
-        opts["mesh_result"] = _bound_container(opts["mesh_result"], base_dir, "surface panel: the mesh")
+        opts["mesh_result"] = bound_container(opts["mesh_result"], base_dir, "surface panel: the mesh")
     # A grid's `layers:` belong to its cells, so they are not also drawn on the host axes.
     cells, cell_labels, bands = _grid_cells(panel, key, base_dir, opts) if kind == "grid" else ([], [], [])
     layers = (
         []
         if kind == "grid"
         else [
-            _resolve_layer(layer, kind, base_dir, animation, planned=True) for layer in (getattr(panel, "layers", None) or [])
+            resolve_layer(layer, kind, base_dir, animation, planned=True) for layer in (getattr(panel, "layers", None) or [])
         ]
     )
     # A callable-drawn kind gets the whole opts dict; grammar panels read the axis subset.
@@ -541,15 +541,15 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
     if opts.get("colorbar_extend"):
         colorbar_kwargs["extend"] = str(opts["colorbar_extend"])
     # Default the axis labels to the first layer's x-dim / output and the display it declares; opts override them.
-    axopts = _axopts(panel)
-    axopts.update(_key_entries(layers, key, axopts, keyed))
+    axopts = axis_directives(panel)
+    axopts.update(key_entries(layers, key, axopts, keyed))
     # A DECLARED frame (the paper's own tick marks and ranges) is re-applied after the theme's axis rule has placed everything nobody declared, so intent written in the spec is never replaced by it. A custom panel's declared labels and legend go on then too, because its drawer gets no axis pass of its own and nothing else would apply them.
-    post = {k: v for k, v in axopts.items() if k in _POST_FORMAT_OPTS or (kind == "custom" and k in _DRAWER_DIRECTIVES)}
+    post = {k: v for k, v in axopts.items() if k in POST_FORMAT_OPTS or (kind == "custom" and k in DRAWER_DIRECTIVES)}
     if kind in ("cartesian", "heatmap", "line3d") and layers:
-        axopts.setdefault("xlabel", _default_label(layers[0], "x"))
-        axopts.setdefault("ylabel", _default_label(layers[0], "y", layers[0]["output"]))
+        axopts.setdefault("xlabel", default_label(layers[0], "x"))
+        axopts.setdefault("ylabel", default_label(layers[0], "y", layers[0]["output"]))
     if kind == "line3d" and layers:
-        axopts.setdefault("zlabel", _default_label(layers[0], "z"))
+        axopts.setdefault("zlabel", default_label(layers[0], "z"))
     twin = _twin_axis(panel, key, kind, layers, axopts)
     grid_lines = _panel_grid(panel, key, kind)
     type_scales = _panel_type_scales(panel, key, kind)
@@ -571,9 +571,9 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
         else None
     )
     strip = getattr(panel, "atlas_strip", None)
-    if strip and (not layers or layers[-1]["mark"] not in _STRIP_MARKS):
+    if strip and (not layers or layers[-1]["mark"] not in STRIP_MARKS):
         raise ValueError(
-            f"panel {key}: `atlas_strip` is drawn beside the node axis of the panel's last layer, which only a {' or '.join(_STRIP_MARKS)} layer places; this panel's last layer is {layers[-1]['mark'] if layers else 'missing'!r}."
+            f"panel {key}: `atlas_strip` is drawn beside the node axis of the panel's last layer, which only a {' or '.join(STRIP_MARKS)} layer places; this panel's last layer is {layers[-1]['mark'] if layers else 'missing'!r}."
         )
     return {
         "key": key,
@@ -581,7 +581,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
         "fill_cell": bool(opts.get("fill_cell")),
         "aspect": opts.get("aspect"),
         "drawer": kind in _DRAWER_KINDS,
-        "title": _title(panel, key, base_dir),
+        "title": panel_title(panel, key, base_dir),
         "path": path,
         "capture": capture,
         "render": render,
@@ -605,7 +605,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
         "axopts": axopts,
         "post_axopts": {} if placeholder_only else post,
         "ctx": ctx,
-        "annotations": _annotations(panel, base_dir) + cell_labels,
+        "annotations": panel_annotations(panel, base_dir) + cell_labels,
         "groups": [g for g in (_group_axis(opts, "x"), _group_axis(opts, "y")) if g],
         "number_loc": getattr(panel, "number_loc", None),
         "number": getattr(panel, "number", None),
@@ -614,7 +614,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
         **({"type_scales": type_scales} if type_scales else {}),
         "insets": cells
         + [  # a grid cell IS an inset; only who computes the bounds differs
-            dict(_resolve_drawable(inset, f"{key}_inset{i}", base_dir), bounds=_inset_bounds(inset, key, i))
+            dict(resolve_drawable(inset, f"{key}_inset{i}", base_dir), bounds=_inset_bounds(inset, key, i))
             for i, inset in enumerate(getattr(panel, "insets", None) or [])
         ],
     }
@@ -640,19 +640,19 @@ def _twin_axis(panel, key, kind, layers, axopts) -> dict | None:
         raise ValueError(
             f"panel {key}: a `twin: true` layer is drawn on a second y axis, which only a `cartesian` panel has, not a {kind!r} one."
         )
-    spec = _plain(declared) or {}
+    spec = as_plain(declared) or {}
     axopts_twin = {
-        directive: ([float(v) for v in spec[slot]] if slot in ("limits", "ticks") else _enum_value(spec[slot]))
+        directive: ([float(v) for v in spec[slot]] if slot in ("limits", "ticks") else enum_value(spec[slot]))
         for slot, directive in _TWIN_SLOTS.items()
         if spec.get(slot) not in (None, [])
     }
-    legend = {k: axopts.pop(k) for k in (*_LEGEND_DIRECTIVES, *_KEY_ENTRY_DIRECTIVES) if k in axopts}
+    legend = {k: axopts.pop(k) for k in (*LEGEND_DIRECTIVES, *KEY_ENTRY_DIRECTIVES) if k in axopts}
     return {
         "axopts": axopts_twin,
-        "post": {k: v for k, v in axopts_twin.items() if k in _POST_FORMAT_OPTS},
+        "post": {k: v for k, v in axopts_twin.items() if k in POST_FORMAT_OPTS},
         "color": resolve_color(spec.get("color")),
-        "legend": _legend_kwargs(legend) if legend.get("legend") else None,
-        "entries": {k: legend[k] for k in _KEY_ENTRY_DIRECTIVES if k in legend},
+        "legend": legend_kwargs(legend) if legend.get("legend") else None,
+        "entries": {k: legend[k] for k in KEY_ENTRY_DIRECTIVES if k in legend},
     }
 
 
@@ -672,7 +672,7 @@ def _panel_grid(panel, key, kind) -> str | None:
         raise ValueError(
             f"panel {key}: `grid_lines` stands lines at the ticks of a `cartesian` or `heatmap` panel, not a {kind!r} one."
         )
-    return _PANEL_GRID.get(_enum_value(grid), "none")
+    return _PANEL_GRID.get(enum_value(grid), "none")
 
 
 def _panel_type_scales(panel, key, kind) -> dict:
@@ -693,5 +693,5 @@ def _panel_type_scales(panel, key, kind) -> dict:
             raise ValueError(
                 f"panel {key}: `{slot}` sizes text this panel does not print; it declares no {slot.split('_')[0]}."
             )
-        out.update(dict.fromkeys(_TYPE_SCALES[slot], float(scale)))
+        out.update(dict.fromkeys(TYPE_SCALES[slot], float(scale)))
     return out

@@ -17,7 +17,7 @@ import yaml
 
 from tvbo.specify.elaboration.references import declared_sources, undeclared_source
 from tvbo.specify.records import as_list
-from tvbo.specify.sources.code_source import _composed_nodes, is_authored, referenced_files
+from tvbo.specify.sources.code_source import composed_nodes, is_authored, referenced_files
 from tvbo.specify.sources.study_layout import study_path
 
 SELF_HISTORY_PATTERNS = (
@@ -52,21 +52,17 @@ def names_a_run(ref) -> bool:
 
 
 def _not_on_disk(ref, context: dict, not_on_disk) -> bool:
-    """Whether a file the reference *ref* reads is located and is not on disk, which its argument waits for: the container of the run it names, located as its read locates it (:func:`tvbo.specify.sources.dataref.locate_container`), the files of a member of the cohort it names, which its read reads (:func:`tvbo.specify.sources.cohort.members_read`) once a label its ``sel`` takes from another reference is read as the run reads it (:func:`tvbo.specify.sources.dataref.with_referenced_labels`), the reference first asked of *not_on_disk*, none of them under the dataset that holds the cohort (:func:`tvbo.specify.sources.cohort.subject_sidecars`), and for the network it names (:func:`tvbo.specify.sources.dataref.names_a_network`) a file one of that network's own references reads, each asked of *not_on_disk*. A reference that names none of these, such as an ``iri`` that names nothing, waits for nothing: its read is tried, and what refuses it is listed, as is a member's file that its query does not find among the member's files on disk.
+    """Whether a file the reference *ref* reads is located and is not on disk, which its argument waits for: the container of the run it names, located as its read locates it (:func:`tvbo.specify.sources.containers.locate_container`), the files of a member of the cohort it names, which its read reads (:func:`tvbo.specify.sources.cohort.members_read`) once a label its ``sel`` takes from another reference is read as the run reads it (:func:`tvbo.specify.sources.dataref.with_referenced_labels`), the reference first asked of *not_on_disk*, none of them under the dataset that holds the cohort (:func:`tvbo.specify.sources.cohort.subject_sidecars`), and for the network it names (:func:`tvbo.specify.sources.files.names_a_network`) a file one of that network's own references reads, each asked of *not_on_disk*. A reference that names none of these, such as an ``iri`` that names nothing, waits for nothing: its read is tried, and what refuses it is listed, as is a member's file that its query does not find among the member's files on disk.
 
     *context* is what the study's analyses read against (:func:`tvbo.run.analysis.arguments.reference_context`).
     """
     from tvbo.specify.sources.cohort import dataset_root, find_cohort, members_read, subject_sidecars
-    from tvbo.specify.sources.dataref import (
-        label_references,
-        locate_container,
-        names_a_container,
-        names_a_network,
-        resolve_dataref,
-        with_label_references,
-        with_referenced_labels,
-    )
+    from tvbo.specify.sources.containers import locate_container
+    from tvbo.specify.sources.dataref import resolve_dataref, with_referenced_labels
+    from tvbo.specify.sources.files import names_a_network
     from tvbo.specify.sources.network_io import load_declared_network
+    from tvbo.specify.sources.references import names_a_container
+    from tvbo.specify.sources.selection import label_references, with_label_references
 
     if ref.cohort is not None:
         if any(not_on_disk(label) for label in with_label_references(label_references(ref))):
@@ -109,13 +105,13 @@ def _read_present(held: set, readers: dict) -> dict:
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.run.analysis.sweeps.prepare_calls`, which states what is not checked).
 
-    The references of an argument are its own (:func:`tvbo.specify.elaboration.analyses.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.specify.sources.quantities.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
+    The references of an argument are its own (:func:`tvbo.specify.elaboration.analyses.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.specify.sources.quantities.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.selection.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
     from tvbo.run.analysis.arguments import reference_context
     from tvbo.run.analysis.sweeps import prepare_calls
     from tvbo.specify.elaboration.analyses import analysis_name, arg_items, argument_refs, study_analyses
-    from tvbo.specify.sources.dataref import with_label_references
     from tvbo.specify.sources.quantities import quantity_readings
+    from tvbo.specify.sources.selection import with_label_references
 
     source = getattr(study, "_source_file", None)
     context = reference_context(
@@ -181,7 +177,7 @@ def stale_analyses(study, results_root: Path) -> list[str]:
 
 def missing_reference_images(study, recipe: Path) -> list[str]:
     """Every figure whose declared ``reference_image:`` is not on disk, so its A/B has no published side; a figure included from another study resolves it against that study's root."""
-    from tvbo.cli.figures import figure_origins, reference_image_for
+    from tvbo.report.figures.origins import figure_origins, reference_image_for
 
     origins = figure_origins(recipe)
     return [
@@ -305,7 +301,7 @@ def declared_statements(recipe: Path, root: Path) -> set[tuple]:
     for path in referenced_files(recipe, root):
         if path.suffix not in (".yaml", ".yml"):
             continue
-        for node in _composed_nodes(path):
+        for node in composed_nodes(path):
             if not isinstance(node, yaml.MappingNode):
                 continue
             slots = _slots(node)

@@ -4,10 +4,10 @@ import sympy.printing.julia as spj
 from sympy import S
 from sympy.printing.codeprinter import PrintMethodNotImplementedError
 
-from tvbo.generate.printing.array_calls import _ARRAY_FUNCTION_PRINTERS
+from tvbo.generate.printing.array_calls import ARRAY_FUNCTION_PRINTERS
 from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS
-from tvbo.generate.printing.arrays import _ArrayFunctionPrinterMixin
-from tvbo.generate.printing.reserved import _JuliaKeywordsMixin
+from tvbo.generate.printing.arrays import ArrayFunctionPrinterMixin
+from tvbo.generate.printing.reserved import JuliaKeywordsMixin
 
 # Ops Julia renders natively (slice/stride family + shape, the mode-axis contractions used by multi-mode models, and the linear-algebra primitives for streaming co-moment reducers); the rest defer to Julia's name-mappings (vcat/transpose/…) or graceful-degrade, so Julia output never regresses.
 _JULIA_HANDLED_OPS = {
@@ -26,7 +26,7 @@ _JULIA_HANDLED_OPS = {
 }
 
 
-class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
+class JuliaPrinter(JuliaKeywordsMixin, ArrayFunctionPrinterMixin, spj.JuliaCodePrinter):
     """Julia code printer for TVBO symbolic expressions.
 
     Extends SymPy's `JuliaCodePrinter` with the `ARRAY_FUNCTION_MAPPINGS["julia"]` vocabulary and Julia-specific overrides of the mixin's array primitives, which use 1-based, `end`-relative indexing. Runs strict, so a primitive this printer has no Julia form for raises `PrintMethodNotImplementedError` instead of printing a `# Not supported` comment into code that would then fail to compile, maps the legacy `atan2` name onto Julia's two-argument `atan`, and routes domain-restricted powers inside `Piecewise` branches through NaNMath.
@@ -58,7 +58,7 @@ class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCod
         if name == "diag" and expr.args:
             self._refuse_a_stack_of_matrices(expr.args[0])
         if name in _JULIA_HANDLED_OPS:
-            return _ARRAY_FUNCTION_PRINTERS[name](self, expr)
+            return ARRAY_FUNCTION_PRINTERS[name](self, expr)
         return self._named_call(expr)
 
     def _print_Piecewise(self, expr):
@@ -130,7 +130,7 @@ class JuliaPrinter(_JuliaKeywordsMixin, _ArrayFunctionPrinterMixin, spj.JuliaCod
         return f"diag({base})"
 
     def _refuse_a_stack_of_matrices(self, m):
-        """Refuse ``diag(M)`` of an operand *m* known to carry more than two axes, naming them: Julia's ``diag`` takes one matrix, and the diagonal of each matrix of a stack (:meth:`_ArrayFunctionPrinterMixin._diag`) is printed for numpy and jax only."""
+        """Refuse ``diag(M)`` of an operand *m* known to carry more than two axes, naming them: Julia's ``diag`` takes one matrix, and the diagonal of each matrix of a stack (:meth:`ArrayFunctionPrinterMixin._diag`) is printed for numpy and jax only."""
         known = self._operand_dims(m)
         if known is not None and len(known) > 2:
             raise ValueError(

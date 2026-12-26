@@ -22,10 +22,14 @@ from tvbo import Network  # noqa: E402
 from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.execute import run_analyses, run_analysis
 from tvbo.run.analysis.order import used_cohorts
-from tvbo.run.study_manifest import _analysis_fingerprint  # noqa: E402
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study_manifest import analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
-from tvbo.specify.sources import cohort, dataref  # noqa: E402
+from tvbo.specify.sources import cohort, dataref
+from tvbo.specify.sources.containers import locate_analysis_container, locate_exp_container
 from tvbo.specify.sources.matrix_io import read_matrix  # noqa: E402
+from tvbo.specify.sources.node_order import reconcile_mode
+from tvbo.specify.sources.result_records import sidecar_path  # noqa: E402
 
 LABELS = ["A", "B", "C", "D"]
 QUERY = {"atlas": "Toy", "desc": "SC", "suffix": "relmat"}
@@ -250,7 +254,7 @@ def test_cohort_aggregates_are_equation_analyses_at_the_declared_precision(root,
 
 def test_the_container_states_its_equation_and_its_cohort(root, tmp_path):
     (path, _) = run_analyses(_analyses(), tmp_path / "results", datasets=[_dataset(root)])
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["equation"] == {"rhs": "weight"} and record["aggregate"] == {"over": "subject", "type": "mean"}
     assert "callable" not in record
     assert record["arguments"]["weight"]["used"] == {
@@ -265,8 +269,8 @@ def test_changing_a_cohorts_members_changes_the_analysis_digest(root):
     analysis = _analyses()[0]
     four = used_cohorts(analysis, [_dataset(root)])
     three = used_cohorts(analysis, [_dataset(root, MEMBERS[:3])])
-    assert _analysis_fingerprint(analysis, four) != _analysis_fingerprint(analysis, three)
-    assert _analysis_fingerprint(analysis, {}) == _analysis_fingerprint(analysis)
+    assert analysis_fingerprint(analysis, four) != analysis_fingerprint(analysis, three)
+    assert analysis_fingerprint(analysis, {}) == analysis_fingerprint(analysis)
 
 
 def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root, tmp_path):
@@ -561,7 +565,7 @@ def test_a_run_of_a_session_saves_a_shard_named_by_subject_and_session(root, res
     result.save(str(tmp_path / "out"))
     name = "sub-01_ses-pre_exp-1_model-Relaxation_result.h5"
     assert (tmp_path / "out" / name).is_file() and (tmp_path / "out" / name).with_suffix(".yaml").is_file()
-    assert dataref.locate_exp_container(tmp_path / "out", 1, subject="01", session="pre").name == name
+    assert locate_exp_container(tmp_path / "out", 1, subject="01", session="pre").name == name
 
 
 def test_a_run_with_no_subject_refuses_a_connectome_that_is_one_subjects(root, results, tmp_path):
@@ -643,12 +647,12 @@ def test_a_network_reading_no_cohort_fans_over_every_dataset_subject(root, tmp_p
 
 def test_the_fan_out_follows_a_change_of_the_dataset_subjects_or_of_the_cohort_members(root, tmp_path):
     """A selection answers for the subjects and members it was reached from: a dataset narrowed afterwards, as a frozen kit's is, or a cohort redeclared, is selected again."""
-    from tvbo.cli.workflow import _fan_out_subjects
+    from tvbo.run.workflow.kit.files import fan_out_subjects
 
     experiment = _fan_out_experiment(root, tmp_path)
     assert experiment.subject_selection() is experiment.subject_selection()
 
-    experiment.dataset.subjects = _fan_out_subjects(experiment.dataset.subjects, ["01", OUTSIDER])
+    experiment.dataset.subjects = fan_out_subjects(experiment.dataset.subjects, ["01", OUTSIDER])
     assert experiment.subject_selection() == {
         "dataset": 2,
         "cohorts": {"four": 4},
@@ -662,8 +666,9 @@ def test_the_fan_out_follows_a_change_of_the_dataset_subjects_or_of_the_cohort_m
 
 
 def test_the_workflow_plan_and_kit_readme_state_the_cohort_restriction(root, tmp_path):
-    from tvbo.cli.workflow import _plan_payload, _write_readme
-    from tvbo.run.workflow import plan
+    from tvbo.cli.workflow import _plan_payload
+    from tvbo.run.workflow.kit.written import write_readme
+    from tvbo.run.workflow.planner import plan
 
     built = plan(study_key="ToyCohort", experiment=_fan_out_experiment(root, tmp_path), backend="tvboptim", engine="slurm")
     (axis,) = [ax for ax in built.workflow_axes if ax.name == "subject"]
@@ -671,12 +676,12 @@ def test_the_workflow_plan_and_kit_readme_state_the_cohort_restriction(root, tmp
     assert _plan_payload(built)["subject_selection"]["excluded"] == [OUTSIDER, "07"]
     line = "2 of 4 dataset subjects, the members of four (4 members); 2 excluded"
     assert built.subject_selection_text == line
-    _write_readme(tmp_path, engine="slurm", plans=[built], script_relpath=None, spec_layout="spec/")
+    write_readme(tmp_path, engine="slurm", plans=[built], script_relpath=None, spec_layout="spec/")
     assert f"- subjects      : {line}" in (tmp_path / "README.md").read_text()
 
 
 def test_a_network_layer_read_from_another_experiment_orders_the_plan_after_it(root, tmp_path):
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     edges = [{"label": "weight", "used": {"experiment": 3, "output": "weight"}}, _network_spec()["edges"][1]]
     experiment = _fan_out_experiment(root, tmp_path, edges=edges, transforms=[])
@@ -685,7 +690,7 @@ def test_a_network_layer_read_from_another_experiment_orders_the_plan_after_it(r
 
 
 def test_planning_a_per_subject_network_whose_cohort_no_dataset_declares_raises(root, tmp_path):
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _fan_out_experiment(root, tmp_path)
     experiment._study_datasets = None
@@ -716,15 +721,18 @@ def _kit_study_experiment(root, tmp_path):
 
 def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggregates(root, tmp_path):
     from tvbo import SimulationExperiment
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import bundle_dataset, stage_reference_containers
+    from tvbo.run.workflow.kit.frozen import (
+        _freeze_spec_yaml,
+    )
 
     experiment = _kit_study_experiment(root, tmp_path)
 
     out = tmp_path / "kit"
     spec_dir = out / "spec"
-    bundle = kit._bundle_dataset(experiment, out, spec_dir, {})
-    (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
-    assert kit._stage_reference_containers(experiment, out / "derivatives/tvbo") == ["toy_mean", "toy_presence"]
+    bundle = bundle_dataset(experiment, out, spec_dir, {})
+    (spec_dir / "experiment.yaml").write_text(_freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
+    assert stage_reference_containers(experiment, out / "derivatives/tvbo") == ["toy_mean", "toy_presence"]
 
     data = out / "data/toy_fc"
     assert sorted(p.name for p in data.iterdir()) == ["sub-01", "sub-04"]
@@ -756,17 +764,22 @@ def test_a_bundled_kit_carries_the_cohort_each_members_connectome_and_the_aggreg
 def test_a_kit_freezes_the_script_of_a_network_read_per_subject_with_no_subject_bound(root, tmp_path, monkeypatch):
     """The script is frozen before any subject runs and a subject's run binds its own member, so the freeze binds nothing and reads no member's tract lengths: the script is frozen, with no warning."""
     pytest.importorskip("tvboptim")
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import bundle_dataset
+    from tvbo.run.workflow.kit.frozen import (
+        authoring_results,
+        freeze_backend_script,
+        freeze_experiment_spec,
+    )
 
     warned = []
-    monkeypatch.setattr("tvbo.cli._common.warn", warned.append)
+    monkeypatch.setattr("tvbo.run.workflow.kit.frozen.logger.warning", warned.append)
     experiment = _kit_study_experiment(root, tmp_path)
     out = tmp_path / "kit"
     spec = out / "spec" / "1.yaml"
     spec.parent.mkdir(parents=True)
-    bundle = kit._bundle_dataset(experiment, out, spec.parent, {})
-    kit._freeze_experiment_spec(experiment, spec, out, workflow_spec={}, bundle_root=bundle, written=set())
-    assert kit._freeze_backend_script(spec, kit._authoring_results(experiment), out, "tvboptim", "1") == "scripts/1.py"
+    bundle = bundle_dataset(experiment, out, spec.parent, {})
+    freeze_experiment_spec(experiment, spec, out, workflow_spec={}, bundle_root=bundle, written=set())
+    assert freeze_backend_script(spec, authoring_results(experiment), out, "tvboptim", "1") == "scripts/1.py"
     assert warned == []
 
 
@@ -780,9 +793,7 @@ def test_a_bundle_carries_a_network_read_per_subject_without_a_dataset_target(ro
 
 
 def test_a_kit_stages_the_results_its_experiment_reads_from_experiments_it_does_not_run(root, tmp_path):
-    import typer
-
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import stage_reference_containers
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -795,20 +806,20 @@ def test_a_kit_stages_the_results_its_experiment_reads_from_experiments_it_does_
     experiment = _fan_out_experiment(root, tmp_path)
 
     staged_dir = tmp_path / "kit/derivatives/tvbo"
-    staged = kit._stage_reference_containers(experiment, staged_dir, depends_on=["9", "8", "7"], in_kit=["7"])
+    staged = stage_reference_containers(experiment, staged_dir, depends_on=["9", "8", "7"], in_kit=["7"])
     assert staged == ["toy_mean", "toy_presence", "exp-9", "exp-8"]
     held = sorted(p.name for p in staged_dir.rglob("*exp-*"))
     assert held == sorted([*group, "sub-01_exp-8_model-Toy_result.h5", "sub-04_exp-8_model-Toy_result.h5"])
-    assert dataref.locate_exp_container(staged_dir, "8", subject="01").read_bytes() == b"sub-01_exp-8_model-Toy_result.h5"
-    with pytest.raises(typer.Exit):
-        kit._stage_reference_containers(experiment, staged_dir, depends_on=["6"])
+    assert locate_exp_container(staged_dir, "8", subject="01").read_bytes() == b"sub-01_exp-8_model-Toy_result.h5"
+    with pytest.raises(StudyRunError):
+        stage_reference_containers(experiment, staged_dir, depends_on=["6"])
 
 
 def test_a_kit_carries_the_layer_a_network_reads_per_subject_without_any_dataset_target(root, tmp_path):
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import bundle_dataset
 
     out = tmp_path / "kit"
-    assert kit._bundle_dataset(_fan_out_experiment(root, tmp_path), out, out / "spec") == "../data/toy_fc"
+    assert bundle_dataset(_fan_out_experiment(root, tmp_path), out, out / "spec") == "../data/toy_fc"
     assert sorted(p.name for p in (out / "data/toy_fc/sub-04").iterdir()) == [
         "sub-04_atlas-Toy_desc-SC_relmat.h5",
         "sub-04_atlas-Toy_desc-SC_relmat.yaml",
@@ -850,7 +861,7 @@ def _reading_outside_its_network(root, tmp_path, declare, ref=None, subjects=LIS
 @pytest.mark.parametrize("declare", DECLARED)
 def test_a_cohort_read_anywhere_in_the_experiment_narrows_its_fan_out(root, tmp_path, declare):
     """A subject outside the cohort has nothing to read there, whichever part of the experiment declares the reference, so it gets no job."""
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _reading_outside_its_network(root, tmp_path, declare)
     assert experiment.network.per_subject_cohorts() == []
@@ -872,14 +883,17 @@ def test_a_cohort_read_anywhere_in_the_experiment_narrows_its_fan_out(root, tmp_
 def test_a_kit_carries_the_cohort_and_each_members_file_a_reference_reads(root, tmp_path, declare):
     """A frozen kit has no study to look the cohort up in, so it holds the cohort and the files its members are read from, and the frozen experiment reads its own subject's there."""
     from tvbo import SimulationExperiment
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import bundle_dataset
+    from tvbo.run.workflow.kit.frozen import (
+        _freeze_spec_yaml,
+    )
 
     experiment = _reading_outside_its_network(root, tmp_path, declare)
     out = tmp_path / "kit"
     spec_dir = out / "spec"
-    bundle = kit._bundle_dataset(experiment, out, spec_dir, {})
+    bundle = bundle_dataset(experiment, out, spec_dir, {})
     assert bundle == "../data/toy_fc"
-    (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
+    (spec_dir / "experiment.yaml").write_text(_freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
     assert sorted(p.name for p in (out / "data/toy_fc").iterdir()) == ["sub-01", "sub-04"]
     text = (spec_dir / "experiment.yaml").read_text()
     assert "reconcile" not in text  # an unset mode is not written out as a stated one
@@ -895,7 +909,7 @@ def test_a_kit_carries_the_cohort_and_each_members_file_a_reference_reads(root, 
 
 def test_a_dataset_whose_subjects_are_all_outside_a_cohort_read_per_subject_is_refused(root, tmp_path):
     """A fan-out narrowed to nobody would otherwise plan as one group run, which reads every member at once."""
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _reading_outside_its_network(root, tmp_path, _on_a_dynamics_parameter, subjects=[OUTSIDER, "07"])
     with pytest.raises(ValueError, match=r"reads cohort\(s\) \['four'\] per subject, but its dataset yields no subject"):
@@ -903,7 +917,7 @@ def test_a_dataset_whose_subjects_are_all_outside_a_cohort_read_per_subject_is_r
 
 
 def test_a_group_run_reading_a_whole_cohort_outside_its_network_plans_without_a_fan_out(root, tmp_path):
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _reading_outside_its_network(root, tmp_path, _on_a_dynamics_parameter, subjects=None)
     built = plan(study_key="ToyCohort", experiment=experiment, backend="tvboptim", engine="slurm")
@@ -912,7 +926,7 @@ def test_a_group_run_reading_a_whole_cohort_outside_its_network_plans_without_a_
 
 def test_a_kit_stages_an_analysis_a_parameter_reads(root, tmp_path):
     """A parameter sourced from an analysis reads a container the kit has no rule to make, as a network transform's argument does."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import stage_reference_containers
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -921,8 +935,8 @@ def test_a_kit_stages_an_analysis_a_parameter_reads(root, tmp_path):
     experiment = _reading_outside_its_network(root, tmp_path, _on_a_dynamics_parameter, ref=ref)
     assert experiment.network.referenced_analyses() == []
     staged_dir = tmp_path / "kit/derivatives/tvbo"
-    assert kit._stage_reference_containers(experiment, staged_dir) == ["toy_mean"]
-    assert dataref.locate_analysis_container(staged_dir, "toy_mean").is_file()
+    assert stage_reference_containers(experiment, staged_dir) == ["toy_mean"]
+    assert locate_analysis_container(staged_dir, "toy_mean").is_file()
 
 
 def _on_an_observer_producer_argument(experiment, ref):
@@ -934,7 +948,7 @@ def _on_an_observer_producer_argument(experiment, ref):
 
 def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it_there(root, tmp_path):
     """A producer's `used:` argument is a reference of the experiment: the kit stages its container, and a run of the kit binds the network the producer reads through to the kit's results."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import stage_reference_containers
     from tvbo.specify.sources.study_layout import study_path
 
     (tmp_path / "dataset_description.json").write_text('{"Name": "ToyCohort", "BIDSVersion": "1.9.0"}')
@@ -943,7 +957,7 @@ def test_a_kit_stages_an_analysis_a_producer_argument_reads_and_its_run_reads_it
     experiment = _reading_outside_its_network(root, tmp_path, _on_an_observer_producer_argument, ref=ref)
     assert experiment.referenced_analyses() == ["toy_mean"]
     staged_dir = tmp_path / "kit/derivatives/tvbo"
-    assert kit._stage_reference_containers(experiment, staged_dir) == ["toy_mean"]
+    assert stage_reference_containers(experiment, staged_dir) == ["toy_mean"]
 
     experiment._bind_network_references(staged_dir)
 
@@ -986,7 +1000,7 @@ def test_a_reference_pinned_to_several_members_reads_their_files_and_no_other(ro
 @pytest.mark.parametrize("declare", DECLARED)
 def test_a_pinned_reference_narrows_no_fan_out(root, tmp_path, declare):
     """A reference pinned to a member reads it for every subject, so a dataset subject outside the cohort has all it needs and keeps its job."""
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _reading_outside_its_network(root, tmp_path, declare, ref=_pinned("01"))
     assert experiment.dataset_subject_ids() == LISTED
@@ -999,13 +1013,16 @@ def test_a_pinned_reference_narrows_no_fan_out(root, tmp_path, declare):
 
 def _frozen_kit(experiment, out):
     """Bundle and freeze *experiment* into a kit under *out* as the emitters do; returns the bundle's root as the frozen spec records it, the frozen spec as plain data and its path."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import bundle_dataset
+    from tvbo.run.workflow.kit.frozen import (
+        _freeze_spec_yaml,
+    )
 
     spec_dir = out / "spec"
     spec_dir.mkdir(parents=True)
-    bundle = kit._bundle_dataset(experiment, out, spec_dir, {})
+    bundle = bundle_dataset(experiment, out, spec_dir, {})
     path = spec_dir / "experiment.yaml"
-    path.write_text(kit._freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
+    path.write_text(_freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
     return bundle, yaml.safe_load(path.read_text()), path
 
 
@@ -1057,7 +1074,7 @@ def test_a_group_kit_carries_every_member_a_whole_cohort_read_takes(root, tmp_pa
 def test_a_group_run_on_one_pinned_members_connectome_plans_and_travels(root, results, tmp_path):
     """A network layer pinned to one member needs no subject: the experiment plans as one run and its kit holds that member's file alone."""
     from tvbo import SimulationExperiment, SimulationStudy
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     edges = [{"label": "weight", "used": _pinned("02", reconcile="by_label")}]
     study = SimulationStudy.from_file(str(_study_file(root, tmp_path, edges=edges, transforms=[])))
@@ -1100,7 +1117,7 @@ def _on_device(root, tmp_path, declare=None, ref=None, **network_extra):
 @pytest.mark.parametrize("declare", DECLARED)
 def test_an_on_device_cohort_refuses_a_cohort_read_per_subject_wherever_it_is_declared(root, tmp_path, declare):
     """The cohort job has no subject, so a reference that follows the run would hand it every member at once, in the cohort's order, for a batch that runs in the dataset's."""
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     experiment = _on_device(root, tmp_path, declare)
     assert experiment.dataset_on_device()
@@ -1111,7 +1128,7 @@ def test_an_on_device_cohort_refuses_a_cohort_read_per_subject_wherever_it_is_de
 @pytest.mark.parametrize("pinned_in", ["a parameter", "the network"])
 def test_an_on_device_cohort_takes_a_value_pinned_to_one_member(root, tmp_path, pinned_in):
     """A pinned reference reads the same member for every subject of the batch, so nothing about it is per subject: the cohort plans, over every dataset subject."""
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     if pinned_in == "the network":
         experiment = _on_device(root, tmp_path, edges=[{"label": "weight", "used": _pinned("02", reconcile="by_label")}])
@@ -1144,20 +1161,21 @@ def _reading_another_experiment(root, tmp_path, source_fans_out: bool):
 @pytest.mark.parametrize("source_fans_out", [True, False])
 def test_an_on_device_cohort_reads_another_experiments_result_only_from_a_group_run(root, tmp_path, source_fans_out):
     """A per-subject experiment leaves one shard per subject, which a job with no subject would read all at once or as the first one; a group run leaves one result for every subject of the batch."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.config import Overrides
+    from tvbo.run.workflow.planner import plan_under
 
     study, reader, path = _reading_another_experiment(root, tmp_path, source_fans_out)
 
     def planned():
-        return kit._plan_for(
+        return plan_under(
             study,
             reader,
-            kit._parse_overrides([]),
-            spec=str(path),
+            Overrides(),
+            source_spec=str(path),
             study_key="ToyCohort",
             backend="tvboptim",
             engine="slurm",
-            selector=None,
+            experiment_selector=None,
         )
 
     if source_fans_out:
@@ -1210,7 +1228,7 @@ def test_a_network_built_from_a_datamodel_record_keeps_its_enumerations_and_its_
     record = datamodel.Network(**_network_spec())
     net = Network.from_datamodel(record)
     assert isinstance(net, Network) and net.per_subject_cohorts() == ["four"]
-    assert dataref.reconcile_mode(net.edges[0].used) == "by_label" and net.edges[0] is not record.edges[0]
+    assert reconcile_mode(net.edges[0].used) == "by_label" and net.edges[0] is not record.edges[0]
     net.bind_references(subject="01", datasets=[_dataset(root)], results_root=results)
     np.testing.assert_allclose(net.matrix("weight", format="dense"), _expected("01")[0], rtol=1e-6)
 
@@ -1230,11 +1248,11 @@ def test_configure_reads_a_network_held_as_a_datamodel_record(root, tmp_path, re
 
 def test_a_dataset_names_its_subjects_one_way(root, tmp_path):
     """The fan-out, a cohort's member check and a kit's frozen subject list read a `subjects` slot through one helper, so an id is the same string in all three: the `sub-` prefix comes off the front and nothing else is touched."""
-    from tvbo.cli.workflow import _fan_out_subjects
+    from tvbo.run.workflow.kit.files import fan_out_subjects
 
     listed = ["sub-01", "04", "resub-07"]
     experiment = _reading_outside_its_network(root, tmp_path, _on_a_dynamics_parameter, ref=_pinned("01"), subjects=listed)
     ids = ["01", "04", "resub-07"]
     assert experiment.dataset_subject_ids() == ids
     assert list(cohort.subject_entries(experiment.dataset.subjects)) == ids
-    assert list(_fan_out_subjects(experiment.dataset.subjects, ids)) == ids
+    assert list(fan_out_subjects(experiment.dataset.subjects, ids)) == ids

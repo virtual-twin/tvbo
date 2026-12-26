@@ -8,9 +8,9 @@ from __future__ import annotations
 import numpy as np
 
 from tvbo.report.figures.colormaps import resolve as _resolve_cmap
-from tvbo.report.figures.containers import _open_ds, load_layer
+from tvbo.report.figures.containers import load_layer, open_ds
 from tvbo.report.figures.theme import resolve_colormap
-from tvbo.specify.sources.dataref import match_output
+from tvbo.specify.sources.result_records import match_output
 
 
 def histogram_panel(fig, ax, ctx):
@@ -24,7 +24,7 @@ def histogram_panel(fig, ax, ctx):
     opts = ctx.get("opts") or {}
     layer = ctx["layers"][0]
     count = np.asarray(load_layer(layer).values, dtype=float).ravel()
-    ds = _open_ds(layer["container"])
+    ds = open_ds(layer["container"])
     edge = np.asarray(ds[match_output(ds.data_vars, "edge")].values, dtype=float)
     if edge.size != count.size + 1:
         raise ValueError(

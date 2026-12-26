@@ -6,15 +6,15 @@ from contextvars import ContextVar
 import numpy as np
 
 from tvbo.specify.elaboration.connections import transform_target
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.names import _is_length_name
-from tvbo.specify.methods.network.nodes import _same_node_data
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.names import is_length_name
+from tvbo.specify.methods.network.nodes import same_node_data
 from tvbo.specify.records import keyed_items, normalize_params
 
 _RANDOM_SEED: ContextVar[int | None] = ContextVar("tvbo_network_random_seed", default=None)
 
 
-_TRIAL: ContextVar[int | None] = ContextVar("tvbo_network_trial", default=None)
+TRIAL: ContextVar[int | None] = ContextVar("tvbo_network_trial", default=None)
 
 
 @contextmanager
@@ -30,10 +30,10 @@ def drawing_from(seed: int | None):
         _RANDOM_SEED.reset(token)
 
 
-def _random_seed() -> int:
+def random_seed() -> int:
     """The seed a network's random subset is drawn from: the one :func:`drawing_from` states, else the ``random_seed`` an experiment's ``execution`` defaults to."""
     seed = _RANDOM_SEED.get()
-    return _dm().ExecutionConfig.model_fields["random_seed"].default if seed is None else seed
+    return datamodel_module().ExecutionConfig.model_fields["random_seed"].default if seed is None else seed
 
 
 def realised_per_trial(network) -> bool:
@@ -49,16 +49,16 @@ def trial_seed(seed: int, trial: int) -> int:
 @contextmanager
 def _realising(trial: int):
     """Within the block, a network realised per trial builds the realisation of trial *trial*."""
-    token = _TRIAL.set(int(trial))
+    token = TRIAL.set(int(trial))
     try:
         yield
     finally:
-        _TRIAL.reset(token)
+        TRIAL.reset(token)
 
 
-def _realised_trial(network) -> int | None:
+def realised_trial(network) -> int | None:
     """The trial whose realisation *network* builds: the one :func:`_realising` names, else trial 0, which the base run integrates and a result freezes beside it; None on a network built once per run."""
-    return (_TRIAL.get() or 0) if realised_per_trial(network) else None
+    return (TRIAL.get() or 0) if realised_per_trial(network) else None
 
 
 class Trials:
@@ -87,9 +87,9 @@ class Trials:
                     self.invalidate_resolution()
                     self._resolve(source_dir=source_dir)
                     record = self._node_record()
-                    if record != nodes and not _same_node_data(record, nodes):
+                    if record != nodes and not same_node_data(record, nodes):
                         changed = next(
-                            (new[0] for new, old in zip(record, nodes, strict=False) if not _same_node_data(new, old)),
+                            (new[0] for new, old in zip(record, nodes, strict=False) if not same_node_data(new, old)),
                             "the node count",
                         )
                         raise ValueError(
@@ -111,7 +111,7 @@ class Trials:
         if not realised_per_trial(self):
             return False
         label = str(name).removeprefix("edges.")
-        return label == "instrength" or label.lower() in self._matrix_names("weight") or _is_length_name(label)
+        return label == "instrength" or label.lower() in self._matrix_names("weight") or is_length_name(label)
 
     def _trial_seeded_parts(self) -> list[str]:
         """What a realisation per trial builds again, by name: the graph generator when it declares a seed, and each callable transform with a ``seed`` argument."""

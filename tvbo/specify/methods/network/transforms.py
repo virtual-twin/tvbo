@@ -5,11 +5,11 @@ import jax.scipy as jsp
 
 from tvbo.specify.elaboration.connections import transform_target
 from tvbo.specify.equations.text import mathematical_values
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.edges import _precision_of
-from tvbo.specify.methods.network.names import _FORMER_WEIGHT_NAMES, _LENGTH_TARGETS, _is_delay_name
-from tvbo.specify.methods.network.sources import _source_dir_on_path
-from tvbo.specify.methods.network.trials import _realised_trial, trial_seed
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.edges import precision_of
+from tvbo.specify.methods.network.names import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name
+from tvbo.specify.methods.network.sources import source_dir_on_path
+from tvbo.specify.methods.network.trials import realised_trial, trial_seed
 from tvbo.specify.records import keyed_items
 
 
@@ -67,7 +67,7 @@ class Transforms:
     def transforms_for(self, target: str):
         """The declared `transforms:` that retarget *target*, in declaration order.
 
-        The one place the target name is matched, through the names `matrix` resolves the matrix itself by (:meth:`_matrix_names`), so a transform on ``weight`` and one on the edge ``primary_weight`` names both apply to the weights, and `matrix("weight")` and `matrix` of that edge cannot disagree about whether a transform applies. A transform aimed at a name a weight is often given and no layer of this network has (:data:`_FORMER_WEIGHT_NAMES`) is refused naming it, since it would apply to nothing. Both the runtime and the emitters that inline a transform into a generated script select through this.
+        The one place the target name is matched, through the names `matrix` resolves the matrix itself by (:meth:`_matrix_names`), so a transform on ``weight`` and one on the edge ``primary_weight`` names both apply to the weights, and `matrix("weight")` and `matrix` of that edge cannot disagree about whether a transform applies. A transform aimed at a name a weight is often given and no layer of this network has (:data:`FORMER_WEIGHT_NAMES`) is refused naming it, since it would apply to nothing. Both the runtime and the emitters that inline a transform into a generated script select through this.
 
         Args:
             target: Edge property a transform retargets, e.g. `"weight"` or `"length"`.
@@ -75,7 +75,7 @@ class Transforms:
         Returns:
             List of `Function` transforms declared against *target*.
         """
-        unheld = set(_FORMER_WEIGHT_NAMES) - {str(n).lower() for n in self.matrix_names}
+        unheld = set(FORMER_WEIGHT_NAMES) - {str(n).lower() for n in self.matrix_names}
         unheld -= {str(getattr(e, "label", "") or "").lower() for e in self.edges or []}
         aimed = [str(transform_target(t)) for t in self.transforms or []]
         stray = next((name for name in aimed if name.lower() in unheld), None)
@@ -136,7 +136,7 @@ class Transforms:
         def resolve(name):
             if str(name) in sourced:
                 return self._sourced(sourced[str(name)].used, f"transform {target!r}, argument {name!r}")
-            if str(name) == "dt" and _is_delay_name(target):
+            if str(name) == "dt" and is_delay_name(target):
                 return self._integration_step(dt)
             label = edge_label(name) or name
             if str(label).lower() in own:
@@ -171,7 +171,7 @@ class Transforms:
         held = None
         for transform in self.transforms:
             target = edge_label(transform_target(transform)) or transform_target(transform)
-            if target is None or str(target).lower() in _FORMER_WEIGHT_NAMES:
+            if target is None or str(target).lower() in FORMER_WEIGHT_NAMES:
                 continue
             names = self._layer_names(target)
             if "weight" in names:
@@ -182,14 +182,14 @@ class Transforms:
                 }
             if set(names) & held:
                 continue
-            if (_is_delay_name(target) and self.delay_source() is not None) or self.carries(target):
+            if (is_delay_name(target) and self.delay_source() is not None) or self.carries(target):
                 continue
             raise ValueError(
                 f"{self} declares a transform on {str(target)!r} and has no layer of that name (it holds {', '.join(sorted(held - {''})) or 'no edge matrix'}), so the transform would never be applied. Name the layer it rewrites (weight, length, delay, or an edge matrix this network holds), or add that layer."
             )
 
     def _apply_transform(self, M, func, dt: float | None = None):
-        """Apply a Function transform to matrix *M*, at *M*'s precision (`_precision_of`).
+        """Apply a Function transform to matrix *M*, at *M*'s precision (`precision_of`).
 
         Supports equation-based (symbolic) or callable-based (software) transforms via the Function class. *dt* is the integration step a transform on ``delay`` may name (`_transform_operand`); a callable on ``delay`` that takes a ``dt`` argument is handed it.
         """
@@ -200,13 +200,13 @@ class Transforms:
             import inspect
 
             # Make the recipe's source dir importable so a transform callable can live beside the study YAML, mirroring the builder injection in _resolve_from_graph_generator.
-            with _source_dir_on_path(getattr(self, "_source_dir", None)):
+            with source_dir_on_path(getattr(self, "_source_dir", None)):
                 mod = importlib.import_module(c.module)
                 fn = getattr(mod, c.name)
                 kwargs = {str(name): getattr(arg, "value", None) for name, arg in keyed_items(func.arguments, "arguments")}
                 for name, arg in self._sourced_arguments(func).items():
                     kwargs[name] = self._sourced(arg.used, f"transform {transform_target(func)!r}, argument {name!r}")
-                trial = _realised_trial(self)
+                trial = realised_trial(self)
                 if trial is not None and kwargs.get("seed") is not None:
                     kwargs["seed"] = trial_seed(kwargs["seed"], trial)
                 sig = inspect.signature(fn)
@@ -215,11 +215,11 @@ class Transforms:
                     kwargs.setdefault("network", self)
                 # Inject L only when asked. For a length-target transform ``M`` IS the lengths, so use it directly — reading ``self.lengths_matrix`` here would re-enter this same transform (infinite recursion).
                 if "L" in sig.parameters:
-                    _is_length = transform_target(func) in _LENGTH_TARGETS
+                    _is_length = transform_target(func) in LENGTH_TARGETS
                     kwargs.setdefault("L", M if _is_length else self.lengths_matrix)
-                if "dt" in sig.parameters and "dt" not in kwargs and _is_delay_name(transform_target(func)):
+                if "dt" in sig.parameters and "dt" not in kwargs and is_delay_name(transform_target(func)):
                     kwargs["dt"] = self._integration_step(dt)
-                with _precision_of(M):
+                with precision_of(M):
                     return fn(M, **kwargs)
 
         # Equation-based transform
@@ -229,7 +229,7 @@ class Transforms:
         from tvbo.generate.printing.code import render_expression
         from tvbo.specify.elaboration.transforms import edge_symbols, runtime_env
 
-        with _precision_of(M):
+        with precision_of(M):
             env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp, masks), jnp, jsp)
             for symbol, mask in masks.items():
                 env[str(symbol)] = eval(render_expression(mask, format="jax"), env)
@@ -264,8 +264,8 @@ class Transforms:
         if self.transforms is None:
             self.transforms = []
         self.transforms.append(
-            _dm().Function(
+            datamodel_module().Function(
                 name=target,
-                equation=_dm().Equation(rhs=equation_rhs),
+                equation=datamodel_module().Equation(rhs=equation_rhs),
             )
         )

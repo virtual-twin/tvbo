@@ -17,7 +17,7 @@ import xarray as xr
 from tvbo.report.figures import distributions as panels
 from tvbo.report.figures.distributions import histogram_panel, joint_density_panel
 from tvbo.report.figures.drawers import CUSTOM_PANELS
-from tvbo.report.figures.slots import _panel_opts
+from tvbo.report.figures.slots import panel_opts
 from tvbo.specify.datamodel import Panel
 
 
@@ -34,7 +34,7 @@ def containers(monkeypatch):
         da = ds[layer["output"]]
         return da.sel(layer["sel"]) if layer.get("sel") else da
 
-    monkeypatch.setattr(panels, "_open_ds", open_ds)
+    monkeypatch.setattr(panels, "open_ds", open_ds)
     monkeypatch.setattr(panels, "load_layer", load_layer)
     return store
 
@@ -203,7 +203,7 @@ def test_by_default_only_cells_holding_a_point_are_drawn(containers, ax):
 
 def _declared_opts(**slots):
     """A joint-density panel's opts as the renderer resolves them from the slots a spec declares."""
-    return _panel_opts(Panel(panel_key="b", kind="custom", render="joint_density", **slots))
+    return panel_opts(Panel(panel_key="b", kind="custom", render="joint_density", **slots))
 
 
 def test_a_declared_colorbar_adds_a_scale_of_counts_under_its_label(containers, ax):

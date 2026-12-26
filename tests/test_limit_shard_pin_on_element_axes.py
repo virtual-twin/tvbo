@@ -19,7 +19,10 @@ xr = pytest.importorskip("xarray")
 
 from tests.test_sweep_planning_and_pins import BUILT, ELEMENT_0, ELEMENT_1, GRID, K0, K1, LABELLED, MODEL  # noqa: E402
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.run import study as study_run  # noqa: E402
+from tvbo.run import study as study_run
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.options import RunOptions, results_root  # noqa: E402
 
 pytestmark = pytest.mark.backend_tvboptim
 
@@ -34,9 +37,9 @@ def _launch(out: Path, spec: str = GRID, **options) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     recipe = out / "recipe.yaml"
     recipe.write_text(spec, encoding="utf-8")
-    run_options = study_run.RunOptions(backend="tvboptim", **options)
-    study_run.run_experiment(SimulationExperiment.from_string(spec), str(recipe), out / "results", options=run_options)
-    return sorted(study_run.results_root(str(recipe), out / "results", sample=run_options.sample).glob("*_result.h5"))
+    run_options = RunOptions(backend="tvboptim", **options)
+    run_experiment(SimulationExperiment.from_string(spec), str(recipe), out / "results", options=run_options)
+    return sorted(results_root(str(recipe), out / "results", sample=run_options.sample).glob("*_result.h5"))
 
 
 def _builder(root: Path, monkeypatch) -> None:
@@ -96,7 +99,7 @@ def test_pin_holds_one_element_and_leaves_the_other_sweeping(tmp_path):
     """``--pin 'ElemDecay.k[0]=0.9'`` runs element 0 at 0.9 across the four values of element 1."""
     try:
         result = _run(tmp_path, pins=[(ELEMENT_0, 0.9)])
-    except study_run.StudyRunError as refusal:
+    except StudyRunError as refusal:
         pytest.fail(f"--pin refuses the element under the name its result dimension carries, {ELEMENT_0!r}: {refusal}")
     final = result["x_last"].squeeze()
     assert dict(final.sizes) == {ELEMENT_1: 4, "node": 2}, f"a run pinned on {ELEMENT_0!r} still spans {dict(final.sizes)}"

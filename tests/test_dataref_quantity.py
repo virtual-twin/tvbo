@@ -7,7 +7,8 @@ import xarray as xr
 import tvbo
 from tvbo.run.analysis.order import dependencies, dependents_of, schedule
 from tvbo.specify.datamodel import DataRef
-from tvbo.specify.sources.dataref import analysis_container_path, resolve_dataref
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.dataref import resolve_dataref
 from tvbo.specify.sources.study_layout import study_path
 
 STUDY = """\
@@ -56,7 +57,7 @@ def _study(tmp_path, text=STUDY):
 
 def test_a_stack_of_quantities_builds_the_labelled_table_the_targets_print(tmp_path):
     """Three literals and one reading of a released container, stacked by network size and output mode."""
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
 
     study, spec = _study(tmp_path)
     assert run_study(study, str(spec), figures=False)
@@ -149,7 +150,7 @@ def test_a_literal_quantity_of_a_target_with_a_declared_status_loads_orders_noth
 
 
 def test_a_quantity_read_from_an_analysis_declared_after_its_reader_runs_after_it(tmp_path):
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
 
     study, spec = _study(tmp_path, READER.replace("READING", READINGS["later-analysis"][0]))
     assert run_study(study, str(spec), figures=False)
@@ -185,7 +186,7 @@ def test_a_reference_to_a_quantity_that_cannot_be_read_is_refused_at_load(tmp_pa
 
 
 def test_editing_a_published_number_marks_the_analysis_reading_it_stale(tmp_path):
-    from tvbo.run.study import run_study
+    from tvbo.run.study.run import run_study
     from tvbo.run.study_manifest import stale_or_missing_analyses
 
     study, spec = _study(tmp_path)

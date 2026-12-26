@@ -11,9 +11,9 @@ import pytest
 import yaml
 
 from tvbo import Dynamics, Network, SimulationExperiment
-from tvbo.cli.workflow import _freeze_spec_yaml
 from tvbo.run.provenance import _as_mapping, build_provenance
-from tvbo.run.study import apply_overrides
+from tvbo.run.study.overrides import apply_overrides
+from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
 from tvbo.specify.records import to_yaml
 
 FIT = """

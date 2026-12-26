@@ -107,14 +107,14 @@ def hierarchical_clustering(features, dim: str, cut: float, lead=None) -> dict:
     defined = np.isfinite(values).all(axis=1) & (values.max(axis=1) > values.min(axis=1))
     if not defined.all():
         raise ValueError(
-            f"`features` has no correlation for {_some(labels[~defined])} along {dim!r}: a row that is constant or holds a value that is not finite correlates with nothing."
+            f"`features` has no correlation for {some(labels[~defined])} along {dim!r}: a row that is constant or holds a value that is not finite correlates with nothing."
         )
     correlation = np.corrcoef(values)
     tree = linkage(correlation, method="ward")
     if lead is not None:
         lead = np.asarray(lead).item()
         if lead not in labels:
-            raise ValueError(f"`lead` is a unit of {dim!r} whose cluster comes first; {lead!r} is not one of {_some(labels)}.")
+            raise ValueError(f"`lead` is a unit of {dim!r} whose cluster comes first; {lead!r} is not one of {some(labels)}.")
         tree = _led_by(tree, labels.get_loc(lead), float(level))
     order = leaves_list(tree)
     leaves = labels.values[order]
@@ -128,7 +128,7 @@ def hierarchical_clustering(features, dim: str, cut: float, lead=None) -> dict:
     }
 
 
-def _some(labels, limit: int = 5) -> str:
+def some(labels, limit: int = 5) -> str:
     """The first *limit* of *labels* as text, with how many more there are."""
     shown = ", ".join(repr(label) for label in list(labels)[:limit])
     return shown if len(labels) <= limit else f"{shown} and {len(labels) - limit} more"
@@ -147,7 +147,7 @@ def _along(value, dim: str, key: str):
         labels = value.indexes.get(dim)
         if labels is not None and not labels.is_unique:
             raise ValueError(
-                f"`{key}` carries {_some(labels[labels.duplicated()].unique())} more than once along {dim!r}; its labels name the units, so each occurs once."
+                f"`{key}` carries {some(labels[labels.duplicated()].unique())} more than once along {dim!r}; its labels name the units, so each occurs once."
             )
         return value
     array = np.asarray(value, dtype=float)
@@ -158,7 +158,7 @@ def _along(value, dim: str, key: str):
     return xr.DataArray(array, dims=[dim])
 
 
-def _paired_along(first, second, dim: str, names: tuple[str, str]) -> tuple:
+def paired_along(first, second, dim: str, names: tuple[str, str]) -> tuple:
     """*first* and *second*, called *names* in a refusal, as labelled arrays along *dim* (:func:`_along`), entry for entry.
 
     Where both label *dim*, *second* is put in the order of *first*'s labels, and a label only one of them carries is refused (:func:`_same_labels`); otherwise the two are paired by position.
@@ -196,7 +196,7 @@ def _coefficient(a: np.ndarray, b: np.ndarray, method: str) -> tuple:
 def correlation(x, y, dim: str, method: str) -> dict:
     """Pearson's or Spearman's correlation coefficient of *x* and *y* over the units of *dim*.
 
-    ``pearson`` correlates the values and ``spearman`` their ranks, tied values given the mean of the ranks they span, so ``spearman`` is the coefficient :func:`scipy.stats.spearmanr` returns, ties included. A unit enters where both *x* and *y* are finite: a NaN on either side drops that pair only, and the ranks are taken over the pairs that enter, where :func:`scipy.stats.spearmanr` and :func:`scipy.stats.pearsonr` at their defaults return NaN for a slice holding any NaN. Labelled inputs are paired on the labels of *dim*, which occur once each and which both carry (:func:`_paired_along`); bare 1-D inputs are paired by position. Every other dimension an input carries is kept, with one coefficient per element of it, computed from that element's own pairs; one that both carry is aligned by xarray's exact join, which refuses labels that differ in content or order. A coefficient is NaN with fewer than :data:`MIN_POINTS` pairs or a constant side, as for every correlation here (:func:`_correlates`), and carries none of the inputs' attributes, such as their units.
+    ``pearson`` correlates the values and ``spearman`` their ranks, tied values given the mean of the ranks they span, so ``spearman`` is the coefficient :func:`scipy.stats.spearmanr` returns, ties included. A unit enters where both *x* and *y* are finite: a NaN on either side drops that pair only, and the ranks are taken over the pairs that enter, where :func:`scipy.stats.spearmanr` and :func:`scipy.stats.pearsonr` at their defaults return NaN for a slice holding any NaN. Labelled inputs are paired on the labels of *dim*, which occur once each and which both carry (:func:`paired_along`); bare 1-D inputs are paired by position. Every other dimension an input carries is kept, with one coefficient per element of it, computed from that element's own pairs; one that both carry is aligned by xarray's exact join, which refuses labels that differ in content or order. A coefficient is NaN with fewer than :data:`MIN_POINTS` pairs or a constant side, as for every correlation here (:func:`_correlates`), and carries none of the inputs' attributes, such as their units.
 
     Returns:
         ``r``, the coefficient, and ``n``, the number of pairs it was computed from, both labelled on the inputs' other dimensions.
@@ -205,7 +205,7 @@ def correlation(x, y, dim: str, method: str) -> dict:
 
     if method not in CORRELATIONS:
         raise ValueError(f"method must be one of {CORRELATIONS}, got {method!r}.")
-    x, y = _paired_along(x, y, dim, ("x", "y"))
+    x, y = paired_along(x, y, dim, ("x", "y"))
     r, n = xr.apply_ufunc(
         _coefficient,
         x,
@@ -373,7 +373,7 @@ def concordance_correlation(x, y, dim: str):
     Returns:
         The coefficient, labelled on the inputs' other dimensions.
     """
-    x, y = _paired_along(x, y, dim, ("x", "y"))
+    x, y = paired_along(x, y, dim, ("x", "y"))
     mean_x, mean_y = x.mean(dim, skipna=False), y.mean(dim, skipna=False)
     covariance = ((x - mean_x) * (y - mean_y)).mean(dim, skipna=False)
     spread = x.var(dim, skipna=False) + y.var(dim, skipna=False) + (mean_x - mean_y) ** 2
@@ -392,18 +392,18 @@ def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
 
 
 def reduce_along(values, dim: str, statistic: str):
-    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.specify.sources.quantities._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
+    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.specify.sources.quantities.REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
 
     *dim* stays, as one unlabelled axis of one entry for a reduction and of every entry for ``none``, so the results of all statistics have the same dimensions and coordinates and a ``space`` over *statistic* stacks them, padding the shorter with NaN as it pads every axis that carries no labels: every coordinate along *dim*, its labels and any other, is dropped. Every other dimension keeps its labels; a bare 1-D *values* runs along *dim*.
     """
-    from tvbo.specify.sources.quantities import _REDUCTIONS
+    from tvbo.specify.sources.quantities import REDUCTIONS
 
     if statistic not in REDUCE_STATISTICS:
         raise ValueError(f"statistic must be one of {REDUCE_STATISTICS}, got {statistic!r}.")
     values = _along(values, dim, "values")
     with _quiet_nan_slices():
-        if statistic in _REDUCTIONS:
-            values = values.reduce(_REDUCTIONS[statistic], dim, keepdims=True)
+        if statistic in REDUCTIONS:
+            values = values.reduce(REDUCTIONS[statistic], dim, keepdims=True)
         elif statistic == "first":
             values = values.isel({dim: [0]})
     return values.drop_vars([c for c in values.coords if dim in values[c].dims])
@@ -412,14 +412,14 @@ def reduce_along(values, dim: str, statistic: str):
 def at_optimum(score, value, direction: str) -> dict:
     """The entry of *value* at the cell where *score* is largest (``max``), smallest (``min``) or at its lower median (``median``), with the score there and the cell's coordinates.
 
-    The optimum is searched over every dimension of *score*. *value* carries each of them with the same labels, in any order, and keeps its other dimensions; a dimension without labels is labelled by position, as a reference's ``sel`` reads it (:func:`tvbo.specify.sources.dataref.index_bare_axes`). NaN scores are ignored, and a score that is NaN in every cell is refused, naming it. Of several cells with the optimal score the one with the smallest coordinates is taken, compared dimension by dimension in the sorted order of the dimensions' names, so neither the order of the dimensions nor that of the labels along them changes the cell; on a score without NaN whose dimensions are in that order and whose labels ascend, it is the cell :func:`numpy.argmax` or :func:`numpy.argmin` finds first. ``median`` orders the n cells whose score is not NaN, an infinite one included, by score, ties by their coordinates in the same way, and takes the cell at position ``(n - 1) // 2`` from the smallest, so of an even number of cells the lower of the two middle ones, and the cell a stable :func:`numpy.argsort` of the scores puts there when the cells are listed in ascending order of their coordinates.
+    The optimum is searched over every dimension of *score*. *value* carries each of them with the same labels, in any order, and keeps its other dimensions; a dimension without labels is labelled by position, as a reference's ``sel`` reads it (:func:`tvbo.specify.sources.labelled.index_bare_axes`). NaN scores are ignored, and a score that is NaN in every cell is refused, naming it. Of several cells with the optimal score the one with the smallest coordinates is taken, compared dimension by dimension in the sorted order of the dimensions' names, so neither the order of the dimensions nor that of the labels along them changes the cell; on a score without NaN whose dimensions are in that order and whose labels ascend, it is the cell :func:`numpy.argmax` or :func:`numpy.argmin` finds first. ``median`` orders the n cells whose score is not NaN, an infinite one included, by score, ties by their coordinates in the same way, and takes the cell at position ``(n - 1) // 2`` from the smallest, so of an even number of cells the lower of the two middle ones, and the cell a stable :func:`numpy.argsort` of the scores puts there when the cells are listed in ascending order of their coordinates.
 
     Returns:
         ``value`` at the optimum, on *value*'s other dimensions; ``score``, the optimal score; and one output per dimension of *score*, named by the dimension, holding its coordinate at the optimum.
     """
     import xarray as xr
 
-    from tvbo.specify.sources.dataref import index_bare_axes
+    from tvbo.specify.sources.labelled import index_bare_axes
 
     if direction not in DIRECTIONS:
         raise ValueError(f"direction must be one of {DIRECTIONS}, got {direction!r}.")
@@ -532,7 +532,7 @@ def _same_labels(first, second, dim: str, names: tuple[str, str]) -> None:
     unpaired = first.indexes[dim].symmetric_difference(second.indexes[dim])
     if len(unpaired):
         raise ValueError(
-            f"`{names[0]}` and `{names[1]}` do not carry the same labels along {dim!r}: {_some(unpaired)} {'is' if len(unpaired) == 1 else 'are'} in only one of them."
+            f"`{names[0]}` and `{names[1]}` do not carry the same labels along {dim!r}: {some(unpaired)} {'is' if len(unpaired) == 1 else 'are'} in only one of them."
         )
 
 
@@ -702,7 +702,7 @@ def paired_agreement(x, y, dim: str) -> dict:
     Returns:
         ``spearman``, ``pearson``, ``rms``, ``magnitude_ratio`` (the summed absolute values of *x* over those of *y*) and ``n`` over the pooled pairs, and ``spearman_median`` and ``pearson_median`` over the slices.
     """
-    x, y = _paired_along(x, y, dim, ("x", "y"))
+    x, y = paired_along(x, y, dim, ("x", "y"))
     if y.dims != (dim,):
         raise ValueError(f"`y` runs along {list(y.dims)}; a reference runs along {dim!r} alone.")
     rows = np.asarray(x.transpose(..., dim).values, dtype=float).reshape(-1, y.sizes[dim])

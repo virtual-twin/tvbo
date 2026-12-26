@@ -177,7 +177,7 @@ def _containers(results, *names):
 
 def test_a_report_refuses_two_runs_of_one_experiment(tmp_path):
     from tvbo.report.document.recorded import open_result, result_sidecar
-    from tvbo.specify.sources.dataref import AmbiguousContainerError
+    from tvbo.specify.sources.containers import AmbiguousContainerError
 
     _containers(tmp_path, "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
@@ -206,27 +206,27 @@ def test_a_report_reads_the_sidecar_beside_the_one_container(tmp_path):
 
 
 def test_a_figure_refuses_two_runs_of_one_experiment(tmp_path):
-    from tvbo.report.figures.containers import _container_path
-    from tvbo.specify.sources.dataref import AmbiguousContainerError
+    from tvbo.report.figures.containers import container_path
+    from tvbo.specify.sources.containers import AmbiguousContainerError
     from tvbo.specify.sources.study_layout import study_path
 
     _containers(study_path("results", root=tmp_path), "exp-3_desc-A_result.h5", "exp-3_model-B_result.h5")
 
     with pytest.raises(AmbiguousContainerError, match="different runs"):
-        _container_path("exp-3", tmp_path)
+        container_path("exp-3", tmp_path)
 
 
 def test_a_figure_reads_a_missing_result_as_a_placeholder(tmp_path):
-    from tvbo.report.figures.containers import _container_path
+    from tvbo.report.figures.containers import container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
     _containers(results, "exp-3_desc-A_result.h5", "ana-fig2_result.h5")
 
-    assert _container_path("exp-4", tmp_path) == ""
-    assert _container_path("tvbo:ana/Study/fig9", tmp_path) == ""
-    assert _container_path("exp-3", tmp_path) == str((results / "exp-3_desc-A_result.h5").resolve())
-    assert _container_path("tvbo:result/Study/fig2", tmp_path) == str((results / "ana-fig2_result.h5").resolve())
+    assert container_path("exp-4", tmp_path) == ""
+    assert container_path("tvbo:ana/Study/fig9", tmp_path) == ""
+    assert container_path("exp-3", tmp_path) == str((results / "exp-3_desc-A_result.h5").resolve())
+    assert container_path("tvbo:result/Study/fig2", tmp_path) == str((results / "ana-fig2_result.h5").resolve())
 
 
 # --------------------------------------------------------------------------- BEP017 export
@@ -275,7 +275,7 @@ def test_a_catalogued_class_keeps_its_lookup():
 
 def test_a_figure_reads_a_container_named_by_its_file(tmp_path, monkeypatch):
     """A layer whose `iri` is a container file reads that file, from the working directory or the study root, as `tvbo.specify.sources.dataref` already does; a run of another study tree is then drawn where it lies."""
-    from tvbo.report.figures.containers import _container_path
+    from tvbo.report.figures.containers import container_path
 
     other = tmp_path / "other" / "derivatives" / "tvbo"
     _containers(other, "exp-6_desc-VEP_result.h5")
@@ -283,10 +283,10 @@ def test_a_figure_reads_a_container_named_by_its_file(tmp_path, monkeypatch):
     study.mkdir()
     target = str((other / "exp-6_desc-VEP_result.h5").resolve())
 
-    assert _container_path(str(other / "exp-6_desc-VEP_result.h5"), study) == target
-    assert _container_path("../other/derivatives/tvbo/exp-6_desc-VEP_result.h5", study) == target
+    assert container_path(str(other / "exp-6_desc-VEP_result.h5"), study) == target
+    assert container_path("../other/derivatives/tvbo/exp-6_desc-VEP_result.h5", study) == target
     monkeypatch.chdir(tmp_path)
-    assert _container_path("other/derivatives/tvbo/exp-6_desc-VEP_result.h5", study) == target
+    assert container_path("other/derivatives/tvbo/exp-6_desc-VEP_result.h5", study) == target
 
 
 def test_an_unlabelled_axis_is_selected_by_its_position():
@@ -294,7 +294,8 @@ def test_an_unlabelled_axis_is_selected_by_its_position():
     import numpy as np
     import xarray as xr
 
-    from tvbo.specify.sources.dataref import index_bare_axes, select_labeled
+    from tvbo.specify.sources.labelled import index_bare_axes
+    from tvbo.specify.sources.selection import select_labeled
 
     da = xr.DataArray(np.arange(12.0).reshape(2, 3, 2), dims=["point", "time", "node"], coords={"time": [0.0, 0.5, 1.0]})
     picked = select_labeled(da, {"point": 1, "node": 0, "time": 0.4})

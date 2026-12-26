@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.rateml.utils import KERNEL_NAMES
-from tvbo.generate.formats import _VARIABLES
-from tvbo.generate.printing.reserved import _CKeywordsMixin, refuse_declared_names
+from tvbo.generate.formats import VARIABLES
+from tvbo.generate.printing.reserved import CKeywordsMixin, refuse_declared_names
 from tvbo.specify.elaboration.nodes import dynamics_library
 from tvbo.specify.equations.dependencies import time_dependent_equations
 
@@ -52,7 +52,7 @@ class RateMLCudaAdapter(RateMLAdapter):
         super().refuse_unrenderable()
         model = self.experiment.dynamics
         refuse_declared_names(
-            dynamics_library(self.experiment).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES
+            dynamics_library(self.experiment).values(), CKeywordsMixin.reserved_words, "a reserved word of C", VARIABLES
         )
         taken = KERNEL_NAMES | {f"d{state}" for state in model.state_variables}
-        refuse_declared_names([model], taken, "a name the CUDA kernel defines itself", _VARIABLES)
+        refuse_declared_names([model], taken, "a name the CUDA kernel defines itself", VARIABLES)

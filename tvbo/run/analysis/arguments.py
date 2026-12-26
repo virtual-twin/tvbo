@@ -5,13 +5,16 @@ from __future__ import annotations
 import functools
 from collections.abc import Mapping
 
-from tvbo.run.analysis.declared import _mapped_axes, _skipped_axes
-from tvbo.run.analysis.digests import _command_path, _taken_as_path
-from tvbo.run.analysis.mapping import _arguments_on_one_machine
+from tvbo.run.analysis.declared import mapped_axes, skipped_axes
+from tvbo.run.analysis.digests import command_path, taken_as_path
+from tvbo.run.analysis.mapping import arguments_on_one_machine
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items, argument_refs
 from tvbo.specify.records import slot_of
 from tvbo.specify.sources import dataref as _dref
-from tvbo.specify.sources.arguments import _plain, argument_value
+from tvbo.specify.sources.arguments import argument_value, as_plain
+from tvbo.specify.sources.cells import uncarried
+from tvbo.specify.sources.node_order import node_axes, reconcile_by_label, reconcile_mode
+from tvbo.specify.sources.references import reference_text
 
 
 def _joined(analysis, kwargs: dict) -> dict:
@@ -82,46 +85,45 @@ def _read_in_turn(readers: Mapping) -> dict:
     return {key: value_of() for key, value_of in readers.items()}
 
 
-def _kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]:
+def kwargs_of(analysis, refs: Mapping, read=_read_in_turn) -> tuple[dict, dict]:
     """``(kwargs, node_coords)``: the analysis's arguments as kwargs — literals as written, ``used:`` refs resolved against *refs* (:func:`argument_value`, :func:`reference_context`) — and the node order those that name the same nodes were laid out on (:func:`_on_one_node_order`).
 
-    Its arguments are read by *read*, handed ``{name: reader}``, each reader taking nothing and giving its argument, and giving ``{name: value}``: in turn by the run (:func:`_read_in_turn`), and by ``tvbo validate study`` every one it can, each failure kept, before any check across them (:func:`prepare_calls`). A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.specify.sources.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`_skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.specify.sources.dataref.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, whatever its ``reconcile``, which :func:`_on_one_node_order` lays out with the analysis's other arguments. An argument a command takes as a path arrives as that path, read by its own reader (:func:`_command_path`). Timing records of different machine classes are refused across arguments (:func:`_arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`_per_entry`); a ``stack`` labels its entries with theirs.
+    Its arguments are read by *read*, handed ``{name: reader}``, each reader taking nothing and giving its argument, and giving ``{name: value}``: in turn by the run (:func:`_read_in_turn`), and by ``tvbo validate study`` every one it can, each failure kept, before any check across them (:func:`prepare_calls`). A sourced argument arrives as a labelled ``xarray.DataArray`` (sliced by :func:`tvbo.specify.sources.dataref.resolve_dataref`), never a bare positional array, so the callable selects by name, the marks of a container whose cells were padded onto one grid kept along the axes the analysis maps over for each cell to be trimmed as it is taken (:func:`argument_value`), and one that declares a ``join`` on the labels of the argument it names (:func:`_joined`). Along the axes the analysis's function skips that padding along itself (:func:`skipped_axes`) the marks are taken off and the padding left as NaN; an axis among those that no argument carries as an axis or a coordinate is refused, by the read where it reaches the padding along another axis (:func:`tvbo.specify.sources.cells.trim_to_cell`), since which axes an argument carries is known only once it is read, and else once every argument is read. It arrives in its source's node order, whatever its ``reconcile``, which :func:`_on_one_node_order` lays out with the analysis's other arguments. An argument a command takes as a path arrives as that path, read by its own reader (:func:`command_path`). Timing records of different machine classes are refused across arguments (:func:`arguments_on_one_machine`), and those the analysis maps over across the arguments of each cell (:func:`per_entry`); a ``stack`` labels its entries with theirs.
     """
-    name, mapped, skipped = analysis_name(analysis), _mapped_axes(analysis), _skipped_axes(analysis)
+    name, mapped, skipped = analysis_name(analysis), mapped_axes(analysis), skipped_axes(analysis)
     readers = {}
     for key, arg in arg_items(slot_of(analysis, "arguments")):
         where = f"analysis {name!r}, argument {key!r}"
         readers[key] = (
-            functools.partial(_command_path, arg, where, refs["source_dir"])
-            if _taken_as_path(analysis, arg)
+            functools.partial(command_path, arg, where, refs["source_dir"])
+            if taken_as_path(analysis, arg)
             else functools.partial(argument_value, arg, where, mapped, skipped, **refs)
         )
     kwargs = read(readers)
-    unknown, carried = _dref.uncarried(skipped, *kwargs.values())
+    unknown, carried = uncarried(skipped, *kwargs.values())
     if unknown:
         raise ValueError(
             f"analysis {name!r}: `skips_padding_along` names {', '.join(map(repr, unknown))}, neither an axis or coordinate an argument carries (they carry {carried}) nor an argument whose `value` writes one."
         )
-    _arguments_on_one_machine(analysis, kwargs)
+    arguments_on_one_machine(analysis, kwargs)
     return _on_one_node_order(analysis, _joined(analysis, kwargs), refs)
 
 
 def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
-    """*kwargs*, the analysis's arguments (:func:`_kwargs_of`, given the same *refs*), with those that name the same nodes differently or in different orders laid out on one set of names in one order (:func:`tvbo.specify.sources.dataref.reconcile_by_label`), and that order keyed by the name of each node axis that moved, an empty mapping where none did.
+    """*kwargs*, the analysis's arguments (:func:`kwargs_of`, given the same *refs*), with those that name the same nodes differently or in different orders laid out on one set of names in one order (:func:`tvbo.specify.sources.node_order.reconcile_by_label`), and that order keyed by the name of each node axis that moved, an empty mapping where none did.
 
-    A labelled argument takes part unless a reference it reads declares ``reconcile: none``. Its node axes are :func:`tvbo.specify.sources.dataref.node_axes`, and names are matched through the region aliases of the networks the arguments are read from (:func:`_shared_names`). The order is the names sorted, so it never depends on the order the arguments are declared in, nothing moves where the axes already agree, and an axis that agrees in order alone is only renamed. An argument that declares ``by_label`` is refused where it cannot be matched, naming the analysis and the argument: one with no labelled axis; one with an axis that carries no coordinate (a node axis beside a labelled ``band``, the unlabelled half of a matrix), which can only be paired by position; one that lacks a name another ``by_label`` argument carries; and one whose nodes no other argument names. Any argument is refused that would be paired by position with those that moved (:func:`_refuse_left_behind`).
+    A labelled argument takes part unless a reference it reads declares ``reconcile: none``. Its node axes are :func:`tvbo.specify.sources.node_order.node_axes`, and names are matched through the region aliases of the networks the arguments are read from (:func:`_shared_names`). The order is the names sorted, so it never depends on the order the arguments are declared in, nothing moves where the axes already agree, and an axis that agrees in order alone is only renamed. An argument that declares ``by_label`` is refused where it cannot be matched, naming the analysis and the argument: one with no labelled axis; one with an axis that carries no coordinate (a node axis beside a labelled ``band``, the unlabelled half of a matrix), which can only be paired by position; one that lacks a name another ``by_label`` argument carries; and one whose nodes no other argument names. Any argument is refused that would be paired by position with those that moved (:func:`_refuse_left_behind`).
     """
     import xarray as xr
 
     where = f"analysis {analysis_name(analysis)!r}"
     modes = {
-        key: {_dref.reconcile_mode(ref) for ref in argument_refs(arg)}
-        for key, arg in arg_items(slot_of(analysis, "arguments"))
+        key: {reconcile_mode(ref) for ref in argument_refs(arg)} for key, arg in arg_items(slot_of(analysis, "arguments"))
     }
     stored = {key for key, stated in modes.items() if "none" in stated}
     insisting = [key for key, stated in modes.items() if "by_label" in stated and key not in stored]
     names = {
-        key: {d: tuple(map(str, value.coords[d].values)) for d in _dref.node_axes(value)}
+        key: {d: tuple(map(str, value.coords[d].values)) for d in node_axes(value)}
         for key, value in kwargs.items()
         if isinstance(value, xr.DataArray) and key not in stored
     }
@@ -148,7 +150,7 @@ def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
             )
         order = sorted(nodes) if moves else next(iter(orders))
         for key, dims in axes.items():
-            out[key] = _dref.reconcile_by_label(out[key], aliases, order, dims, f"{where}, argument {key!r}")
+            out[key] = reconcile_by_label(out[key], aliases, order, dims, f"{where}, argument {key!r}")
             for d in dims if moves else ():
                 if node_order.setdefault(d, order) != order:
                     raise ValueError(
@@ -186,7 +188,7 @@ def _shared_names(analysis, names: dict, refs: dict) -> dict[str, str]:
             maps.append(_dref.source_aliases(ref, **refs))
         except ValueError as e:
             raise ValueError(
-                f"analysis {analysis_name(analysis)!r}: its arguments name equally many entries differently, and the region aliases that could match them cannot be read from the network behind {_dref.reference_text(ref)}: {e} `reconcile: none` on that reference reads it in its stored order and asks for no aliases."
+                f"analysis {analysis_name(analysis)!r}: its arguments name equally many entries differently, and the region aliases that could match them cannot be read from the network behind {reference_text(ref)}: {e} `reconcile: none` on that reference reads it in its stored order and asks for no aliases."
             ) from e
     shared = {label: label for axes in names.values() for held in axes.values() for label in held}
     for aliases in sorted(maps, key=lambda aliases: sorted(aliases.items())):
@@ -233,7 +235,7 @@ def _named_nodes(names: dict, insisting: list) -> dict[frozenset, dict[str, list
 
 def _refuse_unlabelled(value, where: str) -> None:
     """Refuse *value*, an argument that declares ``reconcile: by_label``, where it has no axis labelled with names or one that carries no coordinate at all, *where* naming it."""
-    if not _dref.node_axes(value):
+    if not node_axes(value):
         raise ValueError(f"{where}: `reconcile: by_label` matches nodes by label, and it carries no axis labelled with names.")
     bare = [d for d in value.dims if d not in value.coords]
     if bare:
@@ -255,7 +257,9 @@ def _refuse_left_behind(kwargs: dict, moving: dict, nodes: frozenset, aliases: d
                 for d in still
             )
         else:
-            astray = len(nodes) in (value.shape if hasattr(value, "shape") else np.asarray(_plain(value), dtype=object).shape)
+            astray = len(nodes) in (
+                value.shape if hasattr(value, "shape") else np.asarray(as_plain(value), dtype=object).shape
+            )
         if astray:
             raise ValueError(
                 f"{where}, argument {key!r}: the arguments {', '.join(map(repr, moving))} name the same {len(nodes)} nodes in different orders and are laid out on one, their names sorted, and this argument has an axis of that length that does not name them, so it would be paired with them by position. "

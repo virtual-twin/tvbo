@@ -15,14 +15,14 @@ from tvbo.specify.records import as_list
 def declared_sources(study) -> tuple[set, set]:
     """The analysis names and experiment ids the study declares, which a reference reading a run must name one of (:func:`undeclared_source`)."""
     from tvbo.specify.elaboration.analyses import analysis_name, study_analyses
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     return {analysis_name(a) for a in study_analyses(study)}, {experiment_id(e.id) for e in as_list(study.experiments)}
 
 
 def undeclared_source(study, used, declared: tuple[set, set] | None = None) -> str | None:
     """Why the reference *used* names nothing the study declares: an analysis or an experiment it does not declare; None where it names a declared one, an ``iri`` or a cohort. *declared* is the study's :func:`declared_sources`, where the caller holds them already."""
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     analyses, experiments = declared_sources(study) if declared is None else declared
     if used.analysis is not None and str(used.analysis) not in analyses:
@@ -74,8 +74,8 @@ def result_dependencies(experiment, source_file=None, refs=None) -> list[str]:
 
 
 def reference_experiment(ref, source_file=None) -> str | None:
-    """The identifier of the experiment of this study whose result a ``used:`` reference reads: its ``experiment``, its bare id when it is spelled as a token (``exp-30`` reads ``30``), or an ``iri`` whose last segment is an experiment token (``exp-30``, ``exp30``, ``30``), as :func:`tvbo.specify.sources.dataref.locate_container` reads it; ``None`` for any other reference, so a curated or dataset iri that merely contains digits names no experiment, and for an ``iri`` of another study (:func:`of_another_study`), whose experiment numbers are that study's own."""
-    from tvbo.specify.sources.dataref import experiment_id
+    """The identifier of the experiment of this study whose result a ``used:`` reference reads: its ``experiment``, its bare id when it is spelled as a token (``exp-30`` reads ``30``), or an ``iri`` whose last segment is an experiment token (``exp-30``, ``exp30``, ``30``), as :func:`tvbo.specify.sources.containers.locate_container` reads it; ``None`` for any other reference, so a curated or dataset iri that merely contains digits names no experiment, and for an ``iri`` of another study (:func:`of_another_study`), whose experiment numbers are that study's own."""
+    from tvbo.specify.sources.references import experiment_id
 
     named = getattr(ref, "experiment", None)
     if named is not None:
@@ -86,7 +86,7 @@ def reference_experiment(ref, source_file=None) -> str | None:
 
 def of_another_study(ref, source_file) -> bool:
     """Whether *ref* is an ``iri`` scoped to a study other than the one *source_file* belongs to (``tvbo:exp/<study>/exp-3``, ``tvbo:ana/<study>/<name>``). Without *source_file*, or outside a study, a scoped ``iri`` is taken as this study's."""
-    from tvbo.specify.sources.dataref import iri_scope
+    from tvbo.specify.sources.references import iri_scope
 
     owner = iri_scope(getattr(ref, "iri", None))[1]
     home = _study_names(str(Path(source_file).resolve().parent)) if owner is not None and source_file else None
@@ -159,7 +159,7 @@ def experiment_ids(exp: Any) -> set[str]:
 
     Shared by ``tvbo run`` and ``tvbo workflow`` so ``--experiment`` matches the same way in both.
     """
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     spellings = {
         getattr(exp, "key", None),
@@ -172,7 +172,7 @@ def experiment_ids(exp: Any) -> set[str]:
 
 def experiment_owner(records: list):
     """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``)."""
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     owners: dict[str, int] = {}
     ids = [{str(getattr(record, "id", ""))} - {""} for record in records]

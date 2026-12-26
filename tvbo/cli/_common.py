@@ -222,11 +222,11 @@ def die(msg: str, code: int = 1) -> None:
 
 @contextmanager
 def fatal():
-    """Report a :class:`tvbo.run.study.StudyRunError` raised inside the block through :func:`die`.
+    """Report a :class:`tvbo.run.study.errors.StudyRunError` raised inside the block through :func:`die`.
 
     The library never exits the process, so the Python API sees an exception rather than ``typer.Exit``; this is where the command line turns that refusal into its error line and exit code 1. Every other exception propagates untouched.
     """
-    from tvbo.run.study import StudyRunError
+    from tvbo.run.study.errors import StudyRunError
 
     try:
         yield

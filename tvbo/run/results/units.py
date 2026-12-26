@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.units.declared import _members, _unit, analysis_units, experiment_units
+from tvbo.specify.units.declared import analysis_units, experiment_units, members, stated_unit
 
 
 def named_unit(units: dict, name: str) -> str | None:
@@ -34,7 +34,7 @@ def with_units(dataset, units: dict):
 def declaring_container(container, study) -> Path:
     """The path that tells which declaration answers for *container*: its own where it is on disk or in a study, else the container of the same experiment or analysis in the study that holds *study*, as for the path a workflow kit's rule will write, which lies in no study."""
     from tvbo.explore.database import stem_entities
-    from tvbo.specify.sources.dataref import AmbiguousContainerError, locate_exp_container
+    from tvbo.specify.sources.containers import AmbiguousContainerError, locate_exp_container
     from tvbo.specify.sources.study_layout import study_path, study_root
 
     path = Path(container)
@@ -70,11 +70,11 @@ def _declared(container: Path) -> tuple[str, dict] | None:
     """``("experiment" | "analysis", its declaration)`` for what the study around *container* names it after, or ``None`` when the container is in no study or no recipe of it declares one of that name. The study is the nearest dataset above it with a recipe, since a results directory is a dataset of its own."""
     from tvbo.explore.database import stem_entities
     from tvbo.specify.sources.bids import entity_label
-    from tvbo.specify.sources.dataref import analysis_container_path
-    from tvbo.specify.sources.study_layout import _study_roots
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_roots
 
     try:
-        recipes = next(filter(None, map(_recipes, _study_roots(container))), [])
+        recipes = next(filter(None, map(_recipes, study_roots(container))), [])
     except FileNotFoundError:
         return None
     label = stem_entities(container.stem).get("exp")
@@ -82,7 +82,7 @@ def _declared(container: Path) -> tuple[str, dict] | None:
         for experiment in as_list(recipe.get("experiments")):
             if label is not None and isinstance(experiment, dict) and entity_label("exp", experiment.get("id")) == label:
                 return "experiment", experiment
-        for name, analysis in _members(recipe, "analyses").items():
+        for name, analysis in members(recipe, "analyses").items():
             if analysis_container_path(container.parent, name).name == container.name:
                 return "analysis", analysis
     return None
@@ -91,7 +91,7 @@ def _declared(container: Path) -> tuple[str, dict] | None:
 @lru_cache(maxsize=256)
 def _declared_units(container: str) -> dict:
     """``{name: unit}`` the study declares for what *container* holds: an experiment's from the recipe its run was frozen as with the study's own declaration over it, so a unit stated since the run counts, and an analysis's from its ``units``."""
-    from tvbo.specify.sources.dataref import result_record
+    from tvbo.specify.sources.result_records import result_record
 
     path = Path(container)
     kind, declaration = _declared(path) or (None, {})
@@ -117,11 +117,11 @@ def _stored_units(container: str, _modified: int) -> dict:
 
 def _inputs(container: Path) -> list[Path]:
     """The containers beside *container* that the analysis which wrote it reads through its arguments."""
-    from tvbo.specify.sources.dataref import analysis_container_path, locate_exp_container
+    from tvbo.specify.sources.containers import analysis_container_path, locate_exp_container
 
     kind, declaration = _declared(container) or (None, {})
     found = []
-    for argument in _members(declaration, "arguments").values() if kind == "analysis" else ():
+    for argument in members(declaration, "arguments").values() if kind == "analysis" else ():
         used = slot_of(argument, "used")
         experiment, analysis = slot_of(used, "experiment"), slot_of(used, "analysis")
         if analysis is not None:
@@ -162,7 +162,7 @@ def declared_value(container, name: str) -> tuple[float, str | None]:
     Raises:
         ValueError: If that recipe declares no number under *name*.
     """
-    from tvbo.specify.sources.dataref import result_record
+    from tvbo.specify.sources.result_records import result_record
 
     recipe = result_record(container)
     if recipe is None:
@@ -171,9 +171,9 @@ def declared_value(container, name: str) -> tuple[float, str | None]:
     owner, _, parameter = str(name).rpartition(".")
     holders = [recipe.get("dynamics"), recipe.get("network")]
     if owner:
-        holders = [_members(recipe, "events").get(owner), _members(recipe.get("network"), "coupling").get(owner)]
+        holders = [members(recipe, "events").get(owner), members(recipe.get("network"), "coupling").get(owner)]
     for holder in holders:
-        declared = _members(holder, "parameters").get(parameter)
+        declared = members(holder, "parameters").get(parameter)
         if declared is not None and isinstance(value := slot_of(declared, "value"), (int, float)):
-            return float(value), _unit(declared)
+            return float(value), stated_unit(declared)
     raise ValueError(f"the recipe of {Path(container).name} declares no number for a parameter {name!r}")

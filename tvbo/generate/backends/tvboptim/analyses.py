@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from tvbo.generate.backends.tvboptim.axes import _ANALYSIS_OUTPUTS
+from tvbo.generate.backends.tvboptim.axes import ANALYSIS_OUTPUTS
 from tvbo.generate.backends.tvboptim.keypaths import parameter_keypath
 from tvbo.generate.backends.tvboptim.literals import set_literal
 
@@ -310,7 +310,7 @@ def render_analysis_observations(
             if access:
                 lines.append(f"_le_cfg = eqx.tree_at(lambda _c: _c.{access}, _le_cfg, state.{access})")
             lines.append(
-                f"{', '.join(f'obs.{name}{suffix}' for suffix in _ANALYSIS_OUTPUTS['lyapunov'])} = benettin_spectrum_and_vectors(_le_solve, _le_cfg, t={seg}, n={n}, k={k})"
+                f"{', '.join(f'obs.{name}{suffix}' for suffix in ANALYSIS_OUTPUTS['lyapunov'])} = benettin_spectrum_and_vectors(_le_solve, _le_cfg, t={seg}, n={n}, k={k})"
             )
         elif atype == "gradient":
             mode = params["mode"]

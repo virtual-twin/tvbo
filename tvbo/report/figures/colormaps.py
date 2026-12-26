@@ -92,9 +92,9 @@ def resolve(name):
     import matplotlib
 
     if isinstance(name, list):
-        from tvbo.report.plot.palette import _as_colormap
+        from tvbo.report.plot.palette import colormap_from
 
-        return _as_colormap(name, "colormap")
+        return colormap_from(name, "colormap")
     if not isinstance(name, str) or (name not in TABLES and name in matplotlib.colormaps):
         return name
     if name not in _CACHE:

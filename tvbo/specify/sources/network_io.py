@@ -29,8 +29,8 @@ SCHEMA_VERSION = "tvb-datamodel/0.7.0"
 from tvbo.specify.sources.matrix_io import (
     MESH_FIELDS,
     LazyArrayStore,
-    _create_ds,
     auto_format,
+    create_ds,
     csv_link_slots,
     declared_arrays,
     edge_name,
@@ -294,9 +294,9 @@ def _write_nodes(store, network, carried: dict):
         if len(parts) == 2:
             grp_path, ds_name = parts
             grp = store.require_group(grp_path)
-            _create_ds(grp, ds_name, data=np.asarray(data, dtype="int32"))
+            create_ds(grp, ds_name, data=np.asarray(data, dtype="int32"))
         else:
-            _create_ds(store, key, data=np.asarray(data, dtype="int32"))
+            create_ds(store, key, data=np.asarray(data, dtype="int32"))
 
     # Node coordinates: prefer explicit Node.position (only when EVERY node has one — a partial list would misalign with node order). Otherwise fall back to network.get_centers(), which resolves centres from the atlas or by region-label mapping (e.g. DesikanKilliany), so BIDS connectomes without inline positions still ship coordinates in the companion file.
     nodes = getattr(network, "nodes", None) or []
@@ -314,7 +314,7 @@ def _write_nodes(store, network, carried: dict):
         import numpy as _np
 
         grp = store.require_group("nodes")
-        _create_ds(
+        create_ds(
             grp,
             "coordinates",
             data=_np.array(coords, dtype="float32"),
@@ -324,7 +324,7 @@ def _write_nodes(store, network, carried: dict):
     # `written` holds what was ACTUALLY emitted, so a dataset with no in-memory value is carried across from the source rather than silently dropped.
     for key in (k for k in carried if k not in written and k not in MESH_FIELDS):
         group, _, name = key.rpartition("/")
-        _create_ds(store.require_group(group) if group else store, name, data=carried[key])
+        create_ds(store.require_group(group) if group else store, name, data=carried[key])
 
 
 def _write_companion(store, network, meta: dict, arrays: dict, edge_params: dict, carried: dict):
@@ -354,17 +354,17 @@ def _write_mesh(store, record: dict | None, carried: dict):
                 mesh_grp.attrs[key] = json.loads(json.dumps(record[key]))  # h5py refuses a str subclass
 
     v = _np.asarray(vertices, dtype="float32")
-    _create_ds(mesh_grp, "vertices", data=v, chunks=(min(v.shape[0], 4096), 3), compression="gzip")
+    create_ds(mesh_grp, "vertices", data=v, chunks=(min(v.shape[0], 4096), 3), compression="gzip")
 
     elements = carried.get("mesh/elements")
     if elements is not None:
         e = _np.asarray(elements, dtype="int32")
-        _create_ds(mesh_grp, "elements", data=e, chunks=(min(e.shape[0], 4096), e.shape[1]), compression="gzip")
+        create_ds(mesh_grp, "elements", data=e, chunks=(min(e.shape[0], 4096), e.shape[1]), compression="gzip")
 
     normals = carried.get("mesh/normals")
     if normals is not None:
         n = _np.asarray(normals, dtype="float32")
-        _create_ds(mesh_grp, "normals", data=n, chunks=(min(n.shape[0], 4096), 3), compression="gzip")
+        create_ds(mesh_grp, "normals", data=n, chunks=(min(n.shape[0], 4096), 3), compression="gzip")
 
 
 def _csv_entities(path: str) -> list[str]:
@@ -392,7 +392,7 @@ def _write_csv_arrays(
     import h5py
     from scipy import sparse
 
-    from tvbo.specify.sources.matrix_io import PCONN_SUFFIX, _read_values, read_matrix, write_csv_array, write_pconn
+    from tvbo.specify.sources.matrix_io import PCONN_SUFFIX, read_dataset_values, read_matrix, write_csv_array, write_pconn
 
     held = {}
     with h5py.File(io.BytesIO(), "w") as f:
@@ -402,7 +402,7 @@ def _write_csv_arrays(
             if isinstance(node, h5py.Group) and "format" in node.attrs:
                 held[path] = read_matrix(node)
             elif isinstance(node, h5py.Dataset) and "format" not in node.parent.attrs:
-                held[path] = _read_values(node)
+                held[path] = read_dataset_values(node)
 
         f.visititems(collect)
     nodes = network.nodes or []
@@ -565,7 +565,7 @@ def _refuse_unholdable(network, sidecar_path: Path, binary_format: str, arrays: 
 
 
 def _as_stored(value, binary_format: str):
-    """*value* as *binary_format* stores it: a text array (``<U``) as h5py's UTF-8 string type in HDF5 and in CSV, whose arrays pass through HDF5, which :func:`~tvbo.specify.sources.matrix_io._read_values` reads back as text; a mapping of arrays, as the edge parameters of each layer are held, with each array so; any other array as it is."""
+    """*value* as *binary_format* stores it: a text array (``<U``) as h5py's UTF-8 string type in HDF5 and in CSV, whose arrays pass through HDF5, which :func:`~tvbo.specify.sources.matrix_io.read_dataset_values` reads back as text; a mapping of arrays, as the edge parameters of each layer are held, with each array so; any other array as it is."""
     if isinstance(value, dict):
         return {key: _as_stored(item, binary_format) for key, item in value.items()}
     if binary_format == "zarr" or value.dtype.kind != "U":
@@ -678,27 +678,27 @@ def write_embedded_metadata(companion_path, meta: dict) -> None:
 
 def _companion_store(path, mode: str = "r"):
     """The store on ``path``, or ``None`` for a path in no array format, which a sidecar path is; a write mode on a format tvbo does not write is refused by name."""
-    from tvbo.specify.sources.array_formats import _ARRAY_FORMATS, array_format_for
+    from tvbo.specify.sources.array_formats import ARRAY_FORMATS, array_format_for
 
     try:
         fmt = array_format_for(path)
     except ValueError:
         return None
     if mode != "r" and not fmt.writes:
-        written = [f.key for f in _ARRAY_FORMATS.values() if f.writes] + ["csv", "pconn"]  # companions written per array
+        written = [f.key for f in ARRAY_FORMATS.values() if f.writes] + ["csv", "pconn"]  # companions written per array
         raise ValueError(f"tvbo writes {', '.join(written[:-1])} and {written[-1]} companions, not {fmt.key!r} ({path}).")
     return fmt.store(path, mode=mode)
 
 
 def _name_files_from(sidecar: Path, meta: dict) -> None:
-    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.matrix_io.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.methods.network.sources._reference_from``), which is how every reader of a sidecar takes a companion to be named."""
+    """Replace each BIDS URI among the files the sidecar *meta* names, its ``data_file`` and the file of each array that has its own (:func:`~tvbo.specify.sources.matrix_io.file_slots`), by the name a record beside *sidecar* gives that file (``tvbo.specify.methods.network.sources.reference_from``), which is how every reader of a sidecar takes a companion to be named."""
     for record, slot in file_slots(meta):
         name = record.get(slot)
         if isinstance(name, str) and name.startswith("bids:"):
-            from tvbo.specify.methods.network.sources import _reference_from
+            from tvbo.specify.methods.network.sources import reference_from
             from tvbo.specify.sources.bids import bids_uri_path  # deferred: the BIDS adapter is slow to import
 
-            record[slot] = _reference_from(sidecar.resolve().parent, bids_uri_path(name, sidecar))
+            record[slot] = reference_from(sidecar.resolve().parent, bids_uri_path(name, sidecar))
 
 
 def load_declared_network(path):
@@ -733,7 +733,7 @@ def load_network(path):
     - **sidecar + companion** — a ``.yaml``/``.json`` metadata file whose ``data_file`` names the binary, by its path from the sidecar or, in a BIDS dataset, by BIDS URI (:func:`_name_files_from`);
     - **single self-describing file** — a ``.h5``/``.zarr`` carrying its own sidecar in the ``metadata`` root attribute (see :data:`EMBEDDED_METADATA_ATTR`). The file is its own array store, so one path is the whole Network.
 
-    A sidecar whose ``data_file`` names another network's sidecar (:data:`~tvbo.specify.sources.dataref.NETWORK_SIDECARS`), as the dump of a curated network does, is no companion: that network is read as a ``data_file`` network reads it (``Network._resolve_from_data_file``), so the two readers of the slot agree. A sidecar that names itself is refused. A sidecar whose ``iri`` names a curated network is read from that network, as a recipe's ``iri`` is, and one beside a ``data_file`` is refused naming both.
+    A sidecar whose ``data_file`` names another network's sidecar (:data:`~tvbo.specify.sources.files.NETWORK_SIDECARS`), as the dump of a curated network does, is no companion: that network is read as a ``data_file`` network reads it (``Network._resolve_from_data_file``), so the two readers of the slot agree. A sidecar that names itself is refused. A sidecar whose ``iri`` names a curated network is read from that network, as a recipe's ``iri`` is, and one beside a ``data_file`` is refused naming both.
 
     Arrays are NOT loaded into memory. A LazyArrayStore is attached that loads arrays on first access (e.g., net.matrix("weight")).
 
@@ -748,7 +748,7 @@ def load_network(path):
         Fully constructed tvbo.Network with lazy array references.
     """
     from tvbo.specify.datamodel import Network
-    from tvbo.specify.sources.dataref import NETWORK_SIDECARS
+    from tvbo.specify.sources.files import NETWORK_SIDECARS
     from tvbo.specify.sources.origin import loading_from
 
     path = Path(path)
@@ -849,9 +849,9 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     sidecar_ext = ".json" if sidecar_format == "json" else ".yaml"
     sidecar_path = yaml_path.with_suffix(sidecar_ext)
 
-    from tvbo.specify.methods.network.layers import _read_held, _unheld_weight
+    from tvbo.specify.methods.network.layers import read_held, unheld_weight
 
-    # Every edge matrix, resident or still in the source companion (the resident one wins), keyed by edge name for the writer. Read under one open handle, and read BEFORE the companion is opened for writing: a save onto the network's own companion truncates it, and everything still lazy would be gone. A layer declared with `used:` is never read from the companion, under any spelling of its name: once frozen the companion holds no matrix for it, and its value is the one its binding read, if any. A layer the companion holds is read, and an error reading it is raised (`_read_held`); a declared layer it does not hold is carried as in memory, declared and with no matrix, except a weight with nothing in memory either, which is refused below as `matrix()` refuses it.
+    # Every edge matrix, resident or still in the source companion (the resident one wins), keyed by edge name for the writer. Read under one open handle, and read BEFORE the companion is opened for writing: a save onto the network's own companion truncates it, and everything still lazy would be gone. A layer declared with `used:` is never read from the companion, under any spelling of its name: once frozen the companion holds no matrix for it, and its value is the one its binding read, if any. A layer the companion holds is read, and an error reading it is raised (`read_held`); a declared layer it does not hold is carried as in memory, declared and with no matrix, except a weight with nothing in memory either, which is refused below as `matrix()` refuses it.
     store = getattr(network, "_store", None)
     arrays, unheld = {}, []
     with store if hasattr(store, "__enter__") else nullcontext():
@@ -859,7 +859,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
             if network.sources_layer(name):
                 continue
             if name in store:
-                arrays[name] = _read_held(store, name)
+                arrays[name] = read_held(store, name)
             else:
                 unheld.append(name)
         edge_params = network.edge_parameter_arrays() if hasattr(network, "edge_parameter_arrays") else {}
@@ -871,21 +871,21 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
     # Save the generic `weight`/`length` keys under the edges the network declares for them — see this function's docstring.
     primary = str(network.primary_weight or "weight")
     if arrays:
-        from tvbo.specify.methods.network.names import _LENGTH_MEASURES
+        from tvbo.specify.methods.network.names import LENGTH_MEASURES
 
         names = [edge_name(te) for te in template_edges(meta.get("edges", []))]
         nameset = set(names)
         if "weight" in arrays and primary not in arrays:
             arrays[primary] = arrays.pop("weight")
         if "length" in arrays and "length" not in nameset:
-            l_name = next((nm for nm in names if nm.lower() in _LENGTH_MEASURES), None)
+            l_name = next((nm for nm in names if nm.lower() in LENGTH_MEASURES), None)
             if l_name and l_name != "length":
                 arrays[l_name] = arrays.pop("length")
 
     if unheld:
         missing = next((name for name in unheld if name.lower() in {"weight", primary.lower()} and name not in arrays), None)
         if missing is not None:
-            raise _unheld_weight(missing, store)
+            raise unheld_weight(missing, store)
 
     unread = network.unread_sourced_layers() if hasattr(network, "unread_sourced_layers") else []
     for name in unread:

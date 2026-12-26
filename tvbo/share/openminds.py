@@ -49,7 +49,7 @@ def _openminds():
 def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str | os.PathLike | None = None) -> dict:
     """The openMINDS graph of the runs *owner* recorded, as JSON-LD, also written to *filepath* when given.
 
-    *owner* is a ``SimulationStudy``, whose graph holds the runs of every study of its tree and one ``WorkflowExecution`` with them all as stages, configured by the study document, or a ``SimulationExperiment``, whose graph holds its own runs: of the experiment as its file declares it, or, for one loaded from the sidecar of a container, of the run that wrote it. Each study's runs are read where ``tvbo run`` puts them (:func:`tvbo.run.study.run_tree`); *results* is the directory the runs wrote into when they were redirected, as ``tvbo run -o`` or the results directory of ``SimulationStudy.run(root=...)``. Paths in the graph are relative to the directory of *filepath*, or of the document the runs followed when the graph is not written, so a graph file is read back from wherever it was written.
+    *owner* is a ``SimulationStudy``, whose graph holds the runs of every study of its tree and one ``WorkflowExecution`` with them all as stages, configured by the study document, or a ``SimulationExperiment``, whose graph holds its own runs: of the experiment as its file declares it, or, for one loaded from the sidecar of a container, of the run that wrote it. Each study's runs are read where ``tvbo run`` puts them (:func:`tvbo.run.study.run.run_tree`); *results* is the directory the runs wrote into when they were redirected, as ``tvbo run -o`` or the results directory of ``SimulationStudy.run(root=...)``. Paths in the graph are relative to the directory of *filepath*, or of the document the runs followed when the graph is not written, so a graph file is read back from wherever it was written.
 
     Raises:
         ValueError: *owner* was not loaded from a file, has no recorded run, its document no longer declares what a run ran, or its graph does not validate against openMINDS.
@@ -124,8 +124,9 @@ class _Run:
 
 
 def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]:
-    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(results directory, document)`` once per place, *owner*'s first, then, for a study, each nested study's where :func:`tvbo.run.study.run_tree` ran it (:func:`tvbo.run.study.nested_places`): below the root *results* belongs to, or, where it holds no results of any of them, as under ``tvbo run -o``, which moves *owner*'s own results alone, each in its own directory."""
-    from tvbo.run.study import nested_places, results_root
+    """Where the runs of *owner*, loaded from *spec*, are recorded: ``(results directory, document)`` once per place, *owner*'s first, then, for a study, each nested study's where :func:`tvbo.run.study.run.run_tree` ran it (:func:`tvbo.run.study.run.nested_places`): below the root *results* belongs to, or, where it holds no results of any of them, as under ``tvbo run -o``, which moves *owner*'s own results alone, each in its own directory."""
+    from tvbo.run.study.options import results_root
+    from tvbo.run.study.run import nested_places
     from tvbo.specify.sources.study_layout import role_root
 
     base = role_root("results", Path(results).resolve()) if results is not None else None
@@ -138,8 +139,8 @@ def _sources(owner, spec: Path, results, study: bool) -> list[tuple[Path, Path]]
 
 
 def _recorded_as(experiment):
-    """Whether a run IRI names *experiment*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
-    from tvbo.run.study import experiment_iri
+    """Whether a run IRI names *experiment*, as a predicate on the IRI: the experiment's own IRI (:func:`tvbo.run.study.recording.experiment_iri`) for one taken from a study, and for one in a file of its own that IRI under any study name, since a workflow kit written anew may state another name than the runs it already holds are recorded under."""
+    from tvbo.run.study.recording import experiment_iri
 
     if study := getattr(experiment, "_study_id", None):
         own = experiment_iri(study, experiment)
@@ -175,7 +176,7 @@ def _runs(sources: list, is_own, what: str, spec: Path) -> list[_Run]:
         ValueError: No run was recorded; the message names what the records there followed instead, and where runs sampled with ``--limit`` went.
     """
     from tvbo.run.provenance import placed, read_records
-    from tvbo.run.study import sampled_roots
+    from tvbo.run.study.options import sampled_roots
 
     runs, others, unplanned, unrecorded = [], set(), set(), set()
     documents: dict[Path, set[Path]] = {}
@@ -236,7 +237,7 @@ def _verify(runs: list[_Run], spec: Path) -> None:
     """
     from tvbo.run.provenance import experiment_digest
     from tvbo.run.study_manifest import container_problems
-    from tvbo.specify.sources.dataref import iri_scope
+    from tvbo.specify.sources.references import iri_scope
 
     documents: dict[Path, Any] = {}
     containers: dict[tuple, dict[str, str | None]] = {}
@@ -291,7 +292,7 @@ def _computations(runs: list[_Run], frame: Path) -> list:
         ValueError: Two runs have one IRI, as those of two studies of a tree that go by the same name do, so the graph would hold only one of them.
     """
     from tvbo.run.provenance import digest_of
-    from tvbo.specify.sources.dataref import iri_scope
+    from tvbo.specify.sources.references import iri_scope
 
     computation = _openminds().v5.computation
     environments: dict[tuple, Any] = {}
@@ -469,7 +470,8 @@ def _study(nodes: list, root):
 def _experiment(nodes: list, root, run: str | None):
     """The ``SimulationExperiment`` the ``Simulation`` labelled *run* among *nodes* ran, or that every one ran when *run* is ``None``: the experiment its run IRI names, as the document it followed declares it, once the digest each run recorded shows it is the experiment that ran (:func:`tvbo.run.provenance.experiment_digest`)."""
     from tvbo.run.provenance import experiment_digest
-    from tvbo.specify.sources.dataref import iri_scope, result_record
+    from tvbo.specify.sources.references import iri_scope
+    from tvbo.specify.sources.result_records import result_record
 
     simulations = [node for node in nodes if isinstance(node, _openminds().v5.computation.Simulation)]
     chosen = [node for node in simulations if run is None or node.lookup_label == run]
@@ -512,8 +514,8 @@ def _load(path: Path):
 
 
 def _declaring_study(held, path: Path, study: str):
-    """The study of the tree *held*, loaded from *path*, that run IRIs call *study* (:func:`tvbo.run.study.study_id`)."""
-    from tvbo.run.study import study_id
+    """The study of the tree *held*, loaded from *path*, that run IRIs call *study* (:func:`tvbo.run.study.recording.study_id`)."""
+    from tvbo.run.study.recording import study_id
 
     tree = held.walk_studies() if hasattr(held, "walk_studies") else []
     owner = next(
@@ -526,7 +528,7 @@ def _declaring_study(held, path: Path, study: str):
 
 def _declared_experiment(held, path: Path, study: str, experiment: str):
     """Experiment *experiment* (``exp-<id>``) of the study run IRIs call *study*, as *held*, loaded from *path*, declares it: *held* itself when it is an experiment, else that study's experiment."""
-    from tvbo.specify.sources.dataref import experiment_id
+    from tvbo.specify.sources.references import experiment_id
 
     if not hasattr(held, "walk_studies"):
         return held

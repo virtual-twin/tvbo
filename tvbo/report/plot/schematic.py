@@ -47,10 +47,10 @@ def _synapse_colors(overrides=None) -> dict:
     from matplotlib.colors import to_rgba
 
     from tvbo.report.plot import palette
-    from tvbo.report.plot.lifecycle import _mix
+    from tvbo.report.plot.lifecycle import mix
 
     ground = palette.background() if to_rgba(palette.background())[3] else "white"
-    return {synapse: _mix(ground, palette.ink(), tone) for synapse, tone in SYNAPSE_TONES.items()} | (overrides or {})
+    return {synapse: mix(ground, palette.ink(), tone) for synapse, tone in SYNAPSE_TONES.items()} | (overrides or {})
 
 
 @dataclass

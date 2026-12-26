@@ -5,15 +5,15 @@ from sympy import S
 from sympy.printing import StrPrinter
 from sympy.printing.pycode import PythonCodePrinter as _PythonCodePrinter
 
-from tvbo.generate.printing.array_names import _MODULE_ARRAY_FUNCTIONS, ARRAY_FUNCTION_MAPPINGS, _qualify
-from tvbo.generate.printing.arrays import _ArrayFunctionPrinterMixin, _ElementwiseLogicMixin
-from tvbo.generate.printing.reserved import _PythonKeywordsMixin
+from tvbo.generate.printing.array_names import ARRAY_FUNCTION_MAPPINGS, MODULE_ARRAY_FUNCTIONS, qualify
+from tvbo.generate.printing.arrays import ArrayFunctionPrinterMixin, ElementwiseLogicMixin
+from tvbo.generate.printing.reserved import PythonKeywordsMixin
 
 
-class NumPyPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.NumPyPrinter):
+class NumPyPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinterMixin, spn.NumPyPrinter):
     """NumPy code printer for TVBO symbolic expressions.
 
-    Extends SymPy's `NumPyPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["numpy"]` and the backend-abstracted array primitives supplied by `_ArrayFunctionPrinterMixin`. Known functions and constants are module-qualified with `module`, and `erf`/`erfc` are routed to `scipy.special`.
+    Extends SymPy's `NumPyPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["numpy"]` and the backend-abstracted array primitives supplied by `ArrayFunctionPrinterMixin`. Known functions and constants are module-qualified with `module`, and `erf`/`erfc` are routed to `scipy.special`.
 
     Args:
         settings: Printer settings forwarded to the SymPy base printer.
@@ -22,24 +22,24 @@ class NumPyPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionP
 
     def __init__(self, settings=None, module="np"):
         self._module = module
-        self._kf = _qualify(module, spn._known_functions_numpy)
-        self._kc = _qualify(module, spn._known_constants_numpy)
+        self._kf = qualify(module, spn._known_functions_numpy)
+        self._kc = qualify(module, spn._known_constants_numpy)
 
         self._kf.update({"erfc": "scipy.special.erfc"})
         self._kf.update({"erf": "scipy.special.erf"})
         super().__init__(settings=settings)
-        self.known_functions.update(_qualify(module, _MODULE_ARRAY_FUNCTIONS))
+        self.known_functions.update(qualify(module, MODULE_ARRAY_FUNCTIONS))
 
     def _module_format(self, fqn, register=True):
         """Drop the separator SymPy leaves behind when this printer has no module.
 
-        SymPy builds some of its own names as ``self._module + ".sqrt"``, which for a module-less printer is the unparseable ``.sqrt``. Declared here rather than on ``_ArrayFunctionPrinterMixin``: that mixin also serves the Julia printers, whose base has no ``_module_format`` to delegate to, so the override would be a latent ``AttributeError`` there. A no-op for any printer that does have a module.
+        SymPy builds some of its own names as ``self._module + ".sqrt"``, which for a module-less printer is the unparseable ``.sqrt``. Declared here rather than on ``ArrayFunctionPrinterMixin``: that mixin also serves the Julia printers, whose base has no ``_module_format`` to delegate to, so the override would be a latent ``AttributeError`` there. A no-op for any printer that does have a module.
         """
         formatted = super()._module_format(fqn, register)
         return formatted[1:] if not self._module and formatted.startswith(".") else formatted
 
 
-class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPrinterMixin, spn.JaxPrinter):
+class JaxPrinter(PythonKeywordsMixin, ElementwiseLogicMixin, ArrayFunctionPrinterMixin, spn.JaxPrinter):
     """JAX code printer for TVBO symbolic expressions.
 
     Extends SymPy's `JaxPrinter` with the array-function vocabulary from `ARRAY_FUNCTION_MAPPINGS["jax"]` and the mixin's array primitives, routing `erf`/`erfc`/`gamma` to `jsp.special`, where they take traced values. When broadcasting inference is enabled it analyzes the index usage of indexed subexpressions to insert explicit axes so that `jnp` operations broadcast correctly.
@@ -51,14 +51,14 @@ class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPri
 
     def __init__(self, settings=None, module="jnp"):
         self._module = module
-        self._kf = _qualify(module, spn._known_functions_numpy)
-        self._kc = _qualify(module, spn._known_constants_numpy)
+        self._kf = qualify(module, spn._known_functions_numpy)
+        self._kc = qualify(module, spn._known_constants_numpy)
 
         self._kf.update({"erfc": "jsp.special.erfc"})
         self._kf.update({"erf": "jsp.special.erf"})
         self._kf.update({"gamma": "jsp.special.gamma"})
         super().__init__(settings=settings)
-        self.known_functions.update(_qualify(module, _MODULE_ARRAY_FUNCTIONS))
+        self.known_functions.update(qualify(module, MODULE_ARRAY_FUNCTIONS))
         # Context for broadcasting inference
         self._index_context = None  # Set by top-level print to enable broadcasting
 
@@ -297,7 +297,7 @@ class JaxPrinter(_PythonKeywordsMixin, _ElementwiseLogicMixin, _ArrayFunctionPri
         return f"(lambda _x, _k: (lambda _v: _x[:0] if _v <= {s} else {route})(_x.shape[0] - _k.shape[0] + 1))({X}, {k})"
 
 
-class PythonCodePrinter(_PythonKeywordsMixin, _PythonCodePrinter):
+class PythonCodePrinter(PythonKeywordsMixin, _PythonCodePrinter):
     """Plain-Python code printer for TVBO symbolic expressions.
 
     Extends SymPy's `PythonCodePrinter` to run non-strict (partial printing of unknown constructs) and adds `ceil`, `sign`, and the `ARRAY_FUNCTION_MAPPINGS["python"]` vocabulary. `Piecewise` is rendered as nested conditional expressions and `sign(x)` as an inline comparison, so the output depends only on `math` and the standard library.

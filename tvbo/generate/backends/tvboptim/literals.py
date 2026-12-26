@@ -88,7 +88,7 @@ def format_channel_index(indices: list[int], n_channels: int) -> str:
     return "[" + ", ".join(str(i) for i in indices) + "]"
 
 
-def _shape_ndim(shape_str) -> int:
+def shape_ndim(shape_str) -> int:
     """Rank of a declared parameter shape string, e.g. ``"(n_nodes, n_nodes)"`` → 2.
 
     Counts the comma-separated dimensions inside the parentheses so a graph-shaped (2-D, per-edge) parameter can be told apart from a per-node (1-D) or scalar one.

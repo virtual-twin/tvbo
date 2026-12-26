@@ -85,7 +85,7 @@ def _level_label(level: str) -> str:
     return f"L{_level_number(level)} {maturity()['levels'][level]['name']}"
 
 
-def _theme(theme) -> dict:
+def theme_colours(theme) -> dict:
     """A theme's colours from a ``tvbo:themes/<name>`` IRI, a file path or a mapping, every role it leaves out taken from the default."""
     from tvbo.explore.database import iri_target, resolve_iri
     from tvbo.report.plot import palette
@@ -93,7 +93,7 @@ def _theme(theme) -> dict:
     return palette.load(resolve_iri(theme) if isinstance(theme, str) and iri_target(theme) else theme)
 
 
-def _mix(a: str, b: str, t: float) -> str:
+def mix(a: str, b: str, t: float) -> str:
     """The colour *t* of the way from *a* to *b*."""
     from matplotlib.colors import to_hex, to_rgb
 
@@ -199,9 +199,9 @@ def _icon(stage: str, icons: str, x: float, y: float, size: float, colour: str, 
 
 def _hue(colours: dict, stage: str) -> str:
     """The theme's colour for *stage*: the palette hue its row in ``lifecycle.yaml`` names."""
-    from tvbo.report.plot.palette import _hue as palette_hue
+    from tvbo.report.plot.palette import hue_named
 
-    return palette_hue(str(stages()[stage]["color"]), colours["palette"])
+    return hue_named(str(stages()[stage]["color"]), colours["palette"])
 
 
 def icon(stage: str, theme: str | Path | Mapping = "tvbo:themes/default", *, icons: str = "line", size: int = 24) -> str:
@@ -218,7 +218,7 @@ def icon(stage: str, theme: str | Path | Mapping = "tvbo:themes/default", *, ico
     """
     if stage not in stages():
         raise ValueError(f"{stage!r} is not a lifecycle stage; the stages are {list(stages())}")
-    return _icon(stage, icons, 0, 0, size, _hue(_theme(theme), stage), standalone=True) + "\n"
+    return _icon(stage, icons, 0, 0, size, _hue(theme_colours(theme), stage), standalone=True) + "\n"
 
 
 @cache
@@ -321,10 +321,10 @@ def _band_cells(
             ahead = current is not None and k > order.index(current)
             if focus is not None:
                 focused = focus[0] in (None, b) and focus[1] in (None, stage)
-                tone = hue[stage] if focused else _mix(hue[stage], page, DIMMED)
+                tone = hue[stage] if focused else mix(hue[stage], page, DIMMED)
             else:
                 full = current is None or (b == current and (lit is None or stage in lit))
-                tone = hue[stage] if full else _mix(hue[stage], page, DIMMED if ahead or b == current else PASSED)
+                tone = hue[stage] if full else mix(hue[stage], page, DIMMED if ahead or b == current else PASSED)
             r0, r1 = radii[b]
             width = (a1 - a0 - SUB_GAP_DEG * (max(len(own), 1) - 1)) / max(len(own), 1)
             for i, c in enumerate(own or [{"status": None}]):
@@ -332,7 +332,7 @@ def _band_cells(
                 d = _annulus(b0, b0 + width, r0, r1)
                 status = c["status"]
                 cls = f"bcell band-{b} stage-{stage} status-{str(status).replace(' ', '-')}"
-                paint = f'fill="{_mix(hue[stage], page, DIMMED)}"' if status is None else _status_paint(status, tone, patterns)
+                paint = f'fill="{mix(hue[stage], page, DIMMED)}"' if status is None else _status_paint(status, tone, patterns)
                 out.append(f'<path class="{cls}" {paint} d="{d}"/>')
     return out
 
@@ -369,16 +369,16 @@ def _band_names(radii: dict[str, tuple[float, float]], current: str | None, ink:
     out = []
     for k, b in enumerate(order):
         ahead = current is not None and k > order.index(current)
-        fill = ink if current in (None, b) else _mix(ink, page, 0.6 if ahead else 0.3)
+        fill = ink if current in (None, b) else mix(ink, page, 0.6 if ahead else 0.3)
         out.append(_arc_text(f"band-{b}", _level_label(b), 0.0, level_radius(radii[b]), OPEN_DEG / 2 - 2, "level", fill))
     return out
 
 
 def _palette(theme) -> tuple[dict, str, str, str, dict[str, str]]:
     """A theme's colours, its page and ink, the quiet ink the arrows and briefs take, and each stage's hue."""
-    colours = _theme(theme)
+    colours = theme_colours(theme)
     page, ink = colours["background"], colours["ink"]
-    return colours, page, ink, _mix(ink, page, 0.36), {s: _hue(colours, s) for s in stages()}
+    return colours, page, ink, mix(ink, page, 0.36), {s: _hue(colours, s) for s in stages()}
 
 
 def _frame(
@@ -414,7 +414,7 @@ def _bounds(xs: list[float]) -> tuple[float, float]:
     return min(min(xs), 0.0) - 16, max(max(xs), SIZE) + 16
 
 
-def _document(parts: list[str], view: tuple[float, float, float, float], aria: str, ground: str | None = None) -> str:
+def document(parts: list[str], view: tuple[float, float, float, float], aria: str, ground: str | None = None) -> str:
     """The standalone SVG around *parts*, showing the box *view* as ``(x, y, width, height)`` at its own size, on a page painted in *ground*, or transparent without it."""
     x, y, w, h = view
     at = "".join(f' {k}="{v:.0f}"' for k, v in (("x", x), ("y", y)) if v)
@@ -511,7 +511,7 @@ def wheel(
         view = (left, 0.0, right - left, SIZE)
     listed = ", ".join(f"{i} {stages()[s]['name']}" for i, s in enumerate(order, start=1))
     aria = f"{title}: {listed}; Report loops back to Specify, Share leads to the next Explore" if title else listed
-    return _document(parts, view, aria, page if ground else None)
+    return document(parts, view, aria, page if ground else None)
 
 
 def _table_cells(cells: Iterable[Mapping] | None, bands: list[str]) -> list[dict]:
@@ -580,7 +580,7 @@ def locator(
             f'<text x="{C}" y="{C + 0.36 * size:.1f}" text-anchor="middle" font-family="{FONT}" font-size="{size:.0f}" font-weight="700" fill="{ink}">L{_level_number(level)}</text>'
         )
     r = BAND_OUT + 4
-    return _document(parts, (C - r, C - r, 2 * r, 2 * r), f"Lifecycle and maturity: {where or 'all'}")
+    return document(parts, (C - r, C - r, 2 * r, 2 * r), f"Lifecycle and maturity: {where or 'all'}")
 
 
 def _banded(
@@ -630,4 +630,4 @@ def _banded(
     left, right = _bounds(xs)
     levels = ", ".join(_level_label(b) for b in bands)
     aria = f"{title}: stages {', '.join(stages()[s]['name'] for s in order)}; levels {levels} from the centre outward"
-    return _document(parts, (left, 0.0, right - left, SIZE + KEY_H), aria, page if ground else None)
+    return document(parts, (left, 0.0, right - left, SIZE + KEY_H), aria, page if ground else None)

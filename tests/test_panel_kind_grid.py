@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from matplotlib.artist import Artist
 
-from tvbo.report.figures.panels import _grid_geometry, _resolve_drawable
+from tvbo.report.figures.panels import _grid_geometry, resolve_drawable
 
 
 class _Opt:
@@ -119,7 +119,7 @@ def test_a_rotated_row_label_is_centred_rather_than_right_aligned():
 
 def test_layers_fill_the_grid_one_cell_each_through_the_shared_template():
     panel = _Panel(grid={"nrows": 1, "ncols": 2}, cell=_surface_cell(view="lateral"), layers=[_Layer("a"), _Layer("b")])
-    got = _resolve_drawable(panel, "p", Path("."))
+    got = resolve_drawable(panel, "p", Path("."))
     assert len(got["insets"]) == 2
     assert all(c["kind"] == "surface" for c in got["insets"])
     assert all(c["ctx"]["opts"]["view"] == "lateral" for c in got["insets"])
@@ -129,12 +129,12 @@ def test_layers_fill_the_grid_one_cell_each_through_the_shared_template():
 def test_a_declared_title_heads_the_grid():
     """A grid turns its own axes off to frame the cells, and the heading it declares is still drawn above them."""
     panel = _Panel(cell=_surface_cell(), layers=[_Layer("a")], title="Fitted drive")
-    assert _resolve_drawable(panel, "m", Path("."))["title"] == "Fitted drive"
+    assert resolve_drawable(panel, "m", Path("."))["title"] == "Fitted drive"
 
 
 def test_a_grid_draws_nothing_itself_so_its_layers_are_not_drawn_twice():
     panel = _Panel(grid={"ncols": 1}, cell=_surface_cell(), layers=[_Layer("a")])
-    assert _resolve_drawable(panel, "p", Path("."))["layers"] == []
+    assert resolve_drawable(panel, "p", Path("."))["layers"] == []
 
 
 def test_declared_cells_may_differ_and_are_merged_over_the_template():
@@ -144,7 +144,7 @@ def test_declared_cells_may_differ_and_are_merged_over_the_template():
         cell=_surface_cell(view="lateral"),
         cells=[_Cell(kind="surface", surface={"color": "w"}), _Cell(kind="surface", layers=[_Layer("a")])],
     )
-    cells = _resolve_drawable(panel, "p", Path("."))["insets"]
+    cells = resolve_drawable(panel, "p", Path("."))["insets"]
     assert cells[0]["ctx"]["opts"] == {"mesh": "m.npz", "view": "lateral", "color": "w"}
     assert not cells[0]["layers"] and cells[1]["layers"]
 
@@ -156,7 +156,7 @@ def test_a_row_scoped_opt_is_declared_once_for_the_row():
         cell=_surface_cell(),
         layers=[_Layer(str(i)) for i in range(4)],
     )
-    views = [c["ctx"]["opts"]["view"] for c in _resolve_drawable(panel, "p", Path("."))["insets"]]
+    views = [c["ctx"]["opts"]["view"] for c in resolve_drawable(panel, "p", Path("."))["insets"]]
     assert views == ["lateral", "lateral", "medial", "medial"]
 
 
@@ -167,24 +167,24 @@ def test_a_column_scoped_opt_advances_across_instead_of_down():
         cell=_surface_cell(),
         layers=[_Layer(str(i)) for i in range(4)],
     )
-    maps = [c["ctx"]["opts"]["cmap"] for c in _resolve_drawable(panel, "p", Path("."))["insets"]]
+    maps = [c["ctx"]["opts"]["cmap"] for c in resolve_drawable(panel, "p", Path("."))["insets"]]
     assert maps == ["viridis", "seismic", "viridis", "seismic"]
 
 
 def test_cells_and_layers_together_are_refused():
     panel = _Panel(grid={"ncols": 1}, cell=_surface_cell(), cells=[_Cell(kind="surface")], layers=[_Layer("a")])
     with pytest.raises(ValueError, match="not both"):
-        _resolve_drawable(panel, "p", Path("."))
+        resolve_drawable(panel, "p", Path("."))
 
 
 def test_a_grid_with_nothing_to_draw_says_so():
     with pytest.raises(ValueError, match="nothing to draw"):
-        _resolve_drawable(_Panel(grid={"ncols": 1}, cell=_surface_cell()), "p", Path("."))
+        resolve_drawable(_Panel(grid={"ncols": 1}, cell=_surface_cell()), "p", Path("."))
 
 
 def test_the_compact_form_needs_the_template_that_says_what_a_cell_is():
     with pytest.raises(ValueError, match="`cell:`"):
-        _resolve_drawable(_Panel(grid={"ncols": 1}, layers=[_Layer("a")]), "p", Path("."))
+        resolve_drawable(_Panel(grid={"ncols": 1}, layers=[_Layer("a")]), "p", Path("."))
 
 
 def test_grid_cell_keys_are_unique_so_nesting_cannot_collide():
@@ -192,7 +192,7 @@ def test_grid_cell_keys_are_unique_so_nesting_cannot_collide():
     inner.bounds = [0.0, 0.0, 0.5, 0.5]
     outer = _Panel(grid={"ncols": 1}, cell=_surface_cell(), layers=[_Layer("c")])
     outer.insets = [inner]
-    got = _resolve_drawable(outer, "p", Path("."))
+    got = resolve_drawable(outer, "p", Path("."))
     keys = [c["key"] for c in got["insets"]] + [c["key"] for c in got["insets"][-1]["insets"]]
     assert len(keys) == len(set(keys))
 
@@ -200,14 +200,14 @@ def test_grid_cell_keys_are_unique_so_nesting_cannot_collide():
 def test_a_grid_is_a_drawer_so_the_format_pass_leaves_its_cells_alone():
     """A grid of heatmaps sets deliberate ticks; re-deriving them would undo the panel."""
     panel = _Panel(grid={"ncols": 1}, cell=_surface_cell(), layers=[_Layer("a")])
-    assert _resolve_drawable(panel, "p", Path("."))["drawer"] is True
+    assert resolve_drawable(panel, "p", Path("."))["drawer"] is True
 
 
 def test_an_inset_without_bounds_is_refused_with_the_grid_named_as_the_exception():
     panel = _Panel(kind="cartesian")
     panel.insets = [_Cell(kind="cartesian")]
     with pytest.raises(ValueError, match="Only a `grid` cell may omit them"):
-        _resolve_drawable(panel, "p", Path("."))
+        resolve_drawable(panel, "p", Path("."))
 
 
 # ------------------------------------------------------------------ built-in kinds
@@ -218,7 +218,7 @@ def test_a_builtin_kind_needs_no_render_and_no_code_modules(kind):
     """The point of these kinds: a shared scale or key with nothing registered by the study."""
     from tvbo.report.figures.drawers import CUSTOM_PANELS
 
-    got = _resolve_drawable(_Panel(kind=kind, opts={}), "p", Path("."))
+    got = resolve_drawable(_Panel(kind=kind, opts={}), "p", Path("."))
     assert got["render"] == kind and kind in CUSTOM_PANELS
     assert got["ctx"] is not None
 

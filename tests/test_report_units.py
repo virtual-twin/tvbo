@@ -41,10 +41,10 @@ class TestNamingADerivedUnit:
         """Five groups of curated units share an expression; that is the whole set."""
         from collections import defaultdict
 
-        from tvbo.specify.units import _vendored
+        from tvbo.specify.units import vendored
 
         groups = defaultdict(list)
-        for unit in _vendored():
+        for unit in vendored():
             try:
                 expression = unit_expression(unit)
             except ValueError:

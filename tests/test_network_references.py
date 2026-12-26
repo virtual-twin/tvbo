@@ -31,10 +31,13 @@ from tvbo.run.analysis.container import container_path
 from tvbo.run.analysis.digests import network_digests
 from tvbo.run.analysis.execute import run_analyses
 from tvbo.run.analysis.order import dependencies, dependents_of, schedule, used_cohorts
-from tvbo.run.study_manifest import _analysis_fingerprint  # noqa: E402
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study_manifest import analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset, Parameter  # noqa: E402
 from tvbo.specify.elaboration.analyses import analysis_name
-from tvbo.specify.sources import dataref, network_io  # noqa: E402
+from tvbo.specify.sources import dataref, network_io
+from tvbo.specify.sources.files import network_file
+from tvbo.specify.sources.result_records import sidecar_path  # noqa: E402
 
 root, results = cohort_case.root, cohort_case.results  # the cohort on disk and its two aggregate containers
 CURATED = "tvbo:tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar_desc-SC_relmat"
@@ -92,7 +95,7 @@ def test_a_network_path_written_against_the_study_is_found_from_any_directory(ro
     ref = DataRef(iri="sourcedata/networks/group.yaml", output="weight")
     da = dataref.resolve_dataref(ref, source_dir=str(study / "spec"))
     np.testing.assert_array_equal(da.values, _raw("01")[0])
-    assert dataref.network_file("sourcedata/networks/group.yaml") is None, "with no study named, a path is read as written"
+    assert network_file("sourcedata/networks/group.yaml") is None, "with no study named, a path is read as written"
 
 
 def test_a_curated_network_is_named_by_its_exact_id_and_by_nothing_looser():
@@ -101,17 +104,17 @@ def test_a_curated_network_is_named_by_its_exact_id_and_by_nothing_looser():
     np.testing.assert_array_equal(da.values, curated.matrix("weight", format="dense"))
     assert list(da["node_i"].values) == [str(lbl) for lbl in curated.node_labels]
     with pytest.raises(ValueError, match=r"^Several curated networks have the BIDS entities atlas-Lobar, rec-dTOR"):
-        dataref.network_file("tvbo:Lobar")
+        network_file("tvbo:Lobar")
 
 
 @pytest.mark.parametrize("iri", ["tvbo:exp/Study/exp-3", "tvbo:ana/Study/toy_mean", "exp-3", "3"])
 def test_an_iri_that_names_a_result_is_no_network(iri):
-    assert dataref.network_file(iri) is None
+    assert network_file(iri) is None
 
 
 def test_a_result_container_named_by_path_is_still_read_as_a_container(root, results):
     container = container_path("toy_mean", results)
-    assert dataref.network_file(str(container)) is None
+    assert network_file(str(container)) is None
     da = dataref.resolve_dataref(DataRef(iri=str(container), output="toy_mean"))
     assert da.dims == ("node_i", "node_j")
 
@@ -141,7 +144,7 @@ def test_an_analysis_over_a_network_measures_what_the_network_delivers(root, res
     (path,) = run_analyses([_ruled_mean(ruled)], results, datasets=[_dataset(root)])
     mean = xr.open_dataset(path, engine="h5netcdf")["observation__toy_ruled_mean"].load()
     np.testing.assert_allclose(mean.values, np.mean([_expected(s)[0] for s in MEMBERS], axis=0), rtol=1e-6, atol=0)
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["cohorts"] == {"four": {"dataset": "toy_sc", "n_members": 4}}, (
         "the cohort the network reads is the analysis's"
     )
@@ -162,7 +165,7 @@ def test_an_analysis_that_reads_through_a_network_runs_after_what_the_network_re
 
 def _digest(analysis, root, members=MEMBERS):
     datasets = [_dataset(root, members=members)]
-    return _analysis_fingerprint(analysis, used_cohorts(analysis, datasets), network_digests(analysis))
+    return analysis_fingerprint(analysis, used_cohorts(analysis, datasets), network_digests(analysis))
 
 
 def test_an_analysis_goes_stale_with_the_networks_rule_its_cohort_and_its_arrays(root, ruled, tmp_path):
@@ -294,13 +297,11 @@ def test_the_cohort_scale_of_a_ruled_connectome_is_one_number_from_one_expressio
 
 def test_a_kit_refuses_an_experiment_that_reads_a_network_file_through_a_reference(root, ruled, tmp_path):
     """A kit carries dataset files and result containers, and no network a reference names, so it says so before it is written instead of failing on the node."""
-    import typer
-
     from tvbo import SimulationStudy
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.refusals import refuse_network_references
 
     plain = SimulationStudy.from_file(str(_study_file(root, tmp_path))).get_experiment(1)
-    kit._refuse_network_references(plain, [])
+    refuse_network_references(plain, [])
     through = {
         "name": "scaledByOther",
         "output": "weight",
@@ -311,14 +312,14 @@ def test_a_kit_refuses_an_experiment_that_reads_a_network_file_through_a_referen
     reading = SimulationStudy.from_file(
         str(_study_file(root, tmp_path, transforms=[*spec["transforms"], through]))
     ).get_experiment(1)
-    with pytest.raises(typer.Exit):
-        kit._refuse_network_references(reading, [])
+    with pytest.raises(StudyRunError):
+        refuse_network_references(reading, [])
 
 
 def test_a_kit_accepts_an_experiment_that_reads_a_curated_network_through_a_reference(root, tmp_path):
     """A curated network is installed with the package on the node, so a reference to it by id is not a file the kit would have to carry."""
     from tvbo import SimulationStudy
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.refusals import refuse_network_references
 
     curated = "tvbo:tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat"
     through = {
@@ -331,7 +332,7 @@ def test_a_kit_accepts_an_experiment_that_reads_a_curated_network_through_a_refe
     reading = SimulationStudy.from_file(
         str(_study_file(root, tmp_path, transforms=[*spec["transforms"], through]))
     ).get_experiment(1)
-    kit._refuse_network_references(reading, [])
+    refuse_network_references(reading, [])
 
 
 def test_a_function_fragment_is_a_spec_file_the_validator_knows(tmp_path):

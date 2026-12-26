@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import itertools
 
-from tvbo.report.figures.containers import _labels_along, _refuse_repeated, load_layer, placed_by_index
+from tvbo.report.figures.containers import labels_along, load_layer, placed_by_index, refuse_repeated
 from tvbo.report.figures.theme import resolve_color
 
 
@@ -60,15 +60,15 @@ def row_groups(ax, labels, positions, groups: dict) -> None:
     from matplotlib.transforms import offset_copy
 
     where = f"panel {groups['panel']}: `row_groups`"
-    group_of = _group_of(groups["used"], where)
+    group_of = groups_by_label(groups["used"], where)
     labels = _np.asarray(labels).tolist()
     missing = [label for label in labels if label not in group_of]
     if missing:
         raise ValueError(
             f"{where} holds no group for the rows labelled {missing[:5]}{' …' if len(missing) > 5 else ''}; the groups are placed by label, so they must name every row's."
         )
-    runs = _group_runs([group_of[label] for label in labels], where)
-    names, colours = _group_marks(len(runs), groups, where)
+    runs = group_runs([group_of[label] for label in labels], where)
+    names, colours = group_marks(len(runs), groups, where)
     rows = _rows_drawn(positions)
     step = _np.gradient(rows) if len(rows) > 1 else _np.ones(1)
     outward = -1.0 if groups["side"] == "left" else 1.0
@@ -190,7 +190,7 @@ def _connector_point(ax, end: dict, connector: int) -> tuple:
     """Where a connector's *end* stands on *ax*, as ``((x, frame), (y, frame))``: a binding's point in *ax*'s data, read from the coordinates the end names on the one point the binding selects (:func:`load_layer`) and placed where the panel draws them (:func:`_drawn_at`), or the end's axes fractions in *ax*. A coordinate the point does not carry, or carries more than one value of, is refused, naming the connector."""
     if end["layer"] is None:
         return (end["x"], ax.transAxes), (end["y"], ax.transAxes)
-    from tvbo.specify.sources.dataref import resolve_dim
+    from tvbo.specify.sources.labelled import resolve_dim
 
     da = load_layer(end["layer"])
     point = []
@@ -213,12 +213,12 @@ def _drawn_at(ax, channel: str, name: str, value, end: dict, connector: int) -> 
     """Where *ax* draws the *value* of the coordinate *name* along its *channel* axis, ``x`` or ``y``: at the index of the cell holding it where the heatmap layer the end stands on (``heatmap``) places its cells by index (:func:`placed_by_index`, and every ``triangle``, whose ``gap`` slides one half along one axis), otherwise where the axis's units put it, a label at its category. A value no such cell holds is refused, naming the connector."""
     import numpy as _np
 
-    from tvbo.specify.sources.dataref import resolve_dim
+    from tvbo.specify.sources.labelled import resolve_dim
 
     layer = end["heatmap"]
     if layer is not None:
         da = load_layer(layer)
-        cells = _labels_along(da, resolve_dim(da, str(name)))
+        cells = labels_along(da, resolve_dim(da, str(name)))
         if layer["triangle"] or placed_by_index(cells):
             held = value.item() if isinstance(value, _np.generic) else value
             if held not in cells:
@@ -230,7 +230,7 @@ def _drawn_at(ax, channel: str, name: str, value, end: dict, connector: int) -> 
     return float(getattr(ax, f"{channel}axis").convert_units(value))
 
 
-def _group_of(used: dict, where: str) -> dict:
+def groups_by_label(used: dict, where: str) -> dict:
     """``{label: group}`` from the array of groups the resolved layer *used* reads, in the array's order, each entry labelled by its coordinate or, where it has none, by its position. An array of more than one dimension and one that holds a label twice are refused, naming *where*."""
     import numpy as _np
 
@@ -239,12 +239,12 @@ def _group_of(used: dict, where: str) -> dict:
         raise ValueError(
             f"{where}: the groups are one array along one axis, and {used['output']!r} has {da.ndim}: {', '.join(map(str, da.dims))}."
         )
-    labels = _labels_along(da, da.dims[0])
-    _refuse_repeated(labels, where)
+    labels = labels_along(da, da.dims[0])
+    refuse_repeated(labels, where)
     return dict(zip(labels, _np.asarray(da.values).tolist(), strict=True))
 
 
-def _group_runs(groups: list, where: str) -> list[tuple]:
+def group_runs(groups: list, where: str) -> list[tuple]:
     """Each group of *groups*, the group of every entry in the order they are drawn, as ``(group, first, last)``: the positions of its first and last entry, in the order the groups first appear. A group whose entries stand apart is refused, naming *where*, since one mark per group would then span another group's entries."""
     runs, first = [], 0
     for group, members in itertools.groupby(groups):
@@ -258,7 +258,7 @@ def _group_runs(groups: list, where: str) -> list[tuple]:
     return runs
 
 
-def _group_marks(n: int, groups: dict, where: str) -> tuple[list, list]:
+def group_marks(n: int, groups: dict, where: str) -> tuple[list, list]:
     """The name and the colour of each of *n* groups from the ``labels`` and ``colors`` *groups* declares: no name and ``ink`` where it declares none, and a list of another length refused, naming *where*."""
     for slot in ("labels", "colors"):
         stated = groups[slot]

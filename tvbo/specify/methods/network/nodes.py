@@ -7,17 +7,17 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.records import is_unset, normalize_params, slot_of, to_dict
 from tvbo.specify.sources.matrix_io import declared_arrays, named_entries
 
 
-def _same_node_data(a, b) -> bool:
+def same_node_data(a, b) -> bool:
     """Whether two values of a node record (:meth:`NetworkMethods._node_record`) agree: numbers to a relative 1e-9, so a record frozen on one machine equals its rebuild on another whose math library rounds the last bit differently, and everything else exactly."""
     if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same_node_data(a[k], b[k]) for k in a)
+        return a.keys() == b.keys() and all(same_node_data(a[k], b[k]) for k in a)
     if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
-        return len(a) == len(b) and all(map(_same_node_data, a, b))
+        return len(a) == len(b) and all(map(same_node_data, a, b))
     if isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
         return math.isclose(a, b, rel_tol=1e-9) or (math.isnan(a) and math.isnan(b))
     return bool(np.all(a == b))
@@ -31,7 +31,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
     import copy
 
     fields = {k: v for k, v in spec.items() if k != "subnetwork"}
-    partial = _dm().Node(**{**fields, "id": node.id}) if override else _dm().NodeTemplate(**fields)
+    partial = datamodel_module().Node(**{**fields, "id": node.id}) if override else datamodel_module().NodeTemplate(**fields)
     for field in (k for k in spec if k not in ("id", "label")):
         current = getattr(node, field, None)
         value = spec[field] if field == "subnetwork" else getattr(partial, field)
@@ -41,7 +41,7 @@ def _merge_partial_node(node, spec: dict, *, override: bool) -> None:
             setattr(node, field, copy.deepcopy(value) if field == "subnetwork" else value)
 
 
-def _generated_positions(positions, n_nodes: int) -> list:
+def generated_positions(positions, n_nodes: int) -> list:
     """The ``Coordinate`` of each of *n_nodes* generated nodes, from a graph builder's ``node_positions``: an ``(n_nodes, 2)`` or ``(n_nodes, 3)`` array in the network's ``distance_unit``, row ``i`` the position of the node whose weights are row ``i``. A 2-D position lies at ``z`` = 0, so every reader of ``Node.position`` (:meth:`Network.node_positions`, :meth:`Network.get_centers`, the companion's ``nodes/coordinates``) finds three numbers. Any other number of rows or columns is refused, naming ``node_positions``."""
     arr = np.asarray(positions, dtype=float)
     if arr.shape[:1] != (n_nodes,):
@@ -53,10 +53,10 @@ def _generated_positions(positions, n_nodes: int) -> list:
             f"graph_generator returned node_positions of shape {arr.shape}; each position is (x, y) or (x, y, z), 2 or 3 columns."
         )
     xyz = arr if arr.shape[1] == 3 else np.column_stack([arr, np.zeros(n_nodes)])
-    return [_dm().Coordinate(x=float(x), y=float(y), z=float(z)) for x, y, z in xyz]
+    return [datamodel_module().Coordinate(x=float(x), y=float(y), z=float(z)) for x, y, z in xyz]
 
 
-def _label_or_id(label, node_id) -> str:
+def label_or_id(label, node_id) -> str:
     """The label a node goes by: its own, else ``node_<id>``."""
     return str(label) if label is not None else f"node_{node_id}"
 
@@ -77,7 +77,7 @@ class NodeList:
     def _one_placeholder_node(self) -> None:
         """Make this network, which lists no node and states no count, the one-node network a run can still use, its node a placeholder."""
         self.number_of_nodes = 1
-        self.nodes = [_dm().Node(id=0, label="node_0")]
+        self.nodes = [datamodel_module().Node(id=0, label="node_0")]
         object.__setattr__(self, "_placeholder_nodes", True)
         object.__setattr__(self, "_count_set", 1)
 
@@ -132,7 +132,7 @@ class NodeList:
                 self.number_of_nodes = n_nodes
         elif self.number_of_nodes:
             self._stash_declared_nodes()
-            self.nodes = [_dm().Node(id=i, label=f"node_{i}") for i in range(self.number_of_nodes)]
+            self.nodes = [datamodel_module().Node(id=i, label=f"node_{i}") for i in range(self.number_of_nodes)]
             placeholder = True
         object.__setattr__(self, "_placeholder_nodes", placeholder)
 
@@ -165,10 +165,10 @@ class NodeList:
     def _check_listed_nodes(self, listed: list[tuple] | None) -> None:
         """Refuse a node list, each node with an ``id``, that this network wrote beside the source it read (:meth:`_listed_labels`), unless it is the nodes the network holds now: the source's, or the ones its ``node_selection`` keeps. Named with both counts and the first node that differs, by its label, or by its id where it states no label. A list keyed by label sets values on the source's nodes instead and is not checked here."""
         kept = [str(label) for label in self.node_labels]
-        if listed is None or [_label_or_id(*node) for node in listed] == kept:
+        if listed is None or [label_or_id(*node) for node in listed] == kept:
             return
         at = next(
-            (i for i, (node, theirs) in enumerate(zip(listed, kept, strict=False)) if _label_or_id(*node) != theirs), None
+            (i for i, (node, theirs) in enumerate(zip(listed, kept, strict=False)) if label_or_id(*node) != theirs), None
         )
         differs = ""
         if at is not None:
@@ -200,14 +200,14 @@ class NodeList:
                         node.parameters = {}
                     for c in cols:
                         try:
-                            node.parameters[c] = _dm().Parameter(name=c, value=float(row[c]))
+                            node.parameters[c] = datamodel_module().Parameter(name=c, value=float(row[c]))
                         except (TypeError, ValueError):
                             pass
 
     def _template_parameters(self) -> dict:
         """The parameters of this network's ``node_template``, which is made when the network has none."""
         if self.node_template is None:
-            self.node_template = _dm().NodeTemplate()
+            self.node_template = datamodel_module().NodeTemplate()
         if self.node_template.parameters is None:
             self.node_template.parameters = {}
         return self.node_template.parameters
@@ -228,10 +228,10 @@ class NodeList:
             return
         vocabulary = [side.value for side in Hemisphere]
         self.set_array("nodes/hemisphere", np.array([vocabulary.index(str(side)) for side in sides], dtype="int32"))
-        self.parameters["hemispheres"] = _dm().Parameter(
+        self.parameters["hemispheres"] = datamodel_module().Parameter(
             name="hemispheres", value=vocabulary, description="The hemispheres a region of the atlas lies in."
         )
-        self._template_parameters()["hemisphere"] = _dm().Parameter(
+        self._template_parameters()["hemisphere"] = datamodel_module().Parameter(
             name="hemisphere",
             measure="nodes/hemisphere",
             levels="hemispheres",
@@ -416,10 +416,10 @@ class NodeList:
         """
         if not self.nodes:
             return []
-        return [_label_or_id(n.label, n.id) for n in self.nodes]  # type: ignore[union-attr]
+        return [label_or_id(n.label, n.id) for n in self.nodes]  # type: ignore[union-attr]
 
     def node_order(self) -> tuple[list[str], dict[str, str]]:
-        """This network's node labels in its own order with every alias that names one of them (:meth:`region_alias_map`): what a sourced array is laid out on by name (:func:`tvbo.specify.sources.dataref.on_node_order`)."""
+        """This network's node labels in its own order with every alias that names one of them (:meth:`region_alias_map`): what a sourced array is laid out on by name (:func:`tvbo.specify.sources.node_order.on_node_order`)."""
         return self.node_labels, self.region_alias_map()
 
     @property

@@ -18,7 +18,7 @@ from tvbo.specify import datamodel
 from tvbo.specify.elaboration.optimization import fitted_parameters
 from tvbo.specify.elaboration.values import parameters_acted_on
 from tvbo.specify.records import keyed_items
-from tvbo.specify.sources import dataref
+from tvbo.specify.sources.result_records import sidecar_path, source_producers
 
 SPEC = """
 id: 1
@@ -202,7 +202,7 @@ def test_free_is_refused_on_every_load_path(tmp_path, cls, spec):
 def test_a_stored_sidecar_that_carries_free_is_read_as_data(tmp_path, monkeypatch):
     container = tmp_path / "exp-1_result.h5"
     container.write_bytes(b"")
-    sidecar = dataref.sidecar_path(container)
+    sidecar = sidecar_path(container)
     sidecar.write_text(
         yaml.safe_dump(
             {
@@ -212,8 +212,8 @@ def test_a_stored_sidecar_that_carries_free_is_read_as_data(tmp_path, monkeypatc
             }
         )
     )
-    assert dataref.source_producers(container) == ["tune"]
-    monkeypatch.setattr(dataref, "locate_exp_container", lambda out_dir, experiment: container)
+    assert source_producers(container) == ["tune"]
+    monkeypatch.setattr("tvbo.specify.sources.containers.locate_exp_container", lambda out_dir, experiment: container)
     assert sidecar_value(result_sidecar(tmp_path, 1), "dynamics", "parameters", "k", "free") is True
     provenance.emit(container=container, produced_by="tvbo:experiment/1")
     written = yaml.safe_load(sidecar.read_text())

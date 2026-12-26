@@ -5,11 +5,11 @@ from __future__ import annotations
 import functools
 from pathlib import Path
 
-from tvbo.report.figures.containers import _check_placeable, _open_ds, _region_labels, load_layer
-from tvbo.report.figures.limits import _colour_limits, _limits_source
+from tvbo.report.figures.containers import check_placeable, load_layer, open_ds, region_labels
+from tvbo.report.figures.limits import colour_limits, limits_source
 from tvbo.report.figures.plain import resolve_path
-from tvbo.report.figures.slots import _RETIRED_BY_KIND
-from tvbo.report.figures.theme import _rgba, resolve_color, resolve_colormap
+from tvbo.report.figures.slots import RETIRED_BY_KIND
+from tvbo.report.figures.theme import mesh_colour, resolve_color, resolve_colormap
 
 
 @functools.cache
@@ -61,9 +61,9 @@ def _result_mesh(path: str):
     """
     import numpy as _np
 
-    from tvbo.specify.sources.dataref import match_output
+    from tvbo.specify.sources.result_records import match_output
 
-    ds = _open_ds(path)
+    ds = open_ds(path)
     try:
         vertices, faces = (ds[match_output(ds.data_vars, name)] for name in ("vertices", "faces"))
     except KeyError as missing:
@@ -74,12 +74,12 @@ def _result_mesh(path: str):
             f"surface panel: the mesh's result {path!r} holds vertices of shape {v.shape} and faces of shape {f.shape} "
             f"reaching index {int(f.max())}; a mesh is (V, 3) coordinates and (F, 3) indices into them."
         )
-    return v, f.astype(int), _region_labels(vertices)
+    return v, f.astype(int), region_labels(vertices)
 
 
 def _derived_mesh(opts):
     """``(vertices, faces)`` of the mesh a surface's ``used`` binding names, each caller getting its own arrays as from :func:`_read_mesh`."""
-    others = [f"`{_RETIRED_BY_KIND['surface'][k]}:`" for k in ("network", "mesh", "template") if opts.get(k)]
+    others = [f"`{RETIRED_BY_KIND['surface'][k]}:`" for k in ("network", "mesh", "template") if opts.get(k)]
     if others:
         raise ValueError(f"surface panel: `used:` names the mesh, so {' and '.join(others)} cannot name another one.")
     if not opts["mesh_result"]:
@@ -142,7 +142,7 @@ def _labelled_vertex_values(values, da, vertex_labels):
     """
     import numpy as _np
 
-    names = _region_labels(da)
+    names = region_labels(da)
     if names is None:
         raise ValueError(
             "surface panel: the mesh's vertices are named, but the layer carries no region-label coordinate to place its values by."
@@ -240,7 +240,7 @@ def surface_panel(fig, ax, ctx):
         # A parcellated layer holds one value per REGION, so it is spread onto the vertices of the parcel it names. Placing it by name keeps a cortical map honest the way the volume kind does: the alternative, trusting array order to match the mesh atlas's own, silently rotates the map.
         da = load_layer(layers[0])
         region_values = _np.asarray(da.values, dtype=float).squeeze()
-        labels = _region_labels(da)
+        labels = region_labels(da)
         if labels is None:
             raise ValueError(
                 "surface panel: `atlas:` paints per-region values, but the layer carries no region-label "
@@ -319,7 +319,7 @@ def surface_panel(fig, ax, ctx):
             "filled_parcels": True,
         }
 
-    vmin, vmax = _colour_limits(_limits_source(layers, values), opts, True)
+    vmin, vmax = colour_limits(limits_source(layers, values), opts, True)
     if smooth:
         n_mesh = len(verts)
         verts, faces, values, grey = _smooth_mesh(verts, faces, values, grey)
@@ -334,7 +334,7 @@ def surface_panel(fig, ax, ctx):
         else None
     )
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
-    missing = _rgba(opts["missing_color"]) if opts.get("missing_color") else None
+    missing = mesh_colour(opts["missing_color"]) if opts.get("missing_color") else None
     painted = (
         {
             **_vertex_markers(verts, faces, values, missing, cmap, vmin, vmax, opts.get("marker_size")),
@@ -399,7 +399,7 @@ def _vertex_arrows(layers: list, vertex_labels) -> dict:
     axis = next(d for d in da.dims if d != "node")
     if axis in da.coords and set(map(str, da[axis].values)) == {"x", "y", "z"}:
         da = da.sel({axis: ["x", "y", "z"]})
-    names = _region_labels(da) or []
+    names = region_labels(da) or []
     if len(set(names)) != len(names):
         raise ValueError("surface panel: the `arrow` layer names a vertex more than once; one vector belongs to each vertex.")
     vectors = _labelled_vertex_values(_np.asarray(da.transpose("node", ...).values, dtype=float), da, vertex_labels)
@@ -620,7 +620,7 @@ STRIP_SURFACE = ("fsaverage", "164k", "both")
 """The ``(template, density, hemi)`` surface an ``atlas_strip`` reads its parcel colours from."""
 
 
-_STRIP_MARKS = ("heatmap", "scatter")
+STRIP_MARKS = ("heatmap", "scatter")
 """The marks whose drawing places both axes' positions, so an ``atlas_strip`` beside either one lines up with the nodes."""
 
 
@@ -629,7 +629,7 @@ def atlas_strip(ax, da, positions, strip: dict) -> None:
     import bsplot
     import numpy as _np
 
-    labels = _region_labels(da)
+    labels = region_labels(da)
     if labels is None:
         raise ValueError(
             "atlas_strip: the layer carries no region-label coordinate to colour its nodes by. The container must name its regions."
@@ -683,13 +683,13 @@ def volume_panel(fig, ax, ctx):
             f"volume panel: expected one value per region, got shape {values.shape} over dims "
             f"{tuple(da.dims)}. Add a `sel:` to the layer picking a single map."
         )
-    labels = _region_labels(da)
+    labels = region_labels(da)
     if labels is None:
         raise ValueError(
             "volume panel: the layer carries no region-label coordinate to place its values by. Placing "
             "them positionally would paint each region with its neighbour's value, so the container must name its regions."
         )
-    _check_placeable(labels, codes, "volume", str(source))
+    check_placeable(labels, codes, "volume", str(source))
 
     # One pass over the segmentation, not one per region: a table indexed by label code turns a whole-volume comparison per region into a single gather.
     seg = _np.rint(_np.asarray(img.dataobj)).astype(_np.int64, copy=False)
@@ -699,7 +699,7 @@ def volume_panel(fig, ax, ctx):
     painted = lookup[_np.where(seg >= 0, seg, 0)]
     painted[seg < 0] = _np.nan
 
-    vmin, vmax = _colour_limits(_limits_source(layers, values), opts, False)
+    vmin, vmax = colour_limits(limits_source(layers, values), opts, False)
 
     view = str(opts.get("view", "sagittal")).lower()
     if view not in ("sagittal", "coronal", "horizontal"):

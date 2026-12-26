@@ -23,7 +23,7 @@ RENAMED_STEMS = Path(__file__).with_name("renamed_stems.yaml")
 DATABASE_ROOT = Path(__file__).parent
 
 # --- Category registry ---
-_CATEGORIES = {
+CATEGORIES = {
     "Dynamics": "models",
     "Coupling": "coupling_functions",
     "Integrator": "integrators",
@@ -45,10 +45,10 @@ _CATEGORIES = {
 
 
 # The IRI scope a curated record is addressed under is its database folder: `tvbo:<folder>/<name>` is the record `https://w3id.org/tvbo/<folder>/<name>`. A folder's scope names the first class filed in it. A container a run produced is addressed under `result/` and resolves against a study's results directory instead, so a recipe and its output never share a scope.
-_IRI_SCOPES = {folder: cls_name for cls_name, folder in reversed(_CATEGORIES.items())}
+IRI_SCOPES = {folder: cls_name for cls_name, folder in reversed(CATEGORIES.items())}
 
 # The singular scopes curated IRIs were written under before they took their folder's name, still read as CURIEs with a FutureWarning that names the folder form.
-_LEGACY_SCOPES = {
+LEGACY_SCOPES = {
     "experiment": "experiments",
     "study": "studies",
     "dynamics": "models",
@@ -63,19 +63,19 @@ _LEGACY_SCOPES = {
     "theme": "themes",
 }
 
-_IRI_RE = re.compile(r"^(?P<prefix>[A-Za-z][\w.-]*):(?P<scope>[a-z_]+)/(?P<name>[^/].*)$")
+IRI_RE = re.compile(r"^(?P<prefix>[A-Za-z][\w.-]*):(?P<scope>[a-z_]+)/(?P<name>[^/].*)$")
 
 NAMESPACE = "https://w3id.org/tvbo/"
 
 
-def _curie(iri: str) -> str:
+def as_curie(iri: str) -> str:
     """*iri* as a ``tvbo:`` CURIE when it is written out in full under :data:`NAMESPACE`, else as given (stripped)."""
     iri = str(iri).strip()
     return "tvbo:" + iri[len(NAMESPACE) :] if iri.startswith(NAMESPACE) else iri
 
 
 def full_iri(iri: str) -> str:
-    """*iri* written out in full under :data:`NAMESPACE` when it is a ``tvbo:`` CURIE, else as given (stripped): the inverse of :func:`_curie`."""
+    """*iri* written out in full under :data:`NAMESPACE` when it is a ``tvbo:`` CURIE, else as given (stripped): the inverse of :func:`as_curie`."""
     iri = str(iri).strip()
     return NAMESPACE + iri.removeprefix("tvbo:") if iri.startswith("tvbo:") else iri
 
@@ -92,19 +92,19 @@ def _scoped(iri: str) -> tuple[str, str] | None:
 
     The ``prefix:`` is required, and that is what separates an IRI from a relative path: without it ``networks/Glasser.yaml`` reads as scope ``networks``, and a path the caller meant to open would be resolved against the database instead. A retired singular scope is read only as a CURIE, the one form it was ever written in: in full, ``https://w3id.org/tvbo/study/`` is the study schema module's namespace, not a folder. Its warning is a ``FutureWarning`` because the person who wrote it is a spec's author, whom Python's default filters hide a ``DeprecationWarning`` from.
     """
-    curie = _curie(iri)
-    m = _IRI_RE.match(curie)
+    curie = as_curie(iri)
+    m = IRI_RE.match(curie)
     if not m:
         return None
     folder, name = m.group("scope"), m.group("name")
-    if folder in _LEGACY_SCOPES and curie == str(iri).strip():
-        folder = _LEGACY_SCOPES[folder]
+    if folder in LEGACY_SCOPES and curie == str(iri).strip():
+        folder = LEGACY_SCOPES[folder]
         warnings.warn(
             f"{iri!r} uses the retired scope `{m.group('scope')}/`; write `{m.group('prefix')}:{folder}/{name}`.",
             FutureWarning,
             stacklevel=3,
         )
-    return (folder, name) if folder in _IRI_SCOPES else None
+    return (folder, name) if folder in IRI_SCOPES else None
 
 
 def local_name(iri: str) -> str:
@@ -115,7 +115,7 @@ def local_name(iri: str) -> str:
     scoped = _scoped(iri)
     if scoped:
         return scoped[1]
-    iri = _curie(iri)
+    iri = as_curie(iri)
     return iri.split(":", 1)[-1] if ":" in iri else iri
 
 
@@ -140,7 +140,7 @@ def iri_for(cls_name: str, name: str) -> str:
     Raises:
         FileNotFoundError: when no *cls_name* record answers to *name*.
     """
-    return record_iri(_CATEGORIES[cls_name], resolve(cls_name, name))
+    return record_iri(CATEGORIES[cls_name], resolve(cls_name, name))
 
 
 def iri_target(iri: str) -> tuple[str, str] | None:
@@ -149,7 +149,7 @@ def iri_target(iri: str) -> tuple[str, str] | None:
     ``tvbo:experiments/JR_MEG_FrequencyGradient_Optimization`` -> ``("SimulationExperiment", "JR_MEG_FrequencyGradient_Optimization")``. Returns ``None`` for an unscoped name, for a ``result/`` reference (a produced container, which :mod:`tvbo.specify.sources.dataref` resolves against a study's results directory), and for any other scope, so a caller falls back rather than being handed the wrong entity.
     """
     scoped = _scoped(iri)
-    return (_IRI_SCOPES[scoped[0]], scoped[1]) if scoped else None
+    return (IRI_SCOPES[scoped[0]], scoped[1]) if scoped else None
 
 
 def curated_key(iri: str, cls_name: str) -> str | None:
@@ -157,10 +157,10 @@ def curated_key(iri: str, cls_name: str) -> str | None:
 
     A scoped IRI (``tvbo:observation_models/bold_tvb``, or the same written out under :data:`NAMESPACE`) addresses a record in its folder, so it names a *cls_name* record only when that class is filed there. An unscoped one (``tvbo:BOLD_TVB``, or a bare ``BOLD_TVB``) is a shortcut the class makes unambiguous: it names the *cls_name* record of that local name. A ``result/`` reference or any other scope addresses no curated record.
     """
-    if not _IRI_RE.match(_curie(iri)):
+    if not IRI_RE.match(as_curie(iri)):
         return local_name(iri)
     target = _scoped(iri)
-    if target is None or target[0] != _CATEGORIES.get(cls_name):
+    if target is None or target[0] != CATEGORIES.get(cls_name):
         return None
     return target[1]
 
@@ -170,7 +170,7 @@ def record_name(iri: str, cls_name: str | None = None) -> str:
 
     A record's IRI ends in its file stem, which is not always its name: ``tvbo:atlases/tpl-MNI152NLin2009cAsym_atlas-DesikanKilliany_dseg`` is the atlas ``DesikanKilliany``. An IRI that addresses no curated *cls_name* record, or a *cls_name* with no database folder, is named by its :func:`local_name`.
     """
-    key = curated_key(iri, cls_name) if cls_name in _CATEGORIES else None
+    key = curated_key(iri, cls_name) if cls_name in CATEGORIES else None
     if key is None:
         return local_name(iri)
     try:
@@ -188,7 +188,7 @@ def resolve_iri(iri: str) -> Path:
     if target is None:
         raise ValueError(
             f"{iri!r} is not a curated-record IRI. Expected `tvbo:<folder>/<name>` with folder one of: "
-            f"{', '.join(sorted(_IRI_SCOPES))}."
+            f"{', '.join(sorted(IRI_SCOPES))}."
         )
     return resolve(*target)
 
@@ -255,7 +255,7 @@ def resolve(cls_name: str, name: str, **entities: str) -> Path:
         FileNotFoundError: when no record answers to *name*, the one error that means "no such record".
         ValueError: when several do, naming each by its IRI and the entities that tell them apart, or when *name* is the stem of an archived record, naming the record that replaced it (:func:`refuse_archived`).
     """
-    category = _CATEGORIES.get(cls_name)
+    category = CATEGORIES.get(cls_name)
     if category is None:
         raise ValueError(f"No database category for '{cls_name}'")
 
@@ -269,7 +269,7 @@ def resolve(cls_name: str, name: str, **entities: str) -> Path:
     name_lower = name.lower()
     named = sorted(
         p
-        for canonical, paths in _build_name_index(db_dir).items()
+        for canonical, paths in build_name_index(db_dir).items()
         for p in paths
         if name_lower in (canonical.lower(), p.stem.lower())
     )
@@ -303,7 +303,7 @@ def resolve(cls_name: str, name: str, **entities: str) -> Path:
         warnings.warn(f"{cls_name} {old!r} was renamed; write `tvbo:{category}/{renamed[old]}`.", FutureWarning, stacklevel=2)
         return resolve(cls_name, renamed[old], **entities)
 
-    available = sorted(_build_name_index(db_dir))
+    available = sorted(build_name_index(db_dir))
     raise FileNotFoundError(f"No database entry '{name}' for {cls_name}. Available: {available}")
 
 
@@ -326,7 +326,7 @@ def _extract_name(path: Path) -> str:
     return path.stem  # fallback: use filename stem
 
 
-def _build_name_index(db_dir: Path) -> dict[str, list[Path]]:
+def build_name_index(db_dir: Path) -> dict[str, list[Path]]:
     """Map each canonical ``name:`` under *db_dir* (recursive) to every YAML record that carries it, in sorted path order."""
     index: dict[str, list[Path]] = {}
     for p in sorted(db_dir.rglob("*.yaml")):
@@ -340,13 +340,13 @@ def list_entries(cls_name: str) -> list[str]:
     """List all available database entries for a class."""
     if DATABASE_ROOT is None:
         return []
-    category = _CATEGORIES.get(cls_name)
+    category = CATEGORIES.get(cls_name)
     if category is None:
         return []
     db_dir = DATABASE_ROOT / category
     if not db_dir.exists():
         return []
-    return sorted(_build_name_index(db_dir))
+    return sorted(build_name_index(db_dir))
 
 
 def list_entries_with_metadata(cls_name: str) -> list[dict]:
@@ -356,7 +356,7 @@ def list_entries_with_metadata(cls_name: str) -> list[dict]:
     """
     if DATABASE_ROOT is None:
         return []
-    category = _CATEGORIES.get(cls_name)
+    category = CATEGORIES.get(cls_name)
     if category is None:
         return []
     db_dir = DATABASE_ROOT / category
@@ -394,7 +394,7 @@ def database_dir(cls_name: str) -> Path:
     """Return the database directory for a given entity class."""
     if DATABASE_ROOT is None:
         raise RuntimeError("tvbo database not found.")
-    category = _CATEGORIES.get(cls_name)
+    category = CATEGORIES.get(cls_name)
     if category is None:
         raise ValueError(f"No database category for '{cls_name}'")
     return DATABASE_ROOT / category

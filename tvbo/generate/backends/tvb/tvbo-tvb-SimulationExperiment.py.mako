@@ -18,7 +18,7 @@ experiment = context['experiment']
 from tvbo.generate.backends.tvb.adapter import tvb_node_fields as _tvb_node_fields
 from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.elaboration.connections import connections_delayed as _connections_delayed
-from tvbo.specify.methods.network.edges import _holds_tract
+from tvbo.specify.methods.network.edges import has_tract
 from tvbo.specify.units.declared import stated_labels
 
 _tvb_coupling = context['coupling']
@@ -27,7 +27,7 @@ _simulator = 'Float64Simulator' if _float64 else 'Simulator'
 _clocked = bool(time_dependent_equations(experiment.dynamics))
 
 _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions
-_undelayed = not _connections_delayed(experiment.network) and _holds_tract(experiment.network.lengths_matrix)
+_undelayed = not _connections_delayed(experiment.network) and has_tract(experiment.network.lengths_matrix)
 _length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
 _opening_state = experiment.opening_state().tolist()

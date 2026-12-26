@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import re
 
-from tvbo.report.figures.containers import _on_disk, _open_ds, load_layer
+from tvbo.report.figures.containers import load_layer, on_disk, open_ds
 from tvbo.report.figures.limits import spanned_limits
 from tvbo.report.figures.theme import resolve_color, scale_colormap
 
@@ -25,7 +25,7 @@ def colorbar_panel(fig, ax, ctx):
 
     ``shrink`` is the bar's length as a fraction of its slot, centred in it, and ``extend`` ends it in an arrow where its scale is clipped.
 
-    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`_colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. A bar in a ``share_color`` group is handed the group's scale, both ends and any ``colormap`` or ``center`` a member declares (:func:`shared_colour_limits`), and its own is one of the declarations it follows. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
+    A spec declares all of this as ``colorbar:`` — the `Colorbar` class names and documents every attribute. This is the one panel that states its own scale: a bar attached to another panel keys the field beside it and is refused a ``colormap`` of its own. With a layer bound, an end the bar does not declare is read from the data by the rule the surface, volume and network kinds follow (:func:`colour_limits`): ``symmetric`` centres the scale on zero, ``percentile`` clips it, and without either it spans the data, so the bar cannot drift from what it describes. A bar in a ``share_color`` group is handed the group's scale, both ends and any ``colormap`` or ``center`` a member declares (:func:`shared_colour_limits`), and its own is one of the declarations it follows. ``center`` resolves exactly as the mesh resolves its own, so a bar keying centred heatmaps is the scale they were drawn on. ``decimals`` writes every tick number to that many places. ``ticklabels`` without ``ticks`` are spread evenly from the bar's lower end to its upper end, so ``[low, high]`` labels a quantity in arbitrary units at its two ends rather than with numbers that mean nothing; with ``ticks`` they name those ticks one to one, and lists of different lengths are refused, as is ``decimals`` beside them, since the labels replace the numbers it would write.
 
     Returns the bar's own axes, so a declared frame (ticks, formats, label padding) lands on the scale rather than on the blanked slot behind it.
     """
@@ -175,7 +175,7 @@ def table_panel(fig, ax, ctx):
     import matplotlib.pyplot as plt
 
     opts = ctx["opts"]
-    ds = _open_ds(ctx["layers"][0]["container"])
+    ds = open_ds(ctx["layers"][0]["container"])
     columns, rows = opts["columns"], opts["rows"]
     label_width = opts.get("row_label_width")
     if label_width is not None and not 0.0 < label_width < 1.0:
@@ -253,7 +253,8 @@ def _table_cell(ds, fmt: str, dim: str, label) -> str:
 
     A field is an output's name, matched as a layer's ``output`` is (``{mean}`` finds ``observation__mean``), and carries the format spec written after it. A positional field (``{}``, ``{0}``) is refused, since it would print whatever stands at a position, and so is a field that is not one number at the column's label.
     """
-    from tvbo.specify.sources.dataref import match_output, select_labeled
+    from tvbo.specify.sources.result_records import match_output
+    from tvbo.specify.sources.selection import select_labeled
 
     def read(name):
         if not name:
@@ -397,17 +398,17 @@ def saved_kwargs(fig, kwargs: dict) -> dict:
 def _experiment_equations(container: str, reorder: bool = False) -> tuple[str, ...]:
     """The equations of the experiment whose result is *container* as a network of its nodes, as LaTeX, one line per state variable with each coupling substituted for the input it feeds, as written unless *reorder* (:func:`~tvbo.report.document.equations.network_equations_latex`).
 
-    The experiment is rebuilt from the recipe its run froze beside the container (:func:`~tvbo.specify.sources.dataref.result_record`), from its dynamics, its network's couplings and the parameters its nodes set, which are all the equations read, so the network's own data need not be on disk. Read once per container, so a movie typesets them once.
+    The experiment is rebuilt from the recipe its run froze beside the container (:func:`~tvbo.specify.sources.result_records.result_record`), from its dynamics, its network's couplings and the parameters its nodes set, which are all the equations read, so the network's own data need not be on disk. Read once per container, so a movie typesets them once.
 
     Raises:
-        FileNotFoundError: The container is not on disk (:func:`_on_disk`).
-        ValueError: The container has no recipe or its recipe records no dynamics, as an analysis result's does (:func:`~tvbo.specify.sources.dataref.run_dynamics`).
+        FileNotFoundError: The container is not on disk (:func:`on_disk`).
+        ValueError: The container has no recipe or its recipe records no dynamics, as an analysis result's does (:func:`~tvbo.specify.sources.result_records.run_dynamics`).
     """
     from tvbo import SimulationExperiment
     from tvbo.report.document.equations import network_equations_latex
-    from tvbo.specify.sources.dataref import result_record, run_dynamics
+    from tvbo.specify.sources.result_records import result_record, run_dynamics
 
-    recipe = {"dynamics": run_dynamics(str(_on_disk(container)))}
+    recipe = {"dynamics": run_dynamics(str(on_disk(container)))}
     network = result_record(container).get("network") or {}
     if network.get("coupling"):
         nodes = [{"id": n["id"], "parameters": n["parameters"]} for n in network.get("nodes") or [] if n.get("parameters")]

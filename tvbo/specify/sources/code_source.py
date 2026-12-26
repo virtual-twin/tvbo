@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 from tvbo.specify.records import as_list
-from tvbo.specify.sources.yaml_loader import _INCLUDE_TAG
+from tvbo.specify.sources.yaml_loader import INCLUDE_TAG
 
 
 def register_recipe_code_paths(source_file, code_source=None) -> list:
@@ -28,7 +28,7 @@ def register_recipe_code_paths(source_file, code_source=None) -> list:
 
     entries = []
     if code_source is not None:
-        resolved = _resolve_code_source(code_source, source_file)
+        resolved = resolve_code_source(code_source, source_file)
         if resolved:
             entries = [str(resolved)]
     if not entries and source_file:  # no (or empty) code_source -> code/ convention
@@ -44,7 +44,7 @@ def register_recipe_code_paths(source_file, code_source=None) -> list:
     return inserted
 
 
-def _resolve_code_source(code_source, source_file):
+def resolve_code_source(code_source, source_file):
     """Resolve a ``CodeSource`` (local ``path`` or ``git`` repo) to a directory on disk, applying an optional ``subdir``. ``path``/``git`` are mutually exclusive."""
     from pathlib import Path
 
@@ -109,7 +109,7 @@ def environment_requirements(node) -> list:
     return as_list(getattr(getattr(node, "environment", None), "requirements", None))
 
 
-def _composed_nodes(path: Path):
+def composed_nodes(path: Path):
     """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
     root = yaml.compose(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     stack, seen = [root], set()
@@ -148,10 +148,10 @@ def referenced_files(recipe: Path, root: Path) -> set[Path]:
         found.add(path)
         if path.suffix not in (".yaml", ".yml"):
             continue
-        for node in _composed_nodes(path):
+        for node in composed_nodes(path):
             if not isinstance(node, yaml.ScalarNode):
                 continue
             tag, value = node.tag, str(node.value)
-            bases = [path.parent] if tag == _INCLUDE_TAG else [path.parent, root]
+            bases = [path.parent] if tag == INCLUDE_TAG else [path.parent, root]
             queue.extend(c.resolve() for c in (b / value for b in bases) if "\n" not in value and _is_file(c))
     return found

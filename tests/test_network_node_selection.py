@@ -18,7 +18,7 @@ import yaml
 pytest.importorskip("jax")
 
 from tvbo import Network, SimulationExperiment  # noqa: E402
-from tvbo.run.study import rebuild_invalidated  # noqa: E402
+from tvbo.run.study.overrides import rebuild_invalidated  # noqa: E402
 from tvbo.specify.datamodel import Dataset  # noqa: E402
 from tvbo.specify.sources import matrix_io  # noqa: E402
 from tvbo.specify.sources.matrix_io import write_matrix  # noqa: E402
@@ -701,7 +701,8 @@ def test_a_rebuild_reads_a_referenced_layer_again_for_the_new_selection(stored):
 
 def _override_reaches_the_run(tmp_path, monkeypatch, network, overrides):
     """The network a run receives after `--set` *overrides* on an experiment over *network*: its node labels and the side of its weights."""
-    from tvbo.run import study as study_run
+    from tvbo.run.study.experiment import run_experiment
+    from tvbo.run.study.options import RunOptions
 
     path = tmp_path / "overridden.yaml"
     path.write_text(yaml.safe_dump({"id": 1, "label": "overridden", "network": network}, sort_keys=False))
@@ -712,8 +713,8 @@ def _override_reaches_the_run(tmp_path, monkeypatch, network, overrides):
         net = experiment.network
         seen["labels"], seen["side"] = list(net.node_labels), _dense(net, "weight").shape
 
-    monkeypatch.setattr(study_run, "_run_one", run)
-    study_run.run_experiment(experiment, str(path), tmp_path / "results", options=study_run.RunOptions(overrides=overrides))
+    monkeypatch.setattr("tvbo.run.study.experiment._run_one", run)
+    run_experiment(experiment, str(path), tmp_path / "results", options=RunOptions(overrides=overrides))
     return seen
 
 
@@ -743,7 +744,7 @@ def test_an_override_of_the_size_of_a_selected_graph_runs_the_new_size_selected(
 
 def test_a_kit_carries_the_selected_network(stored, tmp_path):
     """The frozen network file holds the kept nodes and their arrays, and the experiment read back from the frozen spec runs on the same network."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
 
     spec = {
         "id": 1,
@@ -761,7 +762,7 @@ def test_a_kit_carries_the_selected_network(stored, tmp_path):
     experiment = SimulationExperiment.from_file(str(recipe))
     spec_dir = tmp_path / "kit" / "spec"
     spec_dir.mkdir(parents=True)
-    (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir))
+    (spec_dir / "experiment.yaml").write_text(_freeze_spec_yaml(experiment, spec_dir))
     frozen = yaml.safe_load((spec_dir / "network.yaml").read_text())
     assert [n["label"] for n in frozen["nodes"]] == ["A", "C", "D"] and frozen["node_selection"] == {
         "drop": ["B"],

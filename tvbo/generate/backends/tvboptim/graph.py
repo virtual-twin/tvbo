@@ -205,10 +205,10 @@ def _callable_wants(ref, argument: str, source_dir=None) -> bool:
     """
     import importlib
 
-    from tvbo.specify.methods.network.sources import _source_dir_on_path
+    from tvbo.specify.methods.network.sources import source_dir_on_path
 
     try:
-        with _source_dir_on_path(source_dir):
+        with source_dir_on_path(source_dir):
             sig = inspect.signature(getattr(importlib.import_module(ref.module), ref.name))
     except Exception:
         return False

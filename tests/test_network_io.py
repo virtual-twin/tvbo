@@ -385,8 +385,8 @@ class TestLazyArrayStore:
         root.create_group("nodes").create_array("coordinates", data=coordinates)
 
         reads, opens = [], []
-        read_values, open_handle = matrix_io._read_values, ZarrStore._open_handle
-        monkeypatch.setattr(matrix_io, "_read_values", lambda dataset: reads.append(dataset) or read_values(dataset))
+        read_values, open_handle = matrix_io.read_dataset_values, ZarrStore._open_handle
+        monkeypatch.setattr(matrix_io, "read_dataset_values", lambda dataset: reads.append(dataset) or read_values(dataset))
         monkeypatch.setattr(ZarrStore, "_open_handle", lambda self: opens.append(1) or open_handle(self))
 
         store = LazyArrayStore(path, meta)

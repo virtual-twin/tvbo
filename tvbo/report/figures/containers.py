@@ -10,24 +10,24 @@ from contextvars import ContextVar
 from pathlib import Path
 from types import SimpleNamespace
 
-from tvbo.report.figures.plain import _plain
+from tvbo.report.figures.plain import as_plain
 from tvbo.specify.sources.array_transforms import TRANSFORMS, registered
 
 
 def open_container(path):
     """Open a result container with xarray — public API, the opener of the emitted plot script and of the adapter's own panels alike.
 
-    A container not on disk is refused by :func:`_on_disk`, where xarray would open an empty path as the working directory and fail on a directory.
+    A container not on disk is refused by :func:`on_disk`, where xarray would open an empty path as the working directory and fail on a directory.
     """
     import xarray as xr
 
-    return xr.open_dataset(_on_disk(path), engine="h5netcdf")
+    return xr.open_dataset(on_disk(path), engine="h5netcdf")
 
 
-def _on_disk(path) -> Path:
+def on_disk(path) -> Path:
     """*path*, the result container a binding reads, refused with :class:`FileNotFoundError` when it is not on disk.
 
-    An empty path means the binding reads an experiment whose container was not on disk when the script was generated. A path that is not a file, such as the one an analysis writes before the analysis has run (:func:`_container_path` with ``planned``), is refused naming that path and the command that writes it; the script holds the path, so it reads the container once it is there. A panel declaring a ``placeholder`` catches either and draws the label; one that does not gets the reason.
+    An empty path means the binding reads an experiment whose container was not on disk when the script was generated. A path that is not a file, such as the one an analysis writes before the analysis has run (:func:`container_path` with ``planned``), is refused naming that path and the command that writes it; the script holds the path, so it reads the container once it is there. A panel declaring a ``placeholder`` catches either and draws the label; one that does not gets the reason.
     """
     if not path:
         raise FileNotFoundError(
@@ -40,7 +40,7 @@ def _on_disk(path) -> Path:
     return Path(path)
 
 
-_open_ds = functools.cache(open_container)
+open_ds = functools.cache(open_container)
 """:func:`open_container` once per distinct path, for the adapter's custom and built-in panels."""
 
 
@@ -55,7 +55,7 @@ def placed_by_index(values) -> bool:
     return not (_np.all(step > 0) or _np.all(step < 0))
 
 
-def _refuse_repeated(labels: list, where: str) -> None:
+def refuse_repeated(labels: list, where: str) -> None:
     """Refuse *labels* that hold one label more than once, naming *where*: an entry is placed by its label, so two entries of one label could not be told apart."""
     repeated = [label for label, n in Counter(labels).items() if n > 1]
     if repeated:
@@ -64,14 +64,14 @@ def _refuse_repeated(labels: list, where: str) -> None:
         )
 
 
-def _labels_along(da, dim) -> list:
+def labels_along(da, dim) -> list:
     """The labels of *da* along its axis *dim*: its coordinate there, or the positions 0, 1, … where it has none."""
     import numpy as _np
 
     return _np.asarray(da.coords[dim].values if dim in da.coords else _np.arange(da.sizes[dim])).tolist()
 
 
-def _check_placeable(labels, table, kind: str, atlas: str) -> None:
+def check_placeable(labels, table, kind: str, atlas: str) -> None:
     """Refuse a layer carrying a region the atlas does not know.
 
     A name with no entry cannot be placed, and the two ways of not placing it are both silent: dropping it leaves a hole that reads as missing data, and falling back to array position paints the region next to it. Asked by the VOLUME kind, whose segmentation covers the whole brain, so any unplaceable name there is a mismatched atlas. The surface kind cannot ask it: a cortical mesh legitimately carries no parcel for a subcortical region, so it skips what it cannot place and refuses only a layer none of whose regions land.
@@ -85,7 +85,7 @@ def _check_placeable(labels, table, kind: str, atlas: str) -> None:
         )
 
 
-def _region_labels(da):
+def region_labels(da):
     """The region name of each value in a per-region layer, or ``None`` when it carries none.
 
     A per-node array is written with its node labels as a coordinate, so the name of each region travels with its value; one row or column of a per-edge matrix keeps that matrix's `node_i` or `node_j` labels and is placed the same way. Reading them off the container is what keeps a brain map a by-label placement; a container that lost them is a defect at the writer, not something to guess around here.
@@ -101,7 +101,7 @@ def _region_labels(da):
 def network_layer(path: str, output: str, source_dir: str):
     """The layer *output* of the network whose sidecar is *path*, as the network delivers it — public API, imported by the emitted plot script.
 
-    What a figure layer reads when its ``used:`` names a network (:func:`tvbo.specify.sources.dataref.names_a_network`): an edge layer with the network's own sources read and its transforms applied, or a per-node quantity, labelled by node, through :func:`tvbo.specify.sources.cohort.read_network`, the reader a study analysis uses. *source_dir* is the study root the network's own references resolve against. The layer's selection is applied afterwards, as on any other layer.
+    What a figure layer reads when its ``used:`` names a network (:func:`tvbo.specify.sources.files.names_a_network`): an edge layer with the network's own sources read and its transforms applied, or a per-node quantity, labelled by node, through :func:`tvbo.specify.sources.cohort.read_network`, the reader a study analysis uses. *source_dir* is the study root the network's own references resolve against. The layer's selection is applied afterwards, as on any other layer.
     """
     from tvbo.specify.sources.cohort import read_network
 
@@ -138,7 +138,7 @@ def triangle(C, which, gap=0):
     """
     import numpy as np
 
-    keep = _triangle_cells(C.shape, which)
+    keep = triangle_cells(C.shape, which)
     n, g = C.shape[0], int(gap)
     out = np.full((n + g, n + g), np.nan)
     if which == "upper":
@@ -209,7 +209,7 @@ def _off_diagonal(values):
     return values[..., ~np.eye(values.shape[-1], dtype=bool)].ravel()
 
 
-def _triangle_cells(shape, which):
+def triangle_cells(shape, which):
     """The cells of a square matrix of *shape* that :func:`triangle` keeps for *which*, the diagonal excluded."""
     import numpy as np
 
@@ -260,34 +260,30 @@ def reading_containers(paths: dict[str, str]):
         _CONTAINERS.reset(token)
 
 
-def _layer_container(ref, base_dir: Path, *, planned: bool = False) -> str:
-    """The container a layer reads: the path :func:`reading_containers` binds *ref* to, else :func:`_container_path` under the study's results, with its *planned*."""
-    return (_CONTAINERS.get() or {}).get(str(ref)) or _container_path(ref, base_dir, _RESULTS_DIR.get(), planned=planned)
+def layer_container(ref, base_dir: Path, *, planned: bool = False) -> str:
+    """The container a layer reads: the path :func:`reading_containers` binds *ref* to, else :func:`container_path` under the study's results, with its *planned*."""
+    return (_CONTAINERS.get() or {}).get(str(ref)) or container_path(ref, base_dir, _RESULTS_DIR.get(), planned=planned)
 
 
 @functools.cache
-def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, planned: bool = False) -> str:
+def container_path(iri, base_dir: Path, results_dir: Path | None = None, *, planned: bool = False) -> str:
     """Resolve a ``used`` edge's IRI/key to its result container under ``base_dir``, or under *results_dir* when given, which stands in for the study's own results directory (the one :func:`reading_results` names while a figure reads a sample).
 
-    One layout: the study's results directory (:mod:`tvbo.specify.sources.study_layout`, role ``results``) holds every container flat, ``exp-<id>[_<entities>]_result.h5`` for a run and ``ana-<name>_result.h5`` for an analysis, so a figure reads the same directory the run and the analyses wrote. Both are found by :mod:`tvbo.specify.sources.dataref` — :func:`~tvbo.specify.sources.dataref.locate_exp_container` for a run, :func:`~tvbo.specify.sources.dataref.locate_analysis_container` for an analysis — the lookups every cross-experiment reader shares, so a figure cannot read a different container than a warm start or a report does. A container named by its own ``.h5`` file, such as another tree's run, is read where it lies, under ``base_dir`` before the working directory.
+    One layout: the study's results directory (:mod:`tvbo.specify.sources.study_layout`, role ``results``) holds every container flat, ``exp-<id>[_<entities>]_result.h5`` for a run and ``ana-<name>_result.h5`` for an analysis, so a figure reads the same directory the run and the analyses wrote. Both are found by :mod:`tvbo.specify.sources.dataref` — :func:`~tvbo.specify.sources.containers.locate_exp_container` for a run, :func:`~tvbo.specify.sources.containers.locate_analysis_container` for an analysis — the lookups every cross-experiment reader shares, so a figure cannot read a different container than a warm start or a report does. A container named by its own ``.h5`` file, such as another tree's run, is read where it lies, under ``base_dir`` before the working directory.
 
     An IRI that names a study (``tvbo:exp/<study>/exp-N``) is resolved against that study's root rather than ``base_dir``, so a figure owned by a study-of-studies can read a member's run; the name is matched within the tree the referring study belongs to and an unmatched or ambiguous one raises.
 
-    An IRI that names a network (:func:`~tvbo.specify.sources.dataref.network_file`) names no container and returns ``""``: the layer reads the network where it is declared (:func:`network_layer`), and a render rule has no product of the study to wait for.
+    An IRI that names a network (:func:`~tvbo.specify.sources.files.network_file`) names no container and returns ``""``: the layer reads the network where it is declared (:func:`network_layer`), and a render rule has no product of the study to wait for.
 
-    Returns ``""`` when the container is not there, which a panel declaring a ``placeholder`` relies on: the generated script draws the honest label instead of a plot, so a partially-run study still renders. With *planned*, an analysis whose container is not there returns the path the analysis writes instead (:func:`~tvbo.specify.sources.dataref.analysis_container_path`, under the results directory the lookup read), so a script generated before the analysis ran reads its container once it is written and a render rule names the file it waits for; an experiment returns ``""`` either way, since its container's name carries its run's entities, which the reference does not give. The drawing of a figure and its rule's inputs pass *planned*; a reader that asks whether the container exists (a caption's number, whether a figure joins a kit's default target, which author path a kit rewrites) does not. A panel without a placeholder gets a named error from :func:`open_container` at render time. Several runs of one experiment raise :class:`~tvbo.specify.sources.dataref.AmbiguousContainerError` instead, since drawing whichever sorts first is how a figure comes to show one run's experiments against another run's analyses.
+    Returns ``""`` when the container is not there, which a panel declaring a ``placeholder`` relies on: the generated script draws the honest label instead of a plot, so a partially-run study still renders. With *planned*, an analysis whose container is not there returns the path the analysis writes instead (:func:`~tvbo.specify.sources.containers.analysis_container_path`, under the results directory the lookup read), so a script generated before the analysis ran reads its container once it is written and a render rule names the file it waits for; an experiment returns ``""`` either way, since its container's name carries its run's entities, which the reference does not give. The drawing of a figure and its rule's inputs pass *planned*; a reader that asks whether the container exists (a caption's number, whether a figure joins a kit's default target, which author path a kit rewrites) does not. A panel without a placeholder gets a named error from :func:`open_container` at render time. Several runs of one experiment raise :class:`~tvbo.specify.sources.containers.AmbiguousContainerError` instead, since drawing whichever sorts first is how a figure comes to show one run's experiments against another run's analyses.
     """
     if not iri:
         return ""
     from tvbo.specify.sources.bids import entity_value
-    from tvbo.specify.sources.dataref import (
-        analysis_container_path,
-        iri_scope,
-        locate_analysis_container,
-        locate_exp_container,
-        network_file,
-    )
-    from tvbo.specify.sources.dataref import experiment_id as _experiment_id
+    from tvbo.specify.sources.containers import analysis_container_path, locate_analysis_container, locate_exp_container
+    from tvbo.specify.sources.files import network_file
+    from tvbo.specify.sources.references import experiment_id as _experiment_id
+    from tvbo.specify.sources.references import iri_scope
     from tvbo.specify.sources.study_layout import sibling_study_root, study_path
 
     for direct in (Path(base_dir) / str(iri), Path(str(iri))):  # a container named by its file, read where it lies
@@ -317,20 +313,22 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
 def load_layer(layer: dict):
     """Open a custom panel's resolved layer into a DataArray (public API).
 
-    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.specify.sources.dataref.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container whose cells were padded onto one grid is refused where the whole array it reads reaches that padding or sets timing records of different machine classes side by side (:func:`~tvbo.specify.sources.dataref.refuse_padding`), which a selection made after it cannot narrow; the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
+    A registered ``custom`` panel receives ``ctx`` with a ``layers`` list of resolved-layer dicts (container path, output, transform, selector — all resolved by ``build_context``); it calls ``bsplot.load_layer(ctx["layers"][i])`` to open the i-th one as an xarray ``DataArray`` with the declared ``transform``, ``.sel`` and ``encoding.display`` already applied, the selection taken as every ``DataRef`` reader takes it (:func:`~tvbo.specify.sources.selection.select_labeled`). A layer whose ``used`` names a network reads that network's layer instead (:func:`network_layer`). A ``Layer.transform`` runs before the selection and a ``DataRef.transform`` after it, which is the order the two slots are documented in and the only thing that distinguishes them, and a ``Layer.transform`` over a container whose cells were padded onto one grid is refused where the whole array it reads reaches that padding or sets timing records of different machine classes side by side (:func:`~tvbo.specify.sources.cells.refuse_padding`), which a selection made after it cannot narrow; the display conversion runs last (:func:`to_display`), so the selection reads the stored values. The shared container cache means opening the same file across panels is free.
 
     Under an animation the emitted script binds ``frame_dim``/``frame_pos`` onto each layer before handing the context over, so a drawer that knows nothing about animation still draws the frame the rest of the figure is at.
     """
     name, ref_name = layer.get("transform"), layer.get("ref_transform")
     fn = registered(TRANSFORMS, name, "transform") if name else None  # spec error before any IO
     ref_fn = registered(TRANSFORMS, ref_name, "transform") if ref_name else None
-    from tvbo.specify.sources.dataref import network_trial, output_array, refuse_padding, select_labeled
+    from tvbo.specify.sources.cells import refuse_padding
+    from tvbo.specify.sources.result_records import network_trial, output_array
+    from tvbo.specify.sources.selection import select_labeled
 
     if layer.get("network"):
         ds, sel = None, layer.get("sel")
         da = network_layer(layer["network"], layer["output"], layer["network_root"])
     else:
-        ds = _open_ds(layer["container"])
+        ds = open_ds(layer["container"])
         trial, sel = network_trial(layer["output"], layer.get("sel"))
         da = output_array(ds, layer["container"], layer["output"], trial)
     if fn:
@@ -339,7 +337,7 @@ def load_layer(layer: dict):
     da = select_labeled(da, sel)
     if ref_fn:
         da = ref_fn(da)
-    return _load_frame(to_display(da, layer.get("display"), ds), layer)
+    return load_frame(to_display(da, layer.get("display"), ds), layer)
 
 
 def cut_to(arr, coords):
@@ -360,7 +358,7 @@ def cut_to(arr, coords):
 
 def _with_sibling(da, ds, channel, name):
     """*da* with the variable *name* of its container *ds* as a coordinate, at *da*'s own place on the axes they share (:func:`cut_to`) and without the length-1 axes only the variable has; a name *ds* does not settle is refused for ``display.``*channel*."""
-    from tvbo.specify.sources.dataref import declared_axes, match_output
+    from tvbo.specify.sources.result_records import declared_axes, match_output
 
     try:
         key = match_output(ds.data_vars, name)
@@ -399,7 +397,7 @@ def to_display(da, display, ds=None):
     return da
 
 
-def _load_frame(da, layer: dict):
+def load_frame(da, layer: dict):
     """``da`` at the frame bound onto ``layer`` (`at_frame`), or whole for a ``static`` layer."""
     if layer.get("frame") == "static":
         return da
@@ -409,9 +407,9 @@ def _load_frame(da, layer: dict):
 def at_frame(da, dim, pos, trail: bool = False):
     """A layer at one frame of an animation, or with *trail* its history up to that frame — public API, imported by the emitted plot script.
 
-    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not. *dim* may be the declared or the stored spelling of the axis (:func:`tvbo.specify.sources.dataref.resolve_dim`).
+    A layer that does not carry the animated dimension *dim*, or a still (*pos* ``None``), is returned whole, which is what makes the common case need no annotation: the moving quantity moves and the backdrop behind it does not. *dim* may be the declared or the stored spelling of the axis (:func:`tvbo.specify.sources.labelled.resolve_dim`).
     """
-    from tvbo.specify.sources.dataref import resolve_dim
+    from tvbo.specify.sources.labelled import resolve_dim
 
     dim = resolve_dim(da, str(dim)) if dim is not None else dim
     if pos is None or dim not in da.dims:
@@ -419,20 +417,20 @@ def at_frame(da, dim, pos, trail: bool = False):
     return da.isel({dim: slice(0, pos + 1) if trail else pos})
 
 
-def _sel_dict(used):
+def plain_sel(used):
     """Resolve ``DataRef.sel`` (Argument dict) into a plain ``{dim: value}``, or ``None`` when it selects nothing.
 
-    The emitted script and :func:`load_layer` apply it with :func:`~tvbo.specify.sources.dataref.select_labeled`, key by key: the nearest coordinate for a number (the sampled K-values on a continuous sweep) and the exact label for a name, so one selection can name a hemisphere and a swept coupling at once.
+    The emitted script and :func:`load_layer` apply it with :func:`~tvbo.specify.sources.selection.select_labeled`, key by key: the nearest coordinate for a number (the sampled K-values on a continuous sweep) and the exact label for a name, so one selection can name a hemisphere and a swept coupling at once.
     """
-    from tvbo.specify.sources.dataref import sel_dict
+    from tvbo.specify.sources.selection import sel_dict
 
-    return {dim: _plain(value) for dim, value in sel_dict(used).items()} or None
+    return {dim: as_plain(value) for dim, value in sel_dict(used).items()} or None
 
 
-def _used_ref(used):
+def used_ref(used):
     """The container key for a figure layer's ``used`` DataRef.
 
-    An explicit ``iri`` pointer wins; otherwise an in-study ``experiment`` id resolves to its ``exp-<id>`` stem and an in-study ``analysis`` to its ``ana-<name>`` one, both of which ``_container_path`` finds in the study's results directory. The short forms are preferred for same-study bindings — they need no hardcoded study key in an IRI string and (via the ``used`` edge) register the dependency, so the source runs first.
+    An explicit ``iri`` pointer wins; otherwise an in-study ``experiment`` id resolves to its ``exp-<id>`` stem and an in-study ``analysis`` to its ``ana-<name>`` one, both of which ``container_path`` finds in the study's results directory. The short forms are preferred for same-study bindings — they need no hardcoded study key in an IRI string and (via the ``used`` edge) register the dependency, so the source runs first.
     """
     iri = getattr(used, "iri", None)
     if iri:
@@ -444,12 +442,13 @@ def _used_ref(used):
     return str(ana) if ana is not None else None
 
 
-def _refuse_unread_slots(used) -> None:
+def refuse_unread_slots(used) -> None:
     """Refuse a figure binding that declares ``reconcile: by_label`` or a ``coordinate``, naming it.
 
-    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened; and it draws the values a binding reads, so a ``coordinate`` to hand over in their place would be ignored. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`_bound_container` a surface's mesh and an equation panel's experiment. An unset ``reconcile`` reads the container's order where there are no nodes to lay it out on, so only a declared ``by_label`` is refused.
+    A figure draws what a binding reads in its container's order and lays nothing out on another node order, so the directive would pass for an alignment that never happened; and it draws the values a binding reads, so a ``coordinate`` to hand over in their place would be ignored. Every binding a figure opens is checked here before its container is looked up: by :func:`_resolve_layer` a layer of any panel, inset or grid cell, its ``label_used``, and an annotation's ``used``, ``tail_used`` and ``significance``, and by :func:`bound_container` a surface's mesh and an equation panel's experiment. An unset ``reconcile`` reads the container's order where there are no nodes to lay it out on, so only a declared ``by_label`` is refused.
     """
-    from tvbo.specify.sources.dataref import reconcile_mode, reference_text
+    from tvbo.specify.sources.node_order import reconcile_mode
+    from tvbo.specify.sources.references import reference_text
 
     if reconcile_mode(used) == "by_label":
         raise ValueError(
@@ -462,20 +461,20 @@ def _refuse_unread_slots(used) -> None:
         )
 
 
-def _bound_container(ref: dict, base_dir, subject: str) -> str:
-    """The result container a kind object's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`_container_path` with ``planned``).
+def bound_container(ref: dict, base_dir, subject: str) -> str:
+    """The result container a kind object's ``used`` binding names, found by the lookup a layer's ``used`` takes, or the path its analysis writes while that analysis has not run (:func:`container_path` with ``planned``).
 
-    A surface's mesh is the container's ``vertices`` and ``faces`` together and an equation panel's experiment is the recipe beside the container, so such a binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, naming *subject*, as ``reconcile: by_label`` and a ``coordinate`` are on every figure binding (:func:`_refuse_unread_slots`).
+    A surface's mesh is the container's ``vertices`` and ``faces`` together and an equation panel's experiment is the recipe beside the container, so such a binding says only where the result is: an ``output``, ``sel`` or ``transform`` on it would be accepted and then ignored, and is refused instead, naming *subject*, as ``reconcile: by_label`` and a ``coordinate`` are on every figure binding (:func:`refuse_unread_slots`).
     """
     used = SimpleNamespace(**ref)
-    _refuse_unread_slots(used)
+    refuse_unread_slots(used)
     stated = sorted(name for name in ("output", "sel", "transform") if ref.get(name))
     if stated:
         raise ValueError(f"{subject}'s `used:` names where its result is and nothing else, but states {', '.join(stated)}.")
-    return _layer_container(_used_ref(used), base_dir, planned=True)
+    return layer_container(used_ref(used), base_dir, planned=True)
 
 
-def _equation_container(panel, key, opts: dict, base_dir) -> str:
+def equation_container(panel, key, opts: dict, base_dir) -> str:
     """The result container a ``kind: equation`` panel typesets the experiment of, from its resolved *opts*.
 
     Refused, naming the panel: a panel without ``equation``, which has nothing to typeset, and a layer on it, which it would ignore, since it typesets the experiment's recipe and draws no data.
@@ -489,4 +488,4 @@ def _equation_container(panel, key, opts: dict, base_dir) -> str:
         raise ValueError(
             f"panel {key}: an equation panel typesets the recipe of the experiment its `equation.used` names and draws no layer; it has {len(layers)}."
         )
-    return _bound_container(opts["container"], base_dir, f"panel {key}: the experiment")
+    return bound_container(opts["container"], base_dir, f"panel {key}: the experiment")

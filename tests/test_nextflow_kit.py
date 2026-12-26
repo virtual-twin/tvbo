@@ -1,6 +1,6 @@
 """A Nextflow kit runs the command the other launchers run, and Nextflow can read what it holds.
 
-The pipeline's one process calls ``tvbo run`` on the frozen spec with one flag per fanned axis (``--pin`` for an exploration axis, ``--subject`` for the dataset fan-out) and writes into its own work directory; publishing puts each result at the path the Snakemake kit writes (``tvbo.run.workflow.cell_out_relpath``). Configuration (container, runtime, executor, process directives) is in ``nextflow.config`` beside the pipeline, the only place Nextflow reads it from.
+The pipeline's one process calls ``tvbo run`` on the frozen spec with one flag per fanned axis (``--pin`` for an exploration axis, ``--subject`` for the dataset fan-out) and writes into its own work directory; publishing puts each result at the path the Snakemake kit writes (``tvbo.run.workflow.outputs.cell_out_relpath``). Configuration (container, runtime, executor, process directives) is in ``nextflow.config`` beside the pipeline, the only place Nextflow reads it from.
 
 The emitted text is pinned here on every run. The last test runs a kit through Nextflow itself and is skipped where the launcher is not installed.
 """
@@ -19,7 +19,7 @@ import typer
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.cli.workflow import _render_template
+from tvbo.run.workflow.kit.written import render_template
 from tvbo.specify.datamodel import Backend
 
 runner = CliRunner()
@@ -129,7 +129,7 @@ def test_a_subject_fan_out_passes_each_subject_and_writes_beside_the_others():
         out_dir="results",
         reference_root="results",
     )
-    nf = _render_template("main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", result_stem="exp-30_result")
+    nf = render_template("main.nf.mako", plan=plan, block={}, spec_relpath="spec/30.yaml", result_stem="exp-30_result")
     command = _task_command(nf)
     assert "--subject=${subject} " in command and "--pin" not in command
     assert command.rstrip().endswith("-o ../out")

@@ -20,7 +20,7 @@ STRATEGIES = ["exploration", "random", "guided"]
 @pytest.fixture
 def study(tmp_path):
     """A study holding one analysis container with two statistics along ``strategy``."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset(

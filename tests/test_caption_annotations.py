@@ -14,9 +14,9 @@ from typer.testing import CliRunner
 import tvbo
 from tvbo.cli import app
 from tvbo.report.document.figures import figure_caption
-from tvbo.report.figures.captions import _annotations, compose_caption
-from tvbo.report.figures.plain import _items
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.report.figures.captions import compose_caption, panel_annotations
+from tvbo.report.figures.plain import plain_items
+from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Caption test
@@ -58,8 +58,8 @@ def test_the_caption_states_the_number_its_annotation_reads_and_the_panel_draws_
     _write_groups(tmp_path, 663.0)
     caption = compose_caption(figure, tmp_path)
     assert caption.endswith("**(a)** Accuracy. one point per group. N = 663 subjects.")
-    panel = dict(_items(figure.panels))["a"]
-    assert [a["text"] for a in _annotations(panel, tmp_path)] == ["r = {:.2f}"]
+    panel = dict(plain_items(figure.panels))["a"]
+    assert [a["text"] for a in panel_annotations(panel, tmp_path)] == ["r = {:.2f}"]
 
 
 def test_a_placeholder_panel_states_no_number_and_a_panel_without_one_refuses_a_missing_container(tmp_path):

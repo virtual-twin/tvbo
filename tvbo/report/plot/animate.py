@@ -23,9 +23,9 @@ def _graph_from_experiment(result):
         return None
 
     G = network.graph
-    from tvbo.report.plot.network import _resolve_positions
+    from tvbo.report.plot.network import resolve_positions
 
-    pos_dict = _resolve_positions(G, "spring", network=network)
+    pos_dict = resolve_positions(G, "spring", network=network)
 
     node_ids = sorted(G.nodes)
     positions = np.array([pos_dict[n][:2] for n in node_ids])
@@ -334,9 +334,9 @@ def animate_phase(result, x_var=None, y_var=None, region=0, mode=0, interval=50,
     """
     from matplotlib.animation import FuncAnimation
 
-    from tvbo.report.plot.phase import _extract_2d
+    from tvbo.report.plot.phase import extract_2d
 
-    time, x, y, xlabel, ylabel = _extract_2d(result, x_var, y_var, region, mode)
+    time, x, y, xlabel, ylabel = extract_2d(result, x_var, y_var, region, mode)
 
     fig, ax = plt.subplots(figsize=figsize)
     ax.set_xlim(x.min() - 0.05 * np.ptp(x), x.max() + 0.05 * np.ptp(x))
@@ -368,7 +368,7 @@ def animate_phase(result, x_var=None, y_var=None, region=0, mode=0, interval=50,
 
 # A panel is `panel_fn(result, ax, max_points=200) -> (n_frames, update_fn)`; frames are the minimum.
 
-_COMPOSITE_TYPES = {
+COMPOSITE_TYPES = {
     "pendulum": ["pendulum_bob", "timeseries"],
 }
 
@@ -452,9 +452,9 @@ def _panel_pendulum_bob(result, ax, max_points=200):
 
 def _panel_phase(result, ax, max_points=200, trail=None):
     """Panel: phase-space trajectory with trailing tail."""
-    from tvbo.report.plot.phase import _extract_2d
+    from tvbo.report.plot.phase import extract_2d
 
-    time, x, y, xlabel, ylabel = _extract_2d(result, None, None, 0, 0)
+    time, x, y, xlabel, ylabel = extract_2d(result, None, None, 0, 0)
 
     n_t = len(time)
     if n_t > max_points:
@@ -484,7 +484,7 @@ def _panel_phase(result, ax, max_points=200, trail=None):
 
 
 # Registry of panel functions
-_PANEL_REGISTRY = {
+PANEL_REGISTRY = {
     "timeseries": _panel_timeseries,
     "pendulum_bob": _panel_pendulum_bob,
     "phase": _panel_phase,
@@ -524,9 +524,9 @@ def animate_multi(result, panels, interval=50, figsize=None, max_points=200, sav
     updaters = []
     n_frames = None
     for ax, panel_name in zip(axes, panels, strict=True):
-        panel_fn = _PANEL_REGISTRY.get(panel_name)
+        panel_fn = PANEL_REGISTRY.get(panel_name)
         if panel_fn is None:
-            raise ValueError(f"Unknown panel type '{panel_name}'. Available: {list(_PANEL_REGISTRY.keys())}")
+            raise ValueError(f"Unknown panel type '{panel_name}'. Available: {list(PANEL_REGISTRY.keys())}")
         nf, update_fn = panel_fn(result, ax, max_points=max_points)
         updaters.append(update_fn)
         n_frames = min(n_frames, nf) if n_frames is not None else nf

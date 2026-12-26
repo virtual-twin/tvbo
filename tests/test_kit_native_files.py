@@ -12,15 +12,15 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-import typer
 import xarray as xr
 import yaml
 
 from tests.test_study_kit_analyses import _emit, _rule, _run_on_node
 from tvbo import Network, SimulationStudy
-from tvbo.cli import workflow as kit_cli
 from tvbo.generate.formats import is_foreign
 from tvbo.run.analysis.digests import foreign_files
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.workflow.kit.frozen import _freeze_referenced_networks
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources import dataref
 
@@ -221,8 +221,8 @@ def test_a_network_frozen_under_a_name_already_taken_is_refused(tmp_path, declar
     (tmp_path / "other").mkdir()
     Network.from_matrix(weights=2 * WEIGHTS, labels=["A", "B", "C"]).save(tmp_path / "other" / other)
     experiment = SimulationStudy.from_file(str(recipe)).get_experiment(1)
-    with pytest.raises(typer.Exit):
-        kit_cli._freeze_referenced_networks(experiment, tmp_path / "frozen", [])
+    with pytest.raises(StudyRunError):
+        _freeze_referenced_networks(experiment, tmp_path / "frozen", [])
 
 
 def test_a_single_experiment_kit_stops_when_the_network_a_parameter_reads_does_not_freeze(tmp_path, monkeypatch):
@@ -231,7 +231,7 @@ def test_a_single_experiment_kit_stops_when_the_network_a_parameter_reads_does_n
     def fail(*_args):
         raise RuntimeError("the network did not freeze")
 
-    monkeypatch.setattr(kit_cli, "_freeze_referenced_networks", fail)
+    monkeypatch.setattr("tvbo.run.workflow.kit.frozen._freeze_referenced_networks", fail)
     made = _emit(_write_study(tmp_path, EXPERIMENT), tmp_path / "kit", engine="slurm")
     assert made.exit_code != 0
     assert "the network did not freeze" in made.output

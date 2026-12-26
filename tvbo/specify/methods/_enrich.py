@@ -18,12 +18,12 @@ SOURCES = ("database", "ontology")
 _CONTAINERS = (dict, list, tuple)
 
 
-def _unset(value) -> bool:
+def unset(value) -> bool:
     """Whether *value* is a gap: nothing, or a container holding nothing."""
     return value is None or (isinstance(value, _CONTAINERS) and not value)
 
 
-def _schema_class(cls) -> str:
+def schema_class_of(cls) -> str:
     """The schema class *cls* is, which is not always what Python calls it.
 
     Every table read here is keyed by the schema — the curated database's categories, the keyed collections — and a runtime subclass is still the schema class it extends, which the generated base names.
@@ -55,7 +55,7 @@ class IriEnrichable:
         wanted = SOURCES if source is None else (source,)
         pointer = key or getattr(self, "iri", None)
         key = key or self._named_entity()
-        cls_name = _schema_class(type(self))
+        cls_name = schema_class_of(type(self))
         found = False
         for name in wanted:
             reader = getattr(self, f"_from_{name}", None)
@@ -80,7 +80,7 @@ class IriEnrichable:
         iri = getattr(self, "iri", None)
         if not iri:
             return getattr(self, "name", None)
-        return curated_key(str(iri), _schema_class(type(self)))
+        return curated_key(str(iri), schema_class_of(type(self)))
 
     def _from_database(self, key: str) -> bool:
         """Gap-fill from the curated record *key* names. True when one was found.
@@ -89,7 +89,7 @@ class IriEnrichable:
         """
         from tvbo.specify.datamodel.dialect import curated_entry
 
-        entry = curated_entry(_schema_class(type(self)), key)
+        entry = curated_entry(schema_class_of(type(self)), key)
         if entry is None:
             return False
         self._gap_fill(type(self)(**entry))
@@ -104,15 +104,15 @@ class IriEnrichable:
         from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
         from tvbo.specify.records import keyed_items
 
-        collections = KEYED_COLLECTIONS.get(_schema_class(type(self)), {})
+        collections = KEYED_COLLECTIONS.get(schema_class_of(type(self)), {})
         stated = stated_nulls(self)
-        for slot in _slots(type(self)):
+        for slot in slots(type(self)):
             theirs = getattr(other, slot, None)
-            if _unset(theirs) or slot in stated:
+            if unset(theirs) or slot in stated:
                 continue
             mine = getattr(self, slot, None)
             if slot not in collections:
-                if _unset(mine):
+                if unset(mine):
                     setattr(self, slot, theirs)
                 continue
             if mine is None:
@@ -123,6 +123,6 @@ class IriEnrichable:
                     mine[member] = value
 
 
-def _slots(cls) -> tuple[str, ...]:
+def slots(cls) -> tuple[str, ...]:
     """*cls*'s schema slots, and none for a class that is not a generated model, so a caller handed a plain mapping reads no slots rather than meeting an ``AttributeError``."""
     return tuple(getattr(cls, "model_fields", ()))

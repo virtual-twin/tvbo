@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.run.runtimes.command import _run, container_argv
+from tvbo.run.runtimes.command import container_argv, run_command
 from tvbo.specify.records import slot_of
 
 DRIVER = Path(__file__).with_name("driver.py")
@@ -38,7 +38,7 @@ def interpreter_argv(where: str, environment, *argv: str, paths=()) -> list[str]
 
 
 def run_in_environment(where: str, environment, steps: list[dict], outputs: list[str], kwargs: dict, evaluations: int):
-    """``(outputs, timing, peak)``: the results named in *outputs* after *evaluations* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.runtimes.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.runtimes.command._run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
+    """``(outputs, timing, peak)``: the results named in *outputs* after *evaluations* evaluations of *steps* in *environment* by the driver, keyed by name, what the driver timed (``{"seconds": {step: [seconds]}, "baseline_memory": bytes, "peak_memory": bytes}``, :func:`tvbo.run.runtimes.driver.main`), and the peak resident set size of the driver's process in bytes: the larger of the peak sampled from outside (:func:`tvbo.run.runtimes.command.run`), which misses what grows after its last sample, and the driver's own high-water mark at its end, so it is never below ``baseline_memory``.
 
     *steps* are the library calls in order (:func:`tvbo.run.runtimes.driver.call`) and *kwargs* the inputs they read, an array of one or more dims as a ``.npy`` file and anything else as its value. A driver that fails is refused as the environment call failing, with the end of what it printed.
     """
@@ -57,7 +57,7 @@ def run_in_environment(where: str, environment, steps: list[dict], outputs: list
         argv = interpreter_argv(where, environment, str(DRIVER), str(spec), paths=[str(DRIVER), str(workdir)])
         place = environment.get("dataLocation") or environment["container_image"]
         failure = f"the environment call ({environment['environment_type']} {place})"
-        peak = _run(where, argv, workdir, workdir / "output.log", failure)
+        peak = run_command(where, argv, workdir, workdir / "output.log", failure)
         produced = {}
         for name in outputs:
             path = workdir / "outputs" / f"{name}.npy"
@@ -77,20 +77,20 @@ def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:
     """
     import subprocess
 
-    from tvbo.run.analysis.declared import _procedure_steps
+    from tvbo.run.analysis.declared import procedure_steps
     from tvbo.run.analysis.digests import environment_folders, environment_location, interpreter_environment
     from tvbo.run.runtimes.command import named_study_file, study_file
     from tvbo.specify.elaboration.analyses import analysis_name, arg_items
-    from tvbo.specify.sources.arguments import _plain
+    from tvbo.specify.sources.arguments import as_plain
 
     if interpreter_environment(analysis) is None:
         return [], set()
     root = Path(os.path.abspath(root))
-    steps = [step for _, _, step in _procedure_steps(analysis)]
+    steps = [step for _, _, step in procedure_steps(analysis)]
     calls = [slot_of(step, "callable") for step in steps] if steps else [slot_of(analysis, "callable")]
     modules = sorted({str(slot_of(call, "module")) for call in calls if slot_of(call, "module")})
     found = []
-    for text in (_plain(slot_of(arg, "value")) for step in steps for _, arg in arg_items(slot_of(step, "arguments"))):
+    for text in (as_plain(slot_of(arg, "value")) for step in steps for _, arg in arg_items(slot_of(step, "arguments"))):
         own = named_study_file(text, root) if isinstance(text, str) and text else None
         if own is not None:
             found.append(f"passes the study file {own}")

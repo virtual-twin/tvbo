@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import Catalogued, _dm
+from tvbo.specify.methods._runtime import Catalogued, datamodel_module
 
 
 def event_parameters(experiment) -> set[str]:
@@ -205,7 +205,7 @@ class CouplingMethods(Catalogued):
 
     def _default_post_expression(self, scaling):
         """The post-expression of a coupling that declares none, ``K * gx`` for its global scaling *scaling* (:meth:`global_scaling`) and ``gx`` for none."""
-        return _dm().Equation(rhs=f"{scaling} * gx" if scaling else "gx")
+        return datamodel_module().Equation(rhs=f"{scaling} * gx" if scaling else "gx")
 
     def refuse_unread(self, read_by_events):
         """Refuse the coupling when one of its parameters is read by nothing, and return it.

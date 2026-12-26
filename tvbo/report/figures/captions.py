@@ -8,9 +8,9 @@ from pathlib import Path
 
 from tvbo.report.figures.blocks import fill_fields
 from tvbo.report.figures.containers import load_layer, load_scalar
-from tvbo.report.figures.layers import _PrintedLabel, _resolve_layer, _UsedOnly
-from tvbo.report.figures.plain import _enum_value, _items, _plain
-from tvbo.report.figures.theme import _resolve_colors, letter_case, theme_spec
+from tvbo.report.figures.layers import PrintedLabel, UsedOnly, resolve_layer
+from tvbo.report.figures.plain import as_plain, enum_value, plain_items
+from tvbo.report.figures.theme import letter_case, resolve_colors, theme_spec
 from tvbo.specify.records import as_list
 
 
@@ -51,7 +51,7 @@ _ANNOT_LOC = {
 }
 
 
-def _annotations(panel, base_dir=Path(".")) -> list:
+def panel_annotations(panel, base_dir=Path(".")) -> list:
     """Resolve ``Panel.annotations`` into ``[{text, x, y, xycoords, layer, ...}]``, ``xycoords`` naming the units of ``x``, ``y`` and an arrow's offset as ``ax.annotate`` does: ``"axes fraction"``, or ``"data"`` where the annotation declares ``coordinate_system: data``.
 
     An annotation with a ``used:`` binding carries its resolved layer, so the emitted script reads the number out of the container and formats ``text`` with it — a panel's printed statistic is computed from the run, never typed into the spec. A data position has no default and no named corner, so ``coordinate_system: data`` without both ``x`` and ``y``, or beside ``loc``, is refused.
@@ -65,7 +65,7 @@ def _annotations(panel, base_dir=Path(".")) -> list:
                 )
             continue
         loc = getattr(a, "loc", None)
-        xycoords = "data" if _enum_value(getattr(a, "coordinate_system", None)) == "data" else "axes fraction"
+        xycoords = "data" if enum_value(getattr(a, "coordinate_system", None)) == "data" else "axes fraction"
         if xycoords == "data" and (loc is not None or getattr(a, "x", None) is None or getattr(a, "y", None) is None):
             raise ValueError(
                 f"annotation {a.text!r} of panel {getattr(panel, 'panel_key', '?')!r} declares `coordinate_system: data`, which places it at an `x` and a `y` in the data's units: give both, and no `loc`, which names a corner of the axes."
@@ -76,17 +76,17 @@ def _annotations(panel, base_dir=Path(".")) -> list:
             x = a.x if getattr(a, "x", None) is not None else 0.5
             y = a.y if getattr(a, "y", None) is not None else 0.95
         used = getattr(a, "used", None)
-        layer = _resolve_layer(_UsedOnly(used), "cartesian", base_dir, planned=True) if used is not None else None
+        layer = resolve_layer(UsedOnly(used), "cartesian", base_dir, planned=True) if used is not None else None
         arrow = [float(v) for v in (getattr(a, "arrow", None) or [])] or None
         tail_used = getattr(a, "tail_used", None)
         tail = None
         if tail_used is not None and getattr(a, "tail_x", None) is not None:
-            tail = {"x": float(a.tail_x), "layer": _resolve_layer(_UsedOnly(tail_used), "cartesian", base_dir, planned=True)}
-        text_kwargs = _resolve_colors(
+            tail = {"x": float(a.tail_x), "layer": resolve_layer(UsedOnly(tail_used), "cartesian", base_dir, planned=True)}
+        text_kwargs = resolve_colors(
             {k: getattr(a, k) for k in ("rotation", "ha", "va", "size", "color") if getattr(a, k, None) is not None}
         )
         if getattr(a, "font_weight", None) is not None:
-            text_kwargs["weight"] = _enum_value(a.font_weight)
+            text_kwargs["weight"] = enum_value(a.font_weight)
         text_kwargs.setdefault("ha", "center")
         text_kwargs.setdefault("va", "center")
         frame = bool(getattr(a, "frame", None))
@@ -116,14 +116,14 @@ SIGNIFICANCE_LEVELS = (0.05, 0.01, 0.001)
 """The thresholds an annotation's ``significance`` counts asterisks against when it declares none."""
 
 
-def _title(panel, key, base_dir) -> str | None:
+def panel_title(panel, key, base_dir) -> str | None:
     """The heading of a panel, its named fields printed from the outputs and selected labels of ``title_used`` where it declares one; ``label`` is the older spelling a spec may still carry."""
     title, used = getattr(panel, "title", None), getattr(panel, "title_used", None)
     if used is None:
         return title or getattr(panel, "label", None)
     if not title:
         raise ValueError(f"panel {key}: `title_used` fills the fields of a `title`, and the panel declares none.")
-    return _PrintedLabel(title, _resolve_layer(_UsedOnly(used), "cartesian", base_dir, planned=True))
+    return PrintedLabel(title, resolve_layer(UsedOnly(used), "cartesian", base_dir, planned=True))
 
 
 def _significance(annotation, base_dir=Path(".")) -> dict | None:
@@ -136,7 +136,7 @@ def _significance(annotation, base_dir=Path(".")) -> dict | None:
         raise ValueError(
             f"annotation {annotation.text!r}: every `significance.levels` threshold lies strictly between 0 and 1, got {levels}."
         )
-    return {"layer": _resolve_layer(_UsedOnly(declared.used), "cartesian", base_dir, planned=True), "levels": levels}
+    return {"layer": resolve_layer(UsedOnly(declared.used), "cartesian", base_dir, planned=True), "levels": levels}
 
 
 def significance_marks(p_value: float, levels=SIGNIFICANCE_LEVELS) -> str:
@@ -156,7 +156,7 @@ def _binding_key(annotation) -> tuple[str, str]:
     """
     import json
 
-    return (str(annotation.text), json.dumps(_plain(annotation.used), sort_keys=True, default=str))
+    return (str(annotation.text), json.dumps(as_plain(annotation.used), sort_keys=True, default=str))
 
 
 def _caption_annotations(panel, base_dir) -> list[tuple]:
@@ -165,7 +165,11 @@ def _caption_annotations(panel, base_dir) -> list[tuple]:
     The identity is what a sibling panel's annotation must share to be the same statement: :func:`_binding_key` for a bound annotation, the sentence itself for a literal one. Without *base_dir* a bound text keeps its format field (``N={:.0f}``). A binding whose container is absent contributes nothing when the panel declares a ``placeholder``, since the panel then draws that label instead of the data; without one it raises, as rendering the panel would.
     """
     sentences = []
-    owners = [panel, *(inset for _, inset in _items(getattr(panel, "insets", None))), *(getattr(panel, "cells", None) or [])]
+    owners = [
+        panel,
+        *(inset for _, inset in plain_items(getattr(panel, "insets", None))),
+        *(getattr(panel, "cells", None) or []),
+    ]
     for owner, a in ((o, a) for o in owners for a in getattr(o, "annotations", None) or []):
         if not _in_caption(a):
             continue
@@ -179,7 +183,7 @@ def _caption_annotations(panel, base_dir) -> list[tuple]:
             sentences.append((key, literal))
             continue
         placeholder = getattr(owner, "placeholder", None) or getattr(panel, "placeholder", None)
-        layer = _resolve_layer(_UsedOnly(used), "cartesian", Path(base_dir))
+        layer = resolve_layer(UsedOnly(used), "cartesian", Path(base_dir))
         if not layer.get("container"):
             if placeholder:
                 continue
@@ -197,7 +201,7 @@ def _group_letter(key):
     return head or text
 
 
-def _letter_identity(number, key, seen=None):
+def letter_identity(number, key, seen=None):
     """The letter a panel carries — its ``number`` override, else the paper letter of its mosaic ``key`` — or None when the override suppresses it (``false``/``none``/``""``: many cells under one paper letter).
 
     Pass *seen* to letter a group once: keys sharing a leading letter (``f1``, ``f2``, ...) are one paper panel, so only the first cell of the group draws it. Without *seen* every key answers for itself.
@@ -219,7 +223,7 @@ def _letter_identity(number, key, seen=None):
     return ident
 
 
-def _mosaic(layout: str):
+def mosaic_layout(layout: str):
     """The mosaic bsplot is handed: the layout string as-is, or a nested list when its rows are whitespace-separated.
 
     A row of single characters is the compact form and stays a string. Writing a row as tokens (``f1 f1 f2 f2``) is what lets a mosaic name its cells beyond one character, which is how several cells declare themselves parts of one paper panel. The two are told apart by a row holding more than one token, so surrounding whitespace of either kind leaves a compact layout compact.
@@ -233,13 +237,13 @@ def _mosaic(layout: str):
     return grid
 
 
-def _panel_layout_order(figure) -> list[str]:
+def panel_layout_order(figure) -> list[str]:
     """Panel keys in reading order — first appearance in the ``layout`` mosaic, then any declared panel the mosaic omits, so a caption walks panels the way a reader meets them."""
-    declared = [k for k, _ in _items(figure.panels)]
+    declared = [k for k, _ in plain_items(figure.panels)]
     layout = getattr(figure, "layout", None)
     if not layout:
         return declared
-    grid = _mosaic(str(layout).replace("/", "\n"))
+    grid = mosaic_layout(str(layout).replace("/", "\n"))
     cells = itertools.chain.from_iterable(grid) if isinstance(grid, list) else str(grid)
     order: list[str] = []
     for cell in cells:
@@ -327,9 +331,9 @@ def _sentence(text: str) -> str:
 def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     """Compose a figure's caption from its spec — the published item it follows, the authored lead, and one clause per panel.
 
-    Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`_letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
+    Each panel contributes ``(letter) label <Panel.description> <caption annotations>`` in the order of the letters, the caption annotations' numbers read from the containers under *base_dir* (:func:`_caption_annotations`), the letter taken from the same identity the panel draws (:func:`letter_identity`) so caption and figure cannot disagree. Cells sharing a paper letter share its clause, each adding only what the clause does not already say, so a grid does not repeat one descriptor per cell and a sibling's authored prose is not dropped with its letter. A sibling that authors no prose and derives no descriptor contributes nothing at all: its drawn title is a label on the figure, not a sentence in the caption. A lettered panel no part of which says anything gets no clause, so its letter does not stand alone. Only where no cell of a letter has a description does the clause state what the panel's layers draw instead (:func:`_panel_descriptor`), so a caption never says one thing twice. Where the figure has a description and none of its panels has one, that description is the whole account of the panels and only their caption annotations join it. The authored ``Figure.description`` (lead) and ``Panel.description`` (per-panel interpretation) are the only parts a human writes. *titled* opens the caption with the bold ``Figure.label``; a float that a document numbers itself leaves it out.
     """
-    spec_by_key = {k: p for k, p in _items(figure.panels)}
+    spec_by_key = {k: p for k, p in plain_items(figure.panels)}
     case = theme_spec(figure).get("panel_number_case")  # the drawn letter's case, so `(A)` in the caption is `A` on the panel
     lead: list[str] = []
     label = getattr(figure, "label", None)
@@ -346,11 +350,11 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     group_clause: dict[str, int] = {}
     # What each group's clause has already said, by the identity of each part (its text, or a bound annotation's template and reference), never by containment in the clause TEXT: a cell called "network" would lose its name to an earlier sentence that merely used the word.
     group_parts: dict[str, set] = {}
-    for key in _panel_layout_order(figure):
+    for key in panel_layout_order(figure):
         panel = spec_by_key.get(key)
         if panel is None:
             continue
-        ident = letter_case(_letter_identity(getattr(panel, "number", None), key, seen), case)
+        ident = letter_case(letter_identity(getattr(panel, "number", None), key, seen), case)
         group = _group_letter(key)
         authored = [
             "" if told_once else _sentence(getattr(panel, "label", None) or ""),

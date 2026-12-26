@@ -1,9 +1,9 @@
 <%!
-from tvbo.generate.backends.brian2.adapter import _brian2_const, _dict_literal, _monitor_literal, _ns_literal, assemble_eqs, reset_code
+from tvbo.generate.backends.brian2.adapter import brian2_const, dict_literal, monitor_literal, ns_literal, assemble_eqs, reset_code
 
 
 def _refract(pop):
-    return _brian2_const(*pop["cell_params"].get("refract", (0.0, "ms")))
+    return brian2_const(*pop["cell_params"].get("refract", (0.0, "ms")))
 
 
 def _connect_args(spec):
@@ -43,10 +43,10 @@ ${assemble_eqs(pop)}
         ${pop["size"]}, ${name}_eqs,
         threshold="${pop["threshold"]}", reset="${reset_code(pop)}",
         refractory=${_refract(pop)}, method="euler",
-        namespace=${_ns_literal({**pop["cell_params"], **pop["namespace"]})}, name="${name}",
+        namespace=${ns_literal({**pop["cell_params"], **pop["namespace"]})}, name="${name}",
     )
 % for sv, (value, unit) in pop["init"].items():
-    ${name}.${sv} = ${_brian2_const(value, unit)}
+    ${name}.${sv} = ${brian2_const(value, unit)}
 % endfor
 % for mvar, frac in pop["masks"].items():
     ${name}.${mvar} = "rand() < ${frac}"
@@ -77,7 +77,7 @@ ${assemble_eqs(pop)}
         model="""${sd["model"]}""",
 % endif
         on_pre="""${sd["on_pre"]}""",
-        namespace=${_ns_literal(sd["namespace"])}, method="euler", name="${sd["name"]}")
+        namespace=${ns_literal(sd["namespace"])}, method="euler", name="${sd["name"]}")
     ${sd["name"]}.connect(${_connect_args(sd["connect"])})
 % for var, val in sd["init"].items():
     ${sd["name"]}.${var} = ${val}
@@ -94,7 +94,7 @@ ${assemble_eqs(pop)}
     ${pr["name"]} = Synapses(${pr["source"]}, _probe_sink,
         model="""${pr["model"]}""",
         on_pre="""${pr["on_pre"]}""",
-        namespace=${_ns_literal(pr["namespace"])}, method="euler", name="${pr["name"]}")
+        namespace=${ns_literal(pr["namespace"])}, method="euler", name="${pr["name"]}")
     ${pr["name"]}.connect(i=${pr["sample_i"]}, j=0)
 % for var, val in pr["init"].items():
     ${pr["name"]}.${var} = ${val}
@@ -107,7 +107,7 @@ ${assemble_eqs(pop)}
     # ── Poisson backgrounds (one independent train per neuron) ───────────
 % for name, pop in populations.items():
 % for pin in pop["poisson"]:
-    _objects.append(PoissonInput(${name}, "${pin['gate']}", 1, ${_brian2_const(*pin['rate'])}, weight=${pin['weight']}))
+    _objects.append(PoissonInput(${name}, "${pin['gate']}", 1, ${brian2_const(*pin['rate'])}, weight=${pin['weight']}))
 % endfor
 % endfor
 
@@ -117,7 +117,7 @@ ${assemble_eqs(pop)}
     _objects.append(mon_${name})
 % endfor
 
-    _spikes = ${_monitor_literal(populations)}
+    _spikes = ${monitor_literal(populations)}
     _states = {}
     if record_v:
 % for name, pop in populations.items():
@@ -126,7 +126,7 @@ ${assemble_eqs(pop)}
         _objects += _states.values()
 
     net = Network(_objects)
-    settle, window, sizes = ${transient_ms}, ${measured_ms}, ${_dict_literal(sizes.items())}
+    settle, window, sizes = ${transient_ms}, ${measured_ms}, ${dict_literal(sizes.items())}
     recorded = {"sizes": sizes, "duration_ms": window, "transient_ms": settle, "dt_ms": ${dt_ms}}
 
     def rate(population, count):
@@ -169,7 +169,7 @@ ${assemble_eqs(pop)}
     if record_v:
         units = {
 % for name, pop in populations.items():
-            ${repr(name)}: {${", ".join(f"{sv!r}: {_brian2_const(1.0, unit)}" for sv, (_, unit) in pop["init"].items())}},
+            ${repr(name)}: {${", ".join(f"{sv!r}: {brian2_const(1.0, unit)}" for sv, (_, unit) in pop["init"].items())}},
 % endfor
         }
         recorded["states"] = {

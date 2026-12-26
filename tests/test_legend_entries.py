@@ -18,7 +18,7 @@ from tvbo.report.figures.script import render, render_code
 @pytest.fixture
 def study(tmp_path):
     """A loss trajectory, and an analysis holding three correlations by score."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=tmp_path)
@@ -145,7 +145,7 @@ def test_a_label_binding_is_a_dependency_of_the_figure():
 @pytest.fixture
 def variants(study):
     """Two curves of one analysis, stored under text labels, beside the question a third result was selected at."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=study)

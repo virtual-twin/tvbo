@@ -21,7 +21,7 @@ from tvbo.specify.elaboration.integration import declared_integration, integrati
 from tvbo.specify.elaboration.nodes import node_parameter_arrays
 from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
-from tvbo.specify.methods.network.edges import _holds_tract
+from tvbo.specify.methods.network.edges import has_tract
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -30,7 +30,7 @@ def connection_delays(experiment):
     network = experiment.network
     if network is None or not connections_delayed(network):
         return None
-    if not network.states_delays() and not _holds_tract(getattr(network, "lengths_matrix", None)):
+    if not network.states_delays() and not has_tract(getattr(network, "lengths_matrix", None)):
         return None
     return np.nan_to_num(experiment.network_delays())
 

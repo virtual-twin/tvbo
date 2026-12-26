@@ -170,10 +170,10 @@ def _auto_experiment_panels(result):
 
 
 def _render_experiment_panel(experiment, panel, ax, cache, default_run_kwargs=None):
-    from tvbo.report.plot.dynamics import _KINDS
+    from tvbo.report.plot.dynamics import KINDS
 
     kind = panel.get("kind", "integration")
-    if kind in _KINDS or kind in ("parameter_sweep_timeseries", "timeseries_parameter_sweep"):
+    if kind in KINDS or kind in ("parameter_sweep_timeseries", "timeseries_parameter_sweep"):
         return render_dynamics_panel(experiment.dynamics, panel, ax, cache)
 
     run_kwargs = dict(default_run_kwargs or {})

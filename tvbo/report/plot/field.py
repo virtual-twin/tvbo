@@ -15,7 +15,7 @@ import numpy as np
 
 
 def dynamics_of(container) -> object:
-    """The `Dynamics` an experiment result was integrated with, read from the recipe of its container (`tvbo.specify.sources.dataref.run_dynamics`).
+    """The `Dynamics` an experiment result was integrated with, read from the recipe of its container (`tvbo.specify.sources.result_records.run_dynamics`).
 
     The recipe is parsed once per container, and every call builds a fresh `Dynamics` from it, so a caller that sets parameters on the model (`with_parameters`) changes no other caller's.
 
@@ -26,7 +26,7 @@ def dynamics_of(container) -> object:
         ValueError: If the container has no recipe or the recipe records no dynamics, which is the case for an analysis result.
     """
     from tvbo import Dynamics
-    from tvbo.specify.sources.dataref import run_dynamics
+    from tvbo.specify.sources.result_records import run_dynamics
 
     return Dynamics(**copy.deepcopy(run_dynamics(str(container))))
 
@@ -156,7 +156,7 @@ def window(container, output: str, x: str, y: str, pad: float = 0.25):
     """The plane a run's orbits span: the range of *x* and *y* over every sample of *output*, widened by *pad* of each span on both sides. Cached, because a movie asks once per frame."""
     import xarray as xr
 
-    from tvbo.specify.sources.dataref import match_output
+    from tvbo.specify.sources.result_records import match_output
 
     with xr.open_dataset(container) as ds:
         da = ds[match_output(ds.data_vars, output)]

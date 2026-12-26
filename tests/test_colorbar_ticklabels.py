@@ -33,7 +33,7 @@ def _close_figures():
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding one container with a single 2-D output, where the layout record says an analysis result lives."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"corr": (("node", "node2"), FIELD)}, coords={"node": np.arange(6), "node2": np.arange(6)})

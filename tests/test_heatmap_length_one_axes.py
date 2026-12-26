@@ -17,7 +17,7 @@ from tvbo.report.figures.script import render
 
 def _draw(root, nodes):
     """The colours of a heatmap of ``v`` over `p` and `C`, stored with a state axis of length 1 and *nodes* nodes."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     values = np.arange(6.0 * nodes).reshape(2, 3, 1, nodes)

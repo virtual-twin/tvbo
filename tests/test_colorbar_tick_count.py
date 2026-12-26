@@ -18,7 +18,7 @@ LOW, HIGH = 0.52, 0.97
 @pytest.fixture
 def study(tmp_path):
     """A study holding one landscape spanning 0.52 to 0.97."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     values = np.linspace(LOW, HIGH, 12).reshape(3, 4)

@@ -6,12 +6,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tvbo.run.results.extras import Extras
-from tvbo.run.results.observations import _unwrap_observation
+from tvbo.run.results.observations import unwrap_observation
 from tvbo.run.results.simulation import SimulationResult
 from tvbo.specify.pytree import Bunch
 
 
-def _jax_array(value):
+def jax_array(value):
     """*value* unwrapped to its array when it implements the JAX array protocol, else *value* itself.
 
     tvboptim's ``Parameter``/``BoundedParameter`` expose their value only through ``__jax_array__``: their ``__array__`` takes no ``dtype``, so ``np.asarray(p, dtype=float)`` raises and a fitted parameter would be dropped as non-numeric rather than saved.
@@ -214,7 +214,7 @@ class OptimizationResult(Extras):
         # Treat JAX-array-protocol objects (e.g. tvboptim Parameter, BoundedParameter) as leaf nodes — don't recurse into their internal attrs like .low / .high.
         if hasattr(state, "__jax_array__"):
             try:
-                arr = np.asarray(_jax_array(state))
+                arr = np.asarray(jax_array(state))
                 if arr.dtype.kind in ("f", "i", "u"):
                     flat[prefix] = arr
             except (TypeError, ValueError):
@@ -234,7 +234,7 @@ class OptimizationResult(Extras):
         else:
             # Leaf node
             try:
-                arr = np.asarray(_jax_array(state))
+                arr = np.asarray(jax_array(state))
                 if arr.dtype.kind in ("f", "i", "u"):
                     flat[prefix] = arr
             except (TypeError, ValueError):
@@ -277,7 +277,7 @@ class OptimizationResult(Extras):
         static = partition_state(self.state)[1]
         iterates = jax.tree.map(lambda *leaves: jnp.stack(leaves), *self.state_trajectory)
         observed = jax.lax.map(
-            lambda diff: {name: _unwrap_observation(observe(combine_state(diff, static))[name]) for name in names},
+            lambda diff: {name: unwrap_observation(observe(combine_state(diff, static))[name]) for name in names},
             iterates,
             batch_size=batch_size,
         )

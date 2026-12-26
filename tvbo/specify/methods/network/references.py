@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tvbo.specify.methods._references import Referencing
-from tvbo.specify.methods.network.names import _array_key
+from tvbo.specify.methods.network.names import array_key
 from tvbo.specify.records import keyed_items
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ class References(Referencing):
         wanted = {str(name).lower() for name in names}
         for edge in self.edges or []:
             label = str(getattr(edge, "label", "") or "")
-            key = _array_key(label) if label else None
+            key = array_key(label) if label else None
             if key is None or key in resident or getattr(edge, "used", None) is None or label.lower() not in wanted:
                 continue
             resident[key] = self._sourced(edge.used, f"edge {label!r}")
@@ -56,7 +56,7 @@ class References(Referencing):
         )
         object.__setattr__(self, "_reference_cache", {})
         resident = self._resident()
-        produced = {_array_key(str(e.label)) for e in self.edges or [] if getattr(e, "producer", None) is not None and e.label}
+        produced = {array_key(str(e.label)) for e in self.edges or [] if getattr(e, "producer", None) is not None and e.label}
         for key in self._sourced_keys() | produced:
             resident.pop(key, None)
         self._sourced_keys().clear()
@@ -71,8 +71,8 @@ class References(Referencing):
             return {}
 
     def reference_results_root(self, source_dir=None):
-        """Where an ``analysis`` or ``experiment`` reference of this network finds its container (:func:`tvbo.specify.sources.dataref.reference_results_root`): the bound results directory, else that of the study under *source_dir*, by default the bound one, else the one this network was loaded from."""
-        from tvbo.specify.sources.dataref import reference_results_root
+        """Where an ``analysis`` or ``experiment`` reference of this network finds its container (:func:`tvbo.specify.sources.references.reference_results_root`): the bound results directory, else that of the study under *source_dir*, by default the bound one, else the one this network was loaded from."""
+        from tvbo.specify.sources.references import reference_results_root
 
         binding = self._binding()
         return reference_results_root(
@@ -80,7 +80,7 @@ class References(Referencing):
         )
 
     def _sourced(self, ref, what: str):
-        """The array a ``used:`` reference names, on this network's own nodes by name unless it asks for its stored order (:func:`tvbo.specify.sources.dataref.on_node_order`).
+        """The array a ``used:`` reference names, on this network's own nodes by name unless it asks for its stored order (:func:`tvbo.specify.sources.node_order.on_node_order`).
 
         *what* names the declaring layer or argument in an error. A cohort reference with no bound subject is the whole cohort, which is not a network layer, so it raises rather than handing a stack of connectomes to something expecting one.
         """
@@ -155,8 +155,8 @@ class References(Referencing):
         return refs + [arg.used for t in self.transforms or [] for arg in self._sourced_arguments(t).values()]
 
     def declared_references(self) -> list:
-        """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`)."""
-        from tvbo.specify.sources.dataref import with_label_references
+        """Every ``used:`` reference of this network: its own (:meth:`_own_references`), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.selection.with_label_references`)."""
+        from tvbo.specify.sources.selection import with_label_references
 
         return with_label_references(self._own_references())
 
@@ -172,5 +172,5 @@ class References(Referencing):
             for edge in self.edges or []
             if getattr(edge, "used", None) is not None
             and getattr(edge, "label", None)
-            and _array_key(str(edge.label)) not in read
+            and array_key(str(edge.label)) not in read
         ]

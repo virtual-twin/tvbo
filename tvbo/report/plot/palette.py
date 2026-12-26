@@ -168,13 +168,13 @@ def load(source) -> dict:
         raise ValueError(f"{where}: 'palette' must be a non-empty list of colours")
     spec["colormaps"] = {**DEFAULT["colormaps"], **keyed_values(spec["colormaps"] or {})}
     for role, value in spec["colormaps"].items():
-        _as_colormap(value, f"{where}: colormaps.{role}")
+        colormap_from(value, f"{where}: colormaps.{role}")
     _refuse_shadowed_names(spec, where)
     for role in ROLES:
         if isinstance(spec[role], str) and spec[role].startswith(
             "palette."
         ):  # a role naming one of the hues, as color() reads it
-            spec[role] = _hue(spec[role], spec["palette"])
+            spec[role] = hue_named(spec[role], spec["palette"])
     for key in (*ROLES, *(f"palette[{i}]" for i in range(len(spec["palette"])))):
         value = spec[key] if key in ROLES else spec["palette"][int(key[8:-1])]
         if not is_color_like(value):
@@ -246,7 +246,7 @@ def use(source) -> dict:
     return dict(_current)
 
 
-def _as_colormap(value, where: str):
+def colormap_from(value, where: str):
     """A colormap from either a registered name or a list of colours to ramp between."""
     from matplotlib.colors import LinearSegmentedColormap
     from matplotlib.pyplot import get_cmap
@@ -271,7 +271,7 @@ def _rcparam_cmap(value):
     colormaps.unregister("colormaps.sequential")
     if not isinstance(value, list):
         return str(value)
-    colormaps.register(_as_colormap(value, "colormaps.sequential"))
+    colormaps.register(colormap_from(value, "colormaps.sequential"))
     return "colormaps.sequential"
 
 
@@ -280,7 +280,7 @@ def colormap(role: str = "sequential"):
     maps = _current["colormaps"]
     if role not in maps:
         raise KeyError(f"{role!r} is not a colormap role; expected one of {', '.join(sorted(maps))}")
-    return _as_colormap(maps[role], f"colormaps.{role}")
+    return colormap_from(maps[role], f"colormaps.{role}")
 
 
 def ramp(n: int, role: str = "sequential", lo: float = 0.15, hi: float = 0.75) -> list:
@@ -310,7 +310,7 @@ def cycle() -> list[str]:
     return [_current["base"], *_current["palette"]]
 
 
-def _hue(ref: str, hues: list[str]) -> str:
+def hue_named(ref: str, hues: list[str]) -> str:
     """The hue a ``palette.<index>`` reference names in *hues*, the index cycling past the end."""
     return hues[int(ref.split(".", 1)[1]) % len(hues)]
 
@@ -318,7 +318,7 @@ def _hue(ref: str, hues: list[str]) -> str:
 def color(name: str) -> str:
     """One colour by role name, or by ``palette.<index>`` for a hue."""
     if name.startswith("palette."):
-        return _hue(name, _current["palette"])
+        return hue_named(name, _current["palette"])
     if name not in ROLES:
         raise KeyError(f"{name!r} is not a colour role; expected one of {', '.join(ROLES)} or palette.<index>")
     return _current[name]

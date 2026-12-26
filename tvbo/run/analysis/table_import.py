@@ -9,8 +9,8 @@ from tvbo.run.analysis.arguments import reference_context
 from tvbo.run.analysis.digests import table_digest, table_path
 from tvbo.specify.elaboration.analyses import analysis_name, table_indexes
 from tvbo.specify.records import keyed_items, slot_of
-from tvbo.specify.sources import dataref as _dref
-from tvbo.specify.sources.arguments import _resolved
+from tvbo.specify.sources.arguments import resolved
+from tvbo.specify.sources.labelled import resolve_dim
 
 TABLE_VARIABLE_SLOTS = ("name", "sheet", "range", "column", "dims", "dtype", "unit", "description", "locus")
 """The slots of a ``TableVariable`` the importer reads beside its ``index``."""
@@ -56,16 +56,16 @@ def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: di
 
 
 def _index_labels(ref, dim: str, where: str, refs: dict, read: dict):
-    """The labels the reference *ref* carries for *dim*: the array's coordinate along *dim*, or along ``<dim>_i`` and ``<dim>_j`` where it has no *dim* and they agree, as a network layer's do, each axis found as a ``sel`` finds it (:func:`tvbo.specify.sources.dataref.resolve_dim`); ``None`` without a reference. The array is read for its labels alone (``labels``), so no mark a gather keeps of the values of its cells applies, against *refs* once per reference and kept in *read*, keyed by the reference's dump, for the other dims it labels. Refused, naming the array's axes: a reference with none of these axes, and one whose axis carries no coordinate or whose two axes are labelled differently, since the sheet would otherwise be labelled by position."""
+    """The labels the reference *ref* carries for *dim*: the array's coordinate along *dim*, or along ``<dim>_i`` and ``<dim>_j`` where it has no *dim* and they agree, as a network layer's do, each axis found as a ``sel`` finds it (:func:`tvbo.specify.sources.labelled.resolve_dim`); ``None`` without a reference. The array is read for its labels alone (``labels``), so no mark a gather keeps of the values of its cells applies, against *refs* once per reference and kept in *read*, keyed by the reference's dump, for the other dims it labels. Refused, naming the array's axes: a reference with none of these axes, and one whose axis carries no coordinate or whose two axes are labelled differently, since the sheet would otherwise be labelled by position."""
     import numpy as np
 
     if ref is None:
         return None
     key = ref.model_dump_json()
     if key not in read:
-        read[key] = _resolved(ref, where, labels=True, **refs)
+        read[key] = resolved(ref, where, labels=True, **refs)
     array = read[key]
-    found = [_dref.resolve_dim(array, axis) for axis in (dim, f"{dim}_i", f"{dim}_j")]
+    found = [resolve_dim(array, axis) for axis in (dim, f"{dim}_i", f"{dim}_j")]
     axes = found[:1] if found[0] in array.dims else [axis for axis in found[1:] if axis in array.dims]
     if not axes:
         raise ValueError(

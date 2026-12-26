@@ -149,8 +149,8 @@ def fit_lanes(
 
     from tvbo.generate.backends.tvboptim.callbacks import (
         WallClock,
-        _is_auto,
         estimate_per_cell_bytes,
+        is_auto,
         resolve_lane_split,
     )
 
@@ -176,7 +176,7 @@ def fit_lanes(
     opt_state = jax.vmap(tx.init)(diff)
     n_lanes = len(jax.tree.leaves(diff)[0])
     per_lane = None
-    if _is_auto(n_parallel) and n_lanes > 1:
+    if is_auto(n_parallel) and n_lanes > 1:
         first = jax.tree.map(lambda leaf: leaf[0], (diff, opt_state, keys))
         per_lane = estimate_per_cell_bytes(lambda args: lane_step(*args), (first, shared))
     n_pmap, n_vmap = resolve_lane_split(n_parallel, n_lanes, per_lane)

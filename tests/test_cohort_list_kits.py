@@ -127,18 +127,18 @@ def test_typed_lists_are_frozen_typed_as_before(root, tmp_path):
 
 def test_a_plan_names_a_subject_file_that_is_missing(tmp_path):
     """An experiment that reads no cohort is planned without a subject axis when its subjects cannot be discovered; a subject file that is not there is named instead."""
-    from tvbo.run.workflow import _dataset_subject_axis
+    from tvbo.run.workflow.axes import dataset_subject_axis
 
-    assert _dataset_subject_axis(SimulationExperiment(dataset={"dataset_id": "toy"})) is None
+    assert dataset_subject_axis(SimulationExperiment(dataset={"dataset_id": "toy"})) is None
     experiment = SimulationExperiment(dataset={"dataset_id": "toy", "subjects_file": str(tmp_path / "gone.txt")})
     assert not experiment.referenced_cohorts()
     with pytest.raises(FileNotFoundError, match=r"dataset 'toy'.*gone\.txt"):
-        _dataset_subject_axis(experiment)
+        dataset_subject_axis(experiment)
 
 
 def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     """The staleness digest of an analysis over a cohort is taken from the members the file gives, so a grown list marks its aggregate for a re-run."""
-    from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import analysis_fingerprint
     from tvbo.specify.datamodel import Dataset
 
     listing = tmp_path / "four.txt"
@@ -147,7 +147,7 @@ def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     analysis = _analyses()[0]
 
     def digest():
-        return _analysis_fingerprint(analysis, used_cohorts(analysis, [dataset], tmp_path), {})
+        return analysis_fingerprint(analysis, used_cohorts(analysis, [dataset], tmp_path), {})
 
     before = digest()
     assert digest() == before
@@ -160,7 +160,7 @@ def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
 
 def test_a_kit_that_bundles_no_data_still_carries_the_subject_list(tmp_path):
     """A frozen dataset that names a subject file names one beside the frozen spec, so the frozen experiment lists its subjects from the kit alone."""
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
 
     study = tmp_path / "study"
     (study / "sourcedata" / "cohorts").mkdir(parents=True)
@@ -172,7 +172,7 @@ def test_a_kit_that_bundles_no_data_still_carries_the_subject_list(tmp_path):
     experiment = SimulationExperiment.from_file(str(path))
     spec_dir = tmp_path / "kit" / "spec"
     spec_dir.mkdir(parents=True)
-    (spec_dir / "experiment.yaml").write_text(kit._freeze_spec_yaml(experiment, spec_dir))
+    (spec_dir / "experiment.yaml").write_text(_freeze_spec_yaml(experiment, spec_dir))
     assert (
         yaml.safe_load((spec_dir / "experiment.yaml").read_text())["dataset"]["subjects_file"] == "dataset-toy_subjects.yaml"
     )
@@ -181,9 +181,9 @@ def test_a_kit_that_bundles_no_data_still_carries_the_subject_list(tmp_path):
 
 
 def test_two_lists_a_kit_would_write_to_one_file_are_refused(tmp_path):
-    from tvbo.cli import workflow as kit
+    from tvbo.run.workflow.kit.files import write_listing
 
     taken = {}
-    kit._write_listing(tmp_path, "cohort", "a b", ["01"], taken)
+    write_listing(tmp_path, "cohort", "a b", ["01"], taken)
     with pytest.raises(ValueError, match=r"cohorts 'a b' and 'a_b' would both be written to cohort-a_b_members\.txt"):
-        kit._write_listing(tmp_path, "cohort", "a_b", ["02"], taken)
+        write_listing(tmp_path, "cohort", "a_b", ["02"], taken)

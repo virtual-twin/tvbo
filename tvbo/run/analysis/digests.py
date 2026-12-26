@@ -8,11 +8,12 @@ from pathlib import Path
 
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, arg_items, argument_refs
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.files import file_iri, file_path, names_a_network
+from tvbo.specify.sources.files import located as files_located
 
 
 def networks_read(analysis, source_dir=None, targets=None) -> dict:
-    """The networks this analysis reads a layer of through an ``iri`` (:func:`tvbo.specify.sources.dataref.names_a_network`), as ``{iri: (sidecar path, the network it declares)}`` in argument order, a quantity's reading among *targets* included (:func:`analysis_refs`).
+    """The networks this analysis reads a layer of through an ``iri`` (:func:`tvbo.specify.sources.files.names_a_network`), as ``{iri: (sidecar path, the network it declares)}`` in argument order, a quantity's reading among *targets* included (:func:`analysis_refs`).
 
     What such a network reads is what the analysis reads, so its dependencies, its cohorts and its staleness digest all go through here. *source_dir* is the study a relative ``iri`` is written against.
     """
@@ -23,7 +24,7 @@ def networks_read(analysis, source_dir=None, targets=None) -> dict:
         iri = slot_of(used, "iri")
         if iri is None or str(iri) in out:
             continue
-        path = _dref.names_a_network(used, source_dir)
+        path = names_a_network(used, source_dir)
         if path is not None:
             out[str(iri)] = (path, load_declared_network(path))
     return out
@@ -181,7 +182,7 @@ def interpreter_environment(analysis):
 
 
 def environment_location(analysis, source_dir=None) -> dict | None:
-    """The interpreter ``environment`` the analysis declares (:func:`interpreter_environment`), located: its ``environment_type`` and either the absolute prefix (``dataLocation``) of a venv or conda environment or the image (``container_image``) of a docker or singularity one, a path found where a file reference's is (:func:`tvbo.specify.sources.dataref.located`), a ``scheme://`` reference kept as written and a docker image named without one read as ``docker://``; ``None`` for an analysis that declares none, or one that only lists packages.
+    """The interpreter ``environment`` the analysis declares (:func:`interpreter_environment`), located: its ``environment_type`` and either the absolute prefix (``dataLocation``) of a venv or conda environment or the image (``container_image``) of a docker or singularity one, a path found where a file reference's is (:func:`tvbo.specify.sources.files.located`), a ``scheme://`` reference kept as written and a docker image named without one read as ``docker://``; ``None`` for an analysis that declares none, or one that only lists packages.
 
     Refused, naming the analysis: an environment of another or no type, a docker or singularity one with no image, and a prefix that holds no interpreter or an image file that is not there.
     """
@@ -194,7 +195,7 @@ def environment_location(analysis, source_dir=None) -> dict | None:
     kind = str(getattr(slot_of(environment, "environment_type"), "value", slot_of(environment, "environment_type")) or "")
 
     def found(text):
-        return str(_dref.located(str(text), source_dir, f"{where}: its environment names {text},"))
+        return str(files_located(str(text), source_dir, f"{where}: its environment names {text},"))
 
     if kind in INTERPRETERS:
         prefix = found(slot_of(environment, "dataLocation") or "")
@@ -225,26 +226,26 @@ def _environment_digest(located: dict) -> str | None:
     return hashlib.sha256(image.encode()).hexdigest()[:16] if "@sha256:" in image else None
 
 
-def _taken_as_path(analysis, arg) -> bool:
-    """Whether the ``callable.command`` of *analysis* takes the argument *arg* as a path: one whose ``used:`` names a file or folder (:func:`tvbo.specify.sources.dataref.file_iri`)."""
-    return slot_of(slot_of(analysis, "callable"), "command") is not None and _dref.file_iri(slot_of(arg, "used")) is not None
+def taken_as_path(analysis, arg) -> bool:
+    """Whether the ``callable.command`` of *analysis* takes the argument *arg* as a path: one whose ``used:`` names a file or folder (:func:`tvbo.specify.sources.files.file_iri`)."""
+    return slot_of(slot_of(analysis, "callable"), "command") is not None and file_iri(slot_of(arg, "used")) is not None
 
 
-def _command_path(arg, where: str, source_dir=None) -> Path:
-    """The path a command takes for the argument *arg* (:func:`tvbo.specify.sources.dataref.file_path`), the one place such a reference reads as a path, refused naming *where*."""
+def command_path(arg, where: str, source_dir=None) -> Path:
+    """The path a command takes for the argument *arg* (:func:`tvbo.specify.sources.files.file_path`), the one place such a reference reads as a path, refused naming *where*."""
     try:
-        return _dref.file_path(slot_of(arg, "used"), source_dir)
+        return file_path(slot_of(arg, "used"), source_dir)
     except (FileNotFoundError, ValueError) as e:
         raise type(e)(f"{where}: {e}") from e
 
 
 def command_paths(analysis, source_dir=None) -> dict:
-    """The arguments a ``callable.command`` takes as paths, by name, each as that path (:func:`_taken_as_path`, :func:`_command_path`); none for an analysis that runs no command."""
+    """The arguments a ``callable.command`` takes as paths, by name, each as that path (:func:`taken_as_path`, :func:`command_path`); none for an analysis that runs no command."""
     name = analysis_name(analysis)
     return {
-        key: _command_path(arg, f"analysis {name!r}, argument {key!r}", source_dir)
+        key: command_path(arg, f"analysis {name!r}, argument {key!r}", source_dir)
         for key, arg in arg_items(slot_of(analysis, "arguments"))
-        if _taken_as_path(analysis, arg)
+        if taken_as_path(analysis, arg)
     }
 
 
@@ -264,14 +265,14 @@ def source_digests(analysis, source_dir=None, sha256: str | None = None, targets
     """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.specify.sources.quantities.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
-    from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import analysis_fingerprint
     from tvbo.specify.sources.quantities import published_quantity
 
     table = slot_of(analysis, "table")
     out = network_digests(analysis, source_dir, targets)
     for ref in analysis_refs(analysis):
         if slot_of(ref, "quantity") is not None:
-            out[f"quantity {ref.quantity}"] = _analysis_fingerprint(published_quantity(ref, targets).published)
+            out[f"quantity {ref.quantity}"] = analysis_fingerprint(published_quantity(ref, targets).published)
     if table is not None:
         out[str(slot_of(table, "source"))] = (sha256 or table_digest(table, source_dir))[:16]
     arguments = dict(arg_items(slot_of(analysis, "arguments")))

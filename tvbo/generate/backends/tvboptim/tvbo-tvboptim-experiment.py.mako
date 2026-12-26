@@ -4072,7 +4072,7 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
         )
 %>\
     # The pipeline runs host-side on the trial-stacked source, the wrapping living in tvbo.run.results.observations.
-    from tvbo.run.results.observations import _host_reduced_to_observations
+    from tvbo.run.results.observations import host_reduced_to_observations
 % for _trn, _tro in trial_reduced_dict.items():
 <%
     _tr_src_obj = as_list(_tro.source)[0]
@@ -4100,7 +4100,7 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
 %>\
     _tr_src_arr = np.asarray(_observations_xr['${_tr_src}'].data)
     _tr_out = ${_tr_mod}.${_tr_name}(${(_tr_src_arg + '=') if _tr_src_arg else ''}_tr_src_arr${_tr_kw})
-    _observations_xr.update(_host_reduced_to_observations('${_trn}', _tr_out))
+    _observations_xr.update(host_reduced_to_observations('${_trn}', _tr_out))
 % endfor
 % endif
 % else:

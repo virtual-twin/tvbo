@@ -6,7 +6,7 @@ from enum import Enum
 from pathlib import Path
 
 
-def _enum_value(value):
+def enum_value(value):
     """The plain string behind a schema enum member, or *value* unchanged when it is already one (or None).
 
     A value the template embeds by ``repr()`` must be collapsed here first — ``repr()`` of an enum member is its whole constructor call, which lands in the emitted script as a ``NameError``.
@@ -29,7 +29,7 @@ def resolve_path(p, base_dir):
     return p if Path(p).is_absolute() else str((Path(base_dir) / p).resolve())
 
 
-def _plain(value):
+def as_plain(value):
     """*value* as plain Python: an enum member as its text, a record as the mapping of its public attributes.
 
     The emitted script embeds opts by ``repr``, so anything that is not already a builtin becomes a NameError at render time rather than a value. One conversion at the boundary, so no consumer has to unwrap the datamodel's representation itself.
@@ -37,25 +37,25 @@ def _plain(value):
     if isinstance(value, (str, bytes)) or value is None:
         return value
     if isinstance(value, Enum):
-        return _enum_value(value)
+        return enum_value(value)
     if isinstance(value, dict):
-        return {k: _plain(v) for k, v in value.items()}
+        return {k: as_plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_plain(v) for v in value]
+        return [as_plain(v) for v in value]
     if hasattr(value, "__dict__") and not isinstance(value, (int, float, bool)):
-        return {k: _plain(v) for k, v in vars(value).items() if not k.startswith("_")}
+        return {k: as_plain(v) for k, v in vars(value).items() if not k.startswith("_")}
     return value
 
 
-def _arg_dict(coll) -> dict:
+def arg_dict(coll) -> dict:
     """Resolve an Argument collection (dict or list-of-Argument) into ``{name: value}``."""
     if not coll:
         return {}
     items = coll.items() if isinstance(coll, dict) else [(a.name, a) for a in coll]
-    return {key: _plain(getattr(arg, "value", arg)) for key, arg in items}
+    return {key: as_plain(getattr(arg, "value", arg)) for key, arg in items}
 
 
-def _items(coll):
+def plain_items(coll):
     """Yield ``(key, value)`` from a keyed dict or a list of keyed objects."""
     if coll is None:
         return []

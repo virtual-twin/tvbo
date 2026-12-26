@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from tvbo.report.document.values import _slug, _symbol_latex, format_number, name_items
+from tvbo.report.document.values import format_number, name_items, slug, symbol_latex
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.yaml_loader import looks_like_path
 
@@ -149,7 +149,7 @@ def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=N
     symbol_names = model.symbol_map() if hasattr(model, "symbol_map") else {}
     return [
         (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder))
-        for name, eq in _equations_of(model, evaluate=reorder).items()
+        for name, eq in equations_of(model, evaluate=reorder).items()
         if name in members
     ]
 
@@ -159,7 +159,7 @@ def model_equations_latex(model, kind="state", derivative_notation="dot", mul_sy
     return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol, reorder)]
 
 
-def _coupling_key(cpl) -> str:
+def coupling_key(cpl) -> str:
     """What makes two experiments' couplings one coupling of the report: its name, else its label."""
     return str(slot_of(cpl, "name", None) or slot_of(cpl, "label", None) or id(cpl))
 
@@ -169,7 +169,7 @@ def coupling_of(experiments):
     seen, out = set(), []
     for exp in experiments:
         for cpl in as_list(slot_of(exp, "coupling", None) or slot_of(slot_of(exp, "network"), "coupling", None)):
-            key = _coupling_key(cpl)
+            key = coupling_key(cpl)
             if key not in seen:
                 seen.add(key)
                 out.append(cpl)
@@ -241,7 +241,7 @@ def symbol_scope(model=None):
     return BUILTIN_SHADOW if system is None else BUILTIN_SHADOW.extend(system.scope())
 
 
-def _parse(text, scope=None, evaluate=True):
+def parse(text, scope=None, evaluate=True):
     """*text* parsed in *scope* — any mapping of names, the builtin shadow when none is given — evaluated or as written. `parse_eq` copies the mapping before SymPy writes into it, so a caller's scope is never mutated."""
     from tvbo.specify.equations.expression import parse_eq
     from tvbo.specify.equations.symbols import BUILTIN_SHADOW
@@ -249,7 +249,7 @@ def _parse(text, scope=None, evaluate=True):
     return parse_eq(str(text), local_dict=BUILTIN_SHADOW if scope is None else scope, evaluate=evaluate)
 
 
-def _targets(event) -> str:
+def targets(event) -> str:
     """Where an event lands: the nodes it names, with the weight each receives when it states weights."""
     nodes = slot_of(event, "nodes", None)
     if not nodes:
@@ -266,12 +266,12 @@ def event_equations(events, stimuli, derivative_notation="dot", scope=None, reor
     """
     by_name = dict(name_items(events))
     return "\n".join(
-        f"$${name}(t) = {equation_latex(_parse(slot_of(by_name[name], 'equation').rhs, scope, reorder), derivative_notation, reorder=reorder)}$$"
+        f"$${name}(t) = {equation_latex(parse(slot_of(by_name[name], 'equation').rhs, scope, reorder), derivative_notation, reorder=reorder)}$$"
         for name in stimuli
     )
 
 
-def _equations_of(model, evaluate=True):
+def equations_of(model, evaluate=True):
     """A model's symbolic equations, however it was built, evaluated or as written (:meth:`Dynamics.get_equations`).
 
     Every ``Dynamics`` answers ``get_equations`` — the generated class carries it from ``DynamicsMethods`` — so a per-node model on a heterogeneous network is read where it stands, against the same parse the backend integrates. Treating it as "no equations" printed a Methods section with **no mathematics at all** for every heterogeneous study: Mongillo2008's twenty-nine experiments got symbol tables and nothing else, and Deco2014 lost both of its spiking families.
@@ -291,14 +291,14 @@ def _equations_of(model, evaluate=True):
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
-def _source_text(names):
+def source_text(names):
     """An observation's sources: symbols as math, anything else as literal code.
 
     A source is usually a state variable, but it can equally be a pointer into external data — ``phenotype:Schirner2023_HCPYA_phenotype#PMAT24_A_RTCR``, or a dotted path like ``network.observations.BoldCorrelation``. Typesetting those as math asks the engine to parse ``#`` and ``:`` as operators; pandoc rejected the first outright ("unexpected '#'") and passed it through as raw TeX, and the second rendered as a product of variables named after its path segments.
     """
     if not names:
         return ""
-    return ", ".join(f"${_symbol_latex(n)}$" if _IDENTIFIER.fullmatch(n) else f"`{n}`" for n in names)
+    return ", ".join(f"${symbol_latex(n)}$" if _IDENTIFIER.fullmatch(n) else f"`{n}`" for n in names)
 
 
 def section_slug(text):
@@ -306,7 +306,7 @@ def section_slug(text):
 
     Left to itself Quarto builds a heading's identifier from the heading *text*, which here is recipe-authored and may hold anything: Cortes2013 labels an experiment with ``I₀``, and the derived Typst label ``<…-in-i₀-…>`` failed the compile outright with "unclosed label". Emitting our own slug keeps the identifier alphanumeric whatever the label says, and makes it stable — it no longer changes when someone edits the wording.
     """
-    return _slug(text)
+    return slug(text)
 
 
 class Equations:
@@ -352,8 +352,8 @@ class Equations:
         if self.style == "sequential":
             anchor = f"eq-{self.prefix}{self.n}" if self.prefix else f"eq-{self.n}"
         else:
-            stem = _slug(slot_of(model, "name", None) or slot_of(model, "label", None) or "model")
-            anchor = f"eq-{self.prefix}{stem}-{_slug(key or self.n)}"
+            stem = slug(slot_of(model, "name", None) or slot_of(model, "label", None) or "model")
+            anchor = f"eq-{self.prefix}{stem}-{slug(key or self.n)}"
         anchor = self.unique_anchor(anchor)
         if key is not None and model is not None:
             self.anchors[(id(model), str(key))] = (anchor, self.n)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from tvbo.specify.records import as_list, keyed_items, slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.selection import with_label_references
 
 
 def analysis_name(analysis) -> str:
@@ -33,12 +33,12 @@ def argument_refs(arg) -> list:
 
 
 def analysis_refs(analysis, targets=None) -> list:
-    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.specify.sources.quantities.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
+    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.specify.sources.quantities.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.selection.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
     from tvbo.specify.sources.quantities import quantity_readings
 
     labels = [ref for _, _, by in table_indexes(slot_of(analysis, "table")) if (ref := slot_of(by, "labels")) is not None]
     refs = [ref for _, arg in arg_items(slot_of(analysis, "arguments")) for ref in argument_refs(arg)]
-    return _dref.with_label_references(quantity_readings(refs, targets) + labels)
+    return with_label_references(quantity_readings(refs, targets) + labels)
 
 
 def table_indexes(table):

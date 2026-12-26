@@ -11,7 +11,7 @@ import pytest
 
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures import workflow as fw
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 PLAN = {"key": "3", "rule_name": "exp_3", "axes": [], "result_stem": "exp-3_model-M_result"}

@@ -27,7 +27,7 @@ class CellExtents:
 
 def cell_extents(cells: list) -> tuple[list, CellExtents]:
     """*cells*, datasets about to be padded onto one grid, with the records of their own padding taken off, so that the join neither pads nor drops them, and what each holds (:class:`CellExtents`), those records included."""
-    from tvbo.specify.sources.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS
+    from tvbo.specify.sources.labelled import CELL_DTYPE, CELLS_WITHOUT, HOLDS
 
     holds = [
         {str(n)[len(HOLDS) :]: cell.coords[n].reset_coords(drop=True) for n in cell.coords if str(n).startswith(HOLDS)}
@@ -64,9 +64,9 @@ def cell_extents(cells: list) -> tuple[list, CellExtents]:
 def recorded_extents(grid, extents: CellExtents, at: list[dict]):
     """*grid*, the cells *extents* was read from (:func:`cell_extents`) padded and joined into one, each at its position *at* (``{axis: index}``) on the axes they were joined along, with what each cell holds recorded where the join padded it or the cell recorded its own padding.
 
-    For each axis some cell holds only part of, the coordinate ``cell_holds__<axis>`` (:data:`tvbo.specify.sources.dataref.HOLDS`) over the joined axes and that axis is true where the cell holds the label, its ``positional`` attribute 1 where the join labelled the axis by its positions; a cell that records what its own cells hold carries that record over the axes it lies on into the grid's, which then lies over the joined axes and those too. An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.specify.sources.dataref.CELL_DTYPE`); a variable some cells never wrote names them by their labels on the joined axes in ``cells_without`` (:data:`tvbo.specify.sources.dataref.CELLS_WITHOUT`), and a cell's own cells that never wrote it by those labels and their own. :func:`tvbo.specify.sources.dataref.trim_to_cell` reads them.
+    For each axis some cell holds only part of, the coordinate ``cell_holds__<axis>`` (:data:`tvbo.specify.sources.labelled.HOLDS`) over the joined axes and that axis is true where the cell holds the label, its ``positional`` attribute 1 where the join labelled the axis by its positions; a cell that records what its own cells hold carries that record over the axes it lies on into the grid's, which then lies over the joined axes and those too. An integer or boolean variable the padding widened to float records its stored type as ``cell_dtype`` (:data:`tvbo.specify.sources.labelled.CELL_DTYPE`); a variable some cells never wrote names them by their labels on the joined axes in ``cells_without`` (:data:`tvbo.specify.sources.labelled.CELLS_WITHOUT`), and a cell's own cells that never wrote it by those labels and their own. :func:`tvbo.specify.sources.cells.trim_to_cell` reads them.
     """
-    from tvbo.specify.sources.dataref import CELL_DTYPE, CELLS_WITHOUT, HOLDS, cell_labels
+    from tvbo.specify.sources.labelled import CELL_DTYPE, CELLS_WITHOUT, HOLDS, cell_labels
 
     joined = list(at[0])
     for dim in sorted({*extents.labels, *(d for own in extents.holds for d in own)}):

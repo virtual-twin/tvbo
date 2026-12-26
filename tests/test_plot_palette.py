@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import pytest
 import yaml
 
-from tvbo.report.figures.theme import _style_entries, fan_colors, theme_spec
+from tvbo.report.figures.theme import fan_colors, style_files, theme_spec
 from tvbo.report.plot import palette
 from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS
 
@@ -201,7 +201,7 @@ def test_style_layers_are_the_looks_tvbo_does_not_own(tmp_path):
     class Figure:
         style = ["tvbo", "style/sheet.mplstyle"]
 
-    assert [e["kind"] for e in _style_entries(Figure(), tmp_path)] == ["named", "mplstyle"]
+    assert [e["kind"] for e in style_files(Figure(), tmp_path)] == ["named", "mplstyle"]
 
 
 def test_a_palette_named_as_a_style_layer_says_what_replaced_it(tmp_path):
@@ -209,7 +209,7 @@ def test_a_palette_named_as_a_style_layer_says_what_replaced_it(tmp_path):
         style = ["tvbo", "style/palette.yaml"]
 
     with pytest.raises(ValueError, match="theme"):
-        _style_entries(Figure(), tmp_path)
+        style_files(Figure(), tmp_path)
 
 
 def test_the_shipped_palette_layer_is_read_as_the_theme(tmp_path):
@@ -219,7 +219,7 @@ def test_the_shipped_palette_layer_is_read_as_the_theme(tmp_path):
         style = ["tvbo", "tvbo-palette"]
         theme = None
 
-    assert [e["kind"] for e in _style_entries(Figure(), tmp_path)] == ["named"]
+    assert [e["kind"] for e in style_files(Figure(), tmp_path)] == ["named"]
     assert theme_spec(Figure(), tmp_path)["palette"] == palette.DEFAULT["palette"]
 
 

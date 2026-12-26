@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
-from tvbo.run.analysis.declared import _mapped_axes
-from tvbo.run.analysis.renderers import _backend
+from tvbo.run.analysis.declared import mapped_axes
+from tvbo.run.analysis.renderers import analysis_backend
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list, keyed_items, slot_of
-from tvbo.specify.sources.arguments import _plain
+from tvbo.specify.sources.arguments import as_plain
 
 
 def _step_record(step):
@@ -17,7 +17,7 @@ def _step_record(step):
     if call is None:
         return str(slot_of(slot_of(step, "equation"), "rhs"))
     arguments = {
-        key: {"of": str(slot_of(a, "of"))} if slot_of(a, "of") is not None else _plain(slot_of(a, "value"))
+        key: {"of": str(slot_of(a, "of"))} if slot_of(a, "of") is not None else as_plain(slot_of(a, "value"))
         for key, a in arg_items(slot_of(step, "arguments"))
     }
     return {"callable": f"{slot_of(call, 'module')}.{slot_of(call, 'name')}", "arguments": arguments}
@@ -38,7 +38,7 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
     equation = slot_of(analysis, "equation")
     if call is None and cls_ref is None and equation is not None:
         aggregate = slot_of(analysis, "aggregate")
-        mapped = _mapped_axes(analysis)
+        mapped = mapped_axes(analysis)
         return {
             "equation": {"rhs": str(slot_of(equation, "rhs"))},
             **({"apply_on_dimension": ", ".join(mapped)} if mapped else {}),
@@ -52,18 +52,18 @@ def _invocation_record(analysis, call, cls_ref, invoked) -> dict:
     if command is not None:
         record = {
             "name": slot_of(call, "name"),
-            **{k: _plain(slot_of(command, k)) for k in ("argv", "container", "binds") if slot_of(command, k)},
+            **{k: as_plain(slot_of(command, k)) for k in ("argv", "container", "binds") if slot_of(command, k)},
         }
         outputs = arg_items(slot_of(command, "outputs"), "outputs")
         record["outputs"] = {
-            key: {k: _plain(slot_of(o, k)) for k in ("file", "stdout", "key", "dims") if slot_of(o, k)} for key, o in outputs
+            key: {k: as_plain(slot_of(o, k)) for k in ("file", "stdout", "key", "dims") if slot_of(o, k)} for key, o in outputs
         }
         return {"command": record}
     key = "class_call" if call is None and cls_ref is not None else "callable"
     return {key: {"module": slot_of(invoked, "module"), "name": slot_of(invoked, "name")}}
 
 
-def _ref_record(used) -> dict:
+def ref_record(used) -> dict:
     """A ``used:`` reference as a sidecar records it: where, which output, and the cohort query, each only when declared."""
     ref = {k: slot_of(used, k) for k in ("experiment", "analysis", "cohort", "quantity", "iri", "output", "transform")}
     query = slot_of(used, "query")
@@ -75,7 +75,7 @@ def _ref_record(used) -> dict:
     return {k: v for k, v in ref.items() if v is not None}
 
 
-def _provenance(analysis, produced_keys: Iterable[str], cohorts: Mapping | None = None, axes=()) -> dict:
+def provenance(analysis, produced_keys: Iterable[str], cohorts: Mapping | None = None, axes=()) -> dict:
     """The sidecar record: what was called, with what, producing which arrays, over which *cohorts* (:func:`used_cohorts`), and the values of each swept axis of *axes* (:func:`swept_axes`) by parameter; a sweep over curated functions records them there in place of an invocation of its own."""
     call = slot_of(analysis, "callable")
     args = {}
@@ -84,20 +84,22 @@ def _provenance(analysis, produced_keys: Iterable[str], cohorts: Mapping | None 
         if stack is not None:
             entries = [
                 {
-                    "labels": {str(k): _plain(slot_of(v, "value")) for k, v in keyed_items(slot_of(item, "labels"), "labels")},
-                    "used": _ref_record(slot_of(item, "used")),
+                    "labels": {
+                        str(k): as_plain(slot_of(v, "value")) for k, v in keyed_items(slot_of(item, "labels"), "labels")
+                    },
+                    "used": ref_record(slot_of(item, "used")),
                 }
                 for item in as_list(slot_of(stack, "entries"))
             ]
             args[key] = {"stack": {"dims": [str(d) for d in as_list(slot_of(stack, "dims"))], "entries": entries}}
         else:
-            args[key] = {"value": _plain(slot_of(arg, "value"))} if used is None else {"used": _ref_record(used)}
+            args[key] = {"value": as_plain(slot_of(arg, "value"))} if used is None else {"used": ref_record(used)}
         if join is not None:
             args[key]["join"] = {k: slot_of(join, k) for k in ("dim", "to", "tolerance") if slot_of(join, k) is not None}
     cls_ref = slot_of(analysis, "class_call")
     invoked = call if call is not None else cls_ref
-    backend = _backend(analysis)
-    swept = {axis.parameter: _plain(list(axis.values)) for axis in axes}
+    backend = analysis_backend(analysis)
+    swept = {axis.parameter: as_plain(list(axis.values)) for axis in axes}
     return {
         "name": analysis_name(analysis),
         "label": slot_of(analysis, "label"),

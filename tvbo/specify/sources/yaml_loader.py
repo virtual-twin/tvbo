@@ -50,7 +50,7 @@ import yaml
 from tvbo.specify.records import deep_merge
 
 _MERGE_TAG = "tag:yaml.org,2002:merge"
-_INCLUDE_TAG = "!include"
+INCLUDE_TAG = "!include"
 
 ENVELOPE_KEYS = ("tvbo_class", "schema_version")
 """Keys that annotate a serialized FILE's class and schema version rather than the object's slots. TVBO writes them itself — every one of the 121 network sidecars in the
@@ -140,8 +140,8 @@ def _splice_merged_includes(node: yaml.MappingNode, base_dir: Path) -> None:
         if key_node.tag != _MERGE_TAG:
             continue
         if isinstance(value_node, yaml.SequenceNode):
-            value_node.value = [_compose_included(s, base_dir) if s.tag == _INCLUDE_TAG else s for s in value_node.value]
-        elif value_node.tag == _INCLUDE_TAG:
+            value_node.value = [_compose_included(s, base_dir) if s.tag == INCLUDE_TAG else s for s in value_node.value]
+        elif value_node.tag == INCLUDE_TAG:
             node.value[entry] = (key_node, _compose_included(value_node, base_dir))
 
 
@@ -152,7 +152,7 @@ def _compose_included(node: yaml.ScalarNode, base_dir: Path) -> yaml.Node:
     """
     if not isinstance(node, yaml.ScalarNode):
         raise yaml.constructor.ConstructorError(None, None, "!include expects a scalar (a file path)", node.start_mark)
-    path = _include_path(str(node.value), base_dir)
+    path = include_path(str(node.value), base_dir)
     with open(path) as fh:
         composed = yaml.compose(fh, _make_loader_class(path.parent))
     if not isinstance(composed, yaml.MappingNode):
@@ -176,8 +176,8 @@ def _settle_nested_includes(node: yaml.Node, base_dir: Path, seen: set) -> None:
         return
     seen.add(id(node))
     if isinstance(node, yaml.ScalarNode):
-        if node.tag == _INCLUDE_TAG:
-            node.value = str(_include_path(str(node.value), base_dir))
+        if node.tag == INCLUDE_TAG:
+            node.value = str(include_path(str(node.value), base_dir))
         return
     if isinstance(node, yaml.MappingNode):
         _splice_merged_includes(node, base_dir)
@@ -218,7 +218,7 @@ def include_source(value: Any) -> Path | None:
     return getattr(value, "include_source", None)
 
 
-def _include_path(rel: str, base_dir: Path) -> Path:
+def include_path(rel: str, base_dir: Path) -> Path:
     """An ``!include`` target resolved against the including file's directory."""
     path = Path(rel)
     if not path.is_absolute():
@@ -240,7 +240,7 @@ def _make_include_constructor(base_dir: Path):
             rel = loader.construct_scalar(node)
         else:
             raise yaml.constructor.ConstructorError(None, None, "!include expects a scalar (a file path)", node.start_mark)
-        path = _include_path(rel, base_dir)
+        path = include_path(rel, base_dir)
         # Fresh loader instance for the included document so anchors are file-local (no name capture from or into the parent document).
         with open(path) as fh:
             value = strip_envelope(yaml.load(fh, _make_loader_class(path.parent)))
@@ -259,7 +259,7 @@ def _make_loader_class(base_dir: Path) -> type[yaml.SafeLoader]:
         _tvbo_base_dir = base_dir
 
     _TVBOLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _flatten_map_constructor)
-    _TVBOLoader.add_constructor(_INCLUDE_TAG, _make_include_constructor(base_dir))
+    _TVBOLoader.add_constructor(INCLUDE_TAG, _make_include_constructor(base_dir))
     return _TVBOLoader
 
 
@@ -314,7 +314,7 @@ def resolve_edge_var_aliases(edges: Any) -> None:
                 edge[canonical] = edge.pop(alias)
 
 
-def _lift_one_distribution(obj: dict) -> None:
+def lift_one_distribution(obj: dict) -> None:
     """Complete every terse ``*distribution`` mapping written directly on *obj*, in place.
 
     A ``Distribution`` carries its support under ``domain``; a bare ``lo``/``hi``/``step`` on any ``*distribution`` slot is lifted into ``domain``, and the distribution ``name`` is materialised as ``Uniform`` so the lifted form is a complete, valid ``{name: Uniform, domain: {lo, hi}}``. Any other keys (seed, axis, …) are preserved; a value that already states a ``domain`` is left untouched.
@@ -375,7 +375,7 @@ def _lift_one_legend(obj: dict) -> None:
 
 
 def _apply_dict_shorthands(obj: Any) -> Any:
-    """Apply every one-level dict convenience at every depth of *obj*: the edge var-slot aliases on its ``edges`` / ``edge_template``, the legacy domain slots of its ``state_variables``, :func:`_lift_one_distribution` and :func:`_lift_one_legend` on the way down, :func:`_split_one_scalar_unit` on the way back up.
+    """Apply every one-level dict convenience at every depth of *obj*: the edge var-slot aliases on its ``edges`` / ``edge_template``, the legacy domain slots of its ``state_variables``, :func:`lift_one_distribution` and :func:`_lift_one_legend` on the way down, :func:`_split_one_scalar_unit` on the way back up.
 
     One walk rather than one per convenience, so a document is traversed once however many of them there are. A parent folds its children before the walk reaches them, so the terse ``distribution`` a state variable's ``boundaries`` fold leaves behind is completed when the walk lifts that state variable. The edge and state-variable folds key on the slot name rather than on the enclosing class, so they apply wherever a network or a model sits in the document. In place, because an ``!include``d fragment is a dict SUBCLASS carrying the file it came from, and rebuilding it as a plain dict is how that origin gets lost.
     """
@@ -383,8 +383,8 @@ def _apply_dict_shorthands(obj: Any) -> Any:
         for key in ("edges", "edge_template"):
             resolve_edge_var_aliases(obj.get(key))
         for sv in _state_variable_dicts(obj.get("state_variables")):
-            _fold_one_state_variable_domain(sv)
-        _lift_one_distribution(obj)
+            fold_one_state_variable_domain(sv)
+        lift_one_distribution(obj)
         _lift_one_legend(obj)
         for value in obj.values():
             _apply_dict_shorthands(value)
@@ -395,7 +395,7 @@ def _apply_dict_shorthands(obj: Any) -> Any:
     return obj
 
 
-def _fold_one_state_variable_domain(sv: dict) -> None:
+def fold_one_state_variable_domain(sv: dict) -> None:
     """Fold a single state variable's legacy domain slots in place.
 
     * ``range`` (a ``domain`` alias) → ``domain`` when no explicit ``domain`` is set.
@@ -451,7 +451,7 @@ def _state_variable_dicts(svs: Any) -> list:
 _PATH_KEYS = ("bids_dir", "mesh_file", "data_file", "code_source", "path", "file")
 
 
-def _anchor_paths(obj: Any, origin: Path) -> Any:
+def anchor_paths(obj: Any, origin: Path) -> Any:
     """Rewrite a spliced fragment's relative file references to absolute, against the directory it came from.
 
     A document moved out of its own directory takes its relative paths with it, and they then resolve against whoever spliced it — which is how an experiment lifted from the database comes to look for its connectome under the including study. Anchoring is guarded by existence: a value is rewritten only when it actually names something at the origin, so a path-shaped string that is not a path is left alone.
@@ -463,10 +463,10 @@ def _anchor_paths(obj: Any, origin: Path) -> Any:
                 if candidate.exists():
                     obj[key] = str(candidate)
                     continue
-            _anchor_paths(value, origin)
+            anchor_paths(value, origin)
     elif isinstance(obj, list):
         for item in obj:
-            _anchor_paths(item, origin)
+            anchor_paths(item, origin)
     return obj
 
 
@@ -520,7 +520,7 @@ def _load_curated(iri: str) -> dict:
     from tvbo.explore.database import resolve_iri
 
     source = resolve_iri(iri)
-    return _anchor_paths(strip_envelope(load_as_dict(str(source))), source.parent)
+    return anchor_paths(strip_envelope(load_as_dict(str(source))), source.parent)
 
 
 def _expand_pipeline_references(data: Any) -> Any:
@@ -675,7 +675,7 @@ def _base_dir_for(source: Any) -> Path:
     return Path.cwd()
 
 
-def _resolve_dynamics_aliases(d: dict) -> dict:
+def resolve_dynamics_aliases(d: dict) -> dict:
     """Normalize a Dynamics kwargs/metadata dict the way every load path does.
 
     This is ``yaml_loader._normalize_loaded``, the normalisation ``load_as_dict`` already applies to what ``from_file`` and ``from_string`` read, offered to the network/experiment coercion helpers, which may hold a dict no loader has seen; so every route applies identical conveniences and none can drift.

@@ -18,10 +18,12 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.run.analysis.execute import run_analysis
-from tvbo.run.analysis.sweeps import _sweep, swept_axes
-from tvbo.run.study import StudyRunError, pin_analysis_cell
+from tvbo.run.analysis.sweeps import evaluated_sweep, swept_axes
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.pins import pin_analysis_cell
 from tvbo.specify.datamodel import Analysis, DataRef
 from tvbo.specify.sources import dataref
+from tvbo.specify.sources.result_records import sidecar_path
 
 pytestmark = pytest.mark.backend_core
 
@@ -273,7 +275,7 @@ def test_a_pin_holds_an_axis_the_analysis_sweeps(calls):
         pin_analysis_cell(analysis, [("arguments.offset", 3.0)])
 
 
-def _gathered(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path:
+def gathered_cells(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path:
     """The container a gather writes from the cells of *analysis* (a factory) pinned on each axis in *fanned*, every cell written into its own directory, as the rules of a kit fanning those axes write them."""
     parts = []
     for point in itertools.product(*(values[a] for a in fanned)):
@@ -284,7 +286,7 @@ def _gathered(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path
 
 
 def _digest(path: Path) -> str:
-    return yaml.safe_load(dataref.sidecar_path(path).read_text())["declaration_digest"]
+    return yaml.safe_load(sidecar_path(path).read_text())["declaration_digest"]
 
 
 @pytest.mark.parametrize("fanned", [["scale"], ["offset"], ["scale", "offset"]], ids=["scale", "offset", "both"])
@@ -293,7 +295,7 @@ def test_a_gather_of_the_cells_writes_the_container_of_the_whole_sweep(tmp_path,
     """A kit that fans some axes of a sweep runs one cell per rule and gathers them: the gathered container is the one a run of the whole sweep writes, an axis over integers laid out on integer coordinates in both, whichever axes were fanned and whichever swept inside each cell, and its sidecar digests the same declaration, so neither reads as stale."""
     values = {"scale": [2.0, 0.5], "offset": offsets}
     whole = run_analysis(_swept(**values), tmp_path / "whole")
-    gathered = _gathered(tmp_path, lambda: _swept(**values), fanned, values)
+    gathered = gathered_cells(tmp_path, lambda: _swept(**values), fanned, values)
 
     xr.testing.assert_identical(_read(gathered), _read(whole))
     assert _read(whole)["offset"].dtype.kind == _read(gathered)["offset"].dtype.kind == kind
@@ -327,7 +329,7 @@ def test_a_gather_lays_out_cells_of_differing_labels_and_lengths_as_the_whole_sw
 
     whole = _read(run_analysis(analysis(), tmp_path / "whole"))
     assert "freq_index" in whole.dims
-    xr.testing.assert_identical(_read(_gathered(tmp_path, analysis, ["width"], values)), whole)
+    xr.testing.assert_identical(_read(gathered_cells(tmp_path, analysis, ["width"], values)), whole)
 
 
 def test_a_gather_from_the_command_line_writes_the_sweep_its_readers_open(tmp_path):
@@ -485,7 +487,7 @@ def test_an_axis_is_integer_where_every_value_is_and_its_cells_take_an_int_where
 ):
     """An axis listing integers only, a bool not counting as one, keeps them as integer coordinates, and any other axis is a float one; each cell hands an argument declared as an integer an int where every value is whole, one declared as a float a float, and one declaring no number an int on an integer axis and a float otherwise."""
     analysis = _kinds(declared, values)
-    kind = _sweep(analysis, swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
+    kind = evaluated_sweep(analysis, swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
 
     assert kind["scale"].dtype.kind == coordinate
     assert set(kind["observation__kind"].values) == {cells}

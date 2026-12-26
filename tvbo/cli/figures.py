@@ -12,6 +12,7 @@ from pathlib import Path
 import typer
 
 from tvbo.cli import _common
+from tvbo.report.figures.origins import figure_origins, reference_image_for
 from tvbo.report.figures.render import figure_outputs, figure_still, render_figures
 from tvbo.specify.sources.study_layout import spec_dir
 
@@ -42,32 +43,6 @@ def _load_figures(spec_path: Path) -> tuple[list, str]:
     loader = tvbo.SimulationStudy
     study = loader.from_file(str(spec_path))
     return as_list(getattr(study, "figures", None)), "study"
-
-
-def figure_origins(spec_path: Path) -> dict[str, Path]:
-    """``{figure name: study root}`` for every figure the spec pulled in with ``!include``.
-
-    A figure record included from another study names its ``code_modules``, its captured ``source`` and the ``path`` it draws relative to *that* study, and including it somewhere else must not change what those mean. So an included figure renders against the study its fragment lives in, and one written inline renders against the spec, which is what each already says. A fragment that belongs to no study — a spec kept beside the manuscript that includes it — is left out, so it renders against the including spec exactly as if it had been written there.
-    """
-    from tvbo.specify.records import as_list
-    from tvbo.specify.sources import yaml_loader
-    from tvbo.specify.sources.study_layout import study_root
-
-    try:
-        document = yaml_loader.load_as_dict(str(spec_path))
-    except Exception:  # noqa: BLE001 — the model loader below reports a malformed spec far better than this can
-        return {}
-    origins: dict[str, Path] = {}
-    for entry in as_list((document or {}).get("figures")):
-        origin = yaml_loader.include_origin(entry)
-        name = entry.get("name") if isinstance(entry, dict) else None
-        if not origin or not name:
-            continue
-        try:
-            origins[str(name)] = study_root(origin)
-        except FileNotFoundError:
-            continue  # no study of its own, so the includer's root is the only one its paths can mean
-    return origins
 
 
 @app.command("render", help="Render declarative figures from a Figure or SimulationStudy YAML.")
@@ -350,20 +325,3 @@ def _credit(figure, study) -> str:
     authors = [str(a) for a in study.authors or []]
     who = authors[0] + (" et al." if len(authors) > 1 else "") if authors else study.citekey or "the authors"
     return f"{who} {study.year} (c)" if authors and study.year else f"{who} (c)"
-
-
-def reference_image_for(figure, root: Path) -> Path | None:
-    """The published image *figure* reproduces, resolved against *root*.
-
-    Prefers the figure's declared `reference_image:`; otherwise falls back to a file named after the figure. Returns None when neither exists.
-    """
-    declared = getattr(figure, "reference_image", None)
-    if declared:
-        candidate = Path(declared)
-        return candidate if candidate.is_absolute() else root / candidate
-    name = getattr(figure, "name", None) or "figure"
-    for suffix in (".png", ".jpg", ".jpeg", ".tif", ".tiff"):
-        candidate = root / f"{name}{suffix}"
-        if candidate.exists():
-            return candidate
-    return None

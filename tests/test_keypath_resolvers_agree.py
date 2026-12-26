@@ -15,12 +15,12 @@ _CI_KEY = {"LinCoupling": "ci_lin"}.get
 # scope -> (raw reference, the axis dict the classifier builds for it, expected keypath).
 _SCOPES = {
     keypaths.NOISE_SCOPE: ("noise.sigma", {"name": "sigma", "is_noise": True}, "noise.sigma"),
-    keypaths._NETWORK_SCOPE: (
+    keypaths.NETWORK_SCOPE: (
         "network.conduction_speed",
         {"name": "conduction_speed", "is_network": True, "graph_leaf": "speed"},
         "graph.speed",
     ),
-    keypaths._INITIAL_CONDITIONS_SCOPE: (
+    keypaths.INITIAL_CONDITIONS_SCOPE: (
         "initial_conditions.theta",
         {"name": "theta", "is_ic": True},
         "dynamics._ic_theta",

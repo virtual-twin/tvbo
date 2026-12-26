@@ -14,7 +14,7 @@ import os
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import Catalogued, _dm
+from tvbo.specify.methods._runtime import Catalogued, datamodel_module
 from tvbo.specify.sources.array_formats import read_array
 
 logger = logging.getLogger(__name__)
@@ -37,14 +37,14 @@ class BrainAtlasMethods(Catalogued):
 
         Accepts a record of one, its name, or nothing — which means ``wholebrain``, as does a record that names none and anything this cannot read slots off at all. A record's other stated slots come along, and one whose metadata is already loaded is not read again. A name is matched in any case, and one several atlases share, ``Schaefer2018``, is refused naming them and the entities that tell them apart unless the BIDS *entities* (``seg="7Networks", scale="100"``) narrow it to one (:func:`tvbo.explore.database.resolve`). This is the constructor the runtime uses when it wants the atlas itself rather than a reference to one.
         """
-        from tvbo.specify.methods._enrich import _slots, _unset
+        from tvbo.specify.methods._enrich import slots, unset
 
         if atlas is None:
             return cls(name=WHOLEBRAIN)._loaded(entities)
         if isinstance(atlas, str):
             return cls(name=atlas)._loaded(entities)
         stated = {
-            slot: value for slot in _slots(type(atlas)) if slot != "name" and not _unset(value := getattr(atlas, slot, None))
+            slot: value for slot in slots(type(atlas)) if slot != "name" and not unset(value := getattr(atlas, slot, None))
         }
         built = cls(name=str(getattr(atlas, "name", None) or WHOLEBRAIN).replace("-", ""), **stated)
         if getattr(atlas, "_metadata_loaded", False):
@@ -117,14 +117,14 @@ class BrainAtlasMethods(Catalogued):
             return
         metadata_file = self.metadata_file
         if metadata_file is not None:
-            loaded = yaml_loader.load(metadata_file, _dm().BrainAtlas)
+            loaded = yaml_loader.load(metadata_file, datamodel_module().BrainAtlas)
             if getattr(loaded, "coordinateSpace", None) is not None:
                 self.coordinateSpace = loaded.coordinateSpace
             if getattr(loaded, "terminology", None) is not None:
                 self.terminology = loaded.terminology
             self._fill_centers_from_companion(metadata_file.replace("_dseg.yaml", "_centers.txt"))
         elif getattr(self, "terminology", None) is None:
-            self.terminology = _dm().ParcellationTerminology(label="empty")
+            self.terminology = datamodel_module().ParcellationTerminology(label="empty")
         object.__setattr__(self, "_metadata_loaded", True)
 
     def _fill_centers_from_companion(self, centers_file: str) -> None:
@@ -155,7 +155,7 @@ class BrainAtlasMethods(Catalogued):
 
     def _coordinate(self, xyz):
         """A ``Coordinate`` member from an ``(x, y, z)`` triple."""
-        return _dm().Coordinate(x=float(xyz[0]), y=float(xyz[1]), z=float(xyz[2]))
+        return datamodel_module().Coordinate(x=float(xyz[0]), y=float(xyz[1]), z=float(xyz[2]))
 
     @staticmethod
     def _center_of(entity) -> tuple[float, float, float]:
@@ -190,11 +190,13 @@ class BrainAtlasMethods(Catalogued):
         lookup_ids = np.unique(vol.get_fdata())
         lookup_ids = sorted(lookup_ids[lookup_ids != 0])
         if self.terminology is None:
-            self.terminology = _dm().ParcellationTerminology(label="original")
+            self.terminology = datamodel_module().ParcellationTerminology(label="original")
         if not isinstance(self.terminology.entities, dict):
             self.terminology.entities = {}
         for idx in lookup_ids:
-            self.terminology.entities[str(int(idx))] = _dm().ParcellationEntity(name=str(int(idx)), lookupLabel=int(idx))
+            self.terminology.entities[str(int(idx))] = datamodel_module().ParcellationEntity(
+                name=str(int(idx)), lookupLabel=int(idx)
+            )
         return self.terminology
 
     @property

@@ -13,20 +13,20 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import model_validator
 
-from tvbo import _configure_jax_backend as _cfg_jax
+from tvbo import configure_jax_backend as _cfg_jax
 from tvbo.common.log import ensure_configured
 from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.methods._runtime import Copyable, Shared, _dm
+from tvbo.specify.methods._runtime import Copyable, Shared, datamodel_module
 from tvbo.specify.methods.experiment.dataset import Dataset
 from tvbo.specify.methods.experiment.events import Events
 from tvbo.specify.methods.experiment.observations import Observations
 from tvbo.specify.methods.experiment.opening import Opening
 from tvbo.specify.methods.experiment.references import References
 from tvbo.specify.methods.experiment.written import (
-    _refuse_written_names,
-    _reject_unnamed_members,
-    _stated_seed,
-    _strip_private_yaml_keys,
+    refuse_written_names,
+    reject_unnamed_members,
+    stated_seed,
+    strip_private_yaml_keys,
 )
 from tvbo.specify.methods.network.trials import drawing_from, realised_per_trial
 from tvbo.specify.sources.origin import constructing_as_written, current_source_file
@@ -107,13 +107,13 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         """What an experiment's own constructor reads before the dialect: the ``dynamics`` mapping takes the conveniences every load path applies to a model and the curated record its ``iri`` names. The record is then validated within :func:`drawing_from` its ``execution.random_seed``, so a network built from a mapping, on construction or on assignment (where Pydantic hands this validator the record itself), draws its random subset from that seed."""
         if isinstance(data, dict) and isinstance(data.get("dynamics"), dict):
             from tvbo.specify.datamodel.dialect import expand_iri
-            from tvbo.specify.sources.yaml_loader import _resolve_dynamics_aliases
+            from tvbo.specify.sources.yaml_loader import resolve_dynamics_aliases
 
             dynamics = dict(data["dynamics"])
-            _resolve_dynamics_aliases(dynamics)
+            resolve_dynamics_aliases(dynamics)
             expand_iri("Dynamics", dynamics)
             data = {**data, "dynamics": dynamics}
-        with drawing_from(_stated_seed(data)):
+        with drawing_from(stated_seed(data)):
             return handler(data)
 
     def model_post_init(self, context) -> None:
@@ -124,19 +124,19 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.specify.elaboration.exploration.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.specify.elaboration.exploration.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.specify.elaboration.exploration.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.specify.elaboration.exploration.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
 
         What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, a coupling's incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
         from tvbo.specify.elaboration.exploration import numbers_from_text, refuse_whole_run_values
 
-        _reject_unnamed_members(self)
-        _refuse_written_names(self)
+        reject_unnamed_members(self)
+        refuse_written_names(self)
         numbers_from_text(self)
         refuse_whole_run_values(self)
 
         if getattr(self, "model", None) and not getattr(self, "dynamics", None):
-            self.dynamics = _dm().Dynamics(name=self.model)
+            self.dynamics = datamodel_module().Dynamics(name=self.model)
 
         self._propagate_event_names_to_dynamics()
 
@@ -144,7 +144,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             self.model = self.dynamics.name
 
         self._source_file = current_source_file()
-        with drawing_from(_stated_seed(self)):
+        with drawing_from(stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
         for coupling in network_couplings(self.network).values():
             coupling.fill_function()
@@ -175,10 +175,10 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         dynamics_dicts = read_operators(filepath)
 
-        # Convert dicts to _dm().Dynamics instances using lightweight construction
+        # Convert dicts to datamodel_module().Dynamics instances using lightweight construction
         dynamics = {}
         for name, dyn_dict in dynamics_dicts.items():
-            dyn = _dm().Dynamics(**dyn_dict)
+            dyn = datamodel_module().Dynamics(**dyn_dict)
             dynamics[name] = dyn
 
         # Use the first dynamics as the primary model
@@ -194,7 +194,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         return cls(
             dynamics=primary_dyn,
-            network=_dm().Network(**network_kwargs) if network_kwargs else None,
+            network=datamodel_module().Network(**network_kwargs) if network_kwargs else None,
         )
 
     @classmethod
@@ -405,7 +405,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             per_node = self._node_varying(dyn_sym["derived_parameters"])
             subs_index |= {scope[name]: IndexedBase(name)[i] for name in per_node if name in scope}
 
-        # _dm().Coupling substitution: Symbol(ct_name) → Sum(...)
+        # datamodel_module().Coupling substitution: Symbol(ct_name) → Sum(...)
         if integrate:
             for ct_name, expr in coupling_exprs.items():
                 subs_coupling[symbol_in(scope, ct_name)] = expr
@@ -457,8 +457,8 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         network = getattr(self, "network", None)
         folder = Path(filepath).parent if filepath else None
-        with network._naming_files_from(folder) if isinstance(network, _dm().Network) else nullcontext():
-            text = _strip_private_yaml_keys(_to_yaml(self, None))
+        with network._naming_files_from(folder) if isinstance(network, datamodel_module().Network) else nullcontext():
+            text = strip_private_yaml_keys(_to_yaml(self, None))
         if filepath:
             Path(filepath).write_text(text, encoding="utf-8")
             return filepath
@@ -487,7 +487,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             }
 
         mine, run = resolved(own, self._clock()), resolved(self.integration, self._clock())
-        default = resolved(_dm().Integrator(), DEFAULT_TIME_UNIT)
+        default = resolved(datamodel_module().Integrator(), DEFAULT_TIME_UNIT)
         stated = {slot for slot in FIT_INTEGRATION_SLOTS if slot in own.model_fields_set and getattr(own, slot) is not None}
         defaults = {slot for slot in stated if mine[slot] == default[slot]}
         differing = [
@@ -520,7 +520,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         )
 
     @classmethod
-    def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
+    def from_datamodel(cls, dm: datamodel_module().SimulationExperiment) -> SimulationExperiment:
         """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
 
         Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `configure` does before a run.
@@ -582,7 +582,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             An `ExperimentResult` holding the integrated time series and any observations, with `source` set to the elaborated experiment the run read (`elaborate`).
 
         Raises:
-            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.declared_checked`).
+            StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.requirements.declared_checked`).
 
         Everything the backend needs but the spec does not carry inline is resolved just before the call: network-sourced observations such as an empirical FC target, this subject's dataset-sourced targets reconciled to the model's node labels, parameters sourced from another experiment's operating point (injected as `seed_params`), exploration-builder arguments sourced from another experiment (injected as `builder_data`), and, against *results_root*, the network's ``used:`` references and the arguments bound to another run's or an analysis's output, which the rendered code carries as literals (`references_bound`). Each is set only when present, so an experiment declaring none is unaffected.
 
@@ -590,7 +590,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         from tvbo.common.precision import computing_at
         from tvbo.generate.backends.base import require_observations
         from tvbo.run import experiment
-        from tvbo.run.study import declared_checked
+        from tvbo.run.study.requirements import declared_checked
 
         ensure_configured()  # the switch the CLI uses, so a run logs alike from Python and from the command line
         if "duration" in kwargs:
@@ -623,12 +623,12 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
     def _activate_subject(self, kwargs: dict) -> None:
         """Take the subject a run is of and the session of that subject out of its *kwargs*, so that every reference the run reads follows them and no backend runner receives either.
 
-        The subject is ``active_subject``, which the per-subject fan-out sets, else the dataset's own. The session is ``active_session`` as a result's file name spells it (:func:`tvbo.specify.sources.dataref.session_label`), so the name a run writes is the one a later run of the same session looks for.
+        The subject is ``active_subject``, which the per-subject fan-out sets, else the dataset's own. The session is ``active_session`` as a result's file name spells it (:func:`tvbo.specify.sources.containers.session_label`), so the name a run writes is the one a later run of the same session looks for.
 
         Raises:
             ValueError: A session is given and no subject.
         """
-        from tvbo.specify.sources.dataref import session_label
+        from tvbo.specify.sources.containers import session_label
 
         active_subject = kwargs.pop("active_subject", None)
         if active_subject is None:
@@ -702,13 +702,13 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         self.bake_real_node_labels()
         sidecar = out_dir / f"{network_stem}.yaml"
         if realised_per_trial(net):
-            net.realised_trial = _dm().TrialRealisation(trial=0, n_trials=self._largest_n_trials())
+            net.realised_trial = datamodel_module().TrialRealisation(trial=0, n_trials=self._largest_n_trials())
         try:
             net.save(sidecar, binary_format="h5")
         finally:
             net.realised_trial = None  # the sidecar records which draw it holds; the recipe does not
         # The network sidecar goes through a different serializer; strip the same private runtime keys so the frozen connectome round-trips on reload.
-        sidecar.write_text(_strip_private_yaml_keys(sidecar.read_text()), encoding="utf-8")
+        sidecar.write_text(strip_private_yaml_keys(sidecar.read_text()), encoding="utf-8")
 
         ref = net.as_data_file_reference(f"{network_stem}.h5")
 

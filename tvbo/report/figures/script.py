@@ -10,25 +10,25 @@ from __future__ import annotations
 from pathlib import Path
 
 from tvbo.generate.templates import lookup
-from tvbo.report.figures.captions import _letter_identity, _mosaic, _panel_layout_order
+from tvbo.report.figures.captions import letter_identity, mosaic_layout, panel_layout_order
 from tvbo.report.figures.containers import network_layer
-from tvbo.report.figures.keys import _colour_groups, _keyed_panels, _share_groups, _shared_keys
+from tvbo.report.figures.keys import keyed_panels, share_groups, shared_colour_groups, shared_keys
 from tvbo.report.figures.layers import (
-    _label_units,
-    _resolve_layer,
-    _UsedOnly,
+    UsedOnly,
+    label_units,
+    resolve_layer,
 )
 from tvbo.report.figures.limits import shared_colour_limits
 from tvbo.report.figures.marks import box_mark, outline_cells
-from tvbo.report.figures.panels import _FIXED_EXTENT_KINDS, _resolve_drawable
-from tvbo.report.figures.plain import _enum_value, _items
+from tvbo.report.figures.panels import FIXED_EXTENT_KINDS, resolve_drawable
+from tvbo.report.figures.plain import enum_value, plain_items
 from tvbo.report.figures.rows import backdrop, connector, row_groups, row_tree
 from tvbo.report.figures.theme import (
-    _stated,
-    _style_dpi,
-    _style_entries,
     letter_case,
     resolve_color,
+    stated_theme,
+    style_dpi,
+    style_files,
     theme_rcparams,
     theme_spec,
     type_scales,
@@ -60,7 +60,7 @@ def output_format(figure) -> str:
 
     An animated figure's output is its movie, so the animation's container replaces the still's format rather than sitting beside it — a figure written as both a png and a gif is two artefacts claiming to be one figure. Asked by ``figure_outputs`` and by the renderer, so the name they agree on is derived once.
     """
-    animation = _animation(figure)
+    animation = animation_slots(figure)
     if animation:
         return animation["format"]
     return str(theme_spec(figure).get("format") or "png").lstrip(".")
@@ -91,11 +91,11 @@ def _measured_panels(drawables) -> list:
     return [
         d["key"]
         for d in drawables
-        if d["kind"] not in _FIXED_EXTENT_KINDS and any(layer.get("frame") != "static" for layer in d["layers"])
+        if d["kind"] not in FIXED_EXTENT_KINDS and any(layer.get("frame") != "static" for layer in d["layers"])
     ]
 
 
-def _animation(figure) -> dict | None:
+def animation_slots(figure) -> dict | None:
     """The figure's animation as the flat dict the template consumes, or ``None`` for a still."""
     spec = getattr(figure, "animation", None)
     if spec is None:
@@ -203,7 +203,7 @@ def _backdrops(figure) -> list[dict]:
             raise ValueError(
                 f"backdrop {n}: `color` {declared.color!r} is no colour; it is a palette role, a hue or any colour matplotlib reads."
             )
-        out.append({"bounds": bounds, "color": color, "fade": _enum_value(declared.fade)})
+        out.append({"bounds": bounds, "color": color, "fade": enum_value(declared.fade)})
     return out
 
 
@@ -273,7 +273,7 @@ def _connector_end(end, drawables, base_dir, where) -> dict:
         raise ValueError(
             f"{where}: a bound end stands at the coordinates the last layer of {name} encodes as `x` and `y`, and {name} {encodes}."
         )
-    point = _resolve_layer(_UsedOnly(end.used), "cartesian", base_dir, planned=True)
+    point = resolve_layer(UsedOnly(end.used), "cartesian", base_dir, planned=True)
     point["display"] = {channel: shown for channel, shown in layer["display"].items() if channel in ("x", "y")}
     return {
         "key": drawable["key"],
@@ -293,17 +293,19 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     base_dir = Path(base_dir)
     theme = theme_spec(figure, base_dir)
     _palette_mod.use({k: v for k, v in theme.items() if k in _palette_mod.FIELDS})
-    animation = _animation(figure)
-    keys = _keyed_panels(figure)
+    animation = animation_slots(figure)
+    keys = keyed_panels(figure)
     keyed = {source for sources in keys.values() for source in sources}
-    panels = [_resolve_drawable(panel, key, base_dir, animation, keyed=key in keyed) for key, panel in _items(figure.panels)]
+    panels = [
+        resolve_drawable(panel, key, base_dir, animation, keyed=key in keyed) for key, panel in plain_items(figure.panels)
+    ]
     _theme_reach(panels, theme)
-    _label_units(panels, theme.get("unit_format"), base_dir)
-    colour_groups = _colour_groups(figure, panels)
+    label_units(panels, theme.get("unit_format"), base_dir)
+    colour_groups = shared_colour_groups(figure, panels)
     connectors = _connectors(figure, panels, base_dir)
     backdrops = _backdrops(figure)
     if figure.layout:
-        layout = _mosaic(str(figure.layout).replace("/", "\n"))  # bsplot mosaics split rows on newline
+        layout = mosaic_layout(str(figure.layout).replace("/", "\n"))  # bsplot mosaics split rows on newline
     else:
         # One row of the declared keys. A multi-character key has to go out as a token row: concatenated it would read as one cell per character.
         names = [str(p["key"]) for p in panels] or ["a"]
@@ -314,11 +316,11 @@ def build_context(figure, base_dir, outfile: str) -> dict:
     letter_scale = theme.get("panel_number_scale") or _PANEL_NUMBER_SCALE
     number_size = getattr(figure, "panel_number_size", None) or (font_size * letter_scale if font_size else None)
     offset = [float(v) for v in (theme.get("panel_number_offset") or [])]
-    reading = {key: n for n, key in enumerate(_panel_layout_order(figure))}
+    reading = {key: n for n, key in enumerate(panel_layout_order(figure))}
     seen: set[str] = set()
     for p in sorted(panels, key=lambda p: reading.get(p["key"], len(reading))):
         override = p.pop("number", None)  # overrides the mosaic key; "false" drops the letter (many cells, one paper panel)
-        ident = _letter_identity(override, p["key"], seen)
+        ident = letter_identity(override, p["key"], seen)
         if ident is None:
             p["letter"] = None
             p["number_kwargs"] = {}
@@ -339,11 +341,11 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         p["number_kwargs"] = place  # resolved here; the template just splats it
 
     # bsplot.figure.subplots kwargs, resolved here so the template just splats them.
-    themed = any(_stated(getattr(figure, source, None)) for source in ("_study_theme", "theme"))
-    style_entries = _style_entries(figure, base_dir, theme.get("style"), themed)
+    themed = any(stated_theme(getattr(figure, source, None)) for source in ("_study_theme", "theme"))
+    style_entries = style_files(figure, base_dir, theme.get("style"), themed)
     if not style_entries and (theme.get("spine_offset") or theme.get("spine_trim")):
         theme.setdefault("spines", "open")  # a closed box has no spine to stand off or to trim
-    dpi = theme.get("dpi") or _style_dpi(style_entries)
+    dpi = theme.get("dpi") or style_dpi(style_entries)
     subplots_kwargs = {"layout": layout, "dpi": dpi}
     width, height = getattr(figure, "width", None), getattr(figure, "height", None)
     if width and height:  # physical size in mm -> inches
@@ -366,7 +368,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
 
     rule = {slot: theme[slot] for slot in _axis_rule.SLOTS if theme.get(slot) is not None}
 
-    shared = {axis: _share_groups(figure, axis) for axis in ("x", "y")}
+    shared = {axis: share_groups(figure, axis) for axis in ("x", "y")}
 
     return {
         "name": figure.name or "figure",
@@ -384,7 +386,7 @@ def build_context(figure, base_dir, outfile: str) -> dict:
         "palette": {k: v for k, v in theme.items() if k in _palette_mod.FIELDS},
         "outfile": outfile,
         "panels": panels,
-        "keys": _shared_keys(keys, panels),
+        "keys": shared_keys(keys, panels),
         "HELPERS": HELPERS,
         "helpers": _script_helpers(panels) + (["connector"] if connectors else []) + (["backdrop"] if backdrops else []),
         "subplots_kwargs": subplots_kwargs,

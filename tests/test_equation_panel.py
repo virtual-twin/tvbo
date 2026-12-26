@@ -54,7 +54,7 @@ PIECEWISE = {
 def _study(root, experiment):
     """A study holding the result container of *experiment* and the recipe its run writes beside it."""
     from tvbo import SimulationExperiment
-    from tvbo.specify.sources.dataref import sidecar_path
+    from tvbo.specify.sources.result_records import sidecar_path
     from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)

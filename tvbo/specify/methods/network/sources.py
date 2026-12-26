@@ -10,11 +10,11 @@ import numpy as np
 
 from tvbo.explore.database import curated_key, local_name, record_name
 from tvbo.explore.database.networks import NETWORK_DIR
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.catalogue import _normative_layers, _normative_network
-from tvbo.specify.methods.network.delays import _default_conduction_speed, _ensure_conduction_speed
-from tvbo.specify.methods.network.edges import _is_listed_edge, _read_or_listed
-from tvbo.specify.methods.network.trials import _TRIAL, realised_per_trial
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.catalogue import normative_layers, normative_network
+from tvbo.specify.methods.network.delays import default_conduction_speed, ensure_conduction_speed
+from tvbo.specify.methods.network.edges import is_listed_edge, read_or_listed
+from tvbo.specify.methods.network.trials import TRIAL, realised_per_trial
 from tvbo.specify.records import is_unset, slot_of, to_dict
 from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv
 from tvbo.specify.sources.origin import current_source_dir
@@ -27,7 +27,7 @@ _READING: ContextVar[tuple] = ContextVar("tvbo_network_reading", default=())
 
 
 @contextmanager
-def _reading(network, layer: str):
+def reading(network, layer: str):
     """Mark the transformed *layer* of *network* as being read for the block, and raise where it already is.
 
     A transform may read any other layer, and a derived ``delay`` reads the tract lengths, so two layers can each be computed from the other (a transform on ``length`` that reads a ``delay`` derived from the lengths). Such a read never ends; the error names the chain of layers instead.
@@ -46,7 +46,7 @@ def _reading(network, layer: str):
 
 
 @contextmanager
-def _source_dir_on_path(source_dir):
+def source_dir_on_path(source_dir):
     """Temporarily prepend ``source_dir`` to ``sys.path`` so modules living beside a study YAML (graph builders, transform callables) import by bare name.
 
     Skips insertion when ``source_dir`` is falsy or already on the path, and only removes what it added.
@@ -65,7 +65,7 @@ def _source_dir_on_path(source_dir):
                 pass
 
 
-def _reference_from(folder: Path, target: Path) -> str:
+def reference_from(folder: Path, target: Path) -> str:
     """*target* as a record in *folder* names it: relative to *folder*, or absolute when the two share no directory below the filesystem root, as on another volume or drive."""
     try:
         shared = os.path.commonpath([target, folder])
@@ -83,7 +83,7 @@ def _vocabularies_from(name: str | None, parameters: dict) -> list[str]:
     return reached
 
 
-def _network_ref_string(net: "Network") -> str:
+def network_ref_string(net: "Network") -> str:
     """Extract a serializable reference string from a Network object.
 
     Resolution order:
@@ -114,7 +114,7 @@ def _network_ref_string(net: "Network") -> str:
     )
 
 
-def _backfill_name_from_iri(obj: Any, cls_name: str | None = None, nested_key: str | None = None) -> None:
+def backfill_name_from_iri(obj: Any, cls_name: str | None = None, nested_key: str | None = None) -> None:
     """If ``obj`` (or ``obj[nested_key]``) is a dict with ``iri`` but no ``name``, set ``name`` to the :func:`~tvbo.explore.database.record_name` of the curated *cls_name* record the IRI addresses. Mutates in place."""
     if obj is None:
         return
@@ -150,7 +150,7 @@ class Sources:
             self._one_placeholder_node()
         if weights is not None and not self._declares_layer(self.edges, "weight"):
             self.set_matrix("weight", weights)
-        _ensure_conduction_speed(self)
+        ensure_conduction_speed(self)
         source_dir = str(source_dir) if source_dir else current_source_dir()
         if source_dir:
             object.__setattr__(self, "_source_dir", source_dir)
@@ -162,9 +162,9 @@ class Sources:
         """The matrix ``edge_matrix_files`` names, with ``number_of_nodes`` set from it; ``None`` when none is named. It is a source: it loads beside layer entries and routes, and not beside a listed graph."""
         if not self.edge_matrix_files:
             return None
-        listed = [e for e in self.edges or [] if _is_listed_edge(e)]
+        listed = [e for e in self.edges or [] if is_listed_edge(e)]
         if listed:
-            raise ValueError(_read_or_listed(f"`edge_matrix_files: {self.edge_matrix_files}`", listed))
+            raise ValueError(read_or_listed(f"`edge_matrix_files: {self.edge_matrix_files}`", listed))
         weights = self._read_edge_matrix_file(self.edge_matrix_files)
         self.number_of_nodes = weights.shape[0]
         return weights
@@ -175,7 +175,7 @@ class Sources:
 
         A Network is "materialized" if it has cached weight matrices, a lazy array store (h5 companion), or an edge it lists between two of its own nodes. A layer entry only names, sources or produces a layer and a route runs to another network, so a network whose edges are all of those holds no connectivity and its source still loads. Used by ``_resolve`` to short-circuit when no further loading is required.
         """
-        return self._holds_arrays() or any(_is_listed_edge(e) for e in getattr(self, "edges", None) or [])
+        return self._holds_arrays() or any(is_listed_edge(e) for e in getattr(self, "edges", None) or [])
 
     def _holds_arrays(self) -> bool:
         """Whether connectivity is already attached: a resident edge matrix or a lazy array store."""
@@ -224,14 +224,14 @@ class Sources:
         self._stash_declared_nodes()
         self._take_written_count()
         # 1. Macro connectivity: skip when already materialised.
-        listed = [e for e in self.edges or [] if _is_listed_edge(e)]
+        listed = [e for e in self.edges or [] if is_listed_edge(e)]
         if listed and not self._holds_arrays() and self._named_source():
-            raise ValueError(_read_or_listed(self._named_source(), listed))
+            raise ValueError(read_or_listed(self._named_source(), listed))
         recorded, listed = self._labels_beside_applied_selection(), self._listed_labels()
         generated = sourced = False
         if not self._is_materialized() or self._companion_holds_dropped_nodes():
             authored = list(self.edges or [])
-            if _TRIAL.get() is not None and realised_per_trial(self) and self._has_graph_generator():
+            if TRIAL.get() is not None and realised_per_trial(self) and self._has_graph_generator():
                 generated = True  # a trial builds from its generator, ahead of a frozen companion that holds trial 0's
                 self._resolve_from_graph_generator(source_dir)
             elif getattr(self, "data_file", None):
@@ -336,7 +336,7 @@ class Sources:
 
     @contextmanager
     def _naming_files_from(self, folder: Path | None):
-        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.specify.sources.matrix_io.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`_reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
+        """Within the block, ``data_file`` and each file of one array this network's records name (:func:`~tvbo.specify.sources.matrix_io.file_slots`) name the file they were read at as a record written into *folder* names it (:func:`reference_from`). Nothing changes for *folder* ``None``, for a network read from no file or whose ``data_file`` was assigned since, and for a name that is absolute."""
         read = getattr(self, "_files_read", None)
         named = []
         if folder is not None and read is not None and read[0] == str(self.data_file):
@@ -344,7 +344,7 @@ class Sources:
         written = [getattr(record, slot) for record, slot in named]
         for (record, slot), name in zip(named, written, strict=True):
             if not Path(str(name)).is_absolute():
-                setattr(record, slot, _reference_from(Path(folder).resolve(), (read[1] / str(name)).resolve()))
+                setattr(record, slot, reference_from(Path(folder).resolve(), (read[1] / str(name)).resolve()))
         try:
             yield
         finally:
@@ -355,8 +355,8 @@ class Sources:
         """Take each slot of *source*'s record that this network leaves unset or at its default, and each entry of a keyed slot (``parameters``, ``coupling``, ...) that it does not hold or holds as the default conduction speed, so a network read through a record keeps what the record states: its ``label``, ``bids``, ``parcellation``, ``tractogram``, a surface's ``mesh``, ``parent_network`` and ``node_mapping``. ``data_file`` stays this network's own reference."""
         import copy
 
-        defaults = {"conduction_speed": _default_conduction_speed()}
-        for name, field in _dm().Network.model_fields.items():
+        defaults = {"conduction_speed": default_conduction_speed()}
+        for name, field in datamodel_module().Network.model_fields.items():
             theirs = getattr(source, name, None)
             if name == "data_file" or is_unset(theirs):
                 continue
@@ -410,7 +410,7 @@ class Sources:
     def _resolve_from_parcellation(self) -> None:
         """Populate self from a parcellation + tractogram normative DB lookup.
 
-        The curated network the database holds for them and the network's other BIDS entities (:func:`_normative_network`) gives the weights, the lengths and the labelled, positioned nodes, and each array it declares as its own, with its declaration (:meth:`_take_declarations`), such as each Schaefer2018 parcel's functional network. Each node's hemisphere then comes from its atlas's terminology (:meth:`_declare_hemispheres`). So the network describes itself as the atlas does, and a save of it reads back without the atlas. A lookup that matches no curated network is refused, naming the entities and what the database holds nearest (:func:`no_curated_network_with`), and so is one that matches several, naming them and the entities that tell them apart (:func:`_several_curated_networks_with`), and a parcellation that names no atlas. It runs only on a network that lists no nodes of its own (:meth:`_resolve`), so the nodes it finds are at most the placeholders of a count, which the curated network's replace.
+        The curated network the database holds for them and the network's other BIDS entities (:func:`normative_network`) gives the weights, the lengths and the labelled, positioned nodes, and each array it declares as its own, with its declaration (:meth:`_take_declarations`), such as each Schaefer2018 parcel's functional network. Each node's hemisphere then comes from its atlas's terminology (:meth:`_declare_hemispheres`). So the network describes itself as the atlas does, and a save of it reads back without the atlas. A lookup that matches no curated network is refused, naming the entities and what the database holds nearest (:func:`no_curated_network_with`), and so is one that matches several, naming them and the entities that tell them apart (:func:`_several_curated_networks_with`), and a parcellation that names no atlas. It runs only on a network that lists no nodes of its own (:meth:`_resolve`), so the nodes it finds are at most the placeholders of a count, which the curated network's replace.
         """
         parc = self.parcellation
         atlas = slot_of(parc, "atlas")
@@ -445,8 +445,8 @@ class Sources:
             "atlas": str(atlas_name),
             "rec": str(trk_name),
         }
-        normative = _normative_network(entities)
-        w_arr, l_arr = _normative_layers(normative)
+        normative = normative_network(entities)
+        w_arr, l_arr = normative_layers(normative)
         sc_nodes = normative.nodes or None
 
         n_nodes = w_arr.shape[0]
@@ -467,7 +467,7 @@ class Sources:
             # Preserve the sidecar's region labels + MNI positions so the network is keyed by region (alignment by label, never by position) for downstream by_label / crosswalk consumers. Slice in case a weight/length size mismatch truncated n_nodes above.
             self.nodes = sc_nodes[:n_nodes]
         else:
-            self.nodes = [_dm().Node(id=i, label=f"region_{i}") for i in range(n_nodes)]
+            self.nodes = [datamodel_module().Node(id=i, label=f"region_{i}") for i in range(n_nodes)]
         if not self.edges:
             self.edges = []
         self.number_of_nodes = n_nodes
@@ -499,14 +499,14 @@ class Sources:
             sub = getattr(node, "subnetwork", None)
             if sub is None:
                 continue
-            if isinstance(sub, _dm().Network) and getattr(sub, "_resolved", False):
+            if isinstance(sub, datamodel_module().Network) and getattr(sub, "_resolved", False):
                 continue
-            if isinstance(sub, _dm().Network):
+            if isinstance(sub, datamodel_module().Network):
                 sub._resolve(source_dir=source_dir)
                 continue
             # dict or datamodel Network → build the enhanced subclass, which resolves its graph_generator during construction; `to_dict` states an enum by its text, which the constructor reads back.
             spec = sub if isinstance(sub, dict) else to_dict(sub)
-            node.subnetwork = _dm().Network(**spec)
+            node.subnetwork = datamodel_module().Network(**spec)
 
     def _resolve_parameter_sources(self, source_dir: str | Path | None) -> None:
         """Populate network ``parameters`` declared via ``source`` + ``measure``.

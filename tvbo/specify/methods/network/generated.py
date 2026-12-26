@@ -5,12 +5,12 @@ from typing import Any, ClassVar
 
 import numpy as np
 
-from tvbo.specify.methods._runtime import _dm
-from tvbo.specify.methods.network.layers import _resident_form
-from tvbo.specify.methods.network.names import _array_key
-from tvbo.specify.methods.network.nodes import _generated_positions
-from tvbo.specify.methods.network.sources import _source_dir_on_path
-from tvbo.specify.methods.network.trials import _realised_trial, trial_seed
+from tvbo.specify.methods._runtime import datamodel_module
+from tvbo.specify.methods.network.layers import resident_form
+from tvbo.specify.methods.network.names import array_key
+from tvbo.specify.methods.network.nodes import generated_positions
+from tvbo.specify.methods.network.sources import source_dir_on_path
+from tvbo.specify.methods.network.trials import realised_trial, trial_seed
 from tvbo.specify.records import normalize_params
 
 
@@ -113,7 +113,7 @@ class Generated:
         Each route yields a `Network`, a dict with a `weights` key and optionally `lengths`, `node_parameters`, `node_labels` and `node_positions`, or a tuple `(weights, lengths)` / `(weights, lengths, node_params)`.
         `source_dir` is forwarded so Python builders can load companion artefacts.
 
-        The generator supplies the connectome, never the nodes a recipe declares: declared nodes keep their dynamics, parameters, labels and positions, a builder's `node_labels` fills only a label a declared node leaves unset, its `node_positions` only a position, and its per-node parameters only those a node does not declare. `node_positions` is an `(n_nodes, 2)` or `(n_nodes, 3)` array in the network's `distance_unit`, row `i` the position of the node whose weights are row `i`; a 2-D position lies at `z` = 0, and any other shape is refused (:func:`_generated_positions`). Without declared nodes, a generated node keeps a positional label (`node_<i>`) unless the builder names it through a `node_labels` key. A motif whose nodes ARE particular regions (a PPC-PFC pair) has to be able to say so: every keyed selection downstream — an observation's node coord, a figure's `sel: {node: ...}` — resolves against these labels, and `node_0` forces the reader back to binding by index.
+        The generator supplies the connectome, never the nodes a recipe declares: declared nodes keep their dynamics, parameters, labels and positions, a builder's `node_labels` fills only a label a declared node leaves unset, its `node_positions` only a position, and its per-node parameters only those a node does not declare. `node_positions` is an `(n_nodes, 2)` or `(n_nodes, 3)` array in the network's `distance_unit`, row `i` the position of the node whose weights are row `i`; a 2-D position lies at `z` = 0, and any other shape is refused (:func:`generated_positions`). Without declared nodes, a generated node keeps a positional label (`node_<i>`) unless the builder names it through a `node_labels` key. A motif whose nodes ARE particular regions (a PPC-PFC pair) has to be able to say so: every keyed selection downstream — an observation's node coord, a figure's `sel: {node: ...}` — resolves against these labels, and `node_0` forces the reader back to binding by index.
         """
         from tvbo.specify.methods.network.generators.catalog import declared_defaults, library_weights
 
@@ -146,7 +146,7 @@ class Generated:
             and self._db_binding_for(gg, "python") is None
             and self._db_binding_for(gg, "networkx") is not None
         )
-        trial = _realised_trial(self)
+        trial = realised_trial(self)
         if trial is not None and kwargs.get("seed") is not None:
             if library:
                 raise ValueError(
@@ -205,7 +205,7 @@ class Generated:
             import inspect
 
             # Make the YAML source directory importable so builders can live next to the study YAML.
-            with _source_dir_on_path(source_dir):
+            with source_dir_on_path(source_dir):
                 mod = importlib.import_module(module_name)
                 fn = getattr(mod, func_name)
                 if cb is None and "n_nodes" in inspect.signature(fn).parameters:
@@ -213,7 +213,7 @@ class Generated:
                 result = fn(**self._callable_kwargs(fn, kwargs, defaults))
 
         # Accept a Network, a dict, or a (weights, lengths[, node_params]) tuple.
-        if isinstance(result, _dm().Network):
+        if isinstance(result, datamodel_module().Network):
             for attr in ("nodes", "edges", "number_of_nodes", "descriptor", "mesh"):
                 val = getattr(result, attr, None)
                 if val is not None:
@@ -228,16 +228,16 @@ class Generated:
             if isinstance(result, dict):
                 if "weights" not in result:
                     raise TypeError("graph_generator materialiser dict must include a `weights` key.")
-                weights = _resident_form(result["weights"])
-                lengths = _resident_form(result["lengths"]) if result.get("lengths") is not None else None
+                weights = resident_form(result["weights"])
+                lengths = resident_form(result["lengths"]) if result.get("lengths") is not None else None
                 node_params = result.get("node_parameters") or result.get("node_params") or None
                 node_labels = result.get("node_labels")
                 if node_labels is not None and len(node_labels) == 0:  # emptiness by length: a label array has no truth value
                     node_labels = None
                 node_positions = result.get("node_positions")
             elif isinstance(result, tuple) and len(result) in (2, 3):
-                weights = _resident_form(result[0])
-                lengths = _resident_form(result[1]) if result[1] is not None else None
+                weights = resident_form(result[0])
+                lengths = resident_form(result[1]) if result[1] is not None else None
                 node_params = result[2] if len(result) == 3 else None
             else:
                 raise TypeError(
@@ -252,7 +252,7 @@ class Generated:
                     f"graph_generator returned {len(node_labels)} node_labels for a "
                     f"{n_nodes}-node weight matrix; one label per node is required."
                 )
-            positions = None if node_positions is None else _generated_positions(node_positions, n_nodes)
+            positions = None if node_positions is None else generated_positions(node_positions, n_nodes)
             labels = [str(lbl) for lbl in node_labels] if node_labels is not None else [f"node_{i}" for i in range(n_nodes)]
             authored = [] if getattr(self, "_placeholder_nodes", False) else list(self.nodes or [])
             if authored and len(authored) != n_nodes:
@@ -262,7 +262,7 @@ class Generated:
             for node, label in zip(authored, labels, strict=False):
                 if node.label is None and node_labels is not None:
                     node.label = label
-            self.nodes = authored or [_dm().Node(id=i, label=labels[i]) for i in range(n_nodes)]
+            self.nodes = authored or [datamodel_module().Node(id=i, label=labels[i]) for i in range(n_nodes)]
             if positions is not None:
                 for node, position in zip(self.nodes, positions, strict=True):
                     if node.position is None:
@@ -281,7 +281,7 @@ class Generated:
                         if self.nodes[i].parameters is None:
                             self.nodes[i].parameters = {}
                         if pname not in normalize_params(self.nodes[i].parameters):
-                            self.nodes[i].parameters[pname] = _dm().Parameter(name=pname, value=float(arr[i]))
+                            self.nodes[i].parameters[pname] = datamodel_module().Parameter(name=pname, value=float(arr[i]))
 
     def _fill_produced_matrices(self, arrays: dict) -> None:
         """Resolve every Edge that declares a ``producer:`` into ``arrays``, once.
@@ -302,7 +302,7 @@ class Generated:
                         f"network edge {label!r} declares both `used:` and `producer:`; a layer is read or computed, not both."
                     )
                 continue
-            if not label or _array_key(label) in arrays or getattr(edge, "producer", None) is None:
+            if not label or array_key(label) in arrays or getattr(edge, "producer", None) is None:
                 continue
             source_dir = getattr(self, "_source_dir", None)
             produced = param_io.resolve(edge, source_dir=Path(source_dir) if source_dir else None, context=self)
@@ -313,7 +313,7 @@ class Generated:
                     "dict from which `output:` names one."
                 )
             self._check_produced_side(label, produced)
-            arrays[_array_key(label)] = produced
+            arrays[array_key(label)] = produced
 
     def _check_produced_side(self, label: str, produced) -> None:
         """Refuse a square layer a ``producer:`` built for another number of nodes than this network carries, with both counts; a layer that is not square, a projection onto other nodes, is not compared."""

@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import xarray as xr
-from graph.network import create_sphere_mesh
+from bsplot.graph.network import create_sphere_mesh
 
 from tvbo.report.figures.surfaces import surface_panel
 
@@ -55,7 +55,7 @@ def _draw(tmp_path: Path, values: dict, vertices=_SQUARE, faces=((0, 1, 2), (1, 
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """The keyword arguments of every plot_surf call, captured instead of rendered."""
+    """The keyword arguments of every bsplot.plot_surf call, captured instead of rendered."""
     import bsplot as backend
 
     calls = []

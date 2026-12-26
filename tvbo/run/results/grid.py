@@ -3,12 +3,12 @@
 import numpy as np
 import xarray as xr
 
-from tvbo.run.results.labels import _axis_labels, _node_array_dims
+from tvbo.run.results.labels import fitting_labels, node_array_dims
 from tvbo.specify.elaboration.outputs import placeholder_dims
 from tvbo.specify.records import slot_of
 
 
-def _axis_size(ax) -> int | None:
+def axis_size(ax) -> int | None:
     """An axis's declared cell count, however the producer shaped it.
 
     Handles both axis shapes the module accepts (dict or attribute) and falls back to ``len(explored_values)`` for an axis carrying values but no ``n``. Returns ``None`` when neither is available, which callers must distinguish from a real size: an unknown size makes grid completeness undecidable rather than zero.
@@ -20,7 +20,7 @@ def _axis_size(ax) -> int | None:
     return None if vals is None else int(np.asarray(vals).size)
 
 
-def _is_partial_shard(expl) -> bool:
+def is_partial_shard(expl) -> bool:
     """Whether *expl* holds one HPC array task's slice rather than a whole sweep.
 
     Prefers the producer's own answer: the generated script has ``kwargs['shard']`` in hand and records it as ``is_shard``. Nothing downstream can re-derive that as reliably, so a declared value always wins.
@@ -37,7 +37,7 @@ def _is_partial_shard(expl) -> bool:
     cell_coords = getattr(expl, "cell_coords", None)
     if not cell_coords:
         return False
-    sizes = [_axis_size(ax) for ax in (getattr(expl, "axes", None) or [])]
+    sizes = [axis_size(ax) for ax in (getattr(expl, "axes", None) or [])]
     if not sizes or any(s is None or s <= 0 for s in sizes):
         return False
     counts = [int(np.asarray(v).shape[0]) for v in cell_coords.values() if np.asarray(v).ndim]
@@ -54,7 +54,7 @@ def _axis_points_are_arrays(a) -> bool:
     return a.dtype == object and a.size > 0 and np.asarray(a.flat[0]).ndim > 0
 
 
-def _nearest_index(cell, grid):
+def nearest_index(cell, grid):
     """Index of the grid point nearest each cell value, in O(cells x log points) time and O(cells) memory; a dense cells-by-points distance matrix is 21 GB for a 2.6-million-cell sweep over a 1000-seed axis."""
     if len(grid) == 1:
         return np.zeros(len(cell), dtype=int)
@@ -83,7 +83,7 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
             f"themselves never reach the container."
         )
     if np.issubdtype(cell.dtype, np.number) and np.issubdtype(grid.dtype, np.number):
-        pos = _nearest_index(cell, grid)
+        pos = nearest_index(cell, grid)
         snapped = grid[pos]
         err = np.abs(np.asarray(cell, dtype=float) - np.asarray(snapped, dtype=float))
         tol = 1e-6 * np.maximum(np.abs(cell), np.abs(snapped))
@@ -106,19 +106,19 @@ def _axis_positions(cell_vals, grid_vals, axis, name):
     return np.asarray([index[v] for v in cell.tolist()])
 
 
-def _axis_points_dataarray(name, points):
+def axis_points_dataarray(name, points):
     """The materialised points of an ARRAY-valued axis, keyed by its point index.
 
     An axis of whole arrays coordinates its grid dimension on the point INDEX (an xarray coordinate is a 1-D index of scalars), and that index is meaningless once the run ends unless the points ride along — recovering WHICH matrix a cell used otherwise needs the builder that produced them. The leading dim takes the axis's own name with ``arange(n)`` coords, so it aligns with the grid dimension when merged into a result Dataset and a cell's coordinate value selects its point directly. Inner dims follow the node-array convention (``node`` for per-node vectors, ``node_i``/``node_j`` for per-edge matrices).
     """
     a = np.asarray(points)
-    inner = _node_array_dims(a.shape[1:]) or list(placeholder_dims(name, a.ndim - 1))
+    inner = node_array_dims(a.shape[1:]) or list(placeholder_dims(name, a.ndim - 1))
     return xr.DataArray(a, dims=[name, *inner], coords={name: np.arange(a.shape[0])}, name=name)
 
 
 def _spans_grid(n_cells: int, axes) -> bool:
     """Whether *n_cells* cells are the whole Cartesian product of *axes*."""
-    sizes = [_axis_size(ax) for ax in axes]
+    sizes = [axis_size(ax) for ax in axes]
     return bool(sizes) and None not in sizes and n_cells == int(np.prod(sizes))
 
 
@@ -171,7 +171,7 @@ def label_cells(
             f"{what} declares {len(dims)} axis/axes {tuple(dims)} but one swept cell's value has {len(shape)} with shape {tuple(shape)}. Correct its `dims:` to the shape it actually has."
         )
     inner = [str(d) for d in dims or placeholder_dims(name or "dim", len(shape))] if shape else []
-    coords |= _axis_labels(inner, shape, times, variables, nodes)
+    coords |= fitting_labels(inner, shape, times, variables, nodes)
     return xr.DataArray(values, dims=[*lead, *inner], coords=coords, name=name)
 
 

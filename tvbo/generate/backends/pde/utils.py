@@ -18,7 +18,7 @@ import sympy as sp
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.records import as_list
 
-_OPERATOR_NAMES = ("laplacian", "div", "grad", "lap")
+OPERATOR_NAMES = ("laplacian", "div", "grad", "lap")
 
 _TOP_OPERATORS = ("laplacian", "lap", "div")
 """Operators that may head a term. ``grad`` only ever appears inside ``div``."""
@@ -84,7 +84,7 @@ def _mesh_path(mesh, experiment) -> str:
     """
     from pathlib import Path
 
-    from tvbo.specify.sources.param_io import _resolve_path
+    from tvbo.specify.sources.param_io import resolve_path
 
     raw = str(getattr(mesh, "mesh_file", None) or getattr(mesh, "dataLocation", None) or "")
     if not raw:
@@ -92,7 +92,7 @@ def _mesh_path(mesh, experiment) -> str:
     prefix, separator, tail = raw.partition(":")
     path, prefix = (tail, prefix + separator) if separator and prefix.isalpha() and len(prefix) > 1 else (raw, "")
     source_file = getattr(experiment, "_source_file", None)
-    resolved = _resolve_path(path, Path(source_file).parent if source_file else None)
+    resolved = resolve_path(path, Path(source_file).parent if source_file else None)
     return prefix + (str(resolved) if resolved is not None else path)
 
 
@@ -143,7 +143,7 @@ def _event_table(experiment, parameters: dict) -> dict:
 
 def _sympify(text: str, variables, parameters):
     """Parse an RHS with operators kept as unevaluated functions."""
-    local = {name: sp.Function(name) for name in _OPERATOR_NAMES}
+    local = {name: sp.Function(name) for name in OPERATOR_NAMES}
     local.update({v: sp.Symbol(v) for v in variables})
     local.update({p: sp.Symbol(p) for p in parameters})
     try:
@@ -154,7 +154,7 @@ def _sympify(text: str, variables, parameters):
 
 def _operator_names(expr) -> set:
     """Differential-operator names appearing anywhere in *expr*."""
-    return {getattr(a.func, "__name__", "") for a in expr.atoms(sp.Function)} & set(_OPERATOR_NAMES)
+    return {getattr(a.func, "__name__", "") for a in expr.atoms(sp.Function)} & set(OPERATOR_NAMES)
 
 
 def _operand(expr, variables):

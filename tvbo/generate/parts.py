@@ -140,9 +140,9 @@ PARTS: dict[str, Part] = {
 
 def kind_of(part) -> str:
     """The class of the schema *part* is."""
-    from tvbo.specify.methods._enrich import _schema_class
+    from tvbo.specify.methods._enrich import schema_class_of
 
-    return _schema_class(type(part))
+    return schema_class_of(type(part))
 
 
 def part_format(kind: str, format: str) -> tuple[str, PartFormat | None]:

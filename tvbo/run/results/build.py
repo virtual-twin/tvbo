@@ -26,7 +26,7 @@ import xarray as xr
 from tvbo.run.results.continuation import continuation_result
 from tvbo.run.results.experiment import ExperimentResult
 from tvbo.run.results.exploration import ExplorationResult
-from tvbo.run.results.observations import _known_observation_dims, _observation_dataarray
+from tvbo.run.results.observations import known_observation_dims, observation_dataarray
 from tvbo.run.results.simulation import SimulationResult
 from tvbo.run.results.timeseries import trajectory
 from tvbo.specify.elaboration.continuations import continued_dynamics
@@ -151,12 +151,12 @@ def _exploration(name: str, sweep, experiment) -> ExplorationResult:
 
 
 def _observations(recorded: Mapping, experiment) -> dict:
-    """Each recorded observation under the axes the experiment declares for it (`_known_observation_dims`)."""
-    dims = _known_observation_dims(experiment) if recorded and experiment is not None else {}
+    """Each recorded observation under the axes the experiment declares for it (`known_observation_dims`)."""
+    dims = known_observation_dims(experiment) if recorded and experiment is not None else {}
     nodes = _node_labels(experiment)
     return {
         name: simulation_result(value, experiment)
         if isinstance(value, Mapping)
-        else _observation_dataarray(value, dims.get(name), nodes, name=name)
+        else observation_dataarray(value, dims.get(name), nodes, name=name)
         for name, value in recorded.items()
     }

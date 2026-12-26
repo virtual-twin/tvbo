@@ -1,35 +1,35 @@
 """The models of a study: their families, how they differ, and the tables of their variables, parameters and events."""
 
 from tvbo.report.document.equations import (
-    _coupling_key,
-    _equations_of,
-    _parse,
-    _targets,
+    coupling_key,
     coupling_of,
     derivative_latex,
     equation_latex,
+    equations_of,
+    parse,
+    targets,
     time_order,
 )
 from tvbo.report.document.tables import md_table, table_or_prose
 from tvbo.report.document.values import (
-    _PARAM_FLAGS,
-    _STATE_VAR_FLAGS,
-    _id_text,
-    _initial_text,
-    _meaning,
-    _plural,
-    _scalar,
-    _sourced_text,
-    _symbol_latex,
-    _value_text,
+    PARAM_FLAGS,
+    STATE_VAR_FLAGS,
     derived_unit_text,
     display_symbol,
     flag_text,
     format_number,
+    id_text,
+    initial_text,
+    meaning,
     metadata_text,
     name_items,
+    plural,
+    scalar,
+    sourced_text,
+    symbol_latex,
     unit_latex,
     unit_text,
+    value_text,
 )
 from tvbo.specify.records import as_list, slot_of
 
@@ -39,19 +39,19 @@ def variant_sentence(variant, equations, baseline):
 
     Replaces reprinting a near-identical system. Where the equations it redefines were themselves numbered, they are named by cross-reference, so the reader is pointed at the equation above rather than asked to diff two blocks by eye.
     """
-    ids = _id_text(slot_of(e, "id", "") for e in variant.experiments)
+    ids = id_text(slot_of(e, "id", "") for e in variant.experiments)
     label = slot_of(variant.model, "label", None) or slot_of(variant.model, "name", None) or ""
     redefined = sorted(variant.delta.eq_svars - variant.delta.new_svars)
     clauses = []
     if redefined:
-        refs = [equations.ref(baseline, key) or f"the equation for ${_symbol_latex(key)}$" for key in redefined]
+        refs = [equations.ref(baseline, key) or f"the equation for ${symbol_latex(key)}$" for key in redefined]
         clauses.append("redefines " + ", ".join(refs))
     if variant.delta.new_svars:
-        clauses.append("adds " + _plural(len(variant.delta.new_svars), "state variable"))
+        clauses.append("adds " + plural(len(variant.delta.new_svars), "state variable"))
     if variant.delta.coupling_inputs:
-        clauses.append("adds " + _plural(len(variant.delta.coupling_inputs), "coupling input"))
+        clauses.append("adds " + plural(len(variant.delta.coupling_inputs), "coupling input"))
     if variant.delta.params:
-        clauses.append("re-tunes " + _plural(len(variant.delta.params), "parameter"))
+        clauses.append("re-tunes " + plural(len(variant.delta.params), "parameter"))
     many = len(variant.experiments) != 1
     named = label and label != str(variant.delta.base_label)
     subject = f"**{label}**, which" if named else "a variant of it, which"
@@ -98,7 +98,7 @@ def coupling_prose(experiments, equations=None, reorder=False):
     fed = {}
     for exp in experiments:
         for name, cpl in exp.couplings_by_input().items():
-            fed.setdefault(_coupling_key(cpl), {})[name] = None
+            fed.setdefault(coupling_key(cpl), {})[name] = None
     blocks = []
     for cpl in coupling_of(experiments):
         try:
@@ -107,7 +107,7 @@ def coupling_prose(experiments, equations=None, reorder=False):
                     "markdown",
                     parameters=False,
                     equations=equations,
-                    inputs=tuple(fed.get(_coupling_key(cpl), ())),
+                    inputs=tuple(fed.get(coupling_key(cpl), ())),
                     reorder=reorder,
                 ).strip()
             )
@@ -136,7 +136,7 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
             if rhs in (None, ""):
                 continue
             try:
-                return f"${equation_latex(_parse(rhs, scope, reorder), derivative_notation, reorder=reorder)}$"
+                return f"${equation_latex(parse(rhs, scope, reorder), derivative_notation, reorder=reorder)}$"
             except Exception:
                 return f"`{rhs}`"
         return ""
@@ -159,7 +159,7 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
                 )
                 if params
                 else "",
-                _targets(ev),
+                targets(ev),
                 slot_of(ev, "description", "") or slot_of(ev, "label", "") or "",
             ]
         )
@@ -177,7 +177,7 @@ def state_variable_table(svars):
             unit_text(slot_of(sv, "unit")),
             f"{slot_of(sv, 'equation_type', 'differential')} (order {slot_of(sv, 'equation_order', 1)})",
             metadata_text(sv),
-            flag_text(sv, _STATE_VAR_FLAGS),
+            flag_text(sv, STATE_VAR_FLAGS),
             slot_of(sv, "description", "") or slot_of(sv, "definition", "") or "",
         ]
         for name, sv in name_items(svars)
@@ -205,7 +205,7 @@ def param_table(collection, name_header="Parameter", symbolic=True, flags=None, 
     rows = [
         [
             _name(name, p),
-            _sourced_text(p) or format_number(slot_of(p, "value", "")),
+            sourced_text(p) or format_number(slot_of(p, "value", "")),
             format_number(slot_of(p, "default", "")),
             unit_text(slot_of(p, "unit")) or derived_unit_text(derived, name),
             metadata_text(p),
@@ -295,12 +295,12 @@ def _param_signature(p):
     Value and defining expression alone are not enough: a re-tuned ``distribution``, ``domain``, per-node ``heterogeneous`` flag or ``used`` source changes what runs while leaving both unchanged. Koller2024's per-node inherent-frequency dispersion differs from its baseline in nothing else, and a value-only comparison reports the two models as identical — so the variant vanishes from the report rather than being described.
     """
     return (
-        _scalar(slot_of(p, "value", "")),
+        scalar(slot_of(p, "value", "")),
         str(slot_of(slot_of(p, "equation"), "rhs", "")),
         str(slot_of(p, "distribution", "")),
         str(slot_of(p, "domain", "")),
         bool(slot_of(p, "heterogeneous", False)),
-        _sourced_text(p),
+        sourced_text(p),
     )
 
 
@@ -324,7 +324,7 @@ def model_delta(model, baseline):
     def _keyed(coll):
         return dict(name_items(coll))
 
-    b_eqs, m_eqs = _equations_of(baseline), _equations_of(model)
+    b_eqs, m_eqs = equations_of(baseline), equations_of(model)
 
     def _rhs(eqs, key):
         eq = eqs.get(key)
@@ -409,7 +409,7 @@ def experiment_models(experiment):
 
 def _model_signature(model):
     """What makes two models the same model, for collapsing repeats in a report."""
-    eqs = _equations_of(model)
+    eqs = equations_of(model)
     return (
         str(slot_of(model, "label", "") or slot_of(model, "name", "")),
         tuple(sorted((k, str(getattr(v, "rhs", v))) for k, v in (eqs or {}).items())),
@@ -494,19 +494,19 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None)
     per_node = per_node or {}
     rows = []
     for name, sv in name_items(slot_of(model, "state_variables", {})):
-        flags = flag_text(sv, _STATE_VAR_FLAGS)
+        flags = flag_text(sv, STATE_VAR_FLAGS)
         rows.append(
             [
                 f"${display_symbol(sv, name)}$",
                 f"state ({flags})" if flags else "state",
-                _meaning(sv, name),
-                _initial_text(sv),
+                meaning(sv, name),
+                initial_text(sv),
                 unit_text(slot_of(sv, "unit")),
             ]
         )
     for name, p in name_items(slot_of(model, "parameters", {})):
-        flags = flag_text(p, _PARAM_FLAGS)
-        regional = name not in swept and not _sourced_text(p) and name in per_node
+        flags = flag_text(p, PARAM_FLAGS)
+        regional = name not in swept and not sourced_text(p) and name in per_node
         kind = (
             "parameter (swept)"
             if name in swept
@@ -518,8 +518,8 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None)
             [
                 f"${display_symbol(p, name)}$",
                 kind,
-                _meaning(p, name),
-                _value_text(p, per_node[name] if regional else swept.get(name)),
+                meaning(p, name),
+                value_text(p, per_node[name] if regional else swept.get(name)),
                 unit_text(slot_of(p, "unit")),
             ]
         )
@@ -529,8 +529,8 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None)
             [
                 f"${display_symbol(dp, name)}$",
                 "derived",
-                _meaning(dp, name),
-                cited or ("by its equation" if slot_of(dp, "equation") is not None else _value_text(dp)),
+                meaning(dp, name),
+                cited or ("by its equation" if slot_of(dp, "equation") is not None else value_text(dp)),
                 unit_text(slot_of(dp, "unit")),
             ]
         )
@@ -545,8 +545,8 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None)
                 [
                     f"${display_symbol(p, name)}$",
                     "coupling",
-                    _meaning(p, name),
-                    _value_text(p, swept.get(name)),
+                    meaning(p, name),
+                    value_text(p, swept.get(name)),
                     unit_text(slot_of(p, "unit")),
                 ]
             )
@@ -566,14 +566,12 @@ def variant_parameter_table(family):
     rows = []
     for entry in contributors:
         label = slot_of(entry.model, "label", None) or slot_of(entry.model, "name", None) or "variant"
-        ids = _id_text(slot_of(e, "id", "") for e in entry.experiments)
+        ids = id_text(slot_of(e, "id", "") for e in entry.experiments)
         cell = "" if len(contributors) == 1 else f"{label} (exp {ids})"
         params = dict(name_items(slot_of(entry.model, "parameters", {})))
         for name in sorted(entry.delta.params):
             p = params.get(name)
-            rows.append(
-                [cell, f"${display_symbol(p, name)}$", _value_text(p), unit_text(slot_of(p, "unit")), _meaning(p, name)]
-            )
+            rows.append([cell, f"${display_symbol(p, name)}$", value_text(p), unit_text(slot_of(p, "unit")), meaning(p, name)])
     if not rows:
         return ""
     return table_or_prose(["Variant", "Parameter", "Value", "Unit", "Description"], rows, aligns=["l", "l", "r", "l", "l"])

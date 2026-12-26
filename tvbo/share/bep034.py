@@ -22,9 +22,10 @@ from tvbo.specify.datamodel.pydantic import version as schema_version
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import deep_merge
 from tvbo.specify.sources.bids import bids_uri, level_path, map_scalars
-from tvbo.specify.sources.dataref import experiment_id, sidecar_path
 from tvbo.specify.sources.matrix_io import file_slots
 from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS, load_network
+from tvbo.specify.sources.references import experiment_id
+from tvbo.specify.sources.result_records import sidecar_path
 from tvbo.specify.units import time_unit_of, unit_to_symbol
 
 MODEL_FORMAT = "TVBO"
@@ -302,7 +303,7 @@ def export_results(source: str | Path, out: str | Path, connectome: str = "h5", 
 
 
 def _references(written: list[Path]) -> dict[Path, list[str]]:
-    """Each description among `written` that reads by `used:` what the dataset does not hold, with the JSON Pointer of every record that does. A reference to an experiment whose result is among `written` is read from the dataset (`tvbo.specify.sources.dataref.locate_exp_container`), so it is none of them."""
+    """Each description among `written` that reads by `used:` what the dataset does not hold, with the JSON Pointer of every record that does. A reference to an experiment whose result is among `written` is read from the dataset (`tvbo.specify.sources.containers.locate_exp_container`), so it is none of them."""
     held = {stem_entities(path.stem)["sim"] for path in written if path.name.endswith("_result.h5")}
     found = {}
     for path in written:

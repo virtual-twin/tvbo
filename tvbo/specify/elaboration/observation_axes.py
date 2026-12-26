@@ -17,9 +17,6 @@ from tvbo.specify.elaboration.dims import (
 from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.pipeline import (
     SOURCE_ARG_NAMES,
-    _source_names,
-    _step_holder,
-    _step_reducer_name,
     argument_values,
     functions_by_name,
     is_network_observation,
@@ -27,10 +24,13 @@ from tvbo.specify.elaboration.pipeline import (
     parse_reference,
     pipeline_step_name,
     renders_equation,
+    source_names,
     spells_literal,
+    step_holder,
     step_identity,
     step_input,
     step_output_names,
+    step_reducer_name,
 )
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.text import sympify
@@ -92,7 +92,7 @@ def _transformed_after_pipeline(obs: Any) -> bool:
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
     """Whether *obs* sources model variables only: no other observation and no dotted reference."""
-    sources = _source_names(obs)
+    sources = source_names(obs)
     return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
 
 
@@ -158,8 +158,8 @@ def _signature(function: Any) -> tuple[list[str], dict[str, Any]]:
     return sorted(values, key=lambda k: values[k] is not None), values
 
 
-def _call_axes(functions: Mapping[str, Any]) -> dict[str, Callable]:
-    """The axes a call to each of *functions*, the experiment's by name, leaves where it stays a call (:func:`_followed_calls`), given the axes of what it passes (:data:`tvbo.specify.elaboration.dims.Calls`): those its ``output_dims`` declares (:func:`tvbo.specify.elaboration.dims.declared_output_dims`) on its arguments bound as its printed signature binds them (:func:`_signature`), an argument it leaves out unknown, and unknown where it declares none or is passed more arguments than it takes."""
+def call_axes(functions: Mapping[str, Any]) -> dict[str, Callable]:
+    """The axes a call to each of *functions*, the experiment's by name, leaves where it stays a call (:func:`followed_calls`), given the axes of what it passes (:data:`tvbo.specify.elaboration.dims.Calls`): those its ``output_dims`` declares (:func:`tvbo.specify.elaboration.dims.declared_output_dims`) on its arguments bound as its printed signature binds them (:func:`_signature`), an argument it leaves out unknown, and unknown where it declares none or is passed more arguments than it takes."""
 
     def axes(function):
         declared, formals = slot_of(function, "output_dims"), _signature(function)[0]
@@ -174,10 +174,10 @@ def _call_axes(functions: Mapping[str, Any]) -> dict[str, Callable]:
     return {name: axes(function) for name, function in functions.items()}
 
 
-def _followed_calls(expr, functions: Mapping[str, Any], seen: frozenset = frozenset()):
+def followed_calls(expr, functions: Mapping[str, Any], seen: frozenset = frozenset()):
     """*expr* with each call to one of *functions* whose body prints from its equation (:func:`renders_equation`) replaced by that body on the call's arguments, so the call computes, and its axes are followed, by name on what it is passed.
 
-    The call's arguments bind as the printed signature binds them (:func:`_signature`), each it does not pass taking the value it declares. A call to any other function stays a call, with the axes its function declares (:func:`_call_axes`), and so does one that passes more arguments than its function declares, one that leaves out an argument whose declared value is not a number, and one met again inside its own body.
+    The call's arguments bind as the printed signature binds them (:func:`_signature`), each it does not pass taking the value it declares. A call to any other function stays a call, with the axes its function declares (:func:`call_axes`), and so does one that passes more arguments than its function declares, one that leaves out an argument whose declared value is not a number, and one met again inside its own body.
     """
     from sympy import Symbol
     from sympy.core.function import AppliedUndef
@@ -191,7 +191,7 @@ def _followed_calls(expr, functions: Mapping[str, Any], seen: frozenset = frozen
         rhs = slot_of(slot_of(functions[name], "equation"), "rhs")
         body = parse_eq(str(rhs), parameters=formals, functions=list(functions))
         given = zip(formals, [*call.args, *(sympify(values[k]) for k in unpassed)], strict=True)
-        return _followed_calls(body.xreplace({Symbol(k): v for k, v in given}), functions, seen | {name})
+        return followed_calls(body.xreplace({Symbol(k): v for k, v in given}), functions, seen | {name})
 
     def followed(node) -> bool:
         name = getattr(node.func, "__name__", None) if isinstance(node, AppliedUndef) else None
@@ -208,9 +208,9 @@ def laid_equation(
     texts: Mapping | None = None,
     functions: Mapping[str, Any] | None = None,
 ) -> tuple[Any, dict, bool, dict[str, str]]:
-    """An ``equation`` as tvbo follows and renders it: ``(expression, axes, laid, texts)``, the parsed expression with each call to an experiment function it makes followed into that function's body (:func:`_followed_calls`) and the operands of each elementwise combination laid on one set of axes by name (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`), the axes each symbol it reads carries, whether laying changed it, and the text each of *texts* binds where it stands in an axis or a name position.
+    """An ``equation`` as tvbo follows and renders it: ``(expression, axes, laid, texts)``, the parsed expression with each call to an experiment function it makes followed into that function's body (:func:`followed_calls`) and the operands of each elementwise combination laid on one set of axes by name (:func:`tvbo.specify.elaboration.dims.broadcast_by_name`), the axes each symbol it reads carries, whether laying changed it, and the text each of *texts* binds where it stands in an axis or a name position.
 
-    *functions* are the experiment's functions by name, which the equation calls as functions; a call to one whose body is an equation computes that body on what it is passed, laid by name like the rest of the expression, and a call that stays a call has the axes its function declares (:func:`_call_axes`), unknown where it declares none.
+    *functions* are the experiment's functions by name, which the equation calls as functions; a call to one whose body is an equation computes that body on what it is passed, laid by name like the rest of the expression, and a call that stays a call has the axes its function declares (:func:`call_axes`), unknown where it declares none.
 
     The input carries *src_dims* under a generic source name (:data:`SOURCE_ARG_NAMES`) and under each of its *sources*' own names, and *bound* gives other names their own axes, ``None`` where unknown. Each of *texts*, an argument whose value is text, stands as that text where it is in an axis or a name position (:func:`tvbo.specify.elaboration.dims.text_arguments`) and reads as unknown anywhere else. Every other free symbol is a scalar constant, and a name standing in an axis position is an axis, not a variable. An expression that combines an operand whose axes cannot be followed with one whose axes are known is left as written, numpy pairing the two by position, since no name says how they meet; one that combines an operand carrying an axis name more than once with others it would be laid beside raises.
 
@@ -220,8 +220,8 @@ def laid_equation(
     carriers.update({str(k): v for k, v in (bound or {}).items()})
     texts = {str(k): v for k, v in (texts or {}).items() if str(k) not in carriers}
     functions = functions or {}
-    calls = _call_axes(functions)
-    expr = _followed_calls(parse_eq(str(rhs), parameters=[*carriers, *texts], functions=list(functions)), functions)
+    calls = call_axes(functions)
+    expr = followed_calls(parse_eq(str(rhs), parameters=[*carriers, *texts], functions=list(functions)), functions)
     named, elsewhere = text_arguments(expr, texts)
     expr = expr.xreplace({s: named[str(s)] for s in expr.free_symbols if str(s) in named})
     env = {**{k: None if v is None else tuple(v) for k, v in carriers.items()}, **dict.fromkeys(elsewhere)}
@@ -245,8 +245,8 @@ def equation_dims(
     texts: Mapping | None = None,
     functions: Mapping[str, Any] | None = None,
 ) -> tuple | None:
-    """The axes an ``equation`` leaves, followed by name (:func:`tvbo.specify.elaboration.dims.expression_dims`) through the expression :func:`laid_equation` lays on the same arguments, a call that stays a call on the axes its function declares (:func:`_call_axes`); ``None`` where it reads an operand whose axes are unknown, or leaves them unknowable."""
-    return expression_dims(*laid_equation(rhs, src_dims, sources, bound, texts, functions)[:2], _call_axes(functions or {}))
+    """The axes an ``equation`` leaves, followed by name (:func:`tvbo.specify.elaboration.dims.expression_dims`) through the expression :func:`laid_equation` lays on the same arguments, a call that stays a call on the axes its function declares (:func:`call_axes`); ``None`` where it reads an operand whose axes are unknown, or leaves them unknowable."""
+    return expression_dims(*laid_equation(rhs, src_dims, sources, bound, texts, functions)[:2], call_axes(functions or {}))
 
 
 _TEXT = object()
@@ -271,7 +271,7 @@ def _bound_axes(value: Any, env: Mapping[str, Any], obs_by_name: Mapping[str, An
     return _TEXT if kind == "literal" else None
 
 
-def _step_axes(
+def step_axes(
     step: Any,
     holder: Any,
     inputs: list,
@@ -281,7 +281,7 @@ def _step_axes(
     carriers: Mapping[str, Any],
     functions: Mapping[str, Any],
 ) -> tuple[tuple | None, LaidEquation | None]:
-    """The axes pipeline *step* leaves, computed by *holder* (:func:`_step_holder`), with *inputs* the axes of what it is handed: its one input, or each source in order at the first step of an observation over several; and its equation where :func:`laid_equation` lays its operands by name and the code prints it from that equation (:func:`renders_equation`), else ``None``.
+    """The axes pipeline *step* leaves, computed by *holder* (:func:`step_holder`), with *inputs* the axes of what it is handed: its one input, or each source in order at the first step of an observation over several; and its equation where :func:`laid_equation` lays its operands by name and the code prints it from that equation (:func:`renders_equation`), else ``None``.
 
     A step whose reduction kind :func:`step_kind` finds has that kind's axes. Otherwise each argument carries the axes of what its value binds (:func:`_bound_axes`) in *env*, the step's own value over its function's default and a ``used:`` array unknown, and each argument with no value takes the next of *inputs*. An equation is followed by name (:func:`laid_equation`) on the input *env* holds as ``data``, also read under each of *read_as_input*, with *carriers* giving other names their own axes and each parameter its equation declares, unless an argument goes by its name, a scalar under that name, as the rendered code reads it, not the SymPy constant of the name (``I``, ``E``), each call it makes to one of *functions*, the experiment's by name, followed through that function's body; a callable has the axes its ``output_dims`` declares (:func:`tvbo.specify.elaboration.dims.declared_output_dims`), an argument with no value left over being unknown there. A kernel (``time_range``), a callable that declares no ``output_dims`` and a step with no definition are unknown.
     """
@@ -319,9 +319,9 @@ def _step_axes(
         expr, axes, laid, named = laid_equation(
             rhs, env["data"], read_as_input, {**carriers, **constants, **bound}, texts, functions
         )
-        function = None if holder is step else _step_reducer_name(step)
+        function = None if holder is step else step_reducer_name(step)
         printed = LaidEquation(axes, named, function) if laid and renders_equation(holder) else None
-        return expression_dims(expr, axes, _call_axes(functions)), printed
+        return expression_dims(expr, axes, call_axes(functions)), printed
     declared = slot_of(holder, "output_dims")
     return None if declared is None else declared_output_dims(declared, {**dict.fromkeys(leftover), **bound}, texts), None
 
@@ -337,7 +337,7 @@ def pipeline_axes(
 ) -> tuple[tuple | None, dict[str, Any], list, list]:
     """The axes *obs*'s pipeline leaves, each step's output by every name it goes by, the axes each step reads as its input (:func:`_input_axes`), and each step's equation where its operands are laid by name (:class:`LaidEquation`), ``None`` for any other step.
 
-    Steps are followed in order (:func:`_step_axes`), each reading the output :func:`step_input` resolves, as the generated code does, else the pipeline's own input: *first_inputs* at the first step, their common axes at a later one. A step declares its ``input`` and ``output`` as the code generator reads them: those of the experiment function its ``function:`` names, the step's own ``output`` overriding, else its own. A step with several outputs leaves each unknown. *env* maps every recorded model variable, every observation followed so far and each of their named outputs to its axes; *read_as_input* and *carriers* are as :func:`_step_axes` reads them.
+    Steps are followed in order (:func:`step_axes`), each reading the output :func:`step_input` resolves, as the generated code does, else the pipeline's own input: *first_inputs* at the first step, their common axes at a later one. A step declares its ``input`` and ``output`` as the code generator reads them: those of the experiment function its ``function:`` names, the step's own ``output`` overriding, else its own. A step with several outputs leaves each unknown. *env* maps every recorded model variable, every observation followed so far and each of their named outputs to its axes; *read_as_input* and *carriers* are as :func:`step_axes` reads them.
     """
     outputs: dict[str, Any] = {}
     reads: list = []
@@ -352,9 +352,9 @@ def pipeline_axes(
         inputs = [outputs.get(read)] if read is not None else first_inputs if i == 0 else [x]
         reads.append(_input_axes(inputs))
         try:
-            axes, equation = _step_axes(
+            axes, equation = step_axes(
                 step,
-                _step_holder(step, functions),
+                step_holder(step, functions),
                 inputs,
                 ChainMap({"data": reads[-1]}, outputs, env),
                 obs_by_name,
@@ -363,7 +363,7 @@ def pipeline_axes(
                 functions,
             )
         except ValueError as error:
-            raise ValueError(f"Observation {slot_of(obs, 'name', '?')!r} step {_step_reducer_name(step)!r}: {error}") from None
+            raise ValueError(f"Observation {slot_of(obs, 'name', '?')!r} step {step_reducer_name(step)!r}: {error}") from None
         laid.append(equation)
         names.append(name)
         written.append(step_output_names(slot_of(step, "output") or slot_of(definition, "output"), name))
@@ -372,7 +372,7 @@ def pipeline_axes(
     return axes, outputs, reads, laid
 
 
-def _followed_axes(
+def followed_axes(
     name: str,
     obs: Any,
     obs_by_name: Mapping[str, Any],
@@ -385,7 +385,7 @@ def _followed_axes(
 
     One over model variables (:func:`_reads_model`) is handed :data:`TRAJECTORY_DIMS`, which its sources' names also read; a derived one is handed its source observations' axes as *env* holds them, each source's name reading its own, its one source's or several equal ones' standing for the input. One that sources nothing is followed from what its steps or its equation compute alone. A bare monitor is the trajectory window and a derived observation without a pipeline its sources' common axes. An observation that sources anything but model variables or observations is unknown, and so is the value of one that something beyond its pipeline transforms (:func:`_transformed_after_pipeline`), whose steps are still followed.
     """
-    sources = _source_names(obs)
+    sources = source_names(obs)
     if _reads_model(obs, obs_by_name):
         inputs, read_as_input, carriers = [TRAJECTORY_DIMS], sources, {}
     elif all(s.split(".", 1)[0] in obs_by_name for s in sources):
@@ -409,19 +409,19 @@ def _followed_axes(
     return None if _transformed_after_pipeline(obs) else axes
 
 
-def _observations_read(obs: Any, obs_by_name: Mapping[str, Any], functions: Mapping[str, Any]) -> set[str]:
+def observations_read(obs: Any, obs_by_name: Mapping[str, Any], functions: Mapping[str, Any]) -> set[str]:
     """The observations *obs* reads: those it sources and those an argument of one of its steps names, by itself or by one of its outputs."""
-    values = _source_names(obs)
+    values = source_names(obs)
     for step in as_list(slot_of(obs, "pipeline")):
-        for holder in (step, _step_holder(step, functions)):
+        for holder in (step, step_holder(step, functions)):
             values += argument_values(slot_of(holder, "arguments")).values()
     refs = (str(canonical_observation_ref(v, obs_by_name)) for v in values if isinstance(v, str))
     return {r.split(".", 1)[0] for r in refs} & set(obs_by_name)
 
 
-def _network_dims(obs: Any) -> tuple:
+def network_dims(obs: Any) -> tuple:
     """The axes of an observation bound from the network without a pipeline (:func:`is_network_observation`), a BEP017 relational matrix or an edge layer: the network's edge axes, :data:`tvbo.specify.elaboration.dims.EDGE_DIMS`."""
-    sources = _source_names(obs)
+    sources = source_names(obs)
     network = is_network_observation(obs) and not as_list(slot_of(obs, "pipeline"))
     return EDGE_DIMS if network and all(s.startswith("network.") for s in sources) else ()
 
@@ -429,7 +429,7 @@ def _network_dims(obs: Any) -> tuple:
 _COLLAPSING_AGGREGATIONS = frozenset({"mean", "variance", "std", "first_passage", "last", "first"})
 
 
-def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
+def aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
     """The axes a post-scan aggregation over a model variable leaves: a length-one variable axis, one column per node.
 
     The materialised path reads the trajectory as ``data[:, voi:voi + 1, :]``, the source's own column kept as an axis, and collapses time, so the value is ``(variable, node)``, as its ``reduce: streaming`` twin's is (:func:`reduction_dims`). A pipeline, an observer, an external ``class_reference`` monitor (which returns its own series and ignores ``aggregation``), a streamed observation and a source that is itself an observation or a network constant each have a shape of their own and are not named here.
@@ -449,7 +449,7 @@ def _aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
     return ("variable", "node")
 
 
-def _monitor_dims(obs: Any) -> tuple:
+def monitor_dims(obs: Any) -> tuple:
     """The axes a TVB monitor (``class_reference``) records on every backend, those of the trajectory it samples: a monitor that averages the nodes or projects them onto sensors keeps the axis at its own width."""
     monitor = slot_of(obs, "class_reference")
     records = str(slot_of(monitor, "module")) == "tvb.simulator.monitors" and not is_streaming(obs)
@@ -472,7 +472,7 @@ def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mappi
         for a in exploration["observable_args"]
     }
     call = Function(name)(*map(Symbol, env))
-    axes = expression_dims(_followed_calls(call, functions), env, _call_axes(functions))
+    axes = expression_dims(followed_calls(call, functions), env, call_axes(functions))
     if axes is None:
         raise ValueError(
             f"exploration {exploration['name']!r} scores its cells by {name!r}, and neither its equation nor `output_dims` states the axes of what it returns. Declare them on the function, `output_dims: {{}}` for one number."

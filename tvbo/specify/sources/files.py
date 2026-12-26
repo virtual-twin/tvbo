@@ -1,0 +1,84 @@
+"""Finds a file a record names, a network among them."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from tvbo.specify.sources.node_order import reconcile_mode
+from tvbo.specify.sources.references import names_a_container, reference_text
+
+NETWORK_SIDECARS = (".yaml", ".yml", ".json")
+"""The file types a network's sidecar is written in. A result container is HDF5, so one of these under ``iri`` names a network."""
+
+
+def network_file(iri, source_dir=None) -> Path | None:
+    """The sidecar of the network an ``iri`` names, or ``None`` when it names something else.
+
+    A network is named by its sidecar on disk, as written or relative to the study that holds *source_dir*, or by the exact id of a curated one (``tvbo:<file stem>``). An ``exp/`` or ``ana/`` scope, a bare experiment number and any other existing file name a result container, which :func:`place_named` resolves.
+    """
+    if not iri or names_a_container(iri):
+        return None
+    for path in _places(iri, source_dir):
+        if path.is_file():
+            return path if path.suffix.lower() in NETWORK_SIDECARS else None
+    from tvbo.explore.database import local_name
+    from tvbo.specify.datamodel import Network
+
+    curated = Network._resolve_network_iri(str(iri))
+    return Path(curated) if curated and Path(curated).stem.lower() == local_name(str(iri)).lower() else None
+
+
+def located(iri, source_dir, what: str) -> Path:
+    """The first of :func:`_places` where *iri* exists, made absolute with its links kept; refused where it is at none of them, the message opening with *what*."""
+    places = _places(iri, source_dir)
+    found = next((path for path in places if path.exists()), None)
+    if found is None:
+        raise FileNotFoundError(f"{what} at none of {[str(p) for p in places]}.")
+    return Path(os.path.abspath(found))
+
+
+def _places(iri, source_dir=None) -> list[Path]:
+    """Where a filesystem ``iri`` may be: as written, then, when relative, under the study that holds *source_dir*."""
+    given = Path(str(iri))
+    places = [given]
+    if source_dir and not given.is_absolute():
+        from tvbo.specify.sources.study_layout import study_root
+
+        try:
+            places.append(Path(study_root(source_dir)) / given)
+        except (StopIteration, LookupError, OSError):
+            places.append(Path(source_dir) / given)
+    return places
+
+
+def file_iri(ref) -> str | None:
+    """The ``iri`` of a reference that names a file or folder to hand over as its path, one that declares no ``output`` and no other WHERE, else ``None``."""
+    iri = getattr(ref, "iri", None)
+    if not iri or getattr(ref, "output", None) is not None:
+        return None
+    return None if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")) else str(iri)
+
+
+def file_path(ref, source_dir=None) -> Path | None:
+    """The file or folder a reference names as a path (:func:`file_iri`), the first place :func:`_places` finds it, made absolute with its links kept, since a virtual environment's interpreter is a link that works only by its own path; ``None`` for a reference that names none.
+
+    Refused, naming the reference: a ``sel``, ``transform`` or ``reconcile: by_label``, which have no meaning on a path, and a path at none of those places.
+    """
+    iri = file_iri(ref)
+    if iri is None:
+        return None
+    unapplied = [name for name in ("sel", "transform") if getattr(ref, name, None)]
+    unapplied += ["reconcile"] if reconcile_mode(ref) == "by_label" else []
+    if unapplied:
+        raise ValueError(
+            f"{reference_text(ref)} declares no `output`, so a command reads it as a path, and {', '.join(unapplied)} has no meaning on a path; name the array to read in `output:`."
+        )
+    return located(iri, source_dir, f"{reference_text(ref)} names a file or folder")
+
+
+def names_a_network(ref, source_dir=None) -> Path | None:
+    """The network a reference reads a layer of (:func:`network_file`), or ``None``: an ``experiment`` or an ``analysis`` beside the ``iri`` is the WHERE, as in :func:`place_named`."""
+    if any(getattr(ref, where, None) is not None for where in ("experiment", "analysis", "cohort")):
+        return None
+    return network_file(getattr(ref, "iri", None), source_dir)

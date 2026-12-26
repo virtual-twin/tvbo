@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from tvbo.report.figures.drawers import CUSTOM_PANELS
-from tvbo.report.figures.panels import _resolve_drawable
+from tvbo.report.figures.panels import resolve_drawable
 from tvbo.report.figures.surfaces import surface_panel
 
 
@@ -76,14 +76,14 @@ def test_registered_as_a_builtin_so_no_code_modules_are_needed():
 
 def test_a_surface_panel_gets_a_ctx_and_the_builtin_render_name():
     """`kind: surface` resolves like `custom` — opts and base_dir reach the callable."""
-    entry = _resolve_drawable(_Panel(surface={"view": "medial"}), "a", ".")
+    entry = resolve_drawable(_Panel(surface={"view": "medial"}), "a", ".")
     assert entry["render"] == "surface"
     assert entry["ctx"]["opts"]["view"] == "medial"
 
 
 def test_an_explicit_render_still_wins():
     """A study may keep a bespoke interior on the same kind."""
-    entry = _resolve_drawable(_Panel(render="my_surface"), "a", ".")
+    entry = resolve_drawable(_Panel(render="my_surface"), "a", ".")
     assert entry["render"] == "my_surface"
 
 

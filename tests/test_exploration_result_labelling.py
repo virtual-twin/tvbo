@@ -8,7 +8,7 @@ import pytest
 import xarray as xr
 
 from tvbo.run.results.exploration import ExplorationResult
-from tvbo.run.results.grid import _is_partial_shard, cells_to_grid, label_cells
+from tvbo.run.results.grid import cells_to_grid, is_partial_shard, label_cells
 from tvbo.specify.pytree import Bunch
 
 C_VALS = np.array([0.1, 0.2, 0.3])
@@ -292,18 +292,18 @@ def test_a_whole_sweep_is_not_mistaken_for_an_hpc_shard():
 
     Reading it as a shard marker made `save()` skip the YAML provenance sidecar for every local sweep — silently, since the write is best-effort. The run then claimed to be self-describing while shipping only the .h5.
     """
-    assert _is_partial_shard(_expl(6, [2, 3])) is False
+    assert is_partial_shard(_expl(6, [2, 3])) is False
 
 
 def test_a_partial_slice_is_a_shard():
     """Fewer cells than the Cartesian product is what actually makes a run one task's slice."""
-    assert _is_partial_shard(_expl(2, [2, 3])) is True
+    assert is_partial_shard(_expl(2, [2, 3])) is True
 
 
 def test_an_undecidable_exploration_defaults_to_writing_provenance():
     """No axes means the cell count proves nothing; a redundant sidecar beats a missing one."""
-    assert _is_partial_shard(ExplorationResult(name="sweep", cell_coords={"ax0": np.zeros(3)})) is False
-    assert _is_partial_shard(ExplorationResult(name="sweep")) is False
+    assert is_partial_shard(ExplorationResult(name="sweep", cell_coords={"ax0": np.zeros(3)})) is False
+    assert is_partial_shard(ExplorationResult(name="sweep")) is False
 
 
 def test_the_producer_declaration_beats_the_cell_count():
@@ -311,14 +311,14 @@ def test_the_producer_declaration_beats_the_cell_count():
 
     Only the generated script knows — it holds `kwargs['shard']` — so a declared `is_shard` wins over the fallback in both directions.
     """
-    assert _is_partial_shard(_expl(6, [2, 3], is_shard=True)) is True
-    assert _is_partial_shard(_expl(2, [2, 3], is_shard=False)) is False
+    assert is_partial_shard(_expl(6, [2, 3], is_shard=True)) is True
+    assert is_partial_shard(_expl(2, [2, 3], is_shard=False)) is False
 
 
 def test_scalar_cell_coords_do_not_take_the_run_down_with_them():
     """`is_shard` is computed before anything is written, so raising here discards the results."""
     scalar = ExplorationResult(name="sweep", axes=[Bunch(name="g", n=3)], cell_coords={"g": 0.5})
-    assert _is_partial_shard(scalar) is False
+    assert is_partial_shard(scalar) is False
 
 
 def test_an_axis_is_read_however_the_producer_shaped_it():
@@ -327,8 +327,8 @@ def test_an_axis_is_read_however_the_producer_shaped_it():
     values_only = ExplorationResult(
         name="sweep", axes=[Bunch(name="g", explored_values=np.arange(20.0))], cell_coords={"g": np.zeros(5)}
     )
-    assert _is_partial_shard(as_dict) is True
-    assert _is_partial_shard(values_only) is True
+    assert is_partial_shard(as_dict) is True
+    assert is_partial_shard(values_only) is True
 
 
 def test_a_non_numeric_axis_still_labels_rather_than_raising():

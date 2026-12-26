@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING, Union
 from tvbo.explore.database import record_iri, refuse_archived, renamed_stems, stem_entities
 from tvbo.explore.database.networks import (
     NETWORK_DIR,
-    _spelled,
     find_network_sidecar,
     networks_with,
     no_curated_network_at,
     no_curated_network_with,
     older_spelling,
     refuse_retired_network,
+    spelled_name,
 )
-from tvbo.specify.methods._runtime import PLATFORM_URL, _dm
+from tvbo.specify.methods._runtime import PLATFORM_URL, datamodel_module
 
 _PLATFORM_ENTITIES = {"atlas": "atlas", "tractogram": "rec"}
 """The platform API's query parameters, to the BIDS entities they name."""
@@ -108,21 +108,21 @@ def get_normative_connectome_data(
     if iri is not None:
         if entities:
             raise ValueError(
-                f"`iri={iri!r}` names the curated network on its own; drop the BIDS entities beside it: {_spelled(entities)}."
+                f"`iri={iri!r}` names the curated network on its own; drop the BIDS entities beside it: {spelled_name(entities)}."
             )
-        sidecar = _dm().Network._resolve_network_iri(iri)
+        sidecar = datamodel_module().Network._resolve_network_iri(iri)
         if sidecar is None:
             raise FileNotFoundError(no_curated_network_at(iri))
         net = _curated_network(Path(sidecar))
     else:
-        net = _normative_network({**entities, "rec": entities.get("rec", "dTOR")})
-    weights, lengths = _normative_layers(net)
+        net = normative_network({**entities, "rec": entities.get("rec", "dTOR")})
+    weights, lengths = normative_layers(net)
     if with_nodes:
         return weights, lengths, (getattr(net, "nodes", None) or None)
     return weights, lengths
 
 
-def _normative_network(entities: dict[str, str]):
+def normative_network(entities: dict[str, str]):
     """The curated network tvbo/explore/database/networks/ holds with the BIDS *entities* (:func:`find_network_sidecar`), loaded with its companion attached; raises ``FileNotFoundError`` when it holds none, naming what it holds nearest (:func:`no_curated_network_with`), or one with no companion, and ``ValueError`` when it holds several, naming them (:func:`_several_curated_networks_with`)."""
     sidecar = find_network_sidecar(entities)
     if sidecar is None:
@@ -140,8 +140,8 @@ def _curated_network(sidecar: Path):
     return net
 
 
-def _normative_layers(net) -> tuple:
-    """The weights and the lengths, ``None`` without them, of a curated network :func:`_normative_network` loaded, in their stored format and without its transforms, read as :meth:`Network.matrix` reads them, so the weights are the edge its ``primary_weight`` names, else ``weight``; raises ``ValueError`` when it holds no weights, naming a surface mesh as one and the network whose nodes are its regions."""
+def normative_layers(net) -> tuple:
+    """The weights and the lengths, ``None`` without them, of a curated network :func:`normative_network` loaded, in their stored format and without its transforms, read as :meth:`Network.matrix` reads them, so the weights are the edge its ``primary_weight`` names, else ``weight``; raises ``ValueError`` when it holds no weights, naming a surface mesh as one and the network whose nodes are its regions."""
     if not net.has_connectome:
         data_file = Path(net._store._path).name
         if net.mesh is None:

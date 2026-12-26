@@ -7,25 +7,26 @@ import itertools
 from collections.abc import Mapping
 
 from tvbo.generate.printing.expressions import declared_coordinates
-from tvbo.run.analysis.arguments import _kwargs_of
-from tvbo.run.analysis.container import _as_dataset
-from tvbo.run.analysis.declared import _mapped_axes, _reads, _refuse_beside, _refuse_unread, _skipped_axes
-from tvbo.run.analysis.mapping import _on_own_labels, _Overlay, _padded_cells, _product_grid, cell_value
+from tvbo.run.analysis.arguments import kwargs_of
+from tvbo.run.analysis.container import as_dataset
+from tvbo.run.analysis.declared import mapped_axes, read_entries, refuse_beside, refuse_unread, skipped_axes
+from tvbo.run.analysis.mapping import Overlay, cell_value, on_own_labels, padded_cells, product_grid
 from tvbo.run.analysis.procedures import with_coordinates
 from tvbo.run.analysis.record import CURATED_AXIS
-from tvbo.run.analysis.renderers import _calls, _render
+from tvbo.run.analysis.renderers import calls, render
 from tvbo.specify.elaboration.analyses import analysis_name, arg_items
 from tvbo.specify.records import as_list, keyed_items, slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.cells import deferred, never_written, trim_to_cell
+from tvbo.specify.sources.machines import joined_attrs, with_cell_machines
 
 
 def swept_axes(analysis) -> list:
-    """The axes *analysis* sweeps (:func:`tvbo.run.workflow.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``, or to be the axis :data:`CURATED_AXIS` over the curated functions it invokes.
+    """The axes *analysis* sweeps (:func:`tvbo.run.workflow.axes.extract_axes`, the experiment's own reader), each checked to hold one of its declared literal arguments as ``arguments.<name>``, or to be the axis :data:`CURATED_AXIS` over the curated functions it invokes.
 
     Raises:
         ValueError: An axis in another scope, one on an argument the analysis does not declare, one on an argument it reads through ``used:``, one with no values declared, an axis over curated functions on an analysis declaring a form or a ``skips_padding_along`` of its own, or more than one exploration, whose cells no one container could hold.
     """
-    from tvbo.run.workflow import extract_axes
+    from tvbo.run.workflow.axes import extract_axes
     from tvbo.specify.datamodel.dialect import ANALYSIS_FORMS
 
     name = analysis_name(analysis)
@@ -63,17 +64,17 @@ def swept_axes(analysis) -> list:
     return axes
 
 
-def _evaluate(analysis, kwargs, node_coords):
-    """One invocation of *analysis* on *kwargs*, already on one node order (:func:`_on_one_node_order`, which gave *node_coords*), as the ``Dataset`` its container holds (:func:`_as_dataset`), with the coordinates it declares (:func:`declared_coordinates`)."""
+def evaluate(analysis, kwargs, node_coords):
+    """One invocation of *analysis* on *kwargs*, already on one node order (:func:`_on_one_node_order`, which gave *node_coords*), as the ``Dataset`` its container holds (:func:`as_dataset`), with the coordinates it declares (:func:`declared_coordinates`)."""
     where = f"analysis {analysis_name(analysis)!r}"
-    ds = _as_dataset(analysis_name(analysis), _render(analysis, kwargs), slot_of(analysis, "dims"), node_coords)
+    ds = as_dataset(analysis_name(analysis), render(analysis, kwargs), slot_of(analysis, "dims"), node_coords)
     return with_coordinates(where, ds, declared_coordinates(where, slot_of(analysis, "coords"), kwargs))
 
 
 def _curated_cells(analysis, axes) -> dict:
-    """``{iri: (view, defaults)}`` for each curated function the :data:`CURATED_AXIS` of *axes* names (:func:`tvbo.specify.datamodel.dialect.expand_iri`): the analysis read with that function's invocation and the axes it skips the padding of cells along (:class:`_Overlay`), and the literal values the function's own arguments carry; empty for a sweep without that axis.
+    """``{iri: (view, defaults)}`` for each curated function the :data:`CURATED_AXIS` of *axes* names (:func:`tvbo.specify.datamodel.dialect.expand_iri`): the analysis read with that function's invocation and the axes it skips the padding of cells along (:class:`Overlay`), and the literal values the function's own arguments carry; empty for a sweep without that axis.
 
-    Refused, naming the analysis: an argument of the analysis that none of the functions reads (:func:`_refuse_unread`).
+    Refused, naming the analysis: an argument of the analysis that none of the functions reads (:func:`refuse_unread`).
     """
     from tvbo.specify.datamodel.dialect import INVOCATION_FORMS, expand_iri
 
@@ -82,11 +83,11 @@ def _curated_cells(analysis, axes) -> dict:
         entry = expand_iri("Analysis", {"iri": str(iri)})
         defaults = {str(k): slot_of(a, "value") for k, a in keyed_items(entry.get("arguments"), "arguments")}
         curated[iri] = (
-            _Overlay(analysis, iri=iri, **{k: entry.get(k) for k in (*INVOCATION_FORMS, "skips_padding_along")}),
+            Overlay(analysis, iri=iri, **{k: entry.get(k) for k in (*INVOCATION_FORMS, "skips_padding_along")}),
             {k: v for k, v in defaults.items() if v is not None},
         )
     if curated:
-        _refuse_unread(
+        refuse_unread(
             analysis, [view for view, _ in curated.values()], [key for key, _ in arg_items(slot_of(analysis, "arguments"))]
         )
     return curated
@@ -101,15 +102,15 @@ def _cell(axes, point, invocations):
         if axis.parameter != CURATED_AXIS:
             argument = axis.parameter.partition(".")[2]
             cell_kwargs[argument] = cell_value(kwargs[argument], value, axis)
-    reads = _reads(view, list(cell_kwargs)) if iri is not None else None
+    reads = read_entries(view, list(cell_kwargs)) if iri is not None else None
     return view, cell_kwargs if reads is None else {k: v for k, v in cell_kwargs.items() if k in reads}, node_coords
 
 
 def _invocations(analysis, axes, read) -> dict:
-    """``{iri: (view, defaults, (kwargs, node_coords))}``: for each curated function the sweep *axes* of *analysis* invokes (:func:`_curated_cells`), and under ``None`` for the analysis's own invocation where it invokes none, its view of the analysis, the defaults of its arguments and the arguments *read* gives for that view (:func:`_kwargs_of`), read once for all the functions that skip the padding of cells along the same axes and alike run a command or not, since a command takes some of its arguments as paths."""
+    """``{iri: (view, defaults, (kwargs, node_coords))}``: for each curated function the sweep *axes* of *analysis* invokes (:func:`_curated_cells`), and under ``None`` for the analysis's own invocation where it invokes none, its view of the analysis, the defaults of its arguments and the arguments *read* gives for that view (:func:`kwargs_of`), read once for all the functions that skip the padding of cells along the same axes and alike run a command or not, since a command takes some of its arguments as paths."""
     readings, invocations = {}, {}
     for iri, (view, defaults) in (_curated_cells(analysis, axes) or {None: (analysis, {})}).items():
-        key = (tuple(_skipped_axes(view)), slot_of(slot_of(view, "callable"), "command") is not None)
+        key = (tuple(skipped_axes(view)), slot_of(slot_of(view, "callable"), "command") is not None)
         if key not in readings:
             readings[key] = read(view)
         invocations[iri] = (view, defaults, readings[key])
@@ -119,25 +120,25 @@ def _invocations(analysis, axes, read) -> dict:
 def prepare_calls(analysis, refs: Mapping, read) -> None:
     """Prepare the arguments of every call the run of *analysis* against the reference context *refs* would hand a renderer (:func:`run_analysis`, :func:`reference_context`), as the run prepares them up to dispatching a call, and make none, which is what ``tvbo validate study`` checks (:func:`tvbo.report.checks.study.binding_problems`).
 
-    In the run's order: a clash of forms is refused (:func:`_refuse_beside`); its arguments are handed to *read* as :func:`_sweep` reads them, once for each way the functions of its sweep read them (:func:`_invocations`, :func:`_kwargs_of`), and checked across one another; then the arguments of each cell of its sweep, or of the analysis where it sweeps nothing (:func:`_cell`), have what :func:`_render` refuses before it dispatches a call refused, its callable imported to tell which arguments it reads (:func:`_reads`), and are cut to each cell of the axes it maps over (:func:`_calls`). What the run does past that is not done: a renderer's own refusals of the form it is handed, lowering a procedure or an equation and what that refuses, converting a table, and locating an interpreter ``environment`` (:func:`environment_location`). Each read loads the array it selects, so preparing takes the time and memory the run's reads take.
+    In the run's order: a clash of forms is refused (:func:`refuse_beside`); its arguments are handed to *read* as :func:`evaluated_sweep` reads them, once for each way the functions of its sweep read them (:func:`_invocations`, :func:`kwargs_of`), and checked across one another; then the arguments of each cell of its sweep, or of the analysis where it sweeps nothing (:func:`_cell`), have what :func:`render` refuses before it dispatches a call refused, its callable imported to tell which arguments it reads (:func:`read_entries`), and are cut to each cell of the axes it maps over (:func:`calls`). What the run does past that is not done: a renderer's own refusals of the form it is handed, lowering a procedure or an equation and what that refuses, converting a table, and locating an interpreter ``environment`` (:func:`environment_location`). Each read loads the array it selects, so preparing takes the time and memory the run's reads take.
     """
-    _refuse_beside(analysis)
+    refuse_beside(analysis)
     axes = swept_axes(analysis)
-    invocations = _invocations(analysis, axes, functools.partial(_kwargs_of, refs=refs, read=read))
+    invocations = _invocations(analysis, axes, functools.partial(kwargs_of, refs=refs, read=read))
     for point in _points(analysis, axes) if axes else [()]:
         view, kwargs, _ = _cell(axes, point, invocations)
-        for _ in _calls(view, kwargs):
+        for _ in calls(view, kwargs):
             pass
 
 
-def _sweep(analysis, axes, read):
-    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes, ``(kwargs, node_coords)`` as :func:`_kwargs_of` gives them, before any cell is evaluated (:func:`_invocations`).
+def evaluated_sweep(analysis, axes, read):
+    """*analysis* evaluated at every cell of its sweep *axes* (:func:`swept_axes`, :func:`_cell`), laid out by value, each cell's arguments read by *read* for the function it invokes, ``(kwargs, node_coords)`` as :func:`kwargs_of` gives them, before any cell is evaluated (:func:`_invocations`).
 
-    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`_product_grid`), as an experiment lays out its grid (:func:`tvbo.run.results.grid.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.specify.elaboration.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
+    The exploration's ``mode`` makes the cells: ``product`` the full grid, its dims the axes in declaration order, each holding its values in the order declared (:func:`product_grid`), as an experiment lays out its grid (:func:`tvbo.run.results.grid.point_grid`); ``zip`` the paired values on one ``point`` dim with each axis's value as a coordinate on it. An axis the cells label alike keeps its coordinate. An axis they label with floating-point numbers that differ between cells, the frequencies of spectra swept over their FFT length or sampling rate (:func:`tvbo.specify.elaboration.dims._frequencies`), is laid out by position on ``<axis>_index`` and padded with NaN at its end to the longest cell, its labels kept as the coordinate ``<axis>`` on that axis and the swept axes they differ along, so the sweep holds the cells' bins and not the union of their frequencies, and a selection on ``<axis>`` in one cell reads that cell's frequencies; any other labelled axis is joined by label. An axis without a coordinate is padded the same way, so an output whose length follows a swept value, a window, is kept whole in every cell, and an axis some cells label and others do not is refused (:func:`_padded`).
     """
     invocations = _invocations(analysis, axes, read)
     points = _points(analysis, axes)
-    cells = [_evaluate(*_cell(axes, point, invocations)) for point in points]
+    cells = [evaluate(*_cell(axes, point, invocations)) for point in points]
     return _laid_out(analysis, axes, points, cells)
 
 
@@ -147,7 +148,7 @@ def sweep_mode(analysis) -> str:
 
 
 def _points(analysis, axes) -> list[tuple]:
-    """The cells of the sweep *axes* of *analysis*, each the tuple of its values in axis order, as its exploration's mode makes them (:func:`_sweep`).
+    """The cells of the sweep *axes* of *analysis*, each the tuple of its values in axis order, as its exploration's mode makes them (:func:`evaluated_sweep`).
 
     Raises:
         ValueError: A zip of axes of different lengths, a value listed twice on an axis of a grid, or a mode that is neither.
@@ -172,7 +173,7 @@ def _points(analysis, axes) -> list[tuple]:
 
 
 def _laid_out(analysis, axes, points, cells):
-    """The *cells* of the sweep *axes* of *analysis*, one at each of its *points* (:func:`_points`), laid out by value as :func:`_sweep` describes.
+    """The *cells* of the sweep *axes* of *analysis*, one at each of its *points* (:func:`_points`), laid out by value as :func:`evaluated_sweep` describes.
 
     *cells* is emptied once they are joined, so the sweep holds each cell only until it is joined, at its peak about twice the grid.
     """
@@ -189,19 +190,19 @@ def _laid_out(analysis, axes, points, cells):
                 f"analysis {name!r} returns an axis named {', '.join(map(repr, clash))}, a name its sweep lays the cells on; rename it."
             )
     if sweep_mode(analysis) == "product":
-        return _product_grid(cells, {axis.name: list(axis.values) for axis in axes}, f"analysis {name!r}")
-    padded, extents, machines = _padded_cells(cells, dims, points, f"analysis {name!r}")
+        return product_grid(cells, {axis.name: list(axis.values) for axis in axes}, f"analysis {name!r}")
+    padded, extents, machines = padded_cells(cells, dims, points, f"analysis {name!r}")
     cells.clear()
     # On the point dim even where every cell holds one value, which concat would otherwise keep as a scalar.
-    swept = xr.concat(padded, dim="point", join="outer", combine_attrs=_dref.joined_attrs).assign_coords(
+    swept = xr.concat(padded, dim="point", join="outer", combine_attrs=joined_attrs).assign_coords(
         {d: ("point", list(column)) for d, column in zip(dims, zip(*points, strict=True), strict=True)}
     )
     del padded
     positions = [{"point": i} for i in range(len(points))]
-    return _dref.with_cell_machines(recorded_extents(swept, extents, positions), machines, positions)
+    return with_cell_machines(recorded_extents(swept, extents, positions), machines, positions)
 
 
-def _gathered(analysis, axes, parts):
+def gathered_cells(analysis, axes, parts):
     """The sweep *axes* of *analysis* laid out from the containers *parts* its fanned cells wrote (``tvbo run --analysis <name> --pin …``), as a run of the whole sweep lays it out (:func:`_laid_out`).
 
     A part is placed by the pins it holds, each a scalar coordinate named by the axis's parameter (:func:`run_analysis`), never by where its file sits (:func:`tvbo.run.results.shards.place_pinned_cells`). Where the part still sweeps the axes it was not pinned on, each of its cells is read back out of its grid as it was computed (:func:`_as_written`), so the cells are laid out together as if every one had been computed in this process. The parts are read lazily, so each is held in memory only while it is joined.
@@ -221,7 +222,7 @@ def _gathered(analysis, axes, parts):
     datasets, pins, fanned = open_pinned_cells(paths, declared)
     placed = place_pinned_cells(paths, pins, fanned, declared)
     swept = [axis for axis in axes if axis.parameter not in fanned]
-    mapped = _mapped_axes(analysis)
+    mapped = mapped_axes(analysis)
     cells = {}
     for at_pins, at in placed.items():
         part = datasets[at].drop_encoding().drop_attrs(deep=False)
@@ -235,12 +236,12 @@ def _gathered(analysis, axes, parts):
 
 
 def _as_written(cell, mapped: list):
-    """*cell*, one cell read out of the grid of a sweep, as it was computed: each variable trimmed to what the cell holds where the sweep padded it, the records of what its own cells along the axes *mapped* hold kept, as the cell computed them (:func:`tvbo.specify.sources.dataref.trim_to_cell`), one the cell never wrote left out, and each axis laid out by position back on its labels (:func:`_on_own_labels`)."""
+    """*cell*, one cell read out of the grid of a sweep, as it was computed: each variable trimmed to what the cell holds where the sweep padded it, the records of what its own cells along the axes *mapped* hold kept, as the cell computed them (:func:`tvbo.specify.sources.cells.trim_to_cell`), one the cell never wrote left out, and each axis laid out by position back on its labels (:func:`on_own_labels`)."""
     import xarray as xr
 
     written = {
-        key: _dref.trim_to_cell(value, mapped)
+        key: trim_to_cell(value, mapped)
         for key, value in cell.data_vars.items()
-        if all(_dref.deferred(axes, mapped) for _, axes in _dref.never_written(value))
+        if all(deferred(axes, mapped) for _, axes in never_written(value))
     }
-    return _on_own_labels(xr.Dataset(written, attrs=cell.attrs))
+    return on_own_labels(xr.Dataset(written, attrs=cell.attrs))

@@ -12,7 +12,7 @@ import sympy.printing.c as spc
 from sympy import Derivative, Expr
 
 from tvbo.generate.printing.python import PythonCodePrinter
-from tvbo.generate.printing.reserved import _CKeywordsMixin
+from tvbo.generate.printing.reserved import CKeywordsMixin
 from tvbo.specify.equations.expression import function_bodies, inline_functions
 
 KERNEL_NAMES = frozenset(
@@ -24,7 +24,7 @@ KERNEL_NAMES = frozenset(
 # CUDA Code Printer
 
 
-class CUDACodePrinter(_CKeywordsMixin, spc.C99CodePrinter):
+class CUDACodePrinter(CKeywordsMixin, spc.C99CodePrinter):
     """CUDA code printer extending SymPy's C99 printer.
 
     Handles:

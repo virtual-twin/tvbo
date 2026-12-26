@@ -5,7 +5,7 @@ from __future__ import annotations
 from tvbo.run.analysis.digests import networks_read
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs
 from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.references import experiment_id
 
 
 def dependencies(analysis, source_dir=None, targets=None) -> dict:
@@ -21,7 +21,7 @@ def dependencies(analysis, source_dir=None, targets=None) -> dict:
         exp = slot_of(used, "experiment")
         if exp is not None:
             exps.add(str(exp))
-            eid = _dref.experiment_id(exp)
+            eid = experiment_id(exp)
             if eid is not None:
                 exps.add(eid)
         ana = slot_of(used, "analysis")
@@ -29,13 +29,13 @@ def dependencies(analysis, source_dir=None, targets=None) -> dict:
             anas.add(str(ana))
         iri = slot_of(used, "iri")
         if iri is not None:
-            eid = _dref.experiment_id(iri)
+            eid = experiment_id(iri)
             if eid is not None:
                 exps.add(str(eid))
     for _, net in networks_read(analysis, source_dir, targets).values():
         anas.update(net.referenced_analyses())
         for exp in net._referenced("experiment"):
-            exps.update({exp, _dref.experiment_id(exp) or exp})
+            exps.update({exp, experiment_id(exp) or exp})
     return {"experiments": exps, "analyses": anas}
 
 
@@ -45,7 +45,7 @@ def reads_outside_study(analysis, targets=None) -> bool:
         if slot_of(used, "cohort") is not None or slot_of(used, "query") is not None:
             return True
         iri = slot_of(used, "iri")
-        if iri is not None and _dref.experiment_id(iri) is None:
+        if iri is not None and experiment_id(iri) is None:
             return True
     return False
 

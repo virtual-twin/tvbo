@@ -42,7 +42,7 @@ def _no_surface_drawing(monkeypatch):
 @pytest.fixture
 def study(tmp_path):
     """A study directory holding a four-vertex mesh and two analysis results, `values` per vertex and `trace` over `t`; `absent` has none."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     vertices = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])

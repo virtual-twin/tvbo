@@ -5,8 +5,8 @@ from __future__ import annotations
 import functools
 from pathlib import Path
 
-from tvbo.report.figures.containers import _check_placeable, _load_frame, _open_ds, _region_labels, load_layer
-from tvbo.report.figures.limits import _colour_limits, _limits_source
+from tvbo.report.figures.containers import check_placeable, load_frame, load_layer, open_ds, region_labels
+from tvbo.report.figures.limits import colour_limits, limits_source
 from tvbo.report.figures.plain import resolve_path
 from tvbo.report.figures.theme import fan_colors, fan_entries, resolve_color, resolve_colormap
 from tvbo.specify.elaboration.connections import dense_matrix
@@ -43,8 +43,8 @@ def _network_geometry(ref: str, base_dir: Path):
 
 
 def _frozen_network(layers) -> str | None:
-    """The network a layer's experiment ran on: the frozen copy a run writes beside its result container (`tvbo.specify.sources.dataref.network_companion_path`), or ``None`` when no layer's container has one."""
-    from tvbo.specify.sources.dataref import network_companion_path
+    """The network a layer's experiment ran on: the frozen copy a run writes beside its result container (`tvbo.specify.sources.result_records.network_companion_path`), or ``None`` when no layer's container has one."""
+    from tvbo.specify.sources.result_records import network_companion_path
 
     for layer in layers:
         if layer.get("container"):
@@ -89,7 +89,7 @@ def network_panel(fig, ax, ctx):
             node_values = _node_values(da, labels, str(ref))
     cmap = _resolve_cmap(resolve_colormap(opts.get("cmap")))
     shown = node_values if edge_values is None else edge_values
-    vmin, vmax = _colour_limits(_limits_source(layers, shown), opts, False) if shown is not None else (None, None)
+    vmin, vmax = colour_limits(limits_source(layers, shown), opts, False) if shown is not None else (None, None)
 
     graph = create_network(
         {nm: tuple(coords[i]) for i, nm in enumerate(labels)},
@@ -161,7 +161,7 @@ def _edge_values(da, labels: list[str], ref: str):
     if squeezed.ndim != 2:
         return None
     values = _np.asarray(squeezed.values, dtype=float)
-    names = [_region_labels(squeezed[dim]) for dim in squeezed.dims]
+    names = [region_labels(squeezed[dim]) for dim in squeezed.dims]
     if None in names:
         if values.shape != (len(labels), len(labels)):
             raise ValueError(
@@ -171,7 +171,7 @@ def _edge_values(da, labels: list[str], ref: str):
         return values
     index = {nm: i for i, nm in enumerate(labels)}
     for axis_names in names:
-        _check_placeable(axis_names, index, "network", ref)
+        check_placeable(axis_names, index, "network", ref)
     rows, cols = ([index[nm] for nm in axis_names] for axis_names in names)
     placed = _np.full((len(labels), len(labels)), _np.nan)
     placed[_np.ix_(rows, cols)] = values
@@ -199,11 +199,11 @@ def spring_panel(fig, ax, ctx):
     now, extent, colors, labels, masses, rests = [], [], [], [], [], []
     for layer in layers:
         whole = load_layer({**layer, "frame_pos": None})
-        frame = _load_frame(whole, layer)
+        frame = load_frame(whole, layer)
         fan = layer.get("color")
         if fan:
             axis, fan_labels, shades = fan_entries(
-                _open_ds(layer["container"]), whole, fan, layer.get("cmap"), bool(layer.get("cmap_declared"))
+                open_ds(layer["container"]), whole, fan, layer.get("cmap"), bool(layer.get("cmap_declared"))
             )
         else:
             axis, fan_labels, shades = (
@@ -286,7 +286,7 @@ def _node_values(da, labels: list[str], ref: str):
             f"network panel: expected one value per node, got shape {values.shape} over dims {tuple(da.dims)}. "
             "Add a `sel:` picking a single map, or animate the panel over the extra dimension."
         )
-    names = _region_labels(da)
+    names = region_labels(da)
     if names is None:
         if values.size != len(labels):
             raise ValueError(
@@ -295,7 +295,7 @@ def _node_values(da, labels: list[str], ref: str):
             )
         return values
     index = {nm: i for i, nm in enumerate(labels)}
-    _check_placeable(names, index, "network", ref)
+    check_placeable(names, index, "network", ref)
     placed = _np.full(len(labels), _np.nan)
     for nm, value in zip(names, values, strict=True):
         placed[index[nm]] = value

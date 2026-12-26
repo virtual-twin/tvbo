@@ -19,11 +19,12 @@ from tvbo.run.analysis.digests import source_digests, table_digest
 from tvbo.run.analysis.execute import run_analysis
 from tvbo.run.analysis.order import schedule
 from tvbo.run.analysis.renderers import render_inprocess
-from tvbo.run.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
+from tvbo.run.study_manifest import analysis_fingerprint, stale_or_missing_analyses
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref
 from tvbo.specify.sources.array_formats import import_table
+from tvbo.specify.sources.result_records import sidecar_path
 
 pytest.importorskip("openpyxl")
 
@@ -315,7 +316,7 @@ def test_an_analysis_converts_once_and_a_downstream_reference_reads_the_containe
         loss.values, _read(workbook, "landscape").pivot(index="G", columns="w", values="loss").to_numpy()
     )
 
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["table"] == {
         "source": workbook.name,
         "digest": {"SHA-256": hashlib.sha256(workbook.read_bytes()).hexdigest()},
@@ -415,7 +416,7 @@ def test_a_changed_file_marks_the_container_stale(workbook, tmp_path):
 def test_an_analysis_reading_no_table_digests_as_before():
     analysis = Analysis(name="plain", callable={"name": "sum", "module": "numpy"})
     assert source_digests(analysis) == {}
-    assert _analysis_fingerprint(analysis, {}, source_digests(analysis)) == _analysis_fingerprint(analysis)
+    assert analysis_fingerprint(analysis, {}, source_digests(analysis)) == analysis_fingerprint(analysis)
 
 
 def test_the_conversion_runs_before_the_analyses_that_read_it(workbook):

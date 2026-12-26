@@ -20,7 +20,7 @@ N = 4
 @pytest.fixture
 def study(tmp_path):
     """A study holding one square matrix."""
-    from tvbo.specify.sources.dataref import analysis_container_path
+    from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"m": (("i", "j"), np.arange(float(N * N)).reshape(N, N))}, coords={"i": np.arange(N), "j": np.arange(N)})

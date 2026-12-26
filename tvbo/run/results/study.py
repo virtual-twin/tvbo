@@ -62,7 +62,7 @@ class StudyResult(Mapping):
     """
 
     def __init__(self, study, root: Path, results_root: Path, experiments, figures, studies=None):
-        from tvbo.specify.sources.dataref import experiment_id
+        from tvbo.specify.sources.references import experiment_id
 
         self.study = study
         self.studies = dict(studies or {})
@@ -101,7 +101,7 @@ class StudyResult(Mapping):
 
     def _container(self, key) -> Path:
         """Path to the container of the experiment *key* names, in any spelling the recipe uses."""
-        from tvbo.specify.sources.dataref import locate_exp_container
+        from tvbo.specify.sources.containers import locate_exp_container
 
         resolved = self._by_alias.get(str(getattr(key, "id", key)))
         if resolved is None:
@@ -129,7 +129,7 @@ class StudyResult(Mapping):
 
     def analysis(self, name: str):
         """The container the analysis *name* wrote, as a labelled :class:`xarray.Dataset`."""
-        from tvbo.specify.sources.dataref import locate_analysis_container
+        from tvbo.specify.sources.containers import locate_analysis_container
 
         return self._dataset(locate_analysis_container(self.results_root, name))
 

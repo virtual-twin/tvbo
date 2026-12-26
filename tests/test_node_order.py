@@ -1,6 +1,6 @@
 """Every reader of a ``DataRef`` lays the array out on its own nodes by name unless the reference asks for the stored order.
 
-One rule serves them all (:func:`tvbo.specify.sources.dataref.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
+One rule serves them all (:func:`tvbo.specify.sources.node_order.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ import yaml
 from tvbo import Network, SimulationExperiment
 from tvbo.run import inputs, lanes
 from tvbo.run.analysis.container import container_path
-from tvbo.specify.sources import dataref
 from tvbo.specify.sources.matrix_io import read_staged
+from tvbo.specify.sources.node_order import on_node_order, reconcile_mode
 
 pytestmark = pytest.mark.backend_core
 
@@ -51,7 +51,7 @@ def _matrix(values):
 
 
 def _read(da, mode=None, aliases=None, nodes=NODES):
-    return dataref.on_node_order(da, mode, lambda: (nodes, aliases or {}), "the array")
+    return on_node_order(da, mode, lambda: (nodes, aliases or {}), "the array")
 
 
 @pytest.mark.parametrize(("stated", "values"), STATED)
@@ -124,10 +124,10 @@ def test_a_matrix_labelled_on_one_node_axis_is_refused_only_where_it_would_move(
 
 def test_a_reader_without_nodes_reads_as_stored_and_refuses_only_by_label():
     for mode in (None, "none"):
-        xr.testing.assert_identical(dataref.on_node_order(_vector(), mode, None, "the array"), _vector())
+        xr.testing.assert_identical(on_node_order(_vector(), mode, None, "the array"), _vector())
         xr.testing.assert_identical(_read(_vector(), mode, nodes=[]), _vector())
     with pytest.raises(ValueError, match="`reconcile: by_label` on the array .* nothing gave it one"):
-        dataref.on_node_order(_vector(), "by_label", None, "the array")
+        on_node_order(_vector(), "by_label", None, "the array")
     with pytest.raises(ValueError, match="`reconcile: by_label` on the array .* the network has no nodes"):
         _read(_vector(), "by_label", nodes=[])
 
@@ -138,10 +138,10 @@ def test_the_readers_aliases_are_built_only_for_an_array_that_carries_names():
     def ambiguous():
         raise ValueError("ambiguous alias")
 
-    assert dataref.on_node_order(_vector(None), None, ambiguous, "the array").shape == (3,)
-    assert dataref.on_node_order(_vector(), "none", ambiguous, "the array").shape == (3,)
+    assert on_node_order(_vector(None), None, ambiguous, "the array").shape == (3,)
+    assert on_node_order(_vector(), "none", ambiguous, "the array").shape == (3,)
     with pytest.raises(ValueError, match="ambiguous alias"):
-        dataref.on_node_order(_vector(), None, ambiguous, "the array")
+        on_node_order(_vector(), None, ambiguous, "the array")
 
 
 # ----------------------------------------------------------------- a network
@@ -363,7 +363,7 @@ def test_a_dumped_reference_states_only_what_was_declared(tmp_path, stated):
     declared = _ref("matrix", **stated)
     net = _network(edges=[{"label": "weight", "used": declared}])
     assert yaml.safe_load(net.to_yaml())["edges"][0]["used"] == declared
-    assert dataref.reconcile_mode(Network.from_string(net.to_yaml()).edges[0].used) == stated.get("reconcile")
+    assert reconcile_mode(Network.from_string(net.to_yaml()).edges[0].used) == stated.get("reconcile")
 
     experiment = _with_parameter(tmp_path, used={"experiment": 7, "output": "estimate__g", **stated})
     used = yaml.safe_load(experiment.to_yaml())["dynamics"]["parameters"]["g"]["used"]

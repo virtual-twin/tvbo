@@ -159,10 +159,10 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
     """
     import yaml
 
-    from tvbo.explore.database import _CATEGORIES, resolve
-    from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS, _anchor_paths
+    from tvbo.explore.database import CATEGORIES, resolve
+    from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS, anchor_paths
 
-    if cls_name not in _CATEGORIES:
+    if cls_name not in CATEGORIES:
         return None
     try:
         path = resolve(cls_name, name)
@@ -171,7 +171,7 @@ def curated_entry(cls_name: str, name: str) -> dict | None:
     entry = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(entry, dict):
         return None
-    _anchor_paths(entry, path.parent)
+    anchor_paths(entry, path.parent)
     entry.pop("iri", None)
     for envelope_key in ENVELOPE_KEYS:
         entry.pop(envelope_key, None)
@@ -189,7 +189,7 @@ def expand_iri(cls_name: str, data: dict) -> dict:
 
     The record the ``iri`` addresses is :func:`tvbo.explore.database.curated_key`'s answer: a scoped ``tvbo:observation_models/bold_tvb`` names ``bold_tvb`` among observations, an unscoped ``tvbo:BOLD_TVB`` its local name. An ``iri`` naming no curated record merges nothing: it may point at an entity that exists only in the ontology, and this pass cannot tell that from a typo. The record then takes that name as its ``name`` when it states none, and ``tvbo validate`` is where a name that resolves nowhere is reported. A scope of another class, or a ``result/`` reference, is left exactly as written.
 
-    An invocation names what it invokes the same way (:func:`_invoked_class`): a ``FunctionCall``, and every class that is one, written with ``iri: tvbo:functions/<name>`` takes every slot of that curated function it declares itself except the name, its equation or callable and its arguments among them, and states only its own arguments beside it. Its ``iri`` is read as a ``Function`` reads its own, so every other spelling :func:`~tvbo.explore.database.curated_key` accepts for a function names it too, the unscoped ``tvbo:<name>`` among them. A scoped ``iri`` naming no curated function is an error, since the scope says a function was meant and the invocation would have nothing to invoke. An unscoped one naming none merges nothing, as everywhere else, and is an error only where the invocation states no ``equation``, ``callable``, ``class_call``, ``function`` or ``type`` of its own either, since it would then run nothing; ``type`` is how an ``Analysis`` of the solve names what it runs. An invocation runs one thing, so one that names a curated function and also states an ``equation``, ``callable``, ``class_call`` or ``function`` of a kind that function does not record is refused rather than left with two.
+    An invocation names what it invokes the same way (:func:`invoked_class`): a ``FunctionCall``, and every class that is one, written with ``iri: tvbo:functions/<name>`` takes every slot of that curated function it declares itself except the name, its equation or callable and its arguments among them, and states only its own arguments beside it. Its ``iri`` is read as a ``Function`` reads its own, so every other spelling :func:`~tvbo.explore.database.curated_key` accepts for a function names it too, the unscoped ``tvbo:<name>`` among them. A scoped ``iri`` naming no curated function is an error, since the scope says a function was meant and the invocation would have nothing to invoke. An unscoped one naming none merges nothing, as everywhere else, and is an error only where the invocation states no ``equation``, ``callable``, ``class_call``, ``function`` or ``type`` of its own either, since it would then run nothing; ``type`` is how an ``Analysis`` of the solve names what it runs. An invocation runs one thing, so one that names a curated function and also states an ``equation``, ``callable``, ``class_call`` or ``function`` of a kind that function does not record is refused rather than left with two.
 
     A null the recipe writes over a curated value removes it, and the record keeps the slot as one it states as null (:func:`_mark_stated_nulls`), so the record written out says so and the ``iri`` read back does not merge the value in again: ``domain: null`` on a parameter of a curated model leaves it unbounded.
 
@@ -201,7 +201,7 @@ def expand_iri(cls_name: str, data: dict) -> dict:
     iri = data.get("iri")
     if not isinstance(iri, str):
         return data
-    addressed = _invoked_class(cls_name)
+    addressed = invoked_class(cls_name)
     key = curated_key(iri, addressed)
     if key is None:
         return data
@@ -297,7 +297,7 @@ def _listed(slots, joiner: str = "and", article: bool = True) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {joiner} {names[-1]}"
 
 
-def _invoked_class(cls_name: str) -> str:
+def invoked_class(cls_name: str) -> str:
     """The class of the curated records an ``iri`` on a *cls_name* record addresses: ``Function`` for an invocation, and *cls_name* itself for every other class.
 
     An invocation is not filed in the database itself, so its ``iri`` cannot address a record of its own class; it addresses the function it invokes. A ``FunctionCall`` is an invocation, and so is every class that is one, a study-level ``Analysis`` among them.
@@ -461,9 +461,9 @@ def _fold_state_variable_domain(data: dict) -> None:
 
     ``boundaries`` is a hard clamp and ``range`` is descriptive, so folding either one by a plain rename would silently promote a description into an enforced bound. The fold that keeps them apart lives with the loader; this is where the Python construction path reaches it.
     """
-    from tvbo.specify.sources.yaml_loader import _fold_one_state_variable_domain
+    from tvbo.specify.sources.yaml_loader import fold_one_state_variable_domain
 
-    _fold_one_state_variable_domain(data)
+    fold_one_state_variable_domain(data)
 
 
 def _reject_output_as_definitions(data: dict) -> None:
@@ -698,14 +698,14 @@ def fold_slot(cls_name: str, slot: str, value):
 
     Pydantic validates an assignment against the value assigned, not against the mapping the class's ``mode="before"`` validator returns, so what :func:`normalize` folds there never reaches the slot. The folds that read the one slot apply here. Those that need the whole record or the construction around it stay with :func:`normalize`: ``iri`` expansion and the semantic folds, among them reading ``nodes`` as a mapping, whose label-keyed nodes only the network's construction gives ids.
     """
-    from tvbo.specify.sources.yaml_loader import _lift_one_distribution
+    from tvbo.specify.sources.yaml_loader import lift_one_distribution
 
     data = paths_as_text({slot: value})
     fill_defaults(cls_name, data, (slot,))
     canonicalize_units(cls_name, data)
     lift_shortcuts(cls_name, data)
     key_members(cls_name, data)
-    _lift_one_distribution(data)
+    lift_one_distribution(data)
     wrap_lists(cls_name, data)
     return data[slot]
 
@@ -721,7 +721,7 @@ def normalize(cls_name: str, data: dict) -> dict:
 
     The document envelope goes first. ``tvbo_class`` states which class a *file* holds, which is a fact about the file rather than the object: the schema declares it (the ``Document`` mixin) so plain LinkML can validate the file, and every constructor route drops it so no object carries it.
     """
-    from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS, _lift_one_distribution
+    from tvbo.specify.sources.yaml_loader import ENVELOPE_KEYS, lift_one_distribution
 
     for envelope_key in ENVELOPE_KEYS:
         data.pop(envelope_key, None)
@@ -739,7 +739,7 @@ def normalize(cls_name: str, data: dict) -> dict:
     semantic = SEMANTIC_FOLDS.get(cls_name)
     if semantic is not None:
         semantic(data)
-    _lift_one_distribution(data)
+    lift_one_distribution(data)
     wrap_lists(cls_name, data)
     return data
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.pytree import Pytree, static_record, static_spec
 
 
@@ -83,7 +83,7 @@ class NoiseMethods(Pytree):
         if standard is None:
             return None
         lhs, rhs = standard
-        return _dm().Equation(lhs=lhs, rhs=rhs)
+        return datamodel_module().Equation(lhs=lhs, rhs=rhs)
 
     @property
     def symbolic(self):

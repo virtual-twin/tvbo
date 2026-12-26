@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import xarray as xr
 
-from tvbo.run.analysis.statistics import _paired_along, _some
+from tvbo.run.analysis.statistics import paired_along, some
 
 TOLERANCE = 1e-6
 """How far, as a fraction of a lattice's larger extent, a node may lie off its lattice line and two spacings between lines may differ, with the positions still read as a regular lattice; positions held in single precision, good to about 1e-7 of their size, pass."""
@@ -35,7 +35,7 @@ def lattice_field(values, positions, dim: str) -> dict:
         nodes = values.indexes.get(dim)
         named = list(nodes[shared]) if nodes is not None else np.flatnonzero(shared).tolist()
         raise ValueError(
-            f"`positions` put the nodes {_some(named)} on lattice points another of them occupies too; each point holds one node."
+            f"`positions` put the nodes {some(named)} on lattice points another of them occupies too; each point holds one node."
         )
     empty = np.setdiff1d(np.arange(x.size * y.size), cell)
     if empty.size:
@@ -56,7 +56,7 @@ def lattice_field(values, positions, dim: str) -> dict:
 def _node_positions(values, positions, dim: str) -> tuple:
     """*values* as a labelled array along *dim*, and the *positions* of its nodes as an ``(n_nodes, 2)`` or ``(n_nodes, 3)`` float array in the same node order.
 
-    A bare *positions* is read in the node order of *values*. A labelled one runs along *dim* and one axis holding x, y and optionally z, labelled so or not at all, and is paired with *values* on the labels of *dim* (:func:`tvbo.run.analysis.statistics._paired_along`). Every coordinate is finite.
+    A bare *positions* is read in the node order of *values*. A labelled one runs along *dim* and one axis holding x, y and optionally z, labelled so or not at all, and is paired with *values* on the labels of *dim* (:func:`tvbo.run.analysis.statistics.paired_along`). Every coordinate is finite.
     """
     if not isinstance(positions, xr.DataArray):
         array = np.asarray(positions, dtype=float)
@@ -65,7 +65,7 @@ def _node_positions(values, positions, dim: str) -> tuple:
                 f"`positions` is a bare array of rank {array.ndim}; it holds one row per node, its x, y and optionally z."
             )
         positions = xr.DataArray(array, dims=[dim, "coordinate"])
-    values, positions = _paired_along(values, positions, dim, ("values", "positions"))
+    values, positions = paired_along(values, positions, dim, ("values", "positions"))
     axes = [d for d in positions.dims if d != dim]
     if len(axes) != 1 or positions.sizes[axes[0]] not in (2, 3):
         raise ValueError(

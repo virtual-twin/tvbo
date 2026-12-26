@@ -1,7 +1,7 @@
 """What each library calls the array functions an equation uses."""
 
 
-def _qualify(module, names):
+def qualify(module, names):
     """Prefix a SymPy name table with a printer's module, or leave it bare without one.
 
     An empty module is how a printer says its target resolves the array vocabulary itself — see [`_ArrayFunctionPrinterMixin._afn`](#_ArrayFunctionPrinterMixin).
@@ -10,7 +10,7 @@ def _qualify(module, names):
     return {name: prefix + target for name, target in names.items()}
 
 
-_MODULE_ARRAY_FUNCTIONS = {
+MODULE_ARRAY_FUNCTIONS = {
     name: name
     for name in (
         # reductions
@@ -51,13 +51,13 @@ _MODULE_ARRAY_FUNCTIONS = {
         "log10",
     )
 }
-"""The array vocabulary NumPy and JAX both spell as the module function of the same name, unqualified; each printer prefixes it with its own module through `_qualify`."""
+"""The array vocabulary NumPy and JAX both spell as the module function of the same name, unqualified; each printer prefixes it with its own module through `qualify`."""
 
 
 # The ARRAY_FUNCTIONS of `tvbo.specify.equations.expression` to their per-format implementations, consumed through `known_functions`.
 ARRAY_FUNCTION_MAPPINGS = {
-    "jax": _qualify("jnp", _MODULE_ARRAY_FUNCTIONS),
-    "numpy": _qualify("np", _MODULE_ARRAY_FUNCTIONS),
+    "jax": qualify("jnp", MODULE_ARRAY_FUNCTIONS),
+    "numpy": qualify("np", MODULE_ARRAY_FUNCTIONS),
     "julia": {
         "sum": "sum",
         "mean": "mean",

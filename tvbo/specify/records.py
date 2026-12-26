@@ -243,7 +243,7 @@ def safe_name(name: str, fallback: str = "item") -> str:
     return cleaned
 
 
-_DECLARING_SLOTS = (
+DECLARING_SLOTS = (
     "parameters",
     "derived_parameters",
     "derived_variables",
@@ -255,7 +255,7 @@ _DECLARING_SLOTS = (
 """The slots of a model, a coupling, an experiment or a function whose entries the code generated from it declares by name: an experiment's own `functions` among them, a coupling's `parameters`."""
 
 
-def _declared_names(model, slots=_DECLARING_SLOTS):
+def declared_names(model, slots=DECLARING_SLOTS):
     """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of its *slots* and each argument of a function among them."""
     for slot in slots:
         for name, item in keyed_items(getattr(model, slot, None), slot):

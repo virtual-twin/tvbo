@@ -17,7 +17,7 @@ import xarray as xr
 import tvbo.specify.datamodel.pydantic as P
 from tvbo.report.figures import workflow as fw
 from tvbo.report.figures.script import render_code
-from tvbo.specify.sources.dataref import analysis_container_path
+from tvbo.specify.sources.containers import analysis_container_path
 from tvbo.specify.sources.study_layout import study_path
 
 

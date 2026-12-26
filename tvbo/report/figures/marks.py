@@ -13,7 +13,7 @@ def box_mark(ax, ds, da, layer: dict) -> None:
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from tvbo.specify.sources.dataref import resolve_dim
+    from tvbo.specify.sources.labelled import resolve_dim
 
     dim = resolve_dim(da, str(layer["x"]))
     if dim not in da.dims:

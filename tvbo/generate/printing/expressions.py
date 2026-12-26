@@ -15,7 +15,7 @@ def dims_and_values(value):
     return dims, (value.values if dims else value)
 
 
-_EXPRESSION_NAMESPACES = {
+EXPRESSION_NAMESPACES = {
     "jax": lambda: {"jnp": __import__("jax.numpy", fromlist=["numpy"])},
     "numpy": lambda: {"np": __import__("numpy"), "numpy": __import__("numpy")},
 }
@@ -59,7 +59,7 @@ def lowered(
     printer.dims_env = dict(dims)
     src = printer.doprint(expr)
     ns: dict = {}
-    exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", _EXPRESSION_NAMESPACES[fmt](), ns)
+    exec(f"def _analysis({', '.join(names)}):\n    return {src}\n", EXPRESSION_NAMESPACES[fmt](), ns)
     return ns["_analysis"], src, expr
 
 

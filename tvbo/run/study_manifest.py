@@ -86,7 +86,7 @@ def _owning_results_root(used: Any, results_root: Path | None, inv: Any) -> Path
 
     A ``used:`` IRI carries its own scope (``tvbo:exp/<study>/exp-<id>``, ``tvbo:ana/<study>/<name>``), so it names the study that produced it. That name is matched against the member labels and recipe stems, and the match's own directory is asked for its results role — a member keeps its results in its own layout, never in the aggregating study's. A reference with no study segment belongs to the study holding the binding; one naming a study that is not a member raises, because searching elsewhere for it is how a binding silently resolves against the wrong run.
     """
-    from tvbo.specify.sources.dataref import iri_scope
+    from tvbo.specify.sources.references import iri_scope
     from tvbo.specify.sources.study_layout import study_path
 
     _kind, owner, _name = iri_scope(getattr(used, "iri", None))
@@ -198,7 +198,7 @@ def emit_manifest(inv: Any, results_root: Path | None, out_path: Path) -> tuple[
 # --------------------------------------------------------------------------- verify
 
 
-def _analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
+def analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
     """A stable digest of the one analysis, over the fields that change its numbers.
 
     A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
@@ -260,7 +260,7 @@ def container_problems(
     from tvbo.run.analysis.order import used_cohorts
     from tvbo.run.cells import cell_name
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
-    from tvbo.specify.sources import dataref as _dataref
+    from tvbo.specify.sources.result_records import sidecar_path
 
     datasets = getattr(inv, "datasets", None)
     source_dir = Path(source_file).parent if source_file else None
@@ -275,7 +275,7 @@ def container_problems(
             if missing:
                 problems[name] = f"analysis container missing (never run): {path}"
             continue
-        sidecar = _dataref.sidecar_path(path)
+        sidecar = sidecar_path(path)
         written = (yaml.safe_load(sidecar.read_text()) or {}) if sidecar.is_file() else {}
         if pins := written.get("pins"):
             problems[name] = (
@@ -297,11 +297,11 @@ def container_problems(
                 f"its source {', '.join(unpinned)} is named by a tag, not pinned to its content (`@sha256:`), so whether it changed cannot be told"
             )
             continue
-        if recorded == _analysis_fingerprint(analysis, cohorts, sources):
+        if recorded == analysis_fingerprint(analysis, cohorts, sources):
             continue
         read = written.get("source_digests") or {}
         changed = sorted(key for key in {*sources, *read} if sources.get(key) != read.get(key))
-        if changed and recorded == _analysis_fingerprint(analysis, cohorts, read):
+        if changed and recorded == analysis_fingerprint(analysis, cohorts, read):
             problems[name] = f"its source {', '.join(changed)} changed since its container was written (not re-run since)"
         else:
             problems[name] = "analysis declaration changed since its container was written (edited but not re-run)"

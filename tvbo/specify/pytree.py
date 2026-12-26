@@ -299,9 +299,9 @@ def static_spec(record, held_out=()) -> str:
 def static_record(cls, static: str):
     """The record of class *cls* rebuilt from *static* (:func:`static_spec`), stating the nulls the flattened record stated (:func:`tvbo.specify.datamodel.dialect.restate_nulls`), so it flattens to the same static spec and JAX finds the two treedefs equal."""
     from tvbo.specify.datamodel.dialect import STATED_NULLS, restate_nulls, state_nulls
-    from tvbo.specify.methods._enrich import _schema_class
+    from tvbo.specify.methods._enrich import schema_class_of
 
-    fields = restate_nulls(_schema_class(cls), json.loads(static))
+    fields = restate_nulls(schema_class_of(cls), json.loads(static))
     nulls = fields.pop(STATED_NULLS, ())
     record = cls(**fields)
     state_nulls(record, nulls)

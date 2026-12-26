@@ -7,7 +7,7 @@ import pytest
 
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.tvboptim.adapter import SOLVER_MAP
-from tvbo.run.workflow import plan
+from tvbo.run.workflow.planner import plan
 from tvbo.specify.datamodel import Backend, Exploration
 from tvbo.specify.elaboration.features import refuse_unoffered_method
 from tvbo.specify.elaboration.integration import INTEGRATION_METHODS

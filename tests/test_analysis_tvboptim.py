@@ -15,12 +15,12 @@ import scipy.signal
 import xarray as xr
 
 from tests.test_equation_step_dims import _bins
-from tvbo.run.analysis.container import _as_dataset
+from tvbo.run.analysis.container import as_dataset
 from tvbo.run.analysis.execute import run_analysis
-from tvbo.run.analysis.mapping import _padded_cells
+from tvbo.run.analysis.mapping import padded_cells
 from tvbo.run.analysis.renderers import RENDERERS, render_tvboptim
 from tvbo.specify.datamodel import Analysis
-from tvbo.specify.sources.dataref import select_labeled
+from tvbo.specify.sources.selection import select_labeled
 
 
 class _Agg:
@@ -364,7 +364,7 @@ def test_a_sweep_over_the_sampling_rate_holds_its_cells_bins_not_their_union(tmp
 def test_cells_whose_labels_are_one_set_or_not_floats_are_joined_by_label(labels):
     """Only a floating-point grid whose values differ as a set between cells is laid out by position; cells holding the same labels in another order, integer labels such as node ids, and labels alike up to NaN keep their coordinate and are joined by label."""
     cells = [xr.Dataset({"v": xr.DataArray(np.arange(len(v), dtype=float), dims="k", coords={"k": v})}) for v in labels]
-    out, _, _ = _padded_cells(cells, ["s"], [(0,), (1,)], "test")
+    out, _, _ = padded_cells(cells, ["s"], [(0,), (1,)], "test")
     assert all("k" in o.indexes and "k_index" not in o.dims for o in out)
 
 
@@ -377,7 +377,7 @@ def test_a_cell_already_holding_the_index_axis_name_is_refused():
         for n in (3, 4)
     ]
     with pytest.raises(ValueError, match="'k_index', a name a cell already holds"):
-        _padded_cells(cells, ["s"], [(0,), (1,)], "test")
+        padded_cells(cells, ["s"], [(0,), (1,)], "test")
 
 
 def test_a_sweep_whose_cells_label_an_axis_only_in_part_is_refused(tmp_path):
@@ -405,7 +405,7 @@ def test_an_equation_over_padded_cells_gives_what_the_vectorised_evaluation_give
     out = render_tvboptim(_Analysis(rhs="sum(n)", apply_on_dimension="cell", **slots), {"n": PADDED})
     unpadded = PADDED.drop_vars("cell_holds__lag").fillna(0.0)
     want = render_tvboptim(_Analysis(rhs="sum(n)", apply_on_dimension="cell", **slots), {"n": unpadded})
-    xr.testing.assert_allclose(_as_dataset("a", out), _as_dataset("a", want))
+    xr.testing.assert_allclose(as_dataset("a", out), as_dataset("a", want))
 
 
 @pytest.mark.parametrize("nperseg", [np.asarray(256), xr.DataArray(256)], ids=["array", "labelled"])
@@ -429,7 +429,7 @@ def test_a_sweep_over_an_integer_argument_generates_each_cell_with_its_value(tmp
 
 def test_a_cell_pinned_at_a_whole_float_binds_the_integer_argument_at_that_value(tmp_path):
     """A workflow rule pins its cell at the axis's value as its job names it, `256.0`, and the argument declared as an integer is bound in at 256."""
-    from tvbo.run.study import pin_analysis_cell
+    from tvbo.run.study.pins import pin_analysis_cell
 
     analysis = _spectrum(NPERSEG_SWEPT, nperseg=128, noverlap=64, nfft=512)
     pin_analysis_cell(analysis, [("arguments.nperseg", 256.0)])

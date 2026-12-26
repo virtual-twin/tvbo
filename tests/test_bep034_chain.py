@@ -15,6 +15,14 @@ from tvbo.run import inputs
 from tvbo.share import bep034
 from tvbo.specify.datamodel import DataRef
 from tvbo.specify.sources import dataref
+from tvbo.specify.sources.containers import AmbiguousContainerError, locate_exp_container
+from tvbo.specify.sources.result_records import (
+    network_companion_path,
+    result_record,
+    run_dynamics,
+    sidecar_path,
+    source_producers,
+)
 
 pytestmark = pytest.mark.backend_core
 
@@ -64,14 +72,10 @@ def test_a_warm_start_reads_the_source_from_the_dataset_as_from_the_run(tmp_path
     _results(native)
     bep034.export_results(native, out)
 
-    held = dataref.locate_exp_container(out, 7)
+    held = locate_exp_container(out, 7)
     assert held == out / "sim-7_result.h5"
-    assert (
-        dataref.source_producers(held)
-        == dataref.source_producers(dataref.locate_exp_container(native, 7))
-        == ["second", "first"]
-    )
-    assert dataref.run_dynamics(str(held))["name"] == "Relaxation"
+    assert source_producers(held) == source_producers(locate_exp_container(native, 7)) == ["second", "first"]
+    assert run_dynamics(str(held))["name"] == "Relaxation"
     for root in (native, out):
         np.testing.assert_array_equal(np.asarray(inputs.source_endpoint(consumer, root)["x"]), [1.0, 2.0])
 
@@ -83,7 +87,7 @@ def test_a_reader_takes_the_result_of_its_own_subject_and_session(tmp_path, cons
 
     for level, end in LEVELS.items():
         subject, _, session = level.rstrip("_").removeprefix("sub-").partition("_ses-")
-        held = dataref.locate_exp_container(out, 7, subject=subject, session=session or None)
+        held = locate_exp_container(out, 7, subject=subject, session=session or None)
         assert held.name == f"{level}sim-7_result.h5" and held.parent.name == (
             f"ses-{session}" if session else f"sub-{subject}"
         )
@@ -96,22 +100,22 @@ def test_a_reader_takes_the_result_of_its_own_subject_and_session(tmp_path, cons
             session=session or None,
         )
         np.testing.assert_array_equal(read.values, [end, 2 * end])
-    with pytest.raises(dataref.AmbiguousContainerError, match="2 shards for subject '01'"):
-        dataref.locate_exp_container(out, 7, subject="01")
+    with pytest.raises(AmbiguousContainerError, match="2 shards for subject '01'"):
+        locate_exp_container(out, 7, subject="01")
 
 
 def test_a_reference_reads_the_network_of_the_run_from_the_dataset(tmp_path):
     """The connectome of a result in the dataset is the network description its recipe names, so a parameter the nodes of that network carry is not answered by the one value the recipe declares."""
     native, out = tmp_path / "native", tmp_path / "bids"
     _results(native)
-    held = dataref.locate_exp_container(native, 7)
+    held = locate_exp_container(native, 7)
     network = Network.from_matrix(weights=np.array([[0.0, 1.0], [2.0, 0.0]]), labels=["A", "B"])
     for node, value in zip(network.nodes, (0.5, 1.5), strict=True):
         node.parameters = {"a": {"name": "a", "value": value}}
-    network.save(dataref.network_companion_path(held))
+    network.save(network_companion_path(held))
     dynamics = SOURCE["dynamics"] | {"parameters": {"a": {"value": 0.0}, "b": {"value": 4.0}}}
     recipe = SOURCE | {"dynamics": dynamics, "network": {"data_file": "exp-7_model-Relaxation_network.h5"}}
-    dataref.sidecar_path(held).write_text(yaml.safe_dump(recipe))
+    sidecar_path(held).write_text(yaml.safe_dump(recipe))
     bep034.export_results(native, out)
 
     for root in (native, out):
@@ -145,6 +149,6 @@ def test_a_result_with_no_recipe_has_no_record(tmp_path, in_a_dataset):
         (tmp_path / "dataset_description.json").write_text("{}")
     held = tmp_path / "sim-7_result.h5"
     xr.Dataset().to_netcdf(held, engine="h5netcdf")
-    assert dataref.result_record(held) is None and dataref.source_producers(held) == []
+    assert result_record(held) is None and source_producers(held) == []
     with pytest.raises(ValueError, match="has no recipe"):
-        dataref.run_dynamics(str(held))
+        run_dynamics(str(held))
