@@ -516,10 +516,10 @@ def test_the_run_order_keeps_the_declared_order_where_nothing_forces_it(monkeypa
     """Exp 0 reads Exp 4 and nothing else is read; Exp 3 reads `2`, which is Exp 2's id and Exp 1's name, and an id names its own experiment."""
     from types import SimpleNamespace
 
-    from tvbo.specify.elaboration import references
+    from tvbo.run.study import selection
 
     reads = {0: ["4"], 3: ["2"]}
-    monkeypatch.setattr(references, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
+    monkeypatch.setattr(selection, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
     records = [SimpleNamespace(id=i) for i in range(5)]
     assert [r.id for r in in_dependency_order(records)] == [1, 2, 3, 4, 0]
     named = [SimpleNamespace(id=3), SimpleNamespace(id=2), SimpleNamespace(id=1, name="2")]
