@@ -340,7 +340,7 @@ def study(
             shown = ", ".join(dropped[:3]) + (", ..." if len(dropped) > 3 else "")
             problems.append(
                 f"{generated.name}: {len(dropped)} rule(s) the layout record declares are missing ({shown}) — "
-                "restore them, or change schema/study_layout.yaml if the record is what is wrong"
+                "restore them, or change tvbo/database/study_layouts/study.yaml if the record is what is wrong"
             )
 
     spec_dir = root / layout_rules.relpath("spec", record)
