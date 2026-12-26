@@ -350,7 +350,7 @@ def test_julia_starts_from_a_read_only_install(read_only, tmp_path):
 KIT_CACHE = {
     "slurm": ("run.sbatch", 'export TVBO_CACHE="$(pwd)/.cache/tvbo"'),
     "snakemake": ("Snakefile", '"export TVBO_CACHE=$PWD/.cache/tvbo && "'),
-    "nextflow": ("nextflow.config", 'env.TVBO_CACHE = "${projectDir}/.cache/tvbo"'),
+    "nextflow": ("main.nf", 'export TVBO_CACHE="\\$PWD/.cache/tvbo"'),
 }
 """Each engine's kit file and the line in it that points tvbo's cache into the kit where it runs in a container."""
 

@@ -40,10 +40,10 @@ Each artefact:
 
 - Sets up engine-specific job parameters (Slurm headers, Snakemake `rule all`, Nextflow channels) from the merged `slurm.*` / `snakemake.*` / `nextflow.*` workflow blocks.
 - Iterates the workflow-fanned axes: one array task / rule instance / process invocation per cell.
-- Runs the kit's **own frozen spec**: `tvbo run spec/<exp>.yaml --backend=… --slurm-chunk=$SLURM_ARRAY_TASK_ID/N -o …`, so each array task simulates its `1/N` share of the sweep and the job is **self-contained**. Any custom callable/builder modules the recipe references (`callable: {module: …}`, `builder: {module: …}`) are bundled into `code/` and the artefact puts it on `PYTHONPATH`, so no external recipe or code is needed at run time; only `tvbo` plus the backend runtime must be provisioned (from the emitted `environment.yml`). (If the source recipe is preferred over the frozen spec, the fallback form is `tvbo run <recipe> --experiment "<label>" --slurm-chunk=…`.) A **Snakemake study kit** can additionally run the *pre-rendered* `scripts/<exp>` instead of re-generating from the spec — see [Code source: frozen vs spec](#code-source-frozen-vs-spec) below.
+- Runs the kit's **own frozen spec**: `tvbo run spec/<exp>.yaml --backend=… --slurm-chunk=$SLURM_ARRAY_TASK_ID/N -o …`, so each array task simulates its `1/N` share of the sweep and the job is **self-contained**. Any custom callable/builder modules the recipe references (`callable: {module: …}`, `builder: {module: …}`) are bundled into `code/` and the artefact puts it on `PYTHONPATH`, so no external recipe or code is needed at run time; only `tvbo` plus the backend runtime must be provisioned (from the emitted `environment.yml`). (If the source recipe is preferred over the frozen spec, the fallback form is `tvbo run <recipe> --experiment "<label>" --slurm-chunk=…`.) A **study kit** (Snakemake or Nextflow) can additionally run the *pre-rendered* `scripts/<exp>` instead of re-generating from the spec — see [Code source: frozen vs spec](#code-source-frozen-vs-spec) below.
 - Optionally wraps the inner command in `singularity exec <image>` when `--set container=…` was passed.
 
-A Nextflow kit is two files: `main.nf`, the pipeline, and `nextflow.config`, which holds the container and its runtime, `executor`, `queue` and every `options` entry as a process directive. Each task runs `tvbo run spec/<exp>.yaml` in a work directory of its own with the kit's `spec/`, `data/` and `code/` staged beside it, one `--pin=<parameter>=<value>` per fanned exploration axis or `--subject=<id>` for the dataset fan-out. Its results are published to `<out_dir>/<experiment>/`, at the paths the Snakemake kit writes. Of the `nextflow` block the emitter writes `executor`, `queue`, `options` and `env`; any other slot set there stops it, because Nextflow takes a resource as a process directive: `options: [{name: memory, value: '16 GB'}]`.
+A Nextflow kit is two files: `main.nf`, the pipeline, and `nextflow.config`, which holds each process's image and the runtime that runs it, its `executor`, `queue` and every `options` entry as directives of that process under `process { withName: '<process>' { … } }`. It runs the study the Snakemake kit runs, one process per rule: each experiment, the gather of its cells, each analysis the kit runs, the gather of an analysis's cells and each figure whose inputs the kit produces. A task changes into the kit's root, runs the command the Snakemake rule runs, with one `--pin=<parameter>=<value>` per fanned exploration axis or `--subject=<id>` for the dataset fan-out, and writes into the kit's results tree at the paths the Snakemake kit writes, so both kits leave the same tree. Each task leaves a `done` marker in its work directory, and a process starts once every task of the processes whose results it reads has left one; a task that runs again leaves a new marker, so `nextflow run main.nf -resume` runs again what reads its results. Of the `nextflow` block the emitter writes `executor`, `queue`, `options` and `env`; any other slot set there stops it, because Nextflow takes a resource as a process directive: `options: [{name: memory, value: '16 GB'}]`.
 
 ### `scripts/<experiment>.<ext>`
 
@@ -92,7 +92,7 @@ Auto-generated provenance + how-to-run. Sections:
 
 ## Code source: frozen vs spec
 
-A **Snakemake study kit** emits *both* the frozen `scripts/<exp>` and the `spec/<exp>/` for every experiment, so the **same kit runs two ways** — chosen at emit or submit time:
+A **study kit** of either engine, Snakemake or Nextflow, emits *both* the frozen `scripts/<exp>` and the `spec/<exp>/` for every experiment, so the **same kit runs two ways** — chosen at emit or submit time:
 
 | Mode | The rule runs | What the node needs |
 |------|---------------|---------------------|
@@ -109,8 +109,9 @@ Override for a single submission:
 
 ```bash
 tvbo workflow submit <kit> --code-source frozen         # sets $TVBO_CODE_SOURCE for this run
-# or drive snakemake yourself:
+# or drive the engine yourself:
 TVBO_CODE_SOURCE=frozen snakemake --profile profile
+TVBO_CODE_SOURCE=frozen nextflow run main.nf
 ```
 
 Under the hood `frozen` uses **`tvbo run --rendered <script>`**: `tvbo run` keeps all orchestration (subject / shard / output / dataset resolution) but executes the given pre-rendered script instead of re-generating code. `frozen` and `spec` are **byte-identical** for a deterministic experiment — use `frozen` to pin the exact emitted code (immune to any later codegen drift) or when the node's `tvbo` predates a codegen feature the recipe relies on; use `spec` to re-generate against the node's `tvbo`.
