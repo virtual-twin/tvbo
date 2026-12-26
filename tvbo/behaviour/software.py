@@ -86,6 +86,10 @@ class BackendBehaviour:
         """Whether a sweep axis of *axis_kind* (a `SweepAxisKind`) stays inside one invocation of this backend."""
         return axis_kind in self.vectorizes
 
+    def steps_by(self, method: str) -> bool:
+        """Whether this backend integrates by *method*, a canonical name: one of `integrates_by` or `solvers`, any solver where it provides DifferentialEquations.jl's, and any at all where it states none."""
+        return not self.integrates_by or method in {*self.integrates_by, *self.solvers} or "DiffEqIntegrators" in self.supports
+
 
 @cache
 def _backend_index() -> dict[str, tuple[str, str]]:
