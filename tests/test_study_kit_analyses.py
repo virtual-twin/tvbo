@@ -16,6 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 import tvbo.datamodel.pydantic as P
+from tvbo import SimulationStudy
 from tvbo.adapters import figure_workflow as fw
 from tvbo.cli import app
 from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
@@ -159,6 +160,12 @@ targets:
 def test_an_analysis_reading_a_quantity_waits_for_what_its_published_side_reads(tmp_path):
     snakefile = (_emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER, STATS) / "Snakefile").read_text()
     assert "rules.KitLines_exp_1.output" in _rule(snakefile, "KitLines_ana_scored")
+
+
+def test_the_frozen_study_holds_the_targets_its_analyses_read_and_no_other(tmp_path):
+    unread = "  - {id: U, tier: core, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
+    frozen = _emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER + unread, STATS) / STUDY_SPEC
+    assert [t.id for t in SimulationStudy.from_file(str(frozen)).targets] == ["T"]
 
 
 def test_the_frozen_study_holds_the_declared_analyses_and_their_code(kit):
@@ -306,6 +313,37 @@ def test_an_analysis_of_a_fanned_experiment_waits_for_its_gathered_result(fanned
     mean = _rule(fanned_snakefile, "KitFan_ana_mean")
     assert "rules.KitFan_exp_1_gather.output" in mean
     assert "rules.KitFan_exp_1.output" not in mean
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_analyses_of_a_sweep_no_job_gathers_are_left_out_with_a_warning_naming_why(tmp_path, engine):
+    """The reader of the sweep and what reads that reader are named together, once, with the sweep that keeps them out."""
+    every_axis = FANNED_STUDY.replace("{workflow: [Decay.k]}", "{by: workflow}")
+    assert every_axis != FANNED_STUDY
+    made = _emit(_write_study(tmp_path, "KitFan", every_axis, STATS + SCALE), tmp_path / "kit", engine)
+    assert made.exit_code == 0, made.output
+    warned = [line for line in made.output.splitlines() if "leaves out" in line]
+    assert len(warned) == 1, made.output
+    assert "'mean', 'report', 'scaled': experiment 1 runs Decay.k, Decay.c as separate jobs" in warned[0]
+
+
+SECOND = (
+    STUDY[STUDY.index("  - id: 1") : STUDY.index("analyses:")]
+    .replace("id: 1", "id: 2")
+    .replace("label: decay", "label: again")
+)
+"""The study's experiment once more, under another id and label."""
+
+
+def test_a_kit_whose_experiments_write_apart_says_it_leaves_out_every_analysis(tmp_path):
+    apart = STUDY.replace("analyses:\n", SECOND + "analyses:\n", 1) + "workflow: {out_dir: 'runs/{experiment}'}\n"
+    made = _emit(_write_study(tmp_path, "KitLines", apart, STATS), tmp_path / "kit")
+    assert "leaves out every analysis" in made.output, made.output
+
+
+def test_an_analysis_reading_outside_its_study_is_left_out_with_a_warning(tmp_path):
+    made = _emit(_write_study(tmp_path, "KitLines", STUDY, STATS), tmp_path / "kit")
+    assert "leaves out 'external': analysis 'external' reads" in made.output
 
 
 def test_an_analysis_sweep_is_one_rule_writing_one_container_its_readers_wait_for(fanned_snakefile):
