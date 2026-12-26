@@ -215,6 +215,14 @@ def placeholder_dims(name: str, n: int) -> tuple[str, ...]:
     return tuple(f"{name}_d{i}" for i in range(n))
 
 
+def _one_clock(a, b) -> bool:
+    """Whether the `time` stamps *a* and *b* are the same but for the rounding of the arithmetic that produced them, two units in the last place of the largest at the coarser of their two precisions."""
+    if len(a) != len(b) or not a.dtype.kind == b.dtype.kind == "f":
+        return False
+    largest = max(np.abs(a).max(), np.abs(b).max())
+    return bool(np.abs(a - b).max() <= 2 * max(np.finfo(a.dtype).eps, np.finfo(b.dtype).eps) * largest)
+
+
 def _node_coords(dims, shape, nodes) -> dict:
     """Node labels as coordinates on whichever of *dims* are node axes.
 
@@ -3196,7 +3204,7 @@ class ExperimentResult:
                 _dims_cache.append(_known_observation_dims(self.source))
             return _dims_cache[0]
 
-        def _write_fit_observations(observations, prefix_for, attrs=None):
+        def _write_fit_observations(observations, prefix_for, attrs=None, times=None):
             """Persist a fit's observations under ``prefix_for(name)``: what the evaluation achieved (simulated FC + reconciled empirical target) and, for a tuning algorithm, what its loop computed over the window the last iteration read.
 
             Saving these makes the fit OUTCOME legible from the artifact, not only the tuned parameters. Each keeps the axes it is declared or followed on, so a per-node result lands on a labelled `node` axis like the `estimate__` params beside it rather than an unnamed one. *attrs* is written on every variable of the call, for a group whose name does not say which point of the run it describes.
@@ -3205,7 +3213,12 @@ class ExperimentResult:
                 for var, da in _numeric_leaves(
                     prefix_for(obs_name), _unwrap_observation(obs), dims=_known_dims().get(str(obs_name))
                 ):
-                    da = _observed(obs_name, da) if var == prefix_for(obs_name) else da
+                    if var == prefix_for(obs_name):
+                        da = _observed(obs_name, da)
+                        # A labelled array states its own times, and its `.time` counts samples where it has none.
+                        stamps = None if isinstance(obs, xr.DataArray) else getattr(obs, "time", (times or {}).get(obs_name))
+                        if stamps is not None and "time" not in da.coords and np.shape(stamps) == (da.sizes.get("time"),):
+                            da = da.assign_coords(time=np.asarray(stamps))
                     data_vars[var] = da.assign_attrs(attrs) if attrs else da
 
         for opt_name, opt in (self.optimizations or {}).items():
@@ -3291,6 +3304,7 @@ class ExperimentResult:
             _write_fit_observations(
                 getattr(post, "observations", None) if post is not None else None,
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__{_san(n)}",
+                times=getattr(algo, "_extras", {}).get("observation_times"),
             )
             # An algorithm's `observations:` are what the recipe asks it to TRACK, so the container holds them per iteration and not only at the end: the tuned parameters its update rules write are recorded the same way and land beside them, which is what makes a fit's trajectory legible from the artifact rather than just its endpoint. The `history` segment is what puts them at `/algorithms/<name>/history/<track>` in the tree, one level below the post-tuning outputs they converge to.
             history = getattr(algo, "history", None)
@@ -3308,6 +3322,10 @@ class ExperimentResult:
                 lambda n, _a=algo_name: f"algorithm__{_san(_a)}__last_window__{_san(n)}",
                 attrs=_last_window_attrs(_san(algo_name), algo),
             )
+            for key in [k for k in data_vars if k.startswith(f"algorithm__{_san(algo_name)}__last_window__")]:
+                if "time" in data_vars[key].dims and "time" not in data_vars[key].coords:
+                    # Its samples were taken while the parameters moved, and one Dataset would lend them the evaluation's times.
+                    data_vars.relabel(key, data_vars[key].rename(time=f"{key}__time"))
             # A best-iterate selection (Algorithm.selection) records which iteration the tuned state came from and the criterion value that chose it, a scalar for the run or one per stage under scope: stage; `stopped_at` is the iteration a wall-time budget (Algorithm.wall_time_budget) stopped the loop at, a scalar written only when it did.
             for field in ("selected_iteration", "selected_value", "stopped_at"):
                 da = _numeric_da(field, getattr(algo, "_extras", {}).get(field), dims=("stage",))
@@ -3480,9 +3498,10 @@ class ExperimentResult:
         # A shard's provenance sidecar is written once by the gather pass, not per task.
         is_shard = any(_is_partial_shard(e) for e in (self.explorations or {}).values())
 
-        # A sweep's or ensemble's copy of an observation is sampled on the base run's clock, so it takes the base copy's `time` stamps wherever the two have as many samples.
+        # A sweep's or ensemble's copy of an observation is sampled on the clock of the base run, or of the evaluation after tuning, so it takes that copy's `time` stamps wherever the two have as many samples.
+        _bases = ("integration__", "observation__", *(f"algorithm__{_san(a)}__" for a in self.algorithms or {}))
         for _vn, _da in list(data_vars.items()):
-            _base = next((data_vars[_k] for _k in (f"integration__{_vn}", f"observation__{_vn}") if _k in data_vars), None)
+            _base = next((data_vars[_p + _vn] for _p in _bases if _p + _vn in data_vars), None)
             if (
                 _base is not None
                 and "time" in _da.dims
@@ -3499,14 +3518,19 @@ class ExperimentResult:
             _dim_sizes: dict = defaultdict(set)
             _first_stamps: dict = {}
             _conflicting = set()
-            for _da in data_vars.values():
+            for _vn, _da in list(data_vars.items()):
                 for _d, _s in zip(_da.dims, _da.shape, strict=True):
                     _dim_sizes[_d].add(int(_s))
                     if _d in _da.coords:
                         _stamps = pd.Index(_da.coords[_d].values)
-                        if not _first_stamps.setdefault(_d, _stamps).equals(_stamps):
+                        _first = _first_stamps.setdefault(_d, _stamps)
+                        if _first.equals(_stamps):
+                            continue
+                        if _d == "time" and _one_clock(_first, _stamps):
+                            data_vars.relabel(_vn, data_vars[_vn].assign_coords(time=_first))
+                        else:
                             _conflicting.add(_d)
-            # Two axes of one name collide when their lengths differ or their coordinates do: `xr.Dataset` would outer-join the second kind and pad both variables with NaN.
+            # Two axes of one name collide when their lengths differ or their coordinates do, clocks by more than rounding: `xr.Dataset` would outer-join the second kind and pad both variables with NaN.
             _conflicting |= {_d for _d, _sizes in _dim_sizes.items() if len(_sizes) > 1}
             if _conflicting:
                 data_vars = {
