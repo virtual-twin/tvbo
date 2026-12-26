@@ -44,13 +44,13 @@ _PYRATES_REPL_REVERSE = {safe: original for original, safe in PYRATES_REPL.items
 
 
 def pyrates_names(model, fortran: bool = False) -> dict[str, str]:
-    """The name PyRates declares each symbol under: `PYRATES_REPL`'s, and with *fortran* the one `ContinuationAdapter.fortran_names` gives it besides.
+    """The name PyRates declares each symbol under: `PYRATES_REPL`'s, and with *fortran* the one `fortran_names` gives it besides.
 
     PyRates reserves the names `PYRATES_REPL` suffixes. Its Fortran backend, which the AUTO-07p continuation compiles, is case-insensitive too, so with *fortran* the symbols of *model* whose PyRates names differ only in case are renamed apart (``A`` keeps its name, ``a`` becomes ``alow``), and the map covers every symbol *model* declares as well as every name `PYRATES_REPL` does.
     """
     if not fortran:
         return PYRATES_REPL
-    from tvbo.generate.backends.base import ContinuationAdapter
+    from tvbo.generate.backends.auto7p.adapter import fortran_names
 
     symbols = [
         *(model.derived_variables or {}),
@@ -60,7 +60,7 @@ def pyrates_names(model, fortran: bool = False) -> dict[str, str]:
         *(getattr(model, "coupling_inputs", None) or {}),
     ]
     safe = {key: PYRATES_REPL.get(key, key) for key in symbols}
-    fortran_safe = ContinuationAdapter.fortran_names(safe.values())
+    fortran_safe = fortran_names(safe.values())
     return {**PYRATES_REPL, **{key: fortran_safe[name] for key, name in safe.items()}}
 
 

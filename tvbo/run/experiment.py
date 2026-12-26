@@ -6,15 +6,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from functools import partial
 
 import jax
 import numpy as np
 
-from tvbo.generate.backends.auto7p.adapter import NumContAdapter
-from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
-from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 from tvbo.generate.backends.rateml.cuda import run_cuda
 from tvbo.generate.backends.tvboptim.adapter import is_heterogeneous, record_heterogeneous
 from tvbo.generate.formats import refuse_code_in_record, resolve
@@ -73,13 +69,16 @@ def record(experiment, backend: str, /, code=None, results_root=None, initial_co
         raise ValueError(
             f"the {backend} backend renders code and has no run path; write the code out with `render({backend!r})` and run it where its tool is installed."
         )
-    return runtime.run(
+    recorded = runtime.run(
         experiment.render(backend) if code is None else code,
         experiment,
         results_root=results_root,
         initial_conditions=initial_conditions,
         **options,
     )
+    if backend in CONTINUING:
+        return {**recorded, "explorations": integrate.record_explorations(experiment)}
+    return recorded
 
 
 def _by_method(integration, method: str):
@@ -115,13 +114,12 @@ def run_model(model, backend: str = "python", continuation=None, integration=Non
 
     Every backend but tvbo's own integrator runs the experiment that declares the model and nothing else. The window is *duration* in steps of *dt*, by default those of *integration*, else the schema's, and one step per unit of time for a model in discrete time.
     """
-    from tvbo.specify.datamodel import Backend, Continuation, Integrator
+    from tvbo.specify.datamodel import Backend, Integrator
 
     key = Backend.of(backend).key
-    if key in CONTINUATIONS:
-        continuation = continuation or Continuation(name=f"{model.name}_eq")
-        experiment = alone(model, continuations={continuation.name: continuation})
-        return experiment.run(key, **options).continuations[continuation.name]
+    if key in CONTINUING:
+        (result,) = alone(model, continuation).run(key, **options).continuations.values()
+        return result
     if dt is None:
         discrete = getattr(model, "system_type", "continuous") == "discrete"
         dt = 1.0 if discrete else declared_integration(integration, "step_size")
@@ -146,7 +144,7 @@ def _refuse_unrun_explorations(experiment, backend: str) -> None:
     declared = [str(name) for name, _ in keyed_items(experiment.explorations, "explorations")]
     if declared and backend not in EXPLORING:
         raise ValueError(
-            f"Backend {backend!r} runs no exploration in-process, and {experiment.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend {backend}`), whose tasks run each cell as a run of its own, or run the sweep on a backend that runs explorations ({', '.join(sorted(EXPLORING - CONTINUATIONS.keys()))})."
+            f"Backend {backend!r} runs no exploration in-process, and {experiment.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend {backend}`), whose tasks run each cell as a run of its own, or run the sweep on a backend that runs explorations ({', '.join(sorted(EXPLORING - CONTINUING))})."
         )
 
 
@@ -164,28 +162,16 @@ def _heterogeneous_tvboptim(experiment, results_root, **options):
     return record_heterogeneous(experiment, **options)
 
 
-def _continued(adapter, experiment, exploration_kwargs=None, **options):
-    """Every continuation *experiment* declares on the tool of *adapter*, beside the explorations tvbo's own integrator runs, with *exploration_kwargs*."""
-    return {
-        "continuations": adapter(experiment).run(**options),
-        "explorations": integrate.record_explorations(experiment, **(exploration_kwargs or {})),
-    }
-
-
 RUNTIMES = {"python": python, "julia": julia, "xml": lems}
 """Language of a program (`ExportFormat.language`) → the runtime that executes it."""
 
 WRITTEN_OUT = frozenset({"rateml", "rateml-driver"})
 """Backends whose Python is written out for another program to import, and defines no `run_experiment`."""
 
-CONTINUATIONS = {
-    "bifurcationkit": BifurcationKitAdapter,
-    "pyrates-bifurcation": PyRatesBifurcationAdapter,
-    "numcont": NumContAdapter,
-}
-"""Backend → the adapter that runs the continuations of an experiment."""
+CONTINUING = frozenset({"bifurcationkit", "pyrates-bifurcation", "numcont"})
+"""Backends whose program runs the continuations of an experiment; its explorations run beside them on tvbo's own integrator."""
 
-EXPLORING = frozenset({"tvboptim", "python", "pyrates", "brian2", *CONTINUATIONS})
+EXPLORING = frozenset({"tvboptim", "python", "pyrates", "brian2", *CONTINUING})
 """Backends that run the explorations of an experiment beside it; any other runs a sweep as a workflow kit does, one run per cell."""
 
 ENGINES = {
@@ -195,6 +181,5 @@ ENGINES = {
     },
     "gillespie": lambda experiment: GillespieAdapter(experiment).record(),
     "rateml-cuda": run_cuda,
-    **{backend: partial(_continued, adapter) for backend, adapter in CONTINUATIONS.items()},
 }
 """Backend → the engine that integrates an experiment in this process, given the options of the run."""

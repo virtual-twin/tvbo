@@ -16,6 +16,7 @@ from tvbo.specify.methods._runtime import Copyable, Shared, _dm
 if TYPE_CHECKING:
     import owlready2
 
+    from tvbo.run.results.continuation import BifurcationResult
     from tvbo.specify.datamodel import Dynamics
 
 
@@ -34,7 +35,6 @@ class _Lazy:
         return getattr(importlib.import_module(self._name), attribute)
 
 
-analysis = _Lazy("tvbo.run.analysis")
 data_types = _Lazy("tvbo.run.results.types")
 expression = _Lazy("tvbo.specify.equations.expression")
 nx = _Lazy("networkx")
@@ -926,7 +926,7 @@ class DynamicsRuntime(Shared, Copyable):
             init = [values.initial_value(sv, default) for sv in self.state_variables.values()]
         return np.array(init)
 
-    def run(self, format="python", **options) -> data_types.TimeSeries | analysis.BifurcationResult:
+    def run(self, format="python", **options) -> data_types.TimeSeries | BifurcationResult:
         """Run the model by itself on a backend: its course, or its branch where the backend continues equilibria (`tvbo.run.experiment.run_model`).
 
         Args:

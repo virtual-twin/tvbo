@@ -12,8 +12,10 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.continuation import ContinuationAdapter
 from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 from tvbo.specify.elaboration.integration import (
     FIXED_STEP_METHODS,
     canonical_integration_method,
@@ -119,12 +121,9 @@ def test_a_template_edge_is_not_listed_as_a_connection():
 
 
 class _Recorder(ContinuationAdapter):
-    """A continuation backend that records the pair it is handed instead of rendering or running it."""
+    """A continuation backend whose plan of a continuation is the model it was handed."""
 
-    def render_continuation(self, model, continuation, **kwargs):
-        return model
-
-    def run_one(self, model, continuation, name, **kwargs):
+    def plan(self, model, continuation):
         return model
 
 
@@ -140,22 +139,14 @@ def _continuation(dynamics=None):
     return SimpleNamespace(dynamics=dynamics, free_parameters=[SimpleNamespace(name="x", domain=None)])
 
 
-def test_render_renders_the_dynamics_run_continues():
-    experiment_dynamics, named = _dynamics("A"), _dynamics("B")
+def test_a_continuation_runs_on_the_dynamics_it_names():
+    named = _dynamics("B")
     experiment = SimpleNamespace(
-        dynamics=experiment_dynamics,
+        dynamics=_dynamics("A"),
         network=SimpleNamespace(dynamics={"B": named}),
-        continuations={"c": _continuation("B")},
+        continuations={"c": _continuation("B"), "d": _continuation()},
     )
-    adapter = _Recorder(experiment)
-    assert adapter.render() is named
-    assert adapter.run() == {"c": named}
-
-
-def test_an_explicit_model_still_wins():
-    experiment = SimpleNamespace(dynamics=_dynamics("A"), network=None, continuations={"c": _continuation()})
-    explicit = _dynamics("X")
-    assert _Recorder(experiment).render(model=explicit) is explicit
+    assert _Recorder(experiment).prepare_context()["continuations"] == {"c": named, "d": experiment.dynamics}
 
 
 # ── Integration method → Julia solver ─────────────────────────────────────
@@ -302,115 +293,49 @@ def test_bifurcationkit_renders_both_spellings_of_a_codim2_branch_alike():
     assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render()
 
 
-class AutoSolution(str):
-    """An AUTO solution stand-in: its label, which takes the numbers a run started from it is given."""
-
-    def __setitem__(self, key, value):
-        pass
-
-
-class _Bundle(list):
-    """An AUTO result bundle stand-in: its branches' special-point labels, and a label lookup that returns the solution."""
-
-    def __call__(self, label):
-        return AutoSolution(label)
+def _auto_plan(backend, experiment) -> dict:
+    """What *backend* hands AUTO-07p for the one continuation of *experiment*."""
+    (plan,) = backend(experiment).prepare_context()["continuations"].values()
+    return plan
 
 
-HOPF_RUN = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
-"""An AUTO run that labels one Hopf point."""
+AUTO_BACKENDS = (NumContAdapter, PyRatesBifurcationAdapter)
 
 
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
 @pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
-def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.generate.backends.auto7p import adapter as numcont
-
+def test_auto_continues_both_spellings_in_the_primary_and_the_second(backend, nested):
+    """AUTO bounds the principal parameter by RL0 and RL1 and the second by UZSTOP."""
     experiment = _codim2_experiment(nested)
-    cont = experiment.continuations["eq_in_I"]
-    assert numcont._po_branches(cont) == {"po_from_hopf": cont.branches["po_from_hopf"]}
-
-    started = []
-    auto = SimpleNamespace(run=lambda **kw: started.append(kw) or ["R"], sv=lambda *a: None, merge=lambda r: r)
-    kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
-    out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=HOPF_RUN, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
+    names = backend(experiment).names(experiment.dynamics)
+    orbit, curve = _auto_plan(backend, experiment)["branches"]
+    assert "second" not in orbit and orbit["constants"]["IPS"] == 2
+    assert (curve["start"], curve["source"], curve["second"], curve["both"]) == (
+        {"kind": "HB", "index": None},
+        "hopf",
+        "b",
+        True,
     )
-    # AUTO bounds the principal parameter by RL0/RL1 and the second by UZSTOP; the branch's `bothside` runs both directions.
-    assert [(kw["data"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"], kw["DS"]) for kw in started] == [
-        ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, 0.01),
-        ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, -0.01),
-    ]
-    assert [entry[:3] for entry in out] == [("hopf_curve_in_b_HB1", "hopf", "b")]
+    told = [curve["constants"][key] for key in ("ISW", "ICP", "RL0", "RL1", "UZSTOP", "DS")]
+    assert told == [2, [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]}, 0.01]
 
 
-@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
-def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
+@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB3")])
+def test_auto_names_a_codim2_curve_after_its_branch(backend, source_point, stored):
     """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.generate.backends.auto7p import adapter as numcont
-
-    experiment = _codim2_experiment(["b"], source_point)
-    cont = experiment.continuations["eq_in_I"]
-    auto = SimpleNamespace(run=lambda **kw: ["R"], sv=lambda *a: None, merge=lambda r: r)
-    kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
-    out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=HOPF_RUN, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
-    )
-    assert [entry[0] for entry in out] == [stored]
+    _, curve = _auto_plan(backend, _codim2_experiment(["b"], source_point))["branches"]
+    assert curve["name"].format(point="HB3") == stored
 
 
-def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits():
-    from tvbo.generate.backends.auto7p import adapter as numcont
-
-    cont = _codim2_experiment(["I"]).continuations["eq_in_I"]
-    auto = SimpleNamespace(run=lambda **kw: pytest.fail("restarted a one-parameter branch as codim-2"))
-    numcont.NumContAdapter(SimpleNamespace())._run_codim2_branches(
-        auto=auto, R_eq=_Bundle(), cont=cont, fp_name="I", kwargs_eq={}, model=None
-    )
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
+def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits(backend):
+    branches = _auto_plan(backend, _codim2_experiment(["I"]))["branches"]
+    assert [branch["constants"]["IPS"] for branch in branches] == [2, 2]
+    assert not any("second" in branch for branch in branches)
 
 
-@pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
-def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-    from tvbo.generate.backends.pyrates.circuit import pyrates_names
-
-    experiment = _codim2_experiment(nested)
-    cont = experiment.continuations["eq_in_I"]
-    branch = cont.branches["hopf_curve_in_b"]
-    assert PyRatesBifurcationAdapter.is_codim2(branch, cont)
-    assert not PyRatesBifurcationAdapter.is_codim2(cont.branches["po_from_hopf"], cont)
-
-    started = []
-    ode = SimpleNamespace(run=lambda **kw: started.append(kw) or (None, "R"))
-    names = pyrates_names(experiment.dynamics, fortran=True)
-    PyRatesBifurcationAdapter(experiment)._run_codim2_branch(
-        ode, HOPF_RUN, branch, cont, (names["I"], -10.0, 20.0), experiment.dynamics, names
-    )
-    assert [(kw["starting_point"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"]) for kw in started] == [
-        ("HB1", [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]})
-    ]
-
-
-@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
-def test_pyrates_names_a_codim2_curve_after_its_branch(source_point, stored):
-    """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-    from tvbo.generate.backends.pyrates.circuit import pyrates_names
-
-    experiment = _codim2_experiment(["b"], source_point)
-    cont = experiment.continuations["eq_in_I"]
-    names = pyrates_names(experiment.dynamics, fortran=True)
-    curves = PyRatesBifurcationAdapter(experiment)._run_codim2_branch(
-        SimpleNamespace(run=lambda **kw: (None, "R")),
-        HOPF_RUN,
-        cont.branches["hopf_curve_in_b"],
-        cont,
-        (names["I"], -10.0, 20.0),
-        experiment.dynamics,
-        names,
-    )
-    assert curves == [(stored, "hopf", "b", "R")]
-
-
-@pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation"])
+@pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation", "numcont"])
 def test_a_continuation_backend_refuses_an_experiment_without_a_continuation(backend):
     """Rendering continuation source for an experiment that declares no continuation says so, where it used to fail inside the adapter on the missing continuation."""
     experiment = SimulationExperiment(dynamics=DYNAMICS, integration={"method": "Heun", "step_size": 0.1, "duration": 1.0})

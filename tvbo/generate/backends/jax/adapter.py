@@ -12,6 +12,8 @@ class JaxAdapter(StepAdapter):
 
     TEMPLATE = "tvbo-jax-sim.py.mako"
 
+    DELAY_CARRIERS = ("length", "delay")
+
     def prepare_context(self) -> dict:
         """The context of a stepping backend, the sampling of every observation, the labels of the nodes, and whether each stage reads the coupling at its own state, as ``coupling_evaluation: per_stage`` declares, or at the step's.
 

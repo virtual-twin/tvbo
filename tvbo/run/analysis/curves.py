@@ -178,25 +178,19 @@ def scan_agreement(y, ref_y, x=None, ref_x=None) -> dict:
     }
 
 
-def _of_kind(specialpoint, kind: str) -> np.ndarray:
-    """Which steps of a branch carry a special point of *kind*: a step's label lists its kinds separated by commas, compared without case or surrounding space (:func:`tvbo.run.analysis.bifurcation._label_tokens`)."""
-    from tvbo.run.analysis.bifurcation import _label_tokens, _labels
-
-    wanted = kind.strip().lower()
-    return np.array([wanted in _label_tokens(label) for label in _labels(np.ravel(specialpoint))], dtype=bool)
-
-
 def special_points(x, y, specialpoint, kind: str) -> dict:
     """The special points of one kind on a continuation branch, in branch order, and how many there are.
 
-    *x*, *y* and *specialpoint* run along the branch's steps; *specialpoint* holds each step's label, empty where it carries none and several kinds separated by commas where it carries more than one (``fold``, ``hopf``, ``LP``, as the backend names them). A step counts where one of its kinds equals *kind*, without regard to case.
+    *x*, *y* and *specialpoint* run along the branch's steps; *specialpoint* holds each step's label, empty where it carries none and several kinds separated by commas where it carries more than one (``fold``, ``hopf``, ``LP``, as the backend names them). A step counts where one of its kinds is *kind*, in any spelling of either (`tvbo.run.results.continuation.of_kind`).
 
     Returns:
         ``points``, *y* at those steps on ``point`` with *x* there as the coordinate ``x``, and ``count``.
     """
     import xarray as xr
 
-    at = np.flatnonzero(_of_kind(specialpoint, kind))
+    from tvbo.run.results.continuation import of_kind
+
+    at = np.flatnonzero(of_kind(specialpoint, kind))
     points = xr.DataArray(
         np.asarray(y, dtype=float).ravel()[at], dims=["point"], coords={"x": ("point", np.asarray(x, dtype=float).ravel()[at])}
     )

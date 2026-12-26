@@ -21,7 +21,7 @@ def generate_datamodel(root: str | Path) -> None:
     """Write the generated datamodel from ``schema/tvbo_datamodel.yaml``.
 
     * ``tvbo/specify/datamodel/pydantic.py``                — Pydantic models, the dialect folded in and behaviour attached,
-    * ``tvbo/specify/datamodel/dialect_tables.py``          — the dialect tables read off the schema,
+    * ``tvbo/specify/datamodel/dialect_tables.py``          — the dialect tables read off the schema, and the names of the special points read off the bifurcation taxonomy,
     * ``tvbo/specify/datamodel/tvbo_datamodel.schema.json`` — JSON Schema for the ``tvbo validate`` CLI (checked with the lightweight ``jsonschema`` lib, so validation needs no runtime ``linkml``).
     """
     # Imported lazily so this module is importable without `linkml` (the heavy, build-time-only generator) — e.g. when hatchling merely inspects the hook.
@@ -39,9 +39,8 @@ def generate_datamodel(root: str | Path) -> None:
         )
     out_dir = root / "tvbo" / "specify" / "datamodel"
     out_dir.mkdir(parents=True, exist_ok=True)
-    shortcuts, aliases, keyed, lists, defaults, units = _dialect_tables(schema)
     mixins = _mixins(root, schema)
-    _write(out_dir / "dialect_tables.py", _render_dialect_tables(shortcuts, aliases, keyed, lists, defaults, units))
+    _write(out_dir / "dialect_tables.py", _render_dialect_tables(*_dialect_tables(schema), _special_point_codes(root)))
     _write(
         out_dir / "pydantic.py",
         _with_dialect_and_behaviour(_with_empty_collections(PydanticGenerator(str(schema)).serialize()), mixins),
@@ -58,6 +57,9 @@ def generate_datamodel(root: str | Path) -> None:
     _drop_redundant_anyof_type(js)
     (out_dir / "tvbo_datamodel.schema.json").write_text(json.dumps(js, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
+
+_TAXONOMY = Path("ontology") / "tvb-o-bifurcation.ttl"
+"""The bifurcation taxonomy, which names the special points of a continuation."""
 
 # `boundaries` also implies `enforce: clamp`; yaml_loader._fold_one_state_variable_domain owns it.
 _SEMANTIC_ALIASES = ("range", "boundaries")
@@ -164,7 +166,19 @@ def _dialect_tables(schema: Path) -> tuple[dict, dict, dict, dict, dict, dict]:
     return lifts, table, keyed, lists, defaults, units
 
 
-def _render_dialect_tables(shortcuts: dict, aliases: dict, keyed: dict, lists: dict, defaults: dict, units: dict) -> str:
+def _special_point_codes(root: Path) -> dict[str, str]:
+    """Each name the bifurcation taxonomy lists for a special point, in lower case, with the point's canonical code."""
+    from rdflib import Graph, URIRef
+    from rdflib.namespace import SKOS
+
+    taxonomy = Graph().parse(root / _TAXONOMY)
+    coded = sorted(taxonomy.subject_objects(URIRef("https://w3id.org/tvbo/canonicalCode")))
+    return {str(name).lower(): str(code) for point, code in coded for name in sorted(taxonomy.objects(point, SKOS.altLabel))}
+
+
+def _render_dialect_tables(
+    shortcuts: dict, aliases: dict, keyed: dict, lists: dict, defaults: dict, units: dict, special_points: dict
+) -> str:
     """The dialect tables as their own module, which :mod:`tvbo.specify.datamodel.dialect` reads and the generated models import, so neither imports the other."""
     return f'''"""Generated dialect tables — see :mod:`tvbo.specify.datamodel.dialect`.
 
@@ -174,6 +188,7 @@ def _render_dialect_tables(shortcuts: dict, aliases: dict, keyed: dict, lists: d
 ``LIST_SLOTS`` maps ``{{class: (every other multivalued slot, ...)}}``, whose one bare member the dialect wraps in the list.
 ``SLOT_DEFAULTS`` maps ``{{class: {{slot: default}}}}`` from ``annotations.default``, for slots whose class range ``ifabsent`` cannot serve.
 ``UNIT_SLOTS`` maps ``{{class: (slots ranged over UnitEnum, ...)}}``, whose text the dialect spells canonically.
+``SPECIAL_POINT_CODES`` maps ``{{name of a special point: its canonical code}}``, from the bifurcation taxonomy.
 """
 
 SCALAR_SHORTCUTS = {shortcuts!r}
@@ -187,6 +202,8 @@ LIST_SLOTS = {lists!r}
 SLOT_DEFAULTS = {defaults!r}
 
 UNIT_SLOTS = {units!r}
+
+SPECIAL_POINT_CODES = {special_points!r}
 '''
 
 
@@ -408,11 +425,11 @@ def _drop_redundant_anyof_type(node) -> None:
 
 
 def _schema_digest(root: Path) -> str:
-    """Content hash of every schema source the datamodel is generated from, and of this generator, which rewrites what LinkML emits."""
+    """Content hash of every source the datamodel is generated from, the schema and the bifurcation taxonomy, and of this generator, which rewrites what LinkML emits."""
     import hashlib
 
     digest = hashlib.sha256()
-    for path in [*sorted((root / "schema").rglob("*.yaml")), root / "hatch_build.py"]:
+    for path in [*sorted((root / "schema").rglob("*.yaml")), root / _TAXONOMY, root / "hatch_build.py"]:
         digest.update(path.relative_to(root).as_posix().encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()

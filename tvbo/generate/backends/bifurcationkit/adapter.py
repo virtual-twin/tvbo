@@ -1,17 +1,11 @@
-"""BifurcationKit.jl backend adapter for SimulationExperiment.
-
-Uses juliacall to execute generated BifurcationKit Julia code and return BifurcationResult objects.
-"""
+"""Writes the continuations of an experiment as a Julia program on BifurcationKit.jl."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from tvbo.generate.backends.base import ContinuationAdapter
+from tvbo.generate.backends.continuation import ContinuationAdapter
 from tvbo.generate.backends.julia.model import build_model_context, julia_solver
-
-if TYPE_CHECKING:
-    from tvbo.run.analysis.bifurcation import BifurcationResult
+from tvbo.specify.elaboration.values import run_seed
+from tvbo.specify.records import as_list, keyed_items
 
 # Schema attr → Julia kwarg name mapping for ContinuationPar
 _CONT_FIELDS = [
@@ -157,58 +151,34 @@ def _newton_kwargs(continuation, parent=None):
 
 
 class BifurcationKitAdapter(ContinuationAdapter):
-    """Adapter for running bifurcation analysis via BifurcationKit.jl.
-
-    A continuation backend: it renders one ``(Dynamics, Continuation)`` pair at a time rather than a whole network context, so it takes its pair resolution from [`ContinuationAdapter`](#tvbo.generate.backends.base.ContinuationAdapter).
-    """
+    """States what BifurcationKit is told of each continuation, on one node or on the coupled network, as the text of its arguments."""
 
     TEMPLATE = "tvbo-julia-BifurcationKit.jl.mako"
     HOLDS_PARAMETERS = True
 
-    # ── Context preparation ──────────────────────────────────────────────
+    def prepare_context(self) -> dict:
+        """The plans, and the experiment's seed, which the vectors BifurcationKit starts its solvers from are drawn by."""
+        return {**super().prepare_context(), "seed": run_seed(self.experiment)}
 
-    @staticmethod
-    def _prepare_context(model, cont, **kwargs):
-        """Pre-compute every value the template needs.
-
-        Returns a flat dict of simple strings/numbers/booleans so the template does zero processing.
+    def plan(self, model, cont) -> dict:
+        """Every value the template places for *cont* on *model*.
 
         Raises:
-            ValueError: If the continuation, or any of its branches, declares an option this backend does not read (`_refuse_unread_options`).
+            ValueError: *cont*, or one of its branches, declares an option this backend does not read (`_refuse_unread_options`).
         """
-        ctx = dict(model=model, continuation=cont)
+        ctx = {"model": model}
         _refuse_unread_options(cont, "continuation", f"continuation {getattr(cont, 'name', None)!r}")
 
-        # Network context (None or 1-node ⇒ single-node RHS; >1 node ⇒ coupled).
-        network = kwargs.get("network")
-        n_nodes = int(getattr(network, "number_of_nodes", 0) or 0) if network is not None else 0
-        ctx["network"] = network if n_nodes > 1 else None
-        ctx["n_nodes"] = n_nodes if n_nodes > 1 else 1
+        n_nodes = int(getattr(self.experiment.network, "number_of_nodes", None) or 1)
+        ctx["network"] = self.experiment.network if n_nodes > 1 else None
+        ctx["n_nodes"] = n_nodes
 
-        # Constraint-defined free parameters (FIC J_i): promoted to unknown state blocks whose defining equation is the TuningObjective residual (D2).
-        ctx["constraints"] = kwargs.get("constraints") or []
-
-        # -- Free parameter --
-        fp_dict = cont.free_parameters if cont else None
-        if fp_dict:
-            fp_first = next(iter(fp_dict.values())) if isinstance(fp_dict, dict) else fp_dict[0]
-            ICS = str(fp_first.name)
-            p_min, p_max = BifurcationKitAdapter.parameter_bounds(
-                fp_first, model, f"continuation {getattr(cont, 'name', None)!r}"
-            )
-        else:
-            ICS = kwargs.get("ICS")
-            dom = model.parameters[ICS].domain if ICS else None
-            p_min = float(kwargs.get("p_min", dom.lo if dom else None))
-            p_max = float(kwargs.get("p_max", dom.hi if dom else None))
-
+        ICS, p_min, p_max = self.free_parameter(cont, model)
         p_default = float(model.parameters[ICS].value) if model.parameters[ICS].value is not None else None
         ctx["ICS"] = ICS
-        ctx["p_min"] = p_min
-        ctx["p_max"] = p_max
 
-        # -- Model function, and what each continuation step records --
-        mc = build_model_context(model, ctx["network"], constraints=ctx["constraints"])
+        # -- Model function, and what each continuation step records; a parameter held to a target is an unknown of its own --
+        mc = build_model_context(model, ctx["network"], constraints=self._held(cont))
         ctx["mc"] = mc
         # The record closure takes the continuation parameter as its argument, so it destructures every other one from `p`.
         ctx["record_destructure"] = ", ".join(name for name in mc["destructure_names"] if name != ICS)
@@ -228,7 +198,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         ctx["iss_rtol"] = _get(iss, "rel_tol")
 
         # -- Algorithm string (schema default: PALC) --
-        alg = _str(cont.algorithm) if cont else None
+        alg = _str(cont.algorithm)
         tangent = _str(_get_option(cont, "tangent"))
         ctx["alg_str"] = f"{alg}(tangent = {tangent}())" if alg and tangent else f"{alg}()" if alg else None
 
@@ -245,9 +215,6 @@ class BifurcationKitAdapter(ContinuationAdapter):
         if BifurcationKitAdapter.bothside(cont):
             cont_kw.append("bothside = true")
         ctx["cont_call_kwargs_str"] = ", ".join(cont_kw)
-
-        # -- Quiet --
-        ctx["quiet"] = kwargs.get("quiet", True)
 
         # -- Branches --
         po_branches = []
@@ -347,16 +314,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
             po_kwargs_str=po_kwargs_str,
         )
 
-    # ── Public API ───────────────────────────────────────────────────────
-
-    def render_continuation(self, model, continuation, **kwargs) -> str:
-        """BifurcationKit Julia for *continuation* on *model*, continuing the coupled system where the experiment declares a multi-node network; *kwargs* is extra context for `_prepare_context`."""
-        network = getattr(self.experiment, "network", None)
-        return super().render_continuation(
-            model, continuation, network=network, constraints=self._derive_constraints(continuation), **kwargs
-        )
-
-    def _derive_constraints(self, continuation):
+    def _held(self, continuation) -> list[dict]:
         """The parameters *continuation* holds to a target, each as ``{"parameter", "target_variable", "target_value"}``.
 
         A ``held_parameters`` entry names the parameter and the algorithm whose ``TuningObjective`` states the target, ``target_variable = target_value``; the emitter promotes the parameter (e.g. the FIC ``J_i``) to an unknown whose equation is that residual (see ``_build_network_context``). Empty for a continuation that holds nothing.
@@ -364,8 +322,6 @@ class BifurcationKitAdapter(ContinuationAdapter):
         Raises:
             ValueError: If an entry's algorithm is not one of the experiment's, its objective states no target, or none of its update rules targets the parameter.
         """
-        from tvbo.specify.records import as_list, keyed_items
-
         algorithms = dict(keyed_items(getattr(self.experiment, "algorithms", None), "algorithms"))
         constraints = []
         for held in as_list(getattr(continuation, "held_parameters", None)):
@@ -393,92 +349,6 @@ class BifurcationKitAdapter(ContinuationAdapter):
                 {"parameter": parameter, "target_variable": str(getattr(target, "name", target)), "target_value": float(value)}
             )
         return constraints
-
-    @staticmethod
-    def _get_ics(cont):
-        """Extract the free parameter name from a Continuation spec."""
-        fp = getattr(cont, "free_parameters", None)
-        if not fp:
-            return None
-        if isinstance(fp, dict) and fp:
-            return str(next(iter(fp.values())).name)
-        if isinstance(fp, list) and fp:
-            return str(fp[0].name)
-        return None
-
-    def run_one(self, model, cont, name, **kwargs) -> BifurcationResult:
-        """Render *cont* on *model* as BifurcationKit Julia, execute it, and wrap the branch in a `BifurcationResult`, with its periodic-orbit and codim-2 branches where it declares any."""
-        from tvbo.run.analysis.bifurcation import BifurcationResult
-        from tvbo.run.runtimes.julia import evaluate
-
-        evaluate(self.render_continuation(model, cont, **kwargs))
-
-        ICS = self._get_ics(cont)
-        bif_res = BifurcationResult(br=evaluate("bifurcation_result"), model=model, ICS=ICS, **kwargs)
-        branches = self.branches_of(cont).values()
-        if any(not self.is_codim2(branch, cont) for branch in branches):
-            bif_res.periodic_orbits = self._extract_periodic_orbits(model, ICS=ICS, **kwargs)
-        if any(self.is_codim2(branch, cont) for branch in branches):
-            bif_res.codim2_curves = self._extract_codim2_results(model, ICS=ICS, **kwargs)
-        return bif_res
-
-    # ── Private helpers ──────────────────────────────────────────────────
-
-    def _extract_periodic_orbits(self, model, **kwargs) -> list:
-        """Extract periodic orbit branches from Julia Main after execution.
-
-        Also attaches each branch's orbit waveforms (``orbit_profiles``, a ``[n_steps, NPROF, n_vars]`` array phase-resampled over one period) when the Julia run produced them (``po_results.profiles``); the actual periodic-orbit profile is otherwise not recorded by BifurcationKit.
-        """
-        import numpy as np
-
-        from tvbo.run.analysis.bifurcation import BifurcationResult
-        from tvbo.run.runtimes.juliacall import eval_with_auto_install
-
-        po = eval_with_auto_install("po_results")
-        try:
-            prof_list = list(getattr(po, "profiles", None) or [])
-        except Exception:
-            prof_list = []
-        out = []
-        for i, p in enumerate(po.branches):
-            res = BifurcationResult(br=p, model=model, **kwargs)
-            if i < len(prof_list) and prof_list[i] is not None:
-                try:
-                    res.orbit_profiles = np.asarray(prof_list[i], dtype=float)
-                except Exception:
-                    pass
-            out.append(res)
-        return out
-
-    def _extract_codim2_results(self, model, ICS, **kwargs) -> list:
-        """Every codim-2 curve the Julia run left in ``codim2_results``, each named as the Julia run kept it (`ContinuationAdapter.codim2_curve_name`) and carrying the primary *ICS* in ``param`` and the second parameter in ``param2``, as every continuation backend does.
-
-        BifurcationKit continues a codim-2 curve in the second parameter, so its own ``param`` column holds that one; both parameters are also recorded under their names, which is where the two columns are read from.
-
-        Raises:
-            KeyError: If a curve records the primary or no second parameter under its name.
-        """
-        from tvbo.run.analysis.bifurcation import BifurcationResult, continuation_kind
-        from tvbo.run.runtimes.juliacall import eval_with_auto_install
-
-        kinds = {"HopfCont": "hopf", "FoldCont": "fold"}
-        results = []
-        for kept in eval_with_auto_install("codim2_results"):
-            br_obj = kept.branch
-            res = BifurcationResult(br=br_obj, model=model, ICS=ICS, name=str(kept.name), **kwargs)
-            res._source_type = kinds.get(continuation_kind(br_obj), "fold")
-            if res.n_steps:
-                recorded = [c for c in res.branch.data_vars if c in model.parameters]
-                second = [c for c in recorded if c != ICS]
-                if ICS not in recorded or len(second) != 1:
-                    raise KeyError(
-                        f"a BifurcationKit codim-2 curve records the parameters {recorded}, "
-                        f"where the primary {ICS!r} and one second parameter were expected."
-                    )
-                res.branch = res.branch.assign(param=res.branch[ICS], param2=res.branch[second[0]])
-                res._ics_name, res._fp2_name = ICS, second[0]
-            results.append(res)
-        return results
 
     @staticmethod
     def _prepare_codim2_branch(br, parent_cont, model, primary_bounds):
@@ -533,8 +403,6 @@ class BifurcationKitAdapter(ContinuationAdapter):
             # A Julia string interpolating `_k`, the ordinal of the source point among the points of its kind.
             "curve_name": BifurcationKitAdapter.codim2_curve_name(br, f"{kind}$_k"),
             "ICS2": ICS2,
-            "p2_min": p2_min,
-            "p2_max": p2_max,
             "source_type": BifurcationKitAdapter.SOURCE_KINDS[kind],
             # BifurcationKit labels a fold on an equilibrium branch `:bp` as readily as `:fold`, so a fold or branch-point source selects both.
             "is_fold": kind in ("LP", "BP"),

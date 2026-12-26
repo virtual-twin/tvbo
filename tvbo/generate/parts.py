@@ -3,7 +3,7 @@
 
 """One part of an experiment, a model, a coupling, a stimulus, an observation or a function, written as code of its own.
 
-An `ExportFormat` writes a whole experiment. `PARTS` states which formats a part is written in and by what, a template or a function, so `render` is one function for every part and `entry` names what the code of each defines (`tvbo.run.runtimes.python.bound` loads it). A model or a network asked for in any other format is written as the experiment that declares it and nothing else (`alone`).
+An `ExportFormat` writes a whole experiment. `PARTS` states which formats a part is written in and by what, a template or a function, so `render` is one function for every part and `entry` names what the code of each defines (`tvbo.run.runtimes.python.bound` loads it). A model or a network asked for in any other format is written as the experiment that declares it and nothing else (`alone`), for a tool that continues equilibria with the ``continuation`` the render is given.
 """
 
 from __future__ import annotations
@@ -180,10 +180,12 @@ def entry(part, format: str) -> str:
     return spec.entry(part)
 
 
-def alone(part, **slots):
-    """The experiment that declares the model or the network *part* and nothing else but *slots*."""
+def alone(part, continuation=None, **slots):
+    """The experiment that declares the model or the network *part* and nothing else but *continuation*, where one is given, and *slots*."""
     from tvbo.specify.datamodel import SimulationExperiment
 
+    if continuation is not None:
+        slots["continuations"] = {str(continuation.name or "continuation"): continuation}
     slot = "network" if kind_of(part) == "Network" else "dynamics"
     return SimulationExperiment(**{slot: part}, label=part.label or getattr(part, "name", None), **slots)
 
@@ -206,7 +208,7 @@ def render(part, format: str, **options) -> str:
         return part.report(format=key, **options)
     if spec is None:
         if kind in ("Dynamics", "Network"):
-            return formats.render(alone(part), format, **options)
+            return formats.render(alone(part, options.pop("continuation", None)), format, **options)
         written = ", ".join(PARTS[kind].formats) if kind in PARTS else "no code of its own"
         raise ValueError(f"a {kind} is written as yaml or {written}, and not as {format}.")
     formats.refuse_code_in_record(part, key, *_beside(part, options))

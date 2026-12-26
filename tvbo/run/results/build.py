@@ -9,6 +9,7 @@ A program, on whatever tool it runs, reports plain arrays, its *recording*: a ma
 - ``observations`` by name, each an array, a number or a recording of its own;
 - ``edge_data``, what the connections carried, by name over ``(time, edge)``, with ``edges``, the row of the ``source`` and of the ``target`` of each; and ``graph``, the network as the tool drew it;
 - ``explorations`` by name, each the keywords of an `ExplorationResult`, with ``axes`` as the values of each swept parameter;
+- ``continuations`` by name, each as `tvbo.run.results.continuation` states it;
 - the ``name`` of the run and the ``units`` of its variables, by default the experiment's;
 - any section of a result it computed itself (`RESULT_SECTIONS`), and anything else, which the result keeps under its name.
 
@@ -22,6 +23,7 @@ from collections.abc import Mapping
 import numpy as np
 import xarray as xr
 
+from tvbo.run.results.continuation import continuation_result
 from tvbo.run.results.types import (
     ExperimentResult,
     ExplorationResult,
@@ -30,10 +32,12 @@ from tvbo.run.results.types import (
     _observation_dataarray,
     trajectory,
 )
+from tvbo.specify.elaboration.continuations import continued_dynamics
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.observations import on_the_measurement_clock
 from tvbo.specify.elaboration.outputs import RESULT_SECTIONS
 from tvbo.specify.pytree import Bunch
+from tvbo.specify.records import keyed_items
 from tvbo.specify.units.declared import experiment_units
 
 _TRAJECTORY = (
@@ -69,6 +73,12 @@ def experiment_result(recorded: Mapping, experiment=None) -> ExperimentResult:
         sections["explorations"] = Bunch(
             {name: _exploration(name, sweep, experiment) for name, sweep in sections["explorations"].items()}
         )
+    if "continuations" in sections:
+        declared = keyed_items(getattr(experiment, "continuations", None), "continuations")
+        models = {str(name): continued_dynamics(experiment, continuation) for name, continuation in declared}
+        sections["continuations"] = {
+            name: continuation_result(branch, models.get(name)) for name, branch in sections["continuations"].items()
+        }
     extras = {name: value for name, value in recorded.items() if name not in sections and name not in _TRAJECTORY}
     if "edge_data" in recorded:
         measured = sections["integration"].data

@@ -137,8 +137,6 @@ def test_derived_observation_arguments_bind_by_name():
 
     Emitted positionally, the binding was decided by whatever order the datamodel yielded the arguments mapping: a regenerated datamodel reversed it, and a two-spectrum reducer silently began computing `(post - pre)/post` where the recipe declares `(pre - post)/pre`. Every container written after that stored the wrong column, and nothing raised.
     """
-    from tvbo.generate.formats.builtin import _render_tvboptim
-
     experiment = _two_node_bold_experiment(duration=200.0)
     experiment.observations["ratio"] = SchemaObservation(
         name="ratio",
@@ -151,7 +149,7 @@ def test_derived_observation_arguments_bind_by_name():
             }
         ],
     )
-    call = next(line for line in _render_tvboptim(experiment).split("\n") if "numpy.divide(" in line)
+    call = next(line for line in experiment.render("tvboptim").split("\n") if "numpy.divide(" in line)
     assert "x1=_obs_data(obs.TemporalAverage)" in call, call
     assert "x2=" in call, call
     assert "divide(_obs_data(" not in call, call  # nothing rides on the arguments mapping's order

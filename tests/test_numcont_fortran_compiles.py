@@ -47,11 +47,11 @@ def test_an_integer_literal_prints_as_a_double_where_fortran_needs_one(expr, pri
 @pytest.mark.parametrize("name", SINGLE_MODE)
 def test_the_auto07p_source_compiles(tmp_path, name):
     from tvbo import Dynamics
-    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+    from tvbo.generate.backends.auto7p.adapter import fortran
 
     model = Dynamics.from_db(name)
     source = tmp_path / "model.f90"
-    source.write_text(NumContAdapter(model).render(model=model))
+    source.write_text(fortran(model))
     compiled = subprocess.run(
         ["gfortran", "-fsyntax-only", "-ffree-line-length-none", source.name], cwd=tmp_path, capture_output=True, text=True
     )
@@ -60,9 +60,7 @@ def test_the_auto07p_source_compiles(tmp_path, name):
 
 @pytest.mark.parametrize("name", MULTI_MODE)
 def test_a_model_with_modes_is_refused(name):
-    from tvbo import Dynamics
-    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+    from tvbo import Continuation, Dynamics
 
-    model = Dynamics.from_db(name)
     with pytest.raises(ValueError, match="modes"):
-        NumContAdapter(model).render(model=model)
+        Dynamics.from_db(name).render("numcont", continuation=Continuation(name="eq"))

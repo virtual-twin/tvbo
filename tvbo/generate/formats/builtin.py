@@ -212,11 +212,12 @@ _BUILTINS = [
     ),
     ExportFormat(
         "numcont",
-        "AUTO-07p model (Fortran)",
-        ".f90",
-        "text/x-fortran",
+        "AUTO-07p Python",
+        ".py",
+        "text/x-python",
         _through("auto7p.adapter:NumContAdapter"),
         aliases=("auto", "auto-07p", "auto07p", "bifurcation-auto7p", "bifurcation-numcont"),
+        language="python",
     ),
     # code: rateml
     ExportFormat(

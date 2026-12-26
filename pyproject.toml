@@ -25,7 +25,7 @@ dependencies = [
     "pydantic>=2.11",
     # Backs `tvbo validate schema` against the shipped JSON Schema; declared explicitly because we import it directly.
     "jsonschema>=4.0.0",
-    # Reads the bifurcation taxonomy out of tvbo.owl (`tvbo.run.analysis.bifurcation`); declared because we import it directly.
+    # Writes the provenance of a run as RDF (`tvbo.run.provenance`); declared because we import it directly.
     "rdflib>=7.0",
     # 6.0.4 lets the later mapping of a `<<: [*a, *b]` merge win for every key Python has not interned (yaml/pyyaml#1013).
     "pyyaml>=6.0,!=6.0.4",
@@ -191,8 +191,8 @@ allow-direct-references = true
 packages = ["tvbo"]
 
 [tool.hatch.build.targets.sdist]
-# schema/** and hatch_build.py ship so a wheel built *from the sdist* can regenerate the untracked datamodel.
-include = ["tvbo/**", "schema/**", "hatch_build.py", "README.md", "pyproject.toml", "LICENSE", "LICENSES/**", "REUSE.toml"]
+# schema/**, the bifurcation taxonomy and hatch_build.py ship so a wheel built *from the sdist* can regenerate the untracked datamodel.
+include = ["tvbo/**", "schema/**", "ontology/tvb-o-bifurcation.ttl", "hatch_build.py", "README.md", "pyproject.toml", "LICENSE", "LICENSES/**", "REUSE.toml"]
 
 # Generates tvbo/specify/datamodel/pydantic.py from the LinkML schema before every build. See hatch_build.py.
 [tool.hatch.build.hooks.custom]

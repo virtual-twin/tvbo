@@ -1,7 +1,4 @@
-"""Analysis subpackage.
-
-Houses analysis result container classes (e.g., BifurcationResult) and related APIs that are logically distinct from plotting utilities or simulation drivers.
-"""
+"""What is computed from the results of runs: the analyses a study declares, the statistics they call and the targets they are held to."""
 
 from __future__ import annotations
 
@@ -10,25 +7,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from tvbo.run.analysis.bifurcation import BifurcationResult
     from tvbo.specify.datamodel import SimulationExperiment
 
 __all__ = [
-    "BifurcationResult",
     "compare_timeseries",
     "per_window_fc",
     "ttest_correlation_strength",
 ]
-
-
-def __getattr__(name):
-    """``BifurcationResult``, imported from :mod:`tvbo.run.analysis.bifurcation` on first access, so a script importing one of the package's light modules loads neither the equation parser nor SymPy's code printers."""
-    if name != "BifurcationResult":
-        raise AttributeError(f"module 'tvbo.run.analysis' has no attribute {name!r}")
-    from tvbo.run.analysis.bifurcation import BifurcationResult
-
-    globals()[name] = BifurcationResult
-    return BifurcationResult
 
 
 def per_window_fc(tv, xv, window=1e3):

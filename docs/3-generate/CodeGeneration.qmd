@@ -49,7 +49,7 @@ print(model.render('julia'))
 | `'autodiff'` / `'jax'` | JAX dfun kernel |
 | `'julia'` | DifferentialEquations.jl |
 | `'bifurcation-julia'` | BifurcationKit.jl |
-| `'bifurcation-numcont'` / `'bifurcation-auto7p'` | AUTO-07p model (Fortran) |
+| `'bifurcation-numcont'` / `'bifurcation-auto7p'` | Python that runs the continuations in AUTO-07p, on the model written as Fortran |
 | `'pde-fem'` | scikit-fem PDE solver |
 
 ### From `SimulationExperiment.render(format)`

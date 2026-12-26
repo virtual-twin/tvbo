@@ -50,7 +50,7 @@ def with_parameters(dynamics, cell: dict | None):
 
 def _rhs(dynamics, x: str, y: str):
     """The right-hand side restricted to the (*x*, *y*) plane, as ``f(X, Y) -> (U, V)`` over arrays of any shape, every other state variable at its declared initial value."""
-    from tvbo.generate.backends.base import ContinuationAdapter
+    from tvbo.generate.backends.continuation import ContinuationAdapter
 
     names = list(dynamics.state_variables)
     missing = [v for v in (x, y) if v not in names]
@@ -127,7 +127,7 @@ def rest_state(dynamics) -> dict:
     Raises:
         RuntimeError: If the search does not converge, naming the model.
     """
-    from tvbo.generate.backends.base import ContinuationAdapter
+    from tvbo.generate.backends.continuation import ContinuationAdapter
 
     try:
         state = ContinuationAdapter.newton_equilibrium(dynamics, None)

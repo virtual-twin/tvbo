@@ -55,7 +55,7 @@ The code generation pipeline:
 
 2. **Bifurcation YAML → continuation settings**: The bifurcation YAML specifies the free parameter, its range, algorithm choice, step-size control, Newton solver settings, and branch-switching configuration. The `tvbo-julia-BifurcationKit.jl.mako` template maps these to BifurcationKit.jl API calls.
 
-3. **Execution**: TVBO uses `juliacall` (PythonCall) to execute the generated Julia code in-process, then extracts the `ContResult` objects into Python `BifurcationResult` objects with Pandas DataFrames and matplotlib plotting.
+3. **Execution**: TVBO uses `juliacall` (PythonCall) to execute the generated Julia code in this process. The program records every branch as plain columns, and TVBO labels them as a `BifurcationResult`, the same one every continuation backend returns.
 
 ## YAML Schema
 

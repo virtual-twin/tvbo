@@ -2863,9 +2863,8 @@ class ExperimentResult:
 
             The branch keeps its own ``step`` dimension, renamed ``<prefix>__step`` so several branches and the sweep grid coexist, and its coordinates (the continuation parameter, e.g. ``G``) become data variables beside its observables.
             """
-            to_ds = getattr(branch, "to_dataset", None)
-            bds = to_ds() if callable(to_ds) else None
-            if "step" not in getattr(bds, "sizes", {}):
+            bds = branch.to_dataset()
+            if "step" not in bds.sizes:
                 return None
             step = f"{prefix}__step"
             bds = bds.rename({"step": step}).reset_coords()
@@ -2881,14 +2880,12 @@ class ExperimentResult:
 
             A backend that reconstructs the orbits attaches them as ``orbit_profiles``, resampled over one period, so the waveform of every state variable at every step is in the container.
             """
-            profiles = getattr(branch, "orbit_profiles", None)
-            if profiles is None:
+            if branch.orbit_profiles is None:
                 return {}
-            profiles = np.asarray(profiles, dtype=float)
-            if profiles.ndim != 3 or profiles.shape[0] != n_steps:
+            profiles = np.asarray(branch.orbit_profiles, dtype=float)
+            if profiles.shape[0] != n_steps:
                 return {}
-            names = list(getattr(getattr(branch, "model", None), "state_variables", None) or ())
-            names = (names + [f"v{j}" for j in range(len(names), profiles.shape[2])])[: profiles.shape[2]]
+            names = branch.states or [f"v{j}" for j in range(profiles.shape[2])]
             phase, var = f"{prefix}__phase", f"{prefix}__var"
             return {
                 f"{prefix}__profile": xr.DataArray(
@@ -2915,15 +2912,15 @@ class ExperimentResult:
             _, branch_vars = branch
             data_vars.update(branch_vars)
 
-            # Periodic-orbit branches hang off the equilibrium branch in ``periodic_orbits`` and are stored under ``__<po>__``, the cycles continued from one of them under ``__<po>__<name>__``.
-            for i, po in enumerate(getattr(bifres, "periodic_orbits", None) or []):
-                po_prefix = f"{cont_prefix}__{_san(getattr(po, 'name', None) or f'po{i}')}"
+            # Periodic-orbit branches hang off the equilibrium branch in ``periodic_orbits`` and are stored under ``__po<n>__``, counted from 0, the cycles continued from one of them under ``__po<n>__<name>__``.
+            for i, po in enumerate(bifres.periodic_orbits):
+                po_prefix = f"{cont_prefix}__po{i}"
                 data_vars.update(_cycle_vars(po_prefix, po))
-                for below in getattr(po, "periodic_orbits", None) or []:
+                for below in po.periodic_orbits:
                     data_vars.update(_cycle_vars(f"{po_prefix}__{_san(below.name)}", below))
 
             # Codim-2 curves (fold, Hopf curves from a special point) hang off the equilibrium branch in ``codim2_curves``; each is stored under ``__<curve>__``, the name its backend gives it after its declared branch (`ContinuationAdapter.codim2_curve_name`), with both parameters under their own names.
-            for curve in getattr(bifres, "codim2_curves", None) or []:
+            for curve in bifres.codim2_curves:
                 data_vars.update(_cycle_vars(f"{cont_prefix}__{_san(curve.name)}", curve))
 
         # Spiking backends (Brian2) carry a raster in ``_extras["spikes"]`` — persist it so a spiking run reproduces from the container: per-population spike times + neuron indices as flat 1D variables (each population its own length), plus the population firing rates and sizes on a shared ``population`` axis, and the run window in the Dataset attrs. General to any spiking run; guarded on the presence of spikes.

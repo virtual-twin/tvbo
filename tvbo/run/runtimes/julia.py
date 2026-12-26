@@ -33,17 +33,17 @@ def evaluate(code: str) -> Any:
 
 
 def _in_python(recorded) -> dict[str, Any]:
-    """The Julia dictionary *recorded*, its arrays as NumPy's, its strings as Python's and any other object, such as the solution ``sol``, as it is."""
+    """The Julia dictionary *recorded*, its arrays as NumPy's, its strings as Python's, a dictionary among them likewise, and any other object, such as the solution ``sol``, as it is."""
     from juliacall import ArrayValue, DictValue
 
-    def converted(name, value):
-        if name == "sol":
-            return value
+    def converted(value):
         if isinstance(value, DictValue):
             return _in_python(value)
-        if isinstance(value, ArrayValue):
-            array = np.asarray(value)
-            return [str(item) for item in value] if array.dtype == object else np.array(array)
-        return value
+        if not isinstance(value, ArrayValue):
+            return value
+        array = np.asarray(value)
+        if array.dtype != object:
+            return np.array(array)
+        return [converted(item) if isinstance(item, (DictValue, ArrayValue)) else str(item) for item in value]
 
-    return {str(name): converted(str(name), value) for name, value in recorded.items()}
+    return {str(name): value if str(name) == "sol" else converted(value) for name, value in recorded.items()}
