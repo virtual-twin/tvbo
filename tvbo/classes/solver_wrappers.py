@@ -24,17 +24,11 @@ def delegating_solver():
         def __init__(self, base_solver):
             self.base_solver = base_solver
 
-        @property
-        def block_size(self):
-            return self.base_solver.block_size
-
-        @property
-        def recompute_coupling_per_stage(self):
-            return self.base_solver.recompute_coupling_per_stage
-
-        @property
-        def grad_horizon(self):
-            return self.base_solver.grad_horizon
+        def __getattr__(self, name):
+            """A setting `NativeSolver.__init__` would have set, read from *base_solver*."""
+            if name == "base_solver" or name.startswith("__"):
+                raise AttributeError(name)
+            return getattr(self.base_solver, name)
 
         @property
         def stage_time_centroid(self):
