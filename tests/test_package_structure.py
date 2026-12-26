@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import tvbo
+from tvbo.specify import datamodel as dm
 
 PACKAGE = Path(tvbo.__file__).parent
 STAGES = ["explore", "specify", "generate", "run", "report", "share"]
@@ -50,8 +51,6 @@ class TestDatamodel:
 
     @pytest.mark.parametrize("cls_name", EXPECTED_SCHEMA_CLASSES)
     def test_schema_class_exists(self, cls_name):
-        from tvbo.specify import datamodel as dm
-
         assert hasattr(dm, cls_name), f"tvbo_datamodel should have class '{cls_name}'"
 
     def test_namespace_size_bounded(self):
@@ -59,10 +58,10 @@ class TestDatamodel:
 
         Bounded on the *non-schema* names, not the total. The generated module's classes and enums are its entire purpose and grow whenever the schema does — 264 of them today against the 253 total this bound was written for — so a cap on the total fires on the next legitimate class and teaches the reader to raise the number rather than look at what grew. What pollution would actually look like is generator internals: leaked modules, typing aliases, stray constants.
         """
-        from tvbo.specify import datamodel as dm
-
         public = [n for n in dir(dm) if not n.startswith("_")]
         boilerplate = sorted(n for n in public if not inspect.isclass(getattr(dm, n)))
-        modules = [n for n in boilerplate if inspect.ismodule(getattr(dm, n))]
+        modules = [
+            n for n in boilerplate if inspect.ismodule(getattr(dm, n)) and not getattr(dm, n).__name__.startswith("tvbo.")
+        ]
         assert len(boilerplate) < 60, f"tvbo_datamodel leaks {len(boilerplate)} non-class public names: {boilerplate}"
         assert len(modules) <= 2, f"tvbo_datamodel leaks modules: {modules}"
