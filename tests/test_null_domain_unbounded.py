@@ -71,7 +71,7 @@ integration: {method: euler, step_size: 0.1, duration: 4.0, unit: ms}
 
 def _marked(experiment: SimulationExperiment) -> str:
     """The line of the rendered tvboptim script that marks ``w`` as fitted."""
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     return next(line.strip() for line in code.splitlines() if line.strip().startswith("init_state.dynamics.w ="))
 
 

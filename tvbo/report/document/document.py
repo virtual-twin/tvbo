@@ -356,7 +356,7 @@ def _usage(ctx, block, level) -> str:
 
 def _generated_code(ctx, block, level) -> str:
     study, _, _ = _target(ctx, block)
-    code = study.get_experiment(_experiment_id(study, block)).render_code(str(block.backend))
+    code = study.get_experiment(_experiment_id(study, block)).render(str(block.backend))
     return _fenced("python", symbol_source(code, str(block.symbol), str(block.backend)))
 
 

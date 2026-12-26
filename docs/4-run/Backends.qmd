@@ -37,7 +37,7 @@ result = exp.run()                          # default (execution.backend, else t
 ```
 
 `run(format=…)` configures delays, generates the backend's code, executes it, and returns an [`ExperimentResult`](Results.qmd). Use `exp.execute(format=…)` instead when you want the
-*prepared simulator object* (a JAX kernel, a TVB `Simulator`, a tvboptim namespace) to drive manually, and `exp.render_code(format=…)` to inspect the generated code without running it. See [Code generation & export](../3-generate/CodeGeneration.qmd).
+*prepared simulator object* (a JAX kernel, a TVB `Simulator`, a tvboptim namespace) to drive manually, and `exp.render(format=…)` to inspect the generated code without running it. See [Code generation & export](../3-generate/CodeGeneration.qmd).
 
 ### From the CLI
 
@@ -89,7 +89,7 @@ Also reachable via `exp.run(format=…)` as forward/export targets (documented u
 
 ### The `cuda` backend
 
-`render_code("cuda")` emits a RateML-style CUDA kernel, one `__global__` function per model integrating every node in a time loop with the delay history held in a ring buffer, and `exp.run("cuda")` compiles it with [PyCUDA](https://documen.tician.de/pycuda/) and
+`render("cuda")` emits a RateML-style CUDA kernel, one `__global__` function per model integrating every node in a time loop with the delay history held in a ring buffer, and `exp.run("cuda")` compiles it with [PyCUDA](https://documen.tician.de/pycuda/) and
 launches it across `n_work_items` parameter sets in parallel. Its reason to exist is that last part: a parameter sweep costs one launch, not one simulation per point.
 
 It is the least-travelled backend here. Prefer `jax`, which also runs on GPU, is vectorized, differentiable, and is the one the golden corpus covers.

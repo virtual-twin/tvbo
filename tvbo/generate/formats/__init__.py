@@ -316,10 +316,16 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names
 
 
 def render(experiment, fmt_key: str, **kwargs) -> str:
-    """Resolve *fmt_key*, read *experiment* elaborated (`SimulationExperiment.elaborate`, which leaves the record it is given as it was), write it as a format that integrates takes it, refusing what the backend does not support (`tvbo.specify.elaboration.as_integrated`), and a method it does not integrate by where the file says which (`tvbo.specify.elaboration.refuse_unoffered_method`), refuse text that could act in the code (`refuse_code_in_record`), a transform aimed at a layer its network lacks (`Network.refuse_transforms_without_a_layer`) and a model, a coupling or the experiment's own functions declaring a name the format's language reserves (:func:`tvbo.codegen.code.refuse_reserved_names`), invoke its renderer with every bound argument holding its value (`SimulationExperiment.arguments_bound`), refuse a render that does not read a bound array into its module constant, prune its dead imports, and format it.
+    """Write *experiment*, or a part of one (`tvbo.generate.parts.render`), in the format *fmt_key*.
 
-    All three happen here rather than in each renderer so that every backend — including the ones that render through an adapter and never touch the template helpers — is held to the same house style. Pruning precedes formatting because it edits statements and black only edits layout. See :mod:`tvbo.generate.printing.prune` and :mod:`tvbo.generate.printing.style`.
+    An experiment is read elaborated (`SimulationExperiment.elaborate`, which leaves the record as it was) and, for a format that integrates, as its backend integrates it (`tvbo.specify.elaboration.integration.as_integrated`). Every backend passes through the same steps here, those that render through an adapter included: what is refused, then the render with every bound argument holding its value (`SimulationExperiment.arguments_bound`), then the pruning of unused imports (`tvbo.generate.printing.prune`) and the formatting (`tvbo.generate.printing.style`), in that order, since pruning edits statements and formatting the layout alone.
+
+    Refused are a method the backend does not integrate by where the file states one (`tvbo.specify.elaboration.features.refuse_unoffered_method`), text that could act in the code (`refuse_code_in_record`), a name the language reserves (`tvbo.generate.printing.code.refuse_reserved_names`), a transform aimed at a layer the network lacks (`Network.refuse_transforms_without_a_layer`), and a bound array the render does not read.
     """
+    if not hasattr(experiment, "elaborate"):
+        from tvbo.generate.parts import render as render_part
+
+        return render_part(experiment, fmt_key, **kwargs)
     from tvbo.generate.printing.code import refuse_reserved_names
     from tvbo.specify.elaboration.nodes import dynamics_library
     from tvbo.specify.records import keyed_items
@@ -327,8 +333,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
         raise ValueError(f"Export format {fmt.key!r} is import-only; it has no renderer.")
-    if hasattr(experiment, "elaborate"):
-        experiment = experiment.elaborate()
+    experiment = experiment.elaborate()
     if fmt.integrates:
         from tvbo.specify.elaboration.features import refuse_unoffered_method
         from tvbo.specify.elaboration.integration import as_integrated

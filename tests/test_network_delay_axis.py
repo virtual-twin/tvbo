@@ -118,14 +118,14 @@ def test_delay_axis_emits_the_delays_leaf(tmp_path):
 
     A graph leaf's dataframe column is positional, so the declared path has to travel with the bound axis or the cell coordinates cannot be keyed on it.
     """
-    code = _experiment(tmp_path).render_code("tvboptim")
+    code = _experiment(tmp_path).render("tvboptim")
     squeezed = "".join(code.split()).replace('"', "'")
     assert "grid_state.graph.delays=_ax('network.edges.delay',DataAxis(" in squeezed
 
 
 def test_delay_axis_sizes_the_history_buffer_for_the_longest_delay(tmp_path):
     """The pre-jit rebuild covers the largest swept delay, not just the graph's own."""
-    code = _experiment(tmp_path).render_code("tvboptim")
+    code = _experiment(tmp_path).render("tvboptim")
     rebuild = [ln for ln in code.splitlines() if "max_delay_bound=max(" in ln]
     assert rebuild, "no delay-graph rebuild sized by the swept maximum"
     assert "40.0" in rebuild[0], rebuild[0]
@@ -164,5 +164,5 @@ def test_delay_axis_on_a_tract_length_network_is_refused(tmp_path):
     spec.write_text(_DELAY_AXIS_EXPERIMENT.replace("delay: {value: 2.0}", "distance: {value: 30.0}"))
     exp = SimulationExperiment.from_file(str(spec))
     exp = exp.elaborate()
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "sweep `network.conduction_speed` instead" in code

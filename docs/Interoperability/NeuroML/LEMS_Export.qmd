@@ -24,7 +24,7 @@ from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 fhn = Dynamics.from_db("Generic2dOscillator")
 adapter = NeuroMLAdapter(fhn)
-xml = adapter.render_code()
+xml = adapter.render()
 print(xml)
 ```
 
@@ -150,7 +150,7 @@ integration:
 adapter = NeuroMLAdapter(exp)
 
 # Render monolithic LEMS file
-xml = adapter.render_code()
+xml = adapter.render()
 
 # Validate with PyLEMS
 try:
@@ -210,7 +210,7 @@ xml_sim = adapter.render_simulation(network_file="my_network.xml")
 ```{python}
 # exp and adapter are already defined in section 5 above
 
-# Render as LEMS XML (same as NeuroMLAdapter(exp).render_code())
+# Render as LEMS XML (same as NeuroMLAdapter(exp).render())
 xml = exp.render("lems")       # also accepts 'neuroml', 'nml'
 
 # Render as YAML specification
@@ -356,7 +356,7 @@ A complete TVBO → LEMS export produces this XML skeleton:
 ## Troubleshooting
 
 **`AttributeError: 'Dynamics' object has no attribute 'to_lems'`**
-: Removed at 1.0. Use `NeuroMLAdapter(model).render_code()` instead.
+: Removed at 1.0. Use `NeuroMLAdapter(model).render()` instead.
 
 **`LEMSPrinter` output has `exp()` instead of `e^x`**
 : That's correct — LEMS uses the function name `exp(x)`, not `e^x`.

@@ -22,7 +22,7 @@ def test_a_list_default_is_an_array_the_equation_computes_on(fmt):
 
 
 def test_a_function_written_as_code_receives_the_list_as_declared():
-    code = _function("source_code: 'len(target)'").render_code("jax")
+    code = _function("source_code: 'len(target)'").render("jax")
     assert f"target={TARGET}" in code
 
 

@@ -38,7 +38,7 @@ vdp.add_parameter("mu", value=1.0, description="Damping parameter")
 vdp.add_state_variable("x", equation="z", initial_value=0.1)
 vdp.add_state_variable("z", equation="mu*(1 - x**2)*z - x", initial_value=0.0)
 
-display(Markdown(vdp.generate_report(format="markdown")))
+display(Markdown(vdp.report(format="markdown")))
 ```
 
 ### Declare Exploration and Run
@@ -129,7 +129,7 @@ fhn.add_parameter("I_ext", value=0.5)
 fhn.add_state_variable("v", equation="v - v**3/3 - w + I_ext", initial_value=0.0)
 fhn.add_state_variable("w", equation="(v + a - b*w)/tau", initial_value=0.0)
 
-display(Markdown(fhn.generate_report(format="markdown")))
+display(Markdown(fhn.report(format="markdown")))
 ```
 
 ```{python}
@@ -199,7 +199,7 @@ qif.add_parameter("Delta", value=1.0,   description="Heterogeneity")
 qif.add_state_variable("r", equation="Delta/(tau*pi) + 2*r*v",         initial_value=0.1)
 qif.add_state_variable("v", equation="v**2 + eta + J*r*tau - (pi*r*tau)**2", initial_value=-2.0)
 
-display(Markdown(qif.generate_report(format="markdown")))
+display(Markdown(qif.report(format="markdown")))
 ```
 
 ```{python}

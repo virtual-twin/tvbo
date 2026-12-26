@@ -128,7 +128,7 @@ def render(model: str, format: str) -> str:
     """
     from tvbo.specify.datamodel import Dynamics
 
-    return Dynamics.from_db(model).render_code(format)
+    return Dynamics.from_db(model).render(format)
 
 
 @server.tool(annotations=READ_ONLY)

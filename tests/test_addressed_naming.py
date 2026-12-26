@@ -94,7 +94,7 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
 
     The local is bound from ``external`` by attribute, and that attribute exists only because the ``external_input`` dict was keyed with the same string. A disagreement between them is not a syntax error but a ``hasattr`` that fails, which substitutes 0.0 — a simulation that runs to completion having applied no stimulus at all.
     """
-    code = _event_experiment("flash_burst").render_code(format="tvboptim")
+    code = _event_experiment("flash_burst").render(format="tvboptim")
 
     assert '"flash_burst": 1,' in code  # EXTERNAL_INPUTS
     assert 'hasattr(external, "flash_burst")' in code  # the binding
@@ -106,7 +106,7 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
 @pytest.mark.parametrize("fmt", ["tvboptim", "jax"])
 def test_observation_and_function_names_are_emitted_as_definitions(fmt: str):
     """Which is why they are held to the same rule as an event name."""
-    code = _member_experiment().render_code(format=fmt)
+    code = _member_experiment().render(format=fmt)
 
     assert "subsample" in code and "recorded_ts" in code
     compile(code, "<generated>", "exec")

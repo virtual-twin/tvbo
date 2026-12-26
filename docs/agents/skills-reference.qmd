@@ -57,7 +57,7 @@ Teaches:
 Teaches:
 
 - The `SimulationExperiment(dynamics).run(duration).plot()` pattern
-- How to render code without executing (`render_code('jax')`)
+- How to render code without executing (`render('jax')`)
 - Which extra to install per backend (`tvbo[jax]`, `tvbo[tvb]`,
   `tvbo[pyrates]`, `tvbo[julia]`, `tvbo[neuroml]`, `tvbo[tvboptim]`)
 - Intel-Mac pinning quirks (numba/llvmlite/jax)

@@ -100,7 +100,7 @@ def test_the_generated_fit_records_wall_time_and_passes_a_declared_budget():
     stage = exp.optimizations["fc_fitting"].stages[0]
     stage.wall_time_budget = 900.0
     exp.optimizations["fc_fitting"].stages = [stage]
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "WallTimeCallback(" in code
     assert "wall_time_budget=900.0" in code
 
@@ -110,9 +110,7 @@ def test_a_callers_own_callback_keeps_the_budget(tmp_path):
 
     path = tmp_path / "rww_generated.py"
     path.write_text(
-        SimulationExperiment.from_file("tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml").render_code(
-            "tvboptim"
-        )
+        SimulationExperiment.from_file("tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml").render("tvboptim")
     )
     spec = importlib.util.spec_from_file_location("rww_generated", path)
     generated = importlib.util.module_from_spec(spec)

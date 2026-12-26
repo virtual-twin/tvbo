@@ -14,15 +14,8 @@
     # Always run the stochastic path; when sigma is zero, noise will be zero.
     # This enables vmapping over sigma by passing it through SimulationState.noise.sigma_vec.
     stochastic = True
-    import builtins as _builtins
     is_delayed = experiment.horizon > 1
     length_factor = experiment.derived_delay_clock_factor()
-    # Obtain monitors regardless of whether experiment.monitors is a field (dict/list) or a method
-    _mon = getattr(experiment, 'monitors', None)
-    try:
-        monitors_seq = experiment.monitors() if callable(_mon) else (_mon.values() if hasattr(_mon, 'values') else (_mon or []))
-    except TypeError:
-        monitors_seq = _mon.values() if hasattr(_mon, 'values') else (_mon or [])
     model = experiment.dynamics
     coupling = context['coupling']
     integration = experiment.integration
@@ -90,7 +83,6 @@
         except:
             pass
 
-    ## print('simulation delayed:', is_delayed)
 %>
 
 import logging
@@ -106,16 +98,10 @@ logger = logging.getLogger("tvbo.run")
 <%include file="/tvbo-jax-coupling.py.mako" />
 <%include file="/tvbo-jax-dfuns.py.mako" />
 <%include file="/tvbo-jax-integrate.py.mako" />
-## <%include file="/jax-monitors.py.mako" />
 <%include file="/jax-noise.py.mako" />
-<%namespace name="monitors" file="/jax-monitors.py.mako"/>
 <%namespace name="utils" file="/jax-utils.py.mako"/>
 <%namespace name="obs" file="/jax-observation.py.mako"/>
 
-## Monitors
-## % for i, monitor in enumerate(monitors_seq):
-## ${monitors.create_monitor(i, monitor, dt)}
-## % endfor
 def monitor_raw(time_steps, trace, params, t_offset = 0):
     dt = ${dt}
     return TimeSeries(time=(time_steps + t_offset) * dt, data=trace, title = "Raw")
@@ -149,7 +135,6 @@ def transform_parameters(_p):
 c_vars = ${utils.array_input(np.array(cvar))}.astype(jnp.int32)
 
 ## Main Function
-## def kernel(initial_conditions, weights, delay_indices, dt, nt, noise, params_integrate, params_monitors):
 ## TODO: provide def kernel_n(state, noise) for explicitly providing noise, ...
 def ${"integrated" if n_transient else "kernel"}(state):
     # problem dimensions
@@ -299,14 +284,6 @@ def ${"integrated" if n_transient else "kernel"}(state):
     t_offset = ${experiment.integration.current_step}
     time_steps = jnp.arange(1${f' - {n_transient}' if n_transient else ''}, state.nt + 1)
 
-    ## Apply monitors to trace
-    ## params_monitors = state.monitor_parameters
-    ## ${('result = [' if (len(experiment.monitors()) > 1) else 'result = ')} \
-    ## % for i, monitor in enumerate(experiment.monitors()):
-    ## ${monitors.apply_monitor(i, monitor)}
-    ## % endfor
-    ## ${']' if (len(experiment.monitors()) > 1) else ''}
-    ## ${'result = [result[0]]' if (len(experiment.monitors()) == 1) else ''}
     ## Build labels for TimeSeries so indexing and plotting work robustly
     <%
     # Use output if specified, otherwise fall back to all state variables

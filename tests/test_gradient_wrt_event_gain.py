@@ -119,5 +119,5 @@ def test_the_declared_mode_picks_the_transform(tmp_path, mode, transform):
     """Both modes answer the same, so only the rendered source shows which one differentiated."""
     spec = tmp_path / "gain.yaml"
     spec.write_text(_SPEC.replace("DIFFERENTIATION", "").replace("MODE", mode))
-    code = SimulationExperiment.from_file(str(spec)).render_code("tvboptim")
+    code = SimulationExperiment.from_file(str(spec)).render("tvboptim")
     assert f"obs.sensitivity = {transform}(_grad_of_sensitivity)" in code

@@ -1,7 +1,7 @@
 """Functional tests for NeuroML/LEMS backend.
 
 Tests:
-  1. Render every TVBO database model as LEMS (Dynamics.render_code('lems')) 2. Render every TVBO database model as full experiment (SimulationExperiment.render('lems')) 3. Render NeuroML canonical example experiments from YAML 4. Split-file export (dynamics / network / simulation) 5. PyLEMS validation (where possible)
+  1. Render every TVBO database model as LEMS (Dynamics.render('lems')) 2. Render every TVBO database model as full experiment (SimulationExperiment.render('lems')) 3. Render NeuroML canonical example experiments from YAML 4. Split-file export (dynamics / network / simulation) 5. PyLEMS validation (where possible)
 """
 
 from pathlib import Path
@@ -51,8 +51,8 @@ class TestNeuroMLRender:
 
     @pytest.mark.parametrize("model_file", MODEL_FILES, ids=MODEL_IDS)
     def test_dynamics_render_lems(self, model_file):
-        """Dynamics.render_code('lems') produces non-empty XML for every model."""
-        xml = _render_or_refuse(model_file, lambda model: model.render_code("lems"))
+        """Dynamics.render('lems') produces non-empty XML for every model."""
+        xml = _render_or_refuse(model_file, lambda model: model.render("lems"))
         if xml is None:
             return
         assert len(xml) > 100
@@ -220,7 +220,7 @@ class TestNeuroMLValidation:
 
         def adapter_and_lems(model):
             adapter = NeuroMLAdapter(SimulationExperiment(dynamics=model))
-            return adapter, adapter.render_code()
+            return adapter, adapter.render()
 
         rendered = _render_or_refuse(model_file, adapter_and_lems)
         if rendered is None:

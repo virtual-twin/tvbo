@@ -90,14 +90,14 @@ def _sweep_body(code: str) -> str:
 
 @pytest.mark.parametrize("observation", sorted(STREAMED))
 def test_a_streamed_observation_is_folded_in_the_sweep(observation):
-    assert "reduce=_stream_reduction(" in _sweep_body(_experiment(observation).render_code("tvboptim"))
+    assert "reduce=_stream_reduction(" in _sweep_body(_experiment(observation).render("tvboptim"))
 
 
 def test_a_scoring_function_whose_output_axes_nothing_states_is_refused():
     experiment = _experiment("mean")
     experiment.functions["spread"].output_dims = None
     with pytest.raises(ValueError, match=r"'sweep' scores its cells by 'spread'.*`output_dims: \{\}` for one number"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_the_axes_of_a_scoring_function_follow_from_its_equation():
@@ -113,7 +113,7 @@ def test_the_axes_of_a_scoring_function_follow_from_its_equation():
 
 @pytest.mark.parametrize("observation", sorted(STREAMED))
 def test_a_set_the_base_run_cannot_stream_keeps_the_materialise_path(observation):
-    assert "reduce=" not in _sweep_body(_experiment(observation, folded=False).render_code("tvboptim"))
+    assert "reduce=" not in _sweep_body(_experiment(observation, folded=False).render("tvboptim"))
 
 
 @pytest.mark.parametrize("function", ["spread", "same"])

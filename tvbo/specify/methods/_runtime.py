@@ -5,7 +5,7 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # Licensed under the EUPL-1.2
 #
-"""The bases a behaviour builds on without attaching to anything by name: the generated datamodel reached lazily, the YAML constructors every document class shares, the curated-database lookups of the classes the registry files entries of, and the edited copy of a record."""
+"""The bases a behaviour builds on without attaching to anything by name: the generated datamodel reached lazily, the YAML constructors every document class shares, the curated-database and the platform lookups of the classes that are filed or served, `render` and `report`, and the edited copy of a record."""
 
 from __future__ import annotations
 
@@ -35,7 +35,42 @@ def fill_unstated(mine, theirs, slots) -> None:
             mine.__pydantic_fields_set__.discard(slot)
 
 
-class YamlDocument:
+class Rendered:
+    """`render` and `report`, what every record is written out by. Not a behaviour itself but a base, so it attaches to nothing by name."""
+
+    def render(self, format: str = "yaml", **options) -> str:
+        """This record written in *format*: YAML, a report, or the program or code of a tool.
+
+        An experiment is rendered elaborated, so the program states what every backend runs, in the formats of the registry (`tvbo.generate.formats`). A model, a coupling, a stimulus, an observation or a function is written as code of its own (`tvbo.generate.parts.PARTS`).
+
+        Args:
+            format: The key of the format, or an alias of it.
+            **options: What the writer of that format takes.
+
+        Raises:
+            ValueError: This record is not written in *format*.
+        """
+        from tvbo.generate.formats import render
+
+        return render(self, format, **options)
+
+    def report(self, format: str = "markdown", outputfile: str | os.PathLike | None = None, **options) -> str:
+        """This record as a report for a reader, in Markdown, also written to *outputfile* where one is given, as a PDF for the format ``pdf`` or a name ending in it.
+
+        Args:
+            format: ``markdown`` or ``pdf``.
+            outputfile: Where to write it.
+            **options: What the report of this class takes (`tvbo.report.document.report.REPORTS`).
+
+        Raises:
+            ValueError: This class has no report, or none that takes one of *options*, or *format* is neither.
+        """
+        from tvbo.report.document.report import record_report
+
+        return record_report(self, format, outputfile, **options)
+
+
+class YamlDocument(Rendered):
     """Construction from YAML — a file or a string — and serialisation back to it.
 
     Not a behaviour itself but a base for the behaviours of every class a YAML document describes, so it attaches to nothing by name. A class the curated database also files entries of takes `Catalogued` instead, which adds the database lookups; one it files nothing of stays here, so it offers no lookup that could only ever fail.
@@ -108,6 +143,36 @@ class Catalogued(YamlDocument):
         from tvbo.explore.database import list_entries
 
         return list_entries(cls._database_category())
+
+
+PLATFORM_URL = "https://tvbo.charite.de"
+"""Where the tvbo platform answers."""
+
+
+class Shared(Catalogued):
+    """A `Catalogued` record the tvbo platform serves too. The collection it is served in is `COLLECTION`."""
+
+    COLLECTION: ClassVar[str] = ""
+    """The name of the platform's collection of this class."""
+
+    @classmethod
+    def from_platform(cls, name: str, base_url: str = PLATFORM_URL):
+        """Load the record *name* the platform at *base_url* serves."""
+        return cls.from_string(cls._requested(f"{name}/sidecar", base_url, format="yaml").text)
+
+    @classmethod
+    def list_platform(cls, base_url: str = PLATFORM_URL, **filters) -> list[dict]:
+        """A summary of each record of this class the platform at *base_url* serves, those that match *filters*, such as ``system_type="continuous"``."""
+        return cls._requested("", base_url, **filters).json()
+
+    @classmethod
+    def _requested(cls, path: str, base_url: str, **query):
+        """The platform's answer to *query* at *path* of this class's collection."""
+        import requests
+
+        answer = requests.get(f"{base_url.rstrip('/')}/api/v1/{cls.COLLECTION}/{path}".rstrip("/"), params=query)
+        answer.raise_for_status()
+        return answer
 
 
 class Copyable:

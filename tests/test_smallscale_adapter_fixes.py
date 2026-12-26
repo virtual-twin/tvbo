@@ -1,6 +1,6 @@
 """NeuroML refuses what every other backend refuses, honours a settle as they do, and the small-scale backends read their window from one place.
 
-`NeuroMLAdapter.render_code` passes the declaration through `refuse_unrenderable` before it builds a context, as `BaseAdapter.render_context` does for every other backend, so a delayed coupling with no per-edge delay to lower, and an input timed from the run start behind a settle, are refused instead of emitted as well-formed LEMS for the rest.
+`NeuroMLAdapter.render` passes the declaration through `refuse_unrenderable` before it builds a context, as `BaseAdapter.render_context` does for every other backend, so a delayed coupling with no per-edge delay to lower, and an input timed from the run start behind a settle, are refused instead of emitted as well-formed LEMS for the rest.
 
 A declared settle is the head of the LEMS run: every onset and every reading of ``t`` moves a settle later, and the run is reported on the measurement clock, so an input lands at the same measured time with or without one.
 
@@ -164,14 +164,14 @@ class TestNeuroMLRefuses:
         """A delay is lowered from each edge's own ``delay``; nothing derives one from a tract length, so lengths alone are refused as a missing delay."""
         exp = _experiment(tmp_path, _DELAYED + EDGE.format(carrier="length"))
         with pytest.raises(ValueError, match="the NeuroML backend needs delay for the delayed coupling c_lin"):
-            NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+            NeuroMLAdapter(exp).render(use_standard_types=standard_types)
 
     @pytest.mark.parametrize("standard_types", [False, True])
     def test_a_connection_that_names_no_synapse(self, tmp_path, standard_types):
         """LEMS evaluates no coupling function of a network, so a connection between two cells has to name the synapse that joins them."""
         exp = _experiment(tmp_path, _DELAYED + EDGE.format(carrier="delay"))
         with pytest.raises(NotImplementedError, match="the edge 0 -> 1 names none"):
-            NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+            NeuroMLAdapter(exp).render(use_standard_types=standard_types)
 
     @pytest.mark.parametrize("standard_types", [False, True])
     @pytest.mark.parametrize("source", sorted(RUN_ANCHORED))
@@ -180,10 +180,10 @@ class TestNeuroMLRefuses:
         exp = _inline(
             TIMED_INPUTS.replace(TRAIN, f"    train: {{iri: neuroml:{source}, parameters: {RUN_ANCHORED[source]}}}\n")
         )
-        assert "<Simulation" in NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+        assert "<Simulation" in NeuroMLAdapter(exp).render(use_standard_types=standard_types)
         exp.integration.transient_time = 10.0
         with pytest.raises(NotImplementedError, match=f"a {source} is timed from the start of the run"):
-            NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+            NeuroMLAdapter(exp).render(use_standard_types=standard_types)
 
     @pytest.mark.parametrize("name", ["FitzHughNagumo_Ex9", "Generic2dOscillator_LEMS"])
     @pytest.mark.parametrize("standard_types", [False, True])
@@ -192,7 +192,7 @@ class TestNeuroMLRefuses:
         calls = []
         refuse = NeuroMLAdapter.refuse_unrenderable
         monkeypatch.setattr(NeuroMLAdapter, "refuse_unrenderable", lambda self: calls.append(1) or refuse(self))
-        NeuroMLAdapter(_database_experiment(name)).render_code(use_standard_types=standard_types)
+        NeuroMLAdapter(_database_experiment(name)).render(use_standard_types=standard_types)
         assert len(calls) == 1
 
 
@@ -207,18 +207,18 @@ class TestNeuroMLSettle:
 
     @pytest.mark.parametrize("standard_types", [False, True])
     def test_a_zero_settle_leaves_no_trace(self, standard_types):
-        xml = NeuroMLAdapter(self._settled(T_READING, 0.0)).render_code(use_standard_types=standard_types)
+        xml = NeuroMLAdapter(self._settled(T_READING, 0.0)).render(use_standard_types=standard_types)
         assert "SETTLE" not in xml and re.search(r'<Simulation [^>]*length="100.0ms"', xml)
 
     @pytest.mark.parametrize("standard_types", [False, True])
     def test_the_run_spans_the_settle_and_the_measured_window(self, standard_types):
         exp = _database_experiment("FitzHughNagumo_Ex9")
         exp.integration.transient_time = 10.0
-        xml = NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+        xml = NeuroMLAdapter(exp).render(use_standard_types=standard_types)
         assert re.search(r'<Simulation [^>]*length="210.0s" step="0.01s"', xml)
 
     def test_every_onset_moves_a_settle_later(self):
-        xml = NeuroMLAdapter(self._settled(TIMED_INPUTS, 50.0)).render_code(use_standard_types=True)
+        xml = NeuroMLAdapter(self._settled(TIMED_INPUTS, 50.0)).render(use_standard_types=True)
         assert re.search(r'<pulseGenerator [^>]*delay="70(\.0)? ms"', xml)
         assert re.findall(r'<spike id="\d+" time="([\d.]+) ms"', xml) == ["75.0", "90.0"]
 
@@ -233,7 +233,7 @@ class TestNeuroMLSettle:
         assert (run.transient is None) == (settle == 0.0)
 
     def test_t_reads_the_measurement_clock(self):
-        xml = NeuroMLAdapter(self._settled(T_READING, 30.0)).render_code()
+        xml = NeuroMLAdapter(self._settled(T_READING, 30.0)).render()
         assert '<Constant name="SETTLE" dimension="time" value="30.0ms"/>' in xml
         condition = re.search(r'<Case condition="([^"]+)"', xml).group(1)
         assert condition.count("(t - SETTLE)") == 2 and not re.search(r"(?<!\()\bt\b(?! - SETTLE)", condition), condition
@@ -255,14 +255,14 @@ class TestOneTimeUnitReader:
     def test_a_spelled_out_unit(self, standard_types):
         exp = _database_experiment("FitzHughNagumo_Ex9")
         exp.integration.time_unit = "second"
-        xml = NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+        xml = NeuroMLAdapter(exp).render(use_standard_types=standard_types)
         assert re.search(r'<Simulation [^>]*length="200.0s" step="0.01s"', xml)
 
     def test_a_unit_lems_cannot_name(self):
         exp = _database_experiment("FitzHughNagumo_Ex9")
         exp.integration.time_unit = "min"
         with pytest.raises(ValueError, match="cannot emit a clock in 'min'"):
-            NeuroMLAdapter(exp).render_code()
+            NeuroMLAdapter(exp).render()
 
 
 class TestOneWindowReader:
@@ -292,7 +292,7 @@ class TestOneWindowReader:
             assert (ctx["sim_step"], ctx["sim_length"]) == ("0.25ms", "12.5ms")
         else:
             assert (ctx["dt"], ctx["length"]) == (0.25, 12.5)
-        xml = NeuroMLAdapter(exp).render_code(use_standard_types=standard != "custom")
+        xml = NeuroMLAdapter(exp).render(use_standard_types=standard != "custom")
         clock = re.findall(r'<Simulation [^>]*length="([\d.]+)([a-z]+)" step="([\d.]+)([a-z]+)"', xml)
         assert len(clock) == 1 and clock[0][0::2] == ("12.5", "0.25") and clock[0][1] == clock[0][3], clock
 

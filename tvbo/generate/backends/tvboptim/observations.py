@@ -9,7 +9,7 @@ import math
 import jax.numpy as jnp
 from tvboptim.observations.tvb_monitors import FirstOrderVolterraHRFKernel, HRFBold, TemporalAverage
 
-from tvbo.specify.elaboration.observation_sampling import tvb_iround
+from tvbo.specify.elaboration.observations import tvb_iround
 
 
 class TVBTemporalAverage(TemporalAverage):

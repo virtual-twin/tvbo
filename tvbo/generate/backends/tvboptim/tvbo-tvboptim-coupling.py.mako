@@ -4,7 +4,7 @@ TVB-Optim Standalone Coupling Template
 =======================================
 
 Renders a complete coupling class with imports.
-Used by Coupling.render_code('tvboptim').
+Used by Coupling.render('tvboptim').
 
 Context Variables:
 - coupling: Coupling instance

@@ -1,5 +1,5 @@
 <%!
-from tvbo.specify.elaboration.observation_sampling import sampling_kind
+from tvbo.specify.elaboration.observations import sampling_kind
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.template_helpers import argument_literal
 from tvbo.generate.backends.tvboptim.utils import obs_equation, obs_sources
@@ -25,7 +25,7 @@ def get_parameters(func, pipeline_outputs, obs_period=None, dt=None, sampling_ov
     ``obs_period`` and ``dt`` are used to derive windowing arguments
     (window_size, window) when the YAML omits an explicit value.
 
-    ``sampling_overrides`` maps ``arg_name -> resolved integer`` for the temporal sampling arguments (interim window / subsample count) a step leaves undeclared, resolved once, backend-independently, by :func:`tvbo.specify.elaboration.observation_sampling.resolve_observation_sampling` (injected via the render adapter).
+    ``sampling_overrides`` maps ``arg_name -> resolved integer`` for the temporal sampling arguments (interim window / subsample count) a step leaves undeclared, resolved once, backend-independently, by :func:`tvbo.specify.elaboration.observations.resolve_observation_sampling` (injected via the render adapter).
     """
     _WINDOW_ARGS = ('window_size', 'window')
     sampling_overrides = sampling_overrides or {}

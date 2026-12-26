@@ -265,7 +265,7 @@ def test_backends_emit_no_unused_imports(name, fmt):
     from tvbo import SimulationExperiment
 
     try:
-        code = SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+        code = SimulationExperiment(**SPECS[name]).render(format=fmt)
     except ImportError as exc:
         pytest.skip(f"{fmt} backend unavailable: {exc}")
     leftover = unused_import_names(code)

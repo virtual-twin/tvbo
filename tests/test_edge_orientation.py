@@ -247,7 +247,7 @@ def test_an_undelayed_coupling_reads_no_unit_of_a_tract(listed):
 @pytest.mark.backend_tvb
 @pytest.mark.parametrize("delayed, factor", [(True, ""), (False, " * 0.0")])
 def test_a_tvb_script_drops_the_tracts_of_an_undelayed_coupling(delayed, factor):
-    assert f"tract_lengths=lengths{factor}," in _delayed_ring(delayed, listed=False).render_code(format="tvb")
+    assert f"tract_lengths=lengths{factor}," in _delayed_ring(delayed, listed=False).render(format="tvb")
 
 
 def test_nothing_in_tvbo_transposes_a_connectivity():

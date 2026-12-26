@@ -203,5 +203,5 @@ execution: {random_seed: 0, precision: float64}
 @pytest.mark.parametrize("backend", ["tvb", "tvboptim"])
 def test_a_model_function_reads_an_argument_named_like_another_model_function_as_the_value_passed(backend):
     """The model's own renderers (`render_func`, `render_func_cse`) parse a body in its function's scope, where its arguments shadow the model's functions."""
-    code = SimulationExperiment.from_string(MODEL_FUNCTIONS).render_code(backend)
+    code = SimulationExperiment.from_string(MODEL_FUNCTIONS).render(backend)
     assert "def drive(gain, x):" in code and "return gain * x" in code

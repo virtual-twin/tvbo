@@ -13,10 +13,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tvbo.specify.elaboration.connections import dense_matrix
-from tvbo.specify.elaboration.integration import (
-    integration_window,
-    is_fixed_step,
-)
+from tvbo.specify.elaboration.integration import integration_method, integration_window, is_fixed_step
 from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, parse_node_parameters
 from tvbo.specify.elaboration.noise import state_noise_sigmas
 from tvbo.specify.elaboration.values import run_seed
@@ -26,7 +23,7 @@ if TYPE_CHECKING:
     from tvbo.specify.datamodel import SimulationExperiment
 
 from tvbo.specify.elaboration.connections import delay_declaration, network_couplings
-from tvbo.specify.elaboration.coupling import sent_states, transmitted_states
+from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect, sent_states, transmitted_states
 from tvbo.specify.elaboration.distributions import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -115,13 +112,13 @@ class BaseAdapter:
 
     Provides shared metadata processing that all code-generation backends need: dynamics library, node-dynamics mapping, coupling resolution, graph info, initial state parsing, etc.
 
-    A backend states what makes it different — its `TEMPLATE`, and a `prepare_context` override where the shared context will not do — rather than restating how rendering works. `render_code` is inherited from here by every adapter that renders one template from one context.
+    A backend states what makes it different — its `TEMPLATE`, and a `prepare_context` override where the shared context will not do — rather than restating how rendering works. `render` is inherited from here by every adapter that renders one template from one context.
     """
 
     TEMPLATE: str = ""
     """The Mako template this backend renders, relative to the template lookup root.
 
-    Declaring it is what lets `render_code` be inherited. An adapter that renders more than one template — NeuroML picks between four by what the dynamics declares — states that choice in its own `render_code` instead.
+    Declaring it is what lets `render` be inherited. An adapter that renders more than one template — NeuroML picks between four by what the dynamics declares — states that choice in its own `render` instead.
     """
 
     REQUIRED_EDGE_ATTRIBUTES: tuple[str, ...] = ("weight",)
@@ -133,7 +130,7 @@ class BaseAdapter:
     def __init__(self, experiment: SimulationExperiment):
         self.experiment = experiment
 
-    def render_code(self, **kwargs) -> str:
+    def render(self, **kwargs) -> str:
         """This experiment as backend source.
 
         Args:
@@ -148,7 +145,7 @@ class BaseAdapter:
         return self.render_template(self.render_context(**kwargs))
 
     def render_context(self, **kwargs) -> dict:
-        """The context `render_code` renders: `prepare_context`, overridden per key by *kwargs*, once `refuse_unrenderable` has passed the declaration.
+        """The context `render` renders: `prepare_context`, overridden per key by *kwargs*, once `refuse_unrenderable` has passed the declaration.
 
         A backend that runs the source it renders reads the result layout off this same context rather than preparing a second one.
         """
@@ -168,7 +165,7 @@ class BaseAdapter:
         if not self.TEMPLATE:
             raise NotImplementedError(
                 f"{type(self).__name__} declares no TEMPLATE. Set one, or override "
-                "render_code where the backend chooses its template per experiment."
+                "render where the backend chooses its template per experiment."
             )
         return templates.lookup.get_template(self.TEMPLATE).render(**context)
 
@@ -554,6 +551,39 @@ class BaseAdapter:
         }
 
 
+class StepAdapter(BaseAdapter):
+    """A backend whose program writes the integration step out itself and computes one coupling per network."""
+
+    def prepare_context(self) -> dict:
+        """The model, its one coupling and the window the program integrates, of which a leading part settles and is not measured.
+
+        Raises:
+            ValueError: The integration method has no symbolic update expression, so there is no step to write.
+        """
+        experiment = self.experiment
+        integration = getattr(experiment, "integration", None)
+        if integration is not None and getattr(integration, "update_expression", None) is None:
+            canonical = integration_method(integration.method, strict=False)
+            raise ValueError(
+                f"integration method {integration.method!r} ({canonical or 'a spelling tvbo does not know'}) has no "
+                "symbolic update expression, and this backend renders the update step. Declare a fixed-step method, or "
+                "run it on a backend that supplies its own solver."
+            )
+        couplings = self.get_single_coupling(self.backend.lower())
+        return {
+            "experiment": experiment,
+            "model": experiment.dynamics,
+            "couplings": couplings,
+            "coupling": next(iter(couplings.values()), None),
+            "settle": integration_window(experiment),
+        }
+
+    def coupling_evaluation(self) -> str | None:
+        """The declared ``coupling_evaluation`` where it changes the system integrated (`coupling_evaluation_in_effect`), else ``None``."""
+        experiment = self.experiment
+        return coupling_evaluation_in_effect(experiment.integration, declared_node_count(experiment.network))
+
+
 class ContinuationAdapter(BaseAdapter):
     """A backend that renders and runs one continuation at a time.
 
@@ -570,7 +600,7 @@ class ContinuationAdapter(BaseAdapter):
     """What a result states of each step beside the states and the freed parameters."""
 
     RENDERS_A_CONTINUATION = True
-    """Whether the backend's source is a continuation's workflow, which `render_code` refuses to render for an experiment that declares none; `False` where the source is the model alone."""
+    """Whether the backend's source is a continuation's workflow, which `render` refuses to render for an experiment that declares none; `False` where the source is the model alone."""
 
     def continuations(self) -> dict:
         """Every continuation the experiment declares; empty when it declares none."""
@@ -609,7 +639,7 @@ class ContinuationAdapter(BaseAdapter):
     def prepare(self, model, continuation, name: str | None = None):
         """*model* as *continuation* starts on it, after `refuse_unrunnable` has checked the pair: `start_dynamics`.
 
-        `run` and `render_code` hand every backend the model this returns, so a spec no backend runs is refused, by name, before anything is rendered or run, and every backend starts from the same parameter values.
+        `run` and `render` hand every backend the model this returns, so a spec no backend runs is refused, by name, before anything is rendered or run, and every backend starts from the same parameter values.
         """
         self.refuse_unrunnable(model, continuation, name)
         return self.start_dynamics(model, continuation)
@@ -1154,7 +1184,7 @@ class ContinuationAdapter(BaseAdapter):
         """Run *continuation* on *model*, the pair `run` resolved and prepared; *name* is the key `run` files the result under."""
         raise NotImplementedError(f"{type(self).__name__} runs no continuation.")
 
-    def render_code(self, model=None, continuation=None, **kwargs) -> str:
+    def render(self, model=None, continuation=None, **kwargs) -> str:
         """This backend's source for one continuation.
 
         *continuation* defaults to the experiment's first, and *model* to the dynamics `resolve_dynamics` finds for it — the dynamics `run` continues — and the pair is prepared as `run` prepares it (`prepare`), so the rendered source is the source that runs; *kwargs* is extra context for `render_continuation`. A backend whose source is a continuation's workflow (`RENDERS_A_CONTINUATION`) refuses an experiment that declares none.

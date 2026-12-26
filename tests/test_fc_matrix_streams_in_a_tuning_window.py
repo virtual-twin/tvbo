@@ -93,7 +93,7 @@ def test_a_step_is_known_by_its_callable_else_by_the_curated_function_it_names()
 
 
 def test_the_curated_window_streams_and_its_last_window_is_the_equation_over_the_buffer():
-    code = _experiment(STEPS["curated"]).render_code("tvboptim")
+    code = _experiment(STEPS["curated"]).render("tvboptim")
     assert "tvboptim.observations.observation" not in code
     assert f"emit() equals {FC_MATRIX}(buffer)" in code
     tune = _experiment(STEPS["curated"]).run("tvboptim", quiet=True).algorithms["tune"]
@@ -133,10 +133,10 @@ def test_a_window_step_that_is_neither_a_callable_nor_an_equation_is_refused_by_
     with pytest.raises(
         ValueError, match=r"'fc_window'.*first pipeline step 'window_fc' is neither a callable nor an equation"
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_a_window_equation_followed_by_another_stage_is_refused():
     step = STEPS["curated"] + "\n      - name: halve\n        equation: {rhs: 'X / 2'}"
     with pytest.raises(ValueError, match=r"'fc_window'.*must be the pipeline's only stage"):
-        _experiment(step).render_code("tvboptim")
+        _experiment(step).render("tvboptim")

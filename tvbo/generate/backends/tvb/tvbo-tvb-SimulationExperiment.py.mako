@@ -16,7 +16,7 @@ _TVBO_MODEL_CLS = ${context['experiment'].dynamics.name}
 experiment = context['experiment']
 
 from tvbo.generate.backends.tvb.adapter import tvb_node_fields as _tvb_node_fields
-from tvbo.generate.printing.templater import time_dependent_equations
+from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.elaboration.connections import connections_delayed as _connections_delayed
 from tvbo.specify.methods.network import _holds_tract
 from tvbo.specify.units.declared import stated_labels

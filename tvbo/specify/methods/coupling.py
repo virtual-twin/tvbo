@@ -102,151 +102,15 @@ class CouplingMethods(Catalogued):
         coupling_class2metadata(ontoclass, coupling, overwrite=True)
         return coupling
 
-    @property
-    def metadata(self):
-        """The coupling's own metadata, i.e. this object itself (back-compat accessor)."""
-        return self
+    def execute(self, format="tvb", **kwargs):
+        """This coupling as an object of *format*'s tool, constructed with *kwargs*: a TVB coupling, a tvboptim coupling, or for ``python`` a function of ``x``, ``g``, ``N``, ``i`` and the parameters."""
+        from tvbo.run.runtimes.python import bound
 
-    def render(self, format="yaml", **kwargs) -> str:
-        """Render this coupling in the requested output format.
+        if format.lower() != "python":
+            return bound(self, format)(**kwargs)
+        from sympy import Symbol, lambdify
 
-        Dispatches to `to_yaml`, `report`, or `render_code` depending on `format`.
-
-        Args:
-            format: Output format. `"yaml"` serializes to YAML; `"report"`, `"markdown"`, `"md"`, or `"pdf"` produce a human-readable report; any other value is forwarded to `render_code` to generate backend code.
-            **kwargs: Forwarded to the underlying renderer (e.g. `filepath`).
-
-        Returns:
-            The rendered output as a string.
-        """
-        fmt = format.lower()
-        if fmt == "yaml":
-            return self.to_yaml(filepath=kwargs.get("filepath"))
-        if fmt in ("report", "markdown", "md", "pdf"):
-            report_fmt = "pdf" if fmt == "pdf" else "markdown"
-            return self.report(format=report_fmt, **kwargs)
-        return self.render_code(format=format, **kwargs)
-
-    def render_code(self, format="tvb", model=None, alt_label=None, **kwargs):
-        """Generate backend-specific code for this coupling.
-
-        Args:
-            format: Target backend (case-insensitive). One of `"tvb"`, `"autodiff"`/`"jax"`, `"tvboptim"`/`"tvb-optim"`, or `"python"`.
-            model: The dynamics the coupling acts on, which the TVB and JAX templates read its gathered states from.
-            alt_label: Alternative label accepted for signature compatibility; not used directly by this method.
-            **kwargs: Additional arguments forwarded to the selected template.
-
-        Returns:
-            The formatted, backend-specific source code as a string.
-
-        Raises:
-            ValueError: If `format` is not a supported backend.
-        """
-        from tvbo.generate import templates
-        from tvbo.generate.formats import refuse_code_in_record
-        from tvbo.generate.printing import templater
-
-        refuse_code_in_record(self, format)
-        coupling = self.fill_post_expression()
-        fmt = format.lower()
-        if fmt == "tvb":
-            rendered_code = templates.lookup.get_template("tvbo-tvb-coupling.py.mako").render(coupling=coupling, model=model)
-
-        elif fmt in ("autodiff", "jax"):
-            template = templates.lookup.get_template("tvbo-jax-coupling.py.mako")
-            rendered_code = template.render(coupling=coupling, model=model, **kwargs)
-
-        elif fmt in ("tvboptim", "tvb-optim"):
-            template = templates.lookup.get_template("tvbo-tvboptim-coupling.py.mako")
-            rendered_code = template.render(coupling=coupling, **kwargs)
-
-        elif fmt == "python":
-            from tvbo.generate.printing.code import render_expression
-
-            rendered_code = render_expression(coupling.equation, format="python")
-
-        else:
-            raise ValueError(f"Unsupported render_code format: {format!r}")
-
-        return templater.format_code(rendered_code)
-
-    def report(
-        self,
-        format: str = "markdown",
-        outputfile: str | None = None,
-        parameters: bool = True,
-        equations=None,
-        inputs=(),
-        reorder: bool = False,
-    ) -> str:
-        """Render a human-readable markdown (or pdf) report for this coupling.
-
-        Includes pre/post expressions, the full assembled coupling equation (``Coupling.equation``), and the parameter table.
-
-        Args:
-            format: ``markdown``/``md`` or ``pdf``.
-            outputfile: Where to write the rendering, if anywhere.
-            parameters: Emit the parameter table. A host report that already glossaries these symbols passes ``False`` — a study's Methods lists them beside the model's, so the table here would repeat rows the reader has just read, uncaptioned and unnumbered.
-            inputs: The model inputs the coupling feeds, which name its equation (:func:`tvbo.report.document.report.coupling_latex`); without them it prints its right-hand side alone.
-            equations: A ``tvbo.report.document.report.Equations`` to number and anchor the coupling equation with. Without one it renders bare, and in a study report that is the only unnumbered equation on the page — the reader can cite every state equation and not the coupling that joins them.
-            reorder: Print the terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.report.document.report.equation_latex`).
-        """
-        from tvbo.generate import templates
-
-        fmt = format.lower()
-        if fmt not in ("markdown", "md", "pdf"):
-            raise ValueError("format must be one of: markdown, md, pdf")
-
-        template = templates.lookup.get_template("tvbo-report-coupling.md.mako")
-        md = template.render(coupling=self, parameters=parameters, equations=equations, inputs=inputs, reorder=reorder)
-
-        if outputfile:
-            if fmt == "pdf":
-                from tvbo.report.document import report as _report
-
-                _report.to_pdf(md, outputfile)
-            else:
-                with open(outputfile, "w", encoding="utf-8") as f:
-                    f.write(md)
-        return md
-
-    def generate_report(self, format: str = "markdown", outputfile: str | None = None) -> str:
-        """Backward-compatible alias for :meth:`report`."""
-        return self.report(format=format, outputfile=outputfile)
-
-    def execute(self, format="tvb", alt_label=None, **kwargs):
-        """Render, execute, and instantiate this coupling for a backend.
-
-        Renders the coupling code via `render_code`, executes it, and returns the resulting runtime object.
-
-        Args:
-            format: Target backend. `"tvb"` returns an instantiated TVB coupling object; `"tvboptim"`/`"tvb-optim"` returns an instantiated tvboptim coupling class; `"python"` returns a `sympy.lambdify`-based callable for the coupling equation.
-            alt_label: Alternative name to instantiate the coupling under (TVB backend only).
-            **kwargs: Constructor arguments forwarded to the instantiated coupling object.
-
-        Returns:
-            The instantiated backend coupling object, or a callable for the `"python"` format.
-        """
-        from tvbo.generate.printing import templater
-
-        fmt = format.lower()
-        if fmt == "tvb":
-            local_vars = {}
-            exec(self.render_code(alt_label=alt_label), templater.exec_globals, local_vars)
-            return local_vars[self.name if not alt_label else alt_label](**kwargs)
-
-        if fmt in ("tvboptim", "tvb-optim"):
-            namespace = {}
-            exec(self.render_code(format="tvboptim"), namespace)
-            return namespace[self.name](**kwargs)
-
-        if fmt == "python":
-            from sympy import Symbol, lambdify
-
-            return lambdify(
-                [Symbol("x"), Symbol("g"), Symbol("N"), Symbol("i")] + [Symbol(p) for p in self.parameters],
-                self.equation,
-            )
+        return lambdify([Symbol(name) for name in ("x", "g", "N", "i", *self.parameters)], self.equation)
 
     @property
     def ontoclass(self):

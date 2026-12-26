@@ -2,47 +2,9 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 
-"""PyRates Integration Module.
+"""A model or a network as a PyRates circuit, and back.
 
-Provides modular conversion between TVBO Dynamics/Network models and PyRates YAML format.
-
-PyRates uses a YAML-based template system with:
-- OperatorTemplate: Contains equations and variables (dynamics)
-- NodeTemplate: Contains one or more operators (node)
-- EdgeTemplate: Defines edge operators (coupling)
-- CircuitTemplate: Contains nodes and edges (network)
-
-TVBO Templates (modular):
-- tvbo-pyrates-model.yaml.mako: OperatorTemplate only (dynamics)
-- tvbo-pyrates-network.yaml.mako: NodeTemplate + CircuitTemplate (topology)
-- tvbo-pyrates-experiment.yaml.mako: Complete runnable YAML (model + network)
-
-Example:
--------
->>> from tvbo import Dynamics
->>> model = Dynamics(name="JansenRitModel")
->>>
->>> # Export model only (OperatorTemplate)
->>> operator_yaml = to_pyrates_model_yaml(model)
->>>
->>> # Export network only (Node + Circuit)
->>> network_yaml = to_pyrates_network_yaml(model)
->>>
->>> # Export complete experiment (ready to run)
->>> experiment_yaml = model.to_yaml(format="pyrates")
->>> model.to_yaml(format="pyrates", filepath="mymodel.yaml")
->>>
->>> # Load a PyRates model
->>> model = Dynamics.from_pyrates("mymodel.yaml")
->>>
->>> # Export a Network (circuit) to PyRates
->>> from tvbo.specify.datamodel import Network
->>> network = Network(connectome)
->>> network.to_yaml(format="pyrates", filepath="circuit.yaml")
-
-References:
-----------
-- PyRates documentation: https://pyrates.readthedocs.io/
+A circuit is PyRates' own YAML: an `OperatorTemplate` per model (`operator_template`), a node per population and the `CircuitTemplate` that joins them (`to_pyrates_yaml_string`). `circuit_yaml` writes the circuit of an experiment; `from_pyrates_yaml` and `from_pyrates_yaml_all` read operators back as models.
 """
 
 from __future__ import annotations
@@ -240,9 +202,9 @@ def operator_template(
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
     from tvbo.generate.printing.code import refuse_declared_names
-    from tvbo.generate.printing.templater import time_dependent_equations
     from tvbo.specify.elaboration.starts import baked_opening
     from tvbo.specify.elaboration.values import initial_value, parameter_number
+    from tvbo.specify.equations.dependencies import time_dependent_equations
     from tvbo.specify.equations.text import sympify as tvbo_sympify
 
     repl = pyrates_names(model, fortran)
@@ -476,81 +438,9 @@ def driven_input(name: str) -> str:
     return f"{name}_driven"
 
 
-def to_pyrates_model_yaml(dynamics: Dynamics, filepath: str | None = None) -> str:
-    """Export a Dynamics model to PyRates OperatorTemplate YAML (model only).
-
-    This generates ONLY the OperatorTemplate (dynamics/equations).
-    Use to_pyrates_network_yaml for topology, or to_pyrates_yaml_string for complete.
-
-    Parameters
-    ----------
-    dynamics : Dynamics
-        TVBO Dynamics model to export.
-    filepath : str, optional
-        Path to write the YAML file. If None, returns the YAML string.
-
-    Returns:
-    -------
-    str
-        YAML string (or filepath if written to file).
-    """
-    from tvbo.generate import templates
-
-    template = templates.lookup.get_template("tvbo-pyrates-model.yaml.mako")
-    yaml_str = str(template.render(model=dynamics))
-
-    if filepath:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(yaml_str)
-        return filepath
-
-    return yaml_str
-
-
-def to_pyrates_network_yaml(
-    dynamics: Dynamics | None = None,
-    network: Network | None = None,
-    filepath: str | None = None,
-) -> str:
-    """Export to PyRates NodeTemplate + CircuitTemplate YAML (network topology only).
-
-    This generates ONLY the network structure (nodes, edges, circuit).
-    Operators are referenced but not defined.
-
-    Parameters
-    ----------
-    dynamics : Dynamics, optional
-        TVBO Dynamics model for single-node circuit.
-    network : Network, optional
-        TVBO Network for multi-node circuit.
-    filepath : str, optional
-        Path to write the YAML file. If None, returns the YAML string.
-
-    Returns:
-    -------
-    str
-        YAML string (or filepath if written to file).
-    """
-    from tvbo.generate import templates
-    from tvbo.generate.backends.base import refuse_declared_delays
-
-    refuse_shared_circuit_labels(network)
-    refuse_declared_delays(network, "pyrates-yaml", delayed=True)
-    template = templates.lookup.get_template("tvbo-pyrates-network.yaml.mako")
-    yaml_str = str(template.render(model=dynamics, network=network))
-
-    if filepath:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(yaml_str)
-        return filepath
-
-    return yaml_str
-
-
 def to_pyrates_yaml_string(
     dynamics: Dynamics | dict[str, Dynamics] | None = None,
     network: Network | None = None,
-    filepath: str | None = None,
     fortran: bool = False,
     seed: int | None = 0,
     edges: bool = True,
@@ -566,8 +456,6 @@ def to_pyrates_yaml_string(
         TVBO Dynamics model for single-node experiment, or a dictionary of dynamics models keyed by name for heterogeneous networks.
     network : Network, optional
         TVBO Network for multi-node experiment.
-    filepath : str, optional
-        Path to write the YAML file. If None, returns the YAML string.
     fortran : bool, optional
         Whether the YAML is compiled by PyRates's Fortran backend, which the AUTO-07p continuation uses; its operators then rename the symbols that differ only in case (`pyrates_names`).
     seed : int or None, optional
@@ -580,7 +468,7 @@ def to_pyrates_yaml_string(
     Returns:
     -------
     str
-        YAML string (or filepath if written to file).
+        The YAML of the circuit.
     """
     from tvbo.generate import templates
     from tvbo.generate.backends.base import refuse_declared_delays
@@ -600,7 +488,7 @@ def to_pyrates_yaml_string(
     template = templates.lookup.get_template("tvbo-pyrates-experiment.yaml.mako")
 
     heterogeneous = isinstance(dynamics, dict)
-    yaml_str = str(
+    return str(
         template.render(
             model=None if heterogeneous else dynamics,
             network=network,
@@ -613,23 +501,24 @@ def to_pyrates_yaml_string(
         )
     )
 
-    if filepath:
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(yaml_str)
-        return filepath
 
-    return yaml_str
+def circuit_yaml(experiment, edges: bool = True) -> str:
+    """The circuit of the elaborated *experiment*, its stimuli written into the models, on the draw of its seed and on its clock. The PyRates script passes *edges* False, since it joins the nodes from the matrices itself."""
+    from tvbo.specify.elaboration.nodes import dynamics_library
+    from tvbo.specify.elaboration.stimuli import write_out_stimuli
+    from tvbo.specify.elaboration.values import run_seed
+
+    experiment = write_out_stimuli(experiment)
+    return to_pyrates_yaml_string(
+        dynamics=experiment.dynamics if experiment.network is None else dynamics_library(experiment),
+        network=experiment.network,
+        seed=run_seed(experiment),
+        time_unit=experiment._clock(),
+        edges=edges,
+    )
 
 
 # Alias for backward compatibility
-def network_to_pyrates_yaml_string(network: Network, filepath: str | None = None) -> str:
-    """Export a TVBO Network to complete PyRates experiment YAML.
-
-    Alias for to_pyrates_yaml_string(network=network, filepath=filepath).
-    """
-    return to_pyrates_yaml_string(network=network, filepath=filepath)
-
-
 def _pyrates_to_python_expr(expr: str) -> str:
     """Convert PyRates expression syntax to Python/sympy compatible syntax.
 

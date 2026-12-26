@@ -48,13 +48,13 @@ def _fic(n_iter=6, budget=None, save_every=None):
 
 
 def test_absent_a_budget_the_loop_renders_no_stopping_machinery():
-    code = _fic().render_code("tvboptim")
+    code = _fic().render("tvboptim")
     for token in _STOP_TOKENS:
         assert token not in code, token
 
 
 def test_a_declared_budget_renders_the_stop():
-    code = _fic(budget=900.0).render_code("tvboptim")
+    code = _fic(budget=900.0).render("tvboptim")
     assert "_halted" in code and "900.0" in code
 
 
@@ -64,7 +64,7 @@ def test_the_report_prints_a_declared_budget():
 
 
 def test_the_stopping_iteration_is_read_off_the_loop_carry():
-    code = _fic(budget=900.0).render_code("tvboptim")
+    code = _fic(budget=900.0).render("tvboptim")
     after_scan = code[code.index("_fic_tuning_core(") : code.index("def _fic_tuning_core_impl(")]
     assert '_ls_final["_halted_at"]' in after_scan
     assert ">= 900.0" not in after_scan
@@ -78,7 +78,7 @@ def _run_function(code, algorithm):
 
 def test_the_clock_reads_after_the_simulation_and_every_update_target_and_recorded_value():
     """FIC-EIB updates `wLRE` and `wFFI` and, through its included FIC, `J_i`: the read of the clock takes the sum of the iteration's simulation output, of each of them and of every recorded value, so it follows all of them."""
-    code = SimulationExperiment.from_file(str(_EXP)).render_code("tvboptim")
+    code = SimulationExperiment.from_file(str(_EXP)).render("tvboptim")
     core = code[code.index("def _fic_eib_tuning_core_impl(") :]
     listed = core[core.index("_computed = [") + len("_computed = [") : core.index("]", core.index("_computed = ["))]
     assert [x.strip() for x in listed.split(",") if x.strip()] == [
@@ -103,14 +103,14 @@ def test_a_paused_clock_leaves_the_paused_seconds_out(monkeypatch):
 
 def test_the_clock_is_paused_around_the_diagnostic_simulation_of_each_stage_once_it_is_traced():
     """The paused call compiles and runs the simulation the line before it traced, the tracing counted as the algorithm's work."""
-    lines = [line.strip() for line in _run_function(_fic().render_code("tvboptim"), "fic").splitlines()]
+    lines = [line.strip() for line in _run_function(_fic().render("tvboptim"), "fic").splitlines()]
     paused = next(i for i, line in enumerate(lines) if line.startswith("with _fic_clock.paused():"))
     assert lines[paused - 1] == "model_fn.trace(state)"
     assert lines[paused + 1] == "pre_tuning = jax.block_until_ready(model_fn(state))"
 
 
 def test_a_loop_its_caller_batches_keeps_no_wall_time_track():
-    run = _run_function(_fic().render_code("tvboptim"), "fic")
+    run = _run_function(_fic().render("tvboptim"), "fic")
     assert run.count('result_history["wall_time"]') == 1
     assert re.search(r"if not raw:\n\s+result_history\[\"wall_time\"\] = ", run)
 

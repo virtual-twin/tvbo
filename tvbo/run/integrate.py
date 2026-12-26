@@ -73,7 +73,7 @@ def record_explorations(experiment, duration=None, dt=None) -> dict:
 
 def step_grid(settle: float, duration: float, dt: float) -> np.ndarray:
     """The times a run records, *dt* apart from ``-settle`` to *duration*, both ends included, so the settle ends at 0 and the window after it holds the ``duration / dt`` samples every other tool records."""
-    from tvbo.specify.elaboration.observation_sampling import tvb_iround
+    from tvbo.specify.elaboration.observations import tvb_iround
 
     return dt * np.arange(-tvb_iround(settle / dt), tvb_iround(duration / dt) + 1)
 

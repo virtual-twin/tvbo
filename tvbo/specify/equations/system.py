@@ -43,7 +43,7 @@ class SymbolicSystem:
 
     Built for a model by [`Dynamics.symbolic_system`](../behaviour/dynamics.qmd#symbolic_system), which keeps one per model; construct it directly only to work against a model that does not.
 
-    Before this layer existed each caller re-derived from metadata: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and every `render_code` and `generate_report` parsed all 27 again because nothing was kept.
+    Before this layer existed each caller re-derived from metadata: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and every `render` and `report` parsed all 27 again because nothing was kept.
     """
 
     _GROUP_COLLECTIONS = {
@@ -109,7 +109,7 @@ class SymbolicSystem:
 
         Both public views — [`get_equations`](../behaviour/dynamics.qmd#get_equations) and [`view`](#tvbo.specify.equations.system.SymbolicSystem.view) — are projections of this, as is the function-body table the inliner consumes.
 
-        The cache is discarded whole whenever [`_inputs`](#tvbo.specify.equations.system.SymbolicSystem) changes, which is what makes it safe on a mutable model. Rendering is a query — no path from `render_code` writes to the model — so no consumer can invalidate it mid-use.
+        The cache is discarded whole whenever [`_inputs`](#tvbo.specify.equations.system.SymbolicSystem) changes, which is what makes it safe on a mutable model. Rendering is a query — no path from `render` writes to the model — so no consumer can invalidate it mid-use.
 
         Args:
             notation: `"symbol"` binds variables to `Symbol(name)`; `"function"` binds them to `Function(name)(t)`.

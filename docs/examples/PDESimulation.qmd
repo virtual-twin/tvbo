@@ -503,7 +503,7 @@ Meshes are read by `tvbo.specify.sources.mesh_io.read_mesh`, the same reader the
 The PDE backend generates a self-contained solver from the YAML specification:
 
 ```python
-code = exp.render_code("pde")
+code = exp.render("pde")
 print(code[:500])
 ```
 

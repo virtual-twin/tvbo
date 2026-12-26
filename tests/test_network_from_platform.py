@@ -137,34 +137,34 @@ def test_an_archived_network_listed_beside_the_one_that_replaced_it_is_left_out(
 
 
 def test_the_platform_listing_leaves_archived_networks_out(monkeypatch):
-    """``list_platform_networks`` lists no network the BIDS rename archived, whether the platform lists it by its stem or by its ``bids_filename`` under another id (register AR1-a), and lists nothing when the platform lists archived networks alone and nothing was asked for."""
+    """``list_platform`` lists no network the BIDS rename archived, whether the platform lists it by its stem or by its ``bids_filename`` under another id (register AR1-a), and lists nothing when the platform lists archived networks alone and nothing was asked for."""
     by_stem, by_file = list(ARCHIVED)[:2]
     platform = _Platform(monkeypatch, [by_stem, "42", HCPMMP1], _sidecar(HCPMMP1), {"42": f"{by_file}.h5"})
-    assert [entry["id"] for entry in Network.list_platform_networks(base_url=BASE_URL)] == [HCPMMP1]
+    assert [entry["id"] for entry in Network.list_platform(base_url=BASE_URL)] == [HCPMMP1]
     platform.listed = [by_stem, "42"]
-    assert Network.list_platform_networks(base_url=BASE_URL) == []
+    assert Network.list_platform(base_url=BASE_URL) == []
     assert platform.asked == [API, API]
 
 
 def test_a_query_the_platform_answers_with_archived_networks_alone_is_refused(monkeypatch):
-    """Asked for an atlas, ``list_platform_networks`` refuses a listing of archived networks alone, by stem or by file name, with the sentence a lookup of each one's stem gets, as ``from_platform`` does."""
+    """Asked for an atlas, ``list_platform`` refuses a listing of archived networks alone, by stem or by file name, with the sentence a lookup of each one's stem gets, as ``from_platform`` does."""
     by_stem, by_file = list(ARCHIVED)[:2]
     _Platform(monkeypatch, [by_stem, "42"], _sidecar(HCPMMP1), {"42": f"{by_file}.h5"})
     with pytest.raises(ValueError) as refused:
-        Network.list_platform_networks(base_url=BASE_URL, atlas="any")
+        Network.list_platform(base_url=BASE_URL, atlas="any")
     assert str(refused.value) == f"{_refusal(by_stem)} {_refusal(by_file)}"
 
 
 @pytest.mark.parametrize("spelling", ["Schaefer1000", "hcpmmp1ordered"])
 def test_an_older_spelling_of_archived_networks_is_refused_before_the_platform_is_asked(monkeypatch, tmp_path, spelling):
-    """``from_platform`` and ``list_platform_networks`` read an atlas as ``from_db`` reads one, so an older spelling that names archived networks gets ``from_db``'s refusal, and the platform is not asked."""
+    """``from_platform`` and ``list_platform`` read an atlas as ``from_db`` reads one, so an older spelling that names archived networks gets ``from_db``'s refusal, and the platform is not asked."""
     platform = _Platform(monkeypatch, [HCPMMP1], _sidecar(HCPMMP1))
     with pytest.raises(ValueError) as from_platform:
         Network.from_platform(atlas=spelling, base_url=BASE_URL, cache_dir=tmp_path / "cache")
     with pytest.raises(ValueError) as from_db_rec:
         Network.from_db(atlas=spelling, rec="dTOR")
     with pytest.raises(ValueError) as listed:
-        Network.list_platform_networks(base_url=BASE_URL, atlas=spelling)
+        Network.list_platform(base_url=BASE_URL, atlas=spelling)
     with pytest.raises(ValueError) as from_db:
         Network.from_db(atlas=spelling)
     assert str(from_platform.value) == str(from_db_rec.value)

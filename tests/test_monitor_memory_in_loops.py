@@ -27,7 +27,7 @@ def _render(kernel_duration=None, bold=None):
     with loading_from(_FIC_EIB) as source:
         experiment = SimulationExperiment.from_dict(data)
         experiment._source_file = source
-    return experiment.render_code("tvboptim")
+    return experiment.render("tvboptim")
 
 
 def _guards(code):

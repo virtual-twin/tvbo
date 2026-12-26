@@ -41,7 +41,7 @@ def compile_cuda(experiment: SimulationExperiment) -> tuple[Any, Any]:
             "PyCUDA not installed. Install with: pip install 'tvbo[pycuda]'\nNote: Requires NVIDIA GPU and CUDA toolkit."
         ) from exc
 
-    cuda_source = experiment.render_code("cuda")
+    cuda_source = experiment.render("cuda")
     module = SourceModule(cuda_source, no_extern_c=True)
 
     # The kernel is named for the model it integrates, which is what the template renders.

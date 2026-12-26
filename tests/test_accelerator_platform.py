@@ -63,7 +63,7 @@ def _render(tmp_path, execution_block):
     path.write_text(spec)
     exp = SimulationExperiment.from_file(str(path))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 @pytest.mark.parametrize("accelerator,platform", [("cpu", "cpu"), ("gpu", "cuda,cpu"), ("tpu", "tpu,cpu")])

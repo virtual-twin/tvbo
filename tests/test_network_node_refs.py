@@ -115,6 +115,6 @@ def test_host_pipeline_callable_invocation_uses_the_node_constant_not_the_litera
             }
         },
     )
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "positions=_network_node_positions" in code
     assert "positions='network.positions'" not in code and 'positions="network.positions"' not in code

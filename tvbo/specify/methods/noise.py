@@ -136,35 +136,3 @@ class NoiseMethods(Pytree):
         from tvbo.specify.elaboration.noise import noise_sigma
 
         return noise_sigma(self)
-
-    def render_code(self, format="tvb"):
-        """Render the noise as source code for the requested backend.
-
-        Args:
-            format: Target backend; `"tvb"` selects the TVB template, while `"autodiff"` or `"jax"` selects the JAX template.
-
-        Returns:
-            The rendered source code as a string.
-        """
-        from tvbo.generate import templates
-        from tvbo.generate.formats import refuse_code_in_record
-
-        refuse_code_in_record(self, format)
-        name = "tvbo-tvb-noise.py.mako" if format == "tvb" else "jax-noise.py.mako"
-        return templates.lookup.get_template(name).render(noise=self)
-
-    def execute(self, format="tvb"):
-        """Render, execute, and return the backend's noise class.
-
-        Args:
-            format: Target backend passed through to code generation.
-
-        Returns:
-            The executed backend noise object.
-        """
-        from tvbo.generate.printing import templater
-
-        local_vars = {}
-        exec(self.render_code(format=format), templater.exec_globals, local_vars)
-        self._tvb = local_vars["Noise"]
-        return self._tvb

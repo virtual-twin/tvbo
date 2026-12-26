@@ -23,24 +23,24 @@ exp = SimulationExperiment(dynamics=model)
 ### JAX
 
 ```{python}
-print(exp.render_code('jax'))
+print(exp.render('jax'))
 ```
 
 ### Python (SciPy)
 
 ```{python}
-print(model.render_code('python'))
+print(model.render('python'))
 ```
 
 ### Julia
 
 ```{python}
-print(model.render_code('julia'))
+print(model.render('julia'))
 ```
 
 ## All Code Generation Targets
 
-### From `Dynamics.render_code(format)`
+### From `Dynamics.render(format)`
 
 | Format | Output |
 |--------|--------|
@@ -52,7 +52,7 @@ print(model.render_code('julia'))
 | `'bifurcation-numcont'` / `'bifurcation-auto7p'` | AUTO-07p model (Fortran) |
 | `'pde-fem'` | scikit-fem PDE solver |
 
-### From `SimulationExperiment.render_code(format)`
+### From `SimulationExperiment.render(format)`
 
 | Format | Output |
 |--------|--------|
@@ -93,7 +93,7 @@ Generate formatted documentation of a model:
 
 ```{python}
 from IPython.display import Markdown
-report = model.generate_report(format="markdown")
+report = model.report(format="markdown")
 Markdown(report)
 ```
 

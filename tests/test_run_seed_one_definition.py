@@ -44,9 +44,9 @@ def test_the_tvboptim_render_keys_its_run_with_run_seed(execution):
     from tvbo.specify.elaboration.values import run_seed
 
     experiment = _experiment(execution)
-    assert set(KEY.findall(experiment.render_code("tvboptim"))) == {str(run_seed(experiment))}
+    assert set(KEY.findall(experiment.render("tvboptim"))) == {str(run_seed(experiment))}
 
 
 def test_the_tvboptim_render_takes_its_seed_from_the_context():
     """Handed another seed, the render emits that one: the template reads the value it is given and resolves none of its own."""
-    assert set(KEY.findall(_experiment({"random_seed": 11}).render_code("tvboptim", random_seed=5))) == {"5"}
+    assert set(KEY.findall(_experiment({"random_seed": 11}).render("tvboptim", random_seed=5))) == {"5"}

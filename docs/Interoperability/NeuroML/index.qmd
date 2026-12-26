@@ -68,7 +68,7 @@ model = Dynamics.from_db("FitzHughNagumo")
 
 # Render as LEMS XML string
 adapter = NeuroMLAdapter(model)
-xml = adapter.render_code()
+xml = adapter.render()
 print(xml)
 ```
 
@@ -80,7 +80,6 @@ from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
 
 exp = SimulationExperiment.from_db("Schirner2023_MultiscaleBNM_DM")
 
-# Unified render() entry point (same as render_code("lems"))
 xml = exp.render("lems")
 
 # Or access the adapter directly for more control
@@ -145,7 +144,7 @@ SimulationExperiment (TVBO YAML)
       ▼        ▼
 NeuroMLAdapter
       │
-      ├── render_code()        → monolithic self-contained LEMS file
+      ├── render()        → monolithic self-contained LEMS file
       ├── render_dynamics()    → ComponentType definitions only
       ├── render_network()     → Network (optionally includes dynamics file)
       ├── render_simulation()  → Simulation block (optionally includes network file)

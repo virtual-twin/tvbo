@@ -66,7 +66,7 @@ def test_experiment_with_no_functions_merges_and_renders(tmp_path):
     assert isinstance(functions, dict), "merged functions must be a plain dict"
     assert "strided_hrf" in functions and "hrf_kernel" in functions
 
-    code = e.render_code(format="tvboptim")
+    code = e.render(format="tvboptim")
     import ast
 
     ast.parse(code)

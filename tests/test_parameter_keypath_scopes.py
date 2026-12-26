@@ -166,7 +166,7 @@ def _render(tmp_path, ramp_param):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def test_a_noise_scoped_ramp_reaches_the_noise_amplitude(tmp_path):

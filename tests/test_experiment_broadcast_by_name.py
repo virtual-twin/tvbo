@@ -161,7 +161,7 @@ def followed():
 @pytest.fixture(scope="module")
 def code():
     """The tvboptim code :data:`SPEC` renders, without whitespace."""
-    return "".join(_experiment().render_code("tvboptim").split())
+    return "".join(_experiment().render("tvboptim").split())
 
 
 def _cauchy(freqs, f0):
@@ -220,7 +220,7 @@ def _with(functions="", observations=""):
 )
 def test_a_copy_whose_name_another_function_goes_by_is_refused_by_name(functions, observations, name):
     with pytest.raises(ValueError, match=f"named {name!r}"):
-        _experiment(_with(functions, observations)).render_code("tvboptim")
+        _experiment(_with(functions, observations)).render("tvboptim")
 
 
 def test_a_function_is_laid_at_each_call_on_the_axes_of_that_call_only(code):
@@ -330,7 +330,7 @@ def test_an_equation_with_an_operand_of_unknown_axes_beside_a_known_one_is_left_
     )
     experiment = _experiment(spec)
     assert "columns" not in observation_dims(experiment)
-    code = "".join(experiment.render_code("tvboptim").split())
+    code = "".join(experiment.render("tvboptim").split())
     assert "obs.columns=freqs-jnp.outer(level,1)" in code
 
 

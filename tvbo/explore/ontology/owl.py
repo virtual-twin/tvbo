@@ -361,36 +361,6 @@ def search_class(
     return tvbo_classes
 
 
-def search_in_model(
-    search_str, model: owlready2.ThingClass, wildcards=True
-) -> owlready2.ThingClass | list[owlready2.ThingClass] | None:
-    """Search a model's descendant classes by label or definition for a search string.
-
-    Args:
-        search_str: The text to search for.
-        model: The TVB model to search within, or its label string.
-        wildcards: If True, wrap `search_str` in `*` wildcards; otherwise append the model's suffix to the search string.
-
-    Returns:
-        The single matching class when exactly one is found, `None` when none match, or the list of matching classes otherwise.
-    """
-    if isinstance(model, str):
-        model = get_model(model)
-    if wildcards:
-        search_str = f"*{search_str}*"  # add wildcards
-    else:
-        search_str = f"{search_str}{get_model_suffix(model)}"
-    label_search_result = list(onto.search(label=search_str, _case_sensitive=False))
-    def_search = list(onto.search(definition=search_str, _case_sensitive=False))
-    search = def_search + label_search_result
-    overlap = intersection(list(model.descendants(include_self=False)), search)
-    if len(overlap) == 1:
-        return overlap[0]
-    elif len(overlap) == 0:
-        return None
-    return overlap
-
-
 def get_type(c: owlready2.ThingClass) -> owlready2.ThingClass:
     """Retrieves the type of a TVB class for a given entity.
 

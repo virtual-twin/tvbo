@@ -65,7 +65,7 @@ def _container(result, tmp_path):
 
 
 def test_a_declared_interval_reaches_a_single_stage_fit():
-    code = _rww(save_every=3).render_code("tvboptim")
+    code = _rww(save_every=3).render("tvboptim")
     call = code[code.index("fitted_params, fitting_data = run_optimization(") :]
     assert "save_every=3," in call[: call.index(")\n")]
 
@@ -74,22 +74,22 @@ def test_a_declared_interval_reaches_every_stage_of_a_staged_fit():
     exp = _rww(stages=2)
     first, second = exp.optimizations["fc_fitting"].stages
     first.save_every, second.save_every = 3, None
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     stage_fn = {name: code[code.index(f"def run_stage_{name}(") :].split("\ndef ")[0] for name in (first.name, second.name)}
     assert "save_every=3," in stage_fn[first.name]
     assert "save_every" not in stage_fn[second.name]
 
 
 def test_a_declared_interval_reaches_a_multi_start_fit():
-    declared = _rww(save_every=3, starts={"repetitions": 2}).render_code("tvboptim")
-    absent = _rww(starts={"repetitions": 2}).render_code("tvboptim")
+    declared = _rww(save_every=3, starts={"repetitions": 2}).render("tvboptim")
+    absent = _rww(starts={"repetitions": 2}).render("tvboptim")
     assert "save_every=3," in declared and "save_every=_smart_interval(_max_steps)," not in declared
     assert "save_every=_smart_interval(_max_steps)," in absent
 
 
 def test_a_declared_interval_is_the_default_of_the_algorithms_run_time_keyword():
-    declared = _fic(save_every=5).render_code("tvboptim")
-    absent = _fic().render_code("tvboptim")
+    declared = _fic(save_every=5).render("tvboptim")
+    absent = _fic().render("tvboptim")
     assert 'kwargs.get("save_every", 5)' in declared and "iterations=_iterations" in declared
     assert 'kwargs.get("save_every", None)' in absent and "iterations=_iterations" not in absent
 
@@ -103,10 +103,10 @@ def _staged(exp):
 
 
 def test_a_declared_interval_reaches_every_stage_of_a_staged_algorithm():
-    code = _staged(_fic(save_every=5)).render_code("tvboptim")
+    code = _staged(_fic(save_every=5)).render("tvboptim")
     staged = code[code.index("for _si, _sd in enumerate(_stage_defs):") :]
     assert 'kwargs.get("save_every", 5)' in staged[: staged.index("_stage_state = algo_result.state")]
-    absent = _staged(_fic()).render_code("tvboptim")
+    absent = _staged(_fic()).render("tvboptim")
     staged = absent[absent.index("for _si, _sd in enumerate(_stage_defs):") :]
     assert "save_every" not in staged[: staged.index("_stage_state = algo_result.state")]
 

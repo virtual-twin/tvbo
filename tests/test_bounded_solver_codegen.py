@@ -2,7 +2,7 @@
 
 A ``domain`` with ``enforce: clamp`` and a finite bound is the sole signal that the integrator should hard-clip the trajectory. Absent that, the generated tvboptim code must neither import nor use ``BoundedSolver``: a bare descriptive ``domain`` (``enforce: none``, the default) states bounds as metadata but never constrains integration, so wrapping the solver would silently change the dynamics. A stray import is not merely cosmetic here — it advertises clamping the code does not do.
 
-Both codegen paths are checked: the experiment template (the production path taken by ``render_code('tvboptim')``) and the standalone solver template (the component/sim path).
+Both codegen paths are checked: the experiment template (the production path taken by ``render('tvboptim')``) and the standalone solver template (the component/sim path).
 """
 
 import pytest
@@ -65,7 +65,7 @@ def _render(tmp_path, domain_line):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    experiment_code = exp.render_code("tvboptim")
+    experiment_code = exp.render("tvboptim")
     solver_code = lookup.get_template("tvbo-tvboptim-solver.py.mako").render(experiment=exp)
     return experiment_code, solver_code
 

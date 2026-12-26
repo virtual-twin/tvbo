@@ -260,8 +260,8 @@ observations_dict = {n: o for n, o in experiment.observations.items()
 network_observation_names, observation_names = get_observation_refs(observations_dict)
 
 ## The class the dfun template emits, read from the one declaration so they cannot differ.
-from tvbo.generate.printing.templater import entry_point_name
-dynamics_class = entry_point_name(model, 'tvboptim')
+from tvbo.generate.parts import entry
+dynamics_class = entry(model, 'tvboptim')
 
 from tvbo.specify.elaboration.values import initial_value as _initial_value
 
@@ -527,7 +527,7 @@ if has_optimization:
 # Split experiment.observations into raw vs derived views based on
 # whether each Observation's `source` references another observation
 # in the same experiment.
-from tvbo.generate.printing.templater import canonical_observation_ref as _canonical_observation_ref, is_derived as _is_derived
+from tvbo.specify.elaboration.observations import canonical_observation_ref as _canonical_observation_ref, is_derived as _is_derived
 _all_observations = dict(experiment.observations) if experiment.observations else {}
 # Analysis observations operate on the solve/loss (gradient, finite-difference,
 # Lyapunov, ...) — handled by a dedicated path, not the raw/derived pipelines.

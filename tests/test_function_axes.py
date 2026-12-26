@@ -350,7 +350,7 @@ def test_each_step_reads_what_it_binds_and_a_transform_after_the_pipeline_leaves
     assert "x_q" not in dims
     assert dims["doubled_mean"] == ("node",)
     assert dims["lyap_declared_xi"] == ("node",)
-    assert "_row_sum = jnp.sum(_plv, axis=1)" in experiment.render_code("tvboptim")
+    assert "_row_sum = jnp.sum(_plv, axis=1)" in experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(

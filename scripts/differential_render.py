@@ -77,7 +77,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
     formats = _experiment_formats()
 
     def experiment_file(path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: SimulationExperiment.from_file(str(path)).render_code(format=fmt)
+        return lambda: SimulationExperiment.from_file(str(path)).render(format=fmt)
 
     for root, kind in ((database_path / "experiments", "experiment"), (tree / "docs", "docs")):
         for path in sorted(root.rglob("*.yaml")):
@@ -88,7 +88,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
                 yield recipe, fmt, experiment_file(path, fmt)
 
     def study_experiment(path: Path, experiment_id, fmt: str) -> Callable[[], str]:
-        return lambda: SimulationStudy.from_file(str(path)).get_experiment(experiment_id).render_code(format=fmt)
+        return lambda: SimulationStudy.from_file(str(path)).get_experiment(experiment_id).render(format=fmt)
 
     for path in sorted((database_path / "studies").glob("*.yaml")):
         try:
@@ -101,14 +101,14 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
                 yield f"study/{path.stem}/{experiment_id}", fmt, study_experiment(path, experiment_id, fmt)
 
     def model_alone(path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: Dynamics.from_file(path).render_code(format=fmt)
+        return lambda: Dynamics.from_file(path).render(format=fmt)
 
     def model_wrapped(path: Path, network: dict | None, fmt: str) -> Callable[[], str]:
         def render() -> str:
             recipe = {"dynamics": _document(path)}
             if network is not None:
                 recipe["network"] = network
-            return SimulationExperiment.from_dict(recipe).render_code(format=fmt)
+            return SimulationExperiment.from_dict(recipe).render(format=fmt)
 
         return render
 
@@ -125,7 +125,7 @@ def _cases() -> Iterator[tuple[str, str, Callable[[], str]]]:
     import tvbo
 
     def component(cls, path: Path, fmt: str) -> Callable[[], str]:
-        return lambda: cls.from_file(path).render_code(format=fmt)
+        return lambda: cls.from_file(path).render(format=fmt)
 
     for folder, class_name in (
         ("coupling_functions", "Coupling"),

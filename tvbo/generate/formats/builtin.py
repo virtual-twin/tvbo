@@ -7,8 +7,9 @@ Each renderer is a thin closure ``(experiment, **kwargs) -> str``. Heavy adapter
 
 from __future__ import annotations
 
-from tvbo.generate.formats import ExportFormat, register
-from tvbo.specify.elaboration.integration import integration_window
+from importlib import import_module
+
+from tvbo.generate.formats import ExportFormat, Renderer, register
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
@@ -17,14 +18,10 @@ def _render_yaml(exp, **kw) -> str:
     return exp.to_yaml(filepath=kw.get("filepath"))
 
 
-def _render_pyrates_yaml(exp, **kw) -> str:
-    return exp.to_yaml(filepath=kw.get("filepath"), format="pyrates")
+def _render_pyrates_yaml(exp) -> str:
+    from tvbo.generate.backends.pyrates.circuit import circuit_yaml
 
-
-def _render_pyrates(exp, **kw) -> str:
-    from tvbo.generate.backends.pyrates.adapter import PyRatesAdapter
-
-    return PyRatesAdapter(exp).render_code(**kw)
+    return circuit_yaml(exp)
 
 
 def _render_openminds(exp, outputfile=None, results=None, **kw) -> str:
@@ -53,223 +50,17 @@ def _render_pdf(exp, **kw) -> str:
     return exp.report(format="pdf", **kw) or ""
 
 
-# Code generation (delegates to existing render_code branches via templates)
+# Programs
 
 
-def _codegen_context(exp, backend: str, **kw) -> dict:
-    """The model and coupling every code template renders, resolved once by the adapter.
+def _through(adapter: str, **options) -> Renderer:
+    """The renderer that writes an experiment through *adapter*, a class of `tvbo.generate.backends` given as ``<module>:<class>`` and imported by the first render, with *options* where the caller gives none."""
+    module, name = adapter.split(":")
 
-    ``BaseAdapter`` reads ``network.coupling`` — where a coupling is declared — and names the default. A template deriving its own is a second answer to a question the adapter already answers, and the two drift.
+    def render(exp, **kwargs) -> str:
+        return getattr(import_module(f"tvbo.generate.backends.{module}"), name)(exp).render(**{**options, **kwargs})
 
-    Both callers write the integrator's update step out symbolically, so the integration is checked here too: a method with no closed form reaches the template as an unset ``update_expression`` and fails there on ``'NoneType' object has no attribute 'equation'``, which names neither the method nor the reason.
-    """
-    from tvbo.generate.backends.base import BaseAdapter
-    from tvbo.specify.elaboration.integration import integration_method
-
-    integration = getattr(exp, "integration", None)
-    if integration is not None:
-        if getattr(integration, "update_expression", None) is None:
-            canonical = integration_method(integration.method, strict=False)
-            raise ValueError(
-                f"integration method {integration.method!r} ({canonical or 'a spelling tvbo does not know'}) has no "
-                "symbolic update expression, and this backend renders the update step. Declare a fixed-step method, or "
-                "run it on a backend that supplies its own solver."
-            )
-
-    adapter = BaseAdapter(exp)
-    kw.setdefault("model", exp.dynamics)
-    kw["couplings"] = adapter.get_single_coupling(backend)
-    kw["coupling"] = next(iter(kw["couplings"].values()), None)
-    # The settle plan, resolved once: which window to integrate and which leading part of it is not measurement. A template computing `transient_time + duration` for itself is a second answer to a question the adapter already answers, and that is how TVB and tvboptim came to disagree about what `duration` means.
-    kw.setdefault("settle", integration_window(exp))
-    return kw
-
-
-def _coupling_evaluation(exp) -> str | None:
-    """*exp*'s ``coupling_evaluation`` where it changes the system integrated (`coupling_evaluation_in_effect`), else ``None``."""
-    from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
-    from tvbo.specify.elaboration.nodes import declared_node_count
-
-    return coupling_evaluation_in_effect(getattr(exp, "integration", None), declared_node_count(getattr(exp, "network", None)))
-
-
-def _render_tvb(exp, **kw):
-    """TVB's simulator computes the coupling once per step and hands it to every stage of its integrator's scheme, so a declared ``coupling_evaluation: per_stage`` is refused wherever it would integrate another system (`_coupling_evaluation`)."""
-    from tvbo.generate.templates import lookup
-
-    if _coupling_evaluation(exp) == "per_stage":
-        raise NotImplementedError(
-            f"integration.coupling_evaluation: per_stage re-evaluates the coupling at every stage of {exp.integration.method}, and TVB's simulator "
-            "computes it once per step and holds it across the stages. Run the network on tvboptim, jax or networkdynamics, which honour "
-            "per_stage, or declare per_step."
-        )
-    template = lookup.get_template("tvbo-tvb-SimulationExperiment.py.mako")
-    return template.render(experiment=exp, **_codegen_context(exp, "tvb", **kw))
-
-
-def _render_jax(exp, **kw):
-    """The jax template re-evaluates the coupling at each stage's state under ``coupling_evaluation: per_stage`` (``per_stage_coupling``) and holds the step's under ``per_step``. A delayed coupling reads its sources off the history buffer at the step's delay, which no stage time can shift, so ``per_stage`` over a delayed coupling is refused."""
-    from tvbo.generate.templates import lookup
-    from tvbo.specify.elaboration.observation_sampling import resolve_observation_sampling
-    from tvbo.specify.records import keyed_items
-
-    template = lookup.get_template("tvbo-jax-sim.py.mako")
-    # The same shared resolver the tvboptim runtime uses, so every Python backend agrees.
-    dt = exp.integration.step_size
-    kw.setdefault(
-        "obs_sampling",
-        {
-            name: resolve_observation_sampling(obs, dt)
-            for name, obs in keyed_items(getattr(exp, "observations", None), "observations")
-        },
-    )
-    context = _codegen_context(exp, "jax", **kw)
-    per_stage = _coupling_evaluation(exp) == "per_stage"
-    coupling = context["coupling"]
-    if per_stage and coupling is not None and coupling.delayed and exp.horizon > 1:
-        raise NotImplementedError(
-            f"integration.coupling_evaluation: per_stage re-evaluates the coupling at every stage of {exp.integration.method}, and the jax "
-            f"backend reads the delayed coupling {coupling.name} off its history buffer at the step's delays, which it cannot shift to a stage's time. "
-            "Run the network on tvboptim, which honours per_stage over a delayed coupling, or declare per_step."
-        )
-    context.setdefault("per_stage_coupling", per_stage)
-    context.setdefault("node_labels", [str(label) for label in exp.network.node_labels] if exp.network is not None else [])
-    return template.render(experiment=exp, **context)
-
-
-def _render_tvboptim(exp, **kw):
-    from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
-    from tvbo.generate.backends.tvboptim.utils import refuse_misbound_arguments, refuse_unrenderable_declared_delays
-    from tvbo.generate.templates import lookup
-
-    refuse_unrenderable_declared_delays(exp)
-    refuse_misbound_arguments(exp)
-    template = lookup.get_template("tvbo-tvboptim-experiment.py.mako")
-    adapter = TvboptimAdapter(exp)
-    # Which couplings this experiment has is the adapter's answer, not the template's.
-    kw.setdefault("all_couplings", adapter.resolve_couplings())
-    # And so is the window it integrates: which part settles and which is measured, in time and in steps. See `_codegen_context`, which hands the same answer to the backends that share it.
-    kw.setdefault("settle", integration_window(exp))
-    # And the seed the run draws from (`run_seed`), which the template reads and never resolves itself.
-    kw.setdefault("random_seed", adapter.get_execution_info()["random_seed"])
-    # And the observations a fit evaluates at each saved iterate, with the closure an iterate traces.
-    kw["trajectory_observations"], kw["trajectory_closure"] = adapter.resolve_trajectory_observations()
-    # Resolve network- and dataset-sourced observation pointers once, in Python, and hand the {obs_name: measure} mapping to the template (which only emits code). Both bind at run_experiment time via _bind_network_observations.
-    measures = dict(exp.network_observation_measures)
-    measures.update(exp.dataset_observation_targets)
-    kw.setdefault("network_obs_measures", measures)
-    # Model-side gather (keyed by label, never positional) that aligns a simulated observable to a by_label empirical target's shared nodes in the loss.
-    kw.setdefault("dataset_reconcile_indices", exp.dataset_reconcile_indices())
-    return template.render(experiment=exp, **kw)
-
-
-def _render_pde(exp, **kw):
-    from tvbo.generate.templates import lookup
-
-    template = lookup.get_template("tvbo-pde-fem.py.mako")
-    return template.render(experiment=exp, **kw)
-
-
-def _render_julia(exp, **kw):
-    from tvbo.generate.backends.julia.diffeq import DiffEqAdapter
-
-    return DiffEqAdapter(exp).render_code(**kw)
-
-
-def _render_networkdynamics(exp, **kw):
-    from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
-
-    return NetworkDynamicsAdapter(exp).render_code(**kw)
-
-
-def _render_modelingtoolkit(exp, **kw):
-    from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapter
-
-    return ModelingToolkitAdapter(exp).render_code(**kw)
-
-
-def _render_bifurcationkit(exp, **kw):
-    from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
-
-    return BifurcationKitAdapter(exp).render_code(**kw)
-
-
-def _render_pyrates_bifurcation(exp, **kw):
-    from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
-
-    return PyRatesBifurcationAdapter(exp).render_code(**kw)
-
-
-def _render_numcont(exp, **kw):
-    from tvbo.generate.backends.auto7p.adapter import NumContAdapter
-
-    return NumContAdapter(exp).render_code(**kw)
-
-
-def _render_neuroml(exp, **kw):
-    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
-
-    kw.setdefault("use_standard_types", True)
-    return NeuroMLAdapter(exp).render_code(**kw)
-
-
-def _render_lems(exp, **kw):
-    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
-
-    kw.setdefault("use_standard_types", False)
-    return NeuroMLAdapter(exp).render_code(**kw)
-
-
-def _render_brian2(exp, **kw):
-    from tvbo.generate.backends.brian2.adapter import Brian2Adapter
-
-    return Brian2Adapter(exp).render_code(**kw)
-
-
-def _refuse_time(exp) -> None:
-    """Refuse a model one of whose equations reads the time, a stimulus written into it among them: the derivatives of RateML are given none.
-
-    Raises:
-        NotImplementedError: Such a model, by the equations that read it.
-    """
-    from tvbo.generate.printing.templater import time_dependent_equations
-
-    if reading := time_dependent_equations(exp.dynamics):
-        raise NotImplementedError(
-            f"the rateml backend evaluates a model without the time, which the equations of {', '.join(reading)} in {exp.dynamics.name!r} read. Render it for tvb."
-        )
-
-
-def _render_rateml_python(exp, **kw):
-    from tvbo.generate.backends.base import BaseAdapter
-    from tvbo.generate.templates import lookup
-
-    _refuse_time(exp)
-    template = lookup.get_template("tvbo-rateml-python.py.mako")
-    couplings = BaseAdapter(exp).get_single_coupling("rateml")
-    return template.render(model=exp.dynamics, experiment=exp, couplings=couplings, **kw)
-
-
-def _render_rateml_cuda(exp, **kw):
-    from tvbo.generate.backends.rateml.utils import KERNEL_NAMES
-    from tvbo.generate.formats import _VARIABLES
-    from tvbo.generate.printing.code import _CKeywordsMixin, refuse_declared_names
-    from tvbo.generate.templates import lookup
-    from tvbo.specify.elaboration.nodes import dynamics_library
-
-    _refuse_time(exp)
-    refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)
-    taken = KERNEL_NAMES | {f"d{state}" for state in exp.dynamics.state_variables}
-    refuse_declared_names([exp.dynamics], taken, "a name the CUDA kernel defines itself", _VARIABLES)
-    template = lookup.get_template("tvbo-rateml-cuda.c.mako")
-    return template.render(model=exp.dynamics, experiment=exp, **kw)
-
-
-def _render_rateml_driver(exp, **kw):
-    from tvbo.generate.templates import lookup
-
-    template = lookup.get_template("tvbo-rateml-driver.py.mako")
-    return template.render(model=exp.dynamics, experiment=exp, **kw)
+    return render
 
 
 # Registration
@@ -318,7 +109,7 @@ _BUILTINS = [
         "NeuroML (standard IRI components)",
         ".nml",
         "application/xml",
-        _render_neuroml,
+        _through("neuroml.adapter:NeuroMLAdapter", use_standard_types=True),
         aliases=("nml",),
         language="xml",
         states_method=False,
@@ -328,18 +119,18 @@ _BUILTINS = [
         "LEMS (custom components)",
         ".xml",
         "application/xml",
-        _render_lems,
+        _through("neuroml.adapter:NeuroMLAdapter"),
         language="xml",
         states_method=False,
     ),
     # code: python
-    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python"),
+    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _through("tvb.adapter:TvbAdapter"), language="python"),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
         ".py",
         "text/x-python",
-        _render_tvboptim,
+        _through("tvboptim.adapter:TvboptimAdapter"),
         aliases=("tvb-optim",),
         language="python",
     ),
@@ -348,7 +139,7 @@ _BUILTINS = [
         "JAX Python",
         ".py",
         "text/x-python",
-        _render_jax,
+        _through("jax.adapter:JaxAdapter"),
         aliases=("autodiff",),
         language="python",
     ),
@@ -357,17 +148,19 @@ _BUILTINS = [
         "PDE-FEM Python",
         ".py",
         "text/x-python",
-        _render_pde,
+        _through("pde.adapter:PdeAdapter"),
         aliases=("pde-fem", "pde-python"),
         language="python",
     ),
-    ExportFormat("pyrates", "PyRates Python", ".py", "text/x-python", _render_pyrates, language="python"),
+    ExportFormat(
+        "pyrates", "PyRates Python", ".py", "text/x-python", _through("pyrates.adapter:PyRatesAdapter"), language="python"
+    ),
     ExportFormat(
         "brian2",
         "Brian2 Python (spiking)",
         ".py",
         "text/x-python",
-        _render_brian2,
+        _through("brian2.adapter:Brian2Adapter"),
         aliases=("brian",),
         language="python",
     ),
@@ -377,7 +170,7 @@ _BUILTINS = [
         "Julia (DifferentialEquations.jl)",
         ".jl",
         "text/plain",
-        _render_julia,
+        _through("julia.diffeq:DiffEqAdapter"),
         aliases=("diffeq", "differentialequations"),
         language="julia",
     ),
@@ -386,7 +179,7 @@ _BUILTINS = [
         "NetworkDynamics.jl",
         ".jl",
         "text/plain",
-        _render_networkdynamics,
+        _through("networkdynamics.adapter:NetworkDynamicsAdapter"),
         aliases=("nd", "networkdynamics.jl"),
         language="julia",
     ),
@@ -395,7 +188,7 @@ _BUILTINS = [
         "ModelingToolkit.jl",
         ".jl",
         "text/plain",
-        _render_modelingtoolkit,
+        _through("modelingtoolkit.adapter:ModelingToolkitAdapter"),
         aliases=("mtk", "modelingtoolkit.jl"),
         language="julia",
     ),
@@ -404,7 +197,7 @@ _BUILTINS = [
         "BifurcationKit.jl",
         ".jl",
         "text/plain",
-        _render_bifurcationkit,
+        _through("bifurcationkit.adapter:BifurcationKitAdapter"),
         aliases=("bifurcationkit.jl", "bifurcation", "bifurcation-julia"),
         language="julia",
     ),
@@ -413,7 +206,7 @@ _BUILTINS = [
         "PyRates / AUTO-07p bifurcation",
         ".py",
         "text/x-python",
-        _render_pyrates_bifurcation,
+        _through("pyrates.bifurcation:PyRatesBifurcationAdapter"),
         aliases=("pyrates-bif", "pycobi", "bifurcation-pyrates"),
         language="python",
     ),
@@ -422,7 +215,7 @@ _BUILTINS = [
         "AUTO-07p model (Fortran)",
         ".f90",
         "text/x-fortran",
-        _render_numcont,
+        _through("auto7p.adapter:NumContAdapter"),
         aliases=("auto", "auto-07p", "auto07p", "bifurcation-auto7p", "bifurcation-numcont"),
     ),
     # code: rateml
@@ -431,7 +224,7 @@ _BUILTINS = [
         "RateML Python (Numba gufunc)",
         ".py",
         "text/x-python",
-        _render_rateml_python,
+        _through("rateml.adapter:RateMLAdapter"),
         aliases=("rateml-python",),
         language="python",
     ),
@@ -440,11 +233,18 @@ _BUILTINS = [
         "RateML CUDA kernel",
         ".c",
         "text/x-c",
-        _render_rateml_cuda,
+        _through("rateml.adapter:RateMLCudaAdapter"),
         aliases=("cuda",),
         language="c",
     ),
-    ExportFormat("rateml-driver", "RateML PyCUDA driver", ".py", "text/x-python", _render_rateml_driver, language="python"),
+    ExportFormat(
+        "rateml-driver",
+        "RateML PyCUDA driver",
+        ".py",
+        "text/x-python",
+        _through("rateml.adapter:RateMLDriverAdapter"),
+        language="python",
+    ),
 ]
 
 

@@ -272,7 +272,7 @@ def inventory(cases: Iterable[tuple[str, str, str]], families: dict[str, str] | 
     Returns:
         `{symbol: {case_id, ...}}`, the join between TVBO and the frameworks it targets.
     """
-    from tvbo.generate.printing.templater import source_language
+    from tvbo.generate.parts import source_language
 
     joined: dict[EmittedSymbol, set[str]] = defaultdict(set)
     for case_id, format, code in cases:

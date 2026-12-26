@@ -40,7 +40,7 @@ def _render(pre, local_states, post="gx_0"):
             "post_expression": {"rhs": post},
         }
     )
-    return coupling.render_code("jax", model=_model())
+    return coupling.render("jax", model=_model())
 
 
 def _assignment(code, name):
@@ -89,10 +89,10 @@ def test_a_list_pre_emits_one_row_per_component_however_many_inputs_exist():
             "post_expression": {"rhs": "gx"},
         }
     )
-    one_input = coupling.render_code("jax", model=model)
+    one_input = coupling.render("jax", model=model)
 
     model.coupling_inputs["local_coupling"] = {"local": True}
-    assert coupling.render_code("jax", model=model) == one_input
+    assert coupling.render("jax", model=model) == one_input
 
     assert _assignment(one_input, "gx_0") == "gx[0]"
     assert _assignment(one_input, "gx_1") == "gx[1]"

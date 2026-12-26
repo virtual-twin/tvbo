@@ -70,7 +70,7 @@ LISTED = f"  listed_loss: {{callable: {{module: {MODULE}, name: offset_loss}}, o
 
 def _render(block: str, arguments: str, loss: str = "function: offset_loss", functions: str = DECLARED) -> str:
     spec = SPEC.replace("BLOCK", block).replace("ARGUMENTS", arguments).replace("LOSS", loss).replace("FUNCTIONS", functions)
-    return SimulationExperiment.from_string(spec).render_code("tvboptim")
+    return SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def _passed(code: str) -> list[str]:
@@ -132,7 +132,7 @@ optimizations:
         ValueError,
         match=r"optimization 'gradient_eib': its loss passes 'mean_activity' to loss_ei_fcd\(fc_pred, fc_target, mean_rate, l_fcd, target_rate, lam1, lam2\), which takes no parameter of that name by position",
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(

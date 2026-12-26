@@ -65,7 +65,7 @@ def _experiment(representation=None, weights=RING, transform=None, **network):
 
 
 def _graph_line(exp):
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     return next((ln.strip() for ln in code.splitlines() if "graph = " in ln and "Graph(" in ln), "")
 
 
@@ -126,9 +126,9 @@ def test_sparse_against_lengths_or_transforms_is_refused_by_name():
     delayed = _experiment("sparse", coupling={"c": {**SPEC["network"]["coupling"]["c"], "delayed": True}})
     delayed.network.set_matrix("length", np.full((N, N), 10.0))
     with pytest.raises(ValueError, match="tract lengths"):
-        delayed.render_code("tvboptim")
+        delayed.render("tvboptim")
     with pytest.raises(ValueError, match="weight transforms"):
-        _experiment("sparse", transform="weight / 2").render_code("tvboptim")
+        _experiment("sparse", transform="weight / 2").render("tvboptim")
 
 
 def test_the_standalone_graph_is_sparse_too(no_densify):

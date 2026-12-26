@@ -37,7 +37,7 @@ from IPython.display import Markdown
 exp = SimulationExperiment.from_file(
     "yaml/lorenz_higher_order.yaml"
 )
-Markdown(exp.dynamics.generate_report(derivative_notation='dot'))
+Markdown(exp.dynamics.report(derivative_notation='dot'))
 ```
 
 tvbo correctly represents the second-order derivative
@@ -45,7 +45,7 @@ tvbo correctly represents the second-order derivative
 ## Step 2: Render MTK Code
 
 ```{python}
-code = exp.render_code("mtk")
+code = exp.render("mtk")
 print(code)
 ```
 
@@ -67,7 +67,7 @@ from tvbo.generate.backends.modelingtoolkit.adapter import ModelingToolkitAdapte
 
 adapter = ModelingToolkitAdapter()
 firstorder_ODE = adapter.lower(exp.dynamics)
-Markdown(firstorder_ODE.generate_report())
+Markdown(firstorder_ODE.report())
 ```
 
 To run the lowered system with backends that only support first-order ODEs:

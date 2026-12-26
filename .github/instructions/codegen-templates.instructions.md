@@ -19,7 +19,7 @@ Templates render with **Mako**. Black is used to post-format Python output (see 
 - `templater.py` — locates the right template tree for a backend.
 - `code.py`, `functions.py`, `pyrates.py`, `lems.py`, `cuda.py` — backend-specific glue between the `Dynamics` AST and the templates.
 
-The entry point a user typically hits is `SimulationExperiment(dynamics=...).render_code('jax')`.
+The entry point a user typically hits is `SimulationExperiment(dynamics=...).render('jax')`.
 
 ## 3. Adapters — `tvbo/generate/backends/`
 

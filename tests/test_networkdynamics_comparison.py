@@ -80,13 +80,13 @@ class TestCodeGeneration:
     def all_examples(self, request):
         return request.param
 
-    def test_render_code_produces_julia(self, example):
-        """render_code('networkdynamics') returns non-empty Julia code."""
+    def test_render_produces_julia(self, example):
+        """render('networkdynamics') returns non-empty Julia code."""
         from tvbo import SimulationExperiment
 
         yaml_path = os.path.join(EXAMPLES_DIR, f"{example}.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert isinstance(code, str)
         assert len(code) > 100
         assert "using NetworkDynamics" in code
@@ -98,7 +98,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, f"{example}.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "VertexModel" in code
 
     def test_code_has_edge_model(self, example):
@@ -107,7 +107,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, f"{example}.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "EdgeModel" in code
 
     def test_code_has_ode_problem(self, example):
@@ -116,7 +116,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, f"{example}.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "ODEProblem" in code
 
     def test_code_has_solve(self, example):
@@ -125,7 +125,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, f"{example}.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "solve(" in code
 
     def test_diffusion_integrates_the_barabasi_albert_graph_networkx_builds(self):
@@ -136,7 +136,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         graph = nx.barabasi_albert_graph(20, 4, seed=0)
         both_ways = sorted((i + 1, j + 1) for u, v in graph.edges for i, j in ((u, v), (v, u)))
         assert _emitted_edges(code) == both_ways
@@ -148,7 +148,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         ring = sorted((i + 1, (i + d) % 8 + 1) for i in range(8) for d in (1, 7))
         assert _emitted_edges(code) == ring
         assert "watts_strogatz" not in code
@@ -159,7 +159,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "fitzhugh_nagumo.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "g = SimpleDiGraph(SimpleWeightedDiGraph(W))" in code
         assert "s.p.e[1:ne(g), :w] .= edge_weights" in code
         assert "readdlm" not in code
@@ -170,7 +170,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "fitzhugh_nagumo.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "Directed(" in code
 
     def test_diffusion_uses_directed_edges_both_ways(self):
@@ -179,7 +179,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "g = SimpleDiGraph(SimpleWeightedDiGraph(W))" in code
         edges = _emitted_edges(code)
         assert sorted((j, i) for i, j in edges) == edges
@@ -193,7 +193,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "StateMask(1:2)" in code
         # State variables keep their declared order
         assert "sym = [:x, :phi]" in code
@@ -204,7 +204,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "    c_x = esum[1]\n    c_phi = esum[2]\n    dx[1] = c_x\n    dx[2] = c_phi\n" in code
 
     def test_diffusion_2d_broadcasting_edge(self):
@@ -213,7 +213,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "e_dst .=" in code
         assert "outsym = [:flow_x, :flow_phi]" in code
 
@@ -223,7 +223,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "function Diffusion2D_f!(dx, _x, esum" in code
         assert "x, phi = _x" in code
 
@@ -236,7 +236,7 @@ class TestCodeGeneration:
         yaml_path = os.path.join(EXAMPLES_DIR, "diffusion_2d.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
         assert exp.network.number_of_nodes == 10
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         graph = nx.barabasi_albert_graph(10, 4, seed=0)
         assert _emitted_edges(code) == sorted((i + 1, j + 1) for u, v in graph.edges for i, j in ((u, v), (v, u)))
 
@@ -248,7 +248,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "vertex_Kuramoto" in code
         assert "vertex_StaticNode" in code
         assert "vertex_KuramotoInertia" in code
@@ -259,7 +259,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "vertex_array = VertexModel[" in code
         assert "vertex_array[1] = vertex_StaticNode" in code
         assert "vertex_array[5] = vertex_KuramotoInertia" in code
@@ -270,7 +270,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "ff = NoFeedForward()" in code
         assert "outsym = [:theta]" in code
 
@@ -280,7 +280,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         # KuramotoInertia declares theta then omega, and only theta (index 1) couples
         assert "sym = [:theta, :omega]" in code
         assert "StateMask(1:1)" in code.split("vertex_KuramotoInertia = VertexModel(")[1]
@@ -291,7 +291,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         # Check that per-node omega0 values are set
         assert "s.p.v[2, :omega0] = -0.3125" in code
         assert "s.p.v[8, :omega0] = 0.4375" in code
@@ -304,7 +304,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "heterogeneous_kuramoto.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "dealias=true" in code
 
     # -- Cascading Failure specific tests --
@@ -315,7 +315,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "find_fixpoint(nw)" in code
         assert "set_defaults!(nw, u0)" in code
 
@@ -325,7 +325,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "ComponentCondition" in code
         assert "ComponentAffect" in code
         assert "ContinuousComponentCallback" in code
@@ -337,7 +337,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "PresetTimeComponentCallback" in code
         assert "add_callback!" in code
 
@@ -347,7 +347,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "set_default!(nw, VIndex(1, :P_ref), -1.0)" in code
         assert "set_default!(nw, VIndex(2, :P_ref), 1.5)" in code
 
@@ -357,7 +357,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "outsym = [:P]" in code
 
     def test_cascading_failure_dealias(self):
@@ -366,7 +366,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "dealias=true" in code
 
     def test_cascading_failure_ode_problem_nwstate(self):
@@ -375,7 +375,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "cascading_failure.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "ODEProblem(nw, u0, tspan)" in code
 
     # -- Stress on Truss specific tests --
@@ -386,7 +386,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "stress_on_truss.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "vertex_FreeVertex" in code
         assert "vertex_FixedVertex" in code
         assert "vertex_array = VertexModel[" in code
@@ -397,7 +397,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "stress_on_truss.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "ff = NoFeedForward()" in code
 
     def test_stress_on_truss_2d_coupling(self):
@@ -406,7 +406,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "stress_on_truss.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "outsym = [:Fx, :Fy]" in code
         assert "insym = [:Fx, :Fy]" in code
         assert "StateMask(3:4)" in code
@@ -417,7 +417,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "stress_on_truss.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert "obsf" in code
         assert "obssym = [:Fabs]" in code
 
@@ -427,7 +427,7 @@ class TestCodeGeneration:
 
         yaml_path = os.path.join(EXAMPLES_DIR, "stress_on_truss.yaml")
         exp = SimulationExperiment.from_file(yaml_path)
-        code = exp.render_code("networkdynamics")
+        code = exp.render("networkdynamics")
         assert ":L] = 1.5620499351813308" in code  # a vertical beam
         assert ":L] = 1.019803902718557" in code  # a cross brace
 

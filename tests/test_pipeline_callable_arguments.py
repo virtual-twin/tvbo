@@ -66,7 +66,7 @@ def test_a_later_stage_binding_its_input_by_keyword_takes_it_once(observed, obse
     np.testing.assert_allclose(observation_values(observed.magnitude_hist), want, rtol=1e-12)
     calls = [
         node
-        for node in ast.walk(ast.parse(SimulationExperiment.from_string(_SPEC).render_code("tvboptim")))
+        for node in ast.walk(ast.parse(SimulationExperiment.from_string(_SPEC).render("tvboptim")))
         if isinstance(node, ast.Call) and ast.unparse(node.func) == "jax.numpy.histogram"
     ]
     assert len(calls) == 2 and not any(call.args for call in calls)
@@ -90,7 +90,7 @@ def test_an_argument_written_as_an_expression_is_refused():
         ValueError,
         match=r"Observation 'upper_hist': argument 'a' is the expression 'x_trace\[kept\]' over \['kept', 'x_trace'\]",
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 @pytest.mark.parametrize("value", ["results/fc.csv", "bold-fc", "fc", "fc.data", "not python at all"])

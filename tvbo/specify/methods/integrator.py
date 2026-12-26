@@ -15,24 +15,22 @@ from functools import cache
 from tvbo.specify.methods._runtime import Catalogued
 
 
+def _ontology_scheme(method) -> tuple:
+    """The scheme the ontology holds for the integration *method*, one of its classes: the right-hand sides of its stages in their order and of its update, ``None`` where it states none."""
+    return tuple(method.intermediate_steps), method.dX.first() if method.dX else None
+
+
 @cache
 def _ontology_schemes() -> frozenset[tuple]:
     """The scheme (`IntegratorMethods._scheme`) the ontology holds for each method tvbo knows, one of no expression for an adaptive solver among them."""
     from tvbo.explore.ontology.owl import get_integrator
-    from tvbo.generate.printing.templater import get_integrator_info
     from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
-    known = [get_integrator_info(found) for found in map(get_integrator, INTEGRATION_METHODS) if found]
-    return frozenset((tuple(info["intermediate_steps"]), info["dX_expr"]) for info in known)
+    return frozenset(_ontology_scheme(found) for found in map(get_integrator, INTEGRATION_METHODS) if found)
 
 
 class IntegratorMethods(Catalogued):
     """Ontology metadata, rendering and loading for an integrator."""
-
-    @property
-    def metadata(self):
-        """The integrator itself, exposed for backward compatibility."""
-        return self
 
     @property
     def ontoclass(self):
@@ -51,27 +49,9 @@ class IntegratorMethods(Catalogued):
         return ontology.get_integrator(canonical) if canonical else None
 
     @property
-    def info(self):
-        """The code-generation metadata dict for this integrator's ontology class."""
-        from tvbo.generate.printing import templater
-
-        return templater.get_integrator_info(self.ontoclass)
-
-    @property
-    def class_name(self):
-        """The generated integrator class name, suffixed with `Stochastic` when noisy."""
-        base = self.info.get("class_name", "Integrator")
-        return base + ("Stochastic" if self.stochastic else "")
-
-    @property
     def stochastic(self):
         """Whether the integrator is stochastic, i.e. has a noise component."""
         return bool(getattr(self, "noise", None))
-
-    @property
-    def noise_wrapper(self):
-        """The noise, or `None` when non-stochastic: a `Noise` carries its computed properties and code-generation helpers itself."""
-        return self.noise if self.stochastic else None
 
     @property
     def current_step(self):
@@ -103,30 +83,23 @@ class IntegratorMethods(Catalogued):
         oc = self.ontoclass
         if not oc:
             return self
-        info = self.info
+        stages, update = scheme = _ontology_scheme(oc)
         try:
             if hasattr(self, "scipy_ode_base"):
                 self.scipy_ode_base = onto.SciPyODEBase in oc.is_a
         except Exception:
             pass
 
-        if self._scheme() in _ontology_schemes() - {(tuple(info["intermediate_steps"]), info["dX_expr"])}:
-            self.intermediate_expressions, self.update_expression, self.number_of_stages = {}, None, None
-
-        if getattr(self, "intermediate_expressions", None) in (None, {}):
-            steps = info.get("intermediate_steps", [])
-            if steps:
-                for i, eq in enumerate(steps):
-                    self.intermediate_expressions[f"X{i + 1}"] = DerivedVariable(
-                        name=f"X{i + 1}", equation=Equation(lhs=f"X{i + 1}", rhs=eq)
-                    )
-        if getattr(self, "number_of_stages", None) in (None, 0) and "n_dx" in info:
-            self.number_of_stages = info["n_dx"]
-        else:
-            self.number_of_stages = len(self.intermediate_expressions) + 1
-
-        if getattr(self, "update_expression", None) is None and "dX_expr" in info:
-            self.update_expression = DerivedVariable(name="dX", equation=Equation(lhs="X_{t+1}", rhs=info["dX_expr"]))
+        if self._scheme() in _ontology_schemes() - {scheme}:
+            self.intermediate_expressions, self.update_expression = {}, None
+        if not self.intermediate_expressions:
+            self.intermediate_expressions = {
+                f"X{i}": DerivedVariable(name=f"X{i}", equation=Equation(lhs=f"X{i}", rhs=stage))
+                for i, stage in enumerate(stages, 1)
+            }
+        self.number_of_stages = len(self.intermediate_expressions) + 1
+        if self.update_expression is None:
+            self.update_expression = DerivedVariable(name="dX", equation=Equation(lhs="X_{t+1}", rhs=update))
         return self
 
     def stage_times(self) -> dict[str, float]:
@@ -141,55 +114,3 @@ class IntegratorMethods(Catalogued):
         for name, stage in self.intermediate_expressions.items():
             times[name] = at[Symbol(name)] = float(parse_eq(stage.equation).subs(at))
         return times
-
-    def render_code(self, format="tvb", **kwargs):
-        """Render the integrator as source code for the requested backend.
-
-        Args:
-            format:
-                Target backend; `"tvb"` selects the TVB template, while `"autodiff"` or
-                `"jax"` selects the JAX template.
-            **kwargs:
-                Extra values forwarded to the JAX template render context.
-
-        Returns:
-            The rendered source code as a string.
-
-        Raises:
-            ValueError: If `format` is not a recognized backend.
-        """
-        from tvbo.generate import templates
-        from tvbo.generate.formats import refuse_code_in_record
-
-        refuse_code_in_record(self, format)
-        if format == "tvb":
-            template = templates.lookup.get_template("tvbo-tvb-integration.py.mako")
-            return template.render(integrator=self)
-        if format.lower() in ["autodiff", "jax"]:
-            template = templates.lookup.get_template("tvbo-jax-integrate.py.mako")
-            return template.render(integration=self, **kwargs)
-        raise ValueError(f"Unknown format: {format}")
-
-    def execute(self, format="tvb"):
-        """Render, execute, and instantiate the integrator backend object.
-
-        For the `tvb` backend the integrator class is instantiated, wiring in an executed noise object when stochastic; for other backends the generated class is returned.
-
-        Args:
-            format:
-                Target backend passed through to code generation.
-
-        Returns:
-            The executed backend integrator object or class.
-        """
-        from tvbo.generate.printing import templater
-
-        local_vars = {}
-        exec(self.render_code(format=format), templater.exec_globals, local_vars)
-
-        if format.lower() != "tvb":
-            return local_vars[self.class_name]
-        params = {}
-        if self.stochastic and self.noise_wrapper is not None:
-            params["noise"] = self.noise_wrapper.execute()
-        return local_vars[self.class_name](**params)

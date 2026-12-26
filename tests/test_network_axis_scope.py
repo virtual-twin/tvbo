@@ -158,7 +158,7 @@ def _render_delay_sweep(tmp_path, parameter, axis):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def test_a_swept_speed_rebuilds_the_base_graph(tmp_path):

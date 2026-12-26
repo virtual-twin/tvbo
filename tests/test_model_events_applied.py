@@ -149,7 +149,7 @@ NON_STATE = r"cannot apply event 'spike'.*: it assigns I_ext, which is not a sta
 def test_an_event_the_backend_cannot_apply_is_refused_by_name(backend, old, new, match, tmp_path):
     """Each refusal names the event and what in its declaration, or in the run's setting, puts it out of the backend's reach."""
     with pytest.raises(NotImplementedError, match=match):
-        _cell(tmp_path, old=old, new=new).render_code(backend)
+        _cell(tmp_path, old=old, new=new).render(backend)
 
 
 def test_a_model_with_modes_is_refused_by_the_post_step_backends(tmp_path):

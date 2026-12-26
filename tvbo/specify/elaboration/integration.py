@@ -105,7 +105,7 @@ def integration_window(experiment) -> dict:
     Returns:
         ``dt``, ``duration`` (measured), ``method`` (canonicalised), ``transient_time`` in whole steps, so that the settle ends and the window opens on a step whatever was declared, ``total_duration`` (``transient_time + duration``, the window to integrate), and the same split in integration steps as ``n_transient`` and ``n_measured`` -- the first of which is the cut index between the two.
     """
-    from tvbo.specify.elaboration.observation_sampling import tvb_iround
+    from tvbo.specify.elaboration.observations import tvb_iround
 
     integration = getattr(experiment, "integration", None)
     dt = float(declared_integration(integration, "step_size"))

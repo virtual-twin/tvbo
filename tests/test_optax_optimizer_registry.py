@@ -86,37 +86,37 @@ def test_the_code_renders_without_optax_installed(monkeypatch):
 
     exp = SimulationExperiment.from_file(_EXP)
     monkeypatch.setitem(sys.modules, "optax", None)
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "optax_optimizer(optimizer, learning_rate" in code
 
 
 def test_an_unknown_algorithm_is_refused_when_the_code_is_generated():
     with pytest.raises(ValueError, match=r"optimization stage 'global_optimization'.*optimizer 'adabeleif'"):
-        _single_stage("adabeleif").render_code("tvboptim")
+        _single_stage("adabeleif").render("tvboptim")
 
 
 def test_an_unknown_hyperparameter_is_refused_when_the_code_is_generated():
     from tvbo.specify.datamodel import Parameter
 
     with pytest.raises(ValueError, match=r"optimization stage 'global_optimization'.*takes no hyperparameter 'bogus'"):
-        _single_stage("adabelief", [Parameter(name="bogus", value=1.0)]).render_code("tvboptim")
+        _single_stage("adabelief", [Parameter(name="bogus", value=1.0)]).render("tvboptim")
 
 
 def test_the_generated_code_has_no_fallback_optimizer():
-    code = _single_stage("adabelief").render_code("tvboptim")
+    code = _single_stage("adabelief").render("tvboptim")
     assert "optimizers.get(" not in code
     assert "optax_optimizer(" in code
     assert '"adabelief"' in code
 
 
 def test_absent_a_clip_the_rendered_code_holds_no_clipping():
-    code = _single_stage().render_code("tvboptim")
+    code = _single_stage().render("tvboptim")
     assert "gradient_clip" not in code
     assert "clip_by_global_norm" not in code
 
 
 def test_a_declared_clip_reaches_the_optimizer_of_its_stage():
-    code = _single_stage(gradient_clip=0.5).render_code("tvboptim")
+    code = _single_stage(gradient_clip=0.5).render("tvboptim")
     assert "gradient_clip=0.5" in code
 
 

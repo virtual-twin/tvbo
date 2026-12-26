@@ -18,7 +18,7 @@ TVBO provides seamless bidirectional integration:
 
 | Direction | Method | Use Case |
 |-----------|--------|----------|
-| **TVBO → PyRates** | `model.to_yaml(format="pyrates")` | Use PyRates analysis tools |
+| **TVBO → PyRates** | `model.render("pyrates-yaml")` | Use PyRates analysis tools |
 | **PyRates → TVBO** | `Dynamics.from_pyrates()` | Use TVBO simulation/export |
 
 ### Feature Mapping
@@ -53,8 +53,8 @@ vdp.add_parameter("mu", value=5.0, description="Damping constant")
 vdp.add_state_variable("x", equation="z", initial_value=0.0, description="Position")
 vdp.add_state_variable("z", equation="mu*(1 - x**2)*z - x", initial_value=1.0, description="Velocity")
 
-# Display model summary using generate_report
-display(Markdown(vdp.generate_report(format="markdown")))
+# Display model summary using report
+display(Markdown(vdp.report(format="markdown")))
 ```
 
 ### Step 2: Export to PyRates and Simulate
@@ -62,6 +62,8 @@ display(Markdown(vdp.generate_report(format="markdown")))
 ```{python}
 import os
 import shutil
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 from pyrates import CircuitTemplate, clear
 ```
@@ -72,11 +74,11 @@ os.makedirs('_pyrates_vdp', exist_ok=True)
 with open('_pyrates_vdp/__init__.py', 'w') as f:
     f.write('')
 
-pyrates_yaml = vdp.to_yaml(format="pyrates", filepath='_pyrates_vdp/vdp.yaml')
+Path('_pyrates_vdp/vdp.yaml').write_text(vdp.render("pyrates-yaml"))
 
-# Display exported code using render_code
+# Display exported code using render
 print("=== Generated Python Code ===")
-print(vdp.render_code(format="python"))
+print(vdp.render(format="python"))
 ```
 
 ```{python}
@@ -125,14 +127,14 @@ from IPython.display import Markdown, display
 # Save to file and reload
 with tempfile.TemporaryDirectory() as tmpdir:
     filepath = os.path.join(tmpdir, "vanderpol.yaml")
-    vdp.to_yaml(format="pyrates", filepath=filepath)
+    Path(filepath).write_text(vdp.render("pyrates-yaml"))
 
     # Load back into TVBO
     loaded = Dynamics.from_pyrates(filepath)
 
-    # Display loaded model using generate_report
+    # Display loaded model using report
     print("=== Loaded Model Report ===")
-    display(Markdown(loaded.generate_report(format="markdown")))
+    display(Markdown(loaded.report(format="markdown")))
 ```
 
 ### Step 4: Run in TVBO
@@ -148,7 +150,7 @@ exp = SimulationExperiment(
 exp.integration.duration=100
 
 # Display experiment report
-display(Markdown(exp.generate_report(format="markdown")))
+display(Markdown(exp.report(format="markdown")))
 
 result = exp.run().integration
 
@@ -190,8 +192,8 @@ vdp_pyrates_path = os.path.join(os.path.dirname(model_templates.__file__), "osci
 # Load into TVBO (loads the first operator)
 vdp_imported = Dynamics.from_pyrates(vdp_pyrates_path)
 
-# Display using generate_report
-display(Markdown(vdp_imported.generate_report(format="markdown")))
+# Display using report
+display(Markdown(vdp_imported.report(format="markdown")))
 ```
 
 ### Step 2: Modify in TVBO and Display Code
@@ -202,9 +204,9 @@ from IPython.display import Markdown, display
 # Modify parameter in TVBO
 vdp_imported.parameters['mu'].value = 2.5  # Change damping
 
-# Display the generated Python code using render_code
+# Display the generated Python code using render
 print("=== Generated Python Code ===")
-print(vdp_imported.render_code(format="python"))
+print(vdp_imported.render(format="python"))
 ```
 
 ### Step 3: Run in TVBO
@@ -219,7 +221,7 @@ exp = SimulationExperiment(
 exp.integration.duration=100
 
 # Display experiment configuration
-Markdown(exp.generate_report(format="markdown"))
+Markdown(exp.report(format="markdown"))
 ```
 
 
@@ -236,7 +238,7 @@ import tempfile
 with tempfile.TemporaryDirectory() as tmpdir:
     # Export modified model back to PyRates
     filepath = os.path.join(tmpdir, "vdp_modified.yaml")
-    vdp_imported.to_yaml(format="pyrates", filepath=filepath)
+    Path(filepath).write_text(vdp_imported.render("pyrates-yaml"))
 
     # Display exported YAML
     print("=== Modified model exported to PyRates YAML ===")
@@ -258,10 +260,10 @@ plasticity_path = os.path.join(os.path.dirname(model_templates.__file__), "neura
 
 exp_multi = SimulationExperiment.from_pyrates(plasticity_path)
 
-# Display each operator using generate_report
+# Display each operator using report
 for name, dyn in exp_multi.network.dynamics.items():
     print(f"\n=== Operator: {name} ===")
-    display(Markdown(dyn.generate_report(format="markdown")))
+    display(Markdown(dyn.report(format="markdown")))
 ```
 
 ### Run Tsodyks-Markram Synapse Model
@@ -278,7 +280,7 @@ if "r_in" in tsodyks.parameters:
 
 # Display the rendered code
 print("=== Generated Python Code for Tsodyks Model ===")
-print(tsodyks.render_code(format="python"))
+print(tsodyks.render(format="python"))
 
 # Create experiment
 synapse_exp = SimulationExperiment(
@@ -286,7 +288,7 @@ synapse_exp = SimulationExperiment(
 )
 
 # Display experiment configuration
-display(Markdown(synapse_exp.generate_report(format="markdown")))
+display(Markdown(synapse_exp.report(format="markdown")))
 
 result = synapse_exp.run().integration
 
@@ -346,7 +348,7 @@ vdp_compare.add_state_variable("x", equation="z", initial_value=0.5)
 vdp_compare.add_state_variable("z", equation="mu*(1 - x**2)*z - x", initial_value=0.5)
 
 # Display model report
-display(Markdown(vdp_compare.generate_report(format="markdown")))
+display(Markdown(vdp_compare.report(format="markdown")))
 
 # Run in TVBO (uses Heun by default)
 exp_compare = SimulationExperiment(dynamics=vdp_compare)
@@ -358,7 +360,7 @@ tvbo_result = exp_compare.run().integration
 os.makedirs("_compare", exist_ok=True)
 with open("_compare/__init__.py", "w") as f:
     f.write("")
-vdp_compare.to_yaml(format="pyrates", filepath="_compare/model.yaml")
+Path("_compare/model.yaml").write_text(vdp_compare.render("pyrates-yaml"))
 
 pyrates_model = CircuitTemplate.from_yaml("_compare.model.VdP_circuit")
 pyrates_result = pyrates_model.run(

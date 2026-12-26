@@ -27,7 +27,7 @@ from tvbo.explore.platform import TVBOPlatform
 study = SimulationStudy.from_file("${path}")
 % endif
 % if operation == "generate":
-print(study.get_experiment(${experiment}).render_code("${backend}"))
+print(study.get_experiment(${experiment}).render("${backend}"))
 % elif operation == "run":
 result = study.run()
 % elif operation == "figure":

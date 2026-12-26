@@ -33,9 +33,9 @@ integration: {method: euler, step_size: 1.0, duration: 10.0}
 @pytest.mark.parametrize("adapter", [ModelingToolkitAdapter, DiffEqAdapter])
 @pytest.mark.parametrize(("spec", "capability"), [(OBSERVED, "Observations"), (COUNTED, "NetworkSimulation")])
 def test_a_direct_render_refuses_what_the_record_does_not_list(adapter, spec, capability):
-    adapter(SimulationExperiment.from_string(DYNAMICS)).render_code()
+    adapter(SimulationExperiment.from_string(DYNAMICS)).render()
     with pytest.raises(NotImplementedError, match=f"does not support {capability}"):
-        adapter(SimulationExperiment.from_string(spec)).render_code()
+        adapter(SimulationExperiment.from_string(spec)).render()
 
 
 @pytest.mark.backend_brian2
@@ -43,7 +43,7 @@ def test_a_direct_brian2_render_refuses_a_timing_record():
     pytest.importorskip("brian2")
     timed = SimulationExperiment.from_string(DYNAMICS + "execution: {timing: {repeats: 2}}\n")
     with pytest.raises(NotImplementedError, match="brian2 backend does not support RunTiming"):
-        Brian2Adapter(timed).render_code()
+        Brian2Adapter(timed).render()
 
 
 def test_only_a_covariance_over_the_states_folds_the_amplitudes_in():
@@ -68,12 +68,12 @@ NODES = (
 @pytest.mark.parametrize("values", [("0.7", "0.0"), ("0.5", "2.0")])
 def test_an_export_that_writes_one_model_for_all_nodes_refuses_values_of_a_node(backend, values):
     """A node that restates its model's values sets nothing for itself."""
-    SimulationExperiment.from_string(NODES % ("0.5", "0.0")).render_code(backend)
+    SimulationExperiment.from_string(NODES % ("0.5", "0.0")).render(backend)
     with pytest.raises(NotImplementedError, match="second"):
-        SimulationExperiment.from_string(NODES % values).render_code(backend)
+        SimulationExperiment.from_string(NODES % values).render(backend)
 
 
 def test_the_pyrates_circuit_states_the_values_of_a_node():
-    circuit = SimulationExperiment.from_string(NODES % ("0.7", "2.0")).to_yaml(format="pyrates")
+    circuit = SimulationExperiment.from_string(NODES % ("0.7", "2.0")).render("pyrates-yaml")
     assert "Relax_op_1:" in circuit and "Relax_op: {k: 0.7, x: 2.0}" in circuit
     assert "first: Relax\n" in circuit and "second: Relax_op_1\n" in circuit

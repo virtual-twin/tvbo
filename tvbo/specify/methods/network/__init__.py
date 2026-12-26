@@ -41,7 +41,7 @@ from tvbo.explore.database import (
 )
 from tvbo.specify.elaboration.connections import connections_delayed, edge_param, transform_target
 from tvbo.specify.equations.text import mathematical_values
-from tvbo.specify.methods._runtime import YamlDocument, _dm, fill_unstated
+from tvbo.specify.methods._runtime import PLATFORM_URL, Shared, _dm, fill_unstated
 from tvbo.specify.pytree import Pytree, static_record, static_spec
 from tvbo.specify.records import is_unset, keyed_items, normalize_params, to_dict
 from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
@@ -411,7 +411,7 @@ _LEGACY_ATLAS_NAMES = {
     "DesikanKillianyranked": {"atlas": "DesikanKilliany"},
     "Destrieuxranked": {"atlas": "Destrieux"},
 }
-"""Atlas spellings older records use, to the BIDS entities of the curated networks each named when the files were renamed to BEP017 (``scripts/rename_networks.py``); ``None`` is an entity those file names do not carry. The ``ranked`` spellings named the ``seg-ranked`` networks, which duplicated the networks without ``seg-`` and were removed. ``Schaefer1000`` and ``hcpmmp1ordered`` name networks the BIDS rename archived, so a lookup by either, ``Network.from_db``, ``Network.from_platform`` and ``Network.list_platform_networks`` included, is refused as a lookup of each archived network's stem is, naming the network that replaced it (:func:`_retired_network`)."""
+"""Atlas spellings older records use, to the BIDS entities of the curated networks each named when the files were renamed to BEP017 (``scripts/rename_networks.py``); ``None`` is an entity those file names do not carry. The ``ranked`` spellings named the ``seg-ranked`` networks, which duplicated the networks without ``seg-`` and were removed. ``Schaefer1000`` and ``hcpmmp1ordered`` name networks the BIDS rename archived, so a lookup by either, ``Network.from_db``, ``Network.from_platform`` and ``Network.list_platform`` included, is refused as a lookup of each archived network's stem is, naming the network that replaced it (:func:`_retired_network`)."""
 
 
 def _older_spelling(entities: dict[str, str]) -> dict[str, str | None] | None:
@@ -444,15 +444,6 @@ _PLATFORM_ENTITIES = {"atlas": "atlas", "tractogram": "rec"}
 """The platform API's query parameters, to the BIDS entities they name."""
 
 
-def _platform_listing(api: str, query: dict[str, str]) -> list[dict]:
-    """The networks the platform API *api* lists for *query*, as it lists them."""
-    import requests
-
-    resp = requests.get(api, params=query)
-    resp.raise_for_status()
-    return resp.json()
-
-
 def _listed_stems(entry: dict) -> set[str]:
     """The names a platform's listing gives the network *entry*: its id and the stem of its ``bids_filename``."""
     file_name = entry.get("bids_filename")
@@ -465,30 +456,13 @@ def _archived_listed(entry: dict) -> set[str]:
     return {name.lower() for name in _listed_stems(entry)} & archived
 
 
-def _platform_networks(api: str, query: dict[str, str | None]) -> list[dict]:
-    """The networks the platform API *api* lists for *query*, those the BIDS rename archived left out, whether the platform lists them by their stems or by their ``bids_filename`` (register AR1-a); ``[]`` when it lists none.
-
-    *query*'s atlas is read as :meth:`Network.from_db` reads one: an older spelling that names archived networks is refused before the platform is asked (:func:`_older_spelling`, :func:`_retired_network`), and any other spelling is matched as written. A query the platform answers with archived networks alone is refused as a lookup of their stems is (:func:`~tvbo.explore.database.refuse_archived`).
-    """
-    asked = {key: value for key, value in query.items() if value}
-    entities = {_PLATFORM_ENTITIES.get(key, key): value for key, value in asked.items()}
-    if (spelled := _older_spelling(entities)) is not None:
-        _retired_network(spelled)
-    listed = _platform_listing(api, asked)
-    kept = [entry for entry in listed if not _archived_listed(entry)]
-    if asked and not kept:
-        archived = set().union(*map(_archived_listed, listed))
-        refuse_archived("Network", NETWORK_DIR.name, lambda old: old.lower() in archived)
-    return kept
-
-
-def _no_platform_network(api: str, query: dict[str, str | None]) -> str:
-    """The refusal of a *query* the platform API *api* lists no network for, naming each atlas or tractogram the platform's names spell that matches the one asked for in any case."""
+def _no_platform_network(listed: list[dict], query: dict[str, str | None]) -> str:
+    """The refusal of a *query* the platform lists no network for, naming each atlas or tractogram the names of the networks it does list, *listed*, spell that matches the one asked for in any case."""
     asked = {key: value for key, value in query.items() if value}
     meant = sorted(
         {
             f"{key}={held}"
-            for entry in _platform_listing(api, {})
+            for entry in listed
             for stem in _listed_stems(entry)
             for key, value in asked.items()
             if (held := stem_entities(stem).get(_PLATFORM_ENTITIES.get(key, key)))
@@ -875,7 +849,7 @@ def _backfill_name_from_iri(obj: Any, cls_name: str | None = None, nested_key: s
     target["name"] = record_name(iri, cls_name)
 
 
-class NetworkMethods(YamlDocument, Pytree):
+class NetworkMethods(Shared, Pytree):
     """A brain network: parcellation, connectome, per-node dynamics, and coupling.
 
     The spatial substrate of a `SimulationExperiment`. A `Network` ties an atlas/parcellation to a tractogram (structural connectivity matrix + optional path lengths) and, optionally, per-node `Dynamics` overrides and node-level coupling parameters.
@@ -892,6 +866,8 @@ class NetworkMethods(YamlDocument, Pytree):
 
     See the [Network specification](/2-specify/Networks/Network.qmd) for the slot-by-slot reference.
     """
+
+    COLLECTION = "networks"
 
     @property
     def number_of_regions(self) -> int:
@@ -2901,19 +2877,17 @@ class NetworkMethods(YamlDocument, Pytree):
 
     # ── Platform retrieval (§12.8) ────────────────────────────────
 
-    TVBO_PLATFORM_URL: ClassVar[str] = "https://tvbo.charite.de"
-
     @classmethod
     def from_platform(
         cls,
         atlas: str,
         tractogram: str = "dTOR",
-        base_url: str = TVBO_PLATFORM_URL,
+        base_url: str = PLATFORM_URL,
         cache_dir: str | Path | None = None,
     ) -> "Network":
         """Download a normative connectivity network from the tvbo platform.
 
-        Fetches the sidecar (YAML) and companion (HDF5) from the tvbo API and caches locally for subsequent loads. It hands out the one network the platform lists for *atlas* and *tractogram*, and refuses several, naming them. tvbo hands out no archived data (register AR1), so it reads the platform's listing with the networks the BIDS rename archived left out (:func:`_platform_networks`), and refuses an archived network the platform lists alone, by the id or the ``bids_filename`` the listing gives it, or once the name its sidecar's BIDS entities spell (:func:`~tvbo.specify.sources.converters.relmat_entities`) is an archived network's, with the refusal a lookup of its stem gets (:func:`~tvbo.explore.database.refuse_archived`): before anything is written to the cache, and again when the cache holds it from an earlier download. *atlas* is read as :meth:`from_db` reads one, so an older spelling of archived networks (``Schaefer1000``) is refused before the platform is asked, and an atlas the platform lists no network of raises naming the spellings it lists that match in any case (:func:`_no_platform_network`).
+        Fetches the sidecar (YAML) and companion (HDF5) from the tvbo API and caches locally for subsequent loads. It hands out the one network the platform lists for *atlas* and *tractogram*, and refuses several, naming them. tvbo hands out no archived data (register AR1), so it reads the platform's listing with the networks the BIDS rename archived left out (:meth:`list_platform`), and refuses an archived network the platform lists alone, by the id or the ``bids_filename`` the listing gives it, or once the name its sidecar's BIDS entities spell (:func:`~tvbo.specify.sources.converters.relmat_entities`) is an archived network's, with the refusal a lookup of its stem gets (:func:`~tvbo.explore.database.refuse_archived`): before anything is written to the cache, and again when the cache holds it from an earlier download. *atlas* is read as :meth:`from_db` reads one, so an older spelling of archived networks (``Schaefer1000``) is refused before the platform is asked, and an atlas the platform lists no network of raises naming the spellings it lists that match in any case (:func:`_no_platform_network`).
 
         Parameters
         ----------
@@ -2936,7 +2910,6 @@ class NetworkMethods(YamlDocument, Pytree):
         ValueError
             When no network or several answer to *atlas* and *tractogram*, or only networks the BIDS rename archived do, or the one that answers is such a network.
         """
-        import requests
         import yaml as yaml_module
         from bids.layout.writing import build_path
 
@@ -2947,12 +2920,10 @@ class NetworkMethods(YamlDocument, Pytree):
             cache_dir = Path.home() / ".tvbo" / "networks"
         cache_dir = Path(cache_dir).expanduser()
 
-        api = f"{base_url.rstrip('/')}/api/v1/networks"
-
         query = {"atlas": atlas, "tractogram": tractogram}
-        matches = _platform_networks(api, query)
+        matches = cls.list_platform(base_url, **query)
         if not matches:
-            raise ValueError(_no_platform_network(api, query))
+            raise ValueError(_no_platform_network(super().list_platform(base_url), query))
         if len(matches) > 1:
             raise ValueError(
                 f"Several networks found for atlas={atlas}, tractogram={tractogram}: "
@@ -2967,23 +2938,20 @@ class NetworkMethods(YamlDocument, Pytree):
         if cached:
             sidecar = yaml_module.safe_load(cached_yaml.read_text())
         else:
-            r = requests.get(f"{api}/{net_id}/sidecar")
-            r.raise_for_status()
-            sidecar = yaml_module.safe_load(r.text)
+            sidecar = yaml_module.safe_load(cls._requested(f"{net_id}/sidecar", base_url).text)
         if spelled := build_path(relmat_entities(sidecar), RELMAT_PATTERNS):
             refuse_archived("Network", NETWORK_DIR.name, lambda old: old.lower() == Path(spelled).stem.lower())
 
         if not cached:
-            r = requests.get(f"{api}/{net_id}/data")
-            r.raise_for_status()
+            data = cls._requested(f"{net_id}/data", base_url).content
             cache_dir.mkdir(parents=True, exist_ok=True)
-            cached_h5.write_bytes(r.content)
+            cached_h5.write_bytes(data)
             cached_yaml.write_text(yaml_module.dump({**sidecar, "data_file": cached_h5.name}, sort_keys=False))
         return load_network(cached_yaml)
 
     @classmethod
-    def list_platform_networks(cls, base_url: str = TVBO_PLATFORM_URL, **filters) -> list[dict]:
-        """List the normative networks the tvbo platform holds, those the BIDS rename archived left out (register AR1-a, :func:`_platform_networks`).
+    def list_platform(cls, base_url: str = PLATFORM_URL, **filters) -> list[dict]:
+        """List the normative networks the tvbo platform holds, those the BIDS rename archived left out, whether the platform lists them by their stems or by their ``bids_filename`` (register AR1-a).
 
         An atlas filter is read as :meth:`from_db` reads one, so an older spelling of archived networks is refused before the platform is asked, and filters the platform answers with archived networks alone are refused as a lookup of their stems is. Filters it answers with none give an empty list, as :meth:`list_db` gives one for entities no network carries.
 
@@ -3004,7 +2972,16 @@ class NetworkMethods(YamlDocument, Pytree):
         ValueError
             When *filters* name an older spelling of archived networks, or the platform answers them with archived networks alone.
         """
-        return _platform_networks(f"{base_url.rstrip('/')}/api/v1/networks", filters)
+        asked = {key: value for key, value in filters.items() if value}
+        entities = {_PLATFORM_ENTITIES.get(key, key): value for key, value in asked.items()}
+        if (spelled := _older_spelling(entities)) is not None:
+            _retired_network(spelled)
+        listed = super().list_platform(base_url, **asked)
+        kept = [entry for entry in listed if not _archived_listed(entry)]
+        if asked and not kept:
+            archived = set().union(*map(_archived_listed, listed))
+            refuse_archived("Network", NETWORK_DIR.name, lambda old: old.lower() in archived)
+        return kept
 
     @classmethod
     def load(cls, source: str | Path | None = None, **entities) -> Union["Network", list["Network"]]:
@@ -3094,9 +3071,7 @@ class NetworkMethods(YamlDocument, Pytree):
         >>> scs = Network.from_db(atlas="Schaefer2018", scale="100")  # list
         """
         if not entities:
-            from tvbo.explore.database import resolve
-
-            return cls.from_file(str(resolve("Network", name)))
+            return super().from_db(name)
 
         matches = _filter_networks_by_entities(entities)
         if len(matches) == 0:
@@ -3129,9 +3104,7 @@ class NetworkMethods(YamlDocument, Pytree):
         >>> Network.list_db(rec="dTOR", scale="100")     # dTOR at scale 100
         """
         if not entities:
-            from tvbo.explore.database import list_entries
-
-            return list_entries("Network")
+            return super().list_db()
         return sorted(m.stem for m in _filter_networks_by_entities(entities))
 
     # Keep nodes and regions synchronized on assignment
@@ -3146,42 +3119,10 @@ class NetworkMethods(YamlDocument, Pytree):
 
         super_setattr(name, value)
 
-    def to_yaml(self, filepath: str | None = None, format: str = "tvbo") -> str:
-        """Serialize Network to YAML format.
-
-        Parameters
-        ----------
-        filepath : str, optional
-            Path to save YAML file. If None, returns YAML string.
-        format : str
-            Output format: "tvbo" (default) or "pyrates".
-            PyRates format generates a complete experiment YAML (network + dynamics).
-
-        Returns:
-        -------
-        str
-            YAML representation of the Network
-
-        Examples:
-        --------
-        ```python
-        sc = Network(parcellation={"atlas": {"name": "DesikanKilliany"}})
-        yaml_str = sc.to_yaml()
-        sc.to_yaml("connectome.yaml")  # Save to file
-        sc.to_yaml("network.yaml", format="pyrates")  # PyRates format
-        ```
-        """
-        if format.lower() == "pyrates":
-            from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
-            from tvbo.generate.formats import refuse_code_in_record
-
-            refuse_code_in_record(self, "pyrates-yaml")
-            return to_pyrates_yaml_string(network=self, filepath=filepath)
-        else:
-            from tvbo.specify.records import to_yaml as _to_yaml
-
-            with self._naming_files_from(Path(filepath).parent if filepath else None):
-                return _to_yaml(self, filepath)
+    def to_yaml(self, filepath: str | None = None) -> str:
+        """This network as YAML, written to *filepath* where one is given, whose path is then returned. The files it names are named from there."""
+        with self._naming_files_from(Path(filepath).parent if filepath else None):
+            return super().to_yaml(filepath)
 
     # ---- JAX pytree: flatten/unflatten ----
     _STATIC_SPEC_HELD_OUT: ClassVar[tuple[str, ...]] = ("weight", "length", "parcellation", "edges", "data_file", "bids_dir")
@@ -3223,13 +3164,6 @@ class NetworkMethods(YamlDocument, Pytree):
         object.__setattr__(obj, "_arrays", dict(leaves))
         return obj
 
-    # Back-compat pointer
-    @property
-    def metadata(self) -> "Network":
-        """Back-compatible pointer that returns the network itself as its metadata."""
-        return self
-
-    # ---- Numeric accessors (compute on demand; no extra attributes) ----
     def _matrix_from_array(self, arr: np.ndarray | JaxArray) -> "Matrix":
         arr = jnp.array(arr)
         N0, N1 = arr.shape

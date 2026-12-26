@@ -85,7 +85,7 @@ def observed():
 
 
 def test_the_code_embeds_the_stored_array_once():
-    embedded = _embedded(SimulationExperiment.from_string(_SPEC).render_code("tvboptim"))
+    embedded = _embedded(SimulationExperiment.from_string(_SPEC).render("tvboptim"))
     assert len(embedded) == 1
     np.testing.assert_array_equal(next(iter(embedded.values())), _stored())
 
@@ -129,7 +129,7 @@ def test_a_kit_freezes_the_embedded_array(tmp_path):
     spec.parent.mkdir()
     _freeze_experiment_spec(exp, spec, tmp_path, workflow_spec={}, bundle_root=None, written=set())
     frozen = (tmp_path / _freeze_backend_script(spec, None, tmp_path, "tvboptim", "exp-1")).read_text()
-    assert _embedded(frozen).keys() == _embedded(exp.render_code("tvboptim")).keys()
+    assert _embedded(frozen).keys() == _embedded(exp.render("tvboptim")).keys()
     np.testing.assert_array_equal(next(iter(_embedded(frozen).values())), _stored())
     assert not (tmp_path / "constants").exists()
 
@@ -151,4 +151,4 @@ observations:
         ValueError,
         match=r"'distance', pipeline step 'cdf_distance': argument 'q' reads data with `used:` that is not a network's array",
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")

@@ -27,7 +27,7 @@ def _noisy_kernel(seed):
     del spec["network"]
     spec["execution"] = {"random_seed": seed}
     spec["integration"]["noise"] = NOISE
-    return SimulationExperiment(**spec).render_code("cuda")
+    return SimulationExperiment(**spec).render("cuda")
 
 
 def test_every_work_item_draws_from_the_run_seed():

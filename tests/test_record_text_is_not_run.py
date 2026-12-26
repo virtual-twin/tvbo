@@ -314,8 +314,8 @@ def test_the_check_stands_before_every_way_to_code():
     for write in (
         lambda: registry.render(planted, "tvb"),
         lambda: planted.run("python"),
-        lambda: planted.dynamics.render_code("tvb"),
-        lambda: _experiment(coupling="run(`ls`)").network.coupling["c"].render_code("tvb"),
+        lambda: planted.dynamics.render("tvb"),
+        lambda: _experiment(coupling="run(`ls`)").network.coupling["c"].render("tvb"),
     ):
         with pytest.raises(ValueError, match="not a mathematical expression"):
             write()
@@ -337,13 +337,13 @@ def _function_record(**planted):
 @pytest.mark.parametrize("place", ["argument", "argument_name", "input"])
 def test_a_functions_arguments_and_input_never_act_in_its_code(place):
     with pytest.raises(ValueError, match="is not a mathematical expression"):
-        _function_record(**{place: HOSTILE}).render_code("jax")
+        _function_record(**{place: HOSTILE}).render("jax")
     with pytest.raises(ValueError, match="is not a mathematical expression"):
         _function_record(**{place: HOSTILE}).to_callable("numpy")
 
 
 def test_an_argument_that_is_a_word_is_quoted():
-    assert "mode='same'" in _function_record().render_code("jax")
+    assert "mode='same'" in _function_record().render("jax")
 
 
 @pytest.mark.parametrize("name", ["nodes", "edges"])
@@ -685,14 +685,14 @@ def test_the_left_side_of_an_equation_is_notation_and_stands_in_no_code(format):
 
 def test_a_loss_calls_the_functions_its_caller_names_and_no_other():
     loss = LossFunction.from_string("{name: loss, equation: {rhs: '1 - fit(x, y)'}}")
-    code = loss.render_code(inner_func_names=["fit"])
+    code = loss.render("jax", inner_func_names=["fit"])
     assert "def loss(x, y):" in code and "1 - fit(x, y)" in code, "a loss that declares no argument takes the names it reads"
     greek = LossFunction.from_string("{name: loss, equation: {rhs: 'fit(σ, x)'}}")
-    assert "def loss(x, σ):" in greek.render_code(inner_func_names=["fit"])
+    assert "def loss(x, σ):" in greek.render("jax", inner_func_names=["fit"])
     with pytest.raises(ValueError, match="calls 'fit'"):
-        loss.render_code()
+        loss.render("jax")
     with pytest.raises(ValueError, match="has no equation.rhs"):
-        LossFunction.from_string("{name: loss}").render_code()
+        LossFunction.from_string("{name: loss}").render("jax")
 
 
 def test_the_type_an_array_is_stored_as_is_not_checked():

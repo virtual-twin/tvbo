@@ -34,7 +34,7 @@ from tvbo.generate.inventory import (
     resolve,
     software_entries,
 )
-from tvbo.generate.printing.templater import source_language
+from tvbo.generate.parts import source_language
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 CORPUS = REPO / "tests" / "reference_data" / "codegen"

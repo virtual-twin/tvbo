@@ -125,7 +125,7 @@ def put_after(spec: dict) -> SimulationExperiment:
 READERS = {
     "post": lambda coupling: coupling.post,
     "symbolic": lambda coupling: coupling.symbolic(),
-    "render_code": lambda coupling: rendered_post(coupling.render_code("tvb"), "tvb"),
+    "render": lambda coupling: rendered_post(coupling.render("tvb"), "tvb"),
 }
 """The readers of a coupling outside any experiment, each answering with a sympy expression that reads its post-expression."""
 
@@ -292,7 +292,7 @@ EDGE_TRIP_PLACES = {
 @pytest.mark.parametrize("place", sorted(EDGE_TRIP_PLACES))
 def test_a_parameter_only_an_event_reads_is_used(place, tmp_path):
     """``limit``, which no expression of ``ActivePower`` reads and ``edge_trip`` names in its ``condition_parameters``, is accepted wherever the event targeting the edges is declared, and the NetworkDynamics.jl edge carries it for the callback."""
-    code = cascading(tmp_path, EDGE_TRIP_PLACES[place]).render_code(format="networkdynamics")
+    code = cascading(tmp_path, EDGE_TRIP_PLACES[place]).render(format="networkdynamics")
     assert "psym = [:K => 1.63, :limit => 1.0, :w => 1.0]," in code
     assert "edge_trip_cond = ComponentCondition([:P], [:limit])" in code
 
@@ -303,12 +303,12 @@ def test_the_same_parameter_without_its_event_is_refused(tmp_path):
     with pytest.raises(
         ValueError, match=r"ActivePower.*parameter 'limit'.*none of its expressions and no event on the network's edges reads"
     ):
-        exp.render_code(format="networkdynamics")
+        exp.render(format="networkdynamics")
 
 
 @pytest.mark.parametrize("reader", sorted(READERS))
 def test_a_coupling_read_on_its_own_is_filled_without_the_refusal(reader):
-    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render_code` read an unread ``G`` under the default ``gx`` rather than refusing it, and leave the coupling as it was."""
+    """A coupling outside any experiment has no events to consult, so `post`, `symbolic` and `render` read an unread ``G`` under the default ``gx`` rather than refusing it, and leave the coupling as it was."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("G", 2.0)))
     READERS[reader](coupling)
     assert coupling.fill_post_expression().post_expression.rhs == "gx"
@@ -423,9 +423,9 @@ def test_the_default_post_expression_is_written_into_the_record_and_its_report()
 
 
 def test_a_coupling_rendered_on_its_own_gets_the_default():
-    """`Coupling.render_code` on a coupling declaring ``K`` the global scaling and no post-expression renders ``K * gx``."""
+    """`Coupling.render` on a coupling declaring ``K`` the global scaling and no post-expression renders ``K * gx``."""
     coupling = Coupling(**coupling_spec("x_j", None, parameter("K", 2.0, SCALING)))
-    assert READERS["render_code"](coupling) == sympy.sympify("K * gx")
+    assert READERS["render"](coupling) == sympy.sympify("K * gx")
 
 
 @pytest.mark.parametrize("reader", ["post", "symbolic"])

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 @pytest.fixture(scope="module")
 def code():
     exp = SimulationExperiment.from_db("EI_Tuning_FIC_EIB_Optimization")
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def _call(code: str, rule: str, *, occurrence: int) -> str:

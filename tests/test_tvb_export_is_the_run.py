@@ -51,7 +51,7 @@ def test_the_script_alone_gives_the_run(spec, tmp_path, monkeypatch):
     """The script, started with nothing but the weights and lengths files, gives the run's result: the trajectory and what each monitor recorded, on the same clock."""
     experiment = SimulationExperiment(**copy.deepcopy(spec))
     script, weights, lengths = (tmp_path / name for name in ("script.py", "weights.csv", "lengths.csv"))
-    script.write_text(experiment.render_code("tvb"))
+    script.write_text(experiment.render("tvb"))
     connectivity = experiment.network.execute("tvb")
     np.savetxt(weights, connectivity.weights, delimiter=",")
     np.savetxt(lengths, connectivity.tract_lengths, delimiter=",")
@@ -73,7 +73,7 @@ def test_the_opening_follows_a_delay_changed_after_the_simulator_is_built():
     """The history is filled when the simulator is configured, over the delays it has then."""
     experiment = SimulationExperiment(**_probe())
     script = {"__name__": "exported"}
-    exec(experiment.render_code("tvb"), script)
+    exec(experiment.render("tvb"), script)
     connectivity = experiment.network.execute("tvb")
     simulator = script["define_simulation"](connectivity)
     connectivity.speed = connectivity.speed / 2

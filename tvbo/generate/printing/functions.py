@@ -228,44 +228,6 @@ def generate_inline_function(
     return _render_def("inline_function", func, format=format, user_functions=user_functions)
 
 
-def function_to_callable(
-    func,
-    format: str = "jax",
-    user_functions: dict[str, str] | None = None,
-    namespace: dict | None = None,
-) -> Callable:
-    """Generate and execute function code, returning the callable.
-
-    Parameters
-    ----------
-    func : Function
-        A TVBO Function object
-    format : str
-        Output format: 'jax', 'numpy'
-    user_functions : dict, optional
-        Custom function name mappings
-    namespace : dict, optional
-        Namespace for exec(). If None, creates one with jnp/np imports.
-
-    Returns:
-    -------
-    callable
-        The generated function as a callable
-
-    Examples:
-    --------
-    >>> func = Function(name='sigmoid', equation=Equation(rhs='1/(1+exp(-x))'), ...)
-    >>> sigmoid = function_to_callable(func)
-    >>> sigmoid(0.0)
-    0.5
-    """
-    from tvbo.generate.formats import refuse_code_in_record
-
-    refuse_code_in_record(func, format, user_functions or ())
-    code = generate_function(func, format=format, user_functions=user_functions)
-    return callable_from_code(code, str(func.name), format=format, namespace=namespace)
-
-
 def callable_from_code(code: str, name: str, format: str = "jax", namespace: dict | None = None) -> Callable:
     """Execute generated function code and return the callable it defines under *name*.
 
@@ -284,7 +246,3 @@ def callable_from_code(code: str, name: str, format: str = "jax", namespace: dic
         namespace.setdefault("np", np)
     exec(code, namespace)
     return namespace[name]
-
-
-# Convenience alias
-generate = generate_function

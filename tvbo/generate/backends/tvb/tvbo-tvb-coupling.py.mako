@@ -56,7 +56,13 @@ if _has_coupling:
     post_expr = pycode(coupling.post_expression.rhs, parameters=['gx'] + coupling_param_names)
 %>
 % if _has_coupling:
-##
+% if 'experiment' not in context.keys():
+import numpy as np
+from tvb.basic.neotraits.api import NArray, Range
+from tvb.simulator.common import simple_gen_astr
+from tvb.simulator.coupling import ${base_class}
+
+% endif
 class ${coupling.name}(${base_class}):
     """
     This is a custom Coupling class generated from a template.

@@ -102,7 +102,7 @@ def test_a_kit_freezes_the_script_a_run_renders_when_every_delay_vanishes(case, 
     assert _experiment(case).network.coupling["KuramotoCoupling"].delayed, "the coupling must declare itself delayed"
     frozen = _freeze(_experiment(case), tmp_path / "spec" / "1.yaml", tmp_path)
     assert "DenseLengthGraph(" not in frozen
-    assert frozen == _experiment(case).render_code("tvboptim")
+    assert frozen == _experiment(case).render("tvboptim")
 
 
 @pytest.mark.parametrize("case", list(VANISHING))
@@ -196,7 +196,7 @@ def test_a_kit_freezes_the_script_its_frozen_spec_renders(tmp_path):
     script = (kit / "scripts" / "1.py").read_text(encoding="utf-8")
     assert "from_bids(" not in script
     assert str(tmp_path.resolve()) not in script
-    assert script == SimulationExperiment.from_file(str(kit / "spec" / "1" / "experiment.yaml")).render_code("tvboptim")
+    assert script == SimulationExperiment.from_file(str(kit / "spec" / "1" / "experiment.yaml")).render("tvboptim")
 
 
 SOURCED = _rotor({"source": "data/w.h5", "measure": "w"})
@@ -225,7 +225,7 @@ def test_a_kit_carries_a_sourced_parameter_where_its_frozen_spec_reads_it(tmp_pa
     assert (kit / "constants" / "w.h5").read_bytes() == (study / "data" / "w.h5").read_bytes()
     assert (kit / "scripts" / "1.py").is_file()
     monkeypatch.chdir(kit)
-    assert "_load_param(" in SimulationExperiment.from_file(str(frozen)).render_code("tvboptim")
+    assert "_load_param(" in SimulationExperiment.from_file(str(frozen)).render("tvboptim")
 
 
 def test_a_sourced_parameter_named_as_a_file_of_the_frozen_spec_keeps_its_own_bytes(tmp_path):

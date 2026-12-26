@@ -47,11 +47,6 @@ class StimulusMethods(YamlDocument):
         return cls.from_datamodel(stimulus_class2metadata(ontoclass))
 
     @property
-    def metadata(self):
-        """The stimulus itself, exposed as its own metadata."""
-        return self
-
-    @property
     def identifier(self) -> str:
         """The Python name the stimulus is emitted under.
 
@@ -60,31 +55,6 @@ class StimulusMethods(YamlDocument):
         from tvbo.specify.records import safe_name
 
         return safe_name(getattr(self, "label", None), fallback="Stimulus")
-
-    def render_code(self, format="tvb", **kwargs):
-        """Render the stimulus to backend source code.
-
-        Args:
-            format: Target backend: `"tvb"` for a TVB stimulus equation, or
-                `"python"`/`"jax"` for a standalone stimulus function.
-            **kwargs: Extra values forwarded to the template.
-
-        Returns:
-            The formatted source code as a string.
-        """
-        from tvbo.generate import templates
-        from tvbo.generate.formats import refuse_code_in_record
-        from tvbo.generate.printing import templater
-
-        refuse_code_in_record(self, format)
-        fmt = format.lower()
-        name = {
-            "tvb": "tvbo-tvb-stimulus_equation.py.mako",
-            "python": "tvbo-python-stimulus.py.mako",
-            "jax": "tvbo-python-stimulus.py.mako",
-        }[fmt]
-        rendered_code = templates.lookup.get_template(name).render(stimulus=self, jax=fmt == "jax", **kwargs)
-        return templater.format_code(rendered_code, format=format)
 
     def execute(self, format="tvb", connectivity=None, region_indices=None, weighting=None, **kwargs):
         """Build an executable stimulus for the requested backend.
@@ -103,12 +73,12 @@ class StimulusMethods(YamlDocument):
             A TVB `StimuliRegion` for `"tvb"`, or a callable stimulus function for
             `"python"`/`"jax"`.
         """
+        from tvbo.run.runtimes.python import bound
+
         if format.lower() == "tvb":
             from tvb.datatypes.patterns import StimuliRegion
 
-            namespace = {"exp": np.exp, "sin": np.sin, "cos": np.cos, "sqrt": np.sqrt}
-            exec(self.render_code(), namespace)
-            stim_eq = namespace[self.identifier + "Equation"]
+            stim_eq = bound(self, "tvb")
 
             if connectivity is None:
                 from tvbo.specify.datamodel import Network
@@ -131,9 +101,7 @@ class StimulusMethods(YamlDocument):
             return StimuliRegion(temporal=stim_eq(), connectivity=connectivity, weight=weighting)
 
         if self.equation:
-            namespace = {}
-            exec(self.render_code(format=format), namespace)
-            return namespace[self.identifier]
+            return bound(self, format)
 
         from tvbo.specify.sources.audio import load_acoustic_stimulus_from_audiofile
 

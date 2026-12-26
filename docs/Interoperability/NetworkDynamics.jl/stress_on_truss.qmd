@@ -20,13 +20,13 @@ Code(filename="yaml/stress_on_truss.yaml", language="yaml")
 #| output: asis
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/stress_on_truss.yaml")
-Markdown(exp.generate_report())
+Markdown(exp.report())
 ```
 
 ## Generated Julia Code
 
 ```{python}
-Code(exp.render_code("networkdynamics"), language='julia')
+Code(exp.render("networkdynamics"), language='julia')
 ```
 
 ## Run & Animate

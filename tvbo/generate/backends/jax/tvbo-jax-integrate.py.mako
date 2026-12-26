@@ -9,17 +9,10 @@ import networkx as nx
 from sympy import Symbol
 
 coupling = context.get('coupling')
-if 'experiment' in context.keys():
-    integration = experiment.integration
-    model = experiment.dynamics
-elif 'integration' in context.keys():
-    integration = context['integration']
-    model = context['model']
-else:
-    raise ValueError("No integration metadata found")
-
-stochastic = (experiment.run_noise if 'experiment' in context.keys() else integration.noise) is not None
-is_delayed = experiment.horizon > 1 if 'experiment' in context.keys() else integration.delayed
+integration = experiment.integration
+model = experiment.dynamics
+stochastic = experiment.run_noise is not None
+is_delayed = experiment.horizon > 1
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 
 from tvbo.specify.equations.expression import referenced_parameters

@@ -65,7 +65,7 @@ def consumer(tmp_path):
 
 
 def test_the_seed_routing_names_the_coupling_input(consumer):
-    code = consumer.render_code(format="tvboptim")
+    code = consumer.render(format="tvboptim")
     assert '_SEED_PARAM_COUPLING = {\n    "G": "c",\n}' in code
 
 

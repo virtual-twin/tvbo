@@ -3,7 +3,7 @@
 <%namespace name="fn" file="/function-def.mako"/>
 <%
 import numpy as np
-from tvbo.generate.printing.templater import time_dependent_equations
+from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.elaboration.coupling import coupling_array_rows, gathered_state_indices, is_local_coupling
 from tvbo.generate.printing.template_helpers import docstring_text
 from tvbo.specify.records import get_func_name

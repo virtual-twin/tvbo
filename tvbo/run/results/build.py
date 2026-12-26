@@ -31,7 +31,7 @@ from tvbo.run.results.types import (
     trajectory,
 )
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
-from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
+from tvbo.specify.elaboration.observations import on_the_measurement_clock
 from tvbo.specify.elaboration.outputs import RESULT_SECTIONS
 from tvbo.specify.pytree import Bunch
 from tvbo.specify.units.declared import experiment_units

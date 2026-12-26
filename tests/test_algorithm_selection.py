@@ -53,7 +53,7 @@ def _run(exp):
 
 
 def test_absent_selection_leaves_the_rendered_code_untouched():
-    code = _experiment().render_code("tvboptim")
+    code = _experiment().render("tvboptim")
     for token in _SEL_TOKENS:
         assert token not in code, token
 
@@ -84,7 +84,7 @@ def test_the_slot_validates_against_the_shipped_json_schema(tmp_path):
 
 
 def test_declared_selection_emits_carry_restore_and_stage_handoff():
-    code = _experiment(selection=StateSelection(criterion="fc_rmse", mode="max", from_iteration=2)).render_code("tvboptim")
+    code = _experiment(selection=StateSelection(criterion="fc_rmse", mode="max", from_iteration=2)).render("tvboptim")
     core = code[code.index("def _fic_eib_tuning_core_impl(") :]
     assert "_sel_in" in core[: core.index("):")]
     step = core[core.index("def _tuning_step(") : core.index("_ls_final, _ys_all = jax.lax.scan(")]
@@ -105,7 +105,7 @@ def test_declared_selection_emits_carry_restore_and_stage_handoff():
 def test_an_unknown_criterion_fails_at_render_time():
     exp = _experiment(selection=StateSelection(criterion="fc_rmse_post"))
     with pytest.raises(ValueError, match="selection.criterion 'fc_rmse_post'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_the_selection_record_is_persisted_beside_the_history(tmp_path):
@@ -165,14 +165,14 @@ def test_the_best_iterate_is_tracked_across_stages_jointly():
 
 def test_scope_run_renders_exactly_like_an_absent_scope():
     """`scope: run` is the default and must not change one byte of the generated code."""
-    absent = _experiment(selection=StateSelection(criterion="fc_rmse")).render_code("tvboptim")
-    explicit = _experiment(selection=StateSelection(criterion="fc_rmse", scope="run")).render_code("tvboptim")
+    absent = _experiment(selection=StateSelection(criterion="fc_rmse")).render("tvboptim")
+    explicit = _experiment(selection=StateSelection(criterion="fc_rmse", scope="run")).render("tvboptim")
     assert absent == explicit
     assert "restore_best=(_si == len(_stage_defs) - 1)," in " ".join(absent.split())
 
 
 def test_scope_stage_restores_every_stage_and_counts_within_it():
-    code = _experiment(selection=StateSelection(criterion="fc_rmse", scope="stage", from_iteration=1)).render_code("tvboptim")
+    code = _experiment(selection=StateSelection(criterion="fc_rmse", scope="stage", from_iteration=1)).render("tvboptim")
     stage_loop = " ".join(code[code.index('if algorithm_name == "fic_eib":') :].split())
     assert "restore_best=True," in stage_loop
     core = code[code.index("def _fic_eib_tuning_core_impl(") :]

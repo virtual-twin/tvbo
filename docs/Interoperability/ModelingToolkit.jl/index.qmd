@@ -5,7 +5,7 @@ subtitle: "Symbolic round-trip with Julia's acausal modeling framework"
 
 ## Overview
 
-The **ModelingToolkit.jl** backend generates Julia code for simulating dynamical systems using [ModelingToolkit.jl](https://docs.sciml.ai/ModelingToolkit/stable/) (MTK). From a single YAML experiment specification, `render_code("mtk")` produces a self-contained Julia script that:
+The **ModelingToolkit.jl** backend generates Julia code for simulating dynamical systems using [ModelingToolkit.jl](https://docs.sciml.ai/ModelingToolkit/stable/) (MTK). From a single YAML experiment specification, `render("mtk")` produces a self-contained Julia script that:
 
 - Defines a `@component` with symbolic parameters, variables, and equations
 - Compiles the system via `mtkcompile` (structural simplification)
@@ -40,7 +40,7 @@ from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/lorenz_higher_order.yaml")
 
 # Generate ModelingToolkit.jl code
-julia_code = exp.render_code("mtk")
+julia_code = exp.render("mtk")
 print(julia_code)
 
 # Run the simulation (requires Julia + MTK)

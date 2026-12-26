@@ -4,14 +4,12 @@
 ## ================================================
 ## Generates PyRates OperatorTemplate from TVBO Dynamics model.
 ## This template defines ONLY the dynamics (equations and variables).
-## Use tvbo-pyrates-network.yaml.mako for Node/Circuit topology.
-## Use tvbo-pyrates-experiment.yaml.mako for complete runnable experiments.
 ##
 ## Note: Custom functions (e.g., Sigm) are automatically inlined into equations
 ## since PyRates doesn't support user-defined functions in YAML templates.
 ## We use format='sympy' since PyRates parses equations with SymPy internally.
 ##
-## This template can be used standalone or included via <%namespace>.
+## tvbo-pyrates-experiment.yaml.mako includes it via <%namespace>.
 ##
 
 <%def name="render_operator(m, op_name=None, fortran=False, seed=0, instances=1)">

@@ -1029,7 +1029,7 @@ class _CKeywordsMixin(_ReservedWordsMixin):
 
 
 _RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (_PythonKeywordsMixin, _JuliaKeywordsMixin)}
-"""The printer of each output language (:func:`tvbo.generate.printing.templater.source_language`) that reserves words and declares every name of a record, by that language. The one C format, the CUDA kernel, writes functions and couplings in place and checks the variables it declares itself."""
+"""The printer of each output language (:func:`tvbo.generate.parts.source_language`) that reserves words and declares every name of a record, by that language. The one C format, the CUDA kernel, writes functions and couplings in place and checks the variables it declares itself."""
 
 
 def refuse_reserved_names(models, language: str) -> None:

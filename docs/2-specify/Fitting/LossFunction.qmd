@@ -52,8 +52,8 @@ expr
 ### Generate Executable Code
 
 ```{python}
-# Generate JAX code using the render_code method
-jax_code = corr_func.render_code(format="jax")
+# Generate JAX code using the render method
+jax_code = corr_func.render(format="jax")
 print(jax_code)
 ```
 
@@ -89,7 +89,7 @@ loss_expr
 ```{python}
 # Generate loss function code with aggregation
 # inner_func_names tells the generator which functions are user-defined
-loss_code = loss_func.render_code(inner_func_names=["correlation"])
+loss_code = loss_func.render("jax", inner_func_names=["correlation"])
 print(loss_code)
 ```
 
@@ -146,9 +146,7 @@ print(f"Output shape: {loss_value.shape} (scalar)")
 |--------|-------------|
 | `from_file(path)` | Load from YAML file |
 | `from_string(yaml_str)` | Load from YAML string |
-| `render_code(format='jax')` | Generate Python code |
-| `to_jax()` | Shorthand for `render_code(format='jax')` |
-| `to_numpy()` | Shorthand for `render_code(format='numpy')` |
+| `render(format)` | The function as `jax`, `numpy` or `python` code, or as `yaml` |
 | `to_callable()` | Generate and return executable function |
 | `sympy_expression` | Property: parsed SymPy expression |
 | `latex` | Property: LaTeX representation |
@@ -159,7 +157,7 @@ Inherits all Function methods, plus:
 
 | Method | Description |
 |--------|-------------|
-| `render_code(inner_func_names=[])` | Generate loss code with aggregation |
+| `render(format, inner_func_names=[])` | The loss as `jax` or `numpy` code, with its aggregation |
 | `to_callable(inner_func_names=[], namespace={})` | Generate executable loss function |
 | `aggregation_type` | Property: 'mean', 'sum', etc. |
 | `aggregation_dimension` | Property: 'node', 'time', etc. |

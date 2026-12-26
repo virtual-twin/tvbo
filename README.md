@@ -79,7 +79,7 @@ study = SimulationStudy.from_file("docs/examples/first-simulation/study.yaml")
 The specification compiles to readable code for each backend. [More on generating](https://virtual-twin.github.io/tvbo/3-generate/).
 
 ```python
-print(study.get_experiment(1).render_code("tvboptim"))
+print(study.get_experiment(1).render("tvboptim"))
 ```
 
 The model's right-hand side, as the tvboptim backend receives it:

@@ -321,7 +321,7 @@ def test_a_start_from_a_gathered_whole_run_source_is_refused_naming_it(tmp_path)
 
 def test_the_unpinned_experiment_is_refused_by_the_renderer():
     with pytest.raises(ValueError, match=r"exploration 'seeds' runs each cell as a run of its own.*--pin"):
-        _rww(0, 1).render_code("tvboptim")
+        _rww(0, 1).render("tvboptim")
 
 
 @pytest.mark.parametrize("seed", [0, 3])
@@ -331,7 +331,7 @@ def test_a_pinned_cell_renders_the_code_of_the_run_it_stands_for(seed):
     member = _rww()
     member.execution.random_seed = seed
     assert not cell.explorations
-    assert cell.render_code("tvboptim") == member.render_code("tvboptim")
+    assert cell.render("tvboptim") == member.render("tvboptim")
 
 
 def test_a_plan_fans_whole_run_cells_even_on_a_backend_that_vectorises_the_axis():

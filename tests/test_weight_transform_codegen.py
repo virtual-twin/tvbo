@@ -92,7 +92,7 @@ def test_rendered_tvboptim_source_inlines_the_transform():
     net, _ = _net_with_transform()
     exp.network = net
 
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     builder = code.split("def create_network", 1)[-1].split("\ndef ", 1)[0]
     assert "jnp.log(1 + weight)" in builder  # transform inlined in the builder
     assert "weights_matrix" not in builder  # not delegated to tvbo runtime

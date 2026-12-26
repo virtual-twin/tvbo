@@ -131,8 +131,8 @@ def test_a_bound_scalar_renders_the_code_its_literal_renders(tmp_path):
     scalars = {**_BOUND, "target": _LITERAL["target"]}
     bound = _experiment(_study(tmp_path / "bound", _EXPERIMENT.format(id=1, **scalars)))
     literal = _experiment(_study(tmp_path / "literal", _EXPERIMENT.format(id=1, **_LITERAL), containers=False))
-    code = bound.render_code("tvboptim")
-    assert code == literal.render_code("tvboptim")
+    code = bound.render("tvboptim")
+    assert code == literal.render("tvboptim")
     assert f"s_start={L_S!r}" in code and f"shift={SHIFT}" in code
 
 
@@ -140,7 +140,7 @@ def test_a_bound_array_is_a_module_constant_read_from_the_file_it_is_staged_in(t
     """The array is staged once under the run's results directory, named by its whole digest, and the script reads it into a module constant instead of carrying it as a literal."""
     from tvbo.specify.sources.matrix_io import read_staged
 
-    code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render_code("tvboptim")
+    code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render("tvboptim")
     ((name, path),) = re.findall(r'(_bound_a_\w+) = read_staged\(\s*"([^"]+)",\s*"value",?\s*\)', code)
     assert re.fullmatch(r"_bound_a_[0-9a-f]{16}", name) and Path(path).name == f"bound.{name[-16:]}.h5"
     assert f"a={name})" in code and "0.25" not in code
@@ -155,7 +155,7 @@ def test_a_render_on_a_node_without_a_writable_home_stages_where_the_kit_says(tm
     home.chmod(0o500)
     monkeypatch.setenv("TVBO_CONSTANTS_DIR", str(tmp_path / "kit" / "constants"))
     try:
-        code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render_code("tvboptim")
+        code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render("tvboptim")
     finally:
         home.chmod(0o700)
     (path,) = re.findall(r'read_staged\(\s*"([^"]+)"', code)
@@ -165,7 +165,7 @@ def test_a_render_on_a_node_without_a_writable_home_stages_where_the_kit_says(tm
 def test_rendering_keeps_the_reference_in_the_specification(tmp_path):
     """The value is held only while the code is rendered: the experiment, and the YAML it writes, keep the reference."""
     experiment = _experiment(_study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND)))
-    experiment.render_code("tvboptim")
+    experiment.render("tvboptim")
     argument = experiment.functions["scaled"].arguments["s_start"]
     assert argument.value is None and argument.used.experiment == 7
     assert "observation__l_s" in experiment.render("yaml")
@@ -205,7 +205,7 @@ def test_a_missing_source_is_refused_naming_the_argument(tmp_path):
     with pytest.raises(
         FileNotFoundError, match=r"argument `[\w.]+` of experiment 1: .*no saved result for (experiment 7|analysis 'search')"
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_an_experiment_outside_a_study_reads_no_result(tmp_path, monkeypatch):
@@ -224,7 +224,7 @@ def test_an_experiment_outside_a_study_reads_no_result(tmp_path, monkeypatch):
         ValueError,
         match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: .*no results directory is known.*Load the experiment from its study",
     ):
-        SimulationExperiment.from_dict(record).render_code("tvboptim")
+        SimulationExperiment.from_dict(record).render("tvboptim")
 
 
 def test_a_value_saved_per_subject_is_read_for_the_running_subject_only(tmp_path):
@@ -235,9 +235,9 @@ def test_a_value_saved_per_subject_is_read_for_the_running_subject_only(tmp_path
     with pytest.raises(
         ValueError, match=r"s_start` of experiment 1: its source is saved per subject and no subject is running"
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
     object.__setattr__(experiment, "_active_subject", "01")
-    assert "s_start=1.0" in experiment.render_code("tvboptim")
+    assert "s_start=1.0" in experiment.render("tvboptim")
 
 
 def test_a_run_of_a_subject_and_session_binds_the_value_of_that_shard(tmp_path, observation_values):
@@ -383,7 +383,7 @@ def test_a_source_that_is_not_finite_is_refused_naming_the_argument(tmp_path):
     with pytest.raises(
         ValueError, match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: its source holds nan"
     ):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 def test_a_source_in_another_unit_than_the_argument_is_refused(tmp_path):
@@ -395,7 +395,7 @@ def test_a_source_in_another_unit_than_the_argument_is_refused(tmp_path):
     with pytest.raises(
         ValueError, match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: its source is in 's'"
     ):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 @pytest.mark.parametrize("spelling", ["7", "exp-7"])

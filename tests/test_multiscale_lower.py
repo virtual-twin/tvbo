@@ -89,7 +89,7 @@ def test_a_network_whose_subnetworks_no_strategy_lowers_is_refused(tmp_path):
     pytest.importorskip("tvboptim")
     experiment = _experiment()
     with pytest.raises(ValueError, match=REFUSED):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
     with pytest.raises(ValueError, match=REFUSED):
         experiment.run("tvboptim")
     assert yaml.safe_load(experiment.render("yaml"))["network"]["node_template"]["subnetwork"]["label"] == "Units"

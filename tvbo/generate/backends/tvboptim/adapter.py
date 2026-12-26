@@ -75,10 +75,35 @@ def solver_type(method, integration):
 
 
 class TvboptimAdapter(BaseAdapter):
-    """What the tvboptim templates need, resolved in Python before they emit anything."""
+    """Writes a `SimulationExperiment` as a tvboptim program, what its templates need being resolved here before they emit anything."""
+
+    TEMPLATE = "tvbo-tvboptim-experiment.py.mako"
 
     DELAY_CARRIERS = ("length", "delay")
     """Tract lengths build a ``DenseLengthGraph`` (delays = lengths / speed, differentiable); explicit per-edge delays build a ``DenseDelayGraph``."""
+
+    def refuse_unrenderable(self) -> None:
+        """`BaseAdapter.refuse_unrenderable`, declared delays the templates cannot carry, and arguments bound to what they do not take."""
+        from tvbo.generate.backends.tvboptim.utils import refuse_misbound_arguments, refuse_unrenderable_declared_delays
+
+        super().refuse_unrenderable()
+        refuse_unrenderable_declared_delays(self.experiment)
+        refuse_misbound_arguments(self.experiment)
+
+    def prepare_context(self) -> dict:
+        """The couplings, the window, the seed, what a fit observes at its iterates, and the observations read off the network or a dataset, with the gather that aligns one to a target's shared nodes."""
+        experiment = self.experiment
+        observed, closure = self.resolve_trajectory_observations()
+        return {
+            "experiment": experiment,
+            "all_couplings": self.resolve_couplings(),
+            "settle": integration_window(experiment),
+            "random_seed": run_seed(experiment),
+            "trajectory_observations": observed,
+            "trajectory_closure": closure,
+            "network_obs_measures": {**experiment.network_observation_measures, **experiment.dataset_observation_targets},
+            "dataset_reconcile_indices": experiment.dataset_reconcile_indices(),
+        }
 
     def resolve_couplings(self):
         """The network's couplings, one key per distinct coupling.

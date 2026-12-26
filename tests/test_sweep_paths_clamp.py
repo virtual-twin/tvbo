@@ -79,7 +79,7 @@ def _experiment(explorations=None):
 @pytest.mark.parametrize("explorations", [ADIABATIC, WARMSTART], ids=["adiabatic", "warmstart"])
 def test_no_solve_builds_a_bare_solver(explorations):
     """Every scan and analysis solve the render emits takes `get_solver`, the solver the run integrates with."""
-    code = _experiment(explorations).render_code("tvboptim")
+    code = _experiment(explorations).render("tvboptim")
     assert not re.search(r"(?:prepare\(_?network|_network),\s*Heun\(", code)
     assert "get_solver(solver_kwargs=" in code
 

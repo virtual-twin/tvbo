@@ -130,3 +130,19 @@ def substitute_function_in_state_equations(sv_eqs, funcs):
         sv_eqs[sv] = sv_eq.subs(subs)
 
     return sv_eqs
+
+
+def time_dependent_equations(model) -> list[str]:
+    """Names whose equation reads the time symbol ``t``, sorted.
+
+    A backend whose derivative signature carries no time — TVB's ``Model.dfun`` — cannot express these, and emitting the term anyway yields an unbound name. The equations are the ground truth rather than the ``autonomous`` slot, which is author-declared and can disagree with them.
+
+    A model that declares a symbol of its own named ``t`` — a time constant, a threshold — reads no time at all: there the name means that symbol, and flagging it would block a valid autonomous export.
+    """
+    t = sp.Symbol("t")
+    # Only integrated and derived quantities: a `functions:` entry taking an argument named `t` binds it as a parameter, so its rhs naming `t` is not time dependence.
+    scoped = set(model.state_variables) | set(model.derived_variables) | set(model.derived_parameters)
+    # `t` is integrator time only when the model declares no symbol of its own by that name.
+    if "t" in scoped | set(model.parameters):
+        return []
+    return sorted(name for name, eq in (model.get_equations() or {}).items() if name in scoped and t in eq.rhs.free_symbols)

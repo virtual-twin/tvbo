@@ -120,14 +120,14 @@ TVBO is declarative about **where each component comes from**. A `SimulationExpe
 
 A bare name string is **not** a semantic pointer — it has no prefix, so the resolver cannot tell which source to query. Use the `iri` form. `coupling` additionally accepts a bare string as a `tvbo:`-prefixed shorthand, but prefer the explicit `iri` form for clarity.
 
-## Choosing a backend: `run(format=…)` and `render_code(format=…)`
+## Choosing a backend: `run(format=…)` and `render(format=…)`
 
 The backend is selected by the **`format`** argument, not a constructor `backend=` kwarg:
 
 ```python
 result = exp.run("jax")  # execute on JAX (recommended default for sims)
 result = exp.run("tvb")  # execute on The Virtual Brain
-code = exp.render_code("jax")  # render code WITHOUT executing (export)
+code = exp.render("jax")  # render code WITHOUT executing (export)
 ```
 
 `run()`'s default `format` is `tvboptim` (the optimisation backend); pass an explicit `format` such as `"jax"` for a plain forward simulation. `duration` can be passed to `run()` to override the integration length.

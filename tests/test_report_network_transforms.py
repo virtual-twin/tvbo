@@ -29,7 +29,7 @@ integration: {method: euler, step_size: 1.0, duration: 10.0}
 
 
 def _transform_lines(spec: str = SPEC) -> list[str]:
-    report = SimulationExperiment.from_string(spec).generate_report()
+    report = SimulationExperiment.from_string(spec).report()
     text = report if isinstance(report, str) else str(report)
     return [line for line in text.splitlines() if line.startswith("| Transform (")]
 

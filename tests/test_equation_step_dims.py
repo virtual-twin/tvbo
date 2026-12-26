@@ -378,7 +378,7 @@ def test_a_tvboptim_run_keys_a_reshaped_derived_observation_by_name():
     from tvbo import SimulationExperiment
 
     exp = SimulationExperiment.from_string(SPEC)
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "obs.x_summed = jnp.sum(x_tail, axis=2)" in code
     assert "obs.x_t = jnp.sum(x_tail, axis=1).T" in code
     assert "_t = jnp.sum(_data, axis=1).T" in code
@@ -511,7 +511,7 @@ def test_a_step_calling_an_experiment_function_on_an_earlier_steps_output_render
         "equation": {"rhs": "weigh(x, level)"},
         "arguments": {"x": {"value": "x"}, "level": {"value": "level"}},
     }
-    assert "_prod = " in _through([level, prod]).render_code("tvboptim")
+    assert "_prod = " in _through([level, prod]).render("tvboptim")
 
 
 @pytest.mark.backend_tvboptim

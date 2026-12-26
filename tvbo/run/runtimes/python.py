@@ -9,6 +9,7 @@ import sys
 from types import ModuleType
 from typing import Any
 
+from tvbo.generate.parts import entry
 from tvbo.run.inputs import handed
 from tvbo.specify.pytree import Bunch
 
@@ -22,6 +23,11 @@ def load(code: str) -> Bunch:
     finally:
         del sys.modules[program.__name__]
     return Bunch(**vars(program))
+
+
+def bound(part, format: str, **options):
+    """What the code of *part* of an experiment alone in *format* defines (`tvbo.generate.parts.entry`): the class of a TVB model, a derivative function, with *options* for its `render`."""
+    return load(part.render(format, **options))[entry(part, format)]
 
 
 def run(code: str, experiment, results_root=None, initial_conditions=None, **options) -> dict[str, Any]:

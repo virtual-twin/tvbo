@@ -256,7 +256,7 @@ def test_a_declaration_without_a_positive_number_of_repeats_is_refused_at_load(t
 @pytest.mark.backend_tvboptim
 def test_an_experiment_that_declares_no_timing_renders_no_timing_code():
     pytest.importorskip("tvboptim")
-    code = _probe(explorations=SWEEP).render_code("tvboptim")
+    code = _probe(explorations=SWEEP).render("tvboptim")
     assert "_TIMING" not in code and "RunTiming" not in code
 
 
@@ -349,7 +349,7 @@ def test_an_exploration_without_one_mapped_execution_is_refused_by_name(explorat
     observations = {"x_mean": {"source": ["x"], "pipeline": [{"callable": {"module": "jax.numpy", "name": "mean"}}]}}
     experiment = _probe(timing={"repeats": 2}, explorations={"sweep": SWEEP["sweep"] | exploration}, observations=observations)
     with pytest.raises(NotImplementedError, match=rf"execution\.timing.*{named!r}"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.backend_tvboptim
@@ -429,11 +429,11 @@ def test_a_backend_that_lists_run_timing_passes_the_check(backend):
 def test_a_timing_declared_on_a_part_of_the_experiment_is_refused_on_every_backend(backend):
     sweep = SWEEP["sweep"] | {"execution": {"timing": {"repeats": 2}}}
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*explorations\.sweep"):
-        _probe(explorations={"sweep": sweep}).render_code(backend)
+        _probe(explorations={"sweep": sweep}).render(backend)
 
 
 def test_a_format_that_writes_the_declaration_out_keeps_it():
-    assert "timing" in _probe(timing={"repeats": 2}).render_code("yaml")
+    assert "timing" in _probe(timing={"repeats": 2}).render("yaml")
 
 
 def test_an_analysis_that_declares_a_timing_record_is_refused():

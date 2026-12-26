@@ -98,18 +98,18 @@ def test_a_data_parameter_without_a_source_is_refused():
     events = copy.deepcopy(EXP["events"])
     events["drive"]["parameters"]["data"] = {"value": 1.0}
     with pytest.raises(ValueError, match="without `used:`"):
-        _experiment(events=events).render_code("tvboptim")
+        _experiment(events=events).render("tvboptim")
 
 
 def test_a_parameter_the_recording_cannot_evaluate_is_refused():
     events = copy.deepcopy(EXP["events"])
     events["drive"]["parameters"]["frequency"] = {"value": 10.0}
     with pytest.raises(ValueError, match="frequency"):
-        _experiment(events=events).render_code("tvboptim")
+        _experiment(events=events).render("tvboptim")
 
 
 def test_cubic_interpolation_of_a_recording_is_refused():
     events = copy.deepcopy(EXP["events"])
     events["drive"]["interpolation"] = "cubic"
     with pytest.raises(ValueError, match="interpolates linearly"):
-        _experiment(events=events).render_code("tvboptim")
+        _experiment(events=events).render("tvboptim")

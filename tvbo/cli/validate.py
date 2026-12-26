@@ -91,7 +91,7 @@ def backend(
     failed = False
     for format in formats or CHECKED_FORMATS:
         try:
-            code = dynamics.render_code(format=format)
+            code = dynamics.render(format=format)
         except Exception as error:  # noqa: BLE001 — an emitter that refuses the model is this format's result, and the next format is still checked
             unchecked = error
         else:

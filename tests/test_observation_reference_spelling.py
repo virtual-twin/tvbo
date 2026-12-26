@@ -5,7 +5,7 @@ A loss, an exploration builder and a study analysis all name an observation that
 
 from __future__ import annotations
 
-from tvbo.generate.printing.templater import canonical_observation_ref
+from tvbo.specify.elaboration.observations import canonical_observation_ref
 
 NAMES = ("recorded_ts", "psd")
 

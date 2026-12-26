@@ -333,7 +333,7 @@ READERS = {
     "the NeuroML render": (True, None, lambda exp: exp.render("neuroml")),
     "the LEMS render": (True, None, lambda exp: exp.render("lems")),
     "the PyRates YAML": (False, None, lambda exp: exp.render("pyrates-yaml")),
-    "the PyRates network YAML": (False, None, lambda exp: exp.network.to_yaml(format="pyrates")),
+    "the PyRates network YAML": (False, None, lambda exp: exp.network.render("pyrates-yaml")),
 }
 """Every further reader that takes a delay from tract lengths or per-edge values in its own code: whether it is asked over listed edges, the only delays NeuroML reads, the package its call imports before it reads the network, and the call."""
 
@@ -792,8 +792,8 @@ def test_a_tvb_script_scales_the_lengths_it_loads_whatever_the_network_holds():
     """The script run on its own reads its tract lengths from a file, so it scales them by the factor the units give also where the network it was rendered from holds none; only units that give no factor leave them as they are."""
     weights, _ = _connectome()
     zeros = np.zeros((N, N))
-    assert "tract_lengths=lengths * 0.001," in _seconds(weights, zeros).render_code(format="tvb")
-    assert "tract_lengths=lengths," in _experiment(weights, zeros, parameters=_in_unit("mV")).render_code(format="tvb")
+    assert "tract_lengths=lengths * 0.001," in _seconds(weights, zeros).render(format="tvb")
+    assert "tract_lengths=lengths," in _experiment(weights, zeros, parameters=_in_unit("mV")).render(format="tvb")
 
 
 def test_per_edge_delays_are_integrated_whatever_the_units_of_length_and_speed():
@@ -807,7 +807,7 @@ def test_per_edge_delays_are_integrated_whatever_the_units_of_length_and_speed()
     by_edge.network.create_graph(time_unit="ms")
     for edge in by_edge.network.edges:
         edge.parameters["distance"] = type(edge.parameters["delay"])(name="distance", value=7.0)
-    circuit = yaml.safe_load(by_edge.to_yaml(format="pyrates"))["tvbo_circuit"]
+    circuit = yaml.safe_load(by_edge.render("pyrates-yaml"))["tvbo_circuit"]
     assert {values["delay"] for *_, values in circuit["edges"]} == set(np.unique(steps[weights != 0] * DT))
 
 
@@ -876,9 +876,9 @@ def test_tvb_integrates_tract_length_over_speed_on_the_integrations_clock():
 
     assert np.abs(run(in_s) - _euler(weights, np.zeros_like(steps))).max() > 1e-3, "the run is the undelayed network's"
     np.testing.assert_allclose(run(in_s), run(in_ms), rtol=0, atol=1e-9)
-    script = in_s.render_code(format="tvb")
+    script = in_s.render(format="tvb")
     assert "tract_lengths=lengths * 0.001," in script and f"speed=np.array([{SPEED}])," in script
-    assert "tract_lengths=lengths," in in_ms.render_code(format="tvb")
+    assert "tract_lengths=lengths," in in_ms.render(format="tvb")
 
 
 def test_an_experiment_whose_label_holds_a_quote_renders_for_jax():
@@ -916,7 +916,7 @@ def test_a_delay_stated_on_an_edge_reaches_the_pyrates_circuit_and_the_graph_on_
 
     def written(experiment):
         """The delay of every edge of the PyRates circuit, keyed by its (source, target) node labels."""
-        circuit = yaml.safe_load(experiment.to_yaml(format="pyrates"))["tvbo_circuit"]
+        circuit = yaml.safe_load(experiment.render("pyrates-yaml"))["tvbo_circuit"]
         return {
             (source.split("/")[0], target.split("/")[0]): values["delay"] for source, target, _, values in circuit["edges"]
         }
@@ -943,7 +943,7 @@ def test_the_pyrates_export_writes_the_delays_of_tract_lengths_stated_on_edges()
     for edge in exp.network.edges:
         length = float(steps[edge.target, edge.source] * SPEED * DT)
         edge.parameters["length"] = type(edge.parameters["delay"])(name="length", value=length)
-    circuit = yaml.safe_load(exp.to_yaml(format="pyrates"))["tvbo_circuit"]
+    circuit = yaml.safe_load(exp.render("pyrates-yaml"))["tvbo_circuit"]
     for source, target, _, values in circuit["edges"]:
         assert values["delay"] == pytest.approx(steps[int(target.split("/")[0][1:]), int(source.split("/")[0][1:])] * DT)
 

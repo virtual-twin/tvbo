@@ -165,13 +165,13 @@ def test_a_tuning_window_across_periods_that_the_monitor_cannot_carry_is_refused
     experiment = SimulationExperiment.from_string(COLUMN + TUNING)
     experiment.observations["eeg_mean"].tail_duration = 60.0
     with pytest.raises(ValueError, match="averages over 3 simulation periods, but its monitor"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(("observation", "backend", "error", "match"), REFUSED.values(), ids=REFUSED.keys())
 def test_a_computation_that_cannot_read_every_source_is_refused(observation, backend, error, match):
     with pytest.raises(error, match=match):
-        SimulationExperiment.from_string(f"{COLUMN}  m: {observation}\n").render_code(backend)
+        SimulationExperiment.from_string(f"{COLUMN}  m: {observation}\n").render(backend)
 
 
 @pytest.mark.backend_jax

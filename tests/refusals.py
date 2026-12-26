@@ -37,7 +37,7 @@ def reach(experiment, backend: str):
     from tvbo.generate import formats as registry
 
     if any(fmt.key == backend and fmt.integrates for fmt in registry.list_formats()):
-        return experiment.render_code(backend)
+        return experiment.render(backend)
     return experiment.run(backend)
 
 

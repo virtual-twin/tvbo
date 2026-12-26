@@ -15,7 +15,7 @@ experiment : object with .observations dict
 """
 import os as _os
 
-from tvbo.generate.printing.templater import source_observations as _source_observations
+from tvbo.specify.elaboration.observations import source_observations as _source_observations
 from tvbo.generate.backends.tvboptim.utils import is_network_observation as _is_network_observation, obs_equation as _obs_equation
 from tvbo.specify.records import as_list as _as_list, keyed_items as _keyed_items
 observations = getattr(experiment, 'observations', None) or {}

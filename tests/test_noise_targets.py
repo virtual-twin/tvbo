@@ -106,7 +106,7 @@ def test_the_amplitude_reaches_the_targeted_state_variables_alone(targets):
 @TARGETS
 def test_every_backend_emits_the_targeted_amplitudes(backend, targets):
     """The code each noise-taking backend emits drives the targets at the declared sigma and nothing else."""
-    code = _column(targets).render_code(backend)
+    code = _column(targets).render(backend)
     assert AMPLITUDES[backend](code) == pytest.approx(_profile(targets), rel=1e-12)
 
 
@@ -116,7 +116,7 @@ def test_an_unknown_target_is_refused_by_name():
     with pytest.raises(ValueError, match=r"\['y9'\].*'y0', 'y1'"):
         _ = experiment.noise_sigma_array
     with pytest.raises(ValueError, match=r"\['y9'\]"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_a_state_variable_s_own_amplitude_wins_and_tvboptim_refuses_two():
@@ -125,13 +125,13 @@ def test_a_state_variable_s_own_amplitude_wins_and_tvboptim_refuses_two():
     experiment.dynamics.state_variables["y0"].noise = Noise(parameters={"sigma": {"value": 0.01}})
     assert list(experiment.noise_sigma_array) == pytest.approx([0.01, 0.0, 0.0, 0.0, SIGMA, 0.0])
     with pytest.raises(NotImplementedError, match=r"NoisePerState, needed by the noise 0.01 on y0, .* on y4 \(.*jax.*tvb"):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_a_noise_rendered_without_its_model_refuses_a_target():
     """A noise rendered on its own has no state variables to resolve a target against, so it refuses rather than drive them all."""
     with pytest.raises(ValueError, match=r"\['y4'\].*render its experiment"):
-        Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render_code("tvb")
+        Noise(parameters={"sigma": {"value": SIGMA}}, targets=["y4"]).render("tvb")
 
 
 @pytest.mark.parametrize("backend", ["modelingtoolkit", "neuroml", "lems", "pyrates", "python"])
@@ -144,7 +144,7 @@ def test_a_backend_that_draws_no_noise_refuses_it_by_name(backend, targets):
     )
     experiment = _column(targets)
     with pytest.raises(NotImplementedError, match=message):
-        experiment.run(backend) if backend in ("pyrates", "python") else experiment.render_code(backend)
+        experiment.run(backend) if backend in ("pyrates", "python") else experiment.render(backend)
 
 
 def test_the_report_states_the_targets():

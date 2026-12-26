@@ -79,6 +79,6 @@ experiments:
     integration: {method: heun, step_size: 0.1, duration: 1.0, transient_time: 0.0, unit: s}
     execution: {backend: tvboptim}
 """)
-    code = tvbo.SimulationStudy.from_file(str(spec)).get_experiment(1).render_code("tvboptim")
+    code = tvbo.SimulationStudy.from_file(str(spec)).get_experiment(1).render("tvboptim")
     assert "fold_amplitudes(_covariance" not in code
     assert "noise_sigma: float = 0.25" in code

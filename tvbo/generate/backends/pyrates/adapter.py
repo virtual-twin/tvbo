@@ -8,17 +8,18 @@ from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.pyrates.circuit import (
     PYRATES_REPL,
     circuit_label,
+    circuit_yaml,
     coupling_reads,
     driven_input,
     joined,
     network_operator,
 )
 from tvbo.generate.printing.code import render_expression
-from tvbo.generate.printing.templater import time_dependent_equations
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
 from tvbo.specify.elaboration.exploration import cell_values, swept_output
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.nodes import node_dynamics_name, node_parameter_arrays
+from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
 from tvbo.specify.methods.network import _holds_tract
 from tvbo.specify.records import as_list, keyed_items
@@ -66,7 +67,7 @@ class PyRatesAdapter(BaseAdapter):
         network = experiment.network
         return {
             "experiment": experiment,
-            "circuit": experiment.to_yaml(format="pyrates", edges=False),
+            "circuit": circuit_yaml(experiment, edges=False),
             "window": integration_window(experiment),
             "coupling_evaluation": str(declared_integration(experiment.integration, "coupling_evaluation")),
             "models": [self._node_model(model, info) for model, info in placed],

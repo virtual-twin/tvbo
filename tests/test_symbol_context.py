@@ -142,8 +142,8 @@ def test_rendering_a_model_does_not_touch_sympys_namespace():
         "from tvbo.specify.datamodel import Dynamics;"
         "from tvbo.explore.database import database_dir;"
         "p = sorted(database_dir('Dynamics').rglob('*.yaml'))[0];"
-        "Dynamics.from_file(str(p)).render_code(format='numpy');"
+        "Dynamics.from_file(str(p)).render(format='numpy');"
         "after = (sympy.abc._clash1, sympy.abc._clash2);"
-        "assert before == after, f'render_code mutated sympy.abc: {before} -> {after}'"
+        "assert before == after, f'render mutated sympy.abc: {before} -> {after}'"
     )
     subprocess.run([sys.executable, "-c", source], check=True)

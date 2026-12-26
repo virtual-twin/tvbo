@@ -51,7 +51,7 @@ def test_the_auto07p_source_compiles(tmp_path, name):
 
     model = Dynamics.from_db(name)
     source = tmp_path / "model.f90"
-    source.write_text(NumContAdapter(model).render_code(model=model))
+    source.write_text(NumContAdapter(model).render(model=model))
     compiled = subprocess.run(
         ["gfortran", "-fsyntax-only", "-ffree-line-length-none", source.name], cwd=tmp_path, capture_output=True, text=True
     )
@@ -65,4 +65,4 @@ def test_a_model_with_modes_is_refused(name):
 
     model = Dynamics.from_db(name)
     with pytest.raises(ValueError, match="modes"):
-        NumContAdapter(model).render_code(model=model)
+        NumContAdapter(model).render(model=model)

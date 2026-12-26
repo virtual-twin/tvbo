@@ -43,16 +43,16 @@ def test_the_refusal_reads_the_declaration_not_the_name():
     messages = []
     for name in ("Izhikevich2007", "AnyCell"):
         with pytest.raises(NotImplementedError) as refused:
-            _reset_cell(name).render_code("julia")
+            _reset_cell(name).render("julia")
         messages.append(str(refused.value))
     assert messages[0] == messages[1]
 
 
 def test_an_event_with_a_condition_alone_passes():
     """hhcell_1's ``spike`` event declares a threshold and no affect, so it changes no trajectory and the render goes on, on tvb, which applies no affect."""
-    assert _experiment(Dynamics.from_db("hhcell_1")).render_code("tvb")
+    assert _experiment(Dynamics.from_db("hhcell_1")).render("tvb")
 
 
 def test_lems_still_renders_the_reset():
     """LEMS applies a model's events, so the reset cell renders, its affect among them as the printer orders it."""
-    assert '<StateAssignment variable="u" value="d + u"/>' in _reset_cell().render_code("lems")
+    assert '<StateAssignment variable="u" value="d + u"/>' in _reset_cell().render("lems")

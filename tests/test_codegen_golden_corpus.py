@@ -1,10 +1,10 @@
 """Golden corpus for generated code — the guard rail that freezes what codegen emits.
 
-TVBO already freezes the *specification* (the YAML under ``tvbo/explore/database/``) and checks that models *run* (``test_run_models.py`` executes every model for 10 ms). Neither pins what sits between them: the source that ``Dynamics.render_code`` emits. A refactor of the symbolic layer can leave every YAML byte-identical and every smoke test green while silently changing a generated right-hand side — term order, a printer dispatch, an inlined function, a ``Piecewise`` branch.
+TVBO already freezes the *specification* (the YAML under ``tvbo/explore/database/``) and checks that models *run* (``test_run_models.py`` executes every model for 10 ms). Neither pins what sits between them: the source that ``Dynamics.render`` emits. A refactor of the symbolic layer can leave every YAML byte-identical and every smoke test green while silently changing a generated right-hand side — term order, a printer dispatch, an inlined function, a ``Piecewise`` branch.
 
 This module closes that gap. For every curated model it renders the backend-independent formats and compares the result, byte for byte, against a committed reference under ``tests/reference_data/codegen/``.
 
-``render_code`` is deterministic: rendering all curated models under two different ``PYTHONHASHSEED`` values produces identical output, so a diff here always means a real behavioural change, never flakiness.
+``render`` is deterministic: rendering all curated models under two different ``PYTHONHASHSEED`` values produces identical output, so a diff here always means a real behavioural change, never flakiness.
 
 The model directory is resolved through ``tvbo.explore.database`` rather than from this file's position in the tree, so the corpus and the database the rest of TVBO reads can never disagree about which models exist.
 
@@ -139,7 +139,7 @@ CASES = [(path, fmt) for path in _model_paths() for fmt in FORMATS if _case_id(p
 
 
 def _render(model: Dynamics, fmt: str) -> str:
-    return model.render_code(format=fmt)
+    return model.render(format=fmt)
 
 
 @pytest.mark.backend_core
@@ -198,7 +198,7 @@ def test_every_model_reports_without_modifying_itself():
         model = Dynamics.from_file(str(path))
         before = _equations_of(model)
 
-        report = model.generate_report(format="markdown")
+        report = model.report(format="markdown")
 
         assert report, f"{path.name} produced an empty report"
         assert _equations_of(model) == before, f"{path.name} was modified by reporting"

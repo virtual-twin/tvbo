@@ -100,7 +100,7 @@ def test_a_stage_value_read_from_another_run_is_resolved(tmp_path, stage):
     """`n: {used: {experiment: 7, ...}}` on the first stage takes Exp 7's stored gain, and the script carries it as the literal it is."""
     experiment = _bound_experiment(tmp_path, stage, GAIN)
     with experiment.arguments_bound():
-        assert repr(GAIN) in experiment.render_code("tvboptim")
+        assert repr(GAIN) in experiment.render("tvboptim")
         observed = experiment.run("tvboptim", quiet=True).observations
     np.testing.assert_allclose(_values(observed.tapered), GAIN * _values(observed.x_trace) / 2, rtol=1e-12)
 
@@ -112,7 +112,7 @@ def test_a_stage_array_read_from_another_run_is_a_staged_constant(tmp_path, stag
     experiment = _bound_experiment(tmp_path, stage, [GAIN], source)
     with experiment.arguments_bound():
         (staged,) = experiment.staged_arrays()
-        assert f"{staged.name} = " in experiment.render_code("tvboptim")
+        assert f"{staged.name} = " in experiment.render("tvboptim")
         observed = experiment.run("tvboptim", quiet=True).observations
     want = GAIN * _values(observed.x_trace) / (2 if source == "x" else 1)
     np.testing.assert_allclose(_values(observed.tapered), want, rtol=1e-12)

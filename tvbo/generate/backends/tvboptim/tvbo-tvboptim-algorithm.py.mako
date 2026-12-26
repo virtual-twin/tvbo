@@ -5,7 +5,7 @@
 from tvbo.generate.printing.code import render_expression
 from tvbo.generate.backends.tvboptim.utils import safe_name, get_attr, is_network_observation, is_external_observation, get_include_info, get_all_observations_from_algo, get_all_hyperparams, streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal, streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name, stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed, obs_source as first_source
 from tvbo.specify.records import as_list
-from tvbo.generate.printing.templater import canonical_observation_ref as _canonical_observation_ref
+from tvbo.specify.elaboration.observations import canonical_observation_ref as _canonical_observation_ref
 
 # Shared with the experiment template, so the two sides cannot drift: non-empty `names` means post_model_fn returns streamed values rather than a trajectory.
 _pp = stream_plan if stream_plan is not None else streaming_post_eval_plan(experiment)
@@ -162,7 +162,7 @@ _obs_raw = experiment.observations or {}
 _all_observations = dict(_obs_raw.items()) if hasattr(_obs_raw, 'items') else {}
 
 # Split observations into raw vs derived views.
-from tvbo.generate.printing.templater import is_derived as _is_derived
+from tvbo.specify.elaboration.observations import is_derived as _is_derived
 observations_dict = {n: o for n, o in _all_observations.items() if not _is_derived(o, experiment)}
 derived_observations_dict = {n: o for n, o in _all_observations.items() if _is_derived(o, experiment)}
 

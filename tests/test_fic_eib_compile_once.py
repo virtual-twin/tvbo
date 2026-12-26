@@ -30,7 +30,7 @@ def _multistage_experiment(n_iter=3):
 
 def test_tuning_scan_hoisted_to_module_level_core():
     """run_<algo> calls a module-level jitted core; it no longer holds a bare scan."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     assert "def _fic_eib_tuning_core_impl(" in code
     assert "_fic_eib_tuning_core = jax.jit(" in code
     assert "_ls_final, _ys_all = _fic_eib_tuning_core(" in code
@@ -41,7 +41,7 @@ def test_tuning_scan_hoisted_to_module_level_core():
 
 def test_core_threads_per_stage_scalars_traced():
     """Per-stage-varying scalars enter the core TRACED; model_fn is a STATIC arg."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     sig = code[code.index("def _fic_eib_tuning_core_impl(") :]
     sig = sig[: sig.index("):")]
     for traced in ("eta", "_resync_period", "ws0", "use_ring"):
@@ -53,7 +53,7 @@ def test_core_threads_per_stage_scalars_traced():
 
 def test_eta_call_site_passes_variable_not_literal():
     """Bug 1 guard: the update call passes the `eta` variable, never a baked float."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     call = code[code.index("new_wLRE = wLRE_update(") :]
     call = call[: call.index(")")]
     assert "eta," in call and "0.1" not in call and "0.05" not in call
@@ -61,14 +61,14 @@ def test_eta_call_site_passes_variable_not_literal():
 
 def test_nan_guard_emitted_default_on():
     """A tuning algo emits a fail-loud non-finite-estimate guard on the host path."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     assert "_nonfinite_estimates" in code and "jnp.isfinite" in code
     assert "tuning diverged: non-finite estimate" in code
 
 
 def test_update_every_gate_absent_when_undeclared():
     """No update_every hyperparameter -> NO gate (rendered code stays the online path)."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     assert "_apply_update" not in code
     assert "update_every" not in code
 
@@ -79,7 +79,7 @@ def test_update_every_gate_emitted_and_traced_when_declared():
 
     exp = _multistage_experiment()
     exp.algorithms["fic_eib"].hyperparameters.append(Parameter(name="update_every", value=20))
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
 
     assert "_apply_update" in code
     assert "% jnp.maximum(jnp.asarray(update_every" in code, "gate must use the traced ue"
@@ -97,7 +97,7 @@ def test_nan_guard_reads_final_state_not_rec_buffer():
 
     __rec is recorded only at ``(i+1)%save_every==0 or i==0``; when save_every does not divide n_iterations the final iterate is unrecorded, so a divergence in the last steps would leave __rec finite while the written estimate (state) is NaN.
     """
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     blocks, start = [], 0
     while (i := code.find("_nonfinite_estimates = [", start)) != -1:
         j = code.index("]", i)
@@ -148,7 +148,7 @@ def test_multistage_tuning_core_compiles_once():
 
 def test_stage_reset_absent_by_default():
     """A schedule that does not declare reset_state stays one continuous trajectory."""
-    code = _multistage_experiment().render_code("tvboptim")
+    code = _multistage_experiment().render("tvboptim")
     assert "_carry_tuned_" not in code
     assert '_sd.get("reset_state")' not in code
     assert "_stage_monitors0" not in code
@@ -162,7 +162,7 @@ def test_stage_reset_carries_only_tuned_targets():
     exp = _multistage_experiment()
     for stage in exp.algorithms["fic_eib"].stages:
         stage.reset_state = True
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
 
     assert "def _carry_tuned_fic_eib(_tuned):" in code
     # every update-rule target crosses the boundary: the two coupling matrices + J_i

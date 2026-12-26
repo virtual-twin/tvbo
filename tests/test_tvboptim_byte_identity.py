@@ -71,7 +71,7 @@ def _emitted_bold(exp, voi=0, settle=None):
     *settle* warms the kernel from the settle scan, which the two-scan design makes the caller's job: the measured window no longer contains the support the convolution opens on.
     """
     module = types.ModuleType("generated_observables")
-    exec(compile(exp.render_code("tvboptim"), "<generated>", "exec"), module.__dict__)
+    exec(compile(exp.render("tvboptim"), "<generated>", "exec"), module.__dict__)
     return module._warmed(module.Bold(voi=voi, dt=exp.integration.step_size), settle)
 
 
@@ -435,7 +435,7 @@ def test_tbptt_differentiation(eager):
     exp.integration.differentiation = Differentiation(truncation_window=WINDOW_MS, mode="reverse")
     exp = exp.elaborate()
 
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert f"grad_horizon={W}" in code, "differentiation did not lower to grad_horizon"
 
     Wm = np.asarray(exp.network.weights)
@@ -839,7 +839,7 @@ def test_bayesian_likelihood_scores_noisy_data_against_a_noiseless_prediction():
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Stimulation_Bayesian_Inference.yaml"))
     exp = exp.elaborate()
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
 
     assert "_pred = _oa_pred.data" in code, "prediction no longer hoisted; update the assertions below"
     pred_sources = re.findall(

@@ -800,7 +800,7 @@ def check_backend(model, format: str, code: str | None = None) -> list[Verdict]:
 
     Args:
         model: The `Dynamics` whose specification is the reference.
-        format: A code format `Dynamics.render_code` accepts, e.g. `"jax"`, `"tvb"`, `"julia"` or `"neuroml"`.
+        format: A code format `Dynamics.render` accepts, e.g. `"jax"`, `"tvb"`, `"julia"` or `"neuroml"`.
         code: Source to check in place of a fresh render, e.g. a frozen reference or a hand-edited file.
 
     Returns:
@@ -809,14 +809,14 @@ def check_backend(model, format: str, code: str | None = None) -> list[Verdict]:
     Raises:
         ValueError: If *format* emits a language no reader covers, or Python whose entry point no reader knows.
     """
-    from tvbo.generate.printing.templater import source_language
+    from tvbo.generate.parts import source_language
 
     language = source_language(format)
     if language not in READERS or language == "python" and format not in PYTHON_ENTRY:
         raise ValueError(f"Format '{format}' emits {language or 'unformatted'} output in a layout no reader covers.")
     specified = specified_derivatives(model)
     try:
-        readback = READERS[language](model.render_code(format=format) if code is None else code, model, format)
+        readback = READERS[language](model.render(format=format) if code is None else code, model, format)
     except (Unreadable, SyntaxError, ElementTree.ParseError) as error:
         return [Verdict(name, UNREAD, str(error), expression) for name, expression in specified.items()]
     comparison = _Comparison(model, readback.pinned)

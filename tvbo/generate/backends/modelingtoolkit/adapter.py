@@ -105,7 +105,7 @@ class ModelingToolkitAdapter(BaseAdapter):
         from tvbo.run.runtimes.julia import evaluate
 
         # 1. Render & execute the model (up to mtkcompile)
-        code = self.render_code(**kwargs)
+        code = self.render(**kwargs)
 
         # Only keep code up to (and including) the mtkcompile line — we don't need ODEProblem / solve / plot for equation extraction.
         lines = []

@@ -321,7 +321,7 @@ result = exp.run()
 result.plot()
 
 # Generate code
-print(exp.render_code("jax"))
+print(exp.render("jax"))
 ```
 
 ## Important Conventions

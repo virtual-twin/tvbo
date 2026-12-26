@@ -121,7 +121,7 @@ def test_generated_dfun_matches_tvb(name):
     from tvbo.specify.datamodel import Dynamics
 
     cls = _tvb_classes()[name]
-    code = Dynamics.from_db(name).render_code("tvb")
+    code = Dynamics.from_db(name).render("tvb")
     ns = {}
     exec(compile(code, f"<gen:{name}>", "exec"), ns)
     GenCls = ns.get(name)

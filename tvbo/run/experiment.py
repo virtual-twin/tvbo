@@ -18,6 +18,7 @@ from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 from tvbo.generate.backends.rateml.cuda import run_cuda
 from tvbo.generate.backends.tvboptim.adapter import is_heterogeneous, record_heterogeneous
 from tvbo.generate.formats import refuse_code_in_record, resolve
+from tvbo.generate.parts import alone
 from tvbo.run import inputs, integrate
 from tvbo.run.results.build import experiment_result
 from tvbo.run.results.types import ExperimentResult, TimeSeries
@@ -114,12 +115,12 @@ def run_model(model, backend: str = "python", continuation=None, integration=Non
 
     Every backend but tvbo's own integrator runs the experiment that declares the model and nothing else. The window is *duration* in steps of *dt*, by default those of *integration*, else the schema's, and one step per unit of time for a model in discrete time.
     """
-    from tvbo.specify.datamodel import Backend, Continuation, Integrator, SimulationExperiment
+    from tvbo.specify.datamodel import Backend, Continuation, Integrator
 
     key = Backend.of(backend).key
     if key in CONTINUATIONS:
         continuation = continuation or Continuation(name=f"{model.name}_eq")
-        experiment = SimulationExperiment(name=model.name, dynamics=model, continuations={continuation.name: continuation})
+        experiment = alone(model, continuations={continuation.name: continuation})
         return experiment.run(key, **options).continuations[continuation.name]
     if dt is None:
         discrete = getattr(model, "system_type", "continuous") == "discrete"
@@ -127,7 +128,7 @@ def run_model(model, backend: str = "python", continuation=None, integration=Non
     duration = declared_integration(integration, "duration") if duration is None else duration
     if key != "python":
         window = Integrator(method=declared_integration(integration, "method"), duration=duration, step_size=dt)
-        experiment = SimulationExperiment(name=model.name, dynamics=model, integration=window)
+        experiment = alone(model, integration=window)
         return experiment.run(key, **options).integration.to_timeseries()
     t = options.pop("t", None)
     course = integrate.integrate(model, np.arange(0, duration, dt) if t is None else t, integration=integration, **options)

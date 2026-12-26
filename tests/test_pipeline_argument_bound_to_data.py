@@ -26,4 +26,4 @@ def test_a_pipeline_argument_bound_to_an_absent_result_is_refused_by_name():
         ValueError,
         match=r"argument `observations\.BOLD_HRF_strided\.pipeline\.2\.arguments\.kernel` of experiment \d+: .*no results directory is known",
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")

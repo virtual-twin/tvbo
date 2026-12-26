@@ -1,15 +1,9 @@
-#
-# Module: observation_sampling.py
-#
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
-# Licensed under the EUPL-1.2
-"""Backend-agnostic resolver for observation-monitor sampling step counts.
+# SPDX-License-Identifier: EUPL-1.2
 
-Observation models (e.g. ``BOLD_TVB``) are declared once as a backend-neutral YAML pipeline. The *number of samples* an observation emits, however, depends on the integration time-step ``dt`` chosen at run time, not on any value that can be frozen into the YAML. Freezing a step count into the pipeline (as ``subsample_to_period.stepsize = 180``) only holds when the input already sits on a particular stock grid; a backend that applies that literal to the raw integration grid produces the wrong sample count.
+"""What an observation reads and how many samples it takes, the same on every backend.
 
-This module is the single source of truth that every Python backend (tvboptim, jax, tvb) uses to turn ``(declarative observation, integration dt)`` into the integer step counts that drive downsampling. Backends legitimately diverge only in *how* those counts are applied (circular-buffer convolution vs. functional window-mean+subsample vs. TVB monitor step-mod loop); the counts themselves must be identical.
-
-It is intentionally free of heavy dependencies (no jax/tvb/juliacall) so both the tvboptim runtime module and the export adapters can import it cheaply and without circular-import risk.
+An observation is declared once, as a pipeline of no particular backend, and the number of samples it emits depends on the step the run integrates by. So a step count is never stored in the declaration: `resolve_observation_sampling` reads it off the declaration and that step, and the backends differ only in how they apply it (a circular buffer, a window mean and a subsample, or the step loop of a TVB monitor).
 """
 
 from __future__ import annotations
@@ -19,15 +13,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-
-__all__ = [
-    "ObservationSampling",
-    "last_sampling_kind",
-    "resolve_observation_sampling",
-    "sampling_kind",
-    "tvb_iround",
-    "whole_ratio",
-]
 
 
 def tvb_iround(value: float) -> int:
@@ -49,10 +34,6 @@ def whole_ratio(longer: float, shorter: float, what: str) -> int:
     if count < 1 or not math.isclose(ratio, count, rel_tol=1e-9, abs_tol=1e-9):
         raise ValueError(f"{what}: {longer!r} is not a whole multiple of {shorter!r}.")
     return count
-
-
-_tvb_iround = tvb_iround
-"""Alias: the tvboptim runtime historically called this `_tvb_iround`."""
 
 
 def sampling_kind(rhs: Any) -> str | None:
@@ -210,3 +191,38 @@ def on_the_measurement_clock(data, settle: float, step: float, opening: float):
     sampled = data.isel(time=np.asarray(data.time) > opening + step / 4)
     shifted = sampled.assign_coords(time=sampled.time - (opening + settle))
     return shifted, int((shifted.time <= step / 4).sum())
+
+
+def is_derived(obs: Any, experiment: Any) -> bool:
+    """Return True if ``obs`` derives from other observations in ``experiment``, i.e. :func:`source_observations` names any."""
+    return bool(source_observations(obs, experiment))
+
+
+def source_observations(obs: Any, experiment: Any) -> list:
+    """Return the source names of ``obs`` that resolve to other observations.
+
+    A filtered view of ``obs.source`` keeping only entries whose name matches a key in ``experiment.observations``. Source entries may be bare strings, objects with a ``name`` attribute, or inlined Observation/StateVariable instances.
+
+    A SELF-reference (an observation whose ``source`` names itself — e.g. an observation ``r_A`` with ``source: [r_A]`` that simply observes the model variable ``r_A``) is left out: an observation cannot derive from itself. Counting it would mis-route such an observation to the derived path, where it has no pipeline and is never computed, so the generated ``observations.r_A = _all_obs.r_A`` extraction raises AttributeError.
+    """
+    obs_names = set((getattr(experiment, "observations", {}) or {}).keys())
+    if not obs_names:
+        return []
+    self_name = getattr(obs, "name", None)
+    out = []
+    for s in getattr(obs, "source", None) or []:
+        name = getattr(s, "name", None) or s
+        if isinstance(name, str) and name in obs_names and name != self_name:
+            out.append(name)
+    return out
+
+
+def canonical_observation_ref(value: Any, observation_names: Any) -> Any:
+    """Rewrite ``observations.<name>`` to the bare ``<name>`` a pipeline argument resolves.
+
+    ``observations.<name>`` is how the spec names an observation from a loss, an exploration builder and a study analysis, so a pipeline argument accepts the same spelling rather than a second one. Anything that is not that spelling — a literal, ``network.observations.<measure>``, a name no observation carries — is returned unchanged, and a trailing ``.<key>`` is preserved so ``observations.psd.frequencies`` still reaches a named output.
+    """
+    if not isinstance(value, str) or not value.startswith("observations."):
+        return value
+    rest = value.split(".", 1)[1]
+    return rest if rest.split(".", 1)[0] in set(observation_names or ()) else value

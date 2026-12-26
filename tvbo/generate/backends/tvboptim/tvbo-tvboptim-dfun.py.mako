@@ -16,7 +16,7 @@ Output:
 <%
 import textwrap
 from tvbo.generate.printing.code import render_expression
-from tvbo.generate.printing.templater import entry_point_name
+from tvbo.generate.parts import entry
 from tvbo.specify.elaboration.dims import dynamics_sizes
 from tvbo.specify.equations.expression import referenced_parameters
 from tvbo.specify.elaboration.distributions import resolve_distribution, samples_over_time
@@ -120,7 +120,7 @@ else:
     coupling_input_channels_dict = dict.fromkeys(input_names, 1)
     coupling_input_reads_dict = {}
 
-class_name = entry_point_name(model, 'tvboptim')
+class_name = entry(model, 'tvboptim')
 
 # Build EXTERNAL_INPUTS from experiment.events (stimulus-type events)
 # Each stimulus event name → dimension 1 (scalar signal per node)

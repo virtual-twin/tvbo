@@ -7,7 +7,7 @@
 #
 """What a ``Function`` record does: resolve itself to a callable, render itself as code, and answer for its own symbols.
 
-One declared function had two runtime classes — one in ``classes/function`` that generated code, one in ``classes/observation`` that lambdified an expression — and which one a caller got depended on which module it had imported. They shared three method names and agreed on two of them; the third, ``render_code``, meant a whole ``def`` on one and a bare expression on the other. Both are here, under names that say which is which: `render_code` emits the function, `render_expression` emits its right-hand side.
+One declared function had two runtime classes — one in ``classes/function`` that generated code, one in ``classes/observation`` that lambdified an expression — and which one a caller got depended on which module it had imported. They shared three method names and agreed on two of them; the third, ``render``, meant a whole ``def`` on one and a bare expression on the other. Both are here, under names that say which is which: `render` emits the function, `render_expression` emits its right-hand side.
 """
 
 from __future__ import annotations
@@ -131,11 +131,6 @@ class FunctionMethods(Catalogued):
             return getattr(ontology.onto, self.acronym)
         return None
 
-    @property
-    def metadata(self):
-        """Backward compatibility: return self (which is now the datamodel)."""
-        return self
-
     def get_parameters(self, key_as_symbol=False):
         """Return the equation's parameters as a name-to-value mapping.
 
@@ -212,52 +207,10 @@ class FunctionMethods(Catalogued):
 
         return latex(expr)
 
-    def render_code(
-        self,
-        format: str = "jax",
-        user_functions: dict[str, str] | None = None,
-        render_func: Callable | None = None,
-    ) -> str:
-        """Generate Python code for this function.
-
-        Parameters
-        ----------
-        format : str
-            Output format: 'jax', 'numpy', 'python'
-        user_functions : dict, optional
-            Custom function name mappings for the printer.
-            Example: {'sigmoid': 'sigmoid'} to preserve function name
-        render_func : callable, optional
-            Custom render function for model context.
-
-        Returns:
-        -------
-        str
-            Python code string defining the function
-
-        Examples:
-        --------
-        >>> func = Function.from_string(yaml_str)
-        >>> print(func.render_code())
-        def sigmoid(x):
-            return 1/(1 + jnp.exp(-x))
-        """
-        # Lazy import to avoid circular dependency
-        from tvbo.generate.formats import refuse_code_in_record
-        from tvbo.generate.printing.functions import generate_function
-
-        refuse_code_in_record(self, format, user_functions or ())
-        return generate_function(
-            self,
-            format=format,
-            user_functions=user_functions,
-            render_func=render_func,
-        )
-
     def render_expression(self, format="python", **kwargs):
         """Render just the function's right-hand side as backend source code.
 
-        `render_code` emits the whole ``def``; this emits the expression alone, for a caller splicing it into code of its own.
+        `render` emits the whole ``def``; this emits the expression alone, for a caller splicing it into code of its own.
 
         Args:
             format: Target backend passed to the expression renderer.
@@ -270,39 +223,8 @@ class FunctionMethods(Catalogued):
 
         return render_expression(self.get_equation().rhs, format=format, **kwargs)
 
-    def to_jax(self, **kwargs) -> str:
-        """Generate JAX code for this function."""
-        return self.render_code(format="jax", **kwargs)
-
-    def to_numpy(self, **kwargs) -> str:
-        """Generate NumPy code for this function."""
-        return self.render_code(format="numpy", **kwargs)
-
-    def to_python(self, **kwargs) -> str:
-        """Generate pure Python code for this function."""
-        return self.render_code(format="python", **kwargs)
-
-    def to_callable(
-        self,
-        format: str = "jax",
-        user_functions: dict[str, str] | None = None,
-        namespace: dict | None = None,
-    ) -> Callable:
-        """Generate and execute function code, returning the callable.
-
-        Parameters
-        ----------
-        format : str
-            Output format: 'jax', 'numpy'
-        user_functions : dict, optional
-            Custom function name mappings
-        namespace : dict, optional
-            Namespace for exec(). If None, creates one with jnp/np imports.
-
-        Returns:
-        -------
-        callable
-            The generated function as a callable
+    def to_callable(self, format: str = "jax", namespace: dict | None = None, **options) -> Callable:
+        """The function its code in *format* defines (`tvbo.generate.printing.functions.callable_from_code`), executed beside the names of *namespace*, with *options* for `render`.
 
         Examples:
         --------
@@ -311,15 +233,9 @@ class FunctionMethods(Catalogued):
         >>> sigmoid(0.0)
         0.5
         """
-        # Lazy import to avoid circular dependency
-        from tvbo.generate.printing.functions import function_to_callable
+        from tvbo.generate.printing.functions import callable_from_code
 
-        return function_to_callable(
-            self,
-            format=format,
-            user_functions=user_functions,
-            namespace=namespace,
-        )
+        return callable_from_code(self.render(format, **options), str(self.name), format=format, namespace=namespace)
 
     def execute(self, format="python", fill_in_parameters=True, parameters=None, **kwargs):
         """Compile the function into an executable callable.
@@ -524,79 +440,6 @@ class LossFunctionMethods(FunctionMethods):
         func_calls = re.findall(r"(\w+)\s*\(", rhs)
         inner_funcs = [f for f in func_calls if f not in ["Sum", "Mean", "sqrt", "exp", "log", "abs", "mean", "std"]]
         return parse_eq(self.equation, functions=inner_funcs)
-
-    def render_code(
-        self,
-        format: str = "jax",
-        user_functions: dict[str, str] | None = None,
-        inner_func_names: list[str] | None = None,
-    ) -> str:
-        """Generate Python code for this loss function with aggregation.
-
-        Parameters
-        ----------
-        format : str
-            Output format: 'jax', 'numpy'
-        user_functions : dict, optional
-            Custom function name mappings
-        inner_func_names : list, optional
-            Names of inner functions that should be recognized.
-            Example: ['correlation'] for "1 - correlation(x, y)"
-
-        Returns:
-        -------
-        str
-            Python code string defining the loss function
-
-        Examples:
-        --------
-        >>> loss = LossFunction.from_string(loss_yaml)
-        >>> print(loss.render_code(inner_func_names=['correlation'])) def spectral_loss(sim, target): def _per_element_loss(sim, target): return 1 - correlation(sim, target) per_element_losses = jax.vmap(_per_element_loss)(sim, target) return jnp.mean(per_element_losses)
-        """
-        # Lazy import to avoid circular dependency
-        from tvbo.generate.formats import refuse_code_in_record
-        from tvbo.generate.printing.functions import generate_loss_function
-
-        functions = {*(user_functions or ()), *(inner_func_names or ())}
-        inferred = self.equation.rhs or "" if self.equation and not self.arguments else ""
-        read = set(re.findall(r"[^\W\d]\w*\b(?!\s*\()", inferred))
-        refuse_code_in_record(self, format, functions, read - functions)
-        return generate_loss_function(
-            self,
-            format=format,
-            user_functions=user_functions,
-            inner_func_names=inner_func_names,
-        )
-
-    def to_callable(
-        self,
-        format: str = "jax",
-        user_functions: dict[str, str] | None = None,
-        inner_func_names: list[str] | None = None,
-        namespace: dict | None = None,
-    ) -> Callable:
-        """Generate and execute loss function code, returning the callable.
-
-        Parameters
-        ----------
-        format : str
-            Output format: 'jax', 'numpy'
-        user_functions : dict, optional
-            Custom function name mappings
-        inner_func_names : list, optional
-            Names of inner functions to recognize
-        namespace : dict, optional
-            Namespace for exec(). If None, creates one with jnp/np/jax imports.
-
-        Returns:
-        -------
-        callable
-            The generated loss function as a callable
-        """
-        from tvbo.generate.printing.functions import callable_from_code
-
-        code = self.render_code(format=format, user_functions=user_functions, inner_func_names=inner_func_names)
-        return callable_from_code(code, str(self.name), format=format, namespace=namespace)
 
     def __repr__(self) -> str:
         rhs = self.equation.rhs if self.equation else None

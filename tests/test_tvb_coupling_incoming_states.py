@@ -166,7 +166,7 @@ def test_tvb_refuses_a_local_state_it_does_not_gather():
     with pytest.raises(
         NotImplementedError, match=r"reads the target's own 'V' as `V_i`, and the tvb backend hands a coupling only"
     ):
-        SimulationExperiment(**spec).render_code("tvb")
+        SimulationExperiment(**spec).render("tvb")
 
 
 def test_a_class_rendered_alone_reads_the_row_of_the_state_each_input_names_and_refuses_a_couplings_own_row():
@@ -191,6 +191,6 @@ def test_the_rateml_class_gathers_the_transmitted_states_whose_rows_its_inputs_r
     experiment = SimulationExperiment(
         dynamics={"name": "Second", "state_variables": states, "coupling_inputs": {"c": {}}}, network={"number_of_nodes": 2}
     )
-    code = experiment.render_code("rateml")
+    code = experiment.render("rateml")
     assert "cvar = numpy.array([1], dtype=numpy.int32)" in code
     assert "c = coupling[0]" in code

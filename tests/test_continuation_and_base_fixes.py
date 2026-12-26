@@ -1,6 +1,6 @@
 """What the shared adapter layer hands the Julia and continuation templates: the connectome's orientation, the dynamics a continuation renders on, and the solver an integration method lowers to.
 
-`BaseAdapter.build_weight_matrix` emitted an explicit-edge network source-by-target but a matrix-only one as `Network.matrix` stores it, target-by-source, so a directed asymmetric connectome ran transposed on NetworkDynamics.jl. `ContinuationAdapter.render_code` rendered the experiment's dynamics while `run` continued the one the continuation names. A canonical integration method reached the Julia templates under its tvbo name, which is not a DifferentialEquations.jl solver, and a fixed-step method was integrated adaptively. An integration slot written ``None`` failed on ``float(None)``, and an absent integration fell back to a step and method the schema does not declare. NumCont read a branch as two-parameter only when its nested continuation listed two parameters, while BifurcationKit and PyRates read any nested parameter as the second, so one spec ran as a periodic-orbit branch on one backend and a codim-2 curve on the others.
+`BaseAdapter.build_weight_matrix` emitted an explicit-edge network source-by-target but a matrix-only one as `Network.matrix` stores it, target-by-source, so a directed asymmetric connectome ran transposed on NetworkDynamics.jl. `ContinuationAdapter.render` rendered the experiment's dynamics while `run` continued the one the continuation names. A canonical integration method reached the Julia templates under its tvbo name, which is not a DifferentialEquations.jl solver, and a fixed-step method was integrated adaptively. An integration slot written ``None`` failed on ``float(None)``, and an absent integration fell back to a step and method the schema does not declare. NumCont read a branch as two-parameter only when its nested continuation listed two parameters, while BifurcationKit and PyRates read any nested parameter as the second, so one spec ran as a periodic-orbit branch on one backend and a codim-2 curve on the others.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _experiment(network, method="Heun"):
 
 def _emitted_weights(experiment) -> np.ndarray:
     """The ``W = [...]`` literal the NetworkDynamics.jl source carries, as rows."""
-    line = next(line for line in experiment.render_code(format="networkdynamics").splitlines() if line.startswith("W = ["))
+    line = next(line for line in experiment.render(format="networkdynamics").splitlines() if line.startswith("W = ["))
     rows = line.removeprefix("W = [").removesuffix("]").split("; ")
     return np.array([[float(v) for v in row.split()] for row in rows])
 
@@ -99,7 +99,7 @@ def test_listed_edges_address_rows_not_node_ids():
         "edges": [{"source": 5, "target": 7, "directed": True}, {"source": 9, "target": 5, "directed": True}],
         "coupling": COUPLING,
     }
-    code = _experiment(network).render_code(format="networkdynamics")
+    code = _experiment(network).render(format="networkdynamics")
     assert re.findall(r"add_edge!\(g, (\d+), (\d+)\)", code) == [("1", "2"), ("3", "1")]
 
 
@@ -112,7 +112,7 @@ def test_a_template_edge_is_not_listed_as_a_connection():
 
     assert NetworkDynamicsAdapter(experiment).listed_edges() == []
     np.testing.assert_array_equal(_emitted_weights(experiment), stored.T)
-    assert "add_edge!" not in experiment.render_code(format="networkdynamics")
+    assert "add_edge!" not in experiment.render(format="networkdynamics")
 
 
 # ── Continuation dynamics ─────────────────────────────────────────────────
@@ -140,7 +140,7 @@ def _continuation(dynamics=None):
     return SimpleNamespace(dynamics=dynamics, free_parameters=[SimpleNamespace(name="x", domain=None)])
 
 
-def test_render_code_renders_the_dynamics_run_continues():
+def test_render_renders_the_dynamics_run_continues():
     experiment_dynamics, named = _dynamics("A"), _dynamics("B")
     experiment = SimpleNamespace(
         dynamics=experiment_dynamics,
@@ -148,14 +148,14 @@ def test_render_code_renders_the_dynamics_run_continues():
         continuations={"c": _continuation("B")},
     )
     adapter = _Recorder(experiment)
-    assert adapter.render_code() is named
+    assert adapter.render() is named
     assert adapter.run() == {"c": named}
 
 
 def test_an_explicit_model_still_wins():
     experiment = SimpleNamespace(dynamics=_dynamics("A"), network=None, continuations={"c": _continuation()})
     explicit = _dynamics("X")
-    assert _Recorder(experiment).render_code(model=explicit) is explicit
+    assert _Recorder(experiment).render(model=explicit) is explicit
 
 
 # ── Integration method → Julia solver ─────────────────────────────────────
@@ -213,7 +213,7 @@ def test_the_julia_solve_call_names_a_differentialequations_solver(declared, sol
     experiment = SimulationExperiment(
         dynamics=DYNAMICS, network=network, integration={"method": declared, "step_size": 0.1, "duration": 1.0}
     )
-    solve = next(line for line in experiment.render_code(format=fmt).splitlines() if line.startswith("sol = solve("))
+    solve = next(line for line in experiment.render(format=fmt).splitlines() if line.startswith("sol = solve("))
     assert re.search(rf"\b{solver}\(", solve), solve
     assert ("dt=0.1, adaptive=false" in solve) == fixed, solve
 
@@ -296,10 +296,10 @@ def _codim2_experiment(nested, source_point="hopf:all"):
 def test_bifurcationkit_renders_both_spellings_of_a_codim2_branch_alike():
     from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
-    alone, after_primary = (BifurcationKitAdapter(_codim2_experiment(n)).render_code() for n in (["b"], ["I", "b"]))
+    alone, after_primary = (BifurcationKitAdapter(_codim2_experiment(n)).render() for n in (["b"], ["I", "b"]))
     assert alone == after_primary
     assert "# Codim-2 branch: hopf_curve_in_b (hopf → b)" in alone
-    assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render_code()
+    assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render()
 
 
 class AutoSolution(str):
@@ -415,4 +415,4 @@ def test_a_continuation_backend_refuses_an_experiment_without_a_continuation(bac
     """Rendering continuation source for an experiment that declares no continuation says so, where it used to fail inside the adapter on the missing continuation."""
     experiment = SimulationExperiment(dynamics=DYNAMICS, integration={"method": "Heun", "step_size": 0.1, "duration": 1.0})
     with pytest.raises(ValueError, match="the experiment declares none"):
-        experiment.render_code(format=backend)
+        experiment.render(format=backend)

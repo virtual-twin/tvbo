@@ -69,6 +69,6 @@ result.integration.observations.bold   # BOLD time series
 result.algorithms.fic.state            # FIC-tuned state
 
 # 4. Generate code for a backend
-print(exp.render_code("jax"))          # JAX/tvboptim
-print(exp.render_code("networkdynamics-julia"))
+print(exp.render("jax"))          # JAX/tvboptim
+print(exp.render("networkdynamics-julia"))
 ```

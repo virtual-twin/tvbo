@@ -525,14 +525,14 @@ def test_generated_solver_code_takes_cohort_arguments_from_its_run_and_needs_no_
     from tvbo import SimulationStudy
 
     experiment = SimulationStudy.from_file(str(_study_file(root, tmp_path))).get_experiment(1)
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     assert (
         'cohort_mean = _network_datum("cohort_mean")' in code and 'cohort_presence = _network_datum("cohort_presence")' in code
     )
     assert "DenseGraph(" in code
 
     plain = SimulationStudy.from_file(str(_study_file(root, tmp_path, transforms=[]))).get_experiment(1)
-    assert "_network_datum" not in plain.render_code("tvboptim") and "_NETWORK_DATA" not in plain.render_code("tvboptim")
+    assert "_network_datum" not in plain.render("tvboptim") and "_NETWORK_DATA" not in plain.render("tvboptim")
 
 
 @pytest.mark.parametrize("subject", ["01", SHUFFLED])

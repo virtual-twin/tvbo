@@ -1,6 +1,6 @@
 """One symbolic layer between a model's metadata and everything rendered from it.
 
-`metadata → symbolic → render`. Every consumer — codegen, the report, the function inliner, `get_equations`, `symbolic` — reads equations that were parsed once, against one symbol table, and kept. Before this there were three independent builders with three hand-made scopes: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and each `render_code` and `generate_report` parsed all 27 again.
+`metadata → symbolic → render`. Every consumer — codegen, the report, the function inliner, `get_equations`, `symbolic` — reads equations that were parsed once, against one symbol table, and kept. Before this there were three independent builders with three hand-made scopes: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and each `render` and `report` parsed all 27 again.
 
 The tests here pin the two properties that make the layer worth having and the two that make caching safe on a mutable model:
 
@@ -48,12 +48,12 @@ def test_rendering_reuses_the_parsed_equations(model: Dynamics, count_parses):
 
     The first render populates the layer; everything after reads it. A regression here means a consumer has gone back to parsing metadata directly.
     """
-    model.render_code(format="jax")
+    model.render(format="jax")
     count_parses.clear()
 
-    model.render_code(format="jax")
-    model.render_code(format="numpy")
-    model.generate_report()
+    model.render(format="jax")
+    model.render(format="numpy")
+    model.report()
 
     assert count_parses == [], f"{len(count_parses)} re-parses: {count_parses[:3]}"
 

@@ -30,7 +30,7 @@ def _n_output_states(code, cls):
 def test_each_wired_input_declares_its_coupling_channels(name):
     """Every coupling input the network wires declares the ``N_OUTPUT_STATES`` of the coupling class it is wired to."""
     experiment = SimulationExperiment(dynamics=Dynamics.from_db(name), integration={"duration": 1.0, "step_size": 0.1})
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     declared = _declared(code, "COUPLING_INPUTS")
     wired = dict(re.findall(r"coupling_dict\[['\"](\w+)['\"]\] = (\w+)\(", code))
     assert wired, f"{name}: the render wires no coupling"

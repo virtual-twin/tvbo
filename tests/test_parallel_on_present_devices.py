@@ -170,14 +170,14 @@ def test_the_split_never_pmaps_past_the_devices_present(monkeypatch, devices, wi
 
 def test_the_rendered_search_fixes_no_pmap_width():
     """The emitted population and refinement read their pmap width from the devices at run time, never a literal fixed at render time."""
-    code = SimulationExperiment(**copy.deepcopy(PROBE)).render_code("tvboptim")
+    code = SimulationExperiment(**copy.deepcopy(PROBE)).render("tvboptim")
     assert re.findall(r"\bn_pmap=\d+", code) == []
     assert f"device_split({WIDTH}, len(_pareto_X))" in code
 
 
 def _population_widths(spec):
     """The widths, unquoted, that *spec*'s rendered population split is called with."""
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     return [width.strip("'\"") for width in re.findall(r"device_split\(([^,]+), _X\.shape\[0\]\)", code)]
 
 

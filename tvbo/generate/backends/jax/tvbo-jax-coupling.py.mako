@@ -14,7 +14,7 @@ if _has_coupling:
     # Collect coupling parameter names for use in expressions
     coupling_param_names = [par.name for par in coupling.parameters.values()] if coupling.parameters else []
 
-    has_delay = coupling.delayed and (experiment.horizon > 1)
+    has_delay = coupling.delayed and ('experiment' not in context.keys() or experiment.horizon > 1)
 
     from tvbo.specify.elaboration.coupling import is_list_expression
     from tvbo.specify.elaboration.coupling import coupling_bindings
@@ -31,6 +31,11 @@ if _has_coupling:
     pre_code = jaxcode(pre_rhs, parameters=coupling_param_names + vec_states + [a for a, _ in pre_j_aliases] + [a for a, _ in pre_i_aliases])
 %>
 
+% if 'experiment' not in context.keys():
+import jax
+import jax.numpy as jnp
+
+% endif
 % if not _has_coupling:
 def cfun(weights, history, current_state, p, delay_indices):
     return jnp.zeros_like(current_state[0])

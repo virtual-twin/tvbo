@@ -76,25 +76,25 @@ def test_a_draw_needs_the_domain_of_every_free_parameter():
     exp = _rww({"n": 2})
     exp.dynamics.parameters["w"].domain = None
     with pytest.raises(ValueError, match=r"free parameter 'w'.*domain"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_an_exploration_axis_that_is_no_free_parameter_is_refused():
     exp = _rww({"n": 2, "criterion": "rmse"}, "parameter_landscape")
     exp.optimizations["fc_fitting"].stages[0].free_parameters = exp.optimizations["fc_fitting"].stages[0].free_parameters[:1]
     with pytest.raises(ValueError, match=r"axis 'FastLinearCoupling.G'.*does not sweep a whole free parameter"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_repetitions_without_noise_are_refused():
     exp = _rww({"repetitions": 3})
     exp.dynamics.state_variables["S"].noise = None
     with pytest.raises(ValueError, match=r"repetitions.*noise"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_absent_starts_the_fit_renders_no_multi_start_path():
-    code = _rww().render_code("tvboptim")
+    code = _rww().render("tvboptim")
     assert "fit_lanes" not in code and "best_cells" not in code
 
 

@@ -77,7 +77,7 @@ def test_every_emitter_keeps_the_branches(model: Dynamics, fmt: str):
 
     `thr` appears only inside a branch condition, so a lowering that dropped the branches would emit a model that never mentions it.
     """
-    code = model.render_code(format=fmt)
+    code = model.render(format=fmt)
     for name in ("gated", "scale", "thr"):
         assert name in code, f"{fmt} output does not mention {name}"
 
@@ -85,7 +85,7 @@ def test_every_emitter_keeps_the_branches(model: Dynamics, fmt: str):
 @pytest.mark.backend_core
 def test_the_report_renders_the_branches(model: Dynamics):
     """The report shows a branches-only equation as LaTeX cases, not as a crash."""
-    text = str(model.generate_report())
+    text = str(model.report())
     assert text.count(r"\begin{cases}") == 3, text
     assert "thr < v" in text
 

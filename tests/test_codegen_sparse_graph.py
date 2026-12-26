@@ -5,7 +5,7 @@
 Tract lengths are the one combination sparse cannot express: delays there are ``lengths / conduction_speed`` recomputed each pass, which needs ``DenseLengthGraph``'s live ``speed`` leaf (swept by a ``network.conduction_speed`` axis, and differentiable).
 That is rejected at codegen instead of being silently downgraded.
 
-These pin the ``use_sparse`` gate in ``tvbo-tvboptim-experiment.py.mako``. ``render_code`` only needs the network metadata (the generated ``create_network`` takes ``weights`` as a runtime argument), so no connectivity source is required to check which class is emitted; one test additionally runs the emitted module so sparse/dense agreement is checked, not just the class name.
+These pin the ``use_sparse`` gate in ``tvbo-tvboptim-experiment.py.mako``. ``render`` only needs the network metadata (the generated ``create_network`` takes ``weights`` as a runtime argument), so no connectivity source is required to check which class is emitted; one test additionally runs the emitted module so sparse/dense agreement is checked, not just the class name.
 """
 
 import copy
@@ -53,7 +53,7 @@ The coupling is written in the factored angle-addition form ``sum_j A_ij sin(the
 
 def _graph_line(spec):
     """The ``graph = ...Graph(...)`` line the tvboptim experiment codegen emits for ``spec``."""
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     return next((ln.strip() for ln in code.splitlines() if "graph = " in ln and "Graph(" in ln), "")
 
 
@@ -189,7 +189,7 @@ def test_sparse_with_tract_lengths_is_rejected():
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "JR_MEG_FrequencyGradient_Optimization.yaml"))
     exp.network.graph_representation = "sparse"
     with pytest.raises(ValueError, match="tract lengths"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_tract_length_network_is_dense_length_graph_by_default():
@@ -198,5 +198,5 @@ def test_tract_length_network_is_dense_length_graph_by_default():
     DenseLengthGraph subclasses DenseDelayGraph; the distinction matters because only the length graph carries the live `speed` leaf a conduction_speed axis sweeps.
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "JR_MEG_FrequencyGradient_Optimization.yaml"))
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "DenseLengthGraph(" in code and "SparseGraph(" not in code

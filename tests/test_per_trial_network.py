@@ -236,13 +236,13 @@ def test_trials_on_a_clock_of_seconds_integrate_the_delays_of_the_trials_on_mill
 
 
 def test_an_experiment_without_realisation_renders_none_of_its_code(load):
-    absent = load(_spec(realisation="")).render_code("tvboptim")
+    absent = load(_spec(realisation="")).render("tvboptim")
     for name in ("_NETWORK_REALISATIONS", "_trial_network_lanes", "_union_graph", "_on_trial_network", "network_realisations"):
         assert name not in absent, name
 
 
 def test_an_experiment_realised_per_trial_writes_each_trials_network(load):
-    assert "_on_trial_network(s, _ti)" in load(_spec()).render_code("tvboptim")
+    assert "_on_trial_network(s, _ti)" in load(_spec()).render("tvboptim")
 
 
 @pytest.mark.parametrize("reference", ["network.instrength", "network.edges.weight", "network.edges.length"])
@@ -283,7 +283,7 @@ def test_a_network_with_nothing_seeded_is_refused(load):
 def test_a_weight_axis_beside_a_network_built_per_trial_is_refused(load):
     space = "    space:\n      network.weight: {explored_values: [0.5, 1.0]}\n"
     with pytest.raises(ValueError, match="on a network built anew for each trial"):
-        load(_spec(space=space)).render_code("tvboptim")
+        load(_spec(space=space)).render("tvboptim")
 
 
 def test_a_backend_that_builds_one_network_per_run_refuses_it(load):

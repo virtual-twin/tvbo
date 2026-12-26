@@ -4,7 +4,7 @@ TVB-Optim Standalone Dynamics Template
 =======================================
 
 Renders a complete AbstractDynamics subclass with imports.
-Used by dynamics.render_code('tvboptim').
+Used by dynamics.render('tvboptim').
 
 Context Variables:
 - model: Dynamics instance

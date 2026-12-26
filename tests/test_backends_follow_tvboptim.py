@@ -151,7 +151,7 @@ def test_a_stimulus_on_a_variable_the_model_computes_is_refused():
 def test_rateml_refuses_an_equation_that_reads_the_time(target):
     model = {"name": "Clocked", "state_variables": {"x": {"equation": {"rhs": "sin(t) - x"}}}}
     with pytest.raises(NotImplementedError, match="evaluates a model without the time"):
-        SimulationExperiment(dynamics=model).render_code(target)
+        SimulationExperiment(dynamics=model).render(target)
 
 
 def test_pyrates_refuses_a_sweep_over_a_parameter_no_model_has():

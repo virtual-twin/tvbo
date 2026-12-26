@@ -58,11 +58,6 @@ class BrainAtlasMethods(Catalogued):
         return self
 
     @property
-    def metadata(self):
-        """Return this atlas itself as its LinkML metadata object."""
-        return self
-
-    @property
     def _entities(self) -> dict:
         """The SANDS entities the terminology holds, empty when it holds none."""
         return getattr(getattr(self, "terminology", None), "entities", None) or {}

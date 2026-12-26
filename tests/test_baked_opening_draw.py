@@ -17,9 +17,9 @@ from .test_initial_state_distribution import N_NODES, ONE_VARIABLE
 
 UNIFORM = {"name": "Uniform", "domain": {"lo": 0.5, "hi": 3.0}}
 RENDERS = {
-    "pyrates": (lambda experiment: experiment.to_yaml(format="pyrates"), "x: variable({})"),
-    "lems": (lambda experiment: experiment.render_code("lems"), 'x_0="{}"'),
-    "cuda": (lambda experiment: experiment.render_code("cuda"), "float x = {}f;"),
+    "pyrates": (lambda experiment: experiment.render("pyrates-yaml"), "x: variable({})"),
+    "lems": (lambda experiment: experiment.render("lems"), 'x_0="{}"'),
+    "cuda": (lambda experiment: experiment.render("cuda"), "float x = {}f;"),
 }
 BACKEND = {"pyrates": "pyrates", "lems": "neuroml", "cuda": "rateml-cuda"}
 
@@ -51,7 +51,7 @@ def test_a_render_writes_the_host_draw(key):
 
 def test_an_undeclared_distribution_keeps_the_initial_value():
     """Without a distribution the opening is the declared initial value, as before."""
-    assert 'x_0="0.0"' in _recipe(distribution=None).render_code("lems")
+    assert 'x_0="0.0"' in _recipe(distribution=None).render("lems")
 
 
 @pytest.mark.parametrize("key", list(RENDERS))
@@ -84,7 +84,7 @@ def test_a_standard_cell_refuses_a_declared_distribution():
     )
     expected = "the neuroml backend opens a standard izhikevich2007Cell from the type's own start and parameters, so the initial-state distribution declared on 'v'"
     with pytest.raises(NotImplementedError, match=re.escape(expected)):
-        cell.render_code("neuroml")
+        cell.render("neuroml")
 
 
 def test_fitzhugh_nagumo_1969_writes_the_draw_into_v0():
@@ -97,7 +97,7 @@ def test_fitzhugh_nagumo_1969_writes_the_draw_into_v0():
         },
         {name: {"value": value} for name, value in {"a": 0.7, "b": 0.8, "I": 0.5, "phi": 0.08}.items()},
     )
-    assert f'V0="{_opening(cell, "V")}"' in cell.render_code("neuroml")
+    assert f'V0="{_opening(cell, "V")}"' in cell.render("neuroml")
 
 
 def test_a_pyrates_continuation_starts_from_the_initial_value():

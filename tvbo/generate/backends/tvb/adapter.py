@@ -12,6 +12,7 @@ All TVB ↔ tvbo conversion logic lives here:
 
 **Export (tvbo → TVB)**
 
+- :class:`TvbAdapter` — SimulationExperiment → Python program
 - :func:`to_tvb` — Network → TVB Connectivity
 - :func:`to_tvb_monitor` — Observation → TVB Monitor
 """
@@ -23,12 +24,28 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.generate.backends.base import edge_needs, refuse_declared_delays, require_edge_attributes
+from tvbo.generate.backends.base import StepAdapter, edge_needs, refuse_declared_delays, require_edge_attributes
 from tvbo.specify import datamodel as tvbo_datamodel
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Network
+
+
+class TvbAdapter(StepAdapter):
+    """Writes a `SimulationExperiment` as a program that runs it on TVB's simulator."""
+
+    TEMPLATE = "tvbo-tvb-SimulationExperiment.py.mako"
+
+    def refuse_unrenderable(self) -> None:
+        """`BaseAdapter.refuse_unrenderable`, and a ``coupling_evaluation: per_stage`` wherever it would integrate another system: TVB computes the coupling once per step and hands it to every stage of its integrator's scheme."""
+        super().refuse_unrenderable()
+        if self.coupling_evaluation() == "per_stage":
+            raise NotImplementedError(
+                f"integration.coupling_evaluation: per_stage re-evaluates the coupling at every stage of {self.experiment.integration.method}, and TVB's simulator "
+                "computes it once per step and holds it across the stages. Run the network on tvboptim, jax or networkdynamics, which honour "
+                "per_stage, or declare per_step."
+            )
 
 
 def _to_scalar(val):

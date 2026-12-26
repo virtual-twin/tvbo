@@ -85,22 +85,22 @@ def test_the_warm_up_settles_on_an_equilibrium_at_the_declared_start(experiment)
 
 @pytest.mark.parametrize("backend", BACKENDS, ids=lambda cls: cls.__name__)
 def test_every_backend_renders_the_spec(experiment, backend):
-    assert backend(experiment).render_code()
+    assert backend(experiment).render()
 
 
 def test_bifurcationkit_renders_the_two_curves_as_codim2(experiment):
-    code = BifurcationKitAdapter(experiment).render_code()
+    code = BifurcationKitAdapter(experiment).render()
     assert "# Codim-2 branch: fold_p_C (fold → C)" in code
     assert "# Codim-2 branch: hopf_p_C (hopf → C)" in code
 
 
 def test_bifurcationkit_continues_every_parameter_of_a_branch_as_a_float(experiment):
     """The model declares ``C: 135``, an integer, and BifurcationKit's codim-2 step cannot mix it with a Float64 ``C``."""
-    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render_code()
+    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render()
 
 
 def test_a_bifurcationkit_codim2_branch_takes_every_setting_it_leaves_unset_from_its_parent(experiment):
-    code = BifurcationKitAdapter(experiment).render_code()
+    code = BifurcationKitAdapter(experiment).render()
     for name in ("fold_p_C", "hopf_p_C"):
         expected = f"ContinuationPar(p_min = 10.0, p_max = 500.0, ds = 0.5, dsmax = {BRANCH_STEPS[name]['ds_max']}, max_steps = {BRANCH_STEPS[name]['max_steps']}, dsmin = 0.0001, nev = 6, n_inversion = 10, max_bisection_steps = 60, detect_bifurcation = 2, newton_options = NewtonPar(tol = 1e-09))"
         assert code.count(expected) == 1, name
@@ -327,7 +327,7 @@ def test_numcont_and_pyrates_rename_through_the_one_helper(experiment):
 
 
 def test_the_numcont_template_declares_the_renamed_symbols(experiment):
-    code = NumContAdapter(experiment).render_code()
+    code = NumContAdapter(experiment).render()
     assert "DOUBLE PRECISION A, B, C, alow, blow, v0, e0, r, p" in code
 
 
@@ -391,7 +391,7 @@ def test_a_spec_no_backend_runs_is_refused_by_name_before_rendering(tmp_path, ba
     adapter = backend(_variant(tmp_path, edit))
     adapter.render_continuation = lambda *a, **k: pytest.fail("rendered a refused spec")
     adapter.run_one = lambda *a, **k: pytest.fail("ran a refused spec")
-    for call in (adapter.render_code, adapter.run):
+    for call in (adapter.render, adapter.run):
         with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
             call()
 
@@ -417,7 +417,7 @@ def _below_the_orbit(source_point):
 def test_auto_refuses_a_branch_of_a_periodic_orbit_branch_it_cannot_start(tmp_path, source_point, message):
     adapter = NumContAdapter(_variant(tmp_path, _below_the_orbit(source_point)))
     with pytest.raises(ValueError, match=f"continuation 'eq_in_p'(?s:.*){message}"):
-        adapter.render_code()
+        adapter.render()
 
 
 @pytest.mark.parametrize("backend", [b for b in BACKENDS if b is not NumContAdapter], ids=lambda cls: cls.__name__)
@@ -427,7 +427,7 @@ def test_a_backend_that_runs_no_branch_of_a_periodic_orbit_branch_refuses_it_by_
         ValueError,
         match="declares the branches 'along_C', and .* runs no branch of a periodic-orbit branch; continue it on auto-07p",
     ):
-        adapter.render_code()
+        adapter.render()
 
 
 def test_auto_continues_the_folds_of_every_orbit_in_two_parameters(tmp_path, monkeypatch):
@@ -547,15 +547,15 @@ def test_every_backend_starts_from_the_declared_value(experiment, backend):
 
 
 def test_the_rendered_source_starts_from_the_declared_value(experiment, tmp_path):
-    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render_code()
-    assert "    p: 50.0\n" in PyRatesBifurcationAdapter(experiment).render_code()
+    assert "p = merge(p, (p = 50.0, C = 135.0,))" in BifurcationKitAdapter(experiment).render()
+    assert "    p: 50.0\n" in PyRatesBifurcationAdapter(experiment).render()
     undeclared = _variant(tmp_path, lambda spec: _eq_in_p(spec)["free_parameters"][0].pop("value"))
-    assert "p = merge(p, (p = 220.0, C = 135.0,))" in BifurcationKitAdapter(undeclared).render_code()
+    assert "p = merge(p, (p = 220.0, C = 135.0,))" in BifurcationKitAdapter(undeclared).render()
 
 
 def test_the_pyrates_script_carries_the_experiments_dynamics(tmp_path):
     overridden = _variant(tmp_path, lambda spec: spec["dynamics"].update(parameters={"C": {"value": 200.0}}))
-    code = PyRatesBifurcationAdapter(overridden).render_code()
+    code = PyRatesBifurcationAdapter(overridden).render()
     assert "    C: 200.0\n" in code
     assert "from_ontology" not in code
 
@@ -565,8 +565,8 @@ def test_auto_renders_the_numcont_source_it_runs(experiment):
 
     assert {resolve(key).key for key in ("auto", "auto-07p", "auto07p", "numcont")} == {"numcont"}
     assert not {"auto", "auto-07p"} & set(resolve("pyrates-bifurcation").aliases)
-    code = experiment.render_code("auto-07p")
-    assert code == NumContAdapter(experiment).render_code()
+    code = experiment.render("auto-07p")
+    assert code == NumContAdapter(experiment).render()
     assert code.lstrip().startswith("SUBROUTINE FUNC")
 
 

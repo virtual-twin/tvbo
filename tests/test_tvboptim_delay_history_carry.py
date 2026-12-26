@@ -195,7 +195,7 @@ def _delayed_fic_eib_run(tmp_path, carry):
     exp.integration.duration = 7200.0
     for name in ("fic", "fic_eib"):
         exp.algorithms[name].n_iterations = 3
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert code.count(CARRY_CALL) == 3  # fic tuning, fic_eib warm-up, fic_eib tuning
     if not carry:
         code = re.sub(r"\n +state = _carry_delay_history\([^)]*\)", "", code)

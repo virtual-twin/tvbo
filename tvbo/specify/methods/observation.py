@@ -26,51 +26,11 @@ class ObservationMethods(Catalogued):
     }
     """Face colour per structural operation type of a pipeline step, for the flowchart boxes, in the order `_classify_pipeline` ranks them: a kernel generates a function over time (an HRF), a convolution folds two signals, a callable is any other external function, a projection maps over the node dimension, a temporal step averages or subsamples along time, a transform is any other equation, and identity is a passthrough. Every type `_step_op_type` names is a key here, so a box is coloured by lookup and never by fallback."""
 
-    def render_code(self, format: str = "tvb"):
-        """Generate backend code that creates this monitor.
-
-        Args:
-            format: Target backend. Currently ``"tvb"`` is supported.
-
-        Returns:
-            Executable Python code string.
-        """
-        if format != "tvb":
-            raise ValueError(f"Format {format!r} not supported for Observation. Use 'tvb'.")
-
-        from tvbo.generate import templates
-        from tvbo.generate.formats import refuse_code_in_record
-        from tvbo.generate.printing.templater import format_code
-
-        refuse_code_in_record(self, format)
-
-        # Wrap single observation as the template expects experiment.observations dict
-        class _Ctx:
-            observations = {str(self.name): self}
-
-        template = templates.lookup.get_template("tvbo-tvb-observation.py.mako")
-        rendered = template.render(experiment=_Ctx())
-        return format_code(rendered)
-
     def execute(self, format: str = "tvb"):
-        """Convert this observation to a backend monitor object.
+        """This observation as the monitor of TVB that takes it, the one tool that builds one."""
+        from tvbo.run.runtimes.python import bound
 
-        Args:
-            format: Target backend. Currently ``"tvb"`` is supported.
-
-        Returns:
-            The configured ``tvb.simulator.monitors.Monitor`` instance.
-        """
-        if format != "tvb":
-            raise ValueError(f"Format {format!r} not supported for Observation. Use 'tvb'.")
-
-        code = self.render_code("tvb")
-        ns = {}
-        exec(code, ns)
-        monitors = ns.get("monitors", [])
-        if monitors:
-            return monitors[0]
-        raise RuntimeError("Template produced no monitors")
+        return bound(self, format)[0]
 
     @staticmethod
     def _step_op_type(step) -> str:

@@ -1,34 +1,12 @@
 <%!
     import numpy as np
 
-    from tvbo.generate.printing.templater import time_dependent_equations
+    from tvbo.specify.equations.dependencies import time_dependent_equations
     from tvbo.specify.elaboration.integration import integration_method
 %>
 <%
-if 'experiment' in context.keys():
-    integration = context['experiment'].integration
-    # consider state-wise noise as stochastic, too
-    sw = getattr(context['experiment'], 'noise_sigma_array', None)
-    try:
-        has_state_noise = (sw is not None) and np.any(np.asarray(sw) > 0)
-    except Exception:
-        has_state_noise = bool(sw)
-else:
-    integration = context['integrator']
-    has_state_noise = False
-# Select the base class for the integrator based on whether it is stochastic and/or uses SciPy ODE solvers.
-stochastic = (integration.noise is not None) or has_state_noise
-
-if stochastic:
-    if scipy_ode_base:
-        base_class = 'SciPySDE, IntegratorStochastic'
-    else:
-        base_class = 'IntegratorStochastic'
-else:
-    if scipy_ode_base:
-        base_class = 'SciPyODE, Integrator'
-    else:
-        base_class = 'Integrator'
+integration = experiment.integration
+stochastic = integration.noise is not None or np.any(experiment.noise_sigma_array > 0)
 
 # Define the time step variables
 # `strict=False`: a backend-supplied solver name is not a spelling mistake, and this only asks whether it is `Identity`.
@@ -43,9 +21,7 @@ else:
     noise_gfun_expr = "1"
 
 # A model that reads the time is handed the time of each stage, counted from `self.t`, which the simulator sets at the start of every step.
-clocked = 'experiment' in context.keys() and bool(time_dependent_equations(context['experiment'].dynamics))
-if clocked and scipy_ode_base:
-    raise ValueError(f"{context['experiment'].dynamics.name!r} reads the time, and TVB's SciPy integrators hand its model none. Declare a fixed-step method (Euler, Heun, RungeKutta4thOrder).")
+clocked = bool(time_dependent_equations(experiment.dynamics))
 stage_times = integration.stage_times() if clocked else {}
 
 # Set the number of integration steps
@@ -53,12 +29,11 @@ n_dx = len(integration.intermediate_expressions) + 1
 %>
 ################################################################################
 # TVB Integrator
-class ${integration.method + ('Stochastic' if stochastic else '')}(${base_class}):
+class ${integration.method + ('Stochastic' if stochastic else '')}(${'IntegratorStochastic' if stochastic else 'Integrator'}):
     """
     This is a custom Integrator class generated from a template.
     It supports both deterministic and stochastic schemes with variable intermediate steps.
     """
-    % if not scipy_ode_base:
 
     n_dx = ${n_dx}
 
@@ -94,6 +69,3 @@ class ${integration.method + ('Stochastic' if stochastic else '')}(${base_class}
         self.integration_bound_and_clamp(X_next)
 
         return X_next
-    % else:
-    _scipy_ode_integrator_name = "${class_name.lower()}"
-    % endif

@@ -60,13 +60,13 @@ def _stage(values, iterations, n_iterations=12):
 
 
 def test_last_stage_renders_exactly_like_an_absent_slot():
-    absent = _fic().render_code("tvboptim")
-    assert _fic(history="last_stage").render_code("tvboptim") == absent
+    absent = _fic().render("tvboptim")
+    assert _fic(history="last_stage").render("tvboptim") == absent
     assert "join_stages" not in absent and "_stage_records" not in absent
 
 
 def test_all_stages_joins_the_records_of_every_stage_after_the_loop():
-    code = _fic(history="all_stages").render_code("tvboptim")
+    code = _fic(history="all_stages").render("tvboptim")
     loop = code[code.index("for _si, _sd in enumerate(_stage_defs):") :]
     body, after = loop[: loop.index("algo_result._extras[")], loop[loop.index("algo_result._extras[") :]
     assert "_stage_records.append(" in body

@@ -58,7 +58,7 @@ def test_tvboptim_uses_native_monitors_for_tvb_class_references():
     _, observation_names = get_observation_refs(experiment.observations)
     assert observation_names == ["TemporalAverage", "BOLD_TVB"]
 
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
 
     # The aliased import substring, not the whole `from ... import ...` line: black wraps the longer aliased import (>88 chars) into a parenthesized group, so an exact single-line match is brittle. The alias appears only in the native-monitor import either way.
     assert "TVBBold as _ExtTVBBold" in code
@@ -183,7 +183,7 @@ def _emitted_function(code, name):
 )
 def test_a_monitor_names_the_variables_its_voi_selects_in_every_form(voi, kept):
     pytest.importorskip("tvboptim")
-    names = _emitted_function(_two_node_bold_experiment().render_code("tvboptim"), "_kept_variable_names")
+    names = _emitted_function(_two_node_bold_experiment().render("tvboptim"), "_kept_variable_names")
     result = type("Result", (), {"variable_names": ("S", "x", "y")})()
     assert names(result, voi) == kept
     with pytest.raises(ValueError, match="a mask of 2 entries"):

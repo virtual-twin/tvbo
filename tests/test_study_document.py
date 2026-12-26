@@ -93,7 +93,7 @@ def test_usage_is_cumulative_and_resolves(tmp_path):
     )
     snippets = [b.split("```python\n")[1] for b in study.report("gfm").split("```\n") if "```python" in b]
     assert snippets[0] == 'from tvbo import SimulationStudy\n\nstudy = SimulationStudy.from_file("inner/study.yaml")\n'
-    assert snippets[1] == 'print(study.get_experiment(1).render_code("jax"))\n'
+    assert snippets[1] == 'print(study.get_experiment(1).render("jax"))\n'
     assert snippets[2].startswith("from tvbo.explore.platform import TVBOPlatform\n\nplatform = TVBOPlatform(")
 
 

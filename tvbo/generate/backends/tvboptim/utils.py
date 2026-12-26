@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from tvbo.generate.printing.template_helpers import array_literal, renders_equation
-from tvbo.generate.printing.templater import canonical_observation_ref
 from tvbo.specify.elaboration.connections import edge_label
 from tvbo.specify.elaboration.coupling import bind, is_list_expression, parse_list_elements, wiring
 from tvbo.specify.elaboration.dims import (
@@ -46,6 +45,7 @@ from tvbo.specify.elaboration.distributions import (
 from tvbo.specify.elaboration.elaborate import network_writers
 from tvbo.specify.elaboration.exploration import _INITIAL_CONDITIONS_SCOPE, _NETWORK_SCOPE
 from tvbo.specify.elaboration.noise import NOISE_SCOPE, noise_processes
+from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.starts import StartKind
 from tvbo.specify.equations.expression import parse_eq, referenced, states_an_expression
 from tvbo.specify.equations.text import mathematical_values, sympify
@@ -1702,7 +1702,7 @@ def _resolve_bold_stream(obs: Any, experiment: Any = None) -> dict[str, Any]:
             _kw.append(f"{_k}={_v}")
     red["kernel_call"] = f"{kernel_fname}({', '.join(_kw)})"
 
-    from tvbo.specify.elaboration.observation_sampling import sampling_kind
+    from tvbo.specify.elaboration.observations import sampling_kind
 
     # The decimation MUST be a pure subsample stride: an averaging window, a `temporal_average` function or a `window_mean` equation, is not the sample the reducer keeps, so it cannot be streamed faithfully.
     if _step_by_func("temporal_average") is not None or any(
@@ -3451,7 +3451,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
     # An observer that declares its own `step_size` advances on it: each integration step's input is repeated once per observer step inside it, or the last of every stride inputs is taken, as tvboptim's BalloonWindkesselBold resamples onto its `dt_bw`; it emits every `period` of its own steps.
     observer_step, substeps, stride, observer_period = None, 1, 1, None
     if get_attr(obs, "step_size") is not None and experiment is not None:
-        from tvbo.specify.elaboration.observation_sampling import whole_ratio
+        from tvbo.specify.elaboration.observations import whole_ratio
 
         if not period_steps:
             raise ValueError(
@@ -4698,13 +4698,13 @@ def resolve_step_expression(
     import sympy as sp
 
     from tvbo.specify.elaboration.dims import axis_symbols
-    from tvbo.specify.elaboration.observation_sampling import tvb_iround
+    from tvbo.specify.elaboration.observations import tvb_iround
     from tvbo.specify.equations.expression import parse_eq
 
     class _IRound(sp.Function):
         """TVB's step-count rounding, foldable at codegen.
 
-        A monitor's stride is ``iround(period / dt)`` in TVB and in tvboptim alike, and a declaration that says `period / dt` instead is a different monitor at every ratio that is not already whole. Declared with the same helper the backends share (:func:`~tvbo.specify.elaboration.observation_sampling.tvb_iround`, which is TVB's own body), and folded to an integer here, so the expression a printer sees carries no rounding at all.
+        A monitor's stride is ``iround(period / dt)`` in TVB and in tvboptim alike, and a declaration that says `period / dt` instead is a different monitor at every ratio that is not already whole. Declared with the same helper the backends share (:func:`~tvbo.specify.elaboration.observations.tvb_iround`, which is TVB's own body), and folded to an integer here, so the expression a printer sees carries no rounding at all.
         """
 
         nargs = 1

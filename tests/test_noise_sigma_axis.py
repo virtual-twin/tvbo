@@ -114,7 +114,7 @@ def _render(tmp_path, axis, noise=_NOISE):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 def _squeeze(code):
@@ -301,7 +301,7 @@ def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(t
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
     with pytest.raises(ValueError, match="unknown scope 'nosie'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
@@ -315,4 +315,4 @@ def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
         p.write_text(spec)
         exp = SimulationExperiment.from_file(str(p))
         exp = exp.elaborate()
-        assert exp.render_code("tvboptim"), parameter
+        assert exp.render("tvboptim"), parameter

@@ -26,7 +26,7 @@ try:
 except ImportError:
     pass
 model = Dynamics.from_ontology('Generic2dOscillator')
-Markdown(model.generate_report())
+Markdown(model.report())
 ```
 
 

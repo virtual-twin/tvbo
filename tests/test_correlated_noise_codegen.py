@@ -72,7 +72,7 @@ def _render(tmp_path, covariance_block):
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
     exp = exp.elaborate()
-    experiment_code = exp.render_code("tvboptim")
+    experiment_code = exp.render("tvboptim")
     solver_code = lookup.get_template("tvbo-tvboptim-solver.py.mako").render(experiment=exp)
     return experiment_code, solver_code
 

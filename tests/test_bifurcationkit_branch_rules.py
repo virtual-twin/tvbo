@@ -23,7 +23,7 @@ REPORT = "function _report_codim2_points!(br, ics, source)"
 
 
 def _render(path) -> str:
-    return BifurcationKitAdapter(SimulationExperiment.from_file(str(path))).render_code()
+    return BifurcationKitAdapter(SimulationExperiment.from_file(str(path))).render()
 
 
 def _jansenrit_with_orbits_by(tmp_path, method) -> str:

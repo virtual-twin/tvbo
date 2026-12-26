@@ -132,7 +132,7 @@ def _ruff() -> str:
 def _render(name: str, fmt: str) -> str:
     """Render spec *name* for backend *fmt*, skipping when the backend is absent."""
     try:
-        return SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+        return SimulationExperiment(**SPECS[name]).render(format=fmt)
     except ImportError as exc:  # optional backend dependency missing
         pytest.skip(f"{fmt} backend unavailable: {exc}")
 
@@ -154,11 +154,11 @@ def _lint(code: str, ruff: str) -> list[str]:
 def test_generated_source_parses(name, fmt):
     """Every backend emits source its own language can parse.
 
-    ``render_code`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack. A pair in :data:`REFUSES` is held to its refusal.
+    ``render`` raises :class:`GeneratedSourceError` when it cannot, so simply rendering is the assertion. This is what caught the JAX empty parameter unpack. A pair in :data:`REFUSES` is held to its refusal.
     """
     if f"{name}.{fmt}" in REFUSES:
         with pytest.raises(NotImplementedError):
-            SimulationExperiment(**SPECS[name]).render_code(format=fmt)
+            SimulationExperiment(**SPECS[name]).render(format=fmt)
         return
     assert _render(name, fmt).strip(), f"{fmt} rendered an empty module"
 

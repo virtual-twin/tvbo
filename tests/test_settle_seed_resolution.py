@@ -43,7 +43,7 @@ def _code(settle_seed=None):
     spec = copy.deepcopy(SPEC)
     if settle_seed is not None:
         spec["integration"]["noise"]["settle_seed"] = settle_seed
-    return SimulationExperiment(**spec).render_code("tvboptim")
+    return SimulationExperiment(**spec).render("tvboptim")
 
 
 def test_settle_seed_is_absent_by_default():

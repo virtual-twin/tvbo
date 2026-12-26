@@ -3260,7 +3260,7 @@ class NeuroMLAdapter(BaseAdapter):
     * ``render_dynamics()``   → standalone ComponentType definitions
     * ``render_network()``    → Network component (may include a dynamics file)
     * ``render_simulation()`` → LEMS Simulation block (may include a network file)
-    * ``render_code()``       → monolithic all-in-one LEMS file (default)
+    * ``render()``       → monolithic all-in-one LEMS file (default)
     * ``render_neuroml()``    → NeuroML v2 document (``<neuroml>`` root)
     * ``render_lems_wrapper()`` → LEMS wrapper for a NeuroML file
     * ``export(dir)``         → write file(s) to disk, optionally validate
@@ -3354,11 +3354,11 @@ class NeuroMLAdapter(BaseAdapter):
         nodes = declared_node_count(getattr(self.experiment, "network", None))
         if nodes > 1:
             raise NotImplementedError(
-                f"a NeuroML document and a LEMS network or simulation file of its own hold one cell, and this experiment declares {nodes} nodes. Export the network as one LEMS document (`render_code`)."
+                f"a NeuroML document and a LEMS network or simulation file of its own hold one cell, and this experiment declares {nodes} nodes. Export the network as one LEMS document (`render`)."
             )
         return self._ctx(**extra)
 
-    def render_code(self, use_standard_types=False, **kwargs) -> str:
+    def render(self, use_standard_types=False, **kwargs) -> str:
         """Render a complete, self-contained LEMS simulation file (``<Lems>`` root).
 
         Refuses first, through `refuse_unrenderable`, as every other backend's `render_context` does, so a declaration this backend would drop part of is never emitted as well-formed LEMS for the rest.
@@ -3528,7 +3528,7 @@ class NeuroMLAdapter(BaseAdapter):
                 validate_lems_xml(files[0][1])
         else:
             sim_name = f"{prefix}_simulation.xml"
-            xml = self.render_code(**kwargs)
+            xml = self.render(**kwargs)
             fpath = out_dir / sim_name
             fpath.write_text(xml)
             if validate:
@@ -3543,7 +3543,7 @@ class NeuroMLAdapter(BaseAdapter):
         Standard NeuroML type outputs (``<Include file="Cells.xml"/>`` etc.) cannot be validated by PyLEMS because the type definition files are bundled with jNeuroML, not PyLEMS.  For those, validation is skipped here (jNeuroML validates them at runtime).
         """
         if xml_string is None:
-            xml_string = self.render_code()
+            xml_string = self.render()
         if '<Include file="Cells.xml"/>' in xml_string:
             return True
         validate_lems_xml(xml_string)

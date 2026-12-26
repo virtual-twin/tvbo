@@ -200,7 +200,7 @@ def test_a_size_is_an_integer_constant_of_the_module_and_never_a_traced_paramete
     from tvbo import SimulationExperiment
 
     experiment = SimulationExperiment.from_string(SIZED)
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     default_params = code[code.index("DEFAULT_PARAMS = Bunch(") : code.index("COUPLING_INPUTS")]
     assert "k=" in default_params and "W=" in default_params and "n=" not in default_params
     assert "        n = 3\n" in code and "params.n" not in code

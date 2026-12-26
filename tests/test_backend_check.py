@@ -179,7 +179,7 @@ def _one_state(name: str, rhs: str) -> Dynamics:
 def test_a_narrower_domain_is_a_difference():
     """An emitted `sqrt(x)` for a specified `sqrt(Abs(x))` agrees wherever `x` is positive and has no real value elsewhere, which is a difference."""
     model = _one_state("Root", "sqrt(Abs(x))")
-    code = model.render_code("jax")
+    code = model.render("jax")
     assert code.count("jnp.sqrt(abs(x))") == 1
 
     (verdict,) = check_backend(model, "jax", code=code.replace("jnp.sqrt(abs(x))", "jnp.sqrt(x)"))
@@ -193,7 +193,7 @@ def test_julia_spells_eulers_number_with_its_own_constant():
     """Julia defines `ℯ` and no `e`, so code reading a bare `e` would throw where it runs, and is unread here."""
     _needs_reader("julia")
     model = _one_state("Euler", "E * x")
-    code = re.sub(r"\b(e|ℯ) \* x", "{} * x", model.render_code("julia"))
+    code = re.sub(r"\b(e|ℯ) \* x", "{} * x", model.render("julia"))
     assert code.count("{} * x") == 1
 
     assert [verdict.status for verdict in check_backend(model, "julia", code=code.replace("{}", "ℯ"))] == [EQUAL]

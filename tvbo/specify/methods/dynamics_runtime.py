@@ -5,15 +5,13 @@ Attached through [`DynamicsMethods`](dynamics.qmd), so a model loaded through Li
 
 from __future__ import annotations
 
-import os
-from os.path import join
 from typing import TYPE_CHECKING
 
 import numpy as np
 from sympy import Eq, Symbol
 
 from tvbo.specify.equations.text import mathematical_values
-from tvbo.specify.methods._runtime import Catalogued, Copyable, _dm
+from tvbo.specify.methods._runtime import Copyable, Shared, _dm
 
 if TYPE_CHECKING:
     import owlready2
@@ -47,15 +45,12 @@ dependencies = _Lazy("tvbo.specify.equations.dependencies")
 values = _Lazy("tvbo.specify.elaboration.values")
 plt = _Lazy("matplotlib.pyplot")
 query = _Lazy("tvbo.explore.ontology.query")
-report = _Lazy("tvbo.report.document.report")
-templater = _Lazy("tvbo.generate.printing.templater")
-codegen = _Lazy("tvbo.generate.printing.code")
-templates = _Lazy("tvbo.generate.templates")
-yaml_loader = _Lazy("tvbo.specify.sources.yaml_loader")
 
 
-class DynamicsRuntime(Catalogued, Copyable):
-    """Construction, code generation, simulation, plotting and reporting for a model."""
+class DynamicsRuntime(Shared, Copyable):
+    """Construction, simulation and plotting for a model."""
+
+    COLLECTION = "dynamics"
 
     # Factory constructors
     @classmethod
@@ -74,86 +69,6 @@ class DynamicsRuntime(Catalogued, Copyable):
         inst = cls(name=ontoclass.name, **kwargs)
         from_ontology.populate_from_ontology(inst, ontoclass, **kwargs)
         return inst
-
-    @classmethod
-    def from_file(cls, path: str | os.PathLike) -> Dynamics:
-        """Load a model from a YAML/JSON specification file on disk.
-
-        Args:
-            path: Path to a TVBO model specification file.
-
-        Returns:
-            The instance parsed from the file.
-        """
-        return cls(**yaml_loader.strip_envelope(yaml_loader.load_as_dict(str(path))))
-
-    @classmethod
-    def from_string(cls, str: str) -> Dynamics:
-        """Load a model from a YAML specification string.
-
-        Args:
-            str: A YAML document describing the model.
-
-        Returns:
-            The instance parsed from the string.
-        """
-        return cls(**(yaml_loader.strip_envelope(yaml_loader.load_as_dict(str)) or {}))
-
-    # ── Platform retrieval ────────────────────────────────────────
-
-    TVBO_PLATFORM_URL = "https://tvbo.charite.de"
-
-    @classmethod
-    def from_platform(
-        cls,
-        name: str,
-        base_url: str = TVBO_PLATFORM_URL,
-    ) -> Dynamics:
-        """Load a dynamics model from the tvbo platform API.
-
-        Fetches the full LinkML-valid YAML definition from the platform and constructs a Dynamics instance.
-
-        Parameters
-        ----------
-        name : str
-            Model name (e.g., "JansenRit", "ReducedWongWang").
-        base_url : str
-            Platform base URL.
-
-        Returns:
-        -------
-        Dynamics
-            Dynamics instance loaded from the platform.
-        """
-        import requests
-
-        api = f"{base_url.rstrip('/')}/api/v1/dynamics"
-        resp = requests.get(f"{api}/{name}/sidecar", params={"format": "yaml"})
-        resp.raise_for_status()
-        return cls.from_string(resp.text)
-
-    @classmethod
-    def list_platform_models(cls, base_url: str = TVBO_PLATFORM_URL, **filters) -> list:
-        """List available dynamics models on the tvbo platform.
-
-        Parameters
-        ----------
-        base_url : str
-            Platform base URL.
-        **filters
-            Filtering parameters (e.g., system_type="continuous").
-
-        Returns:
-        -------
-        list[dict]
-            List of model summaries.
-        """
-        import requests
-
-        api = f"{base_url.rstrip('/')}/api/v1/dynamics"
-        resp = requests.get(api, params=filters)
-        resp.raise_for_status()
-        return resp.json()
 
     @classmethod
     def from_pyrates(cls, path: str, operator_key: str | None = None) -> Dynamics:
@@ -201,10 +116,10 @@ class DynamicsRuntime(Catalogued, Copyable):
         >>> Dynamics.list_db(model_type='mean_field')    # mean-field only
         >>> Dynamics.list_db(model_type='spiking')       # spiking models
         """
-        from tvbo.explore.database import list_entries, list_entries_with_metadata
+        from tvbo.explore.database import list_entries_with_metadata
 
         if model_type is None:
-            return list_entries("Dynamics")
+            return super().list_db()
         rows = list_entries_with_metadata("Dynamics")
         return sorted(r["name"] for r in rows if r.get("model_type") == model_type)
 
@@ -251,59 +166,10 @@ class DynamicsRuntime(Catalogued, Copyable):
     def __repr__(self) -> str:
         return f"{self.name} - {len(self.parameters)} parameters and {len(self.state_variables)} state variables"
 
-    def to_yaml(self, filepath: str | None = None, format: str = "tvbo") -> str:
-        """Export the model to YAML format.
-
-        Parameters
-        ----------
-        filepath : str, optional
-            Path to write the YAML file. If None, returns the YAML string.
-        format : str
-            Output format: "tvbo" (default) or "pyrates".
-            PyRates format generates a complete experiment YAML (model + network).
-
-        Returns:
-        -------
-        str
-            YAML string or filepath if written to file.
-
-        Example:
-        -------
-        >>> model.to_yaml("model.yaml")  # TVBO format
-        >>> model.to_yaml("model.yaml", format="pyrates")  # PyRates experiment format
-        """
-        if format.lower() == "pyrates":
-            from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
-
-            return to_pyrates_yaml_string(dynamics=self, filepath=filepath)
-        else:
-            from tvbo.specify.records import to_yaml as _to_yaml
-
-            return _to_yaml(self, filepath)
-
-    # ---- Runtime convenience properties (no extra attributes) ----
-    @property
-    def metadata(self):
-        """The underlying datamodel instance holding the schema fields (this object)."""
-        # Alias: the datamodel instance itself holds the schema fields
-        return self
-
     @property
     def ontology(self):
         """The ontology class matching this model's name, or `None` if it is not a known neural mass model."""
         return from_ontology.ontology_class(getattr(self, "name", None))
-
-    def search_ontology(self, search_str: str, **kwargs):
-        """Search this model's ontology subtree for a term.
-
-        Args:
-            search_str: Text to search for among the model's ontology labels and synonyms.
-            **kwargs: Forwarded to the underlying ontology search.
-
-        Returns:
-            The ontology search matches for `search_str` within this model.
-        """
-        return ontology.search_in_model(search_str, self.ontology, **kwargs)
 
     def _sequence(self, slot: str) -> list:
         """*slot*'s list, created if this form left it unset.
@@ -723,7 +589,7 @@ class DynamicsRuntime(Catalogued, Copyable):
     def symbolic_rhs(self, obj, evaluate: bool = True):
         """The parsed right-hand side of one of this model's elements.
 
-        Resolved through the symbolic layer, so rendering an element reuses the expression already parsed for it rather than parsing its metadata again — the reason a second `render_code` on the same model costs nothing. Falls back to the element's own `Equation` for anything the model does not declare (a stimulus, a caller's ad-hoc element); `parse_eq` accepts either, so the caller does not need to know which.
+        Resolved through the symbolic layer, so rendering an element reuses the expression already parsed for it rather than parsing its metadata again — the reason a second `render` on the same model costs nothing. Falls back to the element's own `Equation` for anything the model does not declare (a stimulus, a caller's ad-hoc element); `parse_eq` accepts either, so the caller does not need to know which.
 
         *evaluate* must match what the caller would have parsed with. A backend that preserves authored term order needs the unevaluated form: SymPy canonicalises `a + V*b + c*V**2` out of the order its author wrote it in, and the emitted source is compared against a frozen reference.
         """
@@ -976,109 +842,10 @@ class DynamicsRuntime(Catalogued, Copyable):
             plt.close()
             return fig
 
-    def render_code(self, format="tvb", alt_label=None, **kwargs):
-        """Generate backend source code for this model.
-
-        Dispatches to the template (or adapter) for the requested backend and returns the formatted source. Reads the model and does not modify it, so the source depends on the model alone and not on how often it has been rendered — nor on whether anything reordered it first. The dependency order the straight-line emitters need is a view the symbolic layer computes, not a state the model is put into: see [`in_dependency_order`](../behaviour/dynamics.qmd#in_dependency_order).
-
-        Args:
-            format: Target backend, e.g. `"tvb"`, `"jax"`, `"numpy"`,
-                `"tvboptim"`, `"julia"`, `"bifurcation-julia"`, `"pde-fem"`, or `"neuroml"`. The template-rendered ones are declared in
-                [`CODE_FORMATS`](#tvbo.generate.printing.templater.CODE_FORMATS); the rest are built by an adapter.
-            alt_label: Optional alternative label for the generated model.
-            **kwargs: Forwarded to the template/adapter (e.g. `continuation`).
-
-        Returns:
-            The generated code as a formatted string.
-
-        Raises:
-            ValueError: If `format` is not a supported backend, or is one that emits a right-hand side per state variable and this model declares no state variable, or this model declares a name its output language reserves (`refuse_reserved_names`).
-        """
-        from tvbo.generate.formats import refuse_code_in_record
-
-        refuse_code_in_record(self, format)
-        codegen.refuse_reserved_names([self], templater.source_language(format))
-        spec = templater.code_format(format)
-        if spec is not None and spec.template:
-            if not self.state_variables:
-                raise ValueError(
-                    f"dynamics {self.name!r} declares no state variables, so the {format} format has no right-hand side to emit."
-                )
-            template = templates.lookup.get_template(spec.template)
-            # The format's own kwargs are defaults, so an explicit argument still wins.
-            for key, value in spec.render_kwargs:
-                kwargs.setdefault(key, value)
-
-        elif format == "bifurcation-julia":
-            from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
-
-            continuation = kwargs.pop("continuation", None)
-            ctx = BifurcationKitAdapter._prepare_context(self, continuation, **kwargs)
-            template = templates.lookup.get_template("tvbo-julia-BifurcationKit.jl.mako")
-            rendered_code = template.render(**ctx)
-            return templater.format_code(rendered_code, format=format)
-        elif format.lower() in ["neuroml", "nml", "lems"]:
-            from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
-
-            adapter = NeuroMLAdapter(self)
-            return adapter.render_dynamics(**kwargs)
-        elif format.lower() in ["pyrates", "pyrates-yaml", "pyrates_yaml"]:
-            from tvbo.generate.backends.pyrates.circuit import to_pyrates_model_yaml
-
-            rendered_code = to_pyrates_model_yaml(self, **kwargs)
-            return templater.format_code(rendered_code, format="pyrates")
-        else:
-            raise ValueError(f"Format {format} not supported.")
-
-        rendered_code = template.render(model=self, format=format, jax="jax" in format, **kwargs)
-        return templater.format_code(rendered_code, format=format)
-
-    def render(self, format="yaml", **kwargs) -> str:
-        """Unified entry point for rendering the model in any output format.
-
-        Dispatches to the appropriate renderer based on *format*:
-
-        - ``'yaml'`` — TVBO YAML specification
-        - ``'pyrates-yaml'`` — PyRates YAML
-        - ``'report'`` / ``'markdown'`` / ``'md'`` — human-readable Markdown report
-        - ``'pdf'`` — report rendered to PDF (requires *outputfile* kwarg)
-        - ``'neuroml'`` / ``'nml'`` / ``'lems'`` — LEMS XML via NeuroMLAdapter
-        - Any code format accepted by :meth:`render_code` (``'tvb'``,
-          ``'jax'``, ``'julia'``, ``'bifurcation-julia'``, …)
-
-        Parameters
-        ----------
-        format : str
-            Target output format.
-        **kwargs
-            Forwarded to the underlying renderer.
-
-        Returns:
-        -------
-        str
-        """
-        fmt = format.lower()
-
-        # ── Serialisation ────────────────────────────────────────────────
-        if fmt == "yaml":
-            return self.to_yaml(filepath=kwargs.get("filepath"))
-        if fmt == "pyrates-yaml":
-            return self.to_yaml(filepath=kwargs.get("filepath"), format="pyrates")
-
-        # ── Report ───────────────────────────────────────────────────────
-        if fmt in ("report", "markdown", "md", "pdf"):
-            report_fmt = "pdf" if fmt == "pdf" else "markdown"
-            return self.generate_report(format=report_fmt, **kwargs)
-
-        # ── Code generation (all other formats) ──────────────────────────
-        return self.render_code(format=format, **kwargs)
-
     def execute(self, format="tvb", **kwargs):
         """Generate and execute the model code, returning a runnable object.
 
         Dispatches on `format`: builds a configured TVB model instance, a tvboptim dynamics instance, or a plain dfun callable.
-
-        Every code format resolves its binding through [`entry_point_name`](#tvbo.generate.printing.templater.entry_point_name), the same declaration the templates emit against, so any backend that renders Python hands back a usable object for a custom JAX, NumPy or SciPy workflow rather than failing on a name the caller had to guess.
 
         Args:
             format: Backend to execute, e.g. `"tvb"`, `"tvboptim"`, or a code format yielding a dfun.
@@ -1090,170 +857,17 @@ class DynamicsRuntime(Catalogued, Copyable):
         Raises:
             ValueError: If `format` declares no entry point, so nothing can be re-entered from the rendered source.
         """
-        if format == "tvb":
-            rendered_code = from_ontology.clean_code(self.render_code(format=format, **kwargs))
-            namespace = {}
-            exec(rendered_code, namespace)
-            tvb_obj = namespace[templater.entry_point_name(self, format)](**kwargs)
-            tvb_obj.title = self.label
-            tvb_obj.configure()
-            return tvb_obj
+        from tvbo.generate.parts import part_format
+        from tvbo.run.runtimes.python import bound
 
-        elif format.lower() in ("tvboptim", "tvb-optim"):
-            namespace = {}
-            exec(from_ontology.clean_code(self.render_code(format="tvboptim")), namespace)
-            cls = namespace[templater.entry_point_name(self, "tvboptim")]
-            return cls(**kwargs)
-
-        else:
-            entry = templater.entry_point_name(self, format)
-            rendered_code = from_ontology.clean_code(self.render_code(format=format, **kwargs))
-            namespace = {}
-            exec(rendered_code, namespace)
-            return namespace[entry]
-
-    def to_lems(self, initial_conditions=1, component_id=None):
-        """Build a LEMS model for this local neural mass model.
-
-        .. deprecated::
-            Use ``NeuroMLAdapter(model).render_code()`` from
-            ``tvbo.generate.backends.neuroml.adapter`` instead.  This method returns a
-            ``lems.Model`` object (PyLEMS API); the adapter produces a
-            validated XML string.
-
-        Parameters:
-        - initial_conditions: number or dict; if number, used for all SVs; if dict, keys are sv name or sv_name_0
-        - component_id: optional id for the component; defaults to model label
-
-        Returns:
-        - lems.Model instance containing a ComponentType and a Component for this model
-        """
-        import warnings
-
-        warnings.warn(
-            "Dynamics.to_lems() is deprecated. Use NeuroMLAdapter(model).render_code() from tvbo.generate.backends.neuroml.adapter instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        import lems.api as lems  # lazy import
-
-        from tvbo.explore.ontology import owl as _ontology  # avoid shadowing
-        from tvbo.generate.backends.neuroml.lems import setup_lems_model  # lazy to avoid cycles
-
-        model = setup_lems_model()
-
-        from tvbo.specify.units import unit_to_lems_dimension
-
-        local_ct = lems.ComponentType(
-            name=self.name,
-            description=(self.ontology.description.first() if self.ontology and self.ontology.description else None),
-        )
-        model.add(local_ct)
-
-        # Parameters from metadata
-        for k, p in self.parameters.items():
-            local_ct.add(
-                lems.Parameter(
-                    name=k,
-                    dimension=unit_to_lems_dimension(getattr(p, "unit", None)),
-                )
-            )
-
-        # No extra network input channel; coupling terms (e.g., c_glob) are already in metadata
-
-        # Coupling parameters as exposed Parameters
-        cterms = _ontology.get_model_coupling_terms(self.ontology)
-        p_coup_defaults = {}
-        for k in cterms:
-            p_coup_defaults[k] = 0.0
-            local_ct.add(lems.Parameter(name=k, dimension="none"))
-        if "local_coupling" not in cterms.keys():
-            local_ct.add(lems.Parameter(name="local_coupling", dimension="none"))
-            p_coup_defaults["local_coupling"] = 0.0
-
-        # Derived variables / functions
-        if self.derived_variables:
-            for dp in self.derived_variables.values():
-                branches = getattr(dp.equation, "conditionals", None)
-                if branches:
-                    cv = lems.ConditionalDerivedVariable(
-                        name=dp.name,
-                        dimension=unit_to_lems_dimension(getattr(dp, "unit", None)),
-                        exposure=dp.name,
-                    )
-                    for branch in branches:
-                        condition_str = None if branch.condition is True else str(branch.condition)
-                        cv.add_case(
-                            lems.Case(
-                                condition=condition_str,
-                                value=str(branch.expression).replace("**", "^"),
-                            )
-                        )
-                    local_ct.dynamics.add(cv)
-                else:
-                    local_ct.dynamics.add(
-                        lems.DerivedVariable(
-                            name=dp.name,
-                            dimension=unit_to_lems_dimension(getattr(dp, "unit", None)),
-                            value=str(dp.equation.rhs).replace("**", "^"),
-                        )
-                    )
-
-        # Dynamics and state variables (time in milliseconds)
-        local_ct.add(lems.Constant(name="ms", value="1ms", dimension="time"))
-        onstart = lems.OnStart()
-
-        if isinstance(initial_conditions, dict):
-            init_conds = dict(initial_conditions)
-            assign_uniform = False
-        else:
-            init_conds = {}
-            assign_uniform = True
-
-        for sv in _ontology.get_model_statevariables(self.ontology).values():
-            sv_name = _ontology.replace_suffix(sv)
-            dimension = unit_to_lems_dimension(sv.has_unit.first().label.first() if sv.has_unit.first() else None)
-            sv_start = sv_name + "_0"
-
-            if assign_uniform:
-                init_conds[sv_start] = initial_conditions
-            else:
-                init_conds[sv_start] = init_conds.get(sv_start, init_conds.get(sv_name, 0.0))
-
-            deriv = sv.has_derivative.first()
-
-            local_ct.add(lems.Parameter(name=sv_start, dimension=dimension))
-            local_ct.add(lems.Exposure(name=sv_name, dimension=dimension))
-
-            local_ct.dynamics.add(lems.StateVariable(name=sv_name, dimension=dimension, exposure=sv_name))
-            # Base derivative from ontology
-            base_expr = str(from_ontology.sympify_value(deriv)).replace("**", "^")
-            # Do not inject extra inputs here; global coupling is represented via coupling_inputs (e.g., c_glob)
-
-            local_ct.dynamics.add(
-                lems.TimeDerivative(
-                    variable=sv_name,
-                    value=f"({base_expr}) / ms",
-                ),
-            )
-
-            onstart.add(lems.StateAssignment(variable=sv_name, value=sv_start))
-
-        local_ct.dynamics.add(onstart)
-
-        # Component instance
-        parameter_values = {k: p.value for k, p in self.parameters.items()}
-        parameter_values.update(init_conds)
-        parameter_values.update(p_coup_defaults)
-        model.add(
-            lems.Component(
-                id_=(component_id or (self.name or "model")),
-                type_=local_ct.name,
-                **parameter_values,
-            )
-        )
-
-        return model
+        key, _ = part_format("Dynamics", format)
+        if key not in ("tvb", "tvboptim"):
+            return bound(self, format, **kwargs)
+        built = bound(self, format)(**kwargs)
+        if key == "tvb":
+            built.title = self.label
+            built.configure()
+        return built
 
     def get_initial_values(self, default=0.1, random=False, N=1, seed=0, **kwargs):
         """Build the initial state vector for a simulation.
@@ -1376,80 +990,3 @@ class DynamicsRuntime(Catalogued, Copyable):
             ]
         )
         return df
-
-    def generate_report(
-        self,
-        format="markdown",
-        template_name="tvbo-report-model",
-        outputfile=None,
-        derivative_notation: str = "dot",
-        baseline=None,
-        citeformat=None,
-        reorder: bool = False,
-    ):
-        """Render a human-readable report of the model.
-
-        Reads the model and does not modify it, for the same reason as [`render_code`](#tvbo.specify.methods.dynamics_runtime.DynamicsRuntime.render_code): normalisation belongs to construction, and repeating it here made a report a command as well as a query.
-
-        Refreshes metadata and renders the Markdown report template; the result is optionally written to `outputfile` (as Markdown or, for `format="pdf"`, a PDF).
-
-        Args:
-            format: `"markdown"`/`"md"` or `"pdf"`.
-            template_name: Base name of the report Mako template.
-            outputfile: If given, path the report is written to.
-            derivative_notation: Notation for time derivatives, e.g. `"dot"`.
-            baseline: Another `Dynamics` to diff against. When given, the report lists only the state variables, parameters, derived variables and couplings that are new or changed relative to it (a "relative to" note replaces the shared rows) — e.g. a controlled variant shown against its uncontrolled base without repeating every shared term.
-            citeformat: How references are emitted. Default (`None`) renders a formatted **References** section at the end (a standalone report).
-                `"quarto"` instead emits inline `@key` citations in the fulltext and omits the list, so the report can be embedded in a Quarto document whose own `bibliography:` resolves the citations into one bibliography.
-            reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (`tvbo.report.document.report.equation_latex`).
-
-        Returns:
-            The rendered Markdown report string.
-
-        Raises:
-            ValueError: If `format` is not one of `markdown`, `md`, or `pdf`.
-        """
-        normalized_format = format.lower() if isinstance(format, str) else "markdown"
-        if normalized_format not in ["markdown", "md", "pdf"]:
-            raise ValueError("format must be one of: markdown, pdf")
-
-        md_template = templates.lookup.get_template(f"{template_name}.md.mako")
-        md_render = (
-            md_template.render(
-                model=self,
-                derivative_notation=derivative_notation,
-                baseline=baseline,
-                citeformat=citeformat,
-                reorder=reorder,
-            )
-            .replace(r"\mathcal{lo}_{coupling}", "c_{local}")
-            .replace("c_{pop0}", "c_{global}")
-        )
-
-        render = md_render
-
-        if outputfile:
-            if normalized_format == "pdf":
-                report.to_pdf(md_render, outputfile)
-            else:
-                with open(outputfile, "w") as f:
-                    f.write(render)
-
-        return render
-
-    def save_report(self, opath, format="markdown"):
-        """Generate the model report and write it to a directory.
-
-        Args:
-            opath: Directory the report file is written to (as
-                `<name>.<ext>`).
-            format: Report format passed to `generate_report` — `"markdown"` (written as `.md`) or `"pdf"`.
-        """
-        self.report_path = opath
-        if format in ("markdown", "md"):
-            extension = "md"
-        else:
-            extension = format
-
-        with open(join(opath, f"{self.name}." + extension), "w") as f:
-            f.write(self.generate_report(format=format))

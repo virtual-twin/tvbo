@@ -181,7 +181,7 @@ exp.add_stimulus(stim)              # attach a Stimulus or ontology term, which 
 You can render the simulator code without executing it (useful for debugging or for using the kernel outside TVBO):
 
 ```{python}
-print(exp.render_code("jax")[:600])
+print(exp.render("jax")[:600])
 ```
 
 See [Code Generation & Export](../3-generate/CodeGeneration.qmd) for the full list of supported targets.
@@ -193,8 +193,8 @@ See [Code Generation & Export](../3-generate/CodeGeneration.qmd) for the full li
 |---|---|
 | Round-trippable YAML | `exp.to_yaml("path.yaml")` |
 | openMINDS graph of its recorded runs | `exp.to_openminds("experiment.jsonld")` |
-| LEMS / NeuroML | `NeuroMLAdapter(exp).render_code()` |
-| Standalone code file | `exp.save_code("out/", file_name="kernel.py")` |
+| The program of a tool, or its file | `exp.render("tvboptim")`, `exp.render("lems")` |
+| That program as a file | `exp.save("kernel.py", format="tvboptim")` |
 | Markdown / HTML report | `exp.report(format="markdown")` |
 
 For exporting **simulation results** (time series, observations, metadata) in BIDS layout, see [Working with Results → BIDS Export](../4-run/Results.qmd#exporting-results).

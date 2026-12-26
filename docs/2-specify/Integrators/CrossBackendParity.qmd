@@ -137,4 +137,4 @@ The script lives at `tests/functional/test_simulation_backends_*.py`. The helper
 - [Noise & Stochastic Integration](../Models/Noise.qmd): `integration.noise`,
   `state_wise_sigma`, and parameter-level stochastic inputs.
 - [Initial Conditions & Initial State](../Models/InitialConditions.qmd): IC resolution, per-trial sampling and transient warm-up.
-- [Code Generation](../../3-generate/CodeGeneration.qmd): inspect what each backend actually emits with `print(exp.render_code('tvboptim'))`.
+- [Code Generation](../../3-generate/CodeGeneration.qmd): inspect what each backend actually emits with `print(exp.render('tvboptim'))`.

@@ -564,15 +564,6 @@ def populate_from_ontology(model, ontoclass, **kwargs):
     update_parameters(model, ontoclass, **kwargs)
 
 
-def clean_code(code):
-    """Replace Unicode infinity (`∞`) with the Python literal `inf`.
-
-    Generated model code occasionally carries the ∞ glyph from upstream ontology labels; SymPy and most backends can't parse it.
-    """
-    cleaned_code = re.sub(r"∞", "inf", code)
-    return cleaned_code
-
-
 def order_by_equations(derived_variables, dependent_equations):
     """Orders the `derived_variables` dictionary based on the key order of the `dependent_equations` dictionary.
 

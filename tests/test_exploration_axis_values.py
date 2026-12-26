@@ -99,7 +99,7 @@ def test_each_point_of_a_referenced_array_is_one_cell(tmp_path):
 def test_the_script_carries_no_array_and_the_source_is_a_dependency(tmp_path):
     """The rendered script looks the values up by the axis's name at run time and spells none of them, and Exp 7 is a source of Exp 1."""
     experiment = _experiment(_study(tmp_path))
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     assert re.search(r"_bdv\(['\"]MaskDecay\.k['\"]\)", code)
     assert not [value for value in FITTED.ravel() if repr(float(value)) in code]
     assert [ref.experiment for ref in experiment.held_references()] == [7]
@@ -125,7 +125,7 @@ def test_values_beside_another_source_of_points_are_refused(tmp_path, beside):
     """An axis whose points come from a reference and from a list or a domain at once is refused, naming both, instead of one of them being dropped."""
     spec = _study(tmp_path, rates=_VALUES + "\n            " + beside)
     with pytest.raises(ValueError, match=r"MaskDecay\.k.*declares `values` beside `(explored_values|domain)`"):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 def test_a_seed_axis_with_values_is_refused_before_its_reference_is_read(tmp_path):
@@ -177,7 +177,7 @@ def test_a_values_axis_is_not_taken_for_a_branch_axis(tmp_path):
         )
     )
     with pytest.raises(AssertionError, match="exactly one axis whose values are supplied by the from_experiment branch"):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 def test_pyrates_refuses_an_axis_whose_points_a_reference_holds():

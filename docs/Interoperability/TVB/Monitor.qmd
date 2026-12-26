@@ -410,7 +410,7 @@ result_native = ExperimentResult.from_tvb(sim1)
 
 # --- tvbo Generated ---
 m = Dynamics.from_db('Generic2dOscillator')
-code = m.render_code('tvb')
+code = m.render('tvb')
 ns = {}
 exec(code, ns)
 m2 = ns['Generic2dOscillator']()
@@ -464,7 +464,7 @@ Each observation model can also render its TVB monitor code directly:
 
 ```{python}
 obs_eeg_rt = Observation.from_db("eeg")
-print(obs_eeg_rt.render_code("tvb"))
+print(obs_eeg_rt.render("tvb"))
 ```
 
 ```{python}

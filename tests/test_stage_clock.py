@@ -207,7 +207,7 @@ def test_spelling_out_the_default_fill_renders_the_code_of_a_recipe_that_declare
     spelled = copy.deepcopy(plain)
     if "window_fill" in Algorithm.model_fields:
         spelled["algorithms"]["fic_eib"]["window_fill"] = "before_stage"
-    assert _experiment(spelled).render_code("tvboptim") == _experiment(plain).render_code("tvboptim")
+    assert _experiment(spelled).render("tvboptim") == _experiment(plain).render("tvboptim")
 
 
 _TOY = """
@@ -386,7 +386,7 @@ def test_a_clocked_algorithm_renders_without_the_tvboptim_extra(monkeypatch):
     monkeypatch.delitem(sys.modules, "tvbo.generate.backends.tvboptim.callbacks", raising=False)
     data = _toy(((8, 4, False),), handed=2)
     _declare(data["algorithms"]["tune"], window_fill="in_stage")
-    assert "import first_full_window" in SimulationExperiment.from_dict(data).render_code("tvboptim")
+    assert "import first_full_window" in SimulationExperiment.from_dict(data).render("tvboptim")
 
 
 def test_two_clocked_algorithms_each_count_from_their_own_first_stage():
@@ -395,7 +395,7 @@ def test_two_clocked_algorithms_each_count_from_their_own_first_stage():
     data = _toy(((8, 4, False),), handed=2)
     for algorithm in data["algorithms"].values():
         _declare(algorithm, window_fill="in_stage")
-    assert SimulationExperiment.from_dict(data).render_code("tvboptim").count("import first_full_window") == 1
+    assert SimulationExperiment.from_dict(data).render("tvboptim").count("import first_full_window") == 1
     algo, counts = _toy_run(data)
     np.testing.assert_array_equal(np.asarray(algo.history.filled), _recorded(8, 1, 4))
     assert counts == {"g": 8, "h": 7}
@@ -538,7 +538,7 @@ def test_a_declaration_that_cannot_be_honoured_is_refused_when_the_code_is_gener
     data = _toy(stages)
     _declare(data["algorithms"]["tune"], **slots)
     with pytest.raises(ValueError, match=re.escape(refusal)):
-        SimulationExperiment.from_dict(data).render_code("tvboptim")
+        SimulationExperiment.from_dict(data).render("tvboptim")
 
 
 def test_the_clock_is_refused_on_an_algorithm_that_slides_no_window():
@@ -547,7 +547,7 @@ def test_the_clock_is_refused_on_an_algorithm_that_slides_no_window():
     tune["hyperparameters"] = [hp for hp in tune["hyperparameters"] if hp["name"] != "window_size"]
     _declare(tune, window_fill="in_stage")
     with pytest.raises(ValueError, match="slides no observation window"):
-        SimulationExperiment.from_dict(data).render_code("tvboptim")
+        SimulationExperiment.from_dict(data).render("tvboptim")
 
 
 def test_a_first_stage_too_short_for_its_window_is_refused_before_it_runs():
@@ -555,7 +555,7 @@ def test_a_first_stage_too_short_for_its_window_is_refused_before_it_runs():
     pytest.importorskip("tvboptim")
     data = _toy(((3, 4, False),))
     _declare(data["algorithms"]["tune"], window_fill="in_stage")
-    SimulationExperiment.from_dict(data).render_code("tvboptim")
+    SimulationExperiment.from_dict(data).render("tvboptim")
     started_with = "tune runs 3 periods on the stage clock (at period 0 of its trajectory, 0 samples in hand)"
     with pytest.raises(ValueError, match=re.escape(started_with)):
         _toy_run(data)
@@ -581,11 +581,11 @@ def test_a_clock_that_excludes_no_sample_renders_no_comparison_of_the_clock_with
     data = _toy(((9, 4, False),))
     tune = data["algorithms"]["tune"]
     _declare(tune, window_fill="in_stage")
-    code = SimulationExperiment.from_dict(data).render_code("tvboptim")
+    code = SimulationExperiment.from_dict(data).render("tvboptim")
     assert "_nvalid = jnp.minimum(_nvalid + 1, _win_len)" in code
     assert "_clock >= 0" not in code
     _declare(tune, window_start=_ends(2, _TOY_PERIOD))
-    code = SimulationExperiment.from_dict(data).render_code("tvboptim")
+    code = SimulationExperiment.from_dict(data).render("tvboptim")
     assert "_nvalid = jnp.where(_clock >= 2, jnp.minimum(_nvalid + 1, _win_len), 0)" in code
 
 
@@ -647,4 +647,4 @@ def test_a_recipe_whose_included_algorithm_declares_the_clock_does_not_render():
     data = _recipe(((10, 4, False),), True)
     _declare(data["algorithms"]["fic"], window_fill="before_stage")
     with pytest.raises(ValueError, match="includes 'fic'"):
-        _experiment(data).render_code("tvboptim")
+        _experiment(data).render("tvboptim")

@@ -25,7 +25,7 @@ def _jansenrit(tmp_path, edit) -> str:
     edit(spec["continuations"]["eq_in_p"])
     path = tmp_path / "variant.yaml"
     path.write_text(yaml.safe_dump(spec, sort_keys=False))
-    return BifurcationKitAdapter(SimulationExperiment.from_file(str(path))).render_code()
+    return BifurcationKitAdapter(SimulationExperiment.from_file(str(path))).render()
 
 
 def _orbit(cont) -> dict:
@@ -112,6 +112,6 @@ def test_the_reference_continuation_renders_every_setting_it_declares():
     experiment = SimulationExperiment(
         dynamics={"name": "Generic2dOscillator", "iri": "tvbo:Generic2dOscillator"}, continuations={spec["name"]: spec}
     )
-    code = BifurcationKitAdapter(experiment).render_code()
+    code = BifurcationKitAdapter(experiment).render()
     assert "PeriodicOrbitOCollProblem(20, 4, meshadapt = false, jacobian = BifurcationKit.DenseAnalyticalInplace())" in code
     assert "linear_algo = COPBLS()" in code

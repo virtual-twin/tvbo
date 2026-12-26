@@ -66,7 +66,7 @@ _RENDER = textwrap.dedent(
         clone.name = f"fc_target_{suffix}"
         exp.observations[clone.name] = clone
         exp.algorithms["fic_eib"].observations.append(clone.name)
-    sys.stdout.write(exp.render_code("tvboptim"))
+    sys.stdout.write(exp.render("tvboptim"))
     """
 )
 
@@ -167,7 +167,7 @@ def test_the_generated_module_stamps_only_the_windowed_monitor():
     from tvbo import SimulationExperiment
 
     namespace = {"__name__": "streamed_time_axes"}
-    code = SimulationExperiment.from_string(_STREAMED).render_code("tvboptim")
+    code = SimulationExperiment.from_string(_STREAMED).render("tvboptim")
     # dont_inherit: this file's future import would turn the module's annotations into strings.
     exec(compile(code, "<streamed>", "exec", dont_inherit=True), namespace)
     observed = {
@@ -224,7 +224,7 @@ def test_every_lyapunov_renderer_rejects_a_missing_segment_time():
     exp = SimulationExperiment.from_file(str(database_dir("SimulationExperiment") / "TBPTT_JansenRit_FC_Optimization.yaml"))
     del exp.observations["lyapunov"].analysis.parameters["segment_time"]
     with pytest.raises(ValueError, match=r"'lyapunov'.*segment_time"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 # ── 4. the propagation gate is declared on the partition ───────────────────────────────────

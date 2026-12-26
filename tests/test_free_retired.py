@@ -117,7 +117,7 @@ def test_an_entry_that_restates_its_parameters_layout_is_refused_naming_it(entry
 def test_a_restatement_is_refused_when_the_fit_is_rendered():
     pytest.importorskip("tvboptim")
     with pytest.raises(ValueError, match="the entry for 'g' writes the layout"):
-        _experiment("{parameter: Leak.g, heterogeneous: true}").render_code("tvboptim")
+        _experiment("{parameter: Leak.g, heterogeneous: true}").render("tvboptim")
 
 
 def test_a_held_parameter_is_held_to_the_target_of_its_algorithms_objective():

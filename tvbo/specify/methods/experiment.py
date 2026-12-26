@@ -21,10 +21,9 @@ from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
 from tvbo.common.log import ensure_configured
-from tvbo.generate import templates
 from tvbo.specify.elaboration.connections import edge_label, network_couplings
 from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.methods._runtime import Copyable, YamlDocument, _dm
+from tvbo.specify.methods._runtime import Copyable, Shared, _dm
 from tvbo.specify.methods.network import NoDelays, drawing_from, realised_per_trial
 from tvbo.specify.pytree import Bunch, traverse_metadata
 from tvbo.specify.records import as_list, keyed_items
@@ -293,14 +292,14 @@ def _held_value(read, argument, where: str, directory=None):
     return StagedArray(f"_bound_{re.sub(r'[^0-9A-Za-z_]', '_', str(argument.name))}_{path.stem.split('.')[1]}", str(path))
 
 
-class SimulationExperimentMethods(Copyable, YamlDocument):
+class SimulationExperimentMethods(Copyable, Shared):
     """The central runnable object in TVBO: a complete brain-network simulation spec.
 
     Bundles `dynamics`, `network` (with its `coupling`), `integration`, `observations`, and any analysis layers (stimulation, algorithms, explorations, …) into one declarative specification. The same instance can be:
 
     - **executed** in any registered backend (`run("jax")`, `run("tvb")`, …)
     - **serialized** to YAML, BIDS, openMINDS, or LEMS
-    - **rendered** as code for inspection or external use (`render_code(...)`)
+    - **rendered** as code for inspection or external use (`render(...)`)
     - **reported** as Markdown or HTML (`report(...)`)
 
     Construct via direct kwargs, from a `Dynamics` instance, by name from the curated database (`from_db`), or by loading a YAML / BIDS export.
@@ -315,6 +314,8 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
 
     See the [Simulation experiments](/2-specify/SimulationExperiments.qmd) page for the full constructor surface and the [`running-simulations`](../../../skills/running-simulations/SKILL.md) skill for backend choices.
     """
+
+    COLLECTION = "experiments"
 
     @model_validator(mode="wrap")
     @classmethod
@@ -579,80 +580,6 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         experiment.settle()
         return experiment
 
-    # ── Platform retrieval ────────────────────────────────────────
-
-    TVBO_PLATFORM_URL: ClassVar[str] = "https://tvbo.charite.de"
-
-    @classmethod
-    def from_platform(
-        cls,
-        name: str,
-        base_url: str = TVBO_PLATFORM_URL,
-    ) -> SimulationExperiment:
-        """Load a simulation experiment from the tvbo platform API.
-
-        Fetches the full LinkML-valid YAML definition from the platform.
-
-        Parameters
-        ----------
-        name : str
-            Experiment label/ID (e.g., "RWW_BOLD_FC_Optimization").
-        base_url : str
-            Platform base URL.
-
-        Returns:
-        -------
-        SimulationExperiment Experiment loaded from the platform.
-        """
-        import requests
-
-        api = f"{base_url.rstrip('/')}/api/v1/experiments"
-        resp = requests.get(f"{api}/{name}/sidecar", params={"format": "yaml"})
-        resp.raise_for_status()
-        return cls.from_string(resp.text)
-
-    @classmethod
-    def list_platform_experiments(
-        cls,
-        base_url: str = TVBO_PLATFORM_URL,
-    ) -> list:
-        """List available experiments on the tvbo platform.
-
-        Parameters
-        ----------
-        base_url : str
-            Platform base URL.
-
-        Returns:
-        -------
-        list[dict] List of experiment summaries.
-        """
-        import requests
-
-        api = f"{base_url.rstrip('/')}/api/v1/experiments"
-        resp = requests.get(api)
-        resp.raise_for_status()
-        return resp.json()
-
-    @classmethod
-    def from_db(cls, name: str) -> SimulationExperiment:
-        """Load a SimulationExperiment by name from the tvbo database."""
-        from tvbo.explore.database import resolve
-
-        return cls.from_file(str(resolve("SimulationExperiment", name)))
-
-    @classmethod
-    def list_db(cls) -> list[str]:
-        """List available experiments in the tvbo database."""
-        from tvbo.explore.database import list_entries
-
-        return list_entries("SimulationExperiment")
-
-    @property
-    def metadata(self):
-        """The experiment itself, exposed as its own metadata container."""
-        return self
-
     @property
     def coupling(self):
         """The network's default coupling — the first it declares. Read-only.
@@ -816,7 +743,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         """
         from tvbo.specify.elaboration.noise import noise_processes
 
-        declared = self.integration.noise_wrapper
+        declared = self.integration.noise
         processes = noise_processes(self.dynamics, declared)
         driving = [processes[name] for name in self.noise_driven]
         if len({(process.additive, process.correlation_time) for process in driving}) > 1:
@@ -832,57 +759,18 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def __repr__(self):
         return self.__str__()
 
-    def to_yaml(self, filepath: str | None = None, format: str = "tvbo", edges: bool = True) -> str:
-        """Export the experiment to YAML format.
+    def to_yaml(self, filepath: str | None = None) -> str:
+        """This experiment as YAML, written to *filepath* where one is given, whose path is then returned. The files its network names are named from there."""
+        from tvbo.specify.records import to_yaml as _to_yaml
 
-        Parameters
-        ----------
-        filepath : str, optional
-            Path to write the YAML file. If None, returns the YAML string.
-        format : str
-            Output format: "tvbo" (default) or "pyrates".
-        edges : bool
-            For "pyrates", whether the circuit is run with the edges written here (`to_pyrates_yaml_string`); the PyRates adapter passes False where it adds the edges from the matrices.
-
-        Returns:
-        -------
-        str YAML string or filepath if written to file.
-        """
-        if format.lower() == "pyrates":
-            from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
-            from tvbo.specify.elaboration.nodes import dynamics_library
-            from tvbo.specify.elaboration.stimuli import write_out_stimuli
-            from tvbo.specify.elaboration.values import run_seed
-
-            experiment = write_out_stimuli(self.elaborate())
-            return to_pyrates_yaml_string(
-                dynamics=experiment.dynamics if experiment.network is None else dynamics_library(experiment),
-                network=experiment.network,
-                filepath=filepath,
-                seed=run_seed(experiment),
-                time_unit=experiment._clock(),
-                edges=edges,
-            )
-        else:
-            from pathlib import Path as _Path
-
-            from tvbo.specify.records import to_yaml as _to_yaml
-
-            network = getattr(self, "network", None)
-            folder = _Path(filepath).parent if filepath else None
-            with network._naming_files_from(folder) if isinstance(network, _dm().Network) else nullcontext():
-                text = _strip_private_yaml_keys(_to_yaml(self, None))
-            if filepath:
-                _Path(filepath).write_text(text, encoding="utf-8")
-                return filepath
-            return text
-
-    def render_yaml(self) -> str:
-        """Deprecated Render the YAML representation as a string.
-
-        Use to_yaml(filepath=None) instead.
-        """
-        return self.to_yaml(filepath=None)
+        network = getattr(self, "network", None)
+        folder = Path(filepath).parent if filepath else None
+        with network._naming_files_from(folder) if isinstance(network, _dm().Network) else nullcontext():
+            text = _strip_private_yaml_keys(_to_yaml(self, None))
+        if filepath:
+            Path(filepath).write_text(text, encoding="utf-8")
+            return filepath
+        return text
 
     def fit_integration(self, fit):
         """The integration of *fit*'s own solves: the slots its ``integration`` states, and this experiment's for the others. None where it states no integration, so it runs the experiment's. A slot written as null is not stated, and values are compared as a backend reads them, a method by its canonical name and a clock as the unit it resolves to.
@@ -1056,7 +944,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
 
         Args:
             format: Backend identifier selecting what to build.
-            rendered_code: Optional pre-rendered backend script to execute instead of calling `render_code(format)`. When given, no code is generated: the string is executed as-is, so a kit frozen once (via `render_code(format)`) runs on a stock tvbo runtime with no codegen step. Must match `format`. When `None` (default) the behaviour is unchanged — the code is rendered on the fly.
+            rendered_code: Optional pre-rendered backend script to execute instead of calling `render(format)`. When given, no code is generated: the string is executed as-is, so a kit frozen once (via `render(format)`) runs on a stock tvbo runtime with no codegen step. Must match `format`. When `None` (default) the behaviour is unchanged — the code is rendered on the fly.
             **kwargs: Forwarded to the TVB simulator factory; ``jit`` for JAX.
 
         Returns:
@@ -2283,35 +2171,6 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         steps = self.horizon
         return TimeSeries(np.linspace(-self.max_delay, 0, steps), np.repeat(self.opening_state()[None], repeats=steps, axis=0))
 
-    def render_code(self, format="tvb", **kwargs):
-        """Render generated code in *format*: `render` with TVB as the default format."""
-        return self.render(format, **kwargs)
-
-    def render(self, format="yaml", **kwargs) -> str:
-        """Unified entry point for rendering the experiment in any output format.
-
-        Renders the elaborated experiment (`elaborate`), so a format states what every backend runs and this experiment is left as it was. Dispatches via the :mod:`tvbo.generate.formats`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
-
-        Parameters
-        ----------
-        format : str
-            Target output format.  See :func:`tvbo.generate.formats.list_formats` for the current set. **kwargs Forwarded to the underlying renderer.
-
-        Returns:
-        -------
-        str
-        """
-        from tvbo.generate import formats as _export
-
-        return _export.render(self, format, **kwargs)
-
-    @classmethod
-    def supported_export_formats(cls) -> list[dict]:
-        """Return metadata for API/UI export format dropdowns."""
-        from tvbo.generate import formats as _export
-
-        return _export.list_format_dicts()
-
     def save(
         self,
         path: str | Path,
@@ -2356,22 +2215,6 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
 
         return str(path)
 
-    def save_code(self, dir, file_name=None):
-        """Render the experiment as TVB Python code and write it to disk.
-
-        Args:
-            dir: Target directory (or full path when combined with a BIDS-style auto-generated filename).
-            file_name: Optional filename to write inside `dir`; when omitted, the path is derived from `get_experiment_file_prefix`.
-
-        Returns:
-            The path of the written file, as a string.
-        """
-        if file_name is not None:
-            from pathlib import Path as _Path
-
-            return self.save(_Path(dir) / file_name, format="tvb")
-        return self.save(dir, format="tvb")
-
     def get_parameters_collection(self, **kwargs):
         """Collect all experiment parameters into a nested `Bunch`.
 
@@ -2399,86 +2242,6 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         """The full collection of experiment parameters as a nested `Bunch`."""
         return self.get_parameters_collection()
 
-    # ---- Reporting utilities (paralleling _dm().Dynamics) ----
-    def report(
-        self,
-        format: str | None = "markdown",
-        template_name: str = "tvbo-report-experiment",
-        outputfile: str | None = None,
-        derivative_notation: str = "dot",
-        mul_symbol: str | None = None,
-        reorder: bool = False,
-    ) -> str:
-        r"""Render a human-readable report for this experiment, as it runs: the report reads the elaborated experiment (`elaborate`).
-
-        - Reuses the model/dynamics report template via Mako include to avoid redundancy.
-        - Summarizes integration, network/connectome, coupling, monitors, stimulation, and software info.
-
-        Parameters
-        - format: optional explicit fallback format ('markdown' or 'pdf')
-        - template_name: base name of the template without extension
-        - outputfile: optional path to write the rendered report; when provided, extension defines output format (.md or .pdf)
-        - derivative_notation: 'dot' for `\\dot{x}`, anything else for `dx/dt`
-        - mul_symbol: how products are written in the rendered equations — ``None`` (default) for implicit juxtaposition, or any symbol ``sympy.latex`` accepts (``'dot'``, ``'times'``, ``'*'``)
-        - reorder: print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.report.document.report.equation_latex`)
-        """
-        normalized_format = format.lower() if isinstance(format, str) else None
-
-        if outputfile:
-            ext = os.path.splitext(outputfile)[1].lower()
-            ext_to_format = {
-                ".md": "markdown",
-                ".markdown": "markdown",
-                ".pdf": "pdf",
-            }
-            if ext not in ext_to_format:
-                raise ValueError("outputfile extension must be one of: .md, .pdf")
-            normalized_format = ext_to_format[ext]
-
-        if normalized_format is None:
-            normalized_format = "markdown"
-
-        if normalized_format not in ["markdown", "md", "pdf"]:
-            raise ValueError("format must be one of: markdown, pdf")
-
-        md_template = templates.lookup.get_template(f"{template_name}.md.mako")
-        md_render = md_template.render(
-            experiment=self.elaborate(),
-            derivative_notation=derivative_notation,
-            mul_symbol=mul_symbol,
-            reorder=reorder,
-        )
-
-        render = md_render
-
-        # Persist if requested
-        if outputfile:
-            if normalized_format in ["pdf"]:
-                from tvbo.report.document import report as _report
-
-                _report.to_pdf(md_render, outputfile)
-            else:
-                with open(outputfile, "w", encoding="utf-8") as f:
-                    f.write(render)
-
-        return render
-
-    def generate_report(
-        self,
-        format: str | None = "markdown",
-        template_name: str = "tvbo-report-experiment",
-        outputfile: str | None = None,
-        derivative_notation: str = "dot",
-    ) -> str:
-        """Backward-compatible alias for :meth:`report`."""
-        return self.report(
-            format=format,
-            template_name=template_name,
-            outputfile=outputfile,
-            derivative_notation=derivative_notation,
-        )
-
-    # ---- OpenMINDS JSON-LD conversion ----
     def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
         """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
