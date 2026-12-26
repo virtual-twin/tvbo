@@ -10,7 +10,6 @@ from __future__ import annotations
 import difflib
 import functools
 import logging
-import os
 import re
 import shlex
 from collections.abc import Iterable, Sequence
@@ -298,13 +297,12 @@ def _spec_kit(spec: str) -> Path | None:
 def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None) -> Path:
     """The root a recorded ``used:`` edge names its containers relative to.
 
-    The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), the one its files were staged from where a job runs a copy of them (:data:`tvbo.data.provenance.KIT_ROOT`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
+    The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
     """
-    from tvbo.data.provenance import KIT_ROOT
     from tvbo.utils.study_layout import study_root
 
     if (kit := _spec_kit(spec)) is not None:
-        return Path(os.environ.get(KIT_ROOT) or kit).resolve()
+        return kit
     own = spec_base(spec)
     try:
         return study_root(own)
