@@ -2926,7 +2926,7 @@ def build_lems_context(experiment):
         experiment: The experiment to render.
 
     Returns:
-        The context dict, keyed `dyn`, `dyn_id`, `params`, `svs`, `dvs`, `events`, `coupling_inputs`, `coupling_meta`, `coupling_params`, `coupling_pre_rhs`, `coupling_post_rhs`, `sv_names_set`, `n_nodes`, the clock's `dt`, `length` (the settle and the measured window together) and `settle_constant` (`LemsClock`), and the callables `lems_expr`, `_parse_piecewise`, `lems_dim` and `safe_id`, whose expressions read ``t`` on the measurement clock.
+        The context dict, keyed `dyn`, `dyn_id`, `params`, `svs`, `dvs`, `events`, `coupling_inputs`, `sv_names_set`, the clock's `dt`, `length` (the settle and the measured window together) and `settle_constant` (`LemsClock`), and the callables `lems_expr`, `_parse_piecewise`, `lems_dim` and `safe_id`, whose expressions read ``t`` on the measurement clock.
     """
     from sympy import Eq as sympy_Eq
     from sympy import Piecewise
@@ -2960,36 +2960,8 @@ def build_lems_context(experiment):
     events = dyn.events
     coupling_inputs = dyn.coupling_inputs
 
-    # Name of the global coupling output the dynamics consumes.  Use the model's own global coupling-input name (e.g. c_glob) rather than a hard-coded literal, so the Coupling ComponentType matches the dynamics ComponentType.
-    _ci_items = coupling_inputs.items() if hasattr(coupling_inputs, "items") else []
-    coupling_output_name = next(
-        (str(name) for name, ci in _ci_items if str(name) != "local_coupling" and not getattr(ci, "local", False)),
-        "c_pop0",
-    )
-
-    # The coupling's post-expression applies its declared global scaling, the default included, so the LEMS sum `gx` carries no factor of its own.
-    coupling_meta = BaseAdapter(experiment).get_default_coupling()
-    coupling_params = {}
-    coupling_pre_rhs = None
-    coupling_post_rhs = "gx"
-    if coupling_meta is not None:
-        coupling_params = dict(getattr(coupling_meta, "parameters", None) or {})
-        pre_eq = getattr(getattr(coupling_meta, "pre_expression", None), "rhs", None)
-        coupling_pre_rhs = str(pre_eq) if pre_eq else None
-        post_rhs = coupling_meta.post_expression.rhs
-        if post_rhs is None:
-            raise NotImplementedError(
-                f"coupling {coupling_meta.name!r} declares its post-expression by branches alone, and the LEMS Coupling ComponentType takes one expression for `post`; write it as a right-hand side."
-            )
-        coupling_post_rhs = str(post_rhs)
-
     sv_names_set = set(str(k) for k in svs.keys())
-    if coupling_pre_rhs is None:
-        first_sv = next(iter(svs), None)
-        coupling_pre_rhs = f"{first_sv}_j" if first_sv else "x_j"
-
-    network = getattr(experiment, "network", None)
-    n_nodes = int(network.number_of_nodes) if network and hasattr(network, "number_of_nodes") else 1
+    getattr(experiment, "network", None)
     clock = _lems_clock(experiment)
     time_scale = clock.unit
 
@@ -3001,10 +2973,6 @@ def build_lems_context(experiment):
         + [str(k) for k in svs.keys()]
         + [str(k) for k in dvs.keys()]
         + [str(ci) for ci in coupling_inputs]
-        + ["c_pop0", "c_pop1", "local_coupling"]
-        + ["pre", "gx", "post"]  # coupling CT vars
-        + [f"{sv}_j" for sv in svs.keys()]  # pre-synaptic symbols
-        + [str(k) for k in coupling_params.keys()]  # coupling parameters
     )
     fn_names = list((dyn.functions).keys())
 
@@ -3105,17 +3073,11 @@ def build_lems_context(experiment):
         params=params,
         svs=svs,
         # The one component a network without explicit populations builds serves all of its nodes.
-        opening=baked_opening(dyn, seed, "neuroml", 1 if net_ctx else n_nodes),
+        opening=baked_opening(dyn, seed, "neuroml"),
         dvs=dvs,
         events=events,
         coupling_inputs=coupling_inputs,
-        coupling_output_name=coupling_output_name,
-        coupling_meta=coupling_meta,
-        coupling_params=coupling_params,
-        coupling_pre_rhs=coupling_pre_rhs,
-        coupling_post_rhs=coupling_post_rhs,
         sv_names_set=sv_names_set,
-        n_nodes=n_nodes,
         dt=clock.step,
         length=clock.length,
         settle_constant=clock.settle_constant,
@@ -3130,7 +3092,6 @@ def build_lems_context(experiment):
         time_scale=time_scale,
         needs_sec=_needs_sec,
         all_dimensioned=_all_dimensioned,
-        max_output_nodes=100,
         # Regime rendering for spike events
         regime_data=regime_data,
         # Network context (None for single-population)
@@ -3384,6 +3345,19 @@ class NeuroMLAdapter(BaseAdapter):
         self.refuse_unrenderable()
         return {**build_lems_context(self.experiment), **extra}
 
+    def _one_cell_ctx(self, **extra):
+        """`_ctx` for a document whose network is one cell of the model.
+
+        Raises:
+            NotImplementedError: The experiment declares a network of several nodes.
+        """
+        nodes = declared_node_count(getattr(self.experiment, "network", None))
+        if nodes > 1:
+            raise NotImplementedError(
+                f"a NeuroML document and a LEMS network or simulation file of its own hold one cell, and this experiment declares {nodes} nodes. Export the network as one LEMS document (`render_code`)."
+            )
+        return self._ctx(**extra)
+
     def render_code(self, use_standard_types=False, **kwargs) -> str:
         """Render a complete, self-contained LEMS simulation file (``<Lems>`` root).
 
@@ -3425,7 +3399,7 @@ class NeuroMLAdapter(BaseAdapter):
         from tvbo.generate import templates
 
         template = templates.lookup.get_template(self.NEUROML_TEMPLATE)
-        return template.render(experiment=self.experiment, **self._ctx(**kwargs))
+        return template.render(experiment=self.experiment, **self._one_cell_ctx(**kwargs))
 
     def render_lems_wrapper(self, neuroml_file=None, **kwargs) -> str:
         """Render a LEMS simulation wrapper for a NeuroML file.
@@ -3443,13 +3417,13 @@ class NeuroMLAdapter(BaseAdapter):
         return template.render(
             experiment=self.experiment,
             neuroml_file=neuroml_file,
-            **self._ctx(**kwargs),
+            **self._one_cell_ctx(**kwargs),
         )
 
     def render_dynamics(self, **kwargs) -> str:
         """Render a standalone LEMS file with only ComponentType definitions.
 
-        The output is a valid LEMS document containing dimensions, units, the dynamics ``ComponentType``, the ``Coupling`` ``ComponentType``, and the default ``Component`` instances.  No ``Network`` or ``Simulation`` elements are included, making it suitable for inclusion in larger LEMS documents via ``<Include file="..."/>``.
+        The output is a valid LEMS document containing dimensions, units, the dynamics ``ComponentType`` and its default ``Component``.  No ``Network`` or ``Simulation`` elements are included, making it suitable for inclusion in larger LEMS documents via ``<Include file="..."/>``.
         """
         from tvbo.generate import templates
 
@@ -3470,7 +3444,7 @@ class NeuroMLAdapter(BaseAdapter):
         return template.render(
             experiment=self.experiment,
             dynamics_file=dynamics_file,
-            **self._ctx(**kwargs),
+            **self._one_cell_ctx(**kwargs),
         )
 
     def render_simulation(self, network_file=None, **kwargs) -> str:
@@ -3487,7 +3461,7 @@ class NeuroMLAdapter(BaseAdapter):
         return template.render(
             experiment=self.experiment,
             network_file=network_file,
-            **self._ctx(**kwargs),
+            **self._one_cell_ctx(**kwargs),
         )
 
     def export(self, dir, format="lems", split=False, validate=True, **kwargs) -> dict:

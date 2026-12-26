@@ -54,7 +54,7 @@ class Main:
         raise RuntimeError("ArgumentError: Package Foo not found in current path.")
 '''
 
-TVBO_DECLARES = (Path(julia.__file__).parents[1] / "juliapkg.json").read_text()
+TVBO_DECLARES = (Path(julia.__file__).parents[2] / "juliapkg.json").read_text()
 """What tvbo's own ``juliapkg.json`` declares."""
 
 

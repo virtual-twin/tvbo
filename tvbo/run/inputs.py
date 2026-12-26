@@ -12,7 +12,7 @@ import jax.numpy as jnp
 import numpy as np
 import xarray as xr
 
-from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
 from tvbo.specify.methods.experiment import _axis_points, _axis_references
 from tvbo.specify.records import as_list, keyed_items
 
@@ -86,10 +86,19 @@ def bound_observations(experiment) -> dict[str, Any]:
     return bound
 
 
+def _connection_delays(experiment, *_):
+    """The delays a circuit is joined with."""
+    from tvbo.generate.backends.pyrates.adapter import connection_delays
+
+    return connection_delays(experiment)
+
+
 INPUTS = {
     "weights": _weights,
     "distances": lambda experiment, *_: experiment.network.distances,
     "delays": _delays,
+    "connection_weights": lambda experiment, *_: dense_matrix(experiment.network, "weight"),
+    "connection_delays": _connection_delays,
     "region_labels": lambda experiment, *_: experiment.network.node_labels or None,
     "transform_network": lambda experiment, *_: experiment.network,
     "connectivity": lambda experiment, *_: experiment.network.execute("tvb", time_unit=experiment._clock()),

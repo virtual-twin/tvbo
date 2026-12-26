@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.run.integrate import record_explorations
 
 RATES = (0.5, 1.0, 2.0)
 WEIGHTS = ((0.0, 0.6, 0.2), (0.1, 0.0, 0.9), (0.4, 0.3, 0.0))
@@ -61,9 +60,10 @@ def _axis(name, values):
     return {name: {"parameter": name, "explored_values": list(values)}}
 
 
-@pytest.fixture(params=["tvboptim", "pyrates"])
+@pytest.fixture(params=["python", "tvboptim", "pyrates"])
 def backend(request):
-    pytest.importorskip(request.param)
+    if request.param != "python":
+        pytest.importorskip(request.param)
     return request.param
 
 
@@ -87,14 +87,6 @@ def test_every_cell_of_a_grid_stands_at_its_values(backend):
         for b in (3.0, 4.0):
             end = grid.sel({"M.a": a, "M.b": b, "variable": "x"}).isel(time=-1).item()
             assert end == pytest.approx(b / a - b / a * np.exp(-a * 2.5), abs=5e-3)
-
-
-def test_a_cell_of_a_sweep_beside_a_continuation_is_the_run_at_its_values():
-    """The Python integrator runs the explorations of an experiment whose continuations another program computes."""
-    grid = record_explorations(_experiment(3, 1, sweep={"space": _axis("M.a", RATES)}))["sweep"].as_grid()
-    for a in RATES:
-        alone = _experiment(3, 1, a=a).run("python").integration.data.sel(variable=["x"])
-        _assert_same(grid.sel({"M.a": a}), alone)
 
 
 @pytest.mark.parametrize("name", OBSERVATIONS)

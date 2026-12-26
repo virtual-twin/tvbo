@@ -184,7 +184,7 @@ The chain works as follows:
 
 | File | Contains | Includes |
 |------|----------|----------|
-| `*_dynamics.xml` | Dimensions, Units, `ComponentType`, Coupling CT, default instances | nothing |
+| `*_dynamics.xml` | Dimensions, Units, `ComponentType`, default instance | nothing |
 | `*_network.xml` | `<Component id="net" ...>` + population | `*_dynamics.xml` |
 | `*_simulation.xml` | `<Simulation>` + Output files | `*_network.xml` |
 

@@ -20,10 +20,9 @@ via tvbo.generate.backends.neuroml.adapter.build_lems_context() and injected dir
 into the Mako namespace.
 
 Variables available: dyn, dyn_id, params, svs, dvs, events,
-  coupling_inputs, coupling_params, coupling_pre_rhs, coupling_post_rhs,
-  sv_names_set, n_nodes, dt, length, settle_constant,
+  coupling_inputs, sv_names_set, dt, length, settle_constant,
   lems_expr (callable), _parse_piecewise (callable), lems_dim (callable),
-  max_output_nodes (int), sim_id, time_scale, safe_id
+  sim_id, time_scale, safe_id
 </%doc>
 <Lems>
 

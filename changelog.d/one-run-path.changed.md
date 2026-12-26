@@ -4,3 +4,6 @@
 - The settle on `.transient` is `(-transient_time, 0]` on every tool: the state a run opens on is no sample of it. jax reports its settle as well.
 - What the connections of a NetworkDynamics.jl network carried (`edge_data`) names the source and the target node of each connection.
 - An option a program does not take is refused by name. `run("jax", dt=...)` and `run("tvboptim", benchmark=True)` were ignored or timed a run a second way; the step is `integration.step_size` and `execution.timing` times a run.
+- `render("pyrates")` writes a standalone script, the circuit, the models on its nodes and the window, and `run("pyrates")` executes that script; `pyrates-yaml` stays the circuit alone.
+- `run(..., solver="Euler")` runs by that method in place of the declared one on every backend, and the result's `source` states it. PyRates alone took it.
+- A cell of an exploration on python, PyRates or beside a continuation keeps every variable, or the one its `observable` names; an observable the run does not record is refused.

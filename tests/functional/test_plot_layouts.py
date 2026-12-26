@@ -4,7 +4,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tvbo.report.plot.experiment_layout import _auto_experiment_panels
-from tvbo.run.integrate import record_explorations
 from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
 from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 from tvbo.specify.pytree import Bunch
@@ -181,7 +180,8 @@ def test_simulation_experiment_runs_declared_timeseries_exploration():
         ],
     )
 
-    explorations = record_explorations(exp, duration=20, dt=0.5)
+    exp.integration.step_size = 0.5
+    explorations = exp.run("python", duration=20).explorations
 
     assert set(explorations) == {"sweep_a"}
     assert explorations["sweep_a"].is_timeseries

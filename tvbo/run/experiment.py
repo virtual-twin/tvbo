@@ -14,7 +14,6 @@ import numpy as np
 from tvbo.generate.backends.auto7p.adapter import NumContAdapter
 from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
-from tvbo.generate.backends.pyrates.adapter import PyRatesAdapter
 from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
 from tvbo.generate.backends.rateml.cuda import run_cuda
 from tvbo.generate.backends.tvboptim.adapter import is_heterogeneous, record_heterogeneous
@@ -28,7 +27,9 @@ from tvbo.specify.elaboration.integration import as_integrated, declared_integra
 from tvbo.specify.records import keyed_items
 
 
-def run(experiment, backend: str, /, code=None, results_root=None, initial_conditions=None, **options) -> ExperimentResult:
+def run(
+    experiment, backend: str, /, code=None, results_root=None, initial_conditions=None, solver=None, **options
+) -> ExperimentResult:
     """The result of *experiment* on *backend*.
 
     Args:
@@ -37,15 +38,18 @@ def run(experiment, backend: str, /, code=None, results_root=None, initial_condi
         code: The program to execute, where it was rendered before; rendered here otherwise.
         results_root: Directory the results of the experiments this one reads are searched in.
         initial_conditions: The history or state a program that takes one opens on, in place of the declared one.
+        solver: The integration method to run by, in place of the declared one.
         **options: Handed to the program or the engine, over what the experiment declares.
 
     Raises:
         ValueError: The backend writes code and has no way to run it here.
         NotImplementedError: The backend cannot run what the experiment declares.
     """
+    if solver:
+        experiment = experiment.model_copy(update={"integration": _by_method(experiment.integration, solver)})
     elaborated = experiment.elaborate()
     integrated = as_integrated(elaborated, backend)
-    refuse_unoffered_method(integrated, backend, options.get("solver"))
+    refuse_unoffered_method(integrated, backend)
     refuse_code_in_record(integrated, backend)
     _refuse_unrun_explorations(integrated, backend)
     bound = {} if backend == "tvboptim" else inputs.bound_observations(integrated)
@@ -75,6 +79,14 @@ def record(experiment, backend: str, /, code=None, results_root=None, initial_co
         initial_conditions=initial_conditions,
         **options,
     )
+
+
+def _by_method(integration, method: str):
+    """*integration* with *method* in place of its own, whose step it may write out."""
+    from tvbo.specify.datamodel import Integrator
+
+    stated = {"method": method, "update_expression": None, "intermediate_expressions": {}}
+    return Integrator(method=method) if integration is None else integration.model_copy(update=stated)
 
 
 def executable(experiment, backend: str, code=None, **options):
@@ -181,7 +193,6 @@ ENGINES = {
         "explorations": integrate.record_explorations(experiment),
     },
     "gillespie": lambda experiment: GillespieAdapter(experiment).record(),
-    "pyrates": lambda experiment, **options: PyRatesAdapter(experiment).record(**options),
     "rateml-cuda": run_cuda,
     **{backend: partial(_continued, adapter) for backend, adapter in CONTINUATIONS.items()},
 }

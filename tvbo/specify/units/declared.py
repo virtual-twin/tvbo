@@ -5,6 +5,7 @@ Only a declaration counts. A quantity nobody gave a unit has none here, the cloc
 
 from __future__ import annotations
 
+from tvbo.specify.elaboration.integration import integration_window
 from tvbo.specify.records import as_list
 from tvbo.specify.units import DECLARING_SLOTS, _field, normalize_unit, time_unit_of
 
@@ -69,9 +70,10 @@ def experiment_units(experiment) -> dict:
 
 
 def stated_labels(experiment) -> dict:
-    """The ``name`` and the variables' ``units`` a program of *experiment* states of its run where it is started on its own, with no experiment beside it to read them from."""
+    """The ``name``, the ``settle`` and the variables' ``units`` a program of *experiment* states of its run where it is started on its own, with no experiment beside it to read them from."""
     return {
-        "name": str(experiment.label),
+        "name": experiment.label,
+        "settle": integration_window(experiment)["transient_time"],
         "units": {name: unit for name, unit in experiment_units(experiment).items() if unit},
     }
 

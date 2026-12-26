@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import copy
+import runpy
 
 import numpy as np
 import pytest
+import xarray as xr
 
 from tvbo import SimulationExperiment
 
@@ -87,3 +89,27 @@ def test_a_network(backend, module):
 def test_a_model_by_itself(backend, module, method):
     pytest.importorskip(module)
     _assert_the_same_result(_alone(method), backend)
+
+
+@pytest.mark.backend_pyrates
+def test_the_pyrates_script_alone_gives_the_run(tmp_path, monkeypatch):
+    """The script states the circuit, the window, the sweep and the outputs PyRates does not record, so started on the network's weights and delays it gives what the run gives."""
+    pytest.importorskip("pyrates")
+    spec = copy.deepcopy(NETWORK)
+    spec["dynamics"]["derived_variables"] = {"seen": {"equation": {"rhs": "a * c"}}}
+    spec["dynamics"]["output"] = ["x", "y", "seen"]
+    spec["network"]["edges"][0]["parameters"]["delay"] = {"value": 0.3, "unit": "ms"}
+    spec["network"]["coupling"]["L"]["delayed"] = True
+    spec["explorations"] = {"decay": {"space": [{"parameter": "M.a", "explored_values": [0.5, 1.0]}]}}
+    experiment = SimulationExperiment(**spec)
+    run = experiment.run("pyrates")
+    script, weights, delays = (tmp_path / name for name in ("script.py", "weights.csv", "delays.csv"))
+    script.write_text(experiment.render("pyrates"))
+    np.savetxt(weights, experiment.network.matrix("weight", format="dense"), delimiter=",")
+    np.savetxt(delays, experiment.network_delays(), delimiter=",")
+    monkeypatch.setattr("sys.argv", [str(script), "--weights", str(weights), "--delays", str(delays)])
+    alone = runpy.run_path(str(script), run_name="__main__")["results"]
+    assert alone.name == run.name and alone.integration.units == run.integration.units
+    xr.testing.assert_equal(alone.integration.full, run.integration.full)
+    np.testing.assert_array_equal(alone.explorations.decay.results, run.explorations.decay.results)
+    assert float(np.abs(run.integration.data.sel(variable="seen", node="B")).max()) > 0

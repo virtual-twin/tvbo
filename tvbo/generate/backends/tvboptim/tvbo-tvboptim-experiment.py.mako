@@ -4165,9 +4165,13 @@ def run_experiment(
     (InitialState.seed_parameters) loaded from the source run, e.g. a control mask.
     branch_seed: optional whole recorded branch (InitialState.from_experiment,
     source_point='branch') a branch-restart exploration replays per cell.
-    builder_data, stimulus_data, network_data, network_realisations: arrays the experiment
-    reads from other runs or draws anew per trial, by the name each is looked up under.
+    builder_data, stimulus_data${", network_data" if weight_transform_reads_run_data else ""}: arrays the experiment reads from other runs, by the name each is looked up under.
+% if trial_network:
+    network_realisations: the network's arrays drawn anew per trial, by the name each is looked up under.
+% endif
+% if weight_transform_needs_network:
     transform_network: the tvbo Network a weight transform callable takes as `network`.
+% endif
     """
     global _SEED_DYNAMICS, _SEED_PARAMS, _BRANCH_SEED, _STIMULUS_DATA
     _STIMULUS_DATA = stimulus_data

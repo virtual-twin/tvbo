@@ -17,10 +17,10 @@ All other template variables from tvbo.generate.backends.neuroml.adapter.build_l
 % endif
 
   <!-- ════════════════════════════════════════════════════════════════
-       Network: ${n_nodes} node(s), population of ${dyn_id}
+       Network: one cell of ${dyn_id}
        ════════════════════════════════════════════════════════════════ -->
   <network id="net">
-    <population id="pop0" component="${dyn_id}_inst" size="${n_nodes}"/>
+    <population id="pop0" component="${dyn_id}_inst" size="1"/>
   </network>
 
 </Lems>

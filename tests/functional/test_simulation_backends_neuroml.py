@@ -181,6 +181,15 @@ class TestNeuroMLSplitExport:
         xml = adapter.render_simulation(network_file="my_network.xml")
         assert 'file="my_network.xml"' in xml
 
+    @pytest.mark.parametrize("document", ["render_neuroml", "render_lems_wrapper", "render_network", "render_simulation"])
+    def test_a_document_of_one_cell_refuses_a_network(self, document):
+        """Written for a network it would hold the nodes and none of their connections."""
+        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
+
+        exp = SimulationExperiment(dynamics=Dynamics.from_db("Generic2dOscillator"), network={"number_of_nodes": 3})
+        with pytest.raises(NotImplementedError, match="hold one cell, and this experiment declares 3 nodes"):
+            getattr(NeuroMLAdapter(exp), document)()
+
 
 @pytest.mark.backend_neuroml
 @pytest.mark.skipif(not _HAVE_LEMS, reason="lems (PyLEMS) not installed")

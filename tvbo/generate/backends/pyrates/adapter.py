@@ -1,531 +1,123 @@
-"""PyRates backend adapter for SimulationExperiment.
-
-This module handles all PyRates-specific logic for running simulations, converting between TVBO and PyRates data formats, and computing outputs.
-"""
+"""Writes an experiment as a program that runs it on PyRates: its circuit as PyRates' own YAML and the models on its nodes, handed to `tvbo.run.runtimes.pyrates.simulate`."""
 
 from __future__ import annotations
-
-import contextlib
-import functools
-import inspect
-import itertools
-import os
-import shutil
-import sys
-import tempfile
-import uuid
-import warnings
-from typing import TYPE_CHECKING
 
 import numpy as np
 
 from tvbo.generate.backends.base import BaseAdapter
-
-# Single source of truth (forward map + derived reverse) lives in tvbo/generate/backends/pyrates/circuit.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
-from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
-    CLOCK,
-    COUPLING_SENT,
+from tvbo.generate.backends.pyrates.circuit import (
     PYRATES_REPL,
-    _unrename_pyrates,
     circuit_label,
     coupling_reads,
     driven_input,
     joined,
     network_operator,
-    sent_openings,
 )
+from tvbo.generate.printing.code import render_expression
 from tvbo.generate.printing.templater import time_dependent_equations
-from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, network_couplings
-from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
-from tvbo.specify.elaboration.exploration import cell_values
-from tvbo.specify.elaboration.integration import declared_integration, integration_step, integration_window
+from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
+from tvbo.specify.elaboration.exploration import cell_values, swept_output
+from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.nodes import node_dynamics_name, node_parameter_arrays
 from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
 from tvbo.specify.methods.network import _holds_tract
-from tvbo.specify.records import as_list
-
-if TYPE_CHECKING:
-    import pandas as pd
-
-    from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.records import as_list, keyed_items
 
 
-def _patch_pyrates_networkx_backend():
-    """Fix networkx 3.4+ backend dispatch conflict with PyRates.
-
-    PyRates' ``ComputeGraph`` extends ``networkx.MultiDiGraph``.  In networkx ≥ 3.4 the ``MultiDiGraph.__new__`` is decorated with ``@nx._dispatchable`` which intercepts a ``backend`` keyword argument and tries to dispatch to a networkx graph backend.  PyRates passes ``backend='default'`` (meaning *PyRates* compute backend, not a networkx backend) through ``**kwargs`` to ``ComputeGraph(**kwargs)``.
-    The decorator sees it and raises ``ImportError: 'default' backend is not installed``.
-
-    Fix: replace ``ComputeGraph.__new__`` (and ``ComputeGraphBackProp``) with plain ``object.__new__`` so the decorator is removed.
-    """
-    try:
-        from pyrates.backend.computegraph import ComputeGraph, ComputeGraphBackProp
-    except ImportError:
-        return
-
-    def _plain_new(cls, *_args, **_kwargs):
-        return object.__new__(cls)
-
-    if getattr(ComputeGraph.__new__, "_dispatchable", False) or "argmap" in getattr(ComputeGraph.__new__, "__qualname__", ""):
-        ComputeGraph.__new__ = _plain_new
-    # Also check inherited __new__ from networkx
-    try:
-        ComputeGraph(backend="default")
-    except (ImportError, TypeError):
-        ComputeGraph.__new__ = _plain_new
-
-    try:
-        ComputeGraphBackProp(backend="default")
-    except (ImportError, TypeError):
-        ComputeGraphBackProp.__new__ = _plain_new
-
-
-def _patch_pyrates_replace_in_expr():
-    """Monkey-patch PyRates' replace_in_expr to use xreplace.
-
-    PyRates uses ``expr.subs(replacements, simultaneous=True)`` which corrupts compound sub-expressions: when a ``Mul`` has two or more ``Add`` children sharing a symbol (e.g. ``a*v*(1-v)*(v-b)``), ``subs`` replaces the symbol *inside* the ``Add`` first, breaking the match for the ``Add`` replacement key. ``xreplace`` matches top-down and avoids this bug.
-    """
-    import pyrates.backend.parser as _pr_parser
-
-    def _replace_in_expr_fixed(expr, replacements):
-        return expr.xreplace(replacements)
-
-    _pr_parser.replace_in_expr = _replace_in_expr_fixed
-
-
-def _patch_pyrates_reserved_names():
-    """Relax PyRates' variable-name reservation for SymPy collisions.
-
-    PyRates >=1.2 rejects parameter / state-variable names that collide with a SymPy constant or function — ``Gamma``, ``gamma``, ``beta``, ``exp``, ``pi`` … — because an *undeclared* name of that form would sympify to the function/constant rather than a free symbol (e.g. ``sympify('Gamma*x')`` yields the gamma function). See ``check_vname`` in ``pyrates.frontend.template.operator``.
-
-    tvbo declares *every* model parameter and state variable as an explicit PyRates operator variable, so PyRates' own parser resolves the name to a symbol and the collision never occurs — exactly how tvbo's parser lets a declared parameter override the SymPy built-in (see ``tvbo.specify.equations.expression.parse_eq``). We therefore keep only the genuinely PyRates-internal slot names reserved (the state vector ``y``/``dy``, the index slots, and the buffer/history name parts) and allow the rest. This is maximally flexible: a model may use ``Gamma`` as a parameter, or use the SymPy ``Gamma`` function in an equation where it is *not* declared.
-    """
-    import pyrates.frontend.template.operator as _pr_op
-    from pyrates.ir.circuit import PyRatesException
-
-    # Names that collide with PyRates-generated code regardless of declaration.
-    _internal_names = ("y", "dy", "source_idx", "target_idx")
-    _internal_parts = ("_buffer", "_delays", "_maxdelay", "_idx", "_hist")
-
-    def _check_vname_declared_ok(v: str, vtype: str):
-        # 't' is always the integration time state variable (upstream rule).
-        if v == "t" and vtype != "state_var":
-            vtype = "state_var"
-        if v in _internal_names:
-            raise PyRatesException(
-                f"The variable name {v} is reserved for internal variables "
-                f"created by PyRates. Please choose a different variable name."
-            )
-        for dpart in _internal_parts:
-            if dpart in v:
-                raise PyRatesException(
-                    f"The variable name {v} contains the sub-string {dpart} "
-                    f"which is reserved for internal variables created by "
-                    f"PyRates. Please choose a different variable name."
-                )
-        return vtype
-
-    _pr_op.check_vname = _check_vname_declared_ok
-
-
-def _patch_pyrates_update_order():
-    """Make PyRates evaluate every variable after the ones it is computed from.
-
-    PyRates orders its algebraic updates by what each one writes, and takes that for the last input of the left-hand side. In ``index(name, places) = …``, as it writes the inputs of several nodes, the inputs stand from the longest name to the shortest, so a *name* longer than that of its places is not recognised and what reads it is computed first, from the evaluation before. The variable an index is taken of is listed last here.
-    """
-    from pyrates.backend.computegraph import ComputeGraph
-
-    if hasattr(ComputeGraph._get_inputs, "__wrapped__"):
-        return
-    get_inputs = ComputeGraph._get_inputs
-
-    @functools.wraps(get_inputs)
-    def _indexed_last(self, n):
-        inputs = get_inputs(self, n)
-        arguments = getattr(getattr(self.get_var(n), "expr", None), "args", ())
-        if arguments and (indexed := str(arguments[0])) in inputs:
-            inputs.append(inputs.pop(inputs.index(indexed)))
-        return inputs
-
-    ComputeGraph._get_inputs = _indexed_last
-
-
-def _patch_pyrates_missing_funcs():
-    """Register additional math functions in PyRates' base backend.
-
-    PyRates' compute graph only supports functions listed in ``base_funcs``.
-    Functions like ``erfc``, ``erf``, and ``fmod`` are valid in SymPy/numpy but missing from PyRates' registry.  We inject them into the shared ``base_funcs`` dict which is copied by every new backend instance.
-
-    Also patches the ExpressionParser to inject functions into already- instantiated backends via their compute graph.
-    """
-    from pyrates.backend.base.base_funcs import base_funcs
-
-    _extra_funcs = {}
-    if "erfc" not in base_funcs:
-        _extra_funcs["erfc"] = {
-            "call": "erfc",
-            "func": __import__("scipy.special", fromlist=["erfc"]).erfc,
-            "imports": ["scipy.special.erfc"],
-        }
-    if "erf" not in base_funcs:
-        _extra_funcs["erf"] = {
-            "call": "erf",
-            "func": __import__("scipy.special", fromlist=["erf"]).erf,
-            "imports": ["scipy.special.erf"],
-        }
-    if "fmod" not in base_funcs:
-        _extra_funcs["fmod"] = {
-            "call": "fmod",
-            "func": np.fmod,
-            "imports": ["numpy.fmod"],
-        }
-    if _extra_funcs:
-        base_funcs.update(_extra_funcs)
-
-        # Also monkey-patch ExpressionParser.parse_expr to inject funcs into compute graph backends that were already instantiated.
-        import pyrates.backend.parser as _pr_parser
-
-        _orig_parse_expr = _pr_parser.ExpressionParser.parse_expr
-
-        def _patched_parse_expr(self):
-            for name, info in _extra_funcs.items():
-                if name not in self.cg.backend._funcs:
-                    self.cg.backend._funcs[name] = info
-            return _orig_parse_expr(self)
-
-        _pr_parser.ExpressionParser.parse_expr = _patched_parse_expr
-
-
-LINE_MARGIN = 2
-"""The steps a PyRates edge that runs over a delay line states beyond its delay (`_with_opened_line` takes them off again): PyRates takes a delay of one step for none, and one of none beside a longer one for one step."""
-
-
-def _with_opened_line(add_buffer, held: bool):
-    """*add_buffer*, which gives a delayed edge its line, made to fill the line with what the sending variable is worth at the opening, where PyRates fills it with zeros; to name it for that variable, since PyRates names the indices of two variables' lines alike; and to read it `LINE_MARGIN` steps later than the edge states, or one less where it is *held*, since a held line has already taken in the step's own value (`_stepped_by`). An edge that is left without a delay reads the variable itself."""
-    margin = LINE_MARGIN - held
-
-    @functools.wraps(add_buffer)
-    def add(self, node, op, var, *args, **kwargs):
-        if "delays" in kwargs:
-            kwargs["delays"] = [delay - margin for delay in kwargs["delays"]]
-            if not any(kwargs["delays"]):
-                for edge, places in zip(kwargs["edges"], kwargs["nodes"], strict=True):
-                    self.edges[edge]["source_idx"] = places
-                return
-        else:
-            edge, delay, *rest = args
-            args = (edge, delay - margin * self.step_size, *rest)
-        sent = var.removeprefix(COUPLING_SENT) if var.startswith(COUPLING_SENT) else ""
-        add_buffer(self, node, op, var, *args, buffer_id=kwargs.pop("buffer_id", "") + sent, **kwargs)
-        variables = self[f"{node}/{op}"]["variables"]
-        opening = np.ravel(variables[var]["value"])
-        for name, variable in variables.items():
-            if name.startswith(f"{var}_buffer") and variable["vtype"] == "variable":
-                rows = opening[:, None] if len(variable["shape"]) == 2 and len(opening) > 1 else opening[0]
-                variable["value"] = np.broadcast_to(rows, variable["shape"]).copy() if variable["shape"] else float(opening[0])
-
-    return add
-
-
-@contextlib.contextmanager
-def _stepped_by(integration, n_stages: int, held: bool):
-    """PyRates' fixed-step solver replaced, for the runs made inside, by the step of the declared method (`tvbo.specify.elaboration.integration.integration_step`), the one the Python backend takes, and its delay lines opened and read as declared (`_with_opened_line`).
-
-    A PyRates vector field reads its inputs by a counter, which here runs over the evaluations: a method of *n_stages* stages counts that many to the step, and `PyRatesAdapter._evaluation_times` says when each one stands. It also moves its delay lines on each time it is evaluated. With *held* lines one evaluation at the start of the step sends the step's values, and every stage reads the lines as that left them.
-    """
-    from pyrates.backend.base.base_backend import BaseBackend
-    from pyrates.ir.circuit import NetworkGraph
-
-    step = integration_step(integration)
-
-    def solve(func, args, T, dt, dts, y, t0):
-        names = list(inspect.signature(func).parameters)[2:]
-        lines = [line for name, line in zip(names, args, strict=True) if "_buffer" in name and "_buffered" not in name]
-
-        def set_lines(values):
-            for line, value in zip(lines, values, strict=True):
-                line[...] = value
-
-        kept = int(np.round(dts / dt))
-        recorded = np.empty((int(np.round(T / dts)), np.size(y)), dtype=y.dtype)
-        for n in range(int(np.round(T / dt))):
-            if n % kept == 0:
-                recorded[n // kept] = y
-            evaluation = itertools.count(int(t0) + n * n_stages)
-            if held:
-                func(int(t0) + n * n_stages, y, *args)
-            sent = [line.copy() for line in lines]
-
-            def field(state, _, evaluation=evaluation, sent=sent):
-                if held:
-                    set_lines(sent)
-                return np.array(func(next(evaluation), state, *args))
-
-            y = step(field, y, 0.0, dt)
-            if held:
-                set_lines(sent)
-        return recorded
-
-    replaced = {(BaseBackend, "_solve_euler"): staticmethod(solve)}
-    for method in ("_add_matrix_delay", "_add_edge_buffer"):
-        if add_buffer := getattr(NetworkGraph, method, None):  # the first is absent before PyRates 1.2
-            replaced[NetworkGraph, method] = _with_opened_line(add_buffer, held)
-    kept_as = {(owner, name): vars(owner)[name] for owner, name in replaced}
-    try:
-        for (owner, name), value in replaced.items():
-            setattr(owner, name, value)
-        yield
-    finally:
-        for (owner, name), value in kept_as.items():
-            setattr(owner, name, value)
+def connection_delays(experiment):
+    """The delay of each connection of *experiment*'s network as it is integrated (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
+    network = experiment.network
+    if network is None or not connections_delayed(network):
+        return None
+    if not network.states_delays() and not _holds_tract(getattr(network, "lengths_matrix", None)):
+        return None
+    return np.nan_to_num(experiment.network_delays())
 
 
 class PyRatesAdapter(BaseAdapter):
-    """Adapter for running SimulationExperiment via PyRates backend."""
+    """Writes a `SimulationExperiment` as a PyRates program."""
 
     DELAY_CARRIERS = ("delay", "length")
     """Explicit per-edge delays are used as they are; tract lengths are converted through `Network.calculate_delays`."""
 
-    def __init__(self, experiment: SimulationExperiment):
-        """Initialize adapter with experiment reference.
+    TEMPLATE = "tvbo-pyrates-experiment.py.mako"
 
-        Parameters
-        ----------
-        experiment : SimulationExperiment
-            The experiment to run.
-        """
-        super().__init__(experiment)
-
-    def record(
-        self,
-        solver: str | None = None,
-        inputs: dict | None = None,
-        outputs: dict[str, str] | list[str] | None = None,
-        matrix_edge_threshold: int = 100,
-        **kwargs,
-    ) -> dict:
-        """What PyRates records of the experiment: its integration and its explorations (`tvbo.run.results.build`).
-
-        Handles both integration and grid-search explorations in a single call, sharing YAML export / circuit load across both.
-
-        Parameters
-        ----------
-        solver : str, optional
-            The integration method to step by (Euler, Heun, RungeKutta4thOrder, in any spelling `integration.method` takes), or "scipy" for PyRates' own adaptive solver. Defaults to the experiment's integration.
-        inputs : dict, optional
-            External inputs as {node/op/var: array}, beside the experiment's stimuli, which the equations state (`tvbo.specify.elaboration.stimuli`). An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it, and each row is held for its step.
-        outputs : dict or list[str], optional
-            Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
-        matrix_edge_threshold : int, optional
-            For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100.
-        **kwargs
-            Additional kwargs passed to circuit.run() / grid_search().
-
-        """
-        from pyrates import clear
-
-        from tvbo.specify.datamodel import Integrator
-
-        self.refuse_unrenderable()
-
-        _patch_pyrates_networkx_backend()
-        _patch_pyrates_replace_in_expr()
-        _patch_pyrates_missing_funcs()
-        _patch_pyrates_update_order()
-        _patch_pyrates_reserved_names()
-
-        exp = self.experiment
-        window = integration_window(self.experiment)
-        scheme = exp.integration
-        adaptive = (solver or window["method"]) == "scipy"
-        if scheme is None or solver is not None:
-            evaluation = declared_integration(scheme, "coupling_evaluation")
-            scheme = Integrator(method=solver or window["method"], coupling_evaluation=evaluation)
-        if not adaptive:
-            scheme.enrich()
-        stages = [0.0] if adaptive else [0.0, *scheme.stage_times().values()]
-        if len(stages) > 1 and kwargs.get("backend") not in (None, "default", "numpy"):
-            raise NotImplementedError(
-                f"PyRates' {kwargs['backend']} backend steps by its own solvers, which read an input and a delayed connection once per step, and {scheme.method} evaluates the model {len(stages)} times per step. Leave `backend` out, or integrate by Euler."
-            )
-
-        # Check network size for matrix-based edges
-        network = getattr(exp, "network", None)
-        n_nodes = self._get_node_count(network)
-        use_matrix_edges = hasattr(network, "matrix") and (
-            n_nodes > matrix_edge_threshold or bool(network_couplings(network)) or not network._placed_edges()
-        )
-
-        # ── Shared setup: single YAML export + circuit load ──────────
-        circuit, tmpdir, pkg_name = self._load_circuit_from_yaml(include_edges=not use_matrix_edges)
-
-        try:
-            # For large networks, add edges via matrix
-            if use_matrix_edges:
-                self._add_edges_from_matrix(circuit, network)
-            if adaptive and any(np.any(attributes.get("delay") or 0.0) for *_, attributes in circuit.edges):
-                raise NotImplementedError(
-                    "PyRates's adaptive solver does not integrate delayed connections correctly. Run this network with method RungeKutta4thOrder, Heun or Euler, or on another backend."
-                )
-            delays = [float(np.rint((attributes.get("delay") or 0.0) / window["dt"])) for *_, attributes in circuit.edges]
-            held = len(stages) > 1 and (any(delays) or coupling_evaluation_in_effect(scheme, n_nodes) == "per_step")
-            if held or any(delays):
-                for (*_, attributes), delay in zip(circuit.edges, delays, strict=True):
-                    attributes["delay"] = (delay + LINE_MARGIN) * window["dt"]
-            edges = [
-                (source, target, attributes.get("weight", 1.0), delay)
-                for (source, target, _, attributes), delay in zip(circuit.edges, delays, strict=True)
-            ]
-
-            kept = max(1, round((kwargs.pop("sampling_step_size", None) or window["dt"]) / window["dt"]))
-            n_run = window["n_transient"] + window["n_measured"]
-            n_steps = (n_run // kept + 1) * kept
-            times = self._evaluation_times(n_steps, stages, adaptive)
-            held_for = np.minimum(np.arange(len(times)) // len(stages), n_run - 1)
-            signals = {self._reached(path): np.asarray(series)[held_for] for path, series in (inputs or {}).items()}
-            states = self._build_outputs()
-            if outputs is not None:
-                columns = {path: column for column, path in states.items()}
-                states = {
-                    columns.get(path, path): path for path in (outputs.values() if isinstance(outputs, dict) else outputs)
+    def prepare_context(self) -> dict:
+        """What the program states beside the circuit: the window, the models of the nodes, what their connections join and the sweeps."""
+        experiment = self.experiment
+        placed = self._node_models()
+        channels = [network_operator(model, experiment.network)[1] for model, _ in placed]
+        joints = [
+            (sending, receiving, f"{placed[sending][1]['op']}/{sent}", f"{placed[receiving][1]['op']}/{received}")
+            for sending in range(len(placed))
+            for receiving in range(len(placed))
+            for sent, received in joined(channels[sending][0], channels[receiving][1])
+        ]
+        sweeps = {}
+        for name, exploration in keyed_items(experiment.explorations, "explorations"):
+            grid, places = self._grid(exploration)
+            if grid:
+                sweeps[str(name)] = {
+                    "grid": grid,
+                    "map": places,
+                    "permute": str(getattr(exploration, "mode", None) or "product") != "zip",
+                    "observable": swept_output(exploration),
                 }
-            simulated = {
-                "step_size": window["dt"],
-                "sampling_step_size": kept * window["dt"],
-                "simulation_time": n_steps * window["dt"],
-                "inputs": signals | self._clock_inputs(times),
-                "outputs": states,
-                "solver": "scipy" if adaptive else "euler",
-            }
+        network = experiment.network
+        return {
+            "experiment": experiment,
+            "circuit": experiment.to_yaml(format="pyrates", edges=False),
+            "window": integration_window(experiment),
+            "coupling_evaluation": str(declared_integration(experiment.integration, "coupling_evaluation")),
+            "models": [self._node_model(model, info) for model, info in placed],
+            "joints": joints if dense_matrix(network, "weight") is not None else [],
+            "delayed": connection_delays(experiment) is not None,
+            "labels": list(map(str, network.node_labels)) if getattr(network, "node_labels", None) else None,
+            "sweeps": sweeps,
+        }
 
-            # PyRates vectorize=True breaks for single-node and heterogeneous
-            kwargs.setdefault("float_precision", "float64")
-            if "vectorize" not in kwargs:
-                if n_nodes <= 1 or self._is_heterogeneous():
-                    kwargs["vectorize"] = False
-
-            run_id = uuid.uuid4().hex[:8]
-
-            # ── Integration ──────────────────────────────────────────
-            recorded = {}
-            with contextlib.nullcontext() if adaptive else _stepped_by(scheme, len(stages), held):
-                if exp.integration:
-                    result_df = circuit.run(**simulated, **{"file_name": f"pyrates_run_{pkg_name}_{run_id}", **kwargs})
-                    result_df = self._compute_outputs(result_df.copy(), edges, simulated["inputs"], len(stages))
-                    recorded = self._recording(result_df)
-
-                # ── Explorations ─────────────────────────────────────
-                if exp.explorations:
-                    circuit.edges[:] = [
-                        edge[:4] for edge in circuit.edges
-                    ]  # a run leaves a fifth entry, which a sweep cannot read
-                    recorded["explorations"] = self._run_explorations(circuit, simulated, pkg_name, **kwargs)
-
-        finally:
-            try:
-                clear(circuit)
-            except Exception:
-                pass
-            self._cleanup(tmpdir, pkg_name)
-
-        return recorded
-
-    def _reached(self, path: str) -> str:
-        """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where the model writes that variable itself, named as the model or as PyRates names it.
-
-        Raises:
-            ValueError: *path* names a state of the model, whose equation has no place for an input.
-        """
-        node, operator, variable = path.split("/")
-        model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
-        if model is not None:
-            written = [*coupling_reads(model, getattr(self.experiment, "network", None)), *model.state_variables]
-            spelled = PYRATES_REPL.get(variable, variable)
-            name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
-            if name in model.state_variables:
-                raise ValueError(
-                    f"`inputs` names {path!r}, and {name} is a state of {model.name}, whose equation has no place for an input. Declare a stimulus event with `target_variable: {name}`, or give the input to a coupling input of the model."
-                )
-            if name:
-                variable = driven_input(name)
-        return f"{node}/{operator}/{variable}"
-
-    def _run_explorations(self, circuit, simulated: dict, pkg_name: str, **kwargs) -> dict:
-        """Run all explorations using PyRates native ``grid_search``, on the circuit and the *simulated* window, inputs, outputs and solver of the integration.
-
-        Returns:
-        -------
-        dict
-            ``{exploration_name: ExplorationResult}``
-        """
-        from pyrates.utility import grid_search
-
-        from tvbo.run.results.build import simulation_result
-        from tvbo.run.results.types import ExplorationResult
-
-        explorations = self.experiment.explorations
-
-        results = {}
-        for expl_name, expl in explorations.items():
-            param_grid, param_map, axes = self._build_param_grid_and_axes(expl)
-            if not param_grid:
+    def _node_model(self, model, info: dict) -> dict:
+        """The arguments of the `tvbo.run.runtimes.pyrates.NodeModel` of the nodes *info* that run *model*, with the source of each equation its outputs read or its connections send."""
+        network = self.experiment.network
+        operator, (sent, _) = network_operator(model, network)
+        rows = info["rows"]
+        own = node_parameter_arrays(network, model) if getattr(network, "nodes", None) else {}
+        shared = {name: parameter.value for name, parameter in model.parameters.items() if parameter.value is not None}
+        outputs = [str(name) for name in operator.output or [] if name in operator.derived_variables]
+        scope, bodies = operator.get_symbolic_elements(), function_bodies(operator)
+        stated = {**(operator.derived_parameters or {}), **(operator.derived_variables or {})}
+        equations, pending = {}, [*outputs, *map(str, sent.values())] if outputs else []
+        while pending:
+            name = pending.pop()
+            if name in equations or name not in stated:
                 continue
+            expression = inline_functions(parse_eq(stated[name].equation, local_dict=scope), bodies)
+            read = sorted(map(str, expression.free_symbols))
+            equations[name] = read, render_expression(expression, format="numpy", parameters=read)
+            pending += read
+        written = coupling_reads(model, network)
+        return {
+            "operator": info["op"],
+            "nodes": info["nodes"],
+            "rows": rows,
+            "states": [str(name) for name in model.state_variables],
+            "outputs": outputs,
+            "parameters": {**shared, **{name: [float(values[row]) for row in rows] for name, values in own.items()}}
+            if outputs
+            else {},
+            "equations": equations,
+            "driven": {str(name): driven_input(str(name)) for name in written},
+            "received": [str(name) for name in model.coupling_inputs or {}],
+            "timed": bool(time_dependent_equations(model)),
+        }
 
-            # 'product' → permute_grid=True (Cartesian), 'zip' → pairwise
-            permute = getattr(expl, "mode", "product") != "zip"
-
-            gs_kwargs = dict(kwargs)
-            gs_kwargs.setdefault(
-                "file_name",
-                f"pyrates_gs_{pkg_name}_{expl_name}_{uuid.uuid4().hex[:8]}",
-            )
-
-            results_df, results_map = grid_search(
-                circuit_template=circuit,
-                param_grid=param_grid,
-                param_map=param_map,
-                permute_grid=permute,
-                **{**simulated, "inputs": dict(simulated["inputs"])},
-                **gs_kwargs,
-            )
-
-            frames = [results_df.xs(cell, axis=1, level=1) for cell in results_map.index]
-            cells = [
-                simulation_result(self._recording(f.set_axis(f.columns.get_level_values(0), axis=1)), self.experiment).data
-                for f in frames
-            ]
-            results[expl_name] = ExplorationResult(
-                name=expl_name,
-                axes=axes,
-                results=np.stack([cell.values for cell in cells]),
-                cell_coords={ax.name: results_map[ax.name].to_numpy(dtype=float) for ax in axes},
-                observable=getattr(getattr(expl, "observable", None), "function", None),
-                dims=cells[0].dims,
-                times=cells[0].time.values,
-                output_names=list(cells[0].coords["variable"].values),
-                nodes=cells[0].node.values,
-            )
-
-        return results
-
-    def _build_param_grid_and_axes(self, expl) -> tuple:
-        """Translate a TVBO ``Exploration`` into PyRates ``param_grid``, ``param_map``, and axes.
-
-        Uses ``_pyrates_node_map()`` to resolve operator/node naming, so the generated paths match the YAML template exactly.
-
-        Returns:
-        -------
-        tuple
-            ``(param_grid, param_map, axes)``
-        """
-        from tvbo.specify.pytree import Bunch
-
+    def _grid(self, expl) -> tuple:
+        """The points of *expl* as PyRates' ``grid_search`` takes them: the values of each axis by its reference, and the variables and nodes each one sets."""
         dynamics_dict = self.build_dynamics_dict()
         nmap = self._pyrates_node_map()
 
         param_grid: dict = {}
         param_map: dict = {}
-        axes: list = []
 
         for axis in as_list(expl.space):
             ref = str(axis.parameter)
@@ -549,9 +141,7 @@ class PyRatesAdapter(BaseAdapter):
                     f"Exploration '{getattr(expl, 'name', '')}' lists the axis "
                     f"'{ref}' more than once; each swept parameter must be unique."
                 )
-            param_grid[grid_key] = list(values)
-
-            axes.append(Bunch(name=ref, n=len(values), explored_values=values))
+            param_grid[grid_key] = values.tolist()
 
             # Prefer the class the prefix names, so `A.w` and `B.w` reach their own nodes.
             py_name = PYRATES_REPL.get(param_name, param_name)
@@ -573,23 +163,7 @@ class PyRatesAdapter(BaseAdapter):
                 "nodes": info["nodes"],
             }
 
-        return param_grid, param_map, axes
-
-    def _get_node_count(self, network) -> int:
-        """Get number of nodes in network."""
-        if network is None:
-            return 0
-        return getattr(network, "number_of_nodes", 0) or (
-            len(network.nodes) if hasattr(network, "nodes") and network.nodes else 0
-        )
-
-    def _is_heterogeneous(self) -> bool:
-        """Check if the experiment has heterogeneous dynamics (multiple models).
-
-        PyRates vectorize=True cannot handle circuits where different nodes have different operators (different parameter counts / state variables).
-        """
-        dynamics_dict = self.build_dynamics_dict()
-        return len(dynamics_dict) > 1
+        return param_grid, param_map
 
     def _pyrates_node_map(self) -> dict:
         """Map each dynamics model to its PyRates operator name and node labels.
@@ -642,200 +216,3 @@ class PyRatesAdapter(BaseAdapter):
         """Each model of the circuit with the operator and the nodes that run it (`_pyrates_node_map`)."""
         models = self.build_dynamics_dict()
         return [(models[name], info) for name, info in self._pyrates_node_map().items()]
-
-    def _load_circuit_from_yaml(self, include_edges: bool = True) -> tuple:
-        """Load PyRates circuit from YAML template.
-
-        Returns:
-        -------
-        tuple
-            (circuit, tmpdir, pkg_name) for cleanup
-        """
-        from pyrates.frontend import CircuitTemplate
-
-        exp = self.experiment
-
-        # Export to PyRates YAML
-        yaml_content = exp.to_yaml(format="pyrates", edges=include_edges)
-
-        # Create temporary package
-        tmpdir = tempfile.mkdtemp(prefix="tvbo_pyrates_")
-        pkg_name = f"_tvbo_pyrates_{uuid.uuid4().hex[:8]}"
-        pkg_path = os.path.join(tmpdir, pkg_name)
-        os.makedirs(pkg_path, exist_ok=True)
-        open(os.path.join(pkg_path, "__init__.py"), "w").close()
-
-        yaml_path = os.path.join(pkg_path, "model.yaml")
-        with open(yaml_path, "w") as f:
-            f.write(yaml_content)
-
-        sys.path.insert(0, tmpdir)
-
-        # Get circuit name
-        network = getattr(exp, "network", None)
-        dynamics = getattr(exp, "dynamics", None)
-
-        if network is not None:
-            circuit_name = circuit_label(getattr(network, "label", None) or getattr(network, "name", None) or "tvbo_circuit")
-        elif dynamics is not None:
-            model_name = getattr(dynamics, "name", None) or "tvbo_model"
-            circuit_name = f"{model_name}_circuit"
-        else:
-            circuit_name = "tvbo_circuit"
-
-        circuit = CircuitTemplate.from_yaml(f"{pkg_name}.model.{circuit_name}")
-        return circuit, tmpdir, pkg_name
-
-    def _cleanup(self, tmpdir: str, pkg_name: str) -> None:
-        """Clean up temporary files and modules."""
-        if tmpdir in sys.path:
-            sys.path.remove(tmpdir)
-        modules_to_remove = [k for k in sys.modules if k.startswith(pkg_name)]
-        for mod in modules_to_remove:
-            del sys.modules[mod]
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        # Remove PyRates-generated .py files from cwd
-        import glob
-
-        for f in glob.glob(f"pyrates_run_{pkg_name}_*.py"):
-            os.remove(f)
-
-    def _add_edges_from_matrix(self, circuit, network) -> None:
-        """Join the nodes of *circuit* as the weight matrix of *network* states, one edge per variable the models at its two ends join (`network_operator`, `joined`), with the delays `_get_delays` reads."""
-        weights = dense_matrix(network, "weight")
-        if weights is None:
-            return
-        delays = self._get_delays(network)
-        dynamics = self.build_dynamics_dict()
-        nmap = self._pyrates_node_map()
-        channels = {name: network_operator(dynamics[name], network)[1] for name in nmap}
-        for source, sending in nmap.items():
-            for target, receiving in nmap.items():
-                block = np.ix_(receiving["rows"], sending["rows"])
-                for sent, received in joined(channels[source][0], channels[target][1]):
-                    circuit.add_edges_from_matrix(
-                        source_var=f"{sending['op']}/{sent}",
-                        target_var=f"{receiving['op']}/{received}",
-                        source_nodes=sending["nodes"],
-                        target_nodes=receiving["nodes"],
-                        weight=weights[block],
-                        edge_attr=None if delays is None else {"delay": delays[block]},
-                        min_weight=0.0,
-                    )
-
-    def _get_delays(self, network):
-        """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
-        if not connections_delayed(network):
-            return None
-        if not network.states_delays() and not _holds_tract(getattr(network, "lengths_matrix", None)):
-            return None
-        return np.nan_to_num(self.experiment.network_delays())
-
-    def _node_prefix(self, label: str) -> str:
-        """What the name of a variable of the node *label* starts with in the outputs: nothing where it is the circuit's only node."""
-        return "" if sum(len(info["nodes"]) for info in self._pyrates_node_map().values()) == 1 else f"{label}_"
-
-    def _build_outputs(self) -> dict:
-        """The PyRates path of every state variable of every node, under the name its column has (`_node_prefix`); the state is all PyRates records, and `_compute_outputs` adds the model's algebraic outputs."""
-        return {
-            f"{self._node_prefix(label)}{name}": f"{label}/{info['op']}/{PYRATES_REPL.get(name, name)}"
-            for model, info in self._node_models()
-            for label in info["nodes"]
-            for name in model.state_variables
-        }
-
-    def _evaluation_times(self, n_steps: int, stages: list[float], adaptive: bool) -> np.ndarray:
-        """When each evaluation of the model stands on tvbo's clock, which opens the measured window at zero: those of a method whose *stages* stand that many steps after the start of theirs, or, for the *adaptive* solver, which interpolates between the steps, every step and the end of the last."""
-        window = integration_window(self.experiment)
-        starts = (np.arange(n_steps + adaptive) - window["n_transient"]) * window["dt"]
-        return np.add.outer(starts, np.multiply(stages, window["dt"])).ravel()
-
-    def _clock_inputs(self, times: np.ndarray) -> dict:
-        """*times* as the input of every operator that reads the time (`CLOCK`)."""
-        return {
-            f"{label}/{info['op']}/{CLOCK}": times
-            for model, info in self._node_models()
-            if time_dependent_equations(model)
-            for label in info["nodes"]
-        }
-
-    def _compute_outputs(self, result: pd.DataFrame, edges: list, inputs: dict, n_stages: int) -> pd.DataFrame:
-        """*result* with a column for each algebraic output of each node, evaluated from what the whole run records, its settle included: the states, and by them what the nodes send each other over the *edges* of the circuit, each its source, target, weight and delay in steps; the parameters; the time; and the *inputs*, of which each step holds *n_stages* rows. A delay that reaches back before the run reads the value the run opened on, as its delay line does.
-
-        An output that reads what the run does not record, a state the caller left out of the outputs or what a delayed edge brings from between two recorded samples, is NaN, with a warning.
-        """
-        from sympy import lambdify
-
-        window = integration_window(self.experiment)
-        steps = np.rint(result.index.to_numpy() / window["dt"]).astype(int)
-        time = (steps - window["n_transient"]) * window["dt"]
-        network = getattr(self.experiment, "network", None)
-        nodes, arriving = {}, {}
-        driven = {tuple(path.split("/")[::2]): series[steps * n_stages] for path, series in inputs.items()}
-        for model, info in self._node_models():
-            operator, _ = network_operator(model, network)
-            shared = {name: p.value for name, p in model.parameters.items() if p.value is not None}
-            own = node_parameter_arrays(network, model) if getattr(network, "nodes", None) else {}
-            for label, row in zip(info["nodes"], info["rows"], strict=True):
-                prefix = self._node_prefix(label)
-                states = {name: result[prefix + name].to_numpy() for name in model.state_variables if prefix + name in result}
-                stated = {**shared, **{name: values[row] for name, values in own.items()}}
-                fed = {name: driven.get((label, PYRATES_REPL.get(name, name)), value) for name, value in stated.items()}
-                nodes[label] = operator, {"t": time, **fed, **states}, set(model.coupling_inputs or {})
-        for source, target, weight, delay in edges:
-            label, _, variable = target.split("/")
-            arriving.setdefault((label, variable), []).append((*source.split("/")[::2], weight, delay))
-
-        @functools.cache
-        def value(label, name) -> tuple:
-            """The variable *name* of the node *label* over the window, and the names it reads that the run does not record."""
-            operator, known, received = nodes[label]
-            if name in known:
-                return known[name], ()
-            if name in operator.state_variables:
-                return np.nan, (name,)
-            stated = operator.derived_variables.get(name) or operator.derived_parameters.get(name)
-            if stated is not None:
-                scope = operator.get_symbolic_elements()
-                expression = inline_functions(parse_eq(stated.equation, local_dict=scope), function_bodies(operator))
-                read = sorted(expression.free_symbols, key=str)
-                values, unread = zip(*(value(label, str(symbol)) for symbol in read), strict=True) if read else ((), ())
-                unread = sum(unread, ())
-                return lambdify(read, expression, "numpy")(*values), (name,) if unread and name in received else unread
-            variable = PYRATES_REPL.get(name, name)
-            summed = driven.get((label, variable), 0.0)
-            for sender, sent, weight, delay in arriving.get((label, variable), []):
-                sent_values, unread = value(sender, _unrename_pyrates(sent))
-                left = np.maximum(steps - int(delay), 0)
-                if unread or not np.isin(left, steps).all():
-                    return np.nan, (name,)
-                summed = summed + weight * np.broadcast_to(sent_values, len(steps))[np.searchsorted(steps, left)]
-            return summed, ()
-
-        for label, (operator, *_) in nodes.items():
-            for output in operator.output or []:
-                if output in operator.derived_variables:
-                    values, unread = value(label, output)
-                    if unread:
-                        warnings.warn(
-                            f"output {output!r} of node {label!r} is NaN: it reads {', '.join(dict.fromkeys(unread))}, which this PyRates run does not record.",
-                            stacklevel=2,
-                        )
-                    result[self._node_prefix(label) + output] = np.broadcast_to(values, len(result))
-        return result
-
-    def _recording(self, result: pd.DataFrame) -> dict:
-        """*result*, PyRates' table of one column per node and variable, as a recording. PyRates samples before each step, so the first sample is the state the run opened on."""
-        places = {
-            f"{self._node_prefix(label)}{name}": (label, name)
-            for model, info in self._node_models()
-            for label in info["nodes"]
-            for name in [*model.state_variables, *model.derived_variables]
-        }
-        places = [places.get(column) or tuple(str(column).split("/")[::2]) for column in result.columns]
-        nodes = list(dict.fromkeys(node for node, _ in places))
-        variables = list(dict.fromkeys(name for _, name in places))
-        data = np.full((len(result), len(variables), len(nodes)), np.nan)
-        for column, (node, name) in enumerate(places):
-            data[:, variables.index(name), nodes.index(node)] = result.iloc[:, column]
-        return {"time": np.array(result.index), "data": data, "variables": variables, "nodes": nodes, "opening": 0.0}

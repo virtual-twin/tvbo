@@ -1074,7 +1074,7 @@ def test_pyrates_integrates_a_stored_delay_layer():
     run = _pyrates_run(_experiment(weights, steps * SPEED * DT, delay=other * DT))
 
     def by_length(delays):
-        return _pyrates_run(_experiment(weights, delays * SPEED * DT), matrix_edge_threshold=0)
+        return _pyrates_run(_experiment(weights, delays * SPEED * DT))
 
     assert np.abs(run - by_length(steps)).max() > 1e-3, "the run is the one of tract length over speed"
     np.testing.assert_allclose(run, by_length(other), rtol=0, atol=1e-12)

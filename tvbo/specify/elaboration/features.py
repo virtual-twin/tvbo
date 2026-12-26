@@ -159,8 +159,8 @@ def refuse_unsupported(experiment, backend: str, supports: Collection[str] | Non
     )
 
 
-def refuse_unoffered_method(experiment, backend: str, solver: str | None = None) -> None:
-    """Raise where *backend* does not integrate by the method *experiment* declares, or takes by the schema's default (`Backend.steps_by`), or by the *solver* a run asks for in its place: the one check the planner, a render and a run share. An experiment that writes its scheme out (`Integrator.states_own_scheme`) passes on a backend that steps by it, and a name no curated tool declares as a backend is not checked.
+def refuse_unoffered_method(experiment, backend: str) -> None:
+    """Raise where *backend* does not integrate by the method *experiment* declares, or takes by the schema's default (`Backend.steps_by`): the one check the planner, a render and a run share. An experiment that writes its scheme out (`Integrator.states_own_scheme`) passes on a backend that steps by it, and a name no curated tool declares as a backend is not checked.
 
     Raises:
         NotImplementedError: The backend steps by other methods than the one asked for.
@@ -172,14 +172,12 @@ def refuse_unoffered_method(experiment, backend: str, solver: str | None = None)
     if declared is None:
         return
     integration = getattr(experiment, "integration", None)
-    method = canonical_integration_method(solver or declared_integration(integration, "method"))
+    method = canonical_integration_method(declared_integration(integration, "method"))
     if declared.steps_by(method) or (
         integration and "DeclaredScheme" in declared.supports and integration.states_own_scheme()
     ):
         return
-    if solver:
-        stated = "the solver this run asks for"
-    elif getattr(integration, "method", None) and "method" in integration.model_fields_set:
+    if getattr(integration, "method", None) and "method" in integration.model_fields_set:
         stated = "the method this experiment declares"
     else:
         stated = "the method this experiment takes by default"

@@ -21,6 +21,12 @@ def _render_pyrates_yaml(exp, **kw) -> str:
     return exp.to_yaml(filepath=kw.get("filepath"), format="pyrates")
 
 
+def _render_pyrates(exp, **kw) -> str:
+    from tvbo.generate.backends.pyrates.adapter import PyRatesAdapter
+
+    return PyRatesAdapter(exp).render_code(**kw)
+
+
 def _render_openminds(exp, outputfile=None, results=None, **kw) -> str:
     import json
 
@@ -355,6 +361,7 @@ _BUILTINS = [
         aliases=("pde-fem", "pde-python"),
         language="python",
     ),
+    ExportFormat("pyrates", "PyRates Python", ".py", "text/x-python", _render_pyrates, language="python"),
     ExportFormat(
         "brian2",
         "Brian2 Python (spiking)",

@@ -7,11 +7,6 @@ Reuses the same ``Continuation`` schema as the BifurcationKit.jl backend, so ``e
 
 from __future__ import annotations
 
-import os
-import shutil
-import sys
-import tempfile
-import uuid
 import warnings
 from typing import TYPE_CHECKING
 
@@ -102,44 +97,33 @@ class PyRatesBifurcationAdapter(ContinuationAdapter):
         yaml_literal = '"""' + self._pyrates_yaml(model).replace("\\", "\\\\").replace('"""', '\\"\\"\\"') + '"""'
 
         code = f'''\
-import os, shutil, sys, tempfile, uuid
 from pycobi import ODESystem
-from pyrates import clear
-from pyrates.frontend import CircuitTemplate
+
+from tvbo.run.runtimes.pyrates import loaded
 
 # PyRates YAML of the model, as its Fortran backend compiles it
-yaml_content = {yaml_literal}
-tmpdir = tempfile.mkdtemp(prefix="tvbo_pyrates_bif_")
-pkg_name = f"_tvbo_prbif_{{uuid.uuid4().hex[:8]}}"
-pkg_path = os.path.join(tmpdir, pkg_name)
-os.makedirs(pkg_path, exist_ok=True)
-open(os.path.join(pkg_path, "__init__.py"), "w").close()
-with open(os.path.join(pkg_path, "model.yaml"), "w") as f:
-    f.write(yaml_content)
-sys.path.insert(0, tmpdir)
+CIRCUIT = {yaml_literal}
 
-# Load circuit
-circuit = CircuitTemplate.from_yaml(f"{{pkg_name}}.model.{model.name}_circuit")
+with loaded(CIRCUIT) as circuit:
+    # Generate Fortran + AUTO constants
+    circuit.get_run_func(
+        func_name="tvbo_rhs", file_name="tvbo_bif",
+        step_size=1e-4, auto=True, backend="fortran",
+        solver="scipy", vectorize=False, float_precision="float64",
+    )
 
-# Generate Fortran + AUTO constants
-circuit.get_run_func(
-    func_name="tvbo_rhs", file_name="tvbo_bif",
-    step_size=1e-4, auto=True, backend="fortran",
-    solver="scipy", vectorize=False, float_precision="float64",
-)
+    ode = ODESystem(eq_file="tvbo_bif", working_dir=None, init_cont=False)
 
-ode = ODESystem(eq_file="tvbo_bif", working_dir=None, init_cont=False)
+    # Initial-value run the parameter continuation starts on
+    t_sols, t_cont = ode.run(
+        {self._format_auto_kwargs(time_run)}
+    )
 
-# Initial-value run the parameter continuation starts on
-t_sols, t_cont = ode.run(
-    {self._format_auto_kwargs(time_run)}
-)
-
-# Continuation in {fp_name}, which PyRates calls {pyrates_fp_name}
-p_sols, p_cont = ode.run(
-    origin=t_cont, starting_point="{start_label}", name="param",
-    {self._format_auto_kwargs(auto_kwargs)}
-)
+    # Continuation in {fp_name}, which PyRates calls {pyrates_fp_name}
+    p_sols, p_cont = ode.run(
+        origin=t_cont, starting_point="{start_label}", name="param",
+        {self._format_auto_kwargs(auto_kwargs)}
+    )
 
 # Plot bifurcation diagram
 import matplotlib.pyplot as plt
@@ -153,13 +137,6 @@ for ax, (sv, source) in zip(axes, {states!r}.items()):
     ax.set_title(f"Bifurcation: {{sv}} vs {fp_name}")
 plt.tight_layout()
 plt.show()
-
-# Cleanup
-clear(circuit)
-shutil.rmtree(tmpdir, ignore_errors=True)
-for f in ["tvbo_bif.f90", "c.ivp"]:
-    if os.path.exists(f):
-        os.remove(f)
 '''
         return code
 
@@ -167,19 +144,15 @@ for f in ["tvbo_bif.f90", "c.ivp"]:
 
     def run_one(self, model, cont, name, **kwargs) -> BifurcationResult:
         """Continue *cont* on *model* through PyRates and PyCoBi, with the periodic-orbit and codim-2 branches it declares."""
-        from pyrates import clear
-
         from tvbo.run.analysis.bifurcation import BifurcationResult
+        from tvbo.run.runtimes.pyrates import loaded
 
         # Resolve free parameter
         fp_name, p_min, p_max = self.free_parameter(cont, model)
         names = pyrates_names(model, fortran=True)
         free = (names[fp_name], p_min, p_max)
 
-        # Build circuit from TVBO model
-        circuit, tmpdir, pkg_name = self._load_circuit(model)
-
-        try:
+        with loaded(self._pyrates_yaml(model)) as circuit:
             # Generate Fortran + AUTO constants
             eq_file = "tvbo_bif"
             circuit.get_run_func(
@@ -210,26 +183,9 @@ for f in ["tvbo_bif.f90", "c.ivp"]:
                 else:
                     cycles += self._run_branch(ode, run, branch, cont, free)
 
-            result = BifurcationResult.from_auto(
+            return BifurcationResult.from_auto(
                 run, model=model, ICS=fp_name, names=names, periodic_orbits=cycles, codim2_curves=curves, ode=ode
             )
-
-        finally:
-            clear(circuit)
-            # Cleanup temp package (but not working dir — AUTO needs it during run)
-            if tmpdir in sys.path:
-                sys.path.remove(tmpdir)
-            modules_to_remove = [k for k in sys.modules if k.startswith(pkg_name)]
-            for mod in modules_to_remove:
-                del sys.modules[mod]
-            shutil.rmtree(tmpdir, ignore_errors=True)
-
-            # Cleanup AUTO-07p generated files
-            for f in [f"{eq_file}.f90", "c.ivp"]:
-                if os.path.exists(f):
-                    os.remove(f)
-
-        return result
 
     def _run_from(self, ode, run, branch, kind, index, **constants) -> list:
         """The ``(point, run)`` of each point of the kind *kind* that *index* selects on the parameter *run*, by AUTO's label of it, continued from there with *constants*; a start AUTO cannot continue is warned about and left out."""
@@ -282,34 +238,6 @@ for f in ["tvbo_bif.f90", "c.ivp"]:
         from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
 
         return to_pyrates_yaml_string(model, fortran=True, seed=None)
-
-    def _load_circuit(self, model):
-        """Load a PyRates CircuitTemplate from a TVBO Dynamics model."""
-        from pyrates.frontend import CircuitTemplate
-
-        from tvbo.generate.backends.pyrates.adapter import _patch_pyrates_networkx_backend
-
-        # PyRates threads a ``backend`` kwarg into ComputeGraph that networkx >= 3.4's dispatch decorator intercepts; apply the shared dispatch patch (same one the main PyRates adapter uses) before the circuit is built and compiled.
-        _patch_pyrates_networkx_backend()
-
-        yaml_content = self._pyrates_yaml(model)
-
-        tmpdir = tempfile.mkdtemp(prefix="tvbo_pyrates_bif_")
-        pkg_name = f"_tvbo_prbif_{uuid.uuid4().hex[:8]}"
-        pkg_path = os.path.join(tmpdir, pkg_name)
-        os.makedirs(pkg_path, exist_ok=True)
-        open(os.path.join(pkg_path, "__init__.py"), "w").close()
-
-        yaml_path = os.path.join(pkg_path, "model.yaml")
-        with open(yaml_path, "w") as f:
-            f.write(yaml_content)
-
-        sys.path.insert(0, tmpdir)
-
-        model_name = getattr(model, "name", None) or "tvbo_model"
-        circuit_name = f"{model_name}_circuit"
-        circuit = CircuitTemplate.from_yaml(f"{pkg_name}.model.{circuit_name}")
-        return circuit, tmpdir, pkg_name
 
     def _cont_to_auto_kwargs(self, cont, icp_name, p_min, p_max, parent=None, *, bothside) -> dict:
         """The PyCoBi keywords of an equilibrium run of *cont* in the parameter PyRates calls *icp_name*, between *p_min* and *p_max*: AUTO-07p's constants as both AUTO backends set them (`ContinuationAdapter.auto_constants`), *parent*'s where *cont* leaves a setting unset, in both directions where *bothside*."""

@@ -10,6 +10,7 @@ subtitle: "Bidirectional interoperability with PyRates dynamical systems toolbox
 | Direction | Method | Use Case |
 |-----------|--------|----------|
 | **TVBO → PyRates** | `model.to_yaml(format="pyrates")` | Use PyRates analysis tools |
+| **TVBO → script** | `exp.render("pyrates")` | Run the experiment on PyRates as a script of its own |
 | **PyRates → TVBO** | `Dynamics.from_pyrates()` | Use TVBO simulation/export |
 
 ## Tutorials

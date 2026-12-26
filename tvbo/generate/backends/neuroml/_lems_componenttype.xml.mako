@@ -1,9 +1,9 @@
 ## -*- coding: utf-8 -*-
 <%doc>
-Shared fragment: LEMS ComponentType + Coupling + Component instances
-=====================================================================
-Single source of truth for the dynamics ComponentType, Coupling ComponentType,
-and their default Component instances.  Included by both the monolithic
+Shared fragment: LEMS ComponentType + Component instance
+=========================================================
+Single source of truth for the dynamics ComponentType and its default
+Component instance.  Included by both the monolithic
 template (tvbo-neuroml-lems.xml.mako) and the standalone dynamics template
 (tvbo-neuroml-dynamics.xml.mako).
 
@@ -214,23 +214,6 @@ All template variables are injected by the calling template's render context
 
   </ComponentType>
 
-% if n_nodes > 1:
-  <!-- ════════════════════════════════════════════════════════════════
-       Coupling ComponentType
-       Provides the pre/post expressions and the coupling's parameters. The DerivedVariable ${coupling_output_name} is the coupling input consumed by the dynamics ComponentType's coupling_inputs.
-       ════════════════════════════════════════════════════════════════ -->
-  <ComponentType name="Coupling">
-% for pname, p in coupling_params.items():
-    <Parameter name="${str(pname)}" dimension="${_dim(getattr(p, 'unit', None))}"/>
-% endfor
-    <Dynamics>
-      <DerivedVariable name="pre"  dimension="none" value="${lems_expr(coupling_pre_rhs)}"/>
-      <DerivedVariable name="gx"   dimension="none" value="pre"/>
-      <DerivedVariable name="post" dimension="none" value="${lems_expr(coupling_post_rhs)}"/>
-      <DerivedVariable name="${coupling_output_name}" dimension="none" value="post"/>
-    </Dynamics>
-  </ComponentType>
-% endif
 
   <!-- ════════════════════════════════════════════════════════════════
        Component instances (default parameter values)
@@ -255,10 +238,3 @@ All template variables are injected by the calling template's render context
 % endfor
 />
 
-% if n_nodes > 1:
-  <Component id="coupling" type="Coupling"\
-% for pname, p in coupling_params.items():
- ${str(pname)}="${getattr(p, 'value', 0)}"\
-% endfor
-/>
-% endif

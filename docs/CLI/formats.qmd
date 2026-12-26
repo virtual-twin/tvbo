@@ -38,6 +38,7 @@ The following ship with `tvbo` (the registry is populated at first import of `tv
 | `tvboptim` | `.py` | tvboptim Python script (runnable) | alias: `tvb-optim` |
 | `jax` | `.py` | JAX Python script (runnable) | alias: `autodiff` |
 | `pde` | `.py` | PDE-FEM Python script (runnable) | aliases: `pde-fem`, `pde-python` |
+| `pyrates` | `.py` | PyRates Python script (runnable) | |
 | `brian2` | `.py` | Brian2 Python script (spiking) | alias: `brian` |
 | `julia` | `.jl` | DifferentialEquations.jl script | aliases: `diffeq`, `differentialequations` |
 | `networkdynamics` | `.jl` | NetworkDynamics.jl script | aliases: `nd`, `networkdynamics.jl` |

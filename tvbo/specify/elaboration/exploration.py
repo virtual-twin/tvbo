@@ -248,6 +248,13 @@ def model_names(model) -> set[str]:
     }
 
 
+def swept_output(exploration) -> str | None:
+    """The one variable the ``observable`` of *exploration* names, which each cell is reduced to; None where it names none, so a cell keeps every variable."""
+    observable = getattr(exploration, "observable", None)
+    named = (getattr(observable, key, None) for key in ("output", "function", "name"))
+    return next((str(name) for name in named if name), None)
+
+
 def cell_values(axis) -> list:
     """The value of each cell along *axis*: those it lists (``explored_values``), else the numbers its ``domain`` spans, none where it states neither."""
     return list(getattr(axis, "explored_values", None) or []) or list(domain_values(axis))

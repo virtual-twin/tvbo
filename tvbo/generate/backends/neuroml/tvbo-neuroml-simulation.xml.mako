@@ -25,13 +25,8 @@ All other template variables from tvbo.generate.backends.neuroml.adapter.build_l
   <Simulation id="${sim_id}" length="${length}${time_scale}" step="${dt}${time_scale}" target="net">
 
     <OutputFile id="of1" fileName="results/${dyn_id}.dat">
-<%
-  n_out = min(n_nodes, max_output_nodes)
-%>\
 % for sv_name in svs:
-% for node_idx in range(n_out):
-      <OutputColumn id="${sv_name}_${node_idx}" quantity="pop0[${node_idx}]/${sv_name}"/>
-% endfor
+      <OutputColumn id="${sv_name}_0" quantity="pop0[0]/${sv_name}"/>
 % endfor
     </OutputFile>
 

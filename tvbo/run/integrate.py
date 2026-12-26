@@ -34,13 +34,10 @@ def record(experiment) -> dict:
 
 
 def record_explorations(experiment, duration=None, dt=None) -> dict:
-    """The declared explorations of *experiment* on tvbo's own integrator: each cell is `record` at that cell's values, for *duration* in steps of *dt* where they are given."""
+    """The declared explorations of *experiment* on tvbo's own integrator, as recorded: each cell is `record` at that cell's values, for *duration* in steps of *dt* where they are given."""
     from itertools import product
 
-    from tvbo.run.results.build import simulation_result
-    from tvbo.run.results.types import ExplorationResult
-    from tvbo.specify.elaboration.exploration import cell_values
-    from tvbo.specify.pytree import Bunch
+    from tvbo.specify.elaboration.exploration import cell_values, swept_output
     from tvbo.specify.records import as_list, keyed_items
 
     results = {}
@@ -51,11 +48,6 @@ def record_explorations(experiment, duration=None, dt=None) -> dict:
             raise ValueError(
                 f"exploration {name!r} states no points along {', '.join(empty)}: give `explored_values` or a `domain`."
             )
-        observable = getattr(exploration, "observable", None)
-        output = next(
-            (str(value) for key in ("output", "function", "name") if (value := getattr(observable, key, None))), None
-        )
-        outputs = [output or next(iter(experiment.dynamics.state_variables))]
         cell = experiment.copy()
         cell.integration.duration = duration or cell.integration.duration
         cell.integration.step_size = dt or cell.integration.step_size
@@ -66,24 +58,16 @@ def record_explorations(experiment, duration=None, dt=None) -> dict:
                 f"tvbo's own integrator sweeps the parameters of the model, and exploration {name!r} varies {', '.join(foreign)}. Run it on tvboptim."
             )
         swept = [parameters[key] for key in names]
-        courses = []
+        cells = []
         for values in product(*points):
             for parameter, value in zip(swept, values, strict=True):
                 parameter.value = float(value)
-            courses.append(simulation_result(record(cell), cell).data.sel(variable=outputs))
-        results[str(name)] = ExplorationResult(
-            name=str(name),
-            axes=[
-                Bunch(name=str(axis.parameter), explored_values=np.asarray(values), n=len(values))
-                for axis, values in zip(axes, points, strict=True)
-            ],
-            results=np.stack(courses),
-            observable=", ".join(outputs),
-            dt=cell.integration.step_size,
-            output_names=outputs,
-            dims=courses[0].dims,
-            nodes=courses[0].indexes.get("node"),
-        )
+            cells.append(record(cell))
+        results[str(name)] = {
+            "axes": {str(axis.parameter): values for axis, values in zip(axes, points, strict=True)},
+            "cells": cells,
+            "observable": swept_output(exploration),
+        }
     return results
 
 

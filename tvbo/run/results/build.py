@@ -66,7 +66,9 @@ def experiment_result(recorded: Mapping, experiment=None) -> ExperimentResult:
         names = [] if held is None or "variable" not in held.coords else held.coords["variable"].values.tolist()
         sections["integration"]._units = {name: units[name] for name in names if units.get(name)}
     if "explorations" in sections:
-        sections["explorations"] = Bunch({name: _exploration(name, sweep) for name, sweep in sections["explorations"].items()})
+        sections["explorations"] = Bunch(
+            {name: _exploration(name, sweep, experiment) for name, sweep in sections["explorations"].items()}
+        )
     extras = {name: value for name, value in recorded.items() if name not in sections and name not in _TRAJECTORY}
     if "edge_data" in recorded:
         measured = sections["integration"].data
@@ -117,10 +119,26 @@ def _node_labels(experiment) -> list | None:
     return getattr(getattr(experiment, "network", None), "node_labels", None) or None
 
 
-def _exploration(name: str, sweep) -> ExplorationResult:
-    """The exploration *sweep*, as recorded: the result itself, or its keywords."""
+def _exploration(name: str, sweep, experiment) -> ExplorationResult:
+    """The exploration *sweep*, as recorded: the result itself, or its keywords, with the ``results`` themselves or the recording of each of its ``cells``, of which its ``observable`` names the one variable to keep."""
     if isinstance(sweep, ExplorationResult):
         return sweep
+    if "cells" in sweep:
+        cells = [simulation_result(cell, experiment).data for cell in sweep["cells"]]
+        course = cells[0]
+        if observed := sweep.get("observable"):
+            held = course.coords["variable"].values.tolist()
+            if observed not in held:
+                raise ValueError(f"exploration {name!r} observes {observed!r}, and a run records {', '.join(held)} alone.")
+            cells = [cell.sel(variable=[observed]) for cell in cells]
+            course = cells[0]
+        sweep = {key: value for key, value in sweep.items() if key != "cells"} | {
+            "results": np.stack([cell.values for cell in cells]),
+            "dims": course.dims,
+            "times": course.time.values,
+            "output_names": course.coords["variable"].values.tolist(),
+            "nodes": course.indexes.get("node"),
+        }
     axes = [Bunch(name=axis, explored_values=np.asarray(values), n=len(values)) for axis, values in sweep["axes"].items()]
     return ExplorationResult(**{**sweep, "name": name, "axes": axes})
 

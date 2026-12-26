@@ -191,7 +191,7 @@ def test_a_parameter_no_expression_reads_is_refused_on_run_when_put_on_the_netwo
     """A coupling with an unread ``G`` put on the network once the experiment is built is refused when the experiment runs, on the pure-Python runner as on tvboptim."""
     exp = put_after(coupling_spec(source, None, parameter("G", 2.0)))
     with pytest.raises(ValueError, match=REFUSAL.format("'G'")):
-        exp.run(backend, quiet=True)
+        exp.run(backend)
 
 
 def start(name: str, rhs: str) -> dict:
@@ -448,69 +448,6 @@ def test_the_python_backend_runs_the_default_post_expression(when):
     spec = coupling_spec("x", None, parameter("K", 2.0, SCALING))
     exp = experiment(spec) if when == "declared" else put_after(spec)
     assert effective_factor(exp.run("python")) == pytest.approx(2.0, rel=1e-6)
-
-
-def lems_coupling(coupling: dict, key: str = NAME, after: bool = False) -> tuple[str, str, str]:
-    """The post-expression `build_lems_context` hands the LEMS templates for *coupling* on two Linear nodes counted rather than listed, the network form the LEMS Coupling ComponentType is emitted for, then the ``gx`` and ``post`` that ComponentType renders; with *after*, the coupling is put on the network once the experiment is built."""
-    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context
-
-    network = {"number_of_nodes": 2, "coupling": {key: coupling_spec("x_j", "gx", name=key) if after else coupling}}
-    exp = SimulationExperiment(
-        dynamics={"iri": "tvbo:Linear"}, network=network, integration={"method": "Euler", "step_size": STEP, "duration": 1.0}
-    )
-    if after:
-        exp.network.coupling[key] = Coupling(**coupling)
-    context = build_lems_context(exp)["coupling_post_rhs"]
-    code = NeuroMLAdapter(exp).render_code()
-    assert "global_coupling" not in code
-    found = dict(re.findall(r'<DerivedVariable name="(gx|post)"\s+dimension="none" value="([^"]+)"/>', code))
-    return context, found["gx"], found["post"]
-
-
-@pytest.mark.parametrize(
-    "coupling, key, after, post",
-    [
-        (coupling_spec("x_j", None, parameter("K", 2.0, SCALING)), NAME, False, ("K * gx", "K*gx")),
-        (coupling_spec("x_j", None, parameter("K", 2.0, SCALING)), NAME, True, ("K * gx", "K*gx")),
-        ({"iri": "tvbo:Linear", "delayed": False}, "Linear", False, ("a*gx + b", "b + a*gx")),
-    ],
-    ids=["declared", "put on the network after construction", "curated Linear"],
-)
-def test_the_lems_coupling_applies_the_declared_scaling_once(coupling, key, after, post):
-    """The LEMS Coupling ComponentType sums without a factor of its own and applies the post-expression, so the declared scaling acts once."""
-    declared, rendered = post
-    assert lems_coupling(coupling, key, after) == (declared, "pre", rendered)
-
-
-@pytest.mark.parametrize("events, unread", [(None, "'G'"), (trip("all_edges"), None)], ids=["unread", "read by an edge event"])
-def test_the_lems_context_refuses_what_nothing_reads_and_counts_an_edge_event(events, unread):
-    """`build_lems_context` fills the coupling with the names the experiment's edge events read: a coupling put on the network after construction with an unread ``G`` is refused there, and a ``limit`` an edge event reads is not."""
-    from tvbo.generate.backends.neuroml.adapter import build_lems_context
-
-    exp = experiment(coupling_spec("x_j", "gx"), events=events)
-    exp.network.coupling[NAME] = Coupling(**coupling_spec("x_j", "gx", parameter("G" if unread else "limit", 2.0)))
-    if unread:
-        with pytest.raises(ValueError, match=REFUSAL.format(unread)):
-            build_lems_context(exp)
-    else:
-        assert build_lems_context(exp)["coupling_post_rhs"] == "gx"
-
-
-def test_the_lems_context_refuses_a_post_expression_written_by_branches_alone():
-    """The LEMS Coupling ComponentType takes one expression for ``post``, so a post-expression declared only by branches is refused, naming the coupling, rather than rendered as ``None``."""
-    from tvbo.generate.backends.neuroml.adapter import build_lems_context
-
-    spec = coupling_spec("x_j", None, parameter("K", 2.0, SCALING))
-    spec["post_expression"] = {
-        "conditionals": [{"condition": "gx > 0", "expression": "K * gx"}, {"condition": "True", "expression": "0"}]
-    }
-    exp = SimulationExperiment(
-        dynamics={"iri": "tvbo:Linear"},
-        network={"number_of_nodes": 2, "coupling": {NAME: spec}},
-        integration={"method": "Euler", "step_size": STEP, "duration": 1.0},
-    )
-    with pytest.raises(NotImplementedError, match=r"FactorCoupling.*by branches alone"):
-        build_lems_context(exp)
 
 
 def test_a_list_pre_expression_into_one_input_without_recombination_is_refused():
