@@ -10,6 +10,7 @@ import inspect
 import logging
 import os
 import re
+import warnings
 from collections import Counter
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
@@ -31,6 +32,7 @@ from tvbo.data.matrix_io import _slot
 from tvbo.log import ensure_configured
 from tvbo.utils import Bunch, as_list, edge_label, initial_value, keyed_items, network_couplings, traverse_metadata
 from tvbo.utils.source import constructing_as_written, current_source_file
+from tvbo.utils.units import DEFAULT_TIME_UNIT, time_unit_of
 
 _cfg_jax()
 
@@ -91,6 +93,17 @@ def _fill_network_couplings(network):
         coup.filled()
 
 
+def default_coupling():
+    """The coupling a network gets that needs one and names none, filled in, because backends need its expressions and parameters at codegen time and not just its name."""
+    return _dm().Coupling(iri="tvbo:Linear").enrich()
+
+
+def is_default_coupling(coupling) -> bool:
+    """Whether *coupling* computes what `default_coupling` does, beside the slots `configure` resolves from the model and the network."""
+    resolved = {"incoming_states", "local_states", "delayed"}
+    return coupling.model_dump(exclude=resolved) == default_coupling().model_dump(exclude=resolved)
+
+
 def _resolve_coupling(experiment):
     """Give a network that needs a coupling one, and tell each coupling what it reads.
 
@@ -106,8 +119,7 @@ def _resolve_coupling(experiment):
         return
 
     if getattr(dyn, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        # Backends need the expressions and parameters at codegen time, not just the name.
-        network.coupling["Linear"] = _dm().Coupling(iri="tvbo:Linear").enrich()
+        network.coupling["Linear"] = default_coupling()
 
     if dyn:
         cvars = [str(sv.name) for sv in dyn.state_variables.values() if getattr(sv, "coupling_variable", False)]
@@ -116,6 +128,20 @@ def _resolve_coupling(experiment):
                 if not getattr(coup, "incoming_states", None) and not getattr(coup, "local_states", None):
                     coup.incoming_states = list(cvars)
 
+
+RUN_ONLY_SLOTS = ("step_size", "time_unit", "transient_time", "noise", "noise_draw", "state_wise_sigma", "block_size")
+"""The slots of an integration a fit takes from the experiment, whose step its observations, its settling window and its delay history are counted in, and so refuses to state otherwise."""
+
+FIT_INTEGRATION_SLOTS = (
+    "method",
+    "abs_tol",
+    "rel_tol",
+    "duration",
+    "differentiation",
+    "coupling_evaluation",
+    *RUN_ONLY_SLOTS,
+)
+"""The slots a fit's own integration takes from the experiment's where it does not state them."""
 
 NAMED_COLLECTIONS = {"events": "event", "observations": "observation", "functions": "function"}
 """Keyed slots whose key is a name — one the rest of the spec addresses and codegen emits.
@@ -411,6 +437,61 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         self._validate_trajectory_observations()
         self._validate_optimization_losses()
         self._validate_fit_controls()
+
+    def fit_integration(self, fit):
+        """The integration of *fit*'s own solves: the slots its ``integration`` states, and this experiment's for the others. None where it states no integration, so it runs the experiment's. A slot written as null is not stated, and values are compared as a backend reads them, a method by its canonical name and a clock as the unit it resolves to.
+
+        A record an earlier tvbo saved spells out every slot, a default nobody stated among them. Where the experiment differs, a slot of `RUN_ONLY_SLOTS` held at the schema's default is taken from the experiment, and in a record that holds one, any other slot at its default takes effect; each is named in a warning. A clock is no such sign, since a recipe states its unit whether or not it is the default.
+
+        Raises:
+            NotImplementedError: it states a slot of `RUN_ONLY_SLOTS` at a value of its own, which a fit does not read.
+        """
+        from tvbo.adapters.base import BaseAdapter
+
+        own = fit.integration
+        if not own:
+            return None
+
+        def resolved(integration, clock) -> dict:
+            values = {slot: BaseAdapter.declared_integration(integration, slot) for slot in FIT_INTEGRATION_SLOTS}
+            values |= {slot: value.model_dump() for slot, value in values.items() if hasattr(value, "model_dump")}
+            return values | {
+                "method": BaseAdapter.canonical_integration_method(values["method"]),
+                "time_unit": time_unit_of(integration, default=clock),
+            }
+
+        mine, run = resolved(own, self._clock()), resolved(self.integration, self._clock())
+        default = resolved(_dm().Integrator(), DEFAULT_TIME_UNIT)
+        stated = {slot for slot in FIT_INTEGRATION_SLOTS if slot in own.model_fields_set and getattr(own, slot) is not None}
+        defaults = {slot for slot in stated if mine[slot] == default[slot]}
+        differing = [
+            slot for slot in FIT_INTEGRATION_SLOTS if mine[slot] != run[slot] and (slot in stated or slot == "time_unit")
+        ]
+        run_only = [slot for slot in differing if slot in RUN_ONLY_SLOTS]
+        unread = [slot for slot in run_only if mine[slot] != default[slot]]
+        if unread:
+            raise NotImplementedError(
+                f"optimization {fit.name!r} states its own {', '.join(unread)}, which a fit takes from the experiment's integration. State it there, or leave it out of the fit."
+            )
+        if run_only:
+            warnings.warn(
+                f"optimization {fit.name!r} takes {', '.join(run_only)} from the experiment's integration, and not the schema's default its record holds.",
+                stacklevel=2,
+            )
+        kept = [slot for slot in differing if slot in defaults and slot not in RUN_ONLY_SLOTS]
+        if kept and defaults & set(RUN_ONLY_SLOTS) - {"time_unit"}:
+            warnings.warn(
+                f"optimization {fit.name!r} integrates by the schema's default for {', '.join(kept)}, which its record holds, and not by the experiment's. An earlier tvbo wrote every default into a saved fit: leave out what the fit does not state.",
+                stacklevel=2,
+            )
+        return own.model_copy(
+            update={
+                slot: BaseAdapter.declared_integration(self.integration, slot)
+                for slot in FIT_INTEGRATION_SLOTS
+                if slot not in stated or slot in run_only
+            }
+            | {"time_unit": run["time_unit"]}
+        )
 
     @classmethod
     def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
@@ -1774,8 +1855,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return result
 
     def _backend(self, format=None) -> str:
-        """The backend a run uses: *format*, else the experiment's declared ``execution.backend``, else tvboptim."""
-        return format or getattr(getattr(self, "execution", None), "backend", None) or "tvboptim"
+        """The backend a run uses (`tvbo.run.backends.effective_backend`), an alias under its canonical name."""
+        from tvbo.run.backends import backend_name, effective_backend
+
+        return backend_name(effective_backend(self, format))
 
     def _declares_x64(self) -> bool:
         """Whether a run computes in 64 bits: its ``execution.precision`` is ``float64`` or unset, the schema's default."""
@@ -1824,6 +1907,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
         from tvbo import export as _export
         from tvbo.multiscale import lower
+        from tvbo.run.backends import refuse_unoffered_method
         from tvbo.run.cells import refuse_unexpanded_run_cells
 
         lower(self)
@@ -1832,6 +1916,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         _export.refuse_unapplied_model_events(self, format)
         _export.refuse_unhonoured_timing(self, format)
         _export.refuse_undrawn_noise(self, format)
+        refuse_unoffered_method(self, format, kwargs.get("solver"))
         refuse_unexpanded_run_cells(self)
         _export.refuse_code_in_record(self, format)
 
@@ -2535,8 +2620,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
     def _clock(self) -> str:
         """The time unit this experiment integrates in: the integration's, else the experiment's, else ms (`time_unit_of`)."""
-        from tvbo.utils.units import time_unit_of
-
         return time_unit_of(getattr(self, "integration", None), self)
 
     def network_delays(self):

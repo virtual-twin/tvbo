@@ -119,11 +119,10 @@ def test_the_cells_of_a_sweep_left_partly_to_the_backend_are_gathered_after_ever
     nf = (_kit(tmp_path, "Kuramoto.omega") / "main.nf").read_text()
     gather = _process(nf, f"{RUN}_gather")
     cells = " ".join(f"derivatives/tvbo/200/omega={v}/{STEM}.h5" for v in ("0.05", "0.06", "0.07"))
-    assert f"printf '%s\\\\n' {cells} > \"\\$task_dir/parts.txt\"" in gather
+    listing = f"derivatives/tvbo/200/{STEM}.h5.parts"
+    assert f"printf '%s\\\\n' {cells} > {listing}\n" in gather and f"    rm {listing}\n" in gather
     finalize = _command(gather, "tvbo workflow finalize")
-    assert finalize.startswith(
-        'tvbo workflow finalize --parts-from "\\$task_dir/parts.txt" \\\\\n        -o derivatives/tvbo/200 \\\\'
-    )
+    assert f"--parts-from {listing} \\\\\n        -o derivatives/tvbo/200\n" in finalize
     assert f"--stem {STEM} \\\\" in finalize
     assert _call(nf, f"{RUN}_gather") == f"{RUN}.out.done.map {{ done -> done.toString() }}.collect(sort: true)"
 
@@ -160,6 +159,46 @@ def test_a_task_runs_again_on_resume_once_a_file_it_reads_changed(tmp_path: Path
     )
     assert r.exit_code == 0, r.output
     assert reads((tmp_path / "kit" / "main.nf").read_text()) != first
+
+
+@pytest.mark.parametrize(
+    ("held", "readers"),
+    [
+        ("code/helper.py", {"s_exp_1", "ana_fit"}),
+        ("data/set/sub-01/sc.tsv", {"s_exp_1", "ana_fit"}),
+        ("constants/w.h5", {"s_exp_1", "ana_fit"}),
+        ("results/ana-grid_result.h5", {"s_exp_1", "ana_fit"}),
+        ("scripts/1.py", {"s_exp_1"}),
+        ("code/__pycache__/helper.pyc", set()),
+        ("constants/bound.0123456789abcdef.h5", set()),
+        ("results/ana-fit_result.h5", set()),
+    ],
+)
+def test_a_task_runs_again_once_the_content_of_a_file_it_reads_changed(tmp_path: Path, held, readers):
+    """The frozen spec names a module, a dataset, an array, a script and a staged table and not their content, so the digest covers each file itself; what a run leaves in the kit, bytecode, an array named by its content and the containers its own rules write, changes no task."""
+    table = {"rule_name": None, "output": "ana-grid_result.h5"}
+    reading = {"axes": [], "analyses": [table["output"]]}
+    fit = {
+        "rule_name": "ana_fit",
+        "output": "ana-fit_result.h5",
+        "experiments": [],
+        "block": {},
+        "reads_transform": False,
+    } | reading
+    plan = _rule("1", scripts_relpath="scripts/1.py", code_source="spec") | reading
+
+    def digests() -> dict[str, str]:
+        found = processes([plan], {"fit": fit}, {"grid": table, "fit": fit}, [], "spec/study.yaml", [], True, tmp_path)
+        return {p["name"]: next(line for line in p["script"] if line.startswith(": reads")) for p in found}
+
+    (tmp_path / held).parent.mkdir(parents=True)
+    before = digests()
+    (tmp_path / held).write_text("one")
+    first = digests()
+    (tmp_path / held).write_text("two")
+    second = digests()
+    assert {name for name in second if second[name] != first[name]} == readers
+    assert {name for name in first if first[name] != before[name]} == readers
 
 
 def test_the_code_source_a_nextflow_kit_defaults_to_is_chosen_when_it_is_emitted(tmp_path: Path):
@@ -272,7 +311,7 @@ def test_an_analysis_fanning_an_axis_runs_a_task_per_cell_and_a_gather_its_reade
     assert _call(nf, "KitTiers_ana_scaled").startswith("channel.of('0.5', '2.0'), ")
     gather = _process(nf, "KitTiers_ana_scaled_gather")
     parts = " ".join(f"derivatives/tvbo/ana-scaled_cells/factor={v}/ana-scaled_result.h5" for v in ("0.5", "2.0"))
-    assert parts in gather and '--parts-from "\\$task_dir/parts.txt"' in gather
+    assert parts in gather and "--parts-from derivatives/tvbo/ana-scaled_result.h5.parts" in gather
     assert (
         _call(nf, "KitTiers_ana_report")
         == "KitTiers_ana_scaled_gather.out.done.map { done -> done.toString() }.collect(sort: true)"

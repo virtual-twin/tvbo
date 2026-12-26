@@ -27,7 +27,7 @@ EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
 
 def test_backends_match_ontology_keys():
     keys = {b.name for b in list_backends()}
-    assert keys == {"jax", "tvb", "pyrates", "tvboptim", "networkdynamics", "bifurcationkit", "numpy", "brian2"}
+    assert keys == {"jax", "tvb", "pyrates", "tvboptim", "networkdynamics", "bifurcationkit", "python", "brian2", "neuroml"}
 
 
 def test_jax_vectorizes_parameters_and_seeds():

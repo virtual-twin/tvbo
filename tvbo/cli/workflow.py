@@ -1045,6 +1045,7 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "scripts").mkdir(exist_ok=True)
     (out_dir / "spec").mkdir(exist_ok=True)
+    _write_study_name(out_dir, experiment, plan.source_spec)
 
     spec_dir = out_dir / "spec"
     spec_path = spec_dir / f"{plan.experiment_key}.yaml"
@@ -1558,6 +1559,7 @@ def _study_kit(
     out_dir = output or _kits_root(spec) / str(study_key) / engine
     if not stdout:
         out_dir.mkdir(parents=True, exist_ok=True)
+        _write_study_name(out_dir, experiments[0], spec)
     stamps = {} if stdout else _spec_stamps(out_dir)
     parsed = _parse_overrides(override)
     # Run modifiers rather than workflow-block fields, so they leave the overrides before any plan or freeze reads them.
@@ -2126,6 +2128,13 @@ def _write_plan_revision(out_dir: Path, source: Path | None) -> None:
 
     revision = _study_run.followed_revision(source, _study_run.provenance_root(str(source), None)) if source else None
     (out_dir / REVISION_FILE).write_text(f"{revision or ''}\n", encoding="utf-8")
+
+
+def _write_study_name(out_dir: Path, experiment, spec: str) -> None:
+    """Write the name *experiment*, one the kit at *out_dir* was written for from *spec*, is recorded under into the kit, for its runs to be recorded under it too (:func:`tvbo.run.study.study_id`)."""
+    from tvbo.data.provenance import STUDY_FILE
+
+    (out_dir / STUDY_FILE).write_text(f"{_study_run.study_id(experiment, spec)}\n", encoding="utf-8")
 
 
 def _finalize_kit(out_dir: Path, *, pack: bool, source: Path | None = None) -> Path:

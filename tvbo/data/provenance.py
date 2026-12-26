@@ -76,7 +76,7 @@ def experiment_digest(experiment) -> str:
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
     """The versions this run actually imported, read from the interpreter rather than from a lockfile.
 
-    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed.
+    A pinned requirement is what was asked for; what ran is the version the loaded module states, and what ``importlib.metadata`` reports for a package that is not loaded or states none, since the metadata of an editable install keeps the version it was installed at. That is the claim a provenance record has to be able to make. The packages the study declares (its ``environment`` and those of its analyses and experiments) are recorded alongside the framework's, so every package the study declared it needs can be compared against the one that was installed. AUTO-07p is a source tree and no Python distribution, so a run that loaded it records the commit of that tree (:func:`auto_revision`).
     """
     from importlib.metadata import PackageNotFoundError, version
 
@@ -87,6 +87,8 @@ def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
         except PackageNotFoundError:
             continue
         found.append(datamodel.SoftwareRequirement(name=name, version=str(stated)))
+    if "auto" in sys.modules and (revision := auto_revision()):
+        found.append(datamodel.SoftwareRequirement(name="AUTO-07p", version=revision))
     return found
 
 
@@ -110,6 +112,14 @@ def _environment(label: str, declared=()) -> datamodel.SoftwareEnvironment:
 REVISION_FILE = "plan_revision.txt"
 """The file at the root of a workflow kit that states the revision of the plan it was written from, since a kit is run where that plan's repository is not."""
 
+STUDY_FILE = "plan_study.txt"
+"""The file at the root of a workflow kit that states the name the plan it was written from records its runs under (:func:`tvbo.run.study.study_id`), which a frozen experiment does not hold."""
+
+
+def kit_of(plan: Path) -> Path | None:
+    """The workflow kit the document *plan* is in, the nearest folder above it that states a revision (:data:`REVISION_FILE`), or ``None`` for one in no kit."""
+    return next((folder for folder in Path(plan).resolve().parents if (folder / REVISION_FILE).is_file()), None)
+
 
 def _git(folder: Path, *arguments: str) -> str | None:
     """What a git command that only reads prints in *folder*, or ``None`` where it fails, as it does outside a repository or without git."""
@@ -118,6 +128,23 @@ def _git(folder: Path, *arguments: str) -> str | None:
         return subprocess.run(command, check=True, capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+AUTO_REVISION_FILE = "REVISION"
+"""The file at the root of an AUTO-07p tree that states its commit, which an image build writes before it drops the tree's repository."""
+
+
+def auto_revision() -> str | None:
+    """The commit of the AUTO-07p tree at ``AUTO_DIR``: what the tree says (:data:`AUTO_REVISION_FILE`), else the commit of the repository the tree is the root of, with ``-dirty`` where git reports a change in a file it tracks. ``None`` where ``AUTO_DIR`` is unset or neither can be read."""
+    tree = os.environ.get("AUTO_DIR")
+    if not tree:
+        return None
+    stated = Path(tree, AUTO_REVISION_FILE)
+    if stated.is_file():
+        return stated.read_text(encoding="utf-8").strip() or None
+    if not Path(tree, ".git").exists():
+        return None
+    return (_git(Path(tree), "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*") or "").strip() or None
 
 
 def _code_directories(plan: Path, root: Path) -> set[Path]:
@@ -136,9 +163,8 @@ def plan_revision(plan: Path, root: Path) -> str | None:
     from tvbo.utils.study_checks import is_authored, referenced_files
 
     plan, root = Path(plan).resolve(), Path(root).resolve()
-    stated = next((folder / REVISION_FILE for folder in plan.parents if (folder / REVISION_FILE).is_file()), None)
-    if stated is not None:
-        return stated.read_text(encoding="utf-8").strip() or None
+    if (kit := kit_of(plan)) is not None:
+        return (kit / REVISION_FILE).read_text(encoding="utf-8").strip() or None
     found = _git(plan.parent, "rev-parse", "--show-toplevel", "HEAD")
     if found is None:
         return None
@@ -178,12 +204,13 @@ def build_provenance(
 ) -> datamodel.Provenance:
     """One container's run, as the ``Provenance`` its sidecar carries.
 
-    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), *plan* names the document the run followed, *plan_revision* its version (:func:`plan_revision`) and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
+    Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; *root* is the directory *used* and *plan* are named relative to (:func:`entity_name`), stated from the container's own directory, *plan* names the document the run followed, *plan_revision* its version (:func:`plan_revision`) and *experiment_yaml_hash* digests the experiment as it ran (:func:`experiment_digest`), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container's own.
 
     BEP028's four records collapse into this one object: its ``activities`` entry is the ``act`` record, ``environment`` carries ``env`` and ``soft`` together as the machine plus one requirement per package, and ``digest`` with ``outputs`` is what ``ent`` said that the spec does not.
     """
     label = prov_label(produced_by)
     ended = ended_at or now()
+    placed_in = Path(container).parent.resolve()
     environment = environment or _environment(label, declared)
     activity = datamodel.Activity(
         name=label,
@@ -201,9 +228,7 @@ def build_provenance(
         generated_by="tvbo",
         outputs=[str(o) for o in outputs],
         digest=[d for d in (digest_of(container),) if d is not None],
-        root=Path(os.path.relpath(Path(root).resolve(), Path(container).parent.resolve())).as_posix()
-        if root is not None
-        else None,
+        root=Path(os.path.relpath(Path(root).resolve(), placed_in)).as_posix() if root is not None else None,
         experiment_yaml_hash=experiment_yaml_hash,
         activities=[activity],
         environment=environment,

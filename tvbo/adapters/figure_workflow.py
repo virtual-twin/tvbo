@@ -196,7 +196,7 @@ def _figure_context(
 
     ``kit_satisfiable`` decides whether the figure joins the kit's default target. A ``raw`` input is an ``expand()`` over a kit experiment's own outputs or the output of an analysis the kit runs or stages (*made*, name to rule); anything else is a container resolved against the AUTHOR's tree, which the kit neither produces nor ships, an analysis's included whether or not it has been written yet — as is an experiment edge that resolved to nothing and was dropped from ``input:``. Either way the figure keeps its rule but leaves every default target, because a target that cannot be satisfied on the target host reads as a broken kit.
 
-    ``pythonpath_code`` puts the kit's bundled ``code/`` on ``PYTHONPATH`` for the figure's custom-panel ``code_modules``, exactly as the experiment rules do, ``after`` names the kit's rules whose results the render reads, and ``reads`` the kit's files it renders from, its ``plot.py`` or its frozen declaration.
+    ``pythonpath_code`` puts the kit's bundled ``code/`` on ``PYTHONPATH`` for the figure's custom-panel ``code_modules``, exactly as the experiment rules do, ``after`` names the kit's rules whose results the render reads, ``reads`` the kit's files it renders from, its ``plot.py`` or its frozen declaration, and ``analyses`` the containers of the analyses among *made* it reads.
     """
     base_dir = Path(base_dir)
     name = figure.name or "figure"
@@ -218,6 +218,7 @@ def _figure_context(
         "figures_dir": "figures",
         "script": script,
         "reads": [script] if script else [_spec_relpath(name).as_posix()],
+        "analyses": sorted(made[a]["output"] for a in analyses_read([figure], made)),
         "command": f"python {script}"
         if script
         else f"tvbo figure render {_spec_relpath(name).as_posix()} --base-dir . -o figures",

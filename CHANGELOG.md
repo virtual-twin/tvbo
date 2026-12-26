@@ -1,3 +1,52 @@
+## 0.11.2 – 2026-12-26
+
+### Added
+- **The record of a run on AUTO-07p names the commit of the AUTO-07p tree.** AUTO-07p is a source tree and no Python distribution, so the `requirements` of a run's record held nothing about it. A run that loaded it now records `AUTO-07p` with the commit of the tree at `AUTO_DIR`, with `-dirty` where a file git tracks there was changed (`tvbo.data.provenance.auto_revision`). The container images write that commit to `REVISION` in the tree before they drop its repository, and the record reads it from there.
+- `mV2_per_ms3` is a unit (also written `mV^2/ms^3`): the dispersion of white noise that enters the rate of change of a potential, as in the second-order Jansen-Rit equations.
+
+### Changed
+- A study's Methods display a derived parameter as a numbered equation beside the model's other equations, and its row of the symbol table cites that equation where it held the formula.
+- A model function is defined in the notation of its uses (`sigma` reads as the Greek letter on both sides) and with the model's display symbols.
+- **Brian2 refuses what it does not read:** a coupling function, a connectivity no edge states, a delay on an edge and the noise `integration.noise` declares, each of which it ignored without a word. Declare the synapse on the edge and the noise on the state variable, or run the network on a backend that evaluates them.
+- **A backend runs an experiment only by an integration method it offers.** The ontology states the methods of each backend (`tvbo:integratesBy`), the table a run reads mirrors them, and any other method stops with the methods the backend offers and the backends that offer the one declared. NeuroML and Brian2 integrate by Euler and returned Euler's result for every other method, the default Heun included: declare `method: euler`. A LEMS file is still written whatever the method. An experiment that writes its own scheme out (`update_expression`) runs on jax, tvb and python under any method name.
+- **A method set after the experiment was built is the one that runs.** Jax, tvb and python went on integrating by the scheme of the method the experiment was built with, Heun where it named none, so every cell of a sweep over `integration.method` ran by the same scheme.
+- **PyRates no longer takes `RungeKutta4thOrder`,** which it integrated by an adaptive scipy solver with steps of its own. Ask for that solver by its name, `exp.run("pyrates", solver="scipy")` or `method: scipy`, or run the method on jax, tvb, python, tvboptim or networkdynamics.
+- **A workflow kit is refused when it is planned,** and not in its jobs, where its backend does not integrate by the method of the experiment or of a cell of a whole-run sweep.
+- **`Identity` stops on the jax, tvb and python backends,** which added the right-hand side to the state where the method replaces the state by it. It runs on networkdynamics.
+- **A delay belongs to the direction of its connection on every backend, and counts only under a delayed coupling.** The jax backend read the tract of the reverse connection, so a network with asymmetric tract lengths ran with other delays than it declares; the python backend dropped a tract length stated on an explicit edge; TVB and python applied the tracts under a coupling declared `delayed: false`. All four now agree with tvboptim to rounding.
+- **The table of backends states what they do:** jax and tvboptim integrate with delays, python does so too and draws no noise.
+- **The planner's NumPy backend is named `python`,** as `run` and `tvbo run` name it; `numpy` stays an alias, which `run` now takes too.
+- **A fit refuses the slots of its `integration` it does not read:** the step size, the settling window, the noise and the `block_size`, which are the experiment's, and any integration on a fit that refines the points of an exploration.
+
+### Fixed
+- **tvboptim integrates by `Dopri5` and `Tsit5`.** Both were listed as supported and failed in the experiment template. Each step is now an adaptive integration to the declared `abs_tol` and `rel_tol`, over delayed networks, noise, bounds, model events, streamed observations and networks of several models alike, and either value of `coupling_evaluation` is honoured. A step that fails returns NaN.
+- **A single model run on PyRates returns one node.** The result carried one node per state variable, named after it.
+- **A fit is simulated by the `integration` it states.** Its method, tolerances, `differentiation` and `coupling_evaluation` were ignored for the experiment's, while the log named the fit's method, a slot it left out fell to the schema's default instead of the experiment's value, and the simulation it returned was the experiment's. A saved fit now holds only the slots its integration states.
+- **A derived output of a PyRates run is computed from what it reads.** On one labelled node it was zero, another derived variable it read counted as zero, and the input from other nodes was one sender's raw state or zero. It now reads the weighted sum the connections deliver, derived parameters and the time; one that reads a delayed or driven input is NaN, with a warning.
+- **A network of several models on tvboptim honours `coupling_evaluation: per_stage`,** which it integrated as `per_step`.
+- **A workflow kit runs an experiment whose network reads a layer from an analysis.** The kit's network file is written before the analysis has run, so it holds no values for a layer declared with `used:`, yet it was taken to hold every layer its sidecar names, and each job stopped with "holds no 'weight'". A network file now claims such a layer only where it holds it, and the job reads the analysis's result.
+- **A workflow kit can be moved with its results and still be exported to openMINDS.** The run records of a kit named the specification they followed by its absolute path, so `tvbo export openminds` found no run in a kit copied back from a cluster. They now name every file from the root of the kit, for Snakemake, Slurm and Nextflow. Records written before keep their absolute paths.
+- **The runs of a workflow kit are recorded under the name of their study.** A Snakemake kit recorded every experiment as `tvbo:exp/experiment/exp-<id>`, after the file its specification is frozen in, and a Slurm or Nextflow kit under the experiment's own key, so two studies shared one name. A kit now states the name in `plan_study.txt` at its root; the runs of a kit written before keep the name they had.
+- **A result of a kit whose network is stated edge by edge loads from its sidecar.** Its frozen network named a `network.h5` that no run writes, so `SimulationExperiment.from_file` and an export from the sidecar failed with `FileNotFoundError`. A saved network now names a companion file only where the save wrote one.
+- A reference to an equation in a Markdown report cites the equation's number under semantic anchors, where it printed the name of the variable.
+- The ontology a release ships names that release: `make release` generates `tvbo.owl` after raising the version, where it used to ship the file of the previous one.
+- A release that is declined, fails or is interrupted before its commit puts back every file it had edited, uncommitted changelog fragments included.
+- **The steps of a `procedure` lay their operands in one order in every run.** Operands on different axes were laid in the order Python happened to hash their names in, so a step that reads axes by position after them, such as `matmul` or `ravel`, could get its input transposed in one process and not in the next. They are laid in the order the analysis declares its arguments and steps.
+
+## 0.11.1 – 2026-12-25
+
+### Added
+- The record a run writes beside each result container names the processor it ran on (`environment.cpu_model`, and `environment.gpu_model` where JAX sees an accelerator) and the version of the document it followed (`activities[].plan_revision`): the git commit when the run started, with `-dirty` where the document, a file it names or the code of its study held uncommitted changes. A workflow kit carries the commit it was written from in `plan_revision.txt`, which its runs record, and a gathered sweep names every processor and commit its parts ran with.
+
+### Changed
+- **A glass brain draws the regions below its scale in front of the others.** With `Volume.under_color` declared, a region whose value lies below `vmin`, such as the seeds a distance is measured from, shows its whole outline; it was hidden wherever another region lay before or behind it. It holds for every `intensity_projection`, for a region at the value 0, which was not drawn at all, and for a segmentation tilted against the world axes.
+
+### Fixed
+- The documentation site is under the 1 GB GitHub Pages publishes again: the sidebar, which every page carries, links to the table of the data model's slots instead of listing each of the thousand slots. The site of 0.10.0 was never published for its size.
+- An equation that hands a function a declared name is no longer refused before a run for want of the declaration: a name after a comparison (`Abs(x) <= tolerance`) is not read as the value of a keyword, a `hyperparameter` of an algorithm counts as declared in its rules, so do the outputs a parameter binds from a `producer` (such as `poisson` of `tvbo:functions/MeshOperators`), and `any` and `all`, which the array vocabulary holds, can be called.
+- A sweep that runs each cell as a run of its own is refused as one where it is rendered whole, not for the text of the values it lists.
+- The record of a gathered run names the command that simulated its parts, followed by the one that gathered them; a value that differs between the parts reads `…` (#254).
+
 ## 0.11.0 – 2026-12-24
 
 ### Added

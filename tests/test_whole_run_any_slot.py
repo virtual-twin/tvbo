@@ -89,7 +89,8 @@ def _plan(experiment):
 
 def _kit_check(experiment, frozen) -> None:
     """The check a kit emitting *experiment* from the spec it froze, *frozen*, makes of every cell, given what its plan read of each cell, built once."""
-    _, networks = _read_cells(experiment, {}, "snakemake", [axis for axis in extract_axes(experiment) if axis.whole_run])
+    whole_run = [axis for axis in extract_axes(experiment) if axis.whole_run]
+    _, networks = _read_cells(experiment, {}, "snakemake", whole_run, backend=None)
     refuse_kit_cells(experiment, frozen, networks)
 
 

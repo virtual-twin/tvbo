@@ -7,10 +7,12 @@ Everything here is resolved into the Groovy text the templates ``nextflow/main.n
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import itertools
 import os
 import shlex
+from collections.abc import Callable
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
@@ -80,20 +82,37 @@ def _prelude(rule: dict, block: dict, bundled_code: bool) -> list[str]:
     return lines + [f"export {e['name']}={e['value']}" for e in block.get("env") or []]
 
 
-def _reads(root: Path | None, paths: list[str]) -> list[str]:
-    """The shell line naming the digest of the content of the kit's files *paths* under *root* that a task reads, so that its script, and with it the task's hash, changes when one of them does and ``-resume`` runs it again; none where the kit is not written (*root* None) or holds none of them."""
+def _reader(root: Path | None) -> Callable[[list[str]], list[str]]:
+    """What spells the shell line naming the digest of the content of the kit's files a task reads, given the paths it reads by name, so that its script, and with it the task's hash, changes when one of them does and ``-resume`` runs it again.
+
+    The digest covers every file the kit at *root* carries under ``code/``, ``data/`` and ``constants/`` besides, since a frozen spec names the modules, the dataset and the arrays it reads and not their content. An array a task may itself have staged there (:data:`tvbo.data.param_io.STAGED_ARRAY`) is left out: its name holds its digest. It is no line where the kit is not written (*root* None).
+    """
+    from tvbo.data.analysis_io import _tree_files
+    from tvbo.data.param_io import STAGED_ARRAY
     from tvbo.data.provenance import digest_of
 
-    found = sorted(p for p in paths if root is not None and (root / p).is_file())
-    if not found:
-        return []
-    listing = "".join(f"{p} {digest_of(root / p).value}\n" for p in found)
-    return [f": reads {hashlib.sha256(listing.encode()).hexdigest()[:16]}"]
+    if root is None:
+        return lambda paths: []
+    digest = functools.cache(lambda path: digest_of(root / path).value)
+    held = (f for top in ("code", "data", "constants") for f in _tree_files(root / top) if not f.match(STAGED_ARRAY))
+    carried = {f.relative_to(root).as_posix() for f in held}
+
+    def reads(paths: list[str]) -> list[str]:
+        found = sorted(carried.union(p for p in paths if (root / p).is_file()))
+        listing = "".join(f"{p} {digest(p)}\n" for p in found)
+        return [f": reads {hashlib.sha256(listing.encode()).hexdigest()[:16]}"]
+
+    return reads
 
 
-def _parts(paths: list[str]) -> str:
-    """The shell line that lists the cells a gather reads, one path a line, in the task's work directory, since a fan of thousands of cells overflows one argument."""
-    return "printf '%s\\n' " + " ".join(shlex.quote(p) for p in paths) + ' > "$task_dir/parts.txt"'
+def _gathering(parts: list[str], output: str, command: list[str]) -> list:
+    """The shell lines that gather the cells *parts* into *output* by *command*, which reads their paths from a file beside *output*, removed once it has, since a fan of thousands of cells overflows one argument."""
+    listing = shlex.quote(f"{output}.parts")
+    return [
+        "printf '%s\\n' " + " ".join(map(shlex.quote, parts)) + f" > {listing}",
+        [*command, f"--parts-from {listing}", _out(output)],
+        f"rm {listing}",
+    ]
 
 
 def _out(path: str) -> str:
@@ -144,16 +163,22 @@ def _tag(label: str, axes: list[dict]) -> str:
 
 
 def _experiment(
-    ep: dict, kit_out: str, after: list[str], code_modules: list[str], bundled_code: bool, root: Path | None
+    ep: dict,
+    kit_out: str,
+    after: list[str],
+    staged: list[str],
+    code_modules: list[str],
+    bundled_code: bool,
+    reads: Callable,
 ) -> list[dict]:
-    """The processes of experiment *ep*: one task per cell of its fan, writing under ``<kit_out>/<key>/`` what its Snakemake rule writes, its hash holding the files it reads from the kit at *root* (:func:`_reads`), and where its cells are gathered (:func:`tvbo.run.workflow.gathers`), the gather, which lays them out into the experiment's one container."""
+    """The processes of experiment *ep*: one task per cell of its fan, writing under ``<kit_out>/<key>/`` what its Snakemake rule writes, its hash holding the files and the *staged* containers it *reads* (:func:`_reader`), and where its cells are gathered (:func:`tvbo.run.workflow.gathers`), the gather, which lays them out into the experiment's one container."""
     axes, block, key = ep["axes"], ep.get("block") or {}, ep["key"]
     cohort = _wf.cohort_out_relpaths(ep)
     spec = f"{shlex.quote(ep['spec_relpath'])}{_imports(ep, code_modules)}"
     select = [f"--experiment={shlex.quote(ep['select'])}"] if ep.get("select") else []
     results = f"--results-root {shlex.quote(ep['reference_root'])}"
     prelude = _prelude(ep, block, bundled_code)
-    lines: list = [*_reads(root, ep.get("inputs") or []), *prelude]
+    lines: list = [*reads([*(ep.get("inputs") or []), *filter(None, [ep.get("scripts_relpath")]), *staged]), *prelude]
     if ep.get("scripts_relpath"):
         lines += _wf.code_source_lines(ep["scripts_relpath"], ep["code_source"])
     if ep.get("binds_arguments"):
@@ -173,15 +198,9 @@ def _experiment(
     processes = [_process(ep["rule_name"], _tag(key, axes), axes, after, lines, _directives(block, ep))]
     if _wf.gathers(ep):
         parts = [f"{kit_out}/{key}/{_wf.cell_out_relpath(ep, cell.get)}" for cell in _cells(axes)]
-        finalize = [
-            'tvbo workflow finalize --parts-from "$task_dir/parts.txt"',
-            _out(f"{kit_out}/{key}/{_wf.result_relpath(ep)}"),
-            f"--stem {ep['result_stem']}",
-            f"--spec {spec}",
-            results,
-            *select,
-        ]
-        processes.append(_gather(ep, key, [*prelude, _parts(parts), finalize], block))
+        finalize = ["tvbo workflow finalize", f"--stem {ep['result_stem']}", f"--spec {spec}", results, *select]
+        gathering = _gathering(parts, f"{kit_out}/{key}/{_wf.result_relpath(ep)}", finalize)
+        processes.append(_gather(ep, key, [*prelude, *gathering], block))
     return processes
 
 
@@ -191,29 +210,30 @@ def _analysis(
     study_spec: str,
     kit_out: str,
     after: list[str],
+    staged: list[str],
     code_modules: list[str],
     bundled_code: bool,
-    root: Path | None,
+    reads: Callable,
 ) -> list[dict]:
-    """The processes of the analysis *name* the kit runs (*ap*, :func:`tvbo.cli.workflow._kit_analyses`): one task per cell of the axes it fans, run from the frozen study *study_spec* of the kit at *root*, which its hash holds (:func:`_reads`), and writing its container under *kit_out*, or each cell's, and where it fans any, the gather, which lays the cells out into the container."""
+    """The processes of the analysis *name* the kit runs (*ap*, :func:`tvbo.cli.workflow._kit_analyses`): one task per cell of the axes it fans, run from the frozen study *study_spec*, its hash holding that and the *staged* containers it *reads* (:func:`_reader`), and writing its container under *kit_out*, or each cell's, and where it fans any, the gather, which lays the cells out into the container."""
     axes, block = ap["axes"], ap["block"]
     run = f"tvbo run {shlex.quote(study_spec)}{_imports(ap, code_modules)} --analysis={shlex.quote(name)}"
     results = f"--results-root {shlex.quote(kit_out)}"
     cell = _wf.analysis_cell_relpath(ap["output"], axes, _nf) if axes else ap["output"]
     prelude = _prelude(ap, block, bundled_code)
-    lines = [*_reads(root, [study_spec]), *prelude, [run, *_cell_flags(axes), results, _out(f"{kit_out}/{cell}")]]
+    lines = [*reads([study_spec, *staged]), *prelude, [run, *_cell_flags(axes), results, _out(f"{kit_out}/{cell}")]]
     processes = [_process(ap["rule_name"], _tag(name, axes), axes, after, lines, _directives(block, ap))]
     if _wf.gathers(ap):
         parts = [f"{kit_out}/{_wf.analysis_cell_relpath(ap['output'], axes, cell.get)}" for cell in _cells(axes)]
-        gather = [run, '--parts-from "$task_dir/parts.txt"', results, _out(f"{kit_out}/{ap['output']}")]
-        processes.append(_gather(ap, name, [*prelude, _parts(parts), gather], block))
+        gathering = _gathering(parts, f"{kit_out}/{ap['output']}", [run, results])
+        processes.append(_gather(ap, name, [*prelude, *gathering], block))
     return processes
 
 
-def _figure(ctx: dict, root: Path | None) -> dict:
-    """The process rendering the figure of the rule context *ctx* (:func:`tvbo.adapters.figure_workflow.figure_contexts`) from the kit's root, after the rules whose results it reads, its hash holding the files of the kit at *root* it renders from (:func:`_reads`)."""
+def _figure(ctx: dict, staged: list[str], reads: Callable) -> dict:
+    """The process rendering the figure of the rule context *ctx* (:func:`tvbo.adapters.figure_workflow.figure_contexts`) from the kit's root, after the rules whose results it reads, its hash holding the files it renders from and the *staged* containers it *reads* (:func:`_reader`)."""
     lines = [
-        *_reads(root, ctx["reads"]),
+        *reads([*ctx["reads"], *staged]),
         *_prelude(ctx, ctx["block"], ctx["pythonpath_code"]),
         f"mkdir -p {ctx['figures_dir']}",
         ctx["command"],
@@ -231,7 +251,7 @@ def processes(
     bundled_code: bool,
     root: Path | None = None,
 ) -> list[dict]:
-    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose frozen files each task's hash holds (:func:`_reads`), None where no kit is written.
+    """Every process of a study kit, each after those it waits for: those of the experiments the kit runs (*exp_plans*), of the analyses it runs (*kit_analyses*) and of the *figures* whose every input it produces (their rule contexts), each waiting for the rules whose results it reads (:func:`tvbo.run.workflow.producing_rule`), and for none where it reads a container the kit stages among *made*. *study_spec* is the frozen study the analyses run from, *code_modules* the study's figure code_modules a rule reading a ``used:`` transform imports, *bundled_code* whether the kit carries a ``code/`` directory, and *root* the kit's directory, whose files each task's hash holds (:func:`_reader`), None where no kit is written.
 
     An experiment that reads the result of another waits for every task of that one, a per-subject run included, where a Snakemake kit starts a subject's run once that subject's source has run.
 
@@ -246,14 +266,18 @@ def processes(
         rules = [by_key[k] for k in keys if k in by_key] + [by_output[o] for o in outputs if o in by_output]
         return [p for p in map(_wf.producing_rule, rules) if p]
 
+    def staged(outputs) -> list[str]:
+        return [f"{kit_out}/{o}" for o in outputs if o in by_output and not _wf.producing_rule(by_output[o])]
+
+    reads = _reader(root)
     found = []
     for ep in exp_plans:
         after = producers(ep.get("depends_on") or [], ep.get("analyses") or [])
-        found += _experiment(ep, kit_out, after, code_modules, bundled_code, root)
+        found += _experiment(ep, kit_out, after, staged(ep.get("analyses") or []), code_modules, bundled_code, reads)
     for name, ap in kit_analyses.items():
         after = producers(ap["experiments"], ap["analyses"])
-        found += _analysis(name, ap, study_spec, kit_out, after, code_modules, bundled_code, root)
-    found += [_figure(ctx, root) for ctx in figures]
+        found += _analysis(name, ap, study_spec, kit_out, after, staged(ap["analyses"]), code_modules, bundled_code, reads)
+    found += [_figure(ctx, staged(ctx["analyses"]), reads) for ctx in figures]
     named = {p["name"]: p for p in found}
     try:
         order = list(TopologicalSorter({p["name"]: p["after"] for p in found}).static_order())
