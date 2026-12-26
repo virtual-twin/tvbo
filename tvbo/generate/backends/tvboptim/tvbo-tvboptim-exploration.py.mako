@@ -239,9 +239,7 @@ ${folded_cells(expl['stream_names'], expl['stream_block'])}
             result, _ = _expl_cell(s)
             return compute_all_observations(result, s, only=${set_literal(expl['stream_names'])})
 % elif expl['record']:
-    # Record a declared list of observations per grid point (derived via
-    # compute_all_observations, `analysis` diagnostics via compute_analysis_observations),
-    # stacked over the sweep into one array per name.
+    # The declared observations and `analysis` diagnostics of each grid point, stacked over the sweep into one array per name.
 % if expl['record_on_host']:
     # Host pipeline callables cannot trace under jit: jit only the solves.
     _expl_cell = jax.jit(_expl_cell)
@@ -320,9 +318,7 @@ ${folded_cells(stream_plan['names'], base_block)}
 % endif
 
 % if expl['node_axes']:
-    ## Wrap observable_fn to reconstruct array parameters from element slots.
-    ## Space sweeps dummy scalar slots (_K_el0, _K_el1), which we pack back
-    ## into the original array parameter before running the simulation.
+    ## The space sweeps one scalar slot per node (_K_el0, _K_el1); each is put back into its array parameter before the run.
     _element_base_fn = observable_fn
     def observable_fn(s):
         % for ax in expl['node_axes']:
@@ -377,8 +373,7 @@ ${folded_cells(stream_plan['names'], base_block)}
 % if expl['trials_mapped']:
     _n_trials = ${expl['n_trials']}
 % if stochastic_param_info:
-    # One realization of every random input per trial.
-    # Sized over the whole integrated window, settle included, which is what `test_the_draw_spans_the_settle_and_the_window` pins: the dynamics index the draw from the settle's start, so a trial's settle reads the leading rows and its measured window the rows after them.
+    # One realization of every random input per trial, over settle and window: the dynamics index the draw from the start of the settle.
     _n_steps_stoch = int(${settle['total_duration']} / ${dt}) + 2
     _trial_keys = jax.random.split(jax.random.key(${next(iter(stochastic_param_info.values()))['seed']}), _n_trials)
     % for _name, _draw in expl['draws'].items():
@@ -497,10 +492,7 @@ ${map_trials(expl['parallel_mode'], expl['parallel_batch_size'], [array for _, a
 
 % endif
 % if expl['algorithms']:
-    # ── Algorithm-wired exploration (Exploration.algorithms) ─────────────────
-    # The wired algorithm chain runs AT EACH sweep point before the observable.
-    # Algorithms are iterative/stateful (Python loops, e.g. FIC) — NOT vmappable
-    # Tuning integrates each algorithm's own simulation_period, then the full-duration observable runs from the point's declared ICs; `_network` is used so the delay buffer is sized from the same graph the sweep runs.
+    # Each sweep point is tuned by its algorithms over their own simulation periods, then observed over the full duration from its declared start.
     if _network is None:
         raise ValueError(
             "algorithm-wired exploration needs a rebuildable network (run_experiment passes "
