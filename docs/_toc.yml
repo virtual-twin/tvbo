@@ -1245,8 +1245,6 @@ website:
                             href: api/report/figures/surfaces.qmd
                           - text: "Theme"
                             href: api/report/figures/theme.qmd
-                          - text: "Workflow"
-                            href: api/run/workflow/kit/figures.qmd
                       - section: "Plot"
                         href: api/report/plot/index.qmd
                         contents:
@@ -1500,6 +1498,8 @@ website:
                                 href: api/run/workflow/kit/analyses.qmd
                               - text: "Code"
                                 href: api/run/workflow/kit/code.qmd
+                              - text: "Figures"
+                                href: api/run/workflow/kit/figures.qmd
                               - text: "Files"
                                 href: api/run/workflow/kit/files.qmd
                               - text: "Frozen"
@@ -1508,10 +1508,16 @@ website:
                                 href: api/run/workflow/kit/launch.qmd
                               - text: "Names"
                                 href: api/run/workflow/kit/names.qmd
+                              - text: "Nextflow"
+                                href: api/run/workflow/kit/nextflow.qmd
+                              - text: "Processes"
+                                href: api/run/workflow/kit/processes.qmd
                               - text: "Refusals"
                                 href: api/run/workflow/kit/refusals.qmd
-                              - text: "Single"
-                                href: api/run/workflow/kit/single.qmd
+                              - text: "Slurm"
+                                href: api/run/workflow/kit/slurm.qmd
+                              - text: "Snakemake"
+                                href: api/run/workflow/kit/snakemake.qmd
                               - text: "Study"
                                 href: api/run/workflow/kit/study.qmd
                               - text: "Written"
