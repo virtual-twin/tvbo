@@ -116,7 +116,7 @@ units:
     symbol: K
 backends:
   neuroml:
-    label: NeuroML
+    label: jNeuroML
     aliases:
     - nml
     performs:
@@ -130,6 +130,9 @@ backends:
     - MixedDynamics
     - NodeValues
     - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler
   lems:
     label: LEMS
     performs:
@@ -143,3 +146,6 @@ backends:
     - MixedDynamics
     - NodeValues
     - DelayedCoupling
+    - SpikingSimulation
+    integrates_by:
+    - Euler

@@ -16,13 +16,15 @@ _TVBO_MODEL_CLS = ${context['experiment'].dynamics.name}
 experiment = context['experiment']
 
 from tvbo.adapters.tvb import tvb_node_fields as _tvb_node_fields
-from tvbo.utils import initial_value as _initial_value
+from tvbo.behaviour.network import _holds_tract
+from tvbo.utils import connections_delayed as _connections_delayed, initial_value as _initial_value
 
 _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'
 
 _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions
-_length_factor = experiment.derived_delay_clock_factor()
+_undelayed = not _connections_delayed(experiment.network) and _holds_tract(experiment.network.lengths_matrix)
+_length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
 initial_conditions = np.array([
     np.full((_n_reg,), _initial_value(v)) if np.isscalar(v.initial_value) or v.initial_value is None

@@ -219,6 +219,8 @@ enums:
                 description: "Julia's just-in-time compilation."
             DiffEqIntegrators:
                 description: "The DifferentialEquations.jl integrators."
+            DeclaredScheme:
+                description: "Steps by the update expression an integrator writes out itself, whatever its method is called."
             ContinuationSolver:
                 description: "A continuation solver."
             DelayHistoryBuffer:
@@ -623,6 +625,15 @@ classes:
                 multivalued: true
                 slot_uri: tvbo:providesCapability
                 description: "The capabilities the backend provides."
+            integrates_by:
+                range: string
+                multivalued: true
+                slot_uri: tvbo:integratesBy
+                description: "The integration methods the backend steps by, under their canonical names. A backend that states any is refused for an experiment that declares another; one that states none is not checked."
+            solvers:
+                range: string
+                multivalued: true
+                description: "The engine's own solvers that no TVBO method names, each selected by the engine's name for it."
             vectorizes:
                 range: SweepAxisKind
                 multivalued: true

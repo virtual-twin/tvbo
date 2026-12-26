@@ -297,6 +297,7 @@ _BUILTINS = [
         _render_neuroml,
         aliases=("nml",),
         language="xml",
+        states_method=False,
     ),
     ExportFormat(
         "lems",
@@ -305,6 +306,7 @@ _BUILTINS = [
         "application/xml",
         _render_lems,
         language="xml",
+        states_method=False,
     ),
     # code: python
     ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python"),
