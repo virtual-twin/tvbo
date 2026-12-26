@@ -39,11 +39,11 @@ experiments:
     integration: {duration: 1.0, step_size: 0.1}
 analyses:
   - name: by_label
-    callable: {module: stats, name: mean}
+    callable: {module: label_stats, name: mean}
     arguments:
       x: {used: {experiment: fast, output: integration__trajectory}}
   - name: by_id
-    callable: {module: stats, name: mean}
+    callable: {module: label_stats, name: mean}
     arguments:
       x: {used: {experiment: 2, output: integration__trajectory}}
 """
@@ -63,7 +63,7 @@ def _loaded(experiments: str, rest: str) -> dict:
 @pytest.mark.backend_jax
 def test_an_analysis_reads_the_experiment_its_label_names_in_a_run_and_in_a_kit(tmp_path):
     (tmp_path / "code").mkdir()
-    (tmp_path / "code" / "stats.py").write_text(STATS)
+    (tmp_path / "code" / "label_stats.py").write_text(STATS)
     spec = tmp_path / "Labels.yaml"
     spec.write_text(STUDY)
     ran = CliRunner().invoke(app, ["run", str(spec), "-o", str(tmp_path / "results")])
