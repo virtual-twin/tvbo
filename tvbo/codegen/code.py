@@ -68,7 +68,6 @@ _MODULE_ARRAY_FUNCTIONS = {
         "arange",
         "zeros",
         "ones",
-        "where",
         "clip",
         "interp",
         "any",
@@ -2082,7 +2081,7 @@ class TVBEquationPrinter(NumPyPrinter):
 
     TVB evaluates that string with `numexpr` (falling back to `eval` against ``numpy.__dict__``), a vocabulary narrower than NumPy's in three ways: names are unqualified, comparisons are operators rather than ``numpy.greater`` calls, and boolean connectives are bitwise. Everything else is NumPy — in particular a `Piecewise` still lowers to ``where(...)`` through the one shared [`print_Piecewise`](#print_Piecewise), which is what makes a conditional stimulus array-safe. Rendering one as a Python ``a if c else b`` instead, as TVBO did before, produces a string `numexpr` refuses outright.
 
-    The relational and boolean methods come from `StrPrinter`, whose operator spelling is already exactly the accepted one, so this printer states only which vocabulary it borrows rather than restating how to print a comparison.
+    The relational and boolean methods come from `StrPrinter`, whose operator spelling is exactly the accepted one but for the two equalities, which it writes as SymPy's ``Eq`` and ``Ne``.
     """
 
     _print_Relational = StrPrinter._print_Relational
@@ -2092,6 +2091,12 @@ class TVBEquationPrinter(NumPyPrinter):
 
     def __init__(self, settings=None):
         super().__init__(settings=settings, module="")
+
+    def _print_Equality(self, expr):
+        return f"{self._print(expr.lhs)} == {self._print(expr.rhs)}"
+
+    def _print_Unequality(self, expr):
+        return f"{self._print(expr.lhs)} != {self._print(expr.rhs)}"
 
 
 _PRINTERS = {
@@ -2150,7 +2155,7 @@ def render_expression(
 
     Parameters
     ----------
-    expression : str or sympy.Expr
+    expression : str, Equation or sympy.Expr
         The expression to render.
     format : str
         Target format ('jax', 'numpy', 'julia', 'python', etc.)
@@ -2171,7 +2176,7 @@ def render_expression(
     """
     if user_functions is None:
         user_functions = {}
-    if isinstance(expression, str):
+    if isinstance(expression, (str, Equation)):
         # Both go to parse_eq as functions, else implicit multiplication splits `pad(x)` into `pad*x`.
         func_names = list(user_functions.keys()) if user_functions else []
         func_names += list(ARRAY_FUNCTION_MAPPINGS.get(format, {}).keys())

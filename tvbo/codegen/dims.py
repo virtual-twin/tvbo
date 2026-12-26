@@ -703,14 +703,15 @@ def _called(node, calls: Calls) -> bool:
 
 
 def _combines(node, calls: Calls | None = None) -> bool:
-    """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where neither *calls* nor :data:`_RULES` has a rule for it and it is no array primitive outside :data:`_ELEMENTWISE`."""
+    """Whether :func:`expression_axes` reads *node* as an elementwise combination of its arguments: an operation on arguments other than a symbol, an index and a ``Piecewise``, a function among them only where neither *calls* nor :data:`_RULES` has a rule for it and it is one SymPy defines or one of :data:`_ELEMENTWISE`, since a function known by its name alone may move or drop an axis."""
     from tvbo.parse.expression import ARRAY_FUNCTIONS
 
     if not node.args or isinstance(node, (sp.Symbol, sp.Indexed, sp.Piecewise)) or _called(node, calls or {}):
         return False
     if isinstance(node, sp.Function):
         name = node.func.__name__
-        return name not in _RULES and (name in _ELEMENTWISE or not (name in ARRAY_FUNCTIONS or name in AXIS_ARGUMENTS))
+        named_only = isinstance(node, sp.core.function.AppliedUndef) or name in ARRAY_FUNCTIONS or name in AXIS_ARGUMENTS
+        return name not in _RULES and (name in _ELEMENTWISE or not named_only)
     return True
 
 

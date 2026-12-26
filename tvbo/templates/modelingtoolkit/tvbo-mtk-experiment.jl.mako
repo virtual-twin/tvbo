@@ -24,7 +24,7 @@ tstops, \
 **kwargs"/>
 <%!
 from tvbo.codegen import render_expression
-from tvbo.parse.text import parse_expr as _parse_expr
+from tvbo.parse.expression import parse_eq, states_an_expression
 from tvbo.adapters.base import run_seed
 from tvbo.adapters.julia_model import (
     equation_rhs_text, initial_state_stream, julia_ode_package, make_renderer, needs_special_functions, symbol_names,
@@ -55,15 +55,11 @@ func_names = {str(fname): str(fname) for fname in (getattr(model, 'functions', N
 # These must be passed explicitly in MTK because functions are top-level, not inside @component
 func_extra_params = {}
 for fname, f in (getattr(model, 'functions', None) or {}).items():
-    try:
-        body_expr = _parse_expr(str(f.equation.rhs))
-        arg_names = {name for name in f.arguments}  # arguments keyed by name
-        free = {str(s) for s in body_expr.free_symbols}
-        extra = sorted(free - arg_names)  # sorted for deterministic output
-        if extra:
-            func_extra_params[str(fname)] = extra
-    except Exception:
-        pass
+    if not states_an_expression(f.equation):
+        continue
+    extra = sorted({str(s) for s in parse_eq(f.equation, symbols=list(f.arguments)).free_symbols} - set(f.arguments))
+    if extra:
+        func_extra_params[str(fname)] = extra
 
 def _expand_func_calls(code):
     """Replace f(args) with f(args, extra1, extra2, ...) for functions that need extra params."""

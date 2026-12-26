@@ -40,7 +40,6 @@ from tvbo.adapters.smallscale.lowering import (
     shift_onset,
 )
 from tvbo.codegen.code import render_expression
-from tvbo.parse.text import sympify
 from tvbo.utils import edge_param, initial_value, keyed_items, network_couplings, noise_sigma, normalize_params
 from tvbo.utils.units import time_unit_factor
 
@@ -258,14 +257,14 @@ def _delivered_membrane(syn, pop):
 
 def _parse(rhs, syms):
     """A declared right-hand side as a SymPy expression, its names bound to *syms* rather than to SymPy built-ins."""
-    from tvbo.parse.expression import array_syntax
+    from tvbo.parse.expression import parse_eq
 
-    return sympify(array_syntax(str(rhs)), locals=syms)
+    return parse_eq(rhs, local_dict=syms)
 
 
 def _inline_derived(dvs, syms):
     """The synapse current ``i`` with every derived variable it references substituted in, to a fixed point."""
-    dv_exprs = {n: _parse(dv.equation.rhs, syms) for n, dv in dvs.items()}
+    dv_exprs = {n: _parse(dv.equation, syms) for n, dv in dvs.items()}
     i_expr = dv_exprs["i"]
     for _ in range(len(dv_exprs) + 1):
         sub = {syms[n]: e for n, e in dv_exprs.items() if n != "i" and syms[n] in i_expr.free_symbols}
@@ -298,7 +297,7 @@ def _event_driven_lines(names, svs, syms):
     """The per-synapse ``(event-driven)`` equations of the state variables *names*, with their initial values and every name the equations reference."""
     lines, init, refs = [], {}, set()
     for n in names:
-        rhs = _parse(svs[n].equation.rhs, syms)
+        rhs = _parse(svs[n].equation, syms)
         refs |= {s.name for s in rhs.free_symbols}
         lines.append(f"d{n}/dt = {render_expression(str(rhs), format='brian2')} : 1 (event-driven)")
         iv = getattr(svs[n], "initial_value", None)
@@ -324,7 +323,7 @@ def _summed_form(syn, sparams):
         raise NotImplementedError(f"Synapse {getattr(syn, 'name', syn)!r}: no current derived variable 'i'.")
     membrane = _membrane(syn)
     syms = _symbols([*svs, *dvs, *sparams, membrane])
-    odes = {n: _parse(sv.equation.rhs, syms) for n, sv in svs.items()}
+    odes = {n: _parse(sv.equation, syms) for n, sv in svs.items()}
     affects = _affect_assignments(syn.events, syms)
     i_expr = _inline_derived(dvs, syms)
     summed, linear = _linear_gate(i_expr, svs, syms)
@@ -410,7 +409,7 @@ def _sparse_form(syn, sparams, edge_idx):
         raise NotImplementedError(f"Sparse synapse (edge {edge_idx}): current is not linear in the gate {g!r}.")
 
     # The gate ODE must be a pure decay -g/tau (params only) — sparse delivery accumulates onto a decaying post-synaptic conductance; a saturating gate (e.g. NMDA) cannot.
-    g_ode = _parse(svs[g].equation.rhs, syms)
+    g_ode = _parse(svs[g].equation, syms)
     param_syms = {syms[p] for p in sparams}
     if (
         sp.simplify(g_ode.subs(gsym, 0)) != 0
@@ -484,7 +483,7 @@ def _cell(dyn_name, dyn, ts_factor):
             raise NotImplementedError(
                 f"the brian2 backend applies a cell's event as its threshold and reset, which evaluate the cell's state variables, parameters, derived variables and coupling input, and cannot apply event {str(name)!r}, which sets {ev.affect.rhs}: {reason}."
             )
-    condition = _parse(event.condition.rhs, syms)
+    condition = _parse(event.condition, syms)
     if not isinstance(condition, sp.core.relational.Relational):
         raise NotImplementedError(
             f"the brian2 backend tests an event's condition as its threshold, and the condition {event.condition.rhs} of event {event_name!r} is not a comparison."

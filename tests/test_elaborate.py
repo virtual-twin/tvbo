@@ -162,6 +162,16 @@ def test_the_required_function_written_out_does_not_deviate_and_a_changed_one_do
         experiment.elaborate()
 
 
+def test_a_formula_in_latex_is_elaborated_to_the_expression_it_states():
+    written = FLAGGED.replace('"a * x + c"', r"'a \cdot x + c'").replace('"x_j"', r"'\frac{x_j}{2}'")
+    experiment = SimulationExperiment.from_string(written)
+    elaborated = experiment.elaborate()
+    plain = SimulationExperiment.from_string(FLAGGED.replace('"x_j"', '"x_j / 2"')).elaborate()
+    assert elaborated.render("jax") == plain.render("jax")
+    assert "\\" not in elaborated.network.coupling["c"].pre_expression.rhs
+    assert experiment.network.coupling["c"].pre_expression.rhs == r"\frac{x_j}{2}"
+
+
 def _required(pre: str, post: str = "gx", **states) -> dict:
     return {"name": "c", "pre_expression": {"rhs": pre}, "post_expression": {"rhs": post}, **states}
 
@@ -192,3 +202,12 @@ def test_two_couplings_are_the_same_where_they_compute_the_same_function(require
         warnings.simplefilter("always")
         experiment.elaborate()
     assert any(issubclass(w.category, DeviatingCouplingWarning) for w in raised) is not same
+
+
+def test_a_model_in_latex_is_read_against_its_own_names():
+    """An observation named like a product of the model's parameters, or like Euler's number, changes nothing the model states."""
+    states = {"x": {"equation": {"rhs": r"-ab \cdot x + e^{x}"}}}
+    model = {"name": "m", "parameters": {"a": {"value": 1.0}, "b": {"value": 2.0}}, "state_variables": states}
+    observations = {name: {"source": ["x"], "aggregation": "mean"} for name in ("ab", "e")}
+    written = SimulationExperiment(dynamics=model, observations=observations).elaborate().dynamics.state_variables["x"]
+    assert written.equation.rhs == "(-a)*b*x + E**(x)"

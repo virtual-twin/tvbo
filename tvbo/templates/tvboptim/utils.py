@@ -40,6 +40,7 @@ from tvbo.codegen.dims import (
 )
 from tvbo.codegen.templater import canonical_observation_ref, model_names
 from tvbo.export.registry import StartKind
+from tvbo.parse.expression import parse_eq, states_an_expression
 from tvbo.parse.text import mathematical_values, sympify
 from tvbo.semantics.coupling import bind, is_list_expression, wiring
 from tvbo.semantics.elaborate import network_writers
@@ -2105,9 +2106,9 @@ def kernel_time_range(
         if isinstance(value, (int, float)):
             return float(value)
         try:
-            out = sympify(str(expr), locals=symbols).subs({symbols[k]: v for k, v in known.items()})
+            out = parse_eq(str(expr), local_dict=symbols).subs({symbols[k]: v for k, v in known.items()})
             return float(out) if getattr(out, "is_number", False) else default
-        except (sympy.SympifyError, TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError):
             return default
 
     lo, hi = _resolved(get_attr(time_range, "lo"), 0.0), _resolved(get_attr(time_range, "hi"))
@@ -2317,7 +2318,7 @@ def _resolve_stat_stream(obs: Any) -> dict[str, Any]:
     loc = {n: sp.Symbol(n) for n in allowed}
 
     def _parse(rhs: str) -> Any:
-        expr = sympify(rhs, locals=loc)
+        expr = parse_eq(rhs, local_dict=loc)
         unknown = {str(s) for s in expr.free_symbols} - allowed
         if unknown:
             raise ValueError(
@@ -3320,27 +3321,17 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
     allowed = own | ({source} if source else set()) | {"dt", "count"} | ({alias} if alias else set())
     loc: dict[str, Any] = {n: sp.Symbol(n) for n in allowed}
     loc["pi"] = sp.pi
-    # setdefault, so a declared symbol of the same name still wins over the primitive.
-    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
-
-    for _afn in ARRAY_FUNCTIONS:
-        loc.setdefault(str(_afn), sp.Function(str(_afn)))
     funcs = get_attr(dyn, "functions")
     functions: dict[str, Any] = {}
     for fname, fn in funcs.items() if hasattr(funcs, "items") else []:
         feq = get_attr(fn, "equation")
         fargs = [str(get_attr(a, "name", a)) for a in as_list(get_attr(fn, "arguments"))]
-        frhs = get_attr(feq, "rhs") if feq is not None else None
         loc[str(fname)] = sp.Function(str(fname))
-        fexpr = (
-            sympify(array_syntax(str(frhs)), locals={**{a: sp.Symbol(a) for a in fargs}, "pi": sp.pi})
-            if frhs is not None
-            else None
-        )
+        fexpr = parse_eq(feq, symbols=fargs) if states_an_expression(feq) else None
         functions[str(fname)] = {"args": fargs, "expr": fexpr}
 
     def _parse(rhs_str: str, where: str):
-        expr = sympify(array_syntax(rhs_str), locals=loc)
+        expr = parse_eq(rhs_str, local_dict=loc)
         unknown = {str(s) for s in expr.free_symbols} - allowed
         if unknown:
             raise ValueError(
