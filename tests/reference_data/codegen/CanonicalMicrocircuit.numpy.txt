@@ -20,6 +20,10 @@ def dfun(current_state, t, cX, _p):
     R = _p.R
     U = _p.U
 
+    # Functions
+    def Sigm(v):
+        return -1 / 2 + (1 + np.exp(-R * v)) ** (-1.0)
+
     # Coupling
     c_glob = cX[0]
 
@@ -32,10 +36,6 @@ def dfun(current_state, t, cX, _p):
     x6 = current_state[5]
     x7 = current_state[6]
     x8 = current_state[7]
-
-    # Functions
-    def Sigm(v):
-        return -1 / 2 + (1 + np.exp(-R * v)) ** (-1.0)
 
     # Derivatives
     dx1_dt = x2

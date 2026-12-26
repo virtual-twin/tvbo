@@ -445,7 +445,7 @@ class SymbolicSystem:
 
         JAX and NumPy emit these as consecutive assignments, so a derived variable printed before the one it reads emits an unbound name. The order is settled here, on the parsed equations, rather than by rewriting the model's collections: rendering is a query, and a model that answers differently for having been rendered is exactly the drift this layer exists to remove.
 
-        The graph spans derived parameters and derived variables together, since either can read the other. Functions are not among them: a function is applied, never read as a value, and it is emitted in its own block ahead of both — so it constrains nothing here, while admitting it would let a formal argument shadowing a model name stand in for a dependency that does not exist.
+        The graph spans derived parameters and derived variables together, since either can read the other. A function is not ordered itself; it relays the derived quantities its body reads to whatever calls it — see `_dependency_rank`.
 
         Quantities the graph does not mention keep their declared order and stay ahead of the sorted ones. Their position is unconstrained, and moving them would be churn.
 
@@ -464,7 +464,7 @@ class SymbolicSystem:
 
         The graph spans derived parameters and derived variables together, since either can read the other, and it is built over *names* rather than parsed objects so that a reference is recognised in either notation: the analysis view spells a reference to ``x`` as ``x(t)``, whose free symbols are ``{t}`` alone.
 
-        Functions are not spanned: a function is applied, never read as a value, and it is emitted in its own block ahead of both — so it constrains nothing, while admitting it would let a formal argument shadowing a model name stand in for a dependency that does not exist.
+        A function is applied, never read as a value, so it is not ordered itself; it relays what its body reads to every quantity that calls it, because the body reads those names at the call, whether a backend defines the function or inlines it. Only a derived quantity is relayed, through however many functions call one another, which leaves the order of a model whose functions read parameters alone untouched, and a formal argument is left out, since one shadowing a model name stands for no dependency.
 
         Passing several forms ranks against the union of their edges. A constraint present in any view is a real constraint, so taking every view can only add edges, never drop one — and a name absent from the graph is simply unconstrained.
         """
@@ -477,4 +477,13 @@ class SymbolicSystem:
                     for source in _referenced_names(equation.rhs):
                         if source != name:
                             graph.add_edge(source, name)
+            ordered = {name for group in self._ORDERED_GROUPS for name in form[group]}
+            bodies = {
+                name: _referenced_names(equation.rhs) - {str(argument) for argument in equation.lhs.args}
+                for name, equation in form["functions"].items()
+            }
+            calls = nx.DiGraph((name, read) for name, reads in bodies.items() for read in reads)
+            calls.add_nodes_from(bodies)
+            for name in bodies:
+                graph.add_edges_from((source, name) for source in nx.descendants(calls, name) & ordered)
         return [name for generation in nx.dag.topological_generations(graph) for name in sorted(generation)]
