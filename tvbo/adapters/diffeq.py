@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from tvbo.adapters.base import BaseAdapter, on_the_measurement_clock
+
 if TYPE_CHECKING:
-    from tvbo.classes.experiment import SimulationExperiment
     from tvbo.data.types import ExperimentResult
 
 
@@ -31,43 +32,32 @@ def _strip_plot_lines(code: str) -> str:
     return "\n".join(lines)
 
 
-class DiffEqAdapter:
+class DiffEqAdapter(BaseAdapter):
     """Adapter for running SimulationExperiment via DifferentialEquations.jl.
 
     Renders the Julia DifferentialEquations template, executes it via juliacall, and returns a TVBO TimeSeries.
     """
 
-    def __init__(self, experiment: SimulationExperiment):
-        self.experiment = experiment
+    TEMPLATE = "tvbo-julia-DifferentialEquations.jl.mako"
 
     def settle(self) -> float:
         """The declared ``transient_time``, integrated as the head of the run: the script solves over the settle and the measured window together."""
-        from tvbo.adapters.base import BaseAdapter
+        return float(self.declared_integration(self.experiment.integration, "transient_time") or 0.0)
 
-        return float(BaseAdapter.declared_integration(self.experiment.integration, "transient_time") or 0.0)
-
-    def render_code(self, **kwargs) -> str:
-        """Render Julia code for this experiment.
+    def prepare_context(self) -> dict:
+        """What the script's template reads: the experiment, its model and the window.
 
         Reads the experiment and does not modify it, like every other renderer: a model is normalised when it is built, and re-normalising here made the emitted source depend on how many times it had already been rendered. The time span is the settle (`settle`) and the measured ``duration`` together.
         """
-        from tvbo import templates
-
         exp = self.experiment
-        model = exp.dynamics
-
-        ctx = {
+        return {
             "experiment": exp,
-            "model": model,
+            "model": exp.dynamics,
             "duration": self.settle() + exp.integration.duration,
             "dt": exp.integration.step_size,
             "plot": False,
             "fout": False,
         }
-        ctx.update(kwargs)
-
-        template = templates.lookup.get_template("tvbo-julia-DifferentialEquations.jl.mako")
-        return template.render(**ctx)
 
     def run(self, **kwargs) -> ExperimentResult:
         """Run simulation using DifferentialEquations.jl.
@@ -77,7 +67,6 @@ class DiffEqAdapter:
         ExperimentResult
             Simulation results with named dimensions and coordinates.
         """
-        from tvbo.adapters.base import refuse_network, refuse_observations
         from tvbo.data.types import ExperimentResult, SimulationResult
         from tvbo.run.julia import (
             ensure_packages,
@@ -88,8 +77,6 @@ class DiffEqAdapter:
 
         exp = self.experiment
         model = exp.dynamics
-        refuse_network(exp, "julia", "the dynamics alone")
-        refuse_observations(exp, "julia")
 
         # 1. Ensure required Julia packages, the declared method's solver among them
         from tvbo.adapters.julia_model import julia_solve
@@ -112,8 +99,6 @@ class DiffEqAdapter:
         sv_names = list(model.state_variables.keys())
         n_modes = getattr(model, "number_of_modes", 1) or 1
         da = solution_to_dataarray(t, u, sv_names, 1, n_modes)
-
-        from tvbo.adapters.base import on_the_measurement_clock
 
         da, n_settle = on_the_measurement_clock(da, self.settle(), exp.integration.step_size)
         sim = SimulationResult(data=da, n_transient=n_settle)

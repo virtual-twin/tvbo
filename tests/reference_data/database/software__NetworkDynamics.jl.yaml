@@ -64,6 +64,9 @@ backends:
     - StiffSolver
     - ExperimentEvents
     - ParameterStartNode
+    - Noise
+    - NoisePerState
+    - NetworkSimulation
     integrates_by:
     - Euler
     - Heun

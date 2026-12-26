@@ -1,0 +1,1 @@
+- `ExportFormat.noise`, `refuse_undrawn_noise`, `noise_backends`, `refuse_network`, `refuse_observations` and `BaseAdapter.READS_DECLARED_DELAYS`, which stated a backend's limits outside its record. Read `Backend.of(name).supports`, and hold an experiment to it with `tvbo.semantics.refuse_unsupported`.

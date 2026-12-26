@@ -30,6 +30,11 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - Noise
+    - NoisePerState
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
     - DelayHistoryBuffer
     - DeclaredScheme
     integrates_by:

@@ -54,6 +54,9 @@ backends:
     - NetworkXTopology
     - DelayHistoryBuffer
     - ExperimentEvents
+    - NetworkSimulation
+    - DelayedCoupling
+    - DeclaredDelays
     integrates_by:
     - Euler
     - Heun

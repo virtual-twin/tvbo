@@ -91,7 +91,6 @@ class ModelingToolkitAdapter(BaseAdapter):
         )
 
         exp = self.experiment
-        self.refuse_network("a single model")
 
         # 1. Ensure required Julia packages
         ensure_packages(*MTK_PACKAGES)

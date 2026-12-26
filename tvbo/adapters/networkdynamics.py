@@ -13,7 +13,6 @@ from tvbo.adapters.base import (
     BaseAdapter,
     dense_matrix,
     parameter_starts,
-    refuse_observations,
     refuse_second_definition,
     start_draw,
 )
@@ -746,17 +745,8 @@ class NetworkDynamicsAdapter(BaseAdapter):
     def refuse_unrenderable(self) -> None:
         """Raise where the emitted Julia would quietly integrate something other than what was declared.
 
-        The edge and experiment templates carry no delay path, so a delayed coupling is not lowered — it is dropped, and the run returns a well-formed trajectory of the undelayed network. They carry no observation path either, so a declared monitor is dropped the same way and the result arrives with an empty ``observations``. A fixpoint search solves the network's vector field for its steady state, where a coupling held per step (`holds_coupling`) is a parameter no step has set yet, so ``find_fixpoint`` under ``coupling_evaluation: per_step`` is refused as well. Refusing is the same contract the Brian2 adapter states for the forms it cannot lower: a clear error beats a plausible answer to a different question.
+        A fixpoint search solves the network's vector field for its steady state, where a coupling held per step (`holds_coupling`) is a parameter no step has set yet, so ``find_fixpoint`` under ``coupling_evaluation: per_step`` is refused as well. Refusing is the same contract the Brian2 adapter states for the forms it cannot lower: a clear error beats a plausible answer to a different question.
         """
-        delayed = self.delayed_couplings()
-        if delayed:
-            raise NotImplementedError(
-                "the NetworkDynamics.jl templates lower no transmission delay, so "
-                f"{', '.join(delayed)} would be integrated as an undelayed coupling. "
-                "Run the delayed network on a backend that carries a history buffer "
-                "(tvb, tvboptim, jax), or declare the coupling undelayed."
-            )
-        refuse_observations(self.experiment, "NetworkDynamics.jl")
         self.refuse_undrawn_starts()
         self.refuse_seed_mismatch()
         if self.get_execution_info()["find_fixpoint"] and self.holds_coupling():

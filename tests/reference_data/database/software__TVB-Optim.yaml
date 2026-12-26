@@ -70,6 +70,11 @@ backends:
     - ParameterStartTrial
     - ParameterStartTime
     - ParameterStartStimulusTime
+    - Noise
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
+    - DeclaredDelays
     integrates_by:
     - Euler
     - Heun

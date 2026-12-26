@@ -102,32 +102,6 @@ def coupling_evaluation_in_effect(integration, n_nodes: int) -> str | None:
     return str(BaseAdapter.declared_integration(integration, "coupling_evaluation"))
 
 
-def refuse_network(experiment, backend: str, reach: str) -> None:
-    """Raise where *backend* would accept a declared network and integrate one node of it.
-
-    A backend whose emitted code carries no connectome returns a well-formed one-node trajectory for a network experiment, which no caller can tell from support; refusing is the contract the Brian2 and NetworkDynamics adapters already state for the forms they cannot lower. *reach* names what the backend does integrate, for the message.
-    """
-    n = declared_node_count(getattr(experiment, "network", None))
-    if n > 1:
-        raise NotImplementedError(
-            f"the {backend} backend integrates {reach}, so the {n}-node network this experiment declares would be accepted and ignored. "
-            "Run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
-        )
-
-
-def refuse_observations(experiment, backend: str) -> None:
-    """Raise where *backend* would accept declared observations and return the raw trajectory alone.
-
-    A backend that emits no observation drops every one the experiment declares and still reports success, which no caller can tell from support; refusing is the contract `refuse_network` states for a network.
-    """
-    observations = sorted(str(name) for name, _ in keyed_items(getattr(experiment, "observations", None), "observations"))
-    if observations:
-        raise NotImplementedError(
-            f"the {backend} backend emits no observation, so {', '.join(observations)} would be dropped and the run would return the raw trajectory alone. "
-            "Run the monitors on a backend that lowers them (tvb, tvboptim, jax), or drop them from the experiment."
-        )
-
-
 def dynamics_library(experiment) -> OrderedDict:
     """Every distinct Dynamics of *experiment* by name: its own model first, then each further entry of the network's dynamics library (a heterogeneous network), one per name."""
     model, network = getattr(experiment, "dynamics", None), getattr(experiment, "network", None)
@@ -418,13 +392,16 @@ def start_draw(start: ParameterStart, random_seed: int) -> tuple[str, dict[str, 
 def require_observations(experiment, result, backend: str) -> None:
     """Raise where the experiment declares observations and *backend* returned a trajectory carrying no observation at all.
 
-    The dispatcher's check on every backend's result, so a backend that never reads ``observations`` is refused whether or not its own runner calls :func:`refuse_observations` first. It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes, and so does a result whose exploration carries observations, which a streamed grid reduces without a base trajectory's copy. A result without a trajectory (a continuation) is not checked.
+    The dispatcher's check on every backend's result, beside the one on what its record lists (`tvbo.semantics.refuse_unsupported`). It does not match names: a backend that emits observations under other names (brian2's `firing_rate_<pop>`) passes, and so does a result whose exploration carries observations, which a streamed grid reduces without a base trajectory's copy. A result without a trajectory (a continuation) is not checked.
     """
     integration = getattr(result, "integration", None)
     explored = any(getattr(e, "observations", None) for e in (getattr(result, "explorations", None) or {}).values())
     if integration is None or getattr(integration, "observations", None) or explored:
         return
-    refuse_observations(experiment, backend)
+    if declared := [str(name) for name, _ in keyed_items(getattr(experiment, "observations", None), "observations")]:
+        raise NotImplementedError(
+            f"the {backend} backend returned the trajectory alone and none of the observations the experiment declares ({', '.join(declared)})."
+        )
 
 
 def on_the_measurement_clock(data, settle: float, step: float, opening: float = 0.0):
@@ -512,9 +489,6 @@ class BaseAdapter:
 
     DELAY_CARRIERS: tuple[str, ...] = ("length",)
     """Edge attributes this backend derives a delayed coupling's delays from, any one sufficing. Tract lengths over a conduction speed is what TVB and the CUDA kernel size their history buffer with; a backend that also takes explicit per-edge delays lists ``delay``."""
-
-    READS_DECLARED_DELAYS: bool = False
-    """Whether this backend takes its delays from `Network.integrated_delays`, the one read that honours a stored ``delay`` layer and the transforms on ``delay`` on the integration's clock. A backend that derives them itself leaves this false, and `refuse_unrenderable` refuses a network that declares its delays (:func:`refuse_declared_delays`)."""
 
     def __init__(self, experiment: SimulationExperiment):
         self.experiment = experiment
@@ -678,7 +652,7 @@ class BaseAdapter:
 
     @property
     def backend(self) -> str:
-        """This backend's name as an error message spells it: the adapter's class name without its suffix."""
+        """This backend's name as an error message spells it and as its tool's record is found by: the adapter's class name without its suffix."""
         return type(self).__name__.removesuffix("Adapter")
 
     def delayed_couplings(self) -> list[str]:
@@ -697,19 +671,12 @@ class BaseAdapter:
     def refuse_unrenderable(self) -> None:
         """Raise where this backend's templates would drop part of the declaration and emit well-formed code for the rest.
 
-        Unless the backend `READS_DECLARED_DELAYS`, this is first :func:`refuse_declared_delays`: a network that declares its delays would otherwise be integrated at tract length over conduction speed, and it is told so before it is asked for tract lengths it has no use for. Then `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it — calling up — to name what else its templates do not lower, a delayed coupling with no history path, a declared observation with no monitor path, because rendering is not evidence: code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
+        Here this is what the backend's record does not list (`tvbo.semantics.refuse_unsupported`), so an adapter called directly is held to it as one the registry calls, and `refuse_missing_edge_attributes`: a delayed coupling over a network with no tract lengths is the case every backend here would otherwise integrate instantaneous and report as a success. A backend overrides it, calling up, to name what else its templates do not lower and its record cannot say, because code that compiles and then answers a different question is indistinguishable from support to every caller that does not already know the answer.
         """
-        self.refuse_unread_delays()
+        from tvbo.semantics import refuse_unsupported
+
+        refuse_unsupported(self.experiment, self.backend)
         self.refuse_missing_edge_attributes()
-
-    def refuse_unread_delays(self) -> None:
-        """This adapter's :func:`refuse_declared_delays`, which a backend that `READS_DECLARED_DELAYS` passes."""
-        if not self.READS_DECLARED_DELAYS:
-            refuse_declared_delays(getattr(self.experiment, "network", None), self.backend, self.delayed_couplings())
-
-    def refuse_network(self, reach: str) -> None:
-        """This adapter's :func:`refuse_network`: raise if the experiment declares a network the backend would integrate one node of."""
-        refuse_network(self.experiment, self.backend, reach)
 
     def get_network_info(self) -> dict:
         """Extract network metadata: n_nodes, graph generator, edges, etc.
