@@ -216,7 +216,7 @@ time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.templates.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, settled_rollout_call, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -1140,8 +1140,8 @@ for expl in exploration_list:
                 (f"warm-start record '{_rn}' must be a single-source, single-callable trajectory "
                  "reduction with a module, or an analysis observation (analysis rides the scan as a "
                  "post-scan pass; multi-source pipeline observations are not supported on the scan)")
-            _ws_records.append({'name': _rn, 'call': "%s.%s" % (_cal.module, _cal.name),
-                                'var_idx': var_names.index(_src[0])})
+            _ws_records.append({'name': _rn, 'call': settled_rollout_call(
+                f"warm-start '{exp_info['name']}' records '{_rn}'", f"{_cal.module}.{_cal.name}", _pipe[0].arguments, _src[0], var_names, _all_observations)})
         exp_info['warmstart_records'] = _ws_records
         exp_info['warmstart_analysis'] = _ws_analysis
         exp_info['warmstart_segment'] = float(getattr(experiment.integration, 'duration', 1000.0))
@@ -2229,8 +2229,13 @@ def run_simulation(
         _st = _apply_node_overrides(_st)
     % if from_working_point:
         # Ramps the parameter quasi-statically to its target and seeds the IC from the settled endpoint rather than the cold one above.
+        _wp_network = _opened_at(network, _apply_seed_params(_apply_seed_dynamics(_st)))
+    % if has_noise:
+        if _wp_network.noise is not None:
+            _wp_network.noise.key = _noise_key   # the run's key, which the prepared state takes only once its window is open
+    % endif
         _wp_scan = _adiabatic_scan(
-            network, solver,
+            _wp_network, solver,
             accessor=lambda _c: _c.${from_working_point['path']},
             low=${from_working_point['lo']}, high=${from_working_point['hi']}, n=${from_working_point['n']},
             t=${from_working_point['settle']}, skip=0, dt=dt, bothways=False,
@@ -2493,6 +2498,30 @@ def _rebuilt_on(network, graph, history=_OWN_HISTORY):
         history=getattr(network, "_history", None) if history is _OWN_HISTORY else history,
         external_input=network.externals,
     )
+% if has_warmstart or from_working_point or any(e.get('branch_seed') for e in explorations):
+
+
+def _opened_at(network, state):
+    """The same network holding what *state* holds, for a solve that prepares its network itself: the parameters, the noise key and, before any settle, the start."""
+    def _holding(part, values):
+        _part = copy.copy(part)
+        _part.params = type(part.params)({_name: values[_name] for _name in part.params})
+        return _part
+
+    _start = jnp.asarray(state.initial_state.dynamics)
+    _opened = type(network)(
+        _holding(network.dynamics, state.dynamics),
+        {_name: _holding(_part, state.coupling[_name]) for _name, _part in network.coupling.items()},
+        network.graph,
+        noise=copy.copy(network.noise),
+        history=network._history or NativeSolution(
+            ts=jnp.asarray([-network.max_delay, 0.0]), ys=jnp.stack([_start, _start]), variable_names=network.dynamics.STATE_NAMES),
+        external_input=network.externals,
+    )
+    if _opened.noise is not None:
+        _opened.noise.key = state.noise.key
+    return _opened
+% endif
 % if (has_explorations or has_algorithms) and has_transient:
 <%
     # A settle folds to its tail wherever blocking cannot change it: on the block grain the base run already draws its settle noise on, or with no noise to draw.
@@ -3318,8 +3347,10 @@ def ${expl['name']}(state, model_fn, settle=None${', opening=None' if has_transi
 % if expl['strategy'] == 'nsga2':
 ${search.nsga2_body(expl)}\
 % elif expl.get('branch_seed'):
+    _network = _opened_at(_network, state)
 ${sweep.branch_analysis_body(expl, dt, warmstart_solver_kwargs)}\
 % elif expl['sweep_seeding'] == 'from_previous':
+    _network = _opened_at(_network, state)
 ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
 % else:
 % if has_axes:
