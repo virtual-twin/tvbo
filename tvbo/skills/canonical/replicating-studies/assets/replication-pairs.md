@@ -10,6 +10,7 @@ A study declares its targets in the spec, and tvbo writes the pairs container fr
 
 - `published` is either a literal the paper prints, `{value, provenance, locus}`, or a `used:` DataRef into the container of the converted published data, `{used, provenance, locus}`. It is never a spreadsheet read and never a Python literal.
 - `reproduced` is a `used:` DataRef into this study's own containers. A reading that holds more than one value declares a `reduce` (`max`, `min`, `mean`, `median`, `std`, `iqr`).
+- `spread` is the standard deviation of the reproduced number over repeated runs that differ in their seeds alone, read the same way (`{used: …, reduce: std}` over the seed axis). Declare it for every number that noise, a random network or a random start changes: a published value within two of them agrees as well as another run of the study's own does, which a percentage cannot say.
 
 A criterion is `{label, value, op, bound}`. `value` and `bound` are a number or an expression over quantity names (any target's). A bare name reads the side under evaluation, and `published(q)` reads q's published side. A criterion whose names all have a published side and that pins none is evaluated on both sides. A label may name a reading through a format field, `"Exp {g_winner:.0f}"`. A variants-register row is a target of `kind: configured` whose criterion reads the twin set's best reading.
 
@@ -50,6 +51,8 @@ The recipes below write the pairs from a study's own code through `pairs_payload
 | `units` | should | the unit both sides are in |
 | `published_source` | should | where in the paper the value is printed |
 | `reproduced_from` | should | which container key ours was read from |
+| `spread` | should, for a random number | standard deviation of ours over repeated runs |
+| `varies_with` | computed from the recipe | what a second run changes: `nothing`, its `draws`, or the `machine` (a computing time); empty where a source is of another study |
 
 `kind` ∈ `measured`, `closed_form`, `configured`, `degenerate`. A `configured` pair is an input we set rather than derived; a `degenerate` pair cannot carry a relative deviation (the paper published zero).
 

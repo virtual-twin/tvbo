@@ -14,6 +14,7 @@ import yaml
 import tvbo
 from tvbo.analysis import targets as T
 from tvbo.analysis.replication import ANALYSIS_NAME, conforms
+from tvbo.datamodel import DataRef
 from tvbo.utils.study_layout import study_path
 
 ANALYSES = ["identity", "speedup", "published_speedup", "couplings", "never_run"]
@@ -730,3 +731,196 @@ def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path
     assert all(T.container_problems(study, results).values())
     assert len([s for s in stale_or_missing_analyses(study, results, spec) if "last scoring failed" in s]) == 2
     assert T_path(results, "halve").exists()
+
+
+REPEATED = """\
+title: Repeated runs
+label: repeated
+key: repeated
+experiments:
+  - id: 1
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
+  - id: 2
+    dynamics: {name: M, parameters: {tau: {value: 3.0}}, state_variables: {x: {equation: {rhs: -x/tau}, noise: {parameters: {sigma: {value: 0.0}}}}}}
+    explorations:
+      noise: {space: [{parameter: M.tau, explored_values: [3.0, 4.0]}]}
+  - id: 3
+    dynamics: {name: M, parameters: {tau: {used: {experiment: 1, output: x}}}, state_variables: {x: {equation: {rhs: -x/tau}}}}
+analyses:
+  - name: summary
+    arguments:
+      noisy: {used: {experiment: 1, output: x}}
+      steady: {used: {experiment: 2, output: x, sel: {seed: 0}}}
+      fed: {used: {experiment: 3, output: x}}
+      seconds: {used: {experiment: 2, output: timing__wall_time}}
+      setting: {used: {experiment: 1, output: dynamics.tau}}
+    procedure:
+      steps:
+        doubled: {equation: {rhs: 2 * noisy}}
+      output:
+        random: {equation: {rhs: doubled + steady}}
+        fixed: {equation: {rhs: steady * setting}}
+        inherited: {equation: {rhs: fed + 1}}
+        time: {equation: {rhs: seconds + noisy}}
+targets:
+  - id: T1
+    label: A random and a fixed number
+    tier: core
+    quantities:
+      - name: rate
+        published: {value: 5.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: random}, reduce: mean}
+        spread: {used: {analysis: summary, output: random}, reduce: std}
+      - name: level
+        published: {value: 2.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: fixed}}
+      - name: fed
+        published: {value: 7.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: inherited}}
+      - name: duration
+        published: {value: 9.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: time}}
+"""
+
+
+def test_a_pair_states_the_spread_of_repeated_runs_and_what_a_second_run_changes(tmp_path):
+    """The spread is read beside the number, and whether the number is random follows from the recipe, output by output, never from a declaration of its own."""
+    spec = tmp_path / "repeated.yaml"
+    spec.write_text(REPEATED, encoding="utf-8")
+    results = study_path("results", root=tmp_path)
+    _write(
+        results,
+        "summary",
+        {
+            "random": xr.DataArray([4.0, 5.0, 6.0], dims=["seed"]),
+            "fixed": xr.DataArray(2.0),
+            "inherited": xr.DataArray(7.0),
+            "time": xr.DataArray(8.0),
+        },
+    )
+    rows, *_ = T.pairs(tvbo.SimulationStudy.from_file(str(spec)), results)
+    assert {row["quantity"]: row["varies_with"] for row in rows} == {
+        "rate": "draws",
+        "level": "nothing",
+        "fed": "draws",
+        "duration": "machine",
+    }
+    assert [row["spread"] for row in rows][0] == 1.0
+    assert np.isnan([row["spread"] for row in rows][1:]).all()
+
+
+def test_a_spread_without_a_number_it_is_the_spread_of_is_refused(tmp_path):
+    spec = tmp_path / "repeated.yaml"
+    spec.write_text(
+        REPEATED.replace("        reproduced: {used: {analysis: summary, output: random}, reduce: mean}\n", ""),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="`spread` needs"):
+        T.check(tvbo.SimulationStudy.from_file(str(spec)))
+
+
+DRAWS = """\
+title: What a second run changes
+label: draws
+key: draws
+experiments:
+  - id: 1
+    dynamics: &model {name: M, parameters: {tau: {value: 3.0}}, state_variables: {x: {equation: {rhs: -x/tau}}}}
+  - id: 2
+    dynamics: *model
+    integration: {noise: {parameters: {sigma: {value: 0.0}}}}
+    explorations:
+      amplitudes: {space: [{parameter: noise.sigma, explored_values: [0.0, 0.1]}]}
+  - id: 3
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {additive: true}}}}
+  - id: 4
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
+  - id: 5
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: "-x + sample_normal(key, 0, 1)"}}}}
+analyses:
+  - name: pick
+    equation: {rhs: "argmax(noisy, node)"}
+    arguments: {noisy: {used: {experiment: 4, output: x}}}
+  - name: tested
+    arguments:
+      steady: {used: {experiment: 1, output: x}}
+      seed: {value: 0}
+    procedure:
+      output:
+        level: {equation: {rhs: mean(steady)}}
+        chance: {equation: {rhs: steady * seed}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("read", "changes"),
+    [
+        ({"experiment": 1, "output": "x"}, "nothing"),
+        ({"experiment": 2, "output": "x"}, "draws"),
+        ({"experiment": 3, "output": "x"}, "nothing"),
+        ({"experiment": 1, "output": "x", "sel": {"node": {"used": {"analysis": "pick", "output": "pick"}}}}, "draws"),
+        ({"analysis": "tested", "output": "level"}, "nothing"),
+        ({"analysis": "tested", "output": "chance"}, "draws"),
+        ({"experiment": 5, "output": "x"}, "draws"),
+        ({"iri": "tvbo:exp/Draws2026/exp-4", "output": "x"}, "draws"),
+        ({"iri": "tvbo:ana/Draws2026/pick"}, "draws"),
+        ({"iri": "tvbo:exp/Other2020/exp-4", "output": "x"}, ""),
+        ({"iri": "tvbo:ana/Other2020/pick"}, ""),
+    ],
+    ids=[
+        "no noise",
+        "swept amplitude",
+        "no amplitude",
+        "picked label",
+        "fixed output",
+        "seeded output",
+        "sampler in an equation",
+        "own experiment by iri",
+        "own analysis by iri",
+        "experiment of another study",
+        "analysis of another study",
+    ],
+)
+def test_what_a_second_run_changes_follows_from_what_the_number_is_computed_by(tmp_path, read, changes):
+    """Empty for a source of another study, whose recipe is not this one's."""
+    spec = tmp_path / "Draws2026" / "Draws2026.yaml"
+    spec.parent.mkdir()
+    (spec.parent / "dataset_description.json").write_text('{"Name": "Draws", "BIDSVersion": "1.10.1", "DatasetType": "study"}')
+    spec.write_text(DRAWS, encoding="utf-8")
+    assert T.varies_with(tvbo.SimulationStudy.from_file(str(spec)), DataRef(**read)) == changes
+
+
+def test_a_declared_spread_without_a_value_is_reported(tmp_path):
+    """One run has no spread, and NaN would read as none declared."""
+    spec = tmp_path / "repeated.yaml"
+    spec.write_text(REPEATED, encoding="utf-8")
+    results = study_path("results", root=tmp_path)
+    values = {"fixed": xr.DataArray(2.0), "inherited": xr.DataArray(7.0), "time": xr.DataArray(8.0)}
+    _write(results, "summary", {"random": xr.DataArray([4.0], dims=["seed"]), **values})
+    rows, _, _, unreadable = T.pairs(tvbo.SimulationStudy.from_file(str(spec)), results)
+    assert "a single run" in unreadable["rate"] and "rate" not in {row["quantity"] for row in rows}
+
+
+def test_a_declared_spread_not_computed_yet_keeps_its_quantity_pending(tmp_path):
+    """NaN stands for a spread nobody declared, so a missing container is not written as one."""
+    spec = tmp_path / "repeated.yaml"
+    spec.write_text(
+        REPEATED.replace(
+            "analyses:\n",
+            "analyses:\n  - {name: later, equation: {rhs: x}, arguments: {x: {used: {experiment: 1, output: x}}}}\n",
+        ).replace("spread: {used: {analysis: summary, output: random}", "spread: {used: {analysis: later, output: later}"),
+        encoding="utf-8",
+    )
+    results = study_path("results", root=tmp_path)
+    _write(
+        results,
+        "summary",
+        {
+            "random": xr.DataArray([4.0, 6.0], dims=["seed"]),
+            "fixed": xr.DataArray(2.0),
+            "inherited": xr.DataArray(7.0),
+            "time": xr.DataArray(8.0),
+        },
+    )
+    rows, pending, *_ = T.pairs(tvbo.SimulationStudy.from_file(str(spec)), results)
+    assert "rate" in pending and "rate" not in {row["quantity"] for row in rows}

@@ -1686,6 +1686,24 @@ def _reads(analysis, names: list):
     return None if reads is None else reads | _coordinate_reads(analysis, names)
 
 
+def output_sources(analysis, output, targets=None) -> tuple[list, list]:
+    """What one *output* of *analysis* is computed by, as the declarations and the references they read: of a ``procedure`` the steps and arguments the output leads back to, and of every other form the whole analysis (:func:`analysis_refs`)."""
+    from tvbo.analysis.targets import quantity_readings
+
+    arguments = dict(_arg_items(_slot(analysis, "arguments")))
+    steps = [(kind, key, step) for kind, key, step in _procedure_steps(analysis)]
+    if not any(kind == "output" and key == output for kind, key, _ in steps):
+        return [analysis], analysis_refs(analysis, targets)
+    names, needed, parts = [*arguments, *(key for _, key, _ in steps)], set(), []
+    for kind, key, step in reversed(steps):
+        if key == output if kind == "output" else key in needed:
+            needed |= _step_reads(step, names) | _coordinate_reads(step, names)
+            parts.append(step)
+    read = {name: argument for name, argument in arguments.items() if name in needed}
+    refs = [ref for argument in read.values() for ref in argument_refs(argument)]
+    return [*parts, read], _dref.with_label_references(quantity_readings(refs, targets))
+
+
 def _invoked(form):
     """What an invocation form calls: a ``function`` by its name, a ``callable`` or ``class_call`` by its module and name."""
     return form if isinstance(form, str) else (_slot(form, "module"), _slot(form, "name"))
