@@ -32,7 +32,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.neuroml.adapter import LEMS_EXAMPLES, run_lems_example
+from tvbo.generate.backends.neuroml.adapter import LEMS_EXAMPLES, run_lems_example, si_quantities
 
 EXAMPLE_FILE_RE = re.compile(r"^Ex(?P<num>\d+)_.*\.qmd$")
 LEMS_RE = re.compile(r"run_lems_example\((['\"])(?P<lems>[^'\"]+)\1\)")
@@ -514,25 +514,9 @@ def run_one(parsed: ParsedExample, strict_canonical: bool = False) -> dict:
     if _needs_neuron:
         print("Using NEURON backend (multicompartmental cell detected)")
     result = exp.run("neuroml", backend=_backend)
-    da = result.integration.data
-
-    tvbo_time = da.coords["time"].values
-    is_multi_pop = "quantity" in da.dims
-    if is_multi_pop:
-        # Multi-population network: dims are (time, quantity)
-        tvbo_values = da.values
-        tvbo_var_names = [str(q) for q in da.coords["quantity"].values]
-    else:
-        # Single-population: dims are (time, variable, node)
-        tvbo_values = da.values
-        if tvbo_values.ndim == 1:
-            tvbo_values = tvbo_values[:, None]
-        if "variable" in da.coords:
-            tvbo_var_names = [str(v) for v in da.coords["variable"].values]
-        else:
-            tvbo_var_names = [f"sv_{i}" for i in range(tvbo_values.shape[1])]
-
-    tvbo_arr = np.column_stack([tvbo_time, tvbo_values])
+    tvbo_time, courses = si_quantities(result)
+    tvbo_var_names = list(courses)
+    tvbo_arr = np.column_stack([tvbo_time, *courses.values()])
     print(f"TVBO output shape: {tvbo_arr.shape}, vars={tvbo_var_names}")
 
     ref_outputs = run_lems_example(parsed.lems_file)
@@ -568,7 +552,7 @@ def run_one(parsed: ParsedExample, strict_canonical: bool = False) -> dict:
 
     if corr_values:
         # TVBO may record more voltage variables than the reference does, so only the best-matching N are scored, N being the reference's own column count.
-        if is_multi_pop:
+        if result.integration.data.sizes["node"] > 1:
             n_ref_cols = sum(max(0, arr.shape[1] - 1) for arr in ref_outputs.values() if arr.ndim == 2)
             if n_ref_cols > 0 and len(corr_values) > n_ref_cols:
                 scored = sorted(zip(corr_values, nrmse_values, strict=True), key=lambda x: -x[0])[:n_ref_cols]

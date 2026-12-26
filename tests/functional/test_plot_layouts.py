@@ -4,8 +4,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from tvbo.report.plot.experiment_layout import _auto_experiment_panels
+from tvbo.run.integrate import record_explorations
 from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
-from tvbo.run.runners import python_explorations
 from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 from tvbo.specify.pytree import Bunch
 
@@ -65,7 +65,7 @@ def test_simulation_experiment_plot_layout_runs_integration_panels():
 
     fig = exp.plot(
         layout="ab",
-        run_kwargs={"format": "jax", "duration": 20, "dt": 0.5},
+        run_kwargs={"format": "jax", "duration": 20},
         panels={
             "a": {
                 "kind": "integration",
@@ -181,7 +181,7 @@ def test_simulation_experiment_runs_declared_timeseries_exploration():
         ],
     )
 
-    explorations = python_explorations(exp, duration=20, dt=0.5)
+    explorations = record_explorations(exp, duration=20, dt=0.5)
 
     assert set(explorations) == {"sweep_a"}
     assert explorations["sweep_a"].is_timeseries
@@ -194,7 +194,7 @@ def test_simulation_experiment_plot_auto_into_existing_figure():
     exp = SimulationExperiment(dynamics=dyn)
     fig = plt.figure(figsize=(6, 3))
 
-    out = exp.plot(fig=fig, run_kwargs={"format": "jax", "duration": 20, "dt": 0.5})
+    out = exp.plot(fig=fig, run_kwargs={"format": "jax", "duration": 20})
 
     assert out is fig
     assert fig.axes

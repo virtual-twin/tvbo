@@ -2676,7 +2676,7 @@ def run_analysis(
     import yaml
 
     from tvbo.run.results.io import write_container
-    from tvbo.run.results.units import analysis_units
+    from tvbo.specify.units.declared import analysis_units
 
     name = analysis_name(analysis)
     _refuse_beside(analysis)

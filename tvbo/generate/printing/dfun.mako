@@ -156,7 +156,7 @@ def ${name}(
 ):
     stim_t = stimulus(t) if stimulus else 0.0
 % if coupling_as_argument:
-<%doc>The network runtime hands one coupling vector with a value per global input, in their declared order (`tvbo.run.compgraph.node_coupling`).</%doc>\
+<%doc>The network runtime hands one coupling vector with a value per global input, in their declared order (`tvbo.run.integrate.node_coupling`).</%doc>\
 % for i, ct in enumerate(global_terms):
     ${ct} = coupling[${i}]
 % endfor

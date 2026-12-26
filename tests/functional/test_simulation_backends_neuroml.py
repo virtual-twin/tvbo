@@ -6,6 +6,7 @@ Tests:
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from tests.functional.simulation_backends_shared import (
@@ -229,12 +230,8 @@ _RUN_EXPERIMENT = str(NEUROML_EXPERIMENTS_DIR / "FitzHughNagumo_Ex9.yaml")
 
 
 def _run_neuroml_backend(backend):
-    """Helper: load FHN experiment, run via NeuroMLAdapter, return result."""
-    from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
-
-    exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-    adapter = NeuroMLAdapter(exp)
-    return adapter.run(backend=backend)
+    """The FitzHugh-Nagumo experiment, run through pyNeuroML on *backend*."""
+    return SimulationExperiment.from_file(_RUN_EXPERIMENT).run("neuroml", backend=backend)
 
 
 @pytest.mark.backend_neuroml
@@ -284,12 +281,8 @@ class TestNeuroMLRun:
 
     def test_run_invalid_backend(self):
         """ValueError for unsupported backend name."""
-        from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter
-
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        adapter = NeuroMLAdapter(exp)
         with pytest.raises(ValueError, match="Unknown NeuroML backend"):
-            adapter.run(backend="nonexistent")
+            _run_neuroml_backend("nonexistent")
 
     @pytest.mark.parametrize("method", ["Heun", "rk4"])
     def test_a_method_other_than_euler_is_refused(self, method):
@@ -300,16 +293,8 @@ class TestNeuroMLRun:
             exp.run("neuroml")
         assert "<Simulation " in exp.render("lems")
 
-    def test_run_via_experiment(self):
-        """SimulationExperiment.run('neuroml') routes to adapter.run()."""
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        result = exp.run("neuroml")
-        assert result is not None
-        assert result.integration is not None
-
-    def test_run_via_experiment_with_backend(self):
-        """SimulationExperiment.run('neuroml', backend='jneuroml') works."""
-        exp = SimulationExperiment.from_file(_RUN_EXPERIMENT)
-        result = exp.run("neuroml", backend="jneuroml")
-        assert result is not None
-        assert result.integration is not None
+    def test_the_reference_engine_is_the_default(self):
+        """A run that names no simulator is the run on jNeuroML."""
+        named = _run_neuroml_backend("jneuroml").integration.data
+        default = SimulationExperiment.from_file(_RUN_EXPERIMENT).run("neuroml").integration.data
+        np.testing.assert_array_equal(default.values, named.values)

@@ -38,5 +38,5 @@ def test_the_declared_method_steps_the_declared_window(tmp_path, method):
 
     steps = np.arange(1, round(DURATION / H) + 1) + round(SETTLE / H)
     np.testing.assert_allclose(measured["time"].values, np.arange(1, len(steps) + 1) * H)
-    assert settle[0] == pytest.approx(-SETTLE) and settle[-1] == pytest.approx(0.0)
+    assert settle[0] == pytest.approx(H - SETTLE) and settle[-1] == pytest.approx(0.0)
     np.testing.assert_allclose(measured.values, GROWTH[method] ** steps, rtol=1e-12, atol=0)

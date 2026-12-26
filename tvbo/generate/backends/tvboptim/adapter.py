@@ -15,7 +15,7 @@ from tvbo.generate.backends.base import BaseAdapter, edge_needs, require_edge_at
 from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
 from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect, wiring
 from tvbo.specify.elaboration.events import post_step_resets, refuse_model_events
-from tvbo.specify.elaboration.integration import declared_integration, integration_method, is_fixed_step
+from tvbo.specify.elaboration.integration import declared_integration, integration_method, integration_window, is_fixed_step
 from tvbo.specify.elaboration.nodes import declared_node_count, node_dynamics_name, node_initial_states, node_parameter_arrays
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
 from tvbo.specify.elaboration.values import run_seed
@@ -133,24 +133,6 @@ def solver_weights(network, apply_transforms: bool = False, delayed: bool | None
 
         return BCOO.from_scipy_sparse(matrix.tocoo())
     return jnp.asarray(matrix.toarray() if sparse.issparse(matrix) else matrix, dtype=float)
-
-
-def handed_network(namespace, network) -> dict:
-    """The network argument the generated module's `create_network` takes, as every caller of the module hands it over.
-
-    A weight transform whose callable takes `network` is called in process with the network it transforms (`Network._apply_transform`); the module's `create_network` then takes that object as `transform_network`, and it is decided by the module's own signature, so a frozen script decides what it is handed.
-
-    Args:
-        namespace: The executed tvboptim module.
-        network: The experiment's `Network`.
-
-    Returns:
-        `{"transform_network": network}` when `create_network` takes it, an empty dict otherwise.
-    """
-    import inspect
-
-    takes = "transform_network" in inspect.signature(namespace.create_network).parameters
-    return {"transform_network": network} if takes else {}
 
 
 def _build_graph(
@@ -549,29 +531,18 @@ def to_heterogeneous_network(
     return HeterogeneousNetwork(graph=graph, groups=groups, routes=routes)
 
 
-def _heterogeneous_solution_to_dataarray(sol, het, network):
-    """Assemble a ``HeterogeneousSolution`` into ONE labeled xarray ``DataArray``.
-
-    Groups carry different state variables, so the ``variable`` axis is the ordered UNION of every group's variable names and a node holds ``NaN`` for variables its group lacks. Its axes are those of every backend's trajectory (`trajectory`).
+def _heterogeneous_recording(sol, het, network) -> dict:
+    """The recording of a ``HeterogeneousSolution``: its variables are the ordered union of every group's, and a node holds ``NaN`` for a variable its group lacks.
 
     ``sol.to_graph`` owns the group -> graph-node scatter and its NaN fill, so the ordering contract stays on the tvboptim side. Variables are written into a preallocated container rather than stacked, which would hold a second full copy of the result while it copies.
     """
-    from tvbo.run.results.types import trajectory
-
-    var_order: list[str] = []
-    for g in het.group_names:
-        for v in sol.variable_names.get(g) or []:
-            if v not in var_order:
-                var_order.append(v)
-
-    ts = np.asarray(sol.ts)
-    first = np.asarray(sol.to_graph(var_order[0]))
-    n_time, n_nodes = first.shape
-    data = np.empty((n_time, len(var_order), n_nodes), dtype=first.dtype)
+    variables = list(dict.fromkeys(name for group in het.group_names for name in sol.variable_names.get(group) or []))
+    first = np.asarray(sol.to_graph(variables[0]))
+    data = np.empty((first.shape[0], len(variables), first.shape[1]), dtype=first.dtype)
     data[:, 0, :] = first
-    for k, v in enumerate(var_order[1:], 1):
-        data[:, k, :] = np.asarray(sol.to_graph(v))
-    return trajectory(data, ts, var_order, network.node_labels or range(n_nodes))
+    for k, name in enumerate(variables[1:], 1):
+        data[:, k, :] = np.asarray(sol.to_graph(name))
+    return {"time": np.asarray(sol.ts), "data": data, "variables": variables, "nodes": network.node_labels or None}
 
 
 def _declared_covariance(dyn_obj, context=None):
@@ -655,16 +626,15 @@ def _seed_group_noise(config, het, seed: int) -> None:
             noise.key = jax.random.fold_in(base, i)
 
 
-def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kwargs):
-    """Run a heterogeneous ``SimulationExperiment`` on tvboptim, in process.
+def record_heterogeneous(experiment, *, dynamics_lib=None, seed=None, **kwargs) -> dict:
+    """What tvboptim records of an experiment whose nodes run different dynamics, integrated in process.
 
-    Builds a ``HeterogeneousNetwork`` from the experiment's network, integrates it by the declared method (`solver_class`), and returns an ``ExperimentResult`` whose integration ``TimeSeries`` carries a per-group variable union (see :func:`_heterogeneous_solution_to_dataarray`). This is the P1 path that lets ``exp.run("tvboptim")`` handle heterogeneous networks without the codegen experiment template (that is a later milestone). *seed* overrides the recipe's ``execution.random_seed``. Unknown ``kwargs`` (e.g. ``benchmark``, ``mode``) are accepted and ignored.
+    Builds a ``HeterogeneousNetwork`` from the experiment's network and integrates it by the declared method (`solver_class`); the trajectory holds every variable of any group (`_heterogeneous_recording`). *seed* overrides the recipe's ``execution.random_seed``. Options of the generated program, such as ``mode``, have no part here and are ignored.
 
-    The window is `BaseAdapter.get_integration_info`'s, as on every other backend: ``transient_time`` is integrated ahead of the measured ``duration`` in the same scan, and the result's ``.data`` is the measured window with the settle kept on ``.transient``.
+    The window is `integration_window`'s, as on every other backend: ``transient_time`` is integrated ahead of the measured ``duration`` in the same scan, and the result's ``.data`` is the measured window with the settle kept on ``.transient``.
     """
     from tvboptim.experimental.network_dynamics import prepare
 
-    from tvbo.run.results.types import ExperimentResult, SimulationResult
     from tvbo.specify.datamodel import Backend
     from tvbo.specify.elaboration.features import refuse_unsupported
     from tvbo.specify.elaboration.starts import StartKind
@@ -683,7 +653,7 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
             "a grouped network steps one state per group, and the per-step event wrapper applies one model's events to one state",
         )
     default_dyn = next(iter(lib), None) if dynamics_lib is None else None
-    window = adapter.get_integration_info()
+    window = integration_window(experiment)
     dt, method, n_transient = window["dt"], window["method"], window["n_transient"]
     het = to_heterogeneous_network(
         network,
@@ -709,9 +679,4 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     simulate, config = prepare(het, solver, t0=-n_transient * dt, t1=window["duration"], dt=dt)
     _seed_group_noise(config, het, run_seed(experiment) if seed is None else seed)
     sol = simulate(config)
-    da = _heterogeneous_solution_to_dataarray(sol, het, network)
-    return ExperimentResult(
-        integration=SimulationResult(data=da, n_transient=n_transient),
-        source=experiment,
-        name=getattr(experiment, "label", None),
-    )
+    return _heterogeneous_recording(sol, het, network)

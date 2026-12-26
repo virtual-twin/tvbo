@@ -26,13 +26,13 @@ from matplotlib.animation import FuncAnimation
 
 import tvbo.run.results.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytrees
 from tvbo.run.results.io import write_container
-from tvbo.run.results.units import experiment_units
 from tvbo.specify.datamodel import Network
 from tvbo.specify.elaboration.dims import NODE, NODE_AXES, pair_dims
 from tvbo.specify.elaboration.optimization import HISTORY_TRACKS
 from tvbo.specify.elaboration.outputs import RESULT_SECTIONS, container_name, placeholder_dims
 from tvbo.specify.pytree import Bunch, Pytree, format_pytree_as_string
 from tvbo.specify.records import as_list, keyed_items
+from tvbo.specify.units.declared import experiment_units
 
 logger = logging.getLogger(__name__)
 
@@ -2303,7 +2303,7 @@ def _last_window_attrs(name, algo) -> dict:
 class ExperimentResult:
     """Result from a complete experiment run.
 
-    Mirrors the SimulationExperiment schema structure: integration, algorithms, optimizations, explorations, continuations. Accepts both new-style explicit fields and old-style ``results=Bunch`` constructor for backward compatibility.
+    Mirrors the SimulationExperiment schema structure: integration, algorithms, optimizations, explorations, continuations. A run's result is built by `tvbo.run.results.build.experiment_result`, and anything else the run reported is an attribute under its name.
 
     Attributes:
     ----------
@@ -2340,58 +2340,18 @@ class ExperimentResult:
         source=None,
         **kwargs,
     ):
-        self._extras = {}
-        sections = {
-            "integration": integration,
-            "explorations": explorations,
-            "algorithms": algorithms,
-            "optimizations": optimizations,
-            "continuations": continuations,
-            "inferences": inferences,
-        }
-        # A results bunch leaves every key that is not a section (state, model_fn, timings, …) in extras.
-        reserved = {*RESULT_SECTIONS.values(), "data_sources"}
-
-        # ── Backward compat: ExperimentResult(results_bunch, experiment_name=...) ──
-        experiment_name = kwargs.pop("experiment_name", None)
-        if integration is not None and not isinstance(integration, SimulationResult) and hasattr(integration, "keys"):
-            results, sections["integration"] = integration, None
-            sections = {k: results.get(k, given) for k, given in sections.items()}
-            self._extras.update({k: v for k, v in results.items() if k not in reserved})
-
-        # Also handle keyword: ExperimentResult(results=bunch, ...), where an explicitly passed section wins.
-        results_kw = kwargs.pop("results", None)
-        if results_kw is not None and sections["integration"] is None and hasattr(results_kw, "keys"):
-            sections = {k: given or results_kw.get(k) for k, given in sections.items()}
-            self._extras.update({k: v for k, v in results_kw.items() if k not in reserved})
-
-        integration = sections.pop("integration")
+        self._extras = kwargs
         self.integration = integration
-        for section, value in sections.items():
-            setattr(self, section, value or {})
+        self.explorations = explorations or {}
+        self.algorithms = algorithms or {}
+        self.optimizations = optimizations or {}
+        self.continuations = continuations or {}
+        self.inferences = inferences or {}
         self.data_sources = data_sources or {}
-        self.name = name or experiment_name
+        self.name = name
         self.source = source
-        self._extras.update(kwargs)
-
-        # Link integration back to this ExperimentResult
         if integration is not None:
             integration._source = self
-
-        # Inject variable units from source dynamics into integration result
-        if source is not None and integration is not None and not integration._units:
-            dynamics = getattr(source, "dynamics", None)
-            if dynamics is not None:
-                units = {}
-                for n, sv in getattr(dynamics, "state_variables", {}).items():
-                    u = getattr(sv, "unit", None)
-                    if u is not None:
-                        units[str(n)] = str(u)
-                for n, dv in getattr(dynamics, "derived_variables", {}).items():
-                    u = getattr(dv, "unit", None)
-                    if u is not None:
-                        units[str(n)] = str(u)
-                integration._units = units
 
     # Singular-to-plural aliases for back-compat with docs/notebooks that access result.exploration.X / result.optimization.X / etc.
     _singular_aliases = {singular: plural for singular, plural in RESULT_SECTIONS.items() if singular != plural}
@@ -3410,74 +3370,8 @@ class ExperimentResult:
     # ── Class methods ─────────────────────────────
 
     @classmethod
-    def from_timeseries(cls, ts, source=None, name=None, **extras):
-        """Create an ExperimentResult from a TVBO TimeSeries.
-
-        Converts a raw TimeSeries (as returned by JAX, PyRates, NetworkDynamics, etc.) into the standard ExperimentResult wrapper.
-
-        Parameters
-        ----------
-        ts : TimeSeries
-            Simulation output with ``.data``, ``.time``, ``.labels_dimensions``.
-        source : SimulationExperiment, optional
-            Back-reference to the experiment that produced this result. Its model's ``number_of_modes`` decides whether the result has a mode axis (`declared_mode_axis`).
-        name : str, optional
-            Experiment label.
-        **extras
-            Additional attributes to store (e.g. ``sol``, ``graph``).
-
-        Returns:
-        -------
-        ExperimentResult
-        """
-        ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
-        da = trajectory(
-            ts.data,
-            ts.time,
-            ld.get("State Variable"),
-            list(ts.space_labels) if hasattr(ts, "space_labels") else ld.get("Region"),
-            getattr(getattr(source, "dynamics", None), "number_of_modes", None),
-        )
-
-        # Collect observations from derivatives (TVB-style) or extras
-        observations = {}
-        if hasattr(ts, "derivatives") and ts.derivatives:
-            for d_ts in ts.derivatives:
-                obs_name = getattr(d_ts, "title", None) or f"obs_{len(observations)}"
-                observations[obs_name] = d_ts
-
-        sim_result = SimulationResult(data=da, observations=observations)
-        sim_result._timeseries = ts
-
-        # Continuations (bifurcation results) go in a separate section
-        continuations = {}
-        if hasattr(ts, "sol") and extras.get("_is_bifurcation", False):
-            extras.pop("_is_bifurcation")
-            continuation_name = getattr(ts.sol, "name", None)
-            if not continuation_name and source is not None:
-                source_continuations = getattr(source, "continuations", None) or {}
-                if len(source_continuations) == 1:
-                    continuation_name = next(iter(source_continuations.keys()))
-            continuations[continuation_name or "default"] = ts.sol
-
-        return cls(
-            integration=sim_result,
-            source=source,
-            name=name,
-            continuations=continuations or None,
-            **extras,
-        )
-
-    @classmethod
     def from_tvb(cls, simulator, result=None, transient_time=0.0, start_step=None):
-        """Create an ExperimentResult from a TVB simulator and its run output.
-
-        Wraps TVB simulation output into the standard TVBO result structure:
-
-        - ``result.integration`` — primary monitor as SimulationResult (xr.DataArray)
-        - ``result.integration.observations['name']`` — one SimulationResult per additional monitor, keyed by `tvb_observation_name`: the declared name of a monitor tvbo generated, the class name of any other
-
-        Every monitor is reported as the run path reports it (`tvb_monitor_results`): on the measurement clock, with its settle on ``.transient``.
+        """The result of a run of a TVB *simulator*, tvbo's or any other, as a run on the ``tvb`` backend reports it (`tvbo.run.results.tvb.tvb_recording`).
 
         Parameters
         ----------
@@ -3501,38 +3395,10 @@ class ExperimentResult:
             raise ValueError(
                 "ExperimentResult.from_tvb needs `start_step`, the simulator's `current_step` before the run that produced `result`: TVB stamps each sample by its step count, which an initial history advances before the first step, so the result's own time axis does not say where the run opened."
             )
-        (_, sim_result), *others = tvb_monitor_results(simulator, result, float(transient_time), start_step)
-        sim_result.observations = Bunch({tvb_observation_name(monitor): series for monitor, series in others})
-        return cls(integration=sim_result)
+        from tvbo.run.results.build import experiment_result
+        from tvbo.run.results.tvb import tvb_recording
 
-
-def tvb_observation_name(monitor) -> str:
-    """The name *monitor*'s results are keyed by: the declared name of the observation tvbo generated it for (its class's ``observation_name``), else, for a monitor tvbo did not generate, its class name."""
-    return getattr(monitor, "observation_name", None) or type(monitor).__name__
-
-
-def tvb_monitor_results(simulator, result, settle: float, start_step: int) -> list:
-    """Each of *simulator*'s monitors paired with its part of *result*, a `SimulationResult` on the measurement clock, in the simulator's order.
-
-    TVB stamps a sample by the step that took it, ``k * dt``, and steps from ``current_step + 1``; *start_step* is the ``current_step`` the run started from, so the run opens at ``start_step * dt`` on TVB's axis. Every monitor is moved from there onto the measurement clock and keeps its samples at or before ``t = 0`` on ``.transient`` (`on_the_measurement_clock`), so no sample of a *settle* ms settle stays in ``.data``.
-
-    Its axes take the simulator's own labels where the monitor returned that many (`trajectory`): `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them.
-    """
-    from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
-
-    dt = float(simulator.integrator.dt)
-    recorded = []
-    for monitor, (times, values) in zip(simulator.monitors, result, strict=True):
-        window = trajectory(
-            values,
-            times,
-            list(simulator.model.variables_of_interest),
-            simulator.connectivity.region_labels,
-            int(simulator.model.number_of_modes),
-        )
-        series, n_settle = on_the_measurement_clock(window, settle, dt, start_step * dt)
-        recorded.append((monitor, SimulationResult(data=series, n_transient=n_settle)))
-    return recorded
+        return experiment_result(tvb_recording(simulator, result, float(transient_time), start_step))
 
 
 # Time Series Classes

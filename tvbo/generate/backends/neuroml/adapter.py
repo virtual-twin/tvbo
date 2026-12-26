@@ -18,7 +18,6 @@ import json
 import os
 import re
 import warnings
-from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
 from tvbo.generate.backends.base import BaseAdapter
@@ -41,6 +40,7 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
 )
 from tvbo.generate.printing.code import LEMSPrinter
 from tvbo.specify.elaboration.events import affect_assignments, pure_resets
+from tvbo.specify.elaboration.integration import integration_window
 from tvbo.specify.elaboration.nodes import declared_node_count, group_nodes_by_dynamics, nodes_stating_values
 from tvbo.specify.elaboration.starts import baked_opening, refuse_state_distribution
 from tvbo.specify.elaboration.values import initial_value, run_seed
@@ -49,7 +49,7 @@ from tvbo.specify.records import normalize_params
 from tvbo.specify.units import unit_multiplier
 
 if TYPE_CHECKING:
-    from tvbo.run.results.types import ExperimentResult
+    pass
 
 _LEMS_CMP_RE = re.compile(r"\.(gt|lt|geq|leq|eq|neq)\.", re.IGNORECASE)
 """LEMS spells comparisons `.gt.`, `.leq.` and so on, which SymPy cannot parse."""
@@ -265,7 +265,7 @@ def _lems_time_unit(experiment):
 class LemsClock(NamedTuple):
     """The clock a LEMS run is emitted on, every value in `unit`.
 
-    LEMS counts time from the start of the run and has no settle of its own, so a declared settle is integrated as the head of the run: `length` spans the settle and the measured window, and every input onset and every reading of ``t`` is moved `settle` later (`_on_the_run_clock`, `_on_the_measurement_clock`). The run is then reported on the measurement clock (`NeuroMLAdapter.run`).
+    LEMS counts time from the start of the run and has no settle of its own, so a declared settle is integrated as the head of the run: `length` spans the settle and the measured window, and every input onset and every reading of ``t`` is moved `settle` later (`_on_the_run_clock`, `_on_the_measurement_clock`). The run is then reported on the measurement clock (`tvbo.run.runtimes.lems`).
 
     Attributes:
         step: The integration step.
@@ -286,8 +286,8 @@ class LemsClock(NamedTuple):
 
 
 def _lems_clock(experiment):
-    """The clock *experiment* is emitted on, its window read through `BaseAdapter.get_integration_info` like every other backend's."""
-    window = BaseAdapter(experiment).get_integration_info()
+    """The clock *experiment* is emitted on, its window read through `integration_window` like every other backend's."""
+    window = integration_window(experiment)
     return LemsClock(window["dt"], window["total_duration"], window["transient_time"], _lems_time_unit(experiment))
 
 
@@ -336,17 +336,6 @@ def _shifted(param, clock):
     param = copy.copy(param)
     param.value = shifted
     return param
-
-
-def _cut_the_settle(data, clock):
-    """*data*, a LEMS output on the run clock, moved onto the measurement clock, and how many of its samples are the settle.
-
-    LEMS writes its time column in SI seconds from the start of the run, the initial state included. The settle is every sample up to ``t = settle``, which is ``t = 0`` on the measurement clock, where the settle ends on every backend; the measured window opens one step later. Without a settle that leaves the initial state alone at ``t = 0``, so the measured window never records it, as on every other backend.
-    """
-    from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
-
-    seconds = unit_multiplier(clock.unit)
-    return on_the_measurement_clock(data, float(Fraction(clock.settle or 0) * seconds), float(Fraction(clock.step) * seconds))
 
 
 def _on_the_run_clock(type_name, params, clock):
@@ -2064,6 +2053,13 @@ def _build_std_cell_context(experiment):
     }
 
 
+def _no_synapse(edge) -> NotImplementedError:
+    """The refusal of *edge*, a connection between two cells that names no synapse."""
+    return NotImplementedError(
+        f"LEMS connects two cells by a synapse, and the edge {edge.source} -> {edge.target} names none. Name one under `dynamics` of the edge, or run the network on a backend that applies the coupling function of the network (tvb, tvboptim, jax, python, pyrates)."
+    )
+
+
 def _build_std_network_context(experiment):
     """Build context for a multi-population standard NeuroML network template.
 
@@ -2362,7 +2358,7 @@ def _build_std_network_context(experiment):
             syn_type = coup_name
 
         if syn_type is None:
-            syn_type = f"syn{edge_idx}"
+            raise _no_synapse(edge)
 
         if resolved_syn_dyn:
             syn_key = (str(edge_coupling),)
@@ -2596,7 +2592,7 @@ def _build_network_context(experiment):
     nodes = getattr(network, "nodes", None) or []
     edges = getattr(network, "edges", None) or []
 
-    if not nodes or not edges:
+    if len(nodes) < 2 and not edges:
         return None
 
     default_dyn = experiment.dynamics
@@ -2709,7 +2705,7 @@ def _build_network_context(experiment):
     assigned_syn_ids = set()  # every synapse id handed out, to keep them unique
     inputs = []  # list of {id, type, params, target_pop, target_idx}
 
-    for edge_idx, edge in enumerate(edges):
+    for edge in edges:
         src = getattr(edge, "source", None)
         tgt = getattr(edge, "target", None)
         if src is None or tgt is None:
@@ -2798,11 +2794,11 @@ def _build_network_context(experiment):
                 except FileNotFoundError:
                     pass
 
-        # Name the synapse after the dynamics it comes from, so identical edges share one component and the emitted id is meaningful; fall back to the edge index only when the edge names no dynamics at all.
+        # Named after the dynamics it comes from, so identical edges share one component and the emitted id is meaningful.
         if syn_type is None and edge_dynamics:
-            syn_type = edge_dyn_name or f"syn_edge{edge_idx}"
+            syn_type = edge_dyn_name
         if syn_type is None:
-            syn_type = f"syn{edge_idx}"
+            raise _no_synapse(edge)
 
         # The NeuroML ComponentType a standard synapse instantiates. Distinct from the synapse's own id: an edge referencing a library entry by name carries the type on that entry's `iri`, not in the edge.
         syn_nml_type = nml_type(resolved_edge_dyn)
@@ -3366,7 +3362,7 @@ class NeuroMLAdapter(BaseAdapter):
             raise ValueError(
                 f"dynamics {getattr(dynamics, 'name', '?')!r} has {modes} modes, and the NeuroML backend does not lower the mode axis into LEMS's scalar state variables; render a single-mode model"
             )
-        settle = self.get_integration_info()["transient_time"]
+        settle = integration_window(self.experiment)["transient_time"]
         if not settle:
             return
         pending = [self.experiment.dynamics, *(getattr(network, "dynamics", None) or {}).values()]
@@ -3396,7 +3392,7 @@ class NeuroMLAdapter(BaseAdapter):
         Parameters
         ----------
         use_standard_types : bool
-            When True and the dynamics uses NeuroML standard types (``iri: neuroml:*``), emit standard components with ``<Include file="Cells.xml"/>`` etc.  These includes are resolved by jNeuroML at runtime but NOT by the Python ``lems`` validator, so this should only be True when the output is destined for ``run()``.
+            When True and the dynamics uses NeuroML standard types (``iri: neuroml:*``), emit standard components with ``<Include file="Cells.xml"/>`` etc.  These includes are resolved by jNeuroML at runtime but NOT by the Python ``lems`` validator, so this should only be True when the document is destined for a simulator.
         """
         from tvbo.generate import templates
 
@@ -3404,7 +3400,13 @@ class NeuroMLAdapter(BaseAdapter):
         ctx = build_std_lems_context(self.experiment) if use_standard_types and self.experiment else None
         if ctx is None:
             template = templates.lookup.get_template(self.TEMPLATE)
-            return template.render(experiment=self.experiment, **{**build_lems_context(self.experiment), **kwargs})
+            ctx = build_lems_context(self.experiment)
+            nodes = declared_node_count(getattr(self.experiment, "network", None))
+            if ctx.get("net_ctx") is None and nodes > 1:
+                raise NotImplementedError(
+                    f"LEMS holds the populations a network declares node by node, and this experiment declares its {nodes} nodes by a matrix, a generator or a count. List them under `nodes`, or run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
+                )
+            return template.render(experiment=self.experiment, **{**ctx, **kwargs})
         if ctx.get("is_hier_custom"):
             tpl = templates.lookup.get_template(self.HIER_CUSTOM_TEMPLATE)
         elif ctx["is_network"]:
@@ -3572,505 +3574,6 @@ class NeuroMLAdapter(BaseAdapter):
             return True
         validate_lems_xml(xml_string)
         return True
-
-    # Mapping of backend names to pyNeuroML runner functions.
-    _BACKENDS = {
-        "jneuroml": "run_lems_with_jneuroml",
-        "neuron": "run_lems_with_jneuroml_neuron",
-        "brian2": "run_lems_with_jneuroml_brian2",
-        "netpyne": "run_lems_with_jneuroml_netpyne",
-        "eden": "run_lems_with_eden",
-    }
-
-    def run(self, backend="jneuroml", **kwargs) -> ExperimentResult:
-        """Run the LEMS simulation through a downstream simulator.
-
-        Exports a self-contained monolithic LEMS file and executes it with one of the pyNeuroML runners.
-
-        A declared settle is the head of the same run (`LemsClock`). The result is reported on the measurement clock, in the SI seconds LEMS writes: the settle, from the initial state to ``t = 0``, stays on ``.transient`` and ``.data`` opens one step later; without a settle ``.data`` is the whole run, from the initial state at ``t = 0``.
-
-        Where the output lands depends on the backend: jNeuroML and NEURON respect the path the LEMS file asks for (`results/*.dat`), while Brian2 and EDEN write to the working directory, so both are searched. A multi-population or multi-compartment run writes one file per population, each with its own columns; those are loaded in stem order — deterministic, and matching the order the `OutputFile` elements were emitted in — and their value columns concatenated. Column names come from the rendered LEMS `OutputColumn` quantities rather than being reconstructed, since those are what actually got written.
-
-        Args:
-            backend: Which simulator to use — `jneuroml` (the reference LEMS engine, in Java), `neuron`, `brian2`, `netpyne`, or `eden`. The middle three run through jNeuroML.
-            **kwargs: Passed through to `render_code()`.
-
-        Returns:
-            The simulation results, loaded from the output files.
-
-        Raises:
-            ValueError: If *backend* is not a supported name.
-            NotImplementedError: If jNeuroML does not integrate by the experiment's method (`tvbo.specify.elaboration.features.refuse_unoffered_method`), which the LEMS file tvbo writes does not name.
-            RuntimeError: If the downstream simulator fails.
-        """
-        import tempfile
-        from pathlib import Path
-
-        import numpy as np
-        import xarray as xr
-
-        from tvbo.run.results.types import ExperimentResult, SimulationResult
-        from tvbo.specify.elaboration.features import refuse_unoffered_method
-
-        backend = backend.lower()
-        if backend not in self._BACKENDS:
-            raise ValueError(f"Unknown NeuroML backend {backend!r}. Supported: {', '.join(sorted(self._BACKENDS))}")
-        refuse_unoffered_method(self.experiment, "neuroml")
-
-        uses_std = self.experiment and self.experiment.dynamics and _uses_neuroml_types(self.experiment.dynamics)
-
-        # Check for standard-type network (cell types in network.dynamics)
-        _is_std_network = False
-        _std_net_output_pops = []  # (pop_id, size, sv_var)
-        if self.experiment:
-            network = getattr(self.experiment, "network", None)
-            if network:
-                _net_nodes = getattr(network, "nodes", None) or []
-                _net_edges = getattr(network, "edges", None) or []
-                _net_dyn_lib = getattr(network, "dynamics", None) or {}
-                if _net_nodes and _net_edges and _net_dyn_lib:
-                    if any(_uses_neuroml_types(d) for d in _net_dyn_lib.values() if hasattr(d, "iri")):
-                        _is_std_network = True
-                        uses_std = True
-
-        if _is_std_network:
-            # Build output column names from network structure
-            for dname, gnodes in group_nodes_by_dynamics(_net_nodes, "dynamics").items():
-                if classify_node_role(dname, _net_dyn_lib.get(dname), _NEUROML_ROLE_VOCAB)[0] != "cell":
-                    continue
-                # Respect record flag on nodes (default True)
-                recorded = [n for n in gnodes if getattr(n, "record", None) is not False]
-                if not recorded:
-                    continue
-                pop_id = safe_id(dname) + "_pop"
-                # Node.size makes one node a population of N cells, so the recorded column count is the sum of sizes, not the node count.
-                pop_size = sum(int(getattr(n, "size", 1) or 1) for n in recorded)
-                _std_net_output_pops.append((pop_id, pop_size, "v"))
-
-            sv_names = ["v"]
-            net_ctx = None
-            cell_contexts = {}
-        elif uses_std:
-            if nml_type(self.experiment.dynamics, "") in ("fitzHughNagumoCell", "fitzHughNagumo1969Cell"):
-                sv_names = list((self.experiment.dynamics.state_variables or {}).keys()) or ["V", "W"]
-            else:
-                sv_names = ["v"]
-            net_ctx = None
-            cell_contexts = {}
-        else:
-            ctx = build_lems_context(self.experiment)
-            sv_names = list(ctx["svs"].keys())
-            net_ctx = ctx.get("net_ctx")
-            cell_contexts = ctx.get("cell_contexts", {})
-            if net_ctx is None:
-                # Only explicit populations and edges are lowered to LEMS; a connectome declared as a matrix or a generator would be emitted as one population.
-                nodes = declared_node_count(self.experiment.network)
-                if nodes > 1:
-                    raise NotImplementedError(
-                        f"the {self.backend} backend integrates the populations a network declares node by node, and this experiment declares its {nodes} nodes by a matrix, a generator or a count. List them under `nodes`, or run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
-                    )
-
-        xml = self.render_code(use_standard_types=True, **kwargs)
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmpdir = Path(tmpdir)
-            lems_file = tmpdir / "tvbo_lems_sim.xml"
-            lems_file.write_text(xml)
-            (tmpdir / "results").mkdir()
-
-            self._invoke_runner(backend, lems_file, tmpdir)
-
-            dat_files = sorted(tmpdir.glob("results/*.dat"))
-            if not dat_files:
-                dat_files = sorted(tmpdir.glob("*.dat"))
-            if not dat_files:
-                raise RuntimeError(f"Backend {backend!r} produced no .dat output files in {tmpdir}")
-
-            if len(dat_files) == 1:
-                raw = np.loadtxt(str(dat_files[0]))
-                time_data = raw[:, 0]
-                values_data = raw[:, 1:]
-            else:
-                dat_by_stem = {f.stem: np.loadtxt(str(f)) for f in sorted(dat_files, key=lambda f: f.stem)}
-                first = next(iter(dat_by_stem.values()))
-                time_data = first[:, 0]
-                value_parts = []
-                if _is_std_network and _std_net_output_pops:
-                    # Try to match file stems to output pops/components
-                    matched_stems = set()
-                    for pop_id, _pop_size, _sv_var in _std_net_output_pops:
-                        comp = pop_id.removesuffix("_pop")
-                        # Per-cell files: comp_0.dat, comp_1.dat, ...
-                        cell_files = sorted(
-                            [s for s in dat_by_stem if re.match(rf"^{re.escape(comp)}_\d+$", s)],
-                            key=lambda s: int(s.rsplit("_", 1)[1]),
-                        )
-                        if cell_files:
-                            for cf in cell_files:
-                                value_parts.append(dat_by_stem[cf][:, 1:])
-                                matched_stems.add(cf)
-                        elif comp in dat_by_stem:
-                            value_parts.append(dat_by_stem[comp][:, 1:])
-                            matched_stems.add(comp)
-                        else:
-                            for stem, arr in dat_by_stem.items():
-                                if stem not in matched_stems and (stem.startswith(comp) or comp.startswith(stem)):
-                                    value_parts.append(arr[:, 1:])
-                                    matched_stems.add(stem)
-                                    break
-                    if not value_parts:
-                        value_parts = [arr[:, 1:] for arr in dat_by_stem.values()]
-                else:
-                    value_parts = [arr[:, 1:] for arr in dat_by_stem.values()]
-                values_data = np.column_stack(value_parts)
-
-        if _is_std_network and _std_net_output_pops:
-            col_names = []
-            try:
-                import xml.etree.ElementTree as _ET
-
-                _root = _ET.fromstring(xml)
-                for _of in _root.iter():
-                    if _of.tag.endswith("OutputFile") or _of.tag == "OutputFile":
-                        for _oc in _of:
-                            if _oc.tag.endswith("OutputColumn") or _oc.tag == "OutputColumn":
-                                q = _oc.get("quantity", "")
-                                if q:
-                                    col_names.append(q)
-            except Exception:
-                col_names = []
-
-            if not col_names or len(col_names) != values_data.shape[1]:
-                # Fallback: generate from pop metadata
-                col_names = []
-                for pop_id, pop_size, sv_var in _std_net_output_pops:
-                    for idx in range(pop_size):
-                        col_names.append(f"{pop_id}[{idx}]/{sv_var}")
-
-            da = xr.DataArray(
-                data=values_data,
-                dims=["time", "quantity"],
-                coords={"time": time_data, "quantity": col_names},
-            )
-        elif net_ctx and cell_contexts:
-            col_names = []
-            for pop in net_ctx["populations"]:
-                if pop.get("is_input"):
-                    continue
-                ct = cell_contexts.get(pop["dyn_name"], {})
-                if ct.get("is_synapse"):
-                    continue
-                for sv_name in ct.get("svs", {}):
-                    for idx in range(pop["size"]):
-                        col_names.append(f"{pop['id']}[{idx}]/{sv_name}")
-
-            da = xr.DataArray(
-                data=values_data,
-                dims=["time", "quantity"],
-                coords={"time": time_data, "quantity": col_names},
-            )
-        else:
-            da = xr.DataArray(
-                data=values_data.reshape(-1, len(sv_names)),
-                dims=["time", "variable"],
-                coords={
-                    "time": time_data,
-                    "variable": sv_names,
-                },
-            )
-
-        da, n_settle = _cut_the_settle(da, _lems_clock(self.experiment))
-        sim = SimulationResult(data=da, n_transient=n_settle)
-        return ExperimentResult(
-            integration=sim,
-            source=self.experiment,
-            name=getattr(self.experiment, "label", None),
-        )
-
-    # ── private helpers ───────────────────────────────────────────────
-
-    @staticmethod
-    def _invoke_runner(backend: str, lems_file, tmpdir):
-        """Call the appropriate pyNeuroML runner for *backend*.
-
-        The NEURON and NetPyNE exports both need `NEURON_HOME` set so jNeuroML can find `nrnivmodl` to compile `.mod` files. Inside a venv the binaries live in `$VIRTUAL_ENV/bin`, so it is derived from where `nrniv` actually is when unset, and that directory is put on `PATH` — jNeuroML's `ProcessManager.findNeuronHome()` searches `PATH`. Every variable set here, and `PYTHONPATH`, which the runner rewrites, is restored when the run returns, so no later subprocess of the session inherits the run's environment.
-        """
-        import sys
-
-        from pyneuroml import pynml
-
-        runner_name = NeuroMLAdapter._BACKENDS[backend]
-        runner = getattr(pynml, runner_name)
-
-        env_patch = {}
-        if backend in ("neuron", "netpyne") and "NEURON_HOME" not in os.environ:
-            import shutil
-            from pathlib import Path
-
-            nrniv = shutil.which("nrniv")
-            # Fall back to the venv's bin/ directory when nrniv is not on PATH (common when running from IDE extensions or non-activated venvs).
-            if not nrniv:
-                candidate = Path(sys.prefix) / "bin" / "nrniv"
-                if candidate.exists():
-                    nrniv = str(candidate)
-            if nrniv:
-                env_patch["NEURON_HOME"] = str(Path(nrniv).parent.parent)
-                nrniv_dir = str(Path(nrniv).parent)
-                cur_path = os.environ.get("PATH", "")
-                if nrniv_dir not in cur_path.split(os.pathsep):
-                    env_patch["PATH"] = nrniv_dir + os.pathsep + cur_path
-
-        # `-Djava.awt.headless` alone still bounces the JVM in the macOS Dock; UIElement does not.
-        if sys.platform == "darwin":
-            existing = os.environ.get("JDK_JAVA_OPTIONS", "")
-            extra = "-Dapple.awt.UIElement=true"
-            if extra not in existing:
-                env_patch["JDK_JAVA_OPTIONS"] = (existing + " " + extra).strip()
-
-        old_env = {k: os.environ.get(k) for k in (*env_patch, "PYTHONPATH")}
-        os.environ.update(env_patch)
-
-        # pyNeuroML's Brian2 runner accesses sys.argv[1] unconditionally (pyneuroml/runners.py ≈ line 593).  Pad sys.argv so it doesn't crash when invoked from contexts with a short argv (e.g. pytest).
-        old_argv = sys.argv[:]
-        if len(sys.argv) < 2:
-            sys.argv.append("")
-
-        # Brian2 needs special handling: jNeuroML generates buggy Python (empty if-blocks, wrong variable name prefixing).  We run the jNeuroML code-gen step, patch the script, and exec it ourselves.
-        try:
-            if backend == "brian2":
-                success = NeuroMLAdapter._run_brian2(pynml, lems_file, tmpdir, old_argv)
-            elif backend == "netpyne":
-                success = NeuroMLAdapter._run_netpyne(pynml, lems_file, tmpdir, old_argv)
-            else:
-                # Build kwargs — EDEN has a simpler API than jNeuroML runners.
-                if backend == "eden":
-                    kwargs = dict(
-                        load_saved_data=False,
-                        verbose=False,
-                    )
-                else:
-                    kwargs = dict(
-                        nogui=True,
-                        load_saved_data=False,
-                        exec_in_dir=str(tmpdir),
-                        verbose=False,
-                        exit_on_fail=False,
-                    )
-
-                old_cwd = os.getcwd()
-                if backend == "eden":
-                    os.chdir(str(tmpdir))
-
-                try:
-                    success = runner(str(lems_file.name), **kwargs)
-                finally:
-                    if backend == "eden":
-                        os.chdir(old_cwd)
-                    sys.argv = old_argv
-        finally:
-            for k, v in old_env.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-
-        if not success:
-            raise RuntimeError(f"pyNeuroML runner {runner_name}() failed for {lems_file.name} (backend={backend!r})")
-
-    @staticmethod
-    def _run_netpyne(pynml, lems_file, tmpdir, old_argv):
-        """Run via NetPyNE with workaround for custom LEMS ComponentType cells.
-
-        jNeuroML's NetPyNE export calls ``importNeuroML2SimulateAnalyze`` which tries to look up the cell component in the exported ``.net.nml``.  For custom LEMS ``ComponentType`` cells (which are not standard NeuroML2 cell types), ``libNeuroML`` returns ``None`` and the simulation crashes with ``AttributeError``.
-
-        Work-around:
-        1. Generate the NetPyNE ``.py`` + ``.mod`` files (no execution).
-        2. Compile ``.mod`` files with ``nrnivmodl``.
-        3. Parse ``.net.nml`` to extract population/component names.
-        4. Patch the generated ``.py``:
-           * Add ``'pointp': component`` to all ``recordTraces`` entries so NetPyNE records from the POINT_PROCESS (not a section range).
-           * Replace ``importNeuroML2SimulateAnalyze`` with a direct ``netParams`` build + ``sim.createSimulateAnalyze``.
-        5. Exec the patched script.
-        """
-        import re
-        import shutil
-        import subprocess
-        import sys
-
-        fname = str(lems_file.name)
-        tmpdir_str = str(tmpdir)
-
-        # Step 1: generate netpyne Python + mod + net.nml (no execution)
-        ok = pynml.run_lems_with_jneuroml_netpyne(
-            fname,
-            only_generate_scripts=True,
-            exec_in_dir=tmpdir_str,
-            verbose=False,
-            exit_on_fail=False,
-        )
-        if not ok:
-            return False
-
-        netpyne_py = tmpdir / (fname.replace(".xml", "_netpyne.py"))
-        net_nml = tmpdir / (fname.replace(".xml", ".net.nml"))
-        if not netpyne_py.exists() or not net_nml.exists():
-            return False
-
-        # Step 2: compile .mod files (only_generate_scripts skips compilation)
-        nrnivmodl_bin = shutil.which("nrnivmodl")
-        if nrnivmodl_bin:
-            subprocess.run(
-                [nrnivmodl_bin],
-                cwd=tmpdir_str,
-                capture_output=True,
-                check=False,
-            )
-
-        # Step 3: parse .net.nml for population/component info
-        nml_text = net_nml.read_text()
-        pop_match = re.search(
-            r'<population\s+id="([^"]+)"\s+component="([^"]+)"\s+size="([^"]+)"',
-            nml_text,
-        )
-        if not pop_match:
-            return False
-        pop_name = pop_match.group(1)
-        component = pop_match.group(2)
-        pop_size = int(pop_match.group(3))
-
-        # Step 4: patch the generated Python
-        code = netpyne_py.read_text()
-
-        # 4a: add 'pointp' key so NetPyNE records from the POINT_PROCESS
-        code = re.sub(
-            r"('conds':)",
-            f"'pointp': '{component}', \\1",
-            code,
-        )
-
-        # 4a.5: remove 'cellLabel' from conds — NetPyNE doesn't set cellLabel in cell tags when using direct netParams (so the condition always fails)
-        code = re.sub(r",\s*'cellLabel'\s*:\s*\d+", "", code)
-
-        # 4b: replace importNeuroML2SimulateAnalyze with direct netParams build
-        direct_build = (
-            f"_import_os = __import__('os'); _import_glob = __import__('glob')\n"
-            f"        from netpyne import specs as _np_specs\n"
-            f"        for _d in _import_glob.glob(_import_os.path.join(_import_os.getcwd(), '*')):\n"
-            f"            if not _import_os.path.isdir(_d): continue\n"
-            f"            for _lib in ('libnrnmech.dylib', 'libnrnmech.so'):\n"
-            f"                _p = _import_os.path.join(_d, _lib)\n"
-            f"                if _import_os.path.isfile(_p):\n"
-            f"                    if not hasattr(h, '{component}'):\n"
-            f"                        h.nrn_load_dll(_p)\n"
-            f"                    break\n"
-            f"        _netParams = _np_specs.NetParams()\n"
-            f"        _netParams.cellParams['{component}'] = {{\n"
-            f"            'secs': {{'soma': {{\n"
-            f"                'geom': {{'diam': 18.8, 'L': 18.8, 'Ra': 123.0}},\n"
-            f"                'pointps': {{'{component}': {{'mod': '{component}', 'loc': 0.5}}}},\n"
-            f"            }}}}\n"
-            f"        }}\n"
-            f"        _netParams.popParams['{pop_name}'] = {{'cellType': '{component}', 'numCells': {pop_size}}}\n"
-            f"        from netpyne.sim import run as _np_run_mod\n"
-            f"        _orig_preRun = _np_run_mod.preRun\n"
-            f"        def _safe_preRun(_opr=_orig_preRun):\n"
-            f"            _opr()\n"
-            f"            sim.pc.set_maxstep(h.dt + 1)  # ensure mindelay > dt for psolve\n"
-            f"        _np_run_mod.preRun = _safe_preRun\n"
-            f"        try:\n"
-            f"            sim.createSimulateAnalyze(netParams=_netParams, simConfig=self.simConfig)\n"
-            f"        finally:\n"
-            f"            _np_run_mod.preRun = _orig_preRun\n"
-            f"        self.gids = {{'{pop_name}': [c.gid for c in sim.net.cells if c.tags.get('pop') == '{pop_name}']}}"
-        )
-        code = re.sub(
-            r"self\.gids\s*=\s*sim\.importNeuroML2SimulateAnalyze\([^)]+\)",
-            direct_build,
-            code,
-        )
-        netpyne_py.write_text(code)
-
-        # Step 5: exec the patched script (define class, instantiate, run)
-        exec_globals = {}
-        old_cwd = os.getcwd()
-        sys.path.insert(0, tmpdir_str)
-        os.chdir(tmpdir_str)
-        try:
-            exec(compile(code, str(netpyne_py), "exec"), exec_globals)
-            ns = exec_globals["NetPyNESimulation"]()
-            ns.run()
-            return True
-        except Exception:
-            import traceback
-
-            traceback.print_exc()
-            return False
-        finally:
-            os.chdir(old_cwd)
-            if tmpdir_str in sys.path:
-                sys.path.remove(tmpdir_str)
-            sys.argv = old_argv
-
-    @staticmethod
-    def _run_brian2(pynml, lems_file, tmpdir, old_argv):
-        """Run via Brian2 with workarounds for jNeuroML code-gen bugs.
-
-        jNeuroML's Brian2 exporter (as of v0.14.0) emits Python with two defects: an empty `if show_gui:` block, which is an `IndentationError`, and StateMonitor variable names prefixed with the component id — `'fhn_V'` where the equations say `V`, which breaks both the monitor call and the result-array access. The script is generated through jNeuroML, patched for both, and executed here.
-        """
-        import re
-        import sys
-
-        fname = str(lems_file.name)
-        tmpdir_str = str(tmpdir)
-
-        # Step 1: generate Brian2 Python via jNeuroML
-        ok = pynml.run_jneuroml(
-            "",
-            fname,
-            "-brian2",
-            exec_in_dir=tmpdir_str,
-            verbose=False,
-            exit_on_fail=False,
-        )
-        if not ok:
-            return False
-
-        # Step 2: locate and patch the generated script
-        brian2_py = tmpdir / (fname.replace(".xml", "_brian2.py"))
-        if not brian2_py.exists():
-            return False
-
-        code = brian2_py.read_text()
-
-        # Fix 1: fill empty ``if …:`` blocks with ``pass``
-        code = re.sub(
-            r"(if\s+[^:]+:\s*)\n\n(?=\S|#)",
-            r"\1\n    pass\n\n",
-            code,
-        )
-
-        # Fix 2: strip the component-id prefix, since the equations use bare names.
-        code = re.sub(r"'(\w+?)_(\w+)'(\s*,\s*record=)", r"'\2'\3", code)
-        code = re.sub(r"\.(\w+?)_(\w+)\[", r".\2[", code)
-
-        brian2_py.write_text(code)
-
-        # Step 3: execute the patched script from tmpdir
-
-        sys.argv[1] = "-nogui"
-        sys.path.insert(0, tmpdir_str)
-        old_cwd = os.getcwd()
-        os.chdir(tmpdir_str)
-        try:
-            exec(compile(code, str(brian2_py), "exec"))
-            return True
-        except Exception:
-            return False
-        finally:
-            os.chdir(old_cwd)
-            if tmpdir_str in sys.path:
-                sys.path.remove(tmpdir_str)
-            sys.argv = old_argv
 
 
 # Reference-example helpers: run a NeuroML/LEMS example, compare traces, plot the result.
@@ -4593,10 +4096,22 @@ def parse_lems_output_columns(lems_file: str) -> dict[str, list[str]]:
     return result
 
 
+def si_quantities(result) -> tuple[_np.ndarray, dict[str, _np.ndarray]]:
+    """The time and each course of *result*, the run of ``exp.run("neuroml")``, in SI units and under its ``<node>/<variable>`` quantity, as a LEMS simulator writes its own output."""
+    data, units = result.integration.data, result.integration.units
+    courses = {}
+    for variable in map(str, data.coords["variable"].values):
+        for node in data.coords["node"].values:
+            course = data.sel(variable=variable, node=node)
+            if course.notnull().any():
+                courses[f"{node}/{variable}"] = course.values * float(unit_multiplier(units.get(variable, "dimensionless")))
+    return data.time.values * float(unit_multiplier(result.source._clock())), courses
+
+
 def plot_lems_comparison(
     lems_file: str,
     ref_outputs: dict[str, _np.ndarray],
-    tvbo_result=None,
+    result=None,
     title_prefix: str = "",
 ):
     """Create publication-quality comparison plots mirroring LEMS Display layout.
@@ -4610,9 +4125,10 @@ def plot_lems_comparison(
     lems_file : str
         Reference LEMS filename (e.g. 'LEMS_NML2_Ex2_Izh.xml') ref_outputs : dict
         {filename: array} from run_lems_example()
-    tvbo_result : xarray.DataArray, optional
-        ``result.integration.data`` from ``exp.run("neuroml")``.
-        Expects dims ``(time, quantity)``.  If None, only reference is plotted. title_prefix : str, optional Prefix for figure titles (e.g. 'Ex2')
+    result : ExperimentResult, optional
+        The run of ``exp.run("neuroml")``. If None, only the reference is plotted.
+    title_prefix : str, optional
+        Prefix for figure titles (e.g. 'Ex2')
     """
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
@@ -4647,14 +4163,7 @@ def plot_lems_comparison(
             if idx < ref_outputs["auto.dat"].shape[1]:
                 ref_lookup[q] = ("auto.dat", idx)
 
-    # Extract TVBO data from xarray DataArray
-    tvbo_time = None
-    tvbo_lookup: dict[str, _np.ndarray] = {}  # col_name → 1-D array
-    if tvbo_result is not None:
-        tvbo_time = tvbo_result.coords["time"].values
-        qty_dim = [d for d in tvbo_result.dims if d != "time"][0]
-        for col_name in tvbo_result.coords[qty_dim].values:
-            tvbo_lookup[str(col_name)] = tvbo_result.sel({qty_dim: col_name}).values
+    tvbo_time, tvbo_lookup = si_quantities(result) if result is not None else (None, {})
 
     # Positional TVBO matching: for each variable name (e.g. 'v'), track consumption order to handle multiple populations
     _tvbo_by_var: dict[str, list[str]] = {}

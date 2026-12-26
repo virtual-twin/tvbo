@@ -151,13 +151,13 @@ c_vars = ${utils.array_input(np.array(cvar))}.astype(jnp.int32)
 ## Main Function
 ## def kernel(initial_conditions, weights, delay_indices, dt, nt, noise, params_integrate, params_monitors):
 ## TODO: provide def kernel_n(state, noise) for explicitly providing noise, ...
-def kernel(state):
+def ${"integrated" if n_transient else "kernel"}(state):
     # problem dimensions
     n_nodes = ${getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions}
     n_svar = ${len(experiment.dynamics.state_variables)}
     n_modes = ${experiment.dynamics.number_of_modes}
-## nh slices the delay history and the returned ICs; emitted elsewhere it would be a binding nothing reads.
-% if is_delayed or return_new_ics:
+## nh slices the delay history; emitted elsewhere it would be a binding nothing reads.
+% if is_delayed:
     nh = ${experiment.horizon}
 % endif
 
@@ -217,12 +217,6 @@ def kernel(state):
         % endif
     % else:
     trace = res
-    % endif
-
-    ## Extract new initial conditions if needed
-    % if return_new_ics:
-    ## valid if nt > nh - does not error
-    new_ics = TimeSeries(time = jnp.linspace(nt-nh+1, nt, nh) * dt, data = trace[-nh:, :, :, :], title = "New initial conditions")
     % endif
 
     ## Apply output transformations - output is the declarative specification
@@ -302,12 +296,8 @@ def kernel(state):
         ))
     % endif
 
-    % if n_transient:
-    ## The settle is integrated and not measured
-    trace = trace[${n_transient}:]
-    % endif
     t_offset = ${experiment.integration.current_step}
-    time_steps = jnp.arange(1, state.nt + 1)
+    time_steps = jnp.arange(1${f' - {n_transient}' if n_transient else ''}, state.nt + 1)
 
     ## Apply monitors to trace
     ## params_monitors = state.monitor_parameters
@@ -317,7 +307,6 @@ def kernel(state):
     ## % endfor
     ## ${']' if (len(experiment.monitors()) > 1) else ''}
     ## ${'result = [result[0]]' if (len(experiment.monitors()) == 1) else ''}
-    % if not return_new_ics:
     ## Build labels for TimeSeries so indexing and plotting work robustly
     <%
     # Use output if specified, otherwise fall back to all state variables
@@ -330,35 +319,47 @@ def kernel(state):
         "Mode": ${[f"m{i}" for i in range(experiment.dynamics.number_of_modes)]},
     }
     return TimeSeries(time=(time_steps + t_offset) * dt, data=trace, title = "Raw", sample_period=dt, labels_dimensions=labels_dimensions)
-    % else:
-    return (result, new_ics)
-    % endif
 
 
-% if not return_new_ics:
-def run_experiment(state):
-    """Run simulation, apply observations, and return a fully typed ExperimentResult.
+% if n_transient:
+def measured(series):
+    """The measured window of *series*, which follows its settle of ${n_transient} steps."""
+    return TimeSeries(time=series.time[${n_transient}:], data=series.data[${n_transient}:], title=series.title, sample_period=series.sample_period, labels_dimensions=series.labels_dimensions)
 
-    Mirrors the tvboptim backend: the generated script constructs
-    ``SimulationResult`` / ``ExperimentResult`` objects directly, without any
-    post-hoc ``from_timeseries`` transformation in the Python caller.
-    """
-    from tvbo.run.results.types import SimulationResult, ExperimentResult, trajectory
 
-    ts = kernel(state)
+def kernel(state):
+    """Integrate from *state* and give the measured window."""
+    return measured(integrated(state))
 
-    def _window(ts):
-        ld = ts.labels_dimensions if isinstance(ts.labels_dimensions, dict) else {}
-        return trajectory(ts.data, ts.time, ld.get("State Variable"), list(ts.space_labels), modes=${experiment.dynamics.number_of_modes})
 
-    observations = {
-% for obs_name in experiment.observations or {}:
-        '${obs_name}': SimulationResult(data=_window(${obs_name}(ts))),
-% endfor
-    }
-    integration = SimulationResult(data=_window(ts), observations=observations)
-    return ExperimentResult(integration=integration, name=${repr(experiment.label or "")})
 % endif
+def run_experiment(simulation_state):
+    """Integrate from *simulation_state* and report the trajectory with the observations computed from its measured window."""
+
+    def recording(series):
+        labels = series.labels_dimensions if isinstance(series.labels_dimensions, dict) else {}
+        return {
+            "time": series.time,
+            "data": series.data,
+            "variables": labels.get("State Variable"),
+            "nodes": list(series.space_labels),
+            "modes": ${experiment.dynamics.number_of_modes},
+        }
+
+    % if n_transient:
+    series = integrated(simulation_state)
+    window = measured(series)
+    return recording(series) | {
+    % else:
+    window = kernel(simulation_state)
+    return recording(window) | {
+    % endif
+        "observations": {
+% for obs_name in experiment.observations or {}:
+            '${obs_name}': recording(${obs_name}(window)),
+% endfor
+        }
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -389,15 +390,11 @@ if __name__ == "__main__":
 
     from tvbo import SimulationExperiment
     _experiment = SimulationExperiment.from_yaml(str(_spec))
-    _state = _experiment.collect_state()
-    _result = kernel(_state)
-    logger.info("Done: %s, shape=%s", type(_result).__name__, getattr(_result, "shape", None))
+    from tvbo.run.results.build import experiment_result
+
+    _result = experiment_result(run_experiment(_experiment.collect_state()), _experiment)
+    logger.info("Done: %s", _result)
 
     if _args.output is not None:
-        _args.output.mkdir(parents=True, exist_ok=True)
-        if hasattr(_result, "save"):
-            _result.save(str(_args.output))
-        else:
-            import numpy as _np
-            _np.savez(_args.output / "result.npz", data=getattr(_result, "data", _result))
+        _result.save(str(_args.output))
         logger.info("Wrote results to %s", _args.output)

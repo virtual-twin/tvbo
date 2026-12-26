@@ -37,7 +37,8 @@ from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
 from tvbo.generate.printing.templater import time_dependent_equations
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, network_couplings
 from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
-from tvbo.specify.elaboration.integration import declared_integration
+from tvbo.specify.elaboration.exploration import cell_values
+from tvbo.specify.elaboration.integration import declared_integration, integration_step, integration_window
 from tvbo.specify.elaboration.nodes import node_dynamics_name, node_parameter_arrays
 from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
 from tvbo.specify.methods.network import _holds_tract
@@ -46,7 +47,6 @@ from tvbo.specify.records import as_list
 if TYPE_CHECKING:
     import pandas as pd
 
-    from tvbo.run.results.types import ExperimentResult, SimulationResult
     from tvbo.specify.datamodel import SimulationExperiment
 
 
@@ -229,14 +229,12 @@ def _with_opened_line(add_buffer, held: bool):
 
 @contextlib.contextmanager
 def _stepped_by(integration, n_stages: int, held: bool):
-    """PyRates' fixed-step solver replaced, for the runs made inside, by the step of the declared method (`tvbo.run.compgraph.integration_step`), the one the Python backend takes, and its delay lines opened and read as declared (`_with_opened_line`).
+    """PyRates' fixed-step solver replaced, for the runs made inside, by the step of the declared method (`tvbo.specify.elaboration.integration.integration_step`), the one the Python backend takes, and its delay lines opened and read as declared (`_with_opened_line`).
 
     A PyRates vector field reads its inputs by a counter, which here runs over the evaluations: a method of *n_stages* stages counts that many to the step, and `PyRatesAdapter._evaluation_times` says when each one stands. It also moves its delay lines on each time it is evaluated. With *held* lines one evaluation at the start of the step sends the step's values, and every stage reads the lines as that left them.
     """
     from pyrates.backend.base.base_backend import BaseBackend
     from pyrates.ir.circuit import NetworkGraph
-
-    from tvbo.run.compgraph import integration_step
 
     step = integration_step(integration)
 
@@ -282,12 +280,6 @@ def _stepped_by(integration, n_stages: int, held: bool):
             setattr(owner, name, value)
 
 
-def _measured(result, settle: float, step: float):
-    """*result* cut to the measured window, on the clock that opens there. PyRates samples before each step, so a run one sample longer, without the state it opens on, is sampled after each step as on every other backend; that state and the *settle* before the window are dropped together."""
-    result = result.set_axis(np.asarray(result.index, dtype=float) - settle)
-    return result.loc[result.index > step / 4]
-
-
 class PyRatesAdapter(BaseAdapter):
     """Adapter for running SimulationExperiment via PyRates backend."""
 
@@ -304,15 +296,15 @@ class PyRatesAdapter(BaseAdapter):
         """
         super().__init__(experiment)
 
-    def run(
+    def record(
         self,
         solver: str | None = None,
         inputs: dict | None = None,
         outputs: dict[str, str] | list[str] | None = None,
         matrix_edge_threshold: int = 100,
         **kwargs,
-    ) -> ExperimentResult:
-        """Run simulation and explorations using PyRates backend.
+    ) -> dict:
+        """What PyRates records of the experiment: its integration and its explorations (`tvbo.run.results.build`).
 
         Handles both integration and grid-search explorations in a single call, sharing YAML export / circuit load across both.
 
@@ -329,13 +321,9 @@ class PyRatesAdapter(BaseAdapter):
         **kwargs
             Additional kwargs passed to circuit.run() / grid_search().
 
-        Returns:
-        -------
-        ExperimentResult
         """
         from pyrates import clear
 
-        from tvbo.run.results.types import ExperimentResult
         from tvbo.specify.datamodel import Integrator
 
         self.refuse_unrenderable()
@@ -347,7 +335,7 @@ class PyRatesAdapter(BaseAdapter):
         _patch_pyrates_reserved_names()
 
         exp = self.experiment
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         scheme = exp.integration
         adaptive = (solver or window["method"]) == "scipy"
         if scheme is None or solver is not None:
@@ -419,21 +407,19 @@ class PyRatesAdapter(BaseAdapter):
             run_id = uuid.uuid4().hex[:8]
 
             # ── Integration ──────────────────────────────────────────
-            sim_result = None
-            expl_results = {}
+            recorded = {}
             with contextlib.nullcontext() if adaptive else _stepped_by(scheme, len(stages), held):
                 if exp.integration:
                     result_df = circuit.run(**simulated, **{"file_name": f"pyrates_run_{pkg_name}_{run_id}", **kwargs})
                     result_df = self._compute_outputs(result_df.copy(), edges, simulated["inputs"], len(stages))
-                    result_df = _measured(result_df, window["transient_time"], window["dt"])
-                    sim_result = self._df_to_simulation_result(result_df)
+                    recorded = self._recording(result_df)
 
                 # ── Explorations ─────────────────────────────────────
                 if exp.explorations:
                     circuit.edges[:] = [
                         edge[:4] for edge in circuit.edges
                     ]  # a run leaves a fifth entry, which a sweep cannot read
-                    expl_results = self._run_explorations(circuit, simulated, pkg_name, **kwargs)
+                    recorded["explorations"] = self._run_explorations(circuit, simulated, pkg_name, **kwargs)
 
         finally:
             try:
@@ -442,12 +428,7 @@ class PyRatesAdapter(BaseAdapter):
                 pass
             self._cleanup(tmpdir, pkg_name)
 
-        return ExperimentResult(
-            integration=sim_result,
-            explorations=expl_results or None,
-            source=exp,
-            name=getattr(exp, "label", None),
-        )
+        return recorded
 
     def _reached(self, path: str) -> str:
         """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where the model writes that variable itself, named as the model or as PyRates names it.
@@ -479,10 +460,10 @@ class PyRatesAdapter(BaseAdapter):
         """
         from pyrates.utility import grid_search
 
+        from tvbo.run.results.build import simulation_result
         from tvbo.run.results.types import ExplorationResult
 
         explorations = self.experiment.explorations
-        window = self.get_integration_info()
 
         results = {}
         for expl_name, expl in explorations.items():
@@ -508,9 +489,11 @@ class PyRatesAdapter(BaseAdapter):
                 **gs_kwargs,
             )
 
-            measured = _measured(results_df, window["transient_time"], window["dt"])
-            frames = [measured.xs(cell, axis=1, level=1) for cell in results_map.index]
-            cells = [self._df_to_simulation_result(f.set_axis(f.columns.get_level_values(0), axis=1)).data for f in frames]
+            frames = [results_df.xs(cell, axis=1, level=1) for cell in results_map.index]
+            cells = [
+                simulation_result(self._recording(f.set_axis(f.columns.get_level_values(0), axis=1)), self.experiment).data
+                for f in frames
+            ]
             results[expl_name] = ExplorationResult(
                 name=expl_name,
                 axes=axes,
@@ -551,24 +534,12 @@ class PyRatesAdapter(BaseAdapter):
                 dyn_class, param_name = ref.split(".", 1)
             else:
                 dyn_class, param_name = None, ref
-            domain = getattr(axis, "domain", None)
-
-            # Get sweep values
-            explored = getattr(axis, "explored_values", None)
-            if explored:
-                values = np.array([float(v) for v in explored])
-            elif domain:
-                lo, hi, n = float(domain.lo), float(domain.hi), int(domain.n)
-                values = (
-                    np.logspace(np.log10(lo), np.log10(hi), n)
-                    if getattr(domain, "log_scale", False)
-                    else np.linspace(lo, hi, n)
-                )
-            elif getattr(axis, "values", None) is not None:
+            values = np.array([float(value) for value in cell_values(axis)])
+            if not values.size and getattr(axis, "values", None) is not None:
                 raise NotImplementedError(
                     f"Exploration '{getattr(expl, 'name', '')}': the axis '{ref}' takes its points from another result's array (`values`), and the pyrates backend sweeps only the points an axis lists or bounds. List them under `explored_values`, or run the exploration on tvboptim."
                 )
-            else:
+            if not values.size:
                 continue
 
             # Grid key = the full dotted ref. PyRates treats it as an opaque label (grid_search only ever looks up param_map[key]), so it stays unique even when two axes sweep the same parameter name on different dynamics. A repeated key means the same axis was listed twice.
@@ -775,7 +746,7 @@ class PyRatesAdapter(BaseAdapter):
 
     def _evaluation_times(self, n_steps: int, stages: list[float], adaptive: bool) -> np.ndarray:
         """When each evaluation of the model stands on tvbo's clock, which opens the measured window at zero: those of a method whose *stages* stand that many steps after the start of theirs, or, for the *adaptive* solver, which interpolates between the steps, every step and the end of the last."""
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         starts = (np.arange(n_steps + adaptive) - window["n_transient"]) * window["dt"]
         return np.add.outer(starts, np.multiply(stages, window["dt"])).ravel()
 
@@ -795,7 +766,7 @@ class PyRatesAdapter(BaseAdapter):
         """
         from sympy import lambdify
 
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         steps = np.rint(result.index.to_numpy() / window["dt"]).astype(int)
         time = (steps - window["n_transient"]) * window["dt"]
         network = getattr(self.experiment, "network", None)
@@ -853,12 +824,8 @@ class PyRatesAdapter(BaseAdapter):
                     result[self._node_prefix(label) + output] = np.broadcast_to(values, len(result))
         return result
 
-    def _df_to_simulation_result(self, result: pd.DataFrame) -> SimulationResult:
-        """Convert PyRates pandas DataFrame result to SimulationResult."""
-        from tvbo.run.results.types import SimulationResult, trajectory
-
-        time = np.array(result.index)
-
+    def _recording(self, result: pd.DataFrame) -> dict:
+        """*result*, PyRates' table of one column per node and variable, as a recording. PyRates samples before each step, so the first sample is the state the run opened on."""
         places = {
             f"{self._node_prefix(label)}{name}": (label, name)
             for model, info in self._node_models()
@@ -866,10 +833,9 @@ class PyRatesAdapter(BaseAdapter):
             for name in [*model.state_variables, *model.derived_variables]
         }
         places = [places.get(column) or tuple(str(column).split("/")[::2]) for column in result.columns]
-        node_names = list(dict.fromkeys(node for node, _ in places))
-        sv_names = list(dict.fromkeys(name for _, name in places))
-        data = np.full((len(time), len(sv_names), len(node_names)), np.nan)
+        nodes = list(dict.fromkeys(node for node, _ in places))
+        variables = list(dict.fromkeys(name for _, name in places))
+        data = np.full((len(result), len(variables), len(nodes)), np.nan)
         for column, (node, name) in enumerate(places):
-            data[:, sv_names.index(name), node_names.index(node)] = result.iloc[:, column]
-
-        return SimulationResult(data=trajectory(data, time, sv_names, node_names))
+            data[:, variables.index(name), nodes.index(node)] = result.iloc[:, column]
+        return {"time": np.array(result.index), "data": data, "variables": variables, "nodes": nodes, "opening": 0.0}

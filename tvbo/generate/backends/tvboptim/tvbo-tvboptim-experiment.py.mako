@@ -223,7 +223,7 @@ weight_transform_reads_run_data = bool(network.sourced_transform_arguments("weig
 
 # Simulation parameters
 assert integration.duration, "integration.duration required in YAML"
-# The window, resolved once by BaseAdapter.get_integration_info and carried in the render context. Recomputing it here is what let two backends disagree about whether `duration` includes the settle.
+# The window, resolved once by integration_window and carried in the render context. Recomputing it here is what let two backends disagree about whether `duration` includes the settle.
 t1_default = settle['duration']
 transient_time = settle['transient_time']
 has_transient = transient_time > 0
@@ -4141,6 +4141,17 @@ def run_experiment(
     seed_dynamics=None,
     seed_params=None,
     branch_seed=None,
+    builder_data=None,
+    stimulus_data=None,
+% if weight_transform_reads_run_data:
+    network_data=None,
+% endif
+% if trial_network:
+    network_realisations=None,
+% endif
+% if weight_transform_needs_network:
+    transform_network=None,
+% endif
 % if network_observation_names:
     network_observations: Dict[str, Any] = None,
 % endif
@@ -4154,20 +4165,19 @@ def run_experiment(
     (InitialState.seed_parameters) loaded from the source run, e.g. a control mask.
     branch_seed: optional whole recorded branch (InitialState.from_experiment,
     source_point='branch') a branch-restart exploration replays per cell.
+    builder_data, stimulus_data, network_data, network_realisations: arrays the experiment
+    reads from other runs or draws anew per trial, by the name each is looked up under.
+    transform_network: the tvbo Network a weight transform callable takes as `network`.
     """
     global _SEED_DYNAMICS, _SEED_PARAMS, _BRANCH_SEED, _STIMULUS_DATA
-    _STIMULUS_DATA = kwargs.pop("stimulus_data", None)
+    _STIMULUS_DATA = stimulus_data
 % if weight_transform_reads_run_data:
     global _NETWORK_DATA
-    _NETWORK_DATA = kwargs.pop("network_data", None)
+    _NETWORK_DATA = network_data
 % endif
 % if trial_network:
     global _NETWORK_REALISATIONS
-    _NETWORK_REALISATIONS = kwargs.pop("network_realisations", None)
-% endif
-% if weight_transform_needs_network:
-    # The tvbo Network a weight transform callable takes as `network`, the object the runtime hands it; injected by the caller, never rebuilt here.
-    transform_network = kwargs.pop("transform_network", None)
+    _NETWORK_REALISATIONS = network_realisations
 % endif
     _SEED_DYNAMICS = seed_dynamics
     _BRANCH_SEED = branch_seed
@@ -4370,6 +4380,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
             opening=sim_result.opening,   # where the base run's settle opened, and so where every cell's does
 % endif
             base_observations=observations,  # base-sim observations for builder-axis arguments
+            builder_data=builder_data,
             **kwargs,  # Pass runtime kwargs (e.g., target data for correlation-based observables)
         )
         if _expl is None:
@@ -5295,7 +5306,7 @@ if __name__ == "__main__":
 % endif
     import pickle
     from pathlib import Path
-    from tvbo.run.results.types import ExperimentResult
+    from tvbo.run.results.build import experiment_result
     from tvbo.common.log import configure_logging
 
     # Progress on stderr under TVBO_LOG_LEVEL, the same switch as ``tvbo run``.
@@ -5365,8 +5376,8 @@ if __name__ == "__main__":
         mode="all",
     )
 
-    # Wrap in ExperimentResult for consistent access and export
-    results = ExperimentResult(raw_results, experiment_name="${safe_name(experiment.label or 'experiment')}")
+<% from tvbo.specify.units.declared import stated_labels %>\
+    results = experiment_result({**raw_results, **${repr(stated_labels(experiment))}})
 
     # Save results
     output_path = Path(__file__).parent / "${safe_name(experiment.label or 'experiment')}_results.pkl"

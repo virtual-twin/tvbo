@@ -39,11 +39,11 @@ def test_a_direct_render_refuses_what_the_record_does_not_list(adapter, spec, ca
 
 
 @pytest.mark.backend_brian2
-def test_a_direct_brian2_run_refuses_a_timing_record():
+def test_a_direct_brian2_render_refuses_a_timing_record():
     pytest.importorskip("brian2")
     timed = SimulationExperiment.from_string(DYNAMICS + "execution: {timing: {repeats: 2}}\n")
     with pytest.raises(NotImplementedError, match="brian2 backend does not support RunTiming"):
-        Brian2Adapter(timed).run()
+        Brian2Adapter(timed).render_code()
 
 
 def test_only_a_covariance_over_the_states_folds_the_amplitudes_in():

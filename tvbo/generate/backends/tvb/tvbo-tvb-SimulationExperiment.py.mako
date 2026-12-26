@@ -19,6 +19,7 @@ from tvbo.generate.backends.tvb.adapter import tvb_node_fields as _tvb_node_fiel
 from tvbo.generate.printing.templater import time_dependent_equations
 from tvbo.specify.elaboration.connections import connections_delayed as _connections_delayed
 from tvbo.specify.methods.network import _holds_tract
+from tvbo.specify.units.declared import stated_labels
 
 _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'
@@ -30,6 +31,7 @@ _undelayed = not _connections_delayed(experiment.network) and _holds_tract(exper
 _length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
 _opening_state = experiment.opening_state().tolist()
+timing = getattr(experiment.execution, 'timing', None)
 _node_parameters = {name: values.tolist() for name, values in experiment._node_parameter_arrays().items()}
 %>
 ######### Stimulus #########
@@ -131,6 +133,30 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
     )
     return simulator
 
+
+def run_experiment(connectivity, simulation_length=None, **run_options):
+    """Integrate a simulator opened on *connectivity* over the settle and the measured window, or over *simulation_length*, and report what its monitors recorded. *run_options* go to TVB's `Simulator.run`."""
+    from tvbo.run.results.tvb import tvb_recording
+
+    def opened():
+        simulator = define_simulation(connectivity)
+        simulator.configure()
+        return simulator
+
+    def integrate(simulator):
+        return simulator, simulator.current_step, simulator.run(simulation_length=simulation_length, **run_options)
+
+%if timing:
+    from tvbo.run.timing import RunTiming
+
+    timed = RunTiming(warmup=${int(timing.warmup)}, repeats=${int(timing.repeats)})
+    simulator, opening, recorded = timed.run("integration", integrate, setup=opened, read=lambda run: run[2])
+    return {**tvb_recording(simulator, recorded, ${settle['transient_time']}, opening), "timing": timed.record()}
+%else:
+    simulator, opening, recorded = integrate(opened())
+    return tvb_recording(simulator, recorded, ${settle['transient_time']}, opening)
+%endif
+
 ######### Connectivity #########
 def load_connectivity(weights_path, lengths_path):
     """
@@ -182,19 +208,12 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    # Run the simulation
-    sc = load_connectivity(args.fweights, args.flengths)
-    sim = define_simulation(sc, simulation_length=args.simulation_length)
-    sim.configure()
-    start_step = sim.current_step
-    raw = sim.run()
-
-    # Wrap in ExperimentResult for consistent access and export
-    from tvbo.run.results.types import ExperimentResult
-    results = ExperimentResult.from_tvb(sim, raw, transient_time=${settle['transient_time']}, start_step=start_step)
-    print(results)
-
-    # Export BIDS-compatible output
     from pathlib import Path
+
+    from tvbo.run.results.build import experiment_result
+
+    recorded = run_experiment(load_connectivity(args.fweights, args.flengths), simulation_length=args.simulation_length)
+    results = experiment_result(recorded | ${repr(stated_labels(experiment))})
+    print(results)
     results.export(Path(__file__).parent / "derivatives")
     print(f"BIDS output: {Path(__file__).parent / 'derivatives'}")

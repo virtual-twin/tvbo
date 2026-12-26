@@ -409,12 +409,12 @@ class BifurcationKitAdapter(ContinuationAdapter):
     def run_one(self, model, cont, name, **kwargs) -> BifurcationResult:
         """Render *cont* on *model* as BifurcationKit Julia, execute it, and wrap the branch in a `BifurcationResult`, with its periodic-orbit and codim-2 branches where it declares any."""
         from tvbo.run.analysis.bifurcation import BifurcationResult
-        from tvbo.run.runtimes.julia import extract_bifurcation_result, run_julia_code
+        from tvbo.run.runtimes.julia import evaluate
 
-        run_julia_code(self.render_continuation(model, cont, **kwargs))
+        evaluate(self.render_continuation(model, cont, **kwargs))
 
         ICS = self._get_ics(cont)
-        bif_res = BifurcationResult(br=extract_bifurcation_result(), model=model, ICS=ICS, **kwargs)
+        bif_res = BifurcationResult(br=evaluate("bifurcation_result"), model=model, ICS=ICS, **kwargs)
         branches = self.branches_of(cont).values()
         if any(not self.is_codim2(branch, cont) for branch in branches):
             bif_res.periodic_orbits = self._extract_periodic_orbits(model, ICS=ICS, **kwargs)

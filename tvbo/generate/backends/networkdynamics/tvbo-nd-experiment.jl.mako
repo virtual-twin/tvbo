@@ -33,7 +33,8 @@ vertex_layouts, node_states, node_overrides, hold_coupling, hold_rows, held_inpu
 sv_names, n_sv, is_heterogeneous, is_stochastic, noise_sigmas, \
 dt, duration, solver_method, solve_kwargs, needs_stiff, \
 dist_info, needs_random, dist_seed, initial_draws, \
-all_events, has_events, coupling_observed, find_fixpoint, \
+all_events, has_events, find_fixpoint, \
+recorded_rows, node_labels, edge_outputs, \
 is_static, parse_node_parameters"/>
 <%!
 from tvbo.generate.backends.julia.model import (
@@ -272,7 +273,7 @@ for (k, w) in enumerate(edge_weights)
     set_default!(nw, EIndex(k, :${edge_split['weight']}), w)
 end
 % else:
-s.p.e[1:ne(g), :${edge_split['weight']}] = edge_weights
+s.p.e[1:ne(g), :${edge_split['weight']}] .= edge_weights
 % endif
 % endif
 % for k, p_name, p_val in edge_parameters:
@@ -416,9 +417,6 @@ prob = ODEProblem(nw, uflat(s), tspan, pflat(s))
 sol = solve(prob, ${solver_method}(${'TRBDF2()' if needs_stiff else ''}); ${solve_kwargs})
 % endif
 
-## ── Graph data (extracted by Python adapter) ───────────────────────────────
-adj_matrix = Float64.(adjacency_matrix(g))
-
 ## Spring layout for visualization (deterministic seed)
 using Random: MersenneTwister
 function spring_layout(g; seed=42, iterations=50, k=1.0)
@@ -450,7 +448,39 @@ function spring_layout(g; seed=42, iterations=50, k=1.0)
     return pos
 end
 using LinearAlgebra: norm
-node_positions = spring_layout(g)
+
+## ── What a run reports ──────────────────────────────────────────────────────
+% if is_heterogeneous:
+## Every variable of any vertex model, NaN at a node whose model lacks it
+trajectories = fill(NaN, length(sol.t), ${len(recorded_rows)}, nv(g), 1)
+% for column, (name, holders) in enumerate(recorded_rows.items(), 1):
+for i in ${holders}
+    trajectories[:, ${column}, i, 1] = getindex.(sol(sol.t; idxs=vidxs(sol, i, :${name})).u, 1)
+end
+% endfor
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => trajectories,
+    "variables" => [${", ".join(f'"{name}"' for name in recorded_rows)}],
+    "sol" => sol,
+)
+% else:
+<%include file="/tvbo-julia-recorded.jl.mako" args="variables=sv_names, nodes=n_nodes" />
+% endif
+recorded["nodes"] = [${", ".join(f'"{label}"' for label in node_labels)}]
+recorded["graph"] = Dict{String,Any}(
+    "adjacency" => Array(Float64.(adjacency_matrix(g))),
+    "positions" => spring_layout(g),
+% if graph_form != "uncoupled":
+    "weights" => edge_weights,
+% endif
+)
+recorded["edges"] = Dict{String,Any}("source" => [src(e) - 1 for e in edges(g)], "target" => [dst(e) - 1 for e in edges(g)])
+recorded["edge_data"] = Dict{String,Any}(
+% for name in edge_outputs:
+    "${name}" => permutedims(hcat(sol(sol.t; idxs=eidxs(sol, :, :${name})).u...)),
+% endfor
+)
 
 ## ── Plot ────────────────────────────────────────────────────────────────────
 using Plots

@@ -1,5 +1,7 @@
 """The canonical integration methods, the spellings they are read from, and the record of a run as its integrator takes it."""
 
+import numpy as np
+
 INTEGRATION_METHODS = {
     "Euler": ("eulerdeterministic", "eulerstochastic"),
     "Heun": ("heundeterministic", "heunstochastic"),
@@ -89,3 +91,77 @@ def canonical_integration_method(method) -> str:
     """
     name = str(method or declared_integration(None, "method"))
     return integration_method(name, strict=False) or name
+
+
+def integration_window(experiment) -> dict:
+    """The window a run of *experiment* integrates, and which part of it is settling rather than measurement.
+
+    ``duration`` is the MEASURED window and ``transient_time`` is prepended to it, so the total a backend integrates is ``transient_time + duration`` and raising the settle never silently shortens the data. The one reading of the window, for every backend and for the result built from the run.
+
+    ``method`` is returned under its canonical name (`canonical_integration_method`), whatever spelling the recipe wrote: ``euler``, ``rk4`` and ``RungeKutta4thOrder`` each reach a backend as the one name its solver table is keyed by, so no backend carries a spelling table of its own.
+
+    A slot the recipe leaves out or writes ``None``, and every slot of an experiment without an integration, is the schema's default (`declared_integration`).
+
+    Returns:
+        ``dt``, ``duration`` (measured), ``method`` (canonicalised), ``transient_time`` in whole steps, so that the settle ends and the window opens on a step whatever was declared, ``total_duration`` (``transient_time + duration``, the window to integrate), and the same split in integration steps as ``n_transient`` and ``n_measured`` -- the first of which is the cut index between the two.
+    """
+    from tvbo.specify.elaboration.observation_sampling import tvb_iround
+
+    integration = getattr(experiment, "integration", None)
+    dt = float(declared_integration(integration, "step_size"))
+    duration = float(declared_integration(integration, "duration"))
+    n_transient = tvb_iround(float(declared_integration(integration, "transient_time")) / dt) if dt else 0
+    transient = round(n_transient * dt, 12)  # rounded, so that 3 steps of 0.1 are 0.3
+    return {
+        "dt": dt,
+        "duration": duration,
+        "method": canonical_integration_method(declared_integration(integration, "method")),
+        "transient_time": transient,
+        "total_duration": transient + duration,
+        "n_transient": n_transient,
+        "n_measured": tvb_iround(duration / dt) if dt else 0,
+    }
+
+
+def integration_step(integration):
+    """One step of *integration*'s declared method, ``step(f, x, t, dt) -> x_next`` under the vector field ``f(x, t)``, each stage at its own time (`Integrator.stage_times`), evaluated from the method's intermediate and update expressions (`Integrator.enrich`), the scheme the code-generating backends render.
+
+    An undeclared method is the schema's default (`declared_integration`). The noise and stimulus terms of a scheme are zero here: the backends that step by it integrate no noise, and a stimulus reaches a model through its derivative function. tvbo's own integrator (`tvbo.run.integrate`), PyRates and the numcont warm-up step by it.
+
+    Raises:
+        ValueError: The method has no symbolic update expression, as an adaptive solver a backend supplies (Dopri5, VODE, Tsit5) has none.
+    """
+    from sympy import Symbol, lambdify
+
+    from tvbo.specify.datamodel import Integrator
+    from tvbo.specify.equations.expression import parse_eq
+
+    scheme = (integration if integration is not None else Integrator(method=declared_integration(None, "method"))).enrich()
+    update = getattr(getattr(scheme, "update_expression", None), "equation", None)
+    if getattr(update, "rhs", None) is None:
+        raise ValueError(
+            f"tvbo steps by the integration method's update expression, and {scheme.method!r} has none: it is an "
+            "adaptive solver a backend supplies. Declare Euler, Heun or RungeKutta4thOrder, or run it on a backend that supplies the solver."
+        )
+    stages = list((scheme.intermediate_expressions or {}).items())
+    zero = {Symbol("noise"): 0, Symbol("stimulus"): 0}
+    head = [Symbol("X"), Symbol("dt")]
+    derivatives = [Symbol("dX0")] + [Symbol(f"d{name}") for name, _ in stages]
+    stage_fns = [
+        lambdify(head + derivatives[: k + 1], parse_eq(stage.equation).subs(zero), "numpy")
+        for k, (_, stage) in enumerate(stages)
+    ]
+    update_fn = lambdify(head + derivatives, parse_eq(update).subs(zero), "numpy")
+
+    stage_times = list(scheme.stage_times().values())
+
+    def field(f, x, t):
+        return np.asarray(f(x, t), dtype=float)
+
+    def step(f, x, t, dt):
+        d = [field(f, x, t)]
+        for stage_fn, after in zip(stage_fns, stage_times, strict=True):
+            d.append(field(f, stage_fn(x, dt, *d), t + after * dt))
+        return np.asarray(x + update_fn(x, dt, *d), dtype=float)
+
+    return step

@@ -167,12 +167,10 @@ def death(tmp_path):
 
 def test_a_sample_before_the_event_sees_the_state_before_it(death):
     """A sample reads the process at its own time, so across realisations the share still alive at ``t`` is the exponential survival ``exp(-t/tau)``, and a sample taken after the jump it precedes would make every realisation read 0 from the first sample."""
-    from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
-
     alive = []
     for seed in range(400):
         death.execution.random_seed = seed
-        alive.append(GillespieAdapter(death).run().integration.data.sel(variable="X").isel(node=0))
+        alive.append(death.run("gillespie").integration.data.sel(variable="X").isel(node=0))
     alive = xr.concat(alive, dim="seed").mean("seed")
 
     np.testing.assert_allclose(alive.values, np.exp(-alive["time"].values), atol=0.1)

@@ -18,6 +18,8 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 __all__ = [
     "ObservationSampling",
     "last_sampling_kind",
@@ -200,10 +202,11 @@ def resolve_observation_sampling(
     )
 
 
-def on_the_measurement_clock(data, settle: float, step: float, opening: float = 0.0):
+def on_the_measurement_clock(data, settle: float, step: float, opening: float):
     """*data*, recorded on a run that opens at the start of its settle, moved onto the measurement clock, and how many of its samples are the settle.
 
-    The settle, and an initial state the run recorded, end at ``t = 0``, where the settle ends on every backend; the measured window opens one step later. *opening* is the time *data*'s own axis gives the run's opening: 0, except on an engine that counts steps it never integrated, as TVB counts the rows of a delay history. A sample counts as settle up to a quarter step after ``t = 0``: that absorbs a time column's rounding, and keeps out a sample stamped at the centre of its averaging window, whose first window inside the measured window is stamped half a step or more after ``t = 0``.
+    The settle ends at ``t = 0`` on every backend and the measured window opens one step later, so the two are ``(-settle, 0]`` and ``(0, duration]``: the state the run opens on is given to it and not sampled from it, and a recording that holds it has it left out. *opening* is the time *data*'s own axis gives the run's opening. A sample counts as before a boundary up to a quarter step after it: that absorbs a time column's rounding, and keeps out a sample stamped at the centre of its averaging window, whose first window inside the measured window is stamped half a step or more after ``t = 0``.
     """
-    shifted = data.assign_coords(time=data.time - (opening + settle))
+    sampled = data.isel(time=np.asarray(data.time) > opening + step / 4)
+    shifted = sampled.assign_coords(time=sampled.time - (opening + settle))
     return shifted, int((shifted.time <= step / 4).sum())

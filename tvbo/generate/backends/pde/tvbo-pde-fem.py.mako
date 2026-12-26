@@ -359,6 +359,20 @@ else:
     solve_pde, visualize, meta = build()
 
 
+def run_experiment(u0=None, source=None, steps=STEPS, outpath=None):
+    """Advance the field system for *steps* from *u0*, one variable's field or all of them, else the declared one, under the forcing *source*, and report every state."""
+    if solve_pde is None:
+        raise ValueError(f"this field system needs per-vertex coefficients {_UNRESOLVED} that declare no `source:` or `producer:`; hand them to build(fields=...)")
+    _, history = solve_pde(steps=steps, save_timeseries=True, outpath=outpath, u0_override=u0, source=source)
+    return {
+        "time": DT * np.arange(steps + 1),
+        "data": history,
+        "step": DT,
+        "variables": list(VARIABLES),
+        "nodes": range(history.shape[-1]),
+    }
+
+
 if __name__ == "__main__":
     import argparse
     from pathlib import Path as _Path

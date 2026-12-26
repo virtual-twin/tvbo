@@ -12,7 +12,7 @@ state_names = list(model.state_variables.keys()) if model else ['x']
 # Recorded variable layout (states + auxiliaries-in-VOI). Matches solution.variable_names
 # produced by tvboptim >= 0.2.7 and the dfun's VARIABLES_OF_INTEREST tuple.
 _, _recorded_aux, var_names = get_recorded_variable_names(model, experiment) if model else ([], [], ['x'])
-# The window, resolved once by BaseAdapter.get_integration_info. Read from the render context, which an <%include> carries -- unlike the including template's local bindings, which is why this used to be a second derivation rather than a lookup.
+# The window, resolved once by integration_window. Read from the render context, which an <%include> carries -- unlike the including template's local bindings, which is why this used to be a second derivation rather than a lookup.
 dt = settle['dt']
 _transient_time = settle['transient_time']
 n_transient = settle['n_transient']

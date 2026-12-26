@@ -301,27 +301,10 @@ class WorkflowPlan:
 # Sweep extraction
 
 
-def domain_values(ax) -> tuple[float, ...]:
-    """The numbers the ``domain`` of *ax* spans, its point count from :func:`tvbo.specify.elaboration.values.range_point_count` as the generated grid counts it; empty without a domain."""
-    from tvbo.specify.elaboration.values import range_point_count
-
-    dom = getattr(ax, "domain", None)
-    if dom is None:
-        return ()
-    lo = float(getattr(dom, "lo", 0.0))
-    hi = float(getattr(dom, "hi", 0.0))
-    n = range_point_count(dom)
-    log = bool(getattr(dom, "log_scale", False))
-    if n <= 1:
-        return (lo,)
-    if log:
-        return tuple(float(v) for v in np.logspace(np.log10(lo), np.log10(hi), n))
-    return tuple(float(v) for v in np.linspace(lo, hi, n))
-
-
 def _axis_values(ax, whole_run: bool = False) -> tuple[float | int | str, ...]:
-    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.specify.records.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.specify.methods.exploration.ExplorationAxisMethods`)."""
+    """The label of each point of an ExplorationAxis: the labels of the values it lists (:func:`tvbo.run.cells.axis_labels`), kept as written where every one is an integer (:func:`tvbo.specify.records.is_int`), so a sweep over integers is laid out on integer coordinates, and otherwise each number a float, except a boolean on the axis of a *whole_run* exploration, whose slot takes it as written, and each other label, such as an IRI, as written; else the numbers its ``domain`` spans (:func:`tvbo.specify.elaboration.exploration.domain_values`). An axis reads the numbers it lists as floats (:class:`tvbo.specify.methods.exploration.ExplorationAxisMethods`)."""
     from tvbo.run.cells import axis_labels
+    from tvbo.specify.elaboration.exploration import domain_values
     from tvbo.specify.records import is_int
 
     vals = axis_labels(ax) if getattr(ax, "explored_values", None) else []

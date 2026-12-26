@@ -120,7 +120,7 @@ def test_a_weight_matrix_sets_its_weights_in_edges_order():
     assert "g = SimpleDiGraph(SimpleWeightedDiGraph(W))" in code
     assert _emitted_edges(code) == PROBE_DIGRAPH_ORDER
     assert _emitted_weights(code) == [PROBE_W[i - 1][j - 1] for i, j in PROBE_DIGRAPH_ORDER]
-    assert "s.p.e[1:ne(g), :weight] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :weight] .= edge_weights" in code
     assert "pflat(s)" in code and "pflat(p)" not in code
 
 
@@ -132,7 +132,7 @@ def test_directed_listed_edges_set_their_weights_in_edges_order():
     assert _emitted_edges(code) == PROBE_DIGRAPH_ORDER
     assert _emitted_weights(code) == [_matrix_weight(experiment, i, j) for i, j in PROBE_DIGRAPH_ORDER]
     assert _emitted_weights(code) == [PROBE_W[i - 1][j - 1] for i, j in PROBE_DIGRAPH_ORDER]
-    assert "s.p.e[1:ne(g), :weight] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :weight] .= edge_weights" in code
 
 
 def test_undirected_listed_edges_become_both_directions_of_a_digraph():
@@ -257,7 +257,7 @@ def test_a_data_file_is_read_into_the_network_and_emitted_like_its_matrix(tmp_pa
     assert _emitted_edges(code) == [(1, 2), (2, 1)]
     assert _emitted_weights(code) == [3.0, 0.2]
     assert _emitted_weights(code) == [_matrix_weight(experiment, i, j) for i, j in [(1, 2), (2, 1)]]
-    assert "s.p.e[1:ne(g), :w] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :w] .= edge_weights" in code
 
 
 # ── Every edge is weighted once, the post-expression applied once at the node ──
@@ -269,7 +269,7 @@ def test_a_coupling_declaring_no_weight_gets_an_implicit_one_it_multiplies_in():
     assert "e_dst[1] = w * (v_src[1])" in _block(code, "function Linear_edge_g!(e_dst, v_src, v_dst, (w,), t)")
     assert "psym = [:w => 1.0]," in _block(code, "edge_Linear = EdgeModel(")
     assert _emitted_weights(code) == [PROBE_W[i - 1][j - 1] for i, j in PROBE_DIGRAPH_ORDER]
-    assert "s.p.e[1:ne(g), :w] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :w] .= edge_weights" in code
 
 
 def test_a_declared_w_keeps_its_value_inside_the_pre_expression():
@@ -283,7 +283,7 @@ def test_a_declared_w_keeps_its_value_inside_the_pre_expression():
         assert f"    e_dst[1] = {weight} * ({pre})" in edge
         psym = _block(code, f"edge_{name} = EdgeModel(").split("psym = ", 1)[1].split("\n", 1)[0]
         assert f":{declared} => 1.0" in psym and psym.endswith(f":{weight} => 1.0],")
-        assert f"s.p.e[1:ne(g), :{weight}] = edge_weights" in code
+        assert f"s.p.e[1:ne(g), :{weight}] .= edge_weights" in code
         assert f"s.p.e[1:ne(g), :{declared}]" not in code
 
 
@@ -484,7 +484,7 @@ def _stochastic(method):
 def test_a_stochastic_run_carries_the_weights_in_its_parameters():
     code = _stochastic("Heun").render_code(format="networkdynamics")
 
-    assert "s.p.e[1:ne(g), :weight] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :weight] .= edge_weights" in code
     assert "SDEProblem(nw, nw_noise!, uflat(s), tspan, pflat(s); callback=CallbackSet(hold_cb))" in code
 
 
@@ -512,7 +512,7 @@ def test_the_docs_data_file_sets_the_network_matrix_on_its_own_weight_parameter(
     matrix = experiment.network.matrix("weight", format="dense")
     assert edges == [(j + 1, i + 1) for j, i in sorted(zip(*np.nonzero(matrix.T), strict=True))]
     assert _emitted_weights(code) == [float(matrix[j - 1, i - 1]) for i, j in edges]
-    assert "s.p.e[1:ne(g), :w] = edge_weights" in code
+    assert "s.p.e[1:ne(g), :w] .= edge_weights" in code
     assert "readdlm" not in code and "NWParameter(nw)" not in code and "pflat(p)" not in code
 
 

@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.report.figures import bsplot
+from tvbo.run import inputs
 
 TRANSFORM = "_kit_code_module_endpoint"
 
@@ -199,7 +200,7 @@ def test_a_kit_experiment_run_resolves_a_transform_its_study_figure_code_registe
     resolved = []
 
     def resolve_then_stop(self, format=None, results_root=None, rendered_code=None, **kwargs):
-        resolved.append((rendered_code is not None, self._resolve_builder_datarefs(results_root)))
+        resolved.append((rendered_code is not None, inputs.sourced_axes(self, results_root)))
         raise _Resolved
 
     monkeypatch.setattr(SimulationExperiment, "run", resolve_then_stop)

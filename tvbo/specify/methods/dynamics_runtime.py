@@ -6,7 +6,7 @@ Attached through [`DynamicsMethods`](dynamics.qmd), so a model loaded through Li
 from __future__ import annotations
 
 import os
-from os.path import basename, dirname, join, splitext
+from os.path import join
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -1073,32 +1073,15 @@ class DynamicsRuntime(Catalogued, Copyable):
         # ── Code generation (all other formats) ──────────────────────────
         return self.render_code(format=format, **kwargs)
 
-    def display_markdown(self, format="tvb", **kwargs):
-        """Render generated code as an IPython Markdown code block.
-
-        Args:
-            format: Backend passed to
-                [`render_code`](#tvbo.specify.methods.dynamics_runtime.DynamicsRuntime.render_code).
-            **kwargs: Forwarded to `render_code`.
-
-        Returns:
-            An `IPython.display.Markdown` object wrapping the generated code.
-        """
-        from IPython.display import Markdown
-
-        code = templater.format_code(self.render_code(format=format, **kwargs), format=format)
-        return Markdown(f"```{templater.source_language(format) or format}\n{code}\n```")
-
     def execute(self, format="tvb", **kwargs):
         """Generate and execute the model code, returning a runnable object.
 
-        Dispatches on `format`: builds a configured TVB model instance, a tvboptim dynamics instance, a compiled C module (`sympy2c`), a bifurcation/continuation run, or a plain dfun callable.
+        Dispatches on `format`: builds a configured TVB model instance, a tvboptim dynamics instance, or a plain dfun callable.
 
         Every code format resolves its binding through [`entry_point_name`](#tvbo.generate.printing.templater.entry_point_name), the same declaration the templates emit against, so any backend that renders Python hands back a usable object for a custom JAX, NumPy or SciPy workflow rather than failing on a name the caller had to guess.
 
         Args:
-            format: Backend to execute, e.g. `"tvb"`, `"tvboptim"`, `"c"`,
-                `"bifurcation-auto7p"`, or a code format yielding a dfun.
+            format: Backend to execute, e.g. `"tvb"`, `"tvboptim"`, or a code format yielding a dfun.
             **kwargs: Constructor/runtime arguments forwarded to the executed code.
 
         Returns:
@@ -1121,51 +1104,6 @@ class DynamicsRuntime(Catalogued, Copyable):
             exec(from_ontology.clean_code(self.render_code(format="tvboptim")), namespace)
             cls = namespace[templater.entry_point_name(self, "tvboptim")]
             return cls(**kwargs)
-
-        elif format.lower() in ["c", "sympy2c"]:
-            try:
-                import importlib
-
-                _sympy2c = importlib.import_module("sympy2c")
-                Module = _sympy2c.Module
-                OdeFast = _sympy2c.OdeFast
-            except Exception as e:
-                raise RuntimeError("sympy2c is not installed. Install it to use format='c' or 'sympy2c'.") from e
-
-            params = mathematical_values(self.keyed_parameters)
-            params.update({Symbol(str(ci)): 0.0 for ci in self.coupling_inputs})
-            params.update({Symbol("local_coupling"): 0.0})
-
-            scope = self.get_symbolic_elements()
-            derived_variables = {
-                Symbol(k): expression.parse_eq(v.equation, local_dict=scope) for k, v in self.derived_variables.items()
-            }
-
-            lhs = list()
-            rhs = list()
-            for k, v in self.get_equations(format="state-equations").items():
-                lhs.append(Symbol(k))
-                expr = v.rhs.subs(params).subs(derived_variables).subs(derived_variables).subs(derived_variables).subs(params)
-                rhs.append(expr)
-
-            module_decl = Module()
-            module_decl.add(OdeFast("robertson", Symbol("t"), lhs, rhs))
-            imported_module = module_decl.compile_and_load()
-            return imported_module
-
-        elif format in ["bifurcation-numcont", "bifurcation-auto7p"]:
-            # In-tree AUTO-07p backend: a one-off SimulationExperiment wraps this Dynamics for NumContAdapter.
-            from tvbo.generate.backends.auto7p.adapter import NumContAdapter
-            from tvbo.specify.datamodel import Continuation, SimulationExperiment
-
-            cont = kwargs.pop("continuation", None) or Continuation(name=self.name + "_eq")
-            exp = SimulationExperiment(
-                name=self.name,
-                label=getattr(self, "label", self.name),
-                dynamics=self,
-                continuations={cont.name: cont},
-            )
-            return NumContAdapter(exp).run(**kwargs)
 
         else:
             entry = templater.entry_point_name(self, format)
@@ -1317,37 +1255,6 @@ class DynamicsRuntime(Catalogued, Copyable):
 
         return model
 
-    def get_run_filename(self, format, **kwargs):
-        """Build a deterministic cache filename for a run in the temp directory.
-
-        Non-identifying keyword arguments (e.g. `filename`, `force`, `verbose`) are dropped and the rest are sorted so the same run maps to the same path.
-
-        Args:
-            format: Backend format string included in the filename.
-            **kwargs: Run parameters encoded into the filename.
-
-        Returns:
-            The cache-file path (without extension) inside the temp directory.
-        """
-        from tvbo import tempdir
-
-        for k in [
-            "filename",
-            "force",
-            "periodic_orbits",
-            "bif_point",
-            "verbose",
-            "verbosity",
-        ]:
-            kwargs.pop(k, None)
-        kwargs = {k: kwargs[k] for k in sorted(kwargs.keys())}
-        filename = join(
-            tempdir,
-            self.name + f"_format-{format}_" + "_".join(f"{k}-{v}" for k, v in kwargs.items()),
-        )
-
-        return filename
-
     def get_initial_values(self, default=0.1, random=False, N=1, seed=0, **kwargs):
         """Build the initial state vector for a simulation.
 
@@ -1405,191 +1312,19 @@ class DynamicsRuntime(Catalogued, Copyable):
             init = [values.initial_value(sv, default) for sv in self.state_variables.values()]
         return np.array(init)
 
-    def run(
-        self, format="python", verbose=0, save=True, run_kwargs=None, **kwargs
-    ) -> data_types.TimeSeries | analysis.BifurcationResult:
-        """Generate, execute, and integrate the model, returning its output.
-
-        Supports Julia (ODE and bifurcation), Python (the declared integration method stepped on a fixed grid, `tvbo.run.compgraph.integration_step`, or an iterated map for discrete systems), and compiled C backends.
+    def run(self, format="python", **options) -> data_types.TimeSeries | analysis.BifurcationResult:
+        """Run the model by itself on a backend: its course, or its branch where the backend continues equilibria (`tvbo.run.experiment.run_model`).
 
         Args:
-            format: Backend to run, e.g. `"python"`, `"julia"`,
-                `"bifurcation-julia"`, or `"c"`.
-            verbose: Verbosity level.
-            save: If `True`, cache results under a deterministic run filename.
-            run_kwargs: Extra arguments forwarded to the integrated dfun (e.g. `stimulus`).
-            **kwargs: Simulation settings such as `duration`, `dt`, `t`, and
-                `u_0`; for `"python"`, `integration`, the `Integrator` whose method the run steps by (the schema's default where none is given) on `t`, or on `0, dt, …` short of `duration`, from `u_0` at the first time.
+            format: The backend, by its key or an alias. ``"python"`` is tvbo's own integrator.
+            **options: ``duration`` and ``dt``, by default the schema's; ``continuation``, the `Continuation` a continuation backend runs; for ``"python"`` also ``integration``, the `Integrator` whose method the run steps by, the times ``t`` in place of ``duration`` and ``dt``, the opening state ``u_0`` and the arguments of the model's derivative function, such as ``stimulus``; and any option of the backend.
 
         Returns:
-            A [`TimeSeries`](#tvbo.run.results.types.TimeSeries) for time-domain runs, or a `BifurcationResult` for bifurcation formats.
-
-        Raises:
-            ValueError: If `format` is not supported, or a `"python"` run's method has no update expression to step by, or its `t` is not evenly spaced.
+            A [`TimeSeries`](#tvbo.run.results.types.TimeSeries), or a `BifurcationResult` from a continuation backend.
         """
-        run_kwargs = dict(run_kwargs or {})
-        integration = kwargs.pop("integration", None)
-        if save:
-            kwargs.update({"filename": self.get_run_filename(format=format, **kwargs)})
+        from tvbo.run.experiment import run_model
 
-        if "xi" in kwargs:
-            kwargs.pop("xi")
-
-        if "julia" in format:
-            code = self.render_code(format=format, **kwargs)
-            from tvbo.run.runtimes.julia import (
-                extract_bifurcation_result,
-                extract_ode_solution,
-                run_julia_code,
-            )
-
-            run_julia_code(code)
-            if format == "julia":
-                t, u_raw, sol = extract_ode_solution()
-                # Single-node ODE: u_raw is (n_sv, n_t), hcat(sol.u...) gives states×time
-                data = u_raw.T  # time x states
-                data4 = data[:, :, None, None]
-                labels_dimensions = {
-                    "State Variable": list(self.state_variables.keys()),
-                    "Region": ["Region0"],
-                }
-                return data_types.TimeSeries(
-                    time=t,
-                    data=data4,
-                    title=self.name,
-                    sample_period=(t[1] - t[0]) if t.size > 1 else None,
-                    labels_dimensions=labels_dimensions,
-                )
-            elif format == "bifurcation-julia":
-                br_obj = extract_bifurcation_result()
-                bif_res = analysis.BifurcationResult(br=br_obj, model=self, **kwargs)
-                # Auto-detect PO branches from continuation object or explicit kwarg
-                cont = kwargs.get("continuation", None)
-                _has_branches = ("periodic_orbits" in kwargs and kwargs["periodic_orbits"]) or (
-                    cont and getattr(cont, "branches", None)
-                )
-                if _has_branches:
-                    from tvbo.run.runtimes.juliacall import eval_with_auto_install
-
-                    try:
-                        po = eval_with_auto_install("po_results")
-                        bif_res.periodic_orbits = [analysis.BifurcationResult(br=p, model=self, **kwargs) for p in po.branches]
-                    except Exception as e:
-                        import warnings
-
-                        warnings.warn(f"Periodic orbit extraction failed: {e}", stacklevel=2)
-                        bif_res.periodic_orbits = []
-                return bif_res
-
-        elif "python" == format:
-            # Discrete-time systems: iterate map instead of integrating ODEs
-            if getattr(self, "system_type", "continuous") == "discrete":
-                # Initial conditions
-                if "u_0" not in kwargs:
-                    u_0 = self.get_initial_values(random=kwargs.get("random_initial_conditions", False))
-                else:
-                    u_0 = kwargs.pop("u_0")
-
-                steps = int(kwargs.pop("steps", kwargs.pop("duration", 1000)))
-                dt = float(kwargs.pop("dt", 1.0))
-                t = np.arange(steps) * dt
-
-                # Build RHS expressions once
-                eqs_state = self.get_equations(format="state-equations")
-                state_order = list(self.state_variables.keys())
-                ssyms = [Symbol(k) for k in state_order]
-                rhs_exprs = [eqs_state[k].rhs for k in state_order]
-
-                # Resolve derived parameters and variables into RHS symbolically first
-                eqs_all = self.get_equations(format="dict")
-                dp_eqs = eqs_all.get("derived-parameters", []) or []
-                dv_eqs = eqs_all.get("derived-variables", []) or []
-                dp_subs = {eq.lhs: eq.rhs for eq in dp_eqs}
-                dv_subs = {eq.lhs: eq.rhs for eq in dv_eqs}
-                # Apply a few rounds to cover simple dependency chains
-                for _ in range(3):
-                    rhs_exprs = [expr.subs(dv_subs).subs(dp_subs) for expr in rhs_exprs]
-
-                # Parameter substitutions
-                param_subs = mathematical_values({Symbol(p.name): p.value for p in self.parameters.values()})
-
-                data = np.zeros((steps, len(state_order)), dtype=float)
-                data[0, :] = np.asarray(u_0, dtype=float).reshape(-1)
-
-                for i in range(1, steps):
-                    # Substitute previous state and parameter numeric values
-                    sub = param_subs.copy()
-                    sub.update({sym: val for sym, val in zip(ssyms, data[i - 1, :], strict=True)})
-                    next_vals = [float(expr.subs(sub)) for expr in rhs_exprs]
-
-                    data[i, :] = next_vals
-
-                return data_types.TimeSeries(
-                    data=data.reshape(*data.shape, 1, 1),
-                    time=t,
-                    labels_dimensions={"State Variable": list(self.state_variables)},
-                    sample_period=dt,
-                )
-
-            stimulus = self.stimulus.execute("python") if self.stimulus else None
-
-            if stimulus and "stimulus" not in run_kwargs:
-                run_kwargs.update({"stimulus": stimulus})
-
-            model_dfun = self.execute(format=format, **kwargs)
-
-            if "u_0" not in kwargs:
-                # Initial conditions
-                u_0 = self.get_initial_values(random=kwargs.get("random_initial_conditions", False))
-            else:
-                u_0 = kwargs.pop("u_0")
-
-            if "dt" not in kwargs:
-                dt = 0.1
-            else:
-                dt = kwargs.pop("dt")
-            if "t" not in kwargs:
-                duration = kwargs.pop("duration", 8000)
-                t = np.arange(0, duration, dt)
-            else:
-                t = np.asarray(kwargs.pop("t"), dtype=float)
-                spacing = np.diff(t)
-                if spacing.size and not np.allclose(spacing, spacing[0]):
-                    raise ValueError("a python run steps by a fixed-step method, so its `t` must be evenly spaced.")
-                dt = float(spacing[0]) if spacing.size else dt
-            from tvbo.run.compgraph import integration_step
-
-            step = integration_step(integration)
-            states = [np.asarray(u_0, dtype=float).ravel()]
-            for time in t[:-1]:
-                states.append(step(lambda u, s: model_dfun(u, s, **run_kwargs), states[-1], time, dt))
-            solution = np.stack(states)
-
-            return data_types.TimeSeries(
-                data=solution.reshape(*solution.shape, 1, 1),
-                time=t,
-                labels_dimensions={"State Variable": list(self.state_variables)},
-                sample_period=dt,
-            )
-
-        if format.lower() in ["c", "sympy2c"]:
-            u_0 = kwargs.pop("u_0", self.get_initial_values())
-            dt = kwargs.pop("dt", 0.1)
-            duration = kwargs.pop("duration", 8000)
-            rtol = kwargs.pop("rtol", 1e-6)
-            atol = kwargs.pop("atol", 1e-6)
-            T = kwargs.pop("t", np.arange(0, duration, dt, dtype=np.float64))
-
-            compiled_module = self.execute(format=format, **kwargs)
-            result, diagnostics = compiled_module.solve_fast_robertson(u_0, T, rtol=rtol, atol=atol)
-            return data_types.TimeSeries(
-                data=result.reshape(*result.shape, 1, 1),
-                time=T,
-                labels_dimensions={"State Variable": list(self.state_variables)},
-                sample_period=dt,
-            )
-        else:
-            raise ValueError(f"Format {format} not supported.")
+        return run_model(self, format, **options)
 
     def add_stimulus(self, stimulus, as_derived_variable=True):
         """Attach a stimulus to the model.
@@ -1622,91 +1357,6 @@ class DynamicsRuntime(Catalogued, Copyable):
             self.derived_variables.update({"stim_t": _dm().DerivedVariable(name="stim_t", equation=_dm().Equation(rhs=eq))})
             self.parameters.update({str(k): _dm().Parameter(name=str(k), value=v) for k, v in params.items()})
 
-    def find_periodic_orbits(self, f):
-        """Find sibling periodic-orbit output files for a run.
-
-        Args:
-            f: Path to the base run file whose periodic-orbit companions (`<base>_po*`) are searched for in the same directory.
-
-        Returns:
-            The list of matching periodic-orbit file paths.
-        """
-        # Get the directory and the basename without extension
-        directory = dirname(f)
-        base_name_no_ext = splitext(basename(f))[0]
-
-        # Find all files in the directory that start with the basename
-        matching_files = [
-            join(directory, file)
-            for file in os.listdir(directory)
-            if file.startswith(base_name_no_ext + "_po") and file != basename(f)
-        ]
-        return matching_files
-
-    def plot_bifurcation_timeseries(
-        self,
-        ICS,
-        VOI,
-        n_runs=2,
-        t=np.arange(0, 500, 0.1),
-        offset=2,
-        ax1=None,
-        ax2=None,
-        **kwargs,
-    ):
-        """Plot a bifurcation diagram alongside representative time series.
-
-        Builds two linked panels — a bifurcation diagram over `ICS` and time series of `VOI` sampled at several parameter values — and either returns the combined figure or draws into the supplied axes.
-
-        Args:
-            ICS: Name of the continuation/bifurcation parameter to vary.
-            VOI: Variable of interest to plot.
-            n_runs: Number of parameter values sampled for the time-series panel.
-            t: Time vector for the time-series simulations.
-            offset: Vertical offset between successive time-series traces.
-            ax1: Axis for the bifurcation panel; a new layout is made if omitted.
-            ax2: Axis for the time-series panel.
-            **kwargs: Forwarded to the bifurcation run.
-
-        Returns:
-            The combined figure when axes are not supplied, otherwise `None`.
-        """
-        panels = {
-            "a": {
-                "kind": "bifurcation",
-                "run": {"format": "bifurcation-julia", "ICS": ICS, **kwargs},
-                "plot": {"VOI": VOI, "ICS": ICS},
-                "title": "Bifurcation diagram",
-            },
-            "b": {
-                "kind": "parameter_sweep_timeseries",
-                "parameter": ICS,
-                "dims": (VOI,),
-                "t": t,
-                "from_panel": "a",
-                "n_values": n_runs,
-                "legend_title": ICS,
-                "title": "Time series",
-            },
-        }
-
-        if ax1 is None and ax2 is None:
-            return self.plot(layout="ab", panels=panels)
-
-        from tvbo.report.plot.dynamics_layout import (
-            render_dynamics_panel as _render_dynamics_panel,
-        )
-        from tvbo.report.plot.layout_mosaic import finish_panel as _finish_panel
-
-        cache = {}
-        _render_dynamics_panel(self, panels["a"], ax1, cache)
-        cache["a"] = self.run(format="bifurcation-julia", ICS=ICS, **kwargs)
-        ax1.clear()
-        cache["a"].plot(VOI=VOI, ICS=ICS, ax=ax1)
-        _render_dynamics_panel(self, panels["b"], ax2, cache)
-        _finish_panel(ax1, panels["a"])
-        _finish_panel(ax2, panels["b"])
-
     def parameter_table(self):
         """Return a pandas DataFrame of the model's parameters.
 
@@ -1726,34 +1376,6 @@ class DynamicsRuntime(Catalogued, Copyable):
             ]
         )
         return df
-
-    def save_model_metadata(self, filename):
-        """Serialize the model metadata to a YAML file.
-
-        Args:
-            filename: Destination path for the dumped YAML.
-        """
-        from tvbo.specify.records import to_yaml
-
-        to_yaml(self, filename)
-
-    def save_python_class(self, directory="."):
-        """Write the model as a standalone TVB Python class file.
-
-        Emits `<name>.py` in `directory` with the required imports followed by the rendered TVB model code.
-
-        Args:
-            directory: Target directory for the generated `<name>.py` file.
-        """
-        fpath = join(directory, f"{self.name}.py")
-        with open(fpath, "w") as f:
-            f.write("""
-import math
-import numpy as np
-from tvb.simulator.models.base import ModelNumbaDfun, Model
-from numba import guvectorize, float64
-from tvb.basic.neotraits.api import NArray, List, Range, Final""")
-            f.write(self.render_code())
 
     def generate_report(
         self,

@@ -541,7 +541,8 @@ def test_a_bound_neither_declares_is_refused_by_name():
 def test_every_backend_starts_from_the_declared_value(experiment, backend):
     adapter = backend(experiment)
     adapter.run_one = lambda model, cont, name, **kwargs: model
-    assert adapter.run().parameters["p"].value == 50.0
+    (started,) = adapter.run().values()
+    assert started.parameters["p"].value == 50.0
     assert experiment.dynamics.parameters["p"].value == 220
 
 

@@ -17,144 +17,184 @@ pre-synaptic gate + a size-1 "hub" NeuronGroup that accumulates the population
 sum once, read by every post-synaptic neuron via linked_var. This is the native,
 fast equivalent of the enumerated LEMS network.
 """
+import brian2
 import numpy as np
 from brian2 import *
 
-prefs.codegen.target = "numpy"
-start_scope()
-% if seed is not None:
-seed(${seed})
-% endif
-defaultclock.dt = ${dt_ms} * ms
 
-_objects = []
+def run_experiment(seed=${seed}, record_v=False, codegen_target="numpy"):
+    """Build the network, integrate the settle and the measured window, and report each population's rate over the window and its spikes, on the clock that opens there.
 
-# ── Cell populations ─────────────────────────────────────────────────
+    *seed* seeds the connections drawn at random and every random train, *record_v* also records each state variable of every cell in the unit it declares, and *codegen_target* is Brian2's: numpy needs no compiler, cython is the faster one where there is one.
+    """
+    prefs.codegen.target = codegen_target
+    start_scope()
+    if seed is not None:
+        brian2.seed(int(seed))
+    defaultclock.dt = ${dt_ms} * ms
+    _objects = []
+
+    # ── Cell populations ─────────────────────────────────────────────────
 % for name, pop in populations.items():
-${name}_eqs = """
+    ${name}_eqs = """
 ${assemble_eqs(pop)}
-"""
-${name} = NeuronGroup(
-    ${pop["size"]}, ${name}_eqs,
-    threshold="${pop["threshold"]}", reset="${reset_code(pop)}",
-    refractory=${_refract(pop)}, method="euler",
-    namespace=${_ns_literal({**pop["cell_params"], **pop["namespace"]})}, name="${name}",
-)
+    """
+    ${name} = NeuronGroup(
+        ${pop["size"]}, ${name}_eqs,
+        threshold="${pop["threshold"]}", reset="${reset_code(pop)}",
+        refractory=${_refract(pop)}, method="euler",
+        namespace=${_ns_literal({**pop["cell_params"], **pop["namespace"]})}, name="${name}",
+    )
 % for sv, (value, unit) in pop["init"].items():
-${name}.${sv} = ${_brian2_const(value, unit)}
+    ${name}.${sv} = ${_brian2_const(value, unit)}
 % endfor
 % for mvar, frac in pop["masks"].items():
-${name}.${mvar} = "rand() < ${frac}"
+    ${name}.${mvar} = "rand() < ${frac}"
 % endfor
-_objects.append(${name})
+    _objects.append(${name})
 
 % endfor
-# ── Summed-gate hubs (all-to-all population sums) ────────────────────
+    # ── Summed-gate hubs (all-to-all population sums) ────────────────────
 % for hub_name, hub in hubs.items():
-${hub_name} = NeuronGroup(1, "${hub["summed_var"]} : 1", name="${hub_name}")
-sum_${hub_name} = Synapses(${hub["source_pop"]}, ${hub_name},
-    model="${hub["summed_var"]}_post = ${hub["gate"]}_pre : 1 (summed)", name="sum_${hub_name}")
-sum_${hub_name}.connect()
-_objects += [${hub_name}, sum_${hub_name}]
+    ${hub_name} = NeuronGroup(1, "${hub["summed_var"]} : 1", name="${hub_name}")
+    sum_${hub_name} = Synapses(${hub["source_pop"]}, ${hub_name},
+        model="${hub["summed_var"]}_post = ${hub["gate"]}_pre : 1 (summed)", name="sum_${hub_name}")
+    sum_${hub_name}.connect()
+    _objects += [${hub_name}, sum_${hub_name}]
 
 % endfor
-# ── Link summed gates into the post-synaptic populations ─────────────
+    # ── Link summed gates into the post-synaptic populations ─────────────
 % for name, pop in populations.items():
 % for svar, (hub_name, field) in pop["linked"].items():
-${name}.${svar} = linked_var(${hub_name}, "${field}")
+    ${name}.${svar} = linked_var(${hub_name}, "${field}")
 % endfor
 % endfor
 
-# ── Sparse projections (real Synapses: random / one_to_one) ──────────
+    # ── Sparse projections (real Synapses: random / one_to_one) ──────────
 % for sd in synapses:
-${sd["name"]} = Synapses(${sd["source"]}, ${sd["target"]},
+    ${sd["name"]} = Synapses(${sd["source"]}, ${sd["target"]},
 % if sd["model"]:
-    model="""${sd["model"]}""",
+        model="""${sd["model"]}""",
 % endif
-    on_pre="""${sd["on_pre"]}""",
-    namespace=${_ns_literal(sd["namespace"])}, method="euler", name="${sd["name"]}")
-${sd["name"]}.connect(${_connect_args(sd["connect"])})
+        on_pre="""${sd["on_pre"]}""",
+        namespace=${_ns_literal(sd["namespace"])}, method="euler", name="${sd["name"]}")
+    ${sd["name"]}.connect(${_connect_args(sd["connect"])})
 % for var, val in sd["init"].items():
-${sd["name"]}.${var} = ${val}
+    ${sd["name"]}.${var} = ${val}
 % endfor
-_objects.append(${sd["name"]})
+    _objects.append(${sd["name"]})
 
 % endfor
 
-# ── Observation probes (clock-driven, zero-delivery: measure synapse u/x) ──
+    # ── Observation probes (clock-driven, zero-delivery: measure synapse u/x) ──
 % if probes:
-_probe_sink = NeuronGroup(1, "x_sink : 1", name="probe_sink")
-_objects.append(_probe_sink)
+    _probe_sink = NeuronGroup(1, "x_sink : 1", name="probe_sink")
+    _objects.append(_probe_sink)
 % for pr in probes:
-${pr["name"]} = Synapses(${pr["source"]}, _probe_sink,
-    model="""${pr["model"]}""",
-    on_pre="""${pr["on_pre"]}""",
-    namespace=${_ns_literal(pr["namespace"])}, method="euler", name="${pr["name"]}")
-${pr["name"]}.connect(i=${pr["sample_i"]}, j=0)
+    ${pr["name"]} = Synapses(${pr["source"]}, _probe_sink,
+        model="""${pr["model"]}""",
+        on_pre="""${pr["on_pre"]}""",
+        namespace=${_ns_literal(pr["namespace"])}, method="euler", name="${pr["name"]}")
+    ${pr["name"]}.connect(i=${pr["sample_i"]}, j=0)
 % for var, val in pr["init"].items():
-${pr["name"]}.${var} = ${val}
+    ${pr["name"]}.${var} = ${val}
 % endfor
-mon_${pr["name"]} = StateMonitor(${pr["name"]}, ${repr(pr["vars"])}, record=True, dt=${pr["record_dt_ms"]} * ms)
-_objects += [${pr["name"]}, mon_${pr["name"]}]
+    mon_${pr["name"]} = StateMonitor(${pr["name"]}, ${repr(pr["vars"])}, record=True, dt=${pr["record_dt_ms"]} * ms)
+    _objects += [${pr["name"]}, mon_${pr["name"]}]
 
 % endfor
 % endif
-# ── Poisson backgrounds (one independent train per neuron) ───────────
+    # ── Poisson backgrounds (one independent train per neuron) ───────────
 % for name, pop in populations.items():
 % for pin in pop["poisson"]:
-_objects.append(PoissonInput(${name}, "${pin['gate']}", 1, ${_brian2_const(*pin['rate'])}, weight=${pin['weight']}))
+    _objects.append(PoissonInput(${name}, "${pin['gate']}", 1, ${_brian2_const(*pin['rate'])}, weight=${pin['weight']}))
 % endfor
 % endfor
 
-# ── Spike monitors ───────────────────────────────────────────────────
+    # ── Spike monitors ───────────────────────────────────────────────────
 % for name, pop in populations.items():
-mon_${name} = SpikeMonitor(${name})
-_objects.append(mon_${name})
+    mon_${name} = SpikeMonitor(${name})
+    _objects.append(mon_${name})
 % endfor
 
-net = Network(_objects)
+    _spikes = ${_monitor_literal(populations)}
+    _states = {}
+    if record_v:
+% for name, pop in populations.items():
+        _states[${repr(name)}] = StateMonitor(${name}, ${repr(list(pop["init"]))}, record=True)
+% endfor
+        _objects += _states.values()
+
+    net = Network(_objects)
+    settle, window, sizes = ${transient_ms}, ${measured_ms}, ${_dict_literal(sizes.items())}
+    recorded = {"sizes": sizes, "duration_ms": window, "transient_ms": settle, "dt_ms": ${dt_ms}}
+
+    def rate(population, count):
+        """Spikes per cell and second of *population*, which fired *count* in the measured window; an empty one has none."""
+        return count / (window / 1000.0 * sizes[population]) if window and sizes[population] else 0.0
+
 % if ramp:
-
-# Quasi-static ramp of ${ramp["parameter"]} with state continued between points: each declared value is written into the namespace constant carrying that projection's weight, the declared settle lets the network relax, and the measured window that follows gives the step's rate.
-_VALUES, _HANDLES = ${repr(ramp["values"])}, ${repr(ramp["handles"])}
-_settle, _step = ${transient_ms}, ${measured_ms}
-_N, _mons = ${_dict_literal(sizes.items())}, ${_monitor_literal(ramp["populations"])}
-_groups = {_o.name: _o for _o in net.objects if hasattr(_o, "namespace")}
-RAMP = {"parameter": ${repr(ramp["parameter"])}, "values": np.asarray(_VALUES),
-        "rates": {_p: [] for _p in _mons}}
-for _value in _VALUES:
-    for _pop, _key in _HANDLES:
-        _groups[_pop].namespace[_key] = float(_value)
-    if _settle:
-        net.run(_settle * ms)
-    _counted = {_p: int(_m.num_spikes) for _p, _m in _mons.items()}
-    net.run(_step * ms)
-    for _p, _m in _mons.items():
-        # An empty population has no rate rather than a division; the window itself is guarded at render.
-        RAMP["rates"][_p].append((int(_m.num_spikes) - _counted[_p]) / (_step / 1000.0 * _N[_p]) if _N[_p] else 0.0)
-    print(f"{RAMP['parameter']}={_value:g}  " + "  ".join(f"{_p}={RAMP['rates'][_p][-1]:.2f} Hz" for _p in _mons))
-RAMP["rates"] = {_p: np.asarray(_v) for _p, _v in RAMP["rates"].items()}
+    # Quasi-static ramp of ${ramp["parameter"]} with state continued between points: each declared value is written into the namespace constant carrying that projection's weight, the declared settle lets the network relax, and the measured window that follows gives the step's rate. Values listed up and back down trace both branches of a hysteresis loop in one run.
+    values, handles = ${repr(ramp["values"])}, ${repr(ramp["handles"])}
+    counters = {name: _spikes[name] for name in ${repr(list(ramp["populations"]))}}
+    groups = {item.name: item for item in net.objects if hasattr(item, "namespace")}
+    course = {name: [] for name in counters}
+    for value in values:
+        for population, constant in handles:
+            groups[population].namespace[constant] = float(value)
+        if settle:
+            net.run(settle * ms)
+        before = {name: int(monitor.num_spikes) for name, monitor in counters.items()}
+        net.run(window * ms)
+        for name, monitor in counters.items():
+            course[name].append(rate(name, int(monitor.num_spikes) - before[name]))
+    rates = {name: np.asarray(steps) for name, steps in course.items()}
+    recorded["ramp"] = {"parameter": ${repr(ramp["parameter"])}, "values": np.asarray(values), "rates": rates}
+    recorded["explorations"] = {
+        ${repr(ramp["name"])}: {
+            "axes": {${repr(ramp["parameter"])}: values},
+            "observations": {f"firing_rate_{name}": steps for name, steps in rates.items()},
+        }
+    }
+    recorded["observations"] = {f"firing_rate_{name}": steps[-1] for name, steps in rates.items()}
 % else:
-net.run(${total_ms} * ms)
-
-# ── Population firing rates over the measured window ──────────────────
-_settle, _T, _N = ${transient_ms}, ${measured_ms}, ${_dict_literal(sizes.items())}
-RATES = {}
-for _pop, _mon in ${_monitor_literal(populations)}.items():
-    _t = np.asarray(_mon.t / ms)
-    _count = int((_t >= _settle).sum())
-    RATES[_pop] = _count / (_T / 1000.0 * _N[_pop])
-    print(f"{_pop}: {RATES[_pop]:.3f} Hz")
-% endif
-% if probes:
-
-# ── Recorded synapse-internal state (population-mean u/x + time axis) ──
-SYNAPSE_STATE = {}
-% for pr in probes:
-SYNAPSE_STATE[${repr(pr["key"])}] = {
-    # On the measurement clock, like the in-process run reports it: the settle carries negative timestamps and t = 0 opens the measured window.
-    "t_ms": np.asarray(mon_${pr["name"]}.t / ms) - ${transient_ms},
-    "vars": {_v: np.asarray(getattr(mon_${pr["name"]}, _v)).mean(axis=0) for _v in ${repr(pr["vars"])}},
-}
+    net.run(${total_ms} * ms)
+    rates, recorded["spikes"] = {}, {}
+    for name, monitor in _spikes.items():
+        times = np.asarray(monitor.t / ms)
+        rates[name] = rate(name, int((times >= settle).sum()))
+        recorded["spikes"][name] = {"i": np.asarray(monitor.i), "t_ms": times - settle}
+    recorded["rates"] = rates
+    recorded["observations"] = {f"firing_rate_{name}": value for name, value in rates.items()}
+    if record_v:
+        units = {
+% for name, pop in populations.items():
+            ${repr(name)}: {${", ".join(f"{sv!r}: {_brian2_const(1.0, unit)}" for sv, (_, unit) in pop["init"].items())}},
 % endfor
+        }
+        recorded["states"] = {
+            name: {variable: np.asarray(getattr(monitor, variable) / unit) for variable, unit in units[name].items()}
+            for name, monitor in _states.items()
+        }
+        recorded["t_ms"] = np.asarray(next(iter(_states.values())).t / ms) - settle
+% if probes:
+    # The continuous state inside each probed synapse, its mean over the sampled cells
+    recorded["synapse_state"] = {
+% for pr in probes:
+        ${repr(pr["key"])}: {
+            "t_ms": np.asarray(mon_${pr["name"]}.t / ms) - settle,
+            "vars": {name: np.asarray(getattr(mon_${pr["name"]}, name)).mean(axis=0) for name in ${repr(pr["vars"])}},
+            "source": ${repr(pr["source"])},
+            "n_sample": ${len(pr["sample_i"])},
+        },
+% endfor
+    }
 % endif
+% endif
+    return recorded
+
+
+if __name__ == "__main__":
+    recorded = run_experiment()
+    for name, value in recorded["observations"].items():
+        print(f"{name}: {value:.3f} Hz")

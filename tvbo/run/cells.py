@@ -18,6 +18,7 @@ from tvbo.specify.elaboration.exploration import (
     _collection,
     _fields,
     _record_class,
+    cell_values,
     parameter_value,
     pin_scope,
     run_explorations,
@@ -123,6 +124,7 @@ def referenced_pins(experiment, results_root, pinned=()) -> list[tuple[str, Any]
     Raises:
         ValueError: A reference holds more than one value, or one its slot cannot take (:func:`_unpinnable`), naming the axis.
     """
+    from tvbo.run import inputs
     from tvbo.specify.methods.experiment import _axis_points, _axis_references
 
     pins = []
@@ -130,7 +132,7 @@ def referenced_pins(experiment, results_root, pinned=()) -> list[tuple[str, Any]
         for parameter, ref in _axis_references([expl])[0]:
             if parameter in pinned:
                 continue
-            points = _axis_points(parameter, experiment._resolve_axis_values(ref, results_root))
+            points = _axis_points(parameter, inputs.axis_reference(experiment, ref, results_root))
             if points.shape != (1,):
                 raise ValueError(
                     f"exploration axis {parameter!r}: its `values` reference holds {points.shape[0]} point(s) of shape {points.shape[1:]}, and an axis of an exploration whose every cell is a whole run reads one value from a reference, since its cells are counted before the reference is read. Select one value in the reference's `sel`, or list the points under `explored_values`."
@@ -377,13 +379,6 @@ def _curated(record, iri) -> bool:
     addressed = _invoked_class(record.__name__)
     key = curated_key(str(iri), addressed)
     return key is not None and curated_entry(addressed, key) is not None
-
-
-def cell_values(axis) -> list:
-    """The value of each cell along *axis*: its ``explored_values``, else the numbers its ``domain`` spans (:func:`tvbo.run.workflow.domain_values`)."""
-    from tvbo.run.workflow import domain_values
-
-    return list(getattr(axis, "explored_values", None) or []) or list(domain_values(axis))
 
 
 def refuse_run_cell_slots(experiment) -> None:

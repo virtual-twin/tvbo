@@ -12,6 +12,7 @@ import pytest
 import sympy as sp
 
 from tvbo import Dynamics
+from tvbo.run import inputs
 from tvbo.specify.elaboration.dims import dynamics_sizes, per_node_dims, resolve_shape, shape_code, shape_dims, shape_terms
 from tvbo.specify.equations.expression import parse_eq
 
@@ -221,7 +222,7 @@ def test_a_sourced_parameter_is_checked_against_its_sized_shape(monkeypatch, sto
     from tvbo.specify.sources import dataref
 
     monkeypatch.setattr(dataref, "resolve_dataref", lambda spec, **kw: xr.DataArray(np.ones(stored)))
-    assert SimulationExperiment.from_string(SOURCED)._resolve_from_experiment_params()["W_out"].shape == kept
+    assert inputs.sourced_parameters(SimulationExperiment.from_string(SOURCED))["W_out"].shape == kept
 
 
 def test_a_sourced_parameter_of_another_shape_is_refused(monkeypatch):
@@ -234,4 +235,4 @@ def test_a_sourced_parameter_of_another_shape_is_refused(monkeypatch):
     with pytest.raises(
         ValueError, match=r"Parameter 'W_out' declares shape \(n_nodes, n\), \(2, 3\), but its `used:` reference"
     ):
-        SimulationExperiment.from_string(SOURCED)._resolve_from_experiment_params()
+        inputs.sourced_parameters(SimulationExperiment.from_string(SOURCED))

@@ -47,7 +47,7 @@ DECLARED = "{value: 10}"
 
 
 def _values(exp, backend, observation_values):
-    return np.asarray(observation_values(exp.run(backend, quiet=True).observations.decimated))
+    return np.asarray(observation_values(exp.run(backend).observations.decimated))
 
 
 def test_a_declared_stride_is_applied_as_tvboptim_applies_it(observation_values):

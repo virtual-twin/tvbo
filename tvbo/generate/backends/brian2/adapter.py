@@ -32,6 +32,7 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.connections import dense_matrix, edge_param, network_couplings
 from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
+from tvbo.specify.elaboration.integration import integration_window
 from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, group_nodes_by_dynamics
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
 from tvbo.specify.elaboration.starts import refuse_state_distribution
@@ -524,138 +525,16 @@ def _cell(dyn_name, dyn, ts_factor, noise=None):
 
 
 class Brian2Adapter(BaseAdapter):
-    """Render/run a small-scale spiking network natively in Brian2."""
+    """Writes a small-scale spiking network as a native Brian2 script."""
 
     TEMPLATE = "tvbo-brian2-experiment.py.mako"
-
-    def run(self, seed=None, record_v=False, codegen_target="numpy", **kwargs):
-        """Build and run the network in Brian2, returning an ExperimentResult.
-
-        Population firing rates (from Brian2 ``SpikeMonitor``) are the primary output — the exact quantity the Deco 2014 replication targets — and are exposed both as ``result.integration.observations.firing_rate_<pop>`` and, raw, under ``result._extras``.
-
-        ``record_v`` records every state variable of each cell population, under ``result._extras["states"][pop][variable]`` in the unit it declares, beside the time axis ``result._extras["t_ms"]``.
-
-        ``codegen_target`` defaults to ``"numpy"`` (no C compilation, portable); pass ``"cython"`` for the faster compiled path where the toolchain allows.
-        """
-        import brian2
-        import numpy as np
-        from brian2 import ms
-
-        from tvbo.run.results.types import ExperimentResult, SimulationResult
-
-        if "settle_ms" in kwargs:
-            raise TypeError(
-                "settle_ms is gone: the settle is the recipe's own `integration.transient_time`, prepended to the "
-                "measured `duration`. A caller-side override is what let run() and render() measure different windows."
-            )
-        if codegen_target:
-            brian2.prefs.codegen.target = codegen_target
-        model = self.render_context()
-        # An explicit seed argument wins; otherwise fall back to the seed the build description resolved from execution.random_seed — the SAME value the rendered script emits, so run() and render() build seed-identical random connectivity from the recipe alone.
-        if seed is None:
-            seed = model.get("seed")
-        net, meta = _instantiate(model, seed=seed, record_v=record_v)
-        if model.get("ramp"):
-            return self._run_ramp(net, meta, model)
-        # The settle is the offset of the measurement clock, which is what every time payload below is reported on.
-        settle, measured = model["transient_ms"], model["measured_ms"]
-        net.run(model["total_ms"] * ms)
-
-        rates, spikes = {}, {}
-        for name, mon in meta["spike_monitors"].items():
-            n = model["sizes"][name]
-            t = np.asarray(mon.t / ms)
-            counts = int((t >= settle).sum())
-            window_s = measured / 1000.0
-            rates[name] = counts / (window_s * n) if window_s > 0 and n else 0.0
-            # On the measurement clock, like every other time axis a run reports: the settle carries negative timestamps and t = 0 opens the measured window.
-            spikes[name] = {"i": np.asarray(mon.i), "t_ms": t - settle}
-
-        integration = SimulationResult(observations={f"firing_rate_{k}": v for k, v in rates.items()})
-        result = ExperimentResult(
-            integration=integration, name=getattr(self.experiment, "label", None), source=self.experiment
-        )
-        result._extras["rates"] = rates
-        result._extras["spikes"] = spikes
-        result._extras["sizes"] = dict(model["sizes"])
-        result._extras["duration_ms"] = measured
-        result._extras["dt_ms"] = model["dt_ms"]
-        # Written into the saved Dataset's attrs, so a file on disk says which clock its times are on rather than leaving a reader to infer it from a settle it cannot see.
-        result._extras["transient_ms"] = settle
-        if record_v and meta.get("state_monitors"):
-            result._extras["states"] = {
-                p: {sv: np.asarray(getattr(m, sv) / unit) for sv, unit in meta["state_units"][p].items()}
-                for p, m in meta["state_monitors"].items()
-            }
-            any_mon = next(iter(meta["state_monitors"].values()))
-            result._extras["t_ms"] = np.asarray(any_mon.t / ms) - settle
-        # Recorded synapse-internal state (u, x): the population mean over the probed sample, the continuous trace the figures show as MEASURED (not reconstructed from spike trains).
-        syn_state = {}
-        for pinfo in meta.get("probe_monitors", {}).values():
-            mon = pinfo["mon"]
-            vals = {v: np.asarray(getattr(mon, v)) for v in pinfo["vars"]}  # [n_sample, n_time]
-            syn_state[pinfo["key"]] = {
-                "t_ms": np.asarray(mon.t / ms) - settle,
-                "vars": {v: arr.mean(axis=0) for v, arr in vals.items()},  # population mean [n_time]
-                "source": pinfo["source"],
-                "n_sample": int(next(iter(vals.values())).shape[0]) if vals else 0,
-            }
-        if syn_state:
-            result._extras["synapse_state"] = syn_state
-        return result
-
-    def _run_ramp(self, net, meta, model):
-        """Run the declared continuation ramp and return its per-step population rates.
-
-        The state is never re-initialised: each declared value is written into the namespace constant that carries the labelled projection's weight, the declared settle lets the network relax quasi-statically, and the spikes of the measured window that follows give that step's rate. Listing the parameter up and back down therefore traces both branches of a hysteresis loop in one run, which is what makes the loop evidence of bistability rather than of two different runs. A point costs `transient_time + duration`, of which `duration` is measured — the same split every other backend uses.
-        """
-        import numpy as np
-        from brian2 import ms
-
-        from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
-        from tvbo.specify.pytree import Bunch
-
-        ramp = model["ramp"]
-        step, settle = model["measured_ms"], model["transient_ms"]
-        groups = {o.name: o for o in net.objects if hasattr(o, "namespace")}
-        mons = {n: meta["spike_monitors"][n] for n in ramp["populations"]}
-        window_s, rates = step / 1000.0, {n: [] for n in mons}
-        for value in ramp["values"]:
-            for pop, key in ramp["handles"]:
-                groups[pop].namespace[key] = float(value)
-            if settle:
-                net.run(settle * ms)
-            counted = {n: int(m.num_spikes) for n, m in mons.items()}
-            net.run(step * ms)
-            for n, mon in mons.items():
-                size = model["sizes"][n]
-                # An empty population has no rate rather than a division; the window itself is validated with the ramp.
-                rates[n].append((int(mon.num_spikes) - counted[n]) / (window_s * size) if size else 0.0)
-        axis = Bunch(name=ramp["parameter"], explored_values=np.asarray(ramp["values"]), n=len(ramp["values"]))
-        expl = ExplorationResult(
-            name=ramp["name"],
-            axes=[axis],
-            observations={f"firing_rate_{n}": np.asarray(v) for n, v in rates.items()},
-        )
-        result = ExperimentResult(
-            integration=SimulationResult(observations={f"firing_rate_{n}": v[-1] for n, v in rates.items()}),
-            explorations={ramp["name"]: expl},
-            name=getattr(self.experiment, "label", None),
-            source=self.experiment,
-        )
-        result._extras["ramp"] = {
-            "parameter": ramp["parameter"],
-            "values": np.asarray(ramp["values"]),
-            "rates": {n: np.asarray(v) for n, v in rates.items()},
-        }
-        return result
 
     # ── Analysis: declarative network → Brian2 build description ────────
 
     def prepare_context(self):
         """Reduce the experiment to a backend-neutral Brian2 build description.
 
-        Returns a dict the template renders and ``_instantiate`` builds: ``populations`` (per cell pop: eqs data, namespace, poisson, size) and their ``sizes``, ``hubs`` (summed-gate accumulators), ``synapses`` and ``probes`` (sparse projections and their observation probes), the clock (``dt_ms``, the settle ``transient_ms``, the ``measured_ms`` window after it and their sum ``total_ms``), and the validated continuation ``ramp`` or None. Each cell population is built from its own declaration (`_cell`). A declared initial-state distribution is refused, since each cell and each synapse opens at the initial value each of its state variables declares.
+        Returns the dict the template renders: ``populations`` (per cell pop: eqs data, namespace, poisson, size) and their ``sizes``, ``hubs`` (summed-gate accumulators), ``synapses`` and ``probes`` (sparse projections and their observation probes), the clock (``dt_ms``, the settle ``transient_ms``, the ``measured_ms`` window after it and their sum ``total_ms``), and the validated continuation ``ramp`` or None. Each cell population is built from its own declaration (`_cell`). A declared initial-state distribution is refused, since each cell and each synapse opens at the initial value each of its state variables declares.
         """
         exp = self.experiment
         for dynamics in dynamics_library(exp).values():
@@ -672,7 +551,7 @@ class Brian2Adapter(BaseAdapter):
 
         integration = getattr(exp, "integration", None)
         ts_factor = float(time_unit_factor((network, integration, exp), _BRIAN2_CLOCK))
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         dt_ms = window["dt"] * ts_factor
         measured_ms = window["duration"] * ts_factor
         transient_ms = window["transient_time"] * ts_factor
@@ -817,7 +696,6 @@ class Brian2Adapter(BaseAdapter):
             "dt_ms": dt_ms,
             "weight_handles": weight_handles,
             "ramp": self._ramp_spec(weight_handles, populations, measured_ms),
-            # Resolved once here, so the rendered script and run() build identical connectivity.
             "seed": getattr(getattr(exp, "execution", None), "random_seed", None),
         }
 
@@ -1223,7 +1101,7 @@ class Brian2Adapter(BaseAdapter):
 def assemble_eqs(pop):
     """The Brian2 ``Equations`` block for a cell population.
 
-    Each state variable's ODE + the summed drive named by the cell's coupling input + its derived variables + the pre-synaptic gate ODEs (dimensionless) + any linked summed-gate variables. Shared by the in-process ``run`` path and the generated script so the two never diverge. A conductance-based cell's drive is a current (``amp``); a current-based cell (one declaring a membrane time constant ``tau_m``, whose membrane is ``(-v + ... + iSyn)/tau_m``) has a voltage drive (``volt``) — the Mongillo/Amit-Brunel form; a unitless cell's drive is a number.
+    Each state variable's ODE + the summed drive named by the cell's coupling input + its derived variables + the pre-synaptic gate ODEs (dimensionless) + any linked summed-gate variables. A conductance-based cell's drive is a current (``amp``); a current-based cell (one declaring a membrane time constant ``tau_m``, whose membrane is ``(-v + ... + iSyn)/tau_m``) has a voltage drive (``volt``) — the Mongillo/Amit-Brunel form; a unitless cell's drive is a number.
     """
     drive_unit = "1" if pop["unitless"] else "volt" if "tau_m" in pop["cell_params"] else "amp"
     noisy = pop["noise_var"]
@@ -1261,138 +1139,3 @@ def assemble_eqs(pop):
 def reset_code(pop):
     """The Brian2 reset statement: the spike event's assignments, then the pre-synaptic gate increments."""
     return "; ".join([*pop["reset"], *(f"{gate} = {incr}" for gate, incr in pop["gate_increments"].items())])
-
-
-def _instantiate(model, seed=None, record_v=False):
-    """Build a Brian2 ``Network`` from a build description (the run() path)."""
-    import brian2
-    from brian2 import (
-        Network,
-        NeuronGroup,
-        PoissonInput,
-        SpikeMonitor,
-        StateMonitor,
-        Synapses,
-        defaultclock,
-        linked_var,
-        ms,
-        start_scope,
-    )
-
-    start_scope()
-    if seed is not None:
-        brian2.seed(int(seed))
-    defaultclock.dt = model["dt_ms"] * ms
-
-    def qty(value, unit):
-        bu = _brian2_unit(unit)
-        if not bu:
-            return float(value)
-        if bu.startswith("1/"):
-            return float(value) / getattr(brian2, bu[2:])
-        return float(value) * getattr(brian2, bu)
-
-    objects, groups, spike_mons, state_mons = [], {}, {}, {}
-
-    for name, pop in model["populations"].items():
-        cp = {k: qty(*v) for k, v in pop["cell_params"].items()}
-        ns = {k: qty(*v) for k, v in pop["namespace"].items()}
-        refract = cp.get("refract", 0 * ms)
-        grp = NeuronGroup(
-            pop["size"],
-            assemble_eqs(pop),
-            threshold=pop["threshold"],
-            reset=reset_code(pop),
-            refractory=refract,
-            method="euler",
-            namespace={**cp, **ns},
-            name=name,
-        )
-        for sv, (value, unit) in pop["init"].items():
-            setattr(grp, sv, qty(value, unit))
-        for mvar, frac in pop["masks"].items():
-            setattr(grp, mvar, f"rand() < {frac}")  # seeded per-neuron subset mask (render≡run)
-        groups[name] = grp
-        objects.append(grp)
-
-    # Hubs: sum the gate over the source population, expose Sig_<gate>.
-    hub_groups = {}
-    for hub_name, hub in model["hubs"].items():
-        field = hub["summed_var"]
-        hg = NeuronGroup(1, f"{field} : 1", name=hub_name)
-        hub_groups[hub_name] = hg
-        objects.append(hg)
-        syn = Synapses(
-            groups[hub["source_pop"]], hg, model=f"{field}_post = {hub['gate']}_pre : 1 (summed)", name=f"sum_{hub_name}"
-        )
-        syn.connect()
-        objects.append(syn)
-
-    # Link summed gates into the target populations.
-    for name, pop in model["populations"].items():
-        for svar, (hub_name, field) in pop["linked"].items():
-            setattr(groups[name], svar, linked_var(hub_groups[hub_name], field))
-
-    # Sparse projections: real Synapses with connect(p=...) / connect(j='i').
-    for sd in model.get("synapses", []):
-        ns = {k: qty(*v) for k, v in sd["namespace"].items()}
-        syn = Synapses(
-            groups[sd["source"]],
-            groups[sd["target"]],
-            model=(sd["model"] or None),
-            on_pre=sd["on_pre"],
-            namespace=ns,
-            method="euler",
-            name=sd["name"],
-        )
-        syn.connect(**sd["connect"])
-        for var, val in sd["init"].items():
-            setattr(syn, var, val)
-        objects.append(syn)
-
-    # Poisson backgrounds.
-    for name, pop in model["populations"].items():
-        for pin in pop["poisson"]:
-            objects.append(PoissonInput(groups[name], pin["gate"], 1, qty(*pin["rate"]), weight=pin["weight"]))
-
-    # Observation probes: clock-driven, zero-delivery copies of a sampled subset of a recorded synapse, StateMonitored for the continuous internal state (u, x). Delivering nothing, they leave the network's results untouched.
-    probe_mons = {}
-    probes = model.get("probes", [])
-    if probes:
-        sink = NeuronGroup(1, "x_sink : 1", name="probe_sink")
-        objects.append(sink)
-        for pr in probes:
-            pns = {k: qty(*v) for k, v in pr["namespace"].items()}
-            pg = Synapses(
-                groups[pr["source"]],
-                sink,
-                model=pr["model"],
-                on_pre=pr["on_pre"],
-                namespace=pns,
-                method="euler",
-                name=pr["name"],
-            )
-            pg.connect(i=pr["sample_i"], j=0)
-            for var, val in pr["init"].items():
-                setattr(pg, var, val)
-            objects.append(pg)
-            pm = StateMonitor(pg, pr["vars"], record=True, dt=pr["record_dt_ms"] * ms, name=f"mon_{pr['name']}")
-            objects.append(pm)
-            probe_mons[pr["name"]] = {"mon": pm, "key": pr["key"], "source": pr["source"], "vars": pr["vars"]}
-
-    # Monitors.
-    for name in model["populations"]:
-        spike_mons[name] = SpikeMonitor(groups[name])
-        objects.append(spike_mons[name])
-        if record_v:
-            state_mons[name] = StateMonitor(groups[name], list(pop["init"]), record=True)
-            objects.append(state_mons[name])
-
-    return Network(objects), {
-        "spike_monitors": spike_mons,
-        "state_monitors": state_mons,
-        "probe_monitors": probe_mons,
-        "state_units": {
-            name: {sv: qty(1.0, unit) for sv, (_, unit) in pop["init"].items()} for name, pop in model["populations"].items()
-        },
-    }

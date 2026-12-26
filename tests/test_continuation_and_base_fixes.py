@@ -12,9 +12,14 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.generate.backends.base import BaseAdapter, ContinuationAdapter
+from tvbo.generate.backends.base import ContinuationAdapter
 from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
-from tvbo.specify.elaboration.integration import FIXED_STEP_METHODS, canonical_integration_method, is_fixed_step
+from tvbo.specify.elaboration.integration import (
+    FIXED_STEP_METHODS,
+    canonical_integration_method,
+    integration_window,
+    is_fixed_step,
+)
 
 DYNAMICS = {"name": "Generic2dOscillator", "iri": "tvbo:Generic2dOscillator"}
 COUPLING = {"Linear": {"name": "Linear", "iri": "tvbo:Linear"}}
@@ -144,7 +149,7 @@ def test_render_code_renders_the_dynamics_run_continues():
     )
     adapter = _Recorder(experiment)
     assert adapter.render_code() is named
-    assert adapter.run() is named
+    assert adapter.run() == {"c": named}
 
 
 def test_an_explicit_model_still_wins():
@@ -228,12 +233,12 @@ def test_an_integration_slot_written_none_reads_as_the_schema_default():
     experiment = _experiment({"number_of_nodes": 2, "coupling": COUPLING})
     for slot in ("step_size", "duration", "transient_time", "method"):
         setattr(experiment.integration, slot, None)
-    window = BaseAdapter(experiment).get_integration_info()
+    window = integration_window(experiment)
     assert (window["dt"], window["duration"], window["transient_time"], window["method"]) == _schema_window()
 
 
 def test_an_experiment_without_an_integration_integrates_the_schema_default():
-    window = BaseAdapter(SimpleNamespace(integration=None)).get_integration_info()
+    window = integration_window(SimpleNamespace(integration=None))
     dt, duration, transient, method = _schema_window()
     assert (window["dt"], window["duration"], window["transient_time"], window["method"]) == (dt, duration, transient, method)
     assert window["total_duration"] == transient + duration

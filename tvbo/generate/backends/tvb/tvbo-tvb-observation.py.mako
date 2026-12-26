@@ -17,7 +17,7 @@ import os as _os
 
 from tvbo.generate.printing.templater import source_observations as _source_observations
 from tvbo.generate.backends.tvboptim.utils import is_network_observation as _is_network_observation, obs_equation as _obs_equation
-from tvbo.specify.records import keyed_items as _keyed_items
+from tvbo.specify.records import as_list as _as_list, keyed_items as _keyed_items
 observations = getattr(experiment, 'observations', None) or {}
 
 # ── classification helpers ──────────────────────────────────────────
@@ -650,8 +650,11 @@ class ${class_name}(_RunStepPhase, Monitor):
             return [time, avg]
 
 % endif
-## The declared name, which `tvb_observation_name` keys this monitor's results by where the class name capitalises it.
+% if obs_name in (observations or {}):
+## The declared name its recording is kept under, where the class name capitalises it, and the variables it is asked for.
 ${class_name}.observation_name = ${repr(obs_name)}
+${class_name}.observation_source = ${repr([str(getattr(s, 'name', None) or s) for s in _as_list(getattr(obs, 'source', None))])}
+% endif
 
 % endfor
 ##

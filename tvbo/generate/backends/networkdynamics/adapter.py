@@ -1,119 +1,23 @@
-"""NetworkDynamics.jl backend adapter for SimulationExperiment.
-
-Uses pyjulia (tvbo.run.runtimes.juliacall) to execute generated Julia code and return full Julia objects alongside a TVBO TimeSeries.
-"""
+"""Writes a `SimulationExperiment` as a NetworkDynamics.jl script."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import numpy as np
-import xarray as xr
 
 from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.julia.model import initial_state_draws
 from tvbo.specify.elaboration.connections import dense_matrix
-from tvbo.specify.elaboration.coupling import is_list_expression, sent_states, transmitted_states
+from tvbo.specify.elaboration.coupling import is_list_expression, sent_states
 from tvbo.specify.elaboration.integration import declared_integration
 from tvbo.specify.elaboration.nodes import parse_node_parameters
-from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
 from tvbo.specify.elaboration.starts import StartKind, parameter_starts, refuse_second_definition, start_draw
 from tvbo.specify.sources.array_formats import sender_row
-
-if TYPE_CHECKING:
-    from tvbo.run.results.types import ExperimentResult, SimulationResult
-
-
-# Julia packages required by NetworkDynamics.jl templates
-REQUIRED_PACKAGES = [
-    "Graphs",
-    "NetworkDynamics",
-    "OrdinaryDiffEqTsit5",
-    "OrdinaryDiffEqSDIRK",
-    "SimpleWeightedGraphs",
-    "StochasticDiffEq",
-    "SymbolicIndexingInterface",
-]
 
 LISTED_EDGE_LIMIT = 50
 """The most listed edges the template adds one by one; a network listing more is emitted as its weight matrix."""
 
 COUPLING_STATE_SENTINELS = ("incoming_states", "local_states")
 """A pre-expression that is one of these names reads the declared state itself: tvboptim's identity pre-expression, the vectorised sum of the sources' values."""
-
-
-def _strip_plot_lines(code: str) -> str:
-    """Remove 'using Plots' and plot() calls — plotting is handled in Python."""
-    lines = []
-    for line in code.splitlines():
-        s = line.strip()
-        if s.startswith("using Plots"):
-            continue
-        if s.startswith("plot(") and "sol" in s:
-            continue
-        lines.append(line)
-    return "\n".join(lines)
-
-
-def _extract_graph_data(n_nodes: int) -> dict:
-    """Extract graph adjacency, node positions, and edge weights from Julia Main.
-
-    Returns a dict with:
-        adjacency : (n_nodes, n_nodes) ndarray
-        positions : (n_nodes, 2) ndarray  — spring layout
-        weights   : (n_edges,) ndarray or None
-    """
-    from tvbo.run.runtimes.julia import run_julia_code
-
-    adj = np.array(run_julia_code("Array(adj_matrix)"), dtype=float)
-    pos = np.array(run_julia_code("Array(node_positions)"), dtype=float)
-    # Edge weights (only present for weighted graphs)
-    try:
-        w = np.array(run_julia_code("Array(edge_weights)"), dtype=float)
-    except Exception:
-        w = None
-    return {"adjacency": adj, "positions": pos, "weights": w}
-
-
-def _extract_edge_observables(
-    outsym_names: list[str],
-    coupling_observed: dict,
-) -> dict[str, np.ndarray]:
-    """Extract edge observables from Julia solution using outsym metadata.
-
-    For each symbol in outsym_names, extracts the per-edge time series using ``eidxs(sol, :, :sym)``.
-
-    For coupling-defined observed variables (obssym), extracts those too.
-
-    Returns a dict mapping symbol names to arrays of shape ``(n_t, n_edges)``.
-    """
-    from tvbo.run.runtimes.julia import run_julia_code
-
-    edge_data = {}
-    all_syms = list(outsym_names)
-
-    # Also collect obssym from coupling observed definitions
-    for obs_list in coupling_observed.values():
-        for obs in obs_list:
-            name = getattr(obs, "name", str(obs))
-            if name not in all_syms:
-                all_syms.append(name)
-
-    if all_syms:
-        # Ensure SymbolicIndexingInterface is available for eidxs
-        try:
-            run_julia_code("import SymbolicIndexingInterface")
-        except Exception:
-            pass
-
-    for sym in all_syms:
-        try:
-            raw = run_julia_code(f"hcat(sol(sol.t; idxs=eidxs(sol, :, :{sym})).u...)'")
-            edge_data[sym] = np.array(raw, dtype=float)
-        except Exception:
-            pass  # Symbol not available in solution — skip
-
-    return edge_data
 
 
 def _graph_edges(i: int, j: int, edge) -> list[tuple[int, int]]:
@@ -331,45 +235,6 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
     TEMPLATE = "tvbo-nd-experiment.jl.mako"
 
-    # ── Spatial / heterogeneous metadata ─────────────────────────────────
-
-    def get_initial_positions(self) -> np.ndarray:
-        """Extract initial (x, y, …) positions for ALL nodes from YAML.
-
-        For free (dynamic) nodes: positions come from per-node ``state`` overrides (legacy ``initial_state`` arrays are also supported), at the indices marked ``coupling_variable=True``.
-        For static (fixed) nodes: positions come from node parameter values (in parameter-definition order).
-
-        Returns shape ``(n_nodes, n_coupling_vars)``, one row per node in `node_rows` order.
-        """
-        dynamics_dict = self.build_dynamics_dict()
-        node_dynamics_map = self.build_node_dynamics_map()
-        nodes = list(self.experiment.network.nodes)
-        rows = self.node_rows()
-        default_model = self.experiment.dynamics
-
-        # Determine coupling var indices from the default (free) model
-        coupling_vars = transmitted_states(default_model, self.get_default_coupling())
-        n_cv = len(coupling_vars) or 1
-        sv_names = list(default_model.state_variables.keys())
-        cv_indices = [i for i, name in enumerate(sv_names) if name in coupling_vars]
-
-        positions = np.zeros((len(nodes), n_cv))
-        for node in nodes:
-            dyn_name = node_dynamics_map[node.id]
-            dyn = dynamics_dict[dyn_name]
-            if self.is_static(dyn):
-                # Static node: positions from per-node parameter overrides
-                params = parse_node_parameters(node)
-                if params:
-                    vals = list(params.values())
-                    positions[rows[node.id], : len(vals)] = [float(v) for v in vals[:n_cv]]
-            else:
-                state = self.node_state(node, dyn)
-                for j, idx in enumerate(cv_indices):
-                    if sv_names[idx] in state:
-                        positions[rows[node.id], j] = float(state[sv_names[idx]])
-        return positions
-
     @staticmethod
     def node_state(node, dynamics) -> dict:
         """*node*'s declared initial values, ``{state: value}``: its ``state`` entries, else its legacy ``initial_state``, read in the order *dynamics* declares its states."""
@@ -385,75 +250,6 @@ class NetworkDynamicsAdapter(BaseAdapter):
             legacy = getattr(node, "initial_state", None) or []
             values = {name: value for name, value in zip(dynamics.state_variables, legacy, strict=False) if value is not None}
         return values
-
-    def get_fixed_nodes(self) -> set[int]:
-        """Return set of node IDs with static dynamics (no state variables)."""
-        dynamics_dict = self.build_dynamics_dict()
-        node_dynamics_map = self.build_node_dynamics_map()
-        fixed = set()
-        for node in self.experiment.network.nodes:
-            dyn_name = node_dynamics_map[node.id]
-            dyn = dynamics_dict[dyn_name]
-            if self.is_static(dyn):
-                fixed.add(node.id)
-        return fixed
-
-    def get_node_metadata(self) -> dict[int, dict]:
-        """Extract per-node metadata: dynamics name, parameters, type.
-
-        Returns ``{node_id: {'dynamics': str, 'params': dict, 'static': bool}}``.
-        """
-        dynamics_dict = self.build_dynamics_dict()
-        node_dynamics_map = self.build_node_dynamics_map()
-        meta = {}
-        for node in self.experiment.network.nodes:
-            dyn_name = node_dynamics_map[node.id]
-            dyn = dynamics_dict[dyn_name]
-            meta[node.id] = {
-                "dynamics": dyn_name,
-                "params": parse_node_parameters(node),
-                "static": self.is_static(dyn),
-                "label": getattr(node, "label", None),
-            }
-        return meta
-
-    def build_node_positions(
-        self,
-        ts: SimulationResult,
-        ctx: dict,
-    ) -> np.ndarray:
-        """Build ``(n_t, n_nodes, n_cv)`` position array from simulation data.
-
-        For free nodes: positions come from the coupling-variable columns of the properly shaped ``(time, variable, node)`` DataArray.
-        For fixed nodes: positions are constant (from YAML parameters).
-        Nodes are laid out along the second axis in `node_rows` order.
-        """
-        dynamics_dict = ctx["dynamics_dict"]
-        rows = ctx["node_rows"]
-        node_dynamics_map = ctx["node_dynamics_map"]
-        nodes = ctx["nodes"]
-        default_model = ctx["model"]
-        coupling_vars = transmitted_states(default_model, ctx["coupling"])
-        n_cv = len(coupling_vars) or 1
-
-        n_t = len(ts.time)
-        n_nodes = len(nodes)
-        positions = np.zeros((n_t, n_nodes, n_cv))
-
-        # Initial positions for fixed nodes
-        init_pos = self.get_initial_positions()
-
-        labels = self.node_labels(ctx)
-        for node in nodes:
-            dyn_name = node_dynamics_map[node.id]
-            dyn = dynamics_dict[dyn_name]
-            if self.is_static(dyn):
-                positions[:, rows[node.id], :] = init_pos[rows[node.id]]
-            else:
-                for j, cv_name in enumerate(coupling_vars):
-                    if cv_name in dyn.state_variables:
-                        positions[:, rows[node.id], j] = ts.sel(variable=cv_name, node=labels[rows[node.id]]).values
-        return positions
 
     # ── Code generation ──────────────────────────────────────────────────
 
@@ -640,6 +436,8 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         ``initial_draws`` holds, per dynamics, the Julia that draws each state variable declaring a distribution (`initial_state_draws`), so an initial state is drawn by `initial_state_distribution`, the one definition of that draw, and refused where it refuses.
 
+        ``recorded_rows`` maps each state variable to the vertex rows, 1-based, that hold it, ``node_labels`` names every vertex row and ``edge_outputs`` lists what an edge outputs or observes, all for what the script reports of its run.
+
         ``dealias`` is set wherever the template gives one component a value the others do not carry as a model default: per-node dynamics, events, and every ``set_default!`` a fixpoint search is seeded with. A stochastic network's ``solver_method`` is the StochasticDiffEq.jl solver of its declared method (`julia_sde_solver`), which refuses a method with no stochastic counterpart.
         """
         from tvbo.generate.backends.julia.model import julia_sde_solver
@@ -691,12 +489,20 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 if name in model.parameters and value is not None
             ],
         }
+        variables = dict.fromkeys(name for node in ctx["nodes"] for name in dynamics[node.id].state_variables or {})
+        ctx["recorded_rows"] = {
+            name: sorted(rows[node_id] + 1 for node_id, dyn in dynamics.items() if name in (dyn.state_variables or {}))
+            for name in variables
+        }
+        ctx["node_labels"] = self.node_labels(ctx)
+        observed = [getattr(item, "name", str(item)) for items in ctx.pop("coupling_observed").values() for item in items]
+        ctx["edge_outputs"] = list(dict.fromkeys([*ctx["outsym_names"], *observed]))
         ctx["dealias"] = bool(ctx["is_heterogeneous"] or ctx["has_events"] or ctx["find_fixpoint"])
         return ctx
 
     @staticmethod
     def node_labels(ctx: dict) -> list[str]:
-        """The result's node coordinates, one per vertex row: each node's label, as tvboptim and TVB label theirs, or ``node_<id>``, `Network.graph`'s name for it, where the node declares none, and ``node_<row>`` for a row no declared node occupies."""
+        """The names of the nodes a run reports, one per vertex row: each node's label, as tvboptim and TVB label theirs, or ``node_<id>``, `Network.graph`'s name for it, where the node declares none, and ``node_<row>`` for a row no declared node occupies."""
         rows = ctx["node_rows"]
         by_row = {rows[node.id]: node.label or f"node_{node.id}" for node in ctx["nodes"] if node.id in rows}
         return [str(by_row.get(row, f"node_{row}")) for row in range(ctx["n_nodes"])]
@@ -761,133 +567,3 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 "Declare coupling_evaluation: per_stage, which a steady state does not distinguish from per_step, or integrate by Euler."
             )
         super().refuse_unrenderable()
-
-    def run(self, **kwargs) -> ExperimentResult:
-        """Run simulation using NetworkDynamics.jl.
-
-        Returns:
-        -------
-        ExperimentResult
-            Simulation results with named dimensions and coordinates.
-            Extra attributes: ``sol``, ``graph``, and ``edge_data``, the measured course of each output of the edges, by name.
-        """
-        ctx = self.render_context(**kwargs)
-
-        from tvbo.run.results.types import ExperimentResult, SimulationResult, trajectory
-        from tvbo.run.runtimes.julia import (
-            ensure_packages,
-            extract_ode_solution,
-            run_julia_code,
-            solution_to_dataarray,
-        )
-
-        exp = self.experiment
-
-        # 1. Ensure required Julia packages
-        ensure_packages(*REQUIRED_PACKAGES)
-
-        # 2. Generate Julia code, strip plotting
-        code = _strip_plot_lines(self.render_template(ctx))
-
-        # 3. Change Julia working directory to YAML source dir so that readdlm("Norm_G_DTI.txt") etc. resolve correctly.
-        source = getattr(exp, "_source_file", None)
-        import os
-
-        original_cwd = os.getcwd()
-        if source:
-            from pathlib import Path
-
-            src_dir = str(Path(source).parent)
-            run_julia_code(f'cd("{src_dir}")')
-
-        # 4. Execute in Julia – variables land in Main
-        run_julia_code(code)
-
-        # 5. Extract solution
-        t, u, sol = extract_ode_solution()
-
-        # 6. Reshape to TVBO convention, by the context the code was rendered from
-        sv_names = ctx["sv_names"]
-        n_nodes = ctx["n_nodes"]
-        is_hetero = ctx.get("is_heterogeneous", False)
-        rows = ctx["node_rows"]
-
-        if is_hetero:
-            dynamics_dict = ctx["dynamics_dict"]
-            node_dynamics_map = ctx["node_dynamics_map"]
-            nodes = ctx["nodes"]
-            default_name = ctx["model"].name if ctx["model"] else None
-
-            # Collect all unique state variable names (preserving order)
-            all_sv_names = []
-            seen_sv = set()
-            for node in nodes:
-                dyn_name = node_dynamics_map.get(node.id, default_name)
-                dyn = dynamics_dict.get(dyn_name)
-                if dyn and dyn.state_variables:
-                    for sv_name in dyn.state_variables:
-                        if sv_name not in seen_sv:
-                            all_sv_names.append(sv_name)
-                            seen_sv.add(sv_name)
-
-            n_t = len(t)
-            n_unique_sv = len(all_sv_names)
-            data = np.full((n_t, n_unique_sv, n_nodes), np.nan)
-
-            # Extract per-variable time series via ND.jl vidxs (one Julia call per unique SV — batches all nodes that share that variable)
-            for sv_idx, sv_name in enumerate(all_sv_names):
-                node_ids = [
-                    n.id
-                    for n in nodes
-                    if (d := dynamics_dict.get(node_dynamics_map.get(n.id, default_name)))
-                    and d.state_variables
-                    and sv_name in d.state_variables
-                ]
-                if not node_ids:
-                    continue
-                jl_ids = ", ".join(str(rows[nid] + 1) for nid in node_ids)
-                raw = run_julia_code(
-                    f"hcat([getindex.(sol(sol.t; idxs=vidxs(sol, i, :{sv_name})).u, 1) for i in [{jl_ids}]]...)"
-                )
-                vals = np.array(raw, dtype=float)  # (n_t, len(node_ids))
-                for k, nid in enumerate(node_ids):
-                    data[:, sv_idx, rows[nid]] = vals[:, k]
-
-            da = trajectory(data, t, all_sv_names, self.node_labels(ctx))
-        else:
-            da = solution_to_dataarray(t, u, sv_names, n_nodes).assign_coords(node=self.node_labels(ctx))
-
-        # 7. Extract edge observables from outsym metadata
-        edge_data = _extract_edge_observables(
-            ctx.get("outsym_names", []),
-            ctx.get("coupling_observed", {}),
-        )
-
-        # 8. Extract graph data from Julia
-        graph_data = _extract_graph_data(n_nodes)
-
-        # 9. Restore original working directory
-        os.chdir(original_cwd)
-
-        # 10. Build SimulationResult (store graph so TimeSeries.animate() can access it)
-        da, n_settle = on_the_measurement_clock(da, 0.0, ctx["dt"])
-        sim = SimulationResult(data=da, graph=graph_data, n_transient=n_settle)
-
-        # Collect extra metadata
-        edge_data = {
-            name: xr.DataArray(values[n_settle:], dims=("time", "edge"), coords={"time": da.time[n_settle:]}, name=name)
-            for name, values in edge_data.items()
-        }
-        extras = dict(sol=sol, graph=graph_data, edge_data=edge_data)
-        if is_hetero and transmitted_states(ctx["model"], ctx["coupling"]):
-            extras["node_positions"] = self.build_node_positions(sim, ctx)
-            extras["initial_positions"] = self.get_initial_positions()
-            extras["fixed_nodes"] = self.get_fixed_nodes()
-            extras["node_metadata"] = self.get_node_metadata()
-
-        return ExperimentResult(
-            integration=sim,
-            source=exp,
-            name=getattr(exp, "label", None),
-            **extras,
-        )

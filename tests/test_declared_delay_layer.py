@@ -885,7 +885,8 @@ def test_an_experiment_whose_label_holds_a_quote_renders_for_jax():
     weights, steps = _connectome()
     exp = _experiment(weights, steps * SPEED * DT)
     exp.label = "relaxation on the subject's own connectome"
-    assert 'name="relaxation on the subject\'s own connectome"' in exp.render("jax")
+    compile(exp.render("jax"), "<jax>", "exec")
+    assert exp.run("jax").name == exp.label
 
 
 def test_the_jax_run_integrates_tract_length_over_speed_on_the_integrations_clock():

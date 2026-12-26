@@ -8,6 +8,7 @@ Each renderer is a thin closure ``(experiment, **kwargs) -> str``. Heavy adapter
 from __future__ import annotations
 
 from tvbo.generate.formats import ExportFormat, register
+from tvbo.specify.elaboration.integration import integration_window
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
@@ -74,7 +75,7 @@ def _codegen_context(exp, backend: str, **kw) -> dict:
     kw["couplings"] = adapter.get_single_coupling(backend)
     kw["coupling"] = next(iter(kw["couplings"].values()), None)
     # The settle plan, resolved once: which window to integrate and which leading part of it is not measurement. A template computing `transient_time + duration` for itself is a second answer to a question the adapter already answers, and that is how TVB and tvboptim came to disagree about what `duration` means.
-    kw.setdefault("settle", adapter.get_integration_info())
+    kw.setdefault("settle", integration_window(exp))
     return kw
 
 
@@ -142,7 +143,7 @@ def _render_tvboptim(exp, **kw):
     # Which couplings this experiment has is the adapter's answer, not the template's.
     kw.setdefault("all_couplings", adapter.resolve_couplings())
     # And so is the window it integrates: which part settles and which is measured, in time and in steps. See `_codegen_context`, which hands the same answer to the backends that share it.
-    kw.setdefault("settle", adapter.get_integration_info())
+    kw.setdefault("settle", integration_window(exp))
     # And the seed the run draws from (`run_seed`), which the template reads and never resolves itself.
     kw.setdefault("random_seed", adapter.get_execution_info()["random_seed"])
     # And the observations a fit evaluates at each saved iterate, with the closure an iterate traces.

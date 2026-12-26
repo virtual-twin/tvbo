@@ -120,7 +120,7 @@ def _run_trials(dynamics, n_trials, duration, dt, u_0, transient):
     u_0 = _initial_conditions(dynamics, n_trials, u_0)
     trajs, time = [], None
     for i in range(n_trials):
-        ts = dynamics.run(duration=duration, dt=dt, u_0=u_0[i], save=False)
+        ts = dynamics.run(duration=duration, dt=dt, u_0=u_0[i])
         traj = ts.data[:, :, 0, 0]
         t = ts.time
         if transient > 0:
@@ -505,7 +505,7 @@ def _kind_phaseplane(
         u0 = base_ic.copy()
         u0[sv_idx[0]] += 0.05
         u0[sv_idx[1]] += 0.05
-        ts = dynamics.run(duration=max(traj_duration * 4, 200), dt=traj_dt, u_0=u0, save=False)
+        ts = dynamics.run(duration=max(traj_duration * 4, 200), dt=traj_dt, u_0=u0)
         traj = ts.data[:, :, 0, 0]
         x = traj[:, sv_idx[0]]
         y = traj[:, sv_idx[1]]
@@ -530,7 +530,7 @@ def _kind_phaseplane(
             u0 = base_ic.copy()
             u0[sv_idx[0]] = rng.uniform(lo_x, hi_x)
             u0[sv_idx[1]] = rng.uniform(lo_y, hi_y)
-            ts = dynamics.run(duration=traj_duration, dt=traj_dt, u_0=u0, save=False)
+            ts = dynamics.run(duration=traj_duration, dt=traj_dt, u_0=u0)
             traj = ts.data[:, :, 0, 0]
             ax.plot(traj[:, sv_idx[0]], traj[:, sv_idx[1]], color=trajectory_color, lw=0.8, alpha=0.7)
     return fig

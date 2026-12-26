@@ -77,5 +77,5 @@ print(f"TVBO: {da.dims}, shape={da.shape}")
 
 ```{python}
 from tvbo.generate.backends.neuroml.adapter import plot_lems_comparison
-plot_lems_comparison("LEMS_NML2_Ex9_FN.xml", ref_outputs, result.integration.data, title_prefix="Ex9")
+plot_lems_comparison("LEMS_NML2_Ex9_FN.xml", ref_outputs, result, title_prefix="Ex9")
 ```

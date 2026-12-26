@@ -19,8 +19,6 @@ RENAMES = {"v": "x", "w": "y", "thresh": "top", "reset": "back", "AdaptiveExpone
 DT = 0.025
 DROP = (48.5 - 40.4) / 2
 """Half the gap from the cell's threshold (-40.4) down to its reset (-48.5): a step whose membrane falls further than this is a reset."""
-MS_PER_TIME_UNIT = {"neuroml": 1000.0, "tvboptim": 1.0, "jax": 1.0}
-"""LEMS reports its run in SI seconds; tvboptim and jax in the experiment's time unit, ms."""
 
 
 def _text(renamed=False, old=None, new=None):
@@ -45,7 +43,7 @@ def _reset_times(experiment, backend, membrane):
     """The time, in ms, of each sample of *backend*'s run whose membrane fell by more than `DROP` since the sample before."""
     trace = experiment.run(backend).integration
     v = np.asarray(trace.sel(variable=membrane).squeeze())
-    t = np.asarray(trace.time) * MS_PER_TIME_UNIT[backend]
+    t = np.asarray(trace.time)
     return t[1:][np.diff(v) < -DROP]
 
 
@@ -170,8 +168,8 @@ def test_a_model_with_modes_is_refused_by_the_post_step_backends(tmp_path):
 def test_a_grouped_network_is_refused_by_the_event(tmp_path):
     """The grouped tvboptim scan steps one state per group, which the per-step event wrapper does not reach, so a group whose dynamics declares an event is refused naming it."""
     pytest.importorskip("tvboptim")
-    from tvbo.generate.backends.tvboptim.adapter import run_heterogeneous_tvboptim
+    from tvbo.generate.backends.tvboptim.adapter import record_heterogeneous
 
     experiment = _cell(tmp_path)
     with pytest.raises(NotImplementedError, match=r"the heterogeneous tvboptim backend cannot apply event 'spike'"):
-        run_heterogeneous_tvboptim(experiment, dynamics_lib={"AdaptiveExponentialIF": experiment.dynamics})
+        record_heterogeneous(experiment, dynamics_lib={"AdaptiveExponentialIF": experiment.dynamics})

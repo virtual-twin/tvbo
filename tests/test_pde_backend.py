@@ -260,12 +260,13 @@ def test_the_equation_drives_the_operator_not_the_operators_list(mesh_path):
     assert plans == [0.01, 0.05]
 
 
-def test_run_returns_a_timeseries_with_one_entry_per_field_variable(mesh_path):
+def test_a_run_measures_every_step_after_the_opening_state_for_each_field_variable(mesh_path):
     exp = _experiment(mesh_path, DAMPED_WAVE, {"g": {"name": "g", "value": 2.0}}, dt=0.01, duration=0.2)
     result = exp.run("pde")
     data = result.integration.data
     assert list(data.coords["variable"].values) == ["phi", "w"]
-    assert data.sizes["time"] == 21
+    assert data.sizes["time"] == 20
+    assert result.integration.transient is None
 
 
 def test_a_constant_source_term_in_the_equation_is_actually_applied(mesh_path):

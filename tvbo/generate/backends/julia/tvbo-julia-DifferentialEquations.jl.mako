@@ -10,7 +10,6 @@ model = experiment.dynamics if experiment is not None else context['model']
 dt = context.get('dt', experiment.integration.step_size if experiment is not None else 0.01)
 duration = context.get('duration', experiment.integration.duration if experiment is not None else 1000)
 plot = context.get('plot', False)
-fout = context.get('fout', False)
 
 # All metadata→Julia translation is prepared here; the includes only emit syntax.
 seed, draws = initial_state_stream(model, run_seed(experiment) if experiment is not None else 0, "DifferentialEquations.jl")
@@ -32,7 +31,7 @@ rng = MersenneTwister(${seed})
 
 # Solve
 sol = solve(prob, ${solve['solver']}(); ${solve['kwargs']})
-
+<%include file="/tvbo-julia-recorded.jl.mako" args="variables=list(model.state_variables), modes=model.number_of_modes or 1" />
 %if plot:
 # Plot the solution
 using Plots
@@ -46,6 +45,3 @@ plot(
 )
 %endif
 
-%if fout:
-
-%endif

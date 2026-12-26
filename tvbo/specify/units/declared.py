@@ -1,0 +1,86 @@
+"""The unit a record declares for each quantity a run of it can store.
+
+Only a declaration counts. A quantity nobody gave a unit has none here, the clock included, although `tvbo.specify.units.time_unit_of` runs an undeclared clock in milliseconds: a label is a statement about the study, which a fallback would make in its name.
+"""
+
+from __future__ import annotations
+
+from tvbo.specify.records import as_list
+from tvbo.specify.units import DECLARING_SLOTS, _field, normalize_unit, time_unit_of
+
+_KEEPS_UNIT = frozenset({"none", "mean", "median", "std", "first", "last", "window"})
+"""The aggregations whose result is in the unit of what they aggregate; a variance is in its square and a first passage is a time."""
+
+_RECOMPUTES = ("iri", "pipeline", "equation", "functions", "class_reference", "dynamics", "analysis", "environment")
+"""What makes an observation another quantity than its source, so its unit is the one it declares or none."""
+
+
+def _members(holder, slot: str) -> dict:
+    """The collection *holder* keeps in *slot* as ``{name: member}``, from a record or a parsed mapping, keyed or listed."""
+    held = _field(holder, slot) or {}
+    pairs = held.items() if hasattr(held, "items") else ((_field(member, "name"), member) for member in held)
+    return {str(name): member for name, member in pairs}
+
+
+def _unit(declared) -> str | None:
+    """The unit *declared* states, itself a unit or a record with one, in the curated spelling where there is one."""
+    unit = declared if isinstance(declared, str) else _field(declared, "unit")
+    text = str(getattr(unit, "value", getattr(unit, "text", unit)) or "").strip()
+    return normalize_unit(text) or text or None
+
+
+def _quantities(holder) -> dict:
+    """``{name: unit}`` of every quantity *holder* declares, ``None`` where it states no unit."""
+    return {str(name): _unit(member) for slot in DECLARING_SLOTS for name, member in _members(holder, slot).items()}
+
+
+def _observed(observations: dict, quantities: dict) -> dict:
+    """``{name: unit}`` of the *observations*: the unit each declares, else that of its one source where all it does is record or aggregate it."""
+
+    def unit(name, seen=()):
+        declared = observations[name]
+        own = _unit(declared)
+        sources = [str(s) for s in as_list(_field(declared, "source"))]
+        how = _field(declared, "aggregation")
+        how = str(getattr(how, "value", how) or "none")
+        if own or len(sources) != 1 or how not in _KEEPS_UNIT or any(_field(declared, slot) for slot in _RECOMPUTES):
+            return own
+        source = sources[0]
+        if source in quantities:
+            return quantities[source]
+        return unit(source, (*seen, name)) if source in observations and source not in seen else None
+
+    return {name: unit(name) for name in observations}
+
+
+def experiment_units(experiment) -> dict:
+    """``{name: unit}`` of what a run of *experiment*, a record or its parsed mapping, can store: the clock as ``time``, the observations, and the parameters, states and derived variables of its model, a coupling's and an event's parameters also as ``<coupling>.<name>`` and ``<event>.<name>``. A quantity declared without a unit maps to ``None``."""
+    network = _field(experiment, "network")
+    held = {
+        f"{key}.{name}": unit
+        for slot, scope in (("coupling", network), ("events", experiment))
+        for key, member in _members(scope, slot).items()
+        for name, unit in _quantities(member).items()
+    }
+    bare = {name.rsplit(".", 1)[-1]: unit for name, unit in held.items()}
+    quantities = {**held, **bare, **_quantities(network), **_quantities(_field(experiment, "dynamics"))}
+    observed = _observed(_members(experiment, "observations"), quantities)
+    return {**quantities, **observed, "time": time_unit_of(experiment, network, default=None)}
+
+
+def stated_labels(experiment) -> dict:
+    """The ``name`` and the variables' ``units`` a program of *experiment* states of its run where it is started on its own, with no experiment beside it to read them from."""
+    return {
+        "name": str(experiment.label),
+        "units": {name: unit for name, unit in experiment_units(experiment).items() if unit},
+    }
+
+
+def analysis_units(analysis) -> dict:
+    """``{output or coordinate: unit}`` as *analysis* declares it: in ``units``, and on the variables and axes of the table it converts."""
+    table = _field(analysis, "table")
+    return {
+        name: _unit(member)
+        for slots in ((table, "index"), (table, "variables"), (analysis, "units"))
+        for name, member in _members(*slots).items()
+    }

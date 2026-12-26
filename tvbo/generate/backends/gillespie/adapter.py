@@ -11,6 +11,7 @@ import numpy as np
 import sympy as sp
 
 from tvbo.generate.backends.base import BaseAdapter
+from tvbo.specify.elaboration.integration import integration_window
 from tvbo.specify.elaboration.values import run_seed
 from tvbo.specify.equations.expression import parse_eq
 
@@ -18,7 +19,7 @@ from tvbo.specify.equations.expression import parse_eq
 class GillespieAdapter(BaseAdapter):
     """Run a mean-field rate `SimulationExperiment` as a finite-N birth-death process.
 
-    The window is `BaseAdapter.get_integration_info`'s: ``step_size`` is the output sampling cadence (events are drawn in continuous time), ``transient_time`` is simulated ahead of the measured ``duration`` in the same realisation, and the recorded grid is on the measurement clock. The initial state is not recorded, as on every other backend: the settle's ``transient_time / step_size`` samples end at ``t = 0`` on ``.transient``, and ``.data`` opens one step later with ``duration / step_size`` samples. The run opens on the draw tvb and jax open on, `get_initial_values` on the run's seed: each state variable's declared distribution, else its initial value.
+    The window is `integration_window`'s: ``step_size`` is the output sampling cadence (events are drawn in continuous time), ``transient_time`` is simulated ahead of the measured ``duration`` in the same realisation, and the recorded grid is on the measurement clock. The initial state is not recorded, as on every other backend: the settle's ``transient_time / step_size`` samples end at ``t = 0`` on ``.transient``, and ``.data`` opens one step later with ``duration / step_size`` samples. The run opens on the draw tvb and jax open on, `get_initial_values` on the run's seed: each state variable's declared distribution, else its initial value.
     """
 
     # -- symbolic model → numpy callables (birth flux + slow-variable RHS) -------------
@@ -61,10 +62,8 @@ class GillespieAdapter(BaseAdapter):
         slow_fns = {n: sp.lambdify(argsyms, rhs(n), "numpy") for n in sv_names if n != activity}
         return activity, sv_names, tau, birth_fn, slow_fns
 
-    def run(self, **kwargs):
-        """Integrate the experiment with the Gillespie SSA and return the trajectory as an :class:`ExperimentResult`."""
-        from tvbo.run.results.types import ExperimentResult, SimulationResult, trajectory
-
+    def record(self) -> dict:
+        """The trajectory of one realisation of the experiment by the Gillespie SSA, on the measurement clock (`tvbo.run.results.build`)."""
         exp = self.experiment
         model = exp.dynamics
         exe = getattr(exp, "execution", None)
@@ -88,7 +87,7 @@ class GillespieAdapter(BaseAdapter):
                 None if dom is None else getattr(dom, "hi", None),
             )
 
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         rec_dt, n_settle = window["dt"], window["n_transient"]
 
         opening = np.asarray(model.get_initial_values(seed=seed), dtype=float).reshape(len(model.state_variables), -1)[:, 0]
@@ -129,9 +128,4 @@ class GillespieAdapter(BaseAdapter):
             t += dt
 
         time = (np.arange(1, ri + 1) - n_settle) * rec_dt
-        da = trajectory(rec[:ri, :, np.newaxis], time, sv_names)
-        return ExperimentResult(
-            integration=SimulationResult(data=da, n_transient=n_settle),
-            source=exp,
-            name=getattr(exp, "label", None),
-        )
+        return {"time": time, "data": rec[:ri, :, np.newaxis]}

@@ -12,7 +12,7 @@ import pytest
 import xarray as xr
 
 from tvbo import Coupling, Network, SimulationExperiment
-from tvbo.run.graph import GraphRunner
+from tvbo.run.integrate import GraphRunner
 from tvbo.specify.datamodel import Parameter
 from tvbo.specify.sources.array_formats import CANONICAL_EDGE_DIMS, read_array
 from tvbo.specify.sources.network_io import load_network, save_network
@@ -223,7 +223,7 @@ def test_a_coupling_that_is_not_delayed_leaves_the_edges_their_delays():
         runner.add_local_model(_experiment([]).dynamics)
         for state in delayed:
             runner.add_couplings({"coupling": Coupling(**{**LINEAR, "delayed": state})})
-        return np.asarray(runner.run(duration=4.0, dt=0.05).data)
+        return np.asarray(runner.run(4.0)["data"])
 
     np.testing.assert_array_equal(attached(False, True), attached(True))
     assert np.abs(attached(True) - attached(False)).max() > 1e-6

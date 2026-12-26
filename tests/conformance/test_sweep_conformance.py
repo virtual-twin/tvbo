@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.run.runners import python_explorations
+from tvbo.run.integrate import record_explorations
 
 RATES = (0.5, 1.0, 2.0)
 WEIGHTS = ((0.0, 0.6, 0.2), (0.1, 0.0, 0.9), (0.4, 0.3, 0.0))
@@ -91,7 +91,7 @@ def test_every_cell_of_a_grid_stands_at_its_values(backend):
 
 def test_a_cell_of_a_sweep_beside_a_continuation_is_the_run_at_its_values():
     """The Python integrator runs the explorations of an experiment whose continuations another program computes."""
-    grid = python_explorations(_experiment(3, 1, sweep={"space": _axis("M.a", RATES)}))["sweep"].as_grid()
+    grid = record_explorations(_experiment(3, 1, sweep={"space": _axis("M.a", RATES)}))["sweep"].as_grid()
     for a in RATES:
         alone = _experiment(3, 1, a=a).run("python").integration.data.sel(variable=["x"])
         _assert_same(grid.sel({"M.a": a}), alone)

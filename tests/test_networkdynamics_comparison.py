@@ -161,7 +161,7 @@ class TestCodeGeneration:
         exp = SimulationExperiment.from_file(yaml_path)
         code = exp.render_code("networkdynamics")
         assert "g = SimpleDiGraph(SimpleWeightedDiGraph(W))" in code
-        assert "s.p.e[1:ne(g), :w] = edge_weights" in code
+        assert "s.p.e[1:ne(g), :w] .= edge_weights" in code
         assert "readdlm" not in code
 
     def test_fhn_uses_directed_coupling(self):
@@ -559,10 +559,10 @@ def nd_references(tmp_path_factory):
     Generating them here, rather than reading files a developer made once, compares every run against the NetworkDynamics.jl the backend itself calls, and no comparison can pass by finding nothing to compare against: a reference the script fails to write fails the test that reads it.
     """
     pytest.importorskip("juliacall", reason="juliacall not installed")
-    from tvbo.run.runtimes.julia import run_julia_code
+    from tvbo.run.runtimes.julia import evaluate
 
     outdir = tmp_path_factory.mktemp("nd_references")
-    run_julia_code(
+    evaluate(
         f'withenv("TVBO_ND_REFERENCE_DIR" => {json.dumps(str(outdir))}) do\n    Base.include(Module(), {json.dumps(REFERENCE_SCRIPT)})\nend\nnothing'
     )
     return outdir
@@ -650,10 +650,10 @@ class TestNumericalComparison:
     def _require_julia(self):
         """Skip entire class if juliacall is not available."""
         pytest.importorskip("juliacall", reason="juliacall not installed")
-        from tvbo.run.runtimes.julia import run_julia_code
+        from tvbo.run.runtimes.julia import evaluate
 
         try:
-            run_julia_code("1+1")
+            evaluate("1+1")
         except Exception:
             pytest.skip("Julia runtime not available")
 

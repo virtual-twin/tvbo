@@ -14,8 +14,7 @@ import numpy as np
 
 from tvbo.specify.elaboration.connections import dense_matrix
 from tvbo.specify.elaboration.integration import (
-    canonical_integration_method,
-    declared_integration,
+    integration_window,
     is_fixed_step,
 )
 from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, parse_node_parameters
@@ -363,37 +362,6 @@ class BaseAdapter:
         W = dense_matrix(getattr(self.experiment, "network", None), "weight")
         return sender_row(W) if W is not None and W.size > 1 else None
 
-    # ── Integration ──────────────────────────────────────────────────────
-
-    def get_integration_info(self) -> dict:
-        """The window a backend integrates, and which part of it is settling rather than measurement.
-
-        ``duration`` is the MEASURED window and ``transient_time`` is prepended to it, so the total a backend integrates is ``transient_time + duration`` and raising the settle never silently shortens the data. Resolved once here, because the settle is a property of the experiment rather than of any one backend: every backend that needs it in steps wants the same ``round(transient_time / dt)``, and three copies of that arithmetic is how two of them came to disagree about what ``duration`` meant.
-
-        ``method`` is returned under its canonical name (`canonical_integration_method`), whatever spelling the recipe wrote: ``euler``, ``rk4`` and ``RungeKutta4thOrder`` each reach a backend as the one name its solver table is keyed by, so no backend carries a spelling table of its own.
-
-        A slot the recipe leaves out or writes ``None``, and every slot of an experiment without an integration, is the schema's default (`declared_integration`).
-
-        Returns:
-            ``dt``, ``duration`` (measured), ``method`` (canonicalised), ``transient_time`` in whole steps, so that the settle ends and the window opens on a step whatever was declared, ``total_duration`` (``transient_time + duration``, the window to integrate), and the same split in integration steps as ``n_transient`` and ``n_measured`` -- the first of which is the cut index between the two.
-        """
-        from tvbo.specify.elaboration.observation_sampling import tvb_iround
-
-        integration = getattr(self.experiment, "integration", None)
-        dt = float(declared_integration(integration, "step_size"))
-        duration = float(declared_integration(integration, "duration"))
-        n_transient = tvb_iround(float(declared_integration(integration, "transient_time")) / dt) if dt else 0
-        transient = round(n_transient * dt, 12)  # rounded, so that 3 steps of 0.1 are 0.3
-        return {
-            "dt": dt,
-            "duration": duration,
-            "method": canonical_integration_method(declared_integration(integration, "method")),
-            "transient_time": transient,
-            "total_duration": transient + duration,
-            "n_transient": n_transient,
-            "n_measured": tvb_iround(duration / dt) if dt else 0,
-        }
-
     # ── Per-node parameter parsing ───────────────────────────────────────
 
     @staticmethod
@@ -486,7 +454,7 @@ class BaseAdapter:
         outsym_names = self.get_outsym_names(model, outdim, coupling)
 
         network_info = self.get_network_info()
-        integration_info = self.get_integration_info()
+        integration_info = integration_window(self.experiment)
         dt = integration_info["dt"]
         method = integration_info["method"]
 
@@ -1160,7 +1128,7 @@ class ContinuationAdapter(BaseAdapter):
             )
         return [points[position]]
 
-    def run(self, **kwargs) -> BifurcationResult | dict[str, BifurcationResult]:
+    def run(self, **kwargs) -> dict[str, BifurcationResult]:
         """Run every continuation the experiment declares, each through `run_one` on the dynamics `resolve_dynamics` finds for it, as `prepare` starts it.
 
         Every continuation is prepared before any is run, so a spec `refuse_unrunnable` refuses fails before the first continuation starts.
@@ -1169,7 +1137,7 @@ class ContinuationAdapter(BaseAdapter):
             **kwargs: Forwarded to every `run_one`.
 
         Returns:
-            The one result when the experiment declares one continuation, else every result keyed by continuation name.
+            Every result under its continuation's name.
 
         Raises:
             ValueError: If the experiment declares no continuation, or `refuse_unrunnable` refuses one.
@@ -1180,8 +1148,7 @@ class ContinuationAdapter(BaseAdapter):
                 "No continuations defined. Add continuation specs via exp.continuations or load from a bifurcation YAML."
             )
         models = {name: self.prepare(self.resolve_dynamics(cont), cont, name) for name, cont in continuations.items()}
-        results = {name: self.run_one(models[name], cont, name, **kwargs) for name, cont in continuations.items()}
-        return next(iter(results.values())) if len(results) == 1 else results
+        return {name: self.run_one(models[name], cont, name, **kwargs) for name, cont in continuations.items()}
 
     def run_one(self, model, continuation, name: str, **kwargs) -> BifurcationResult:
         """Run *continuation* on *model*, the pair `run` resolved and prepared; *name* is the key `run` files the result under."""

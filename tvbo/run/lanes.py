@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 import xarray as xr
 
+from tvbo.run.inputs import handed
 from tvbo.specify.elaboration.dims import NODE_AXES
 from tvbo.specify.records import keyed_items
 
@@ -113,22 +114,8 @@ def lane_parameters(experiment, lanes: xr.Dataset | None = None, *, results_root
 
 
 def build_network(experiment, namespace):
-    """The emitted module's network as `SimulationExperiment.run` builds it: the raw weights, whose declared transforms `create_network` applies itself, the tract lengths as the network gives them (`Network.lengths_matrix`, transforms applied) where `create_network` takes them, the delays (`SimulationExperiment.network_delays`) where it takes those, and the experiment's network where a weight transform reads it (`tvbo.generate.backends.tvboptim.adapter.handed_network`)."""
-    import inspect
-
-    import jax.numpy as jnp
-
-    from tvbo.generate.backends.tvboptim.adapter import handed_network
-
-    weights = jnp.asarray(np.asarray(experiment.network.matrix("weight", format="dense", apply_transforms=False), dtype=float))
-    takes = inspect.signature(namespace.create_network).parameters
-    kwargs = handed_network(namespace, experiment.network)
-    lengths = experiment.network.matrix("length", format="dense") if "distances" in takes else None
-    if lengths is not None:
-        kwargs["distances"] = jnp.asarray(np.asarray(lengths, dtype=float))
-    if "delays" in takes:
-        kwargs["delays"] = jnp.asarray(np.asarray(experiment.network_delays(), dtype=float))
-    return namespace.create_network(weights, **kwargs)
+    """The emitted module's network, from the inputs its `create_network` names (`tvbo.run.inputs.handed`)."""
+    return namespace.create_network(**handed(namespace.create_network, experiment))
 
 
 def settle(experiment, namespace, network):

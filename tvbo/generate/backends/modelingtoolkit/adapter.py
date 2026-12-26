@@ -10,42 +10,12 @@ from __future__ import annotations
 
 import re
 from copy import deepcopy
-from typing import TYPE_CHECKING
 
 from tvbo.generate.backends.base import BaseAdapter
-from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
-
-if TYPE_CHECKING:
-    from tvbo.run.results.types import ExperimentResult
-
-# Julia packages required by the MTK backend
-MTK_PACKAGES = [
-    "ModelingToolkit",
-    "OrdinaryDiffEqTsit5",
-    "Plots",
-]
-
-
-def _strip_plot_lines(code: str) -> str:
-    """Remove plotting lines from generated Julia code for headless run."""
-    lines = code.splitlines()
-    filtered = []
-    skip = False
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("using Plots") or stripped.startswith("plot("):
-            skip = True
-            continue
-        if skip and stripped == "":
-            skip = False
-            continue
-        skip = False
-        filtered.append(line)
-    return "\n".join(filtered)
 
 
 class ModelingToolkitAdapter(BaseAdapter):
-    """Adapter for running SimulationExperiment via pure ModelingToolkit.jl.
+    """Writes a `SimulationExperiment` in pure ModelingToolkit.jl, and lowers its equations through ``mtkcompile``.
 
     Uses @component syntax (MTK v11+), mtkcompile, ODEProblem, and solve.
 
@@ -71,81 +41,6 @@ class ModelingToolkitAdapter(BaseAdapter):
         else:
             self._input_dynamics = None
         super().__init__(source)
-
-    def run(self, **kwargs) -> ExperimentResult:
-        """Run simulation using pure ModelingToolkit.jl.
-
-        Returns:
-        -------
-        ExperimentResult
-            Simulation results with named dimensions and coordinates.
-        """
-        import os
-
-        from tvbo.run.results.types import ExperimentResult, SimulationResult
-        from tvbo.run.runtimes.julia import (
-            ensure_packages,
-            extract_ode_solution,
-            run_julia_code,
-            solution_to_dataarray,
-        )
-
-        exp = self.experiment
-
-        # 1. Ensure required Julia packages
-        ensure_packages(*MTK_PACKAGES)
-
-        # 2. Generate Julia code, strip plotting
-        ctx = self.render_context(**kwargs)
-        code = _strip_plot_lines(self.render_template(ctx))
-
-        # 3. Change Julia working directory to YAML source dir
-        source = getattr(exp, "_source_file", None)
-        original_cwd = os.getcwd()
-        if source:
-            from pathlib import Path
-
-            src_dir = str(Path(source).parent)
-            run_julia_code(f'cd("{src_dir}")')
-
-        # 4. Execute in Julia
-        run_julia_code(code)
-
-        # 5. Extract solution
-        t, u, sol = extract_ode_solution()
-
-        # 6. Reshape to TVBO convention, by the context the code was rendered from
-        sv_names = ctx["sv_names"]
-        n_sv = ctx["n_sv"]
-        n_nodes = ctx["n_nodes"]
-
-        # Pure MTK: single model, n_nodes=1 typically u shape from MTK: (n_unknowns, n_t) n_unknowns may differ from n_sv if mtkcompile introduced auxiliary variables (e.g., higher-order ODE lowering)
-        n_unknowns = u.shape[0] if u.ndim == 2 else 1
-        try:
-            state_labels = [
-                _mtk_to_python_name(str(s).replace("(t)", "")) for s in list(run_julia_code("string.(unknowns(sys))"))
-            ]
-        except Exception:
-            state_labels = [f"x_{i}" for i in range(n_unknowns)]
-        if u.ndim == 2 and n_nodes == 1 and sorted(state_labels) == sorted(sv_names):
-            # mtkcompile orders the unknowns as it likes, so rows are matched to the declared state variables by name; by position, a two-variable model came back with its variables swapped.
-            da = solution_to_dataarray(t, u[[state_labels.index(name) for name in sv_names]], sv_names, 1)
-        elif n_unknowns != n_sv * n_nodes:
-            da = solution_to_dataarray(t, u, state_labels, 1)
-        else:
-            da = solution_to_dataarray(t, u, sv_names, n_nodes)
-
-        # 7. Restore working directory
-        os.chdir(original_cwd)
-
-        da, n_settle = on_the_measurement_clock(da, 0.0, ctx["dt"])
-        sim = SimulationResult(data=da, n_transient=n_settle)
-        return ExperimentResult(
-            integration=sim,
-            source=exp,
-            name=getattr(exp, "label", None),
-            sol=sol,
-        )
 
     # ── Symbolic round-trip ────────────────────────────────────────────
 
@@ -207,10 +102,9 @@ class ModelingToolkitAdapter(BaseAdapter):
 
     def _lower_sympy(self, **kwargs):
         """Run MTK round-trip, return raw dict of SymPy equations."""
-        from tvbo.run.runtimes.julia import ensure_packages, run_julia_code
+        from tvbo.run.runtimes.julia import evaluate
 
-        # 1. Ensure packages + render & execute the model (up to mtkcompile)
-        ensure_packages(*MTK_PACKAGES)
+        # 1. Render & execute the model (up to mtkcompile)
         code = self.render_code(**kwargs)
 
         # Only keep code up to (and including) the mtkcompile line — we don't need ODEProblem / solve / plot for equation extraction.
@@ -219,18 +113,18 @@ class ModelingToolkitAdapter(BaseAdapter):
             lines.append(line)
             if "mtkcompile" in line:
                 break
-        run_julia_code("\n".join(lines))
+        evaluate("\n".join(lines))
 
         # 2. Extract from compiled system
-        n_eqs = int(run_julia_code("length(equations(sys))"))
-        param_names = list(run_julia_code("string.(parameters(sys))"))
-        unknown_strs = list(run_julia_code("string.(unknowns(sys))"))
+        n_eqs = int(evaluate("length(equations(sys))"))
+        param_names = list(evaluate("string.(parameters(sys))"))
+        unknown_strs = list(evaluate("string.(unknowns(sys))"))
 
         # 3. Parse each equation RHS back to SymPy
         equations = {}
         for i in range(1, n_eqs + 1):
-            lhs_str = str(run_julia_code(f"string(equations(sys)[{i}].lhs)"))
-            rhs_str = str(run_julia_code(f"string(equations(sys)[{i}].rhs)"))
+            lhs_str = str(evaluate(f"string(equations(sys)[{i}].lhs)"))
+            rhs_str = str(evaluate(f"string(equations(sys)[{i}].rhs)"))
             var_name, eq = _parse_mtk_equation(
                 lhs_str,
                 rhs_str,

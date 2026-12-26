@@ -262,6 +262,15 @@ tspan = (${-transient_time or 0.0}, ${duration})
 prob = ODEProblem(sys, u0, tspan, jac=true)
 sol = solve(prob, ${solver_method}(); ${solve_kwargs}${tstops_str})
 
+## ── What a run reports: mtkcompile picks and orders the unknowns, so each row goes under the unknown it holds, an auxiliary one such as xˍt as x_t ──
+unknown_names = [replace(string(name), "(t)" => "", "ˍ" => "_") for name in unknowns(sys)]
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), length(unknown_names), 1, :), (3, 1, 2)),
+    "variables" => unknown_names,
+    "sol" => sol,
+)
+
 ## ── Plot ────────────────────────────────────────────────────────────────────
 using Plots
 plot(sol; title="${model.name}")

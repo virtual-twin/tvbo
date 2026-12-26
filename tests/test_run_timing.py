@@ -330,13 +330,6 @@ def test_an_analysis_reduces_a_timed_run_s_wall_time_over_its_evaluations():
 
 
 @pytest.mark.backend_tvboptim
-def test_the_benchmark_option_keeps_its_own_timings():
-    pytest.importorskip("tvboptim")
-    result = _probe().run("tvboptim", benchmark=True)
-    assert result.timings.total > 0 and result.timings.code_generation > 0
-
-
-@pytest.mark.backend_tvboptim
 @pytest.mark.parametrize(
     "exploration, named",
     [
@@ -378,9 +371,7 @@ def test_an_exploration_named_as_the_forward_run_part_is_refused_at_load():
 @pytest.mark.backend_tvboptim
 def test_the_in_process_engine_for_mixed_dynamics_refuses_the_declaration(monkeypatch):
     pytest.importorskip("tvboptim")
-    from tvbo.generate.backends.tvboptim import adapter
-
-    monkeypatch.setattr(adapter, "is_heterogeneous", lambda experiment: True)
+    monkeypatch.setattr("tvbo.run.experiment.is_heterogeneous", lambda experiment: True)
     with pytest.raises(NotImplementedError, match=r"execution\.timing.*HeterogeneousNetwork"):
         _probe(timing={"repeats": 2}).run("tvboptim")
 
@@ -393,13 +384,15 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns
     pytest.importorskip("tvb")
     plain = _probe().run("tvb")
     experiment = _probe(timing={"warmup": 1, "repeats": 2})
-    built, execute = [], type(experiment).execute
+    from tvb.simulator.simulator import Simulator
+
+    built, configure = [], Simulator.configure
 
     def counted(self, *args, **kwargs):
-        built.append(execute(self, *args, **kwargs))
-        return built[-1]
+        built.append(self)
+        return configure(self, *args, **kwargs)
 
-    monkeypatch.setattr(type(experiment), "execute", counted)
+    monkeypatch.setattr(Simulator, "configure", counted)
     timed = experiment.run("tvb")
     assert len(built) == 3 and len({id(simulator) for simulator in built}) == 3
     np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
@@ -413,9 +406,10 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns
 
 
 @pytest.mark.backend_tvb
-def test_the_tvb_script_is_the_same_with_and_without_a_timing_record():
+def test_the_tvb_script_times_itself_where_the_experiment_declares_it():
     pytest.importorskip("tvb")
-    assert _probe(timing={"repeats": 2}).render_code("tvb") == _probe().render_code("tvb")
+    assert "RunTiming(warmup=1, repeats=2)" in _probe(timing={"warmup": 1, "repeats": 2}).render("tvb")
+    assert "RunTiming" not in _probe().render("tvb")
 
 
 # --------------------------------------------------------------------------- refusals

@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
+from tvbo.run import inputs
 from tvbo.run import study as study_run
 from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.results.types import reassemble_experiment_results
@@ -315,7 +316,7 @@ def test_a_start_from_a_gathered_whole_run_source_is_refused_naming_it(tmp_path)
     source.to_netcdf(path, engine="h5netcdf")
     exp.initial_state = InitialState(method="from_experiment", source_experiment="2")
     with pytest.raises(ValueError, match=r"source experiment 2 holds whole-run cells on \['execution.random_seed'\]"):
-        exp._resolve_from_experiment_seed(results_root=tmp_path / "out")
+        inputs.source_endpoint(exp, results_root=tmp_path / "out")
 
 
 def test_the_unpinned_experiment_is_refused_by_the_renderer():

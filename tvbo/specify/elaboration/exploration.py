@@ -3,6 +3,8 @@
 import typing
 from typing import Any
 
+import numpy as np
+
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import get_func_name
 
@@ -244,3 +246,24 @@ def model_names(model) -> set[str]:
         for n in (model.name, getattr(model, "label", None), get_func_name(model, fallback="GeneratedDynamics"))
         if n
     }
+
+
+def cell_values(axis) -> list:
+    """The value of each cell along *axis*: those it lists (``explored_values``), else the numbers its ``domain`` spans, none where it states neither."""
+    return list(getattr(axis, "explored_values", None) or []) or list(domain_values(axis))
+
+
+def domain_values(axis) -> tuple[float, ...]:
+    """The numbers the ``domain`` of *axis* spans, as many as `tvbo.specify.elaboration.values.range_point_count` counts; empty without a domain."""
+    from tvbo.specify.elaboration.values import range_point_count
+
+    domain = getattr(axis, "domain", None)
+    if domain is None:
+        return ()
+    lo, hi = float(getattr(domain, "lo", 0.0)), float(getattr(domain, "hi", 0.0))
+    n = range_point_count(domain)
+    if n <= 1:
+        return (lo,)
+    if getattr(domain, "log_scale", False):
+        return tuple(np.logspace(np.log10(lo), np.log10(hi), n).tolist())
+    return tuple(np.linspace(lo, hi, n).tolist())

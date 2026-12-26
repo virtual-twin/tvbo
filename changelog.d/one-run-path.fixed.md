@@ -1,0 +1,3 @@
+- An experiment that declares an exploration is refused by a backend that runs none, as tvb refused it already, instead of being run without it on jax, NeuroML, Gillespie and the Julia backends. The python backend runs it.
+- A NetworkDynamics.jl network with a single weighted connection runs; its weight was assigned as an array to a number.
+- LEMS refuses a connection between two cells that names no synapse, and a network it cannot hold node by node, instead of writing a synapse of an undefined type or a single cell. Listed cells without connections are all written.

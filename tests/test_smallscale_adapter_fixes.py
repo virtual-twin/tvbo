@@ -4,16 +4,16 @@
 
 A declared settle is the head of the LEMS run: every onset and every reading of ``t`` moves a settle later, and the run is reported on the measurement clock, so an input lands at the same measured time with or without one.
 
-The NeuroML, Brian2 and Gillespie windows are `BaseAdapter.get_integration_info`'s. Patching that one reader moves every one of them; a window re-derived with private defaults would not follow it.
+The NeuroML, Brian2 and Gillespie windows are `integration_window`'s, so each follows the window an experiment is given.
 """
 
 import re
 import textwrap
 
+import numpy as np
 import pytest
 
 from tvbo import database_path
-from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.neuroml.adapter import NeuroMLAdapter, build_lems_context, build_std_lems_context
 from tvbo.specify.datamodel import SimulationExperiment
 
@@ -144,22 +144,10 @@ execution:
 """The smallest model the Gillespie backend runs: one activity relaxing onto a constant gain."""
 
 
-def _window(dt=0.25, duration=12.5, transient_time=0.0):
-    """A window `BaseAdapter.get_integration_info` could return, with values no recipe or private default here uses."""
-    n_transient, n_measured = round(transient_time / dt), round(duration / dt)
-    return {
-        "dt": dt,
-        "duration": duration,
-        "method": "Euler",
-        "transient_time": transient_time,
-        "total_duration": transient_time + duration,
-        "n_transient": n_transient,
-        "n_measured": n_measured,
-    }
-
-
-def _patch_window(monkeypatch, **window):
-    monkeypatch.setattr(BaseAdapter, "get_integration_info", lambda self: _window(**window))
+def _set_window(exp, dt=0.25, duration=12.5, transient_time=0.0):
+    """Give *exp* a window no recipe or private default here uses."""
+    exp.integration.step_size, exp.integration.duration, exp.integration.transient_time = dt, duration, transient_time
+    return exp
 
 
 def _database_experiment(name):
@@ -177,8 +165,13 @@ class TestNeuroMLRefuses:
         exp = _experiment(tmp_path, _DELAYED + EDGE.format(carrier="length"))
         with pytest.raises(ValueError, match="the NeuroML backend needs delay for the delayed coupling c_lin"):
             NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+
+    @pytest.mark.parametrize("standard_types", [False, True])
+    def test_a_connection_that_names_no_synapse(self, tmp_path, standard_types):
+        """LEMS evaluates no coupling function of a network, so a connection between two cells has to name the synapse that joins them."""
         exp = _experiment(tmp_path, _DELAYED + EDGE.format(carrier="delay"))
-        assert "<Simulation" in NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
+        with pytest.raises(NotImplementedError, match="the edge 0 -> 1 names none"):
+            NeuroMLAdapter(exp).render_code(use_standard_types=standard_types)
 
     @pytest.mark.parametrize("standard_types", [False, True])
     @pytest.mark.parametrize("source", sorted(RUN_ANCHORED))
@@ -232,18 +225,12 @@ class TestNeuroMLSettle:
     @pytest.mark.parametrize("settle", [0.0, 2.0])
     def test_the_measured_window_opens_one_step_after_the_settle(self, settle):
         """LEMS records the initial state at the run start; with or without a settle it stays off `.data`, which holds ``duration / step`` samples from one step in, as on every other backend."""
-        import numpy as np
-        import xarray as xr
-
-        from tvbo.generate.backends.neuroml.adapter import LemsClock, _cut_the_settle
-
-        seconds = np.arange(0, 6.0 + settle + 0.5, 0.5) * 1e-3
-        cut, n_settle = _cut_the_settle(
-            xr.DataArray(seconds, dims=["time"], coords={"time": seconds}), LemsClock(0.5, 6.0 + settle, settle, "ms")
-        )
-        measured = cut.time.values[n_settle:]
-        assert n_settle == settle / 0.5 + 1 and len(measured) == 12
-        assert measured[0] == pytest.approx(0.5e-3) and measured[-1] == pytest.approx(6.0e-3)
+        pytest.importorskip("pyneuroml")
+        exp = _inline(RELAXATION.replace("backend: gillespie", "backend: neuroml"))
+        exp.integration.method = "Euler"
+        run = _set_window(exp, dt=0.5, duration=6.0, transient_time=settle).run("neuroml").integration
+        assert run.data.time.values == pytest.approx(np.arange(0.5, 6.5, 0.5))
+        assert (run.transient is None) == (settle == 0.0)
 
     def test_t_reads_the_measurement_clock(self):
         xml = NeuroMLAdapter(self._settled(T_READING, 30.0)).render_code()
@@ -294,7 +281,7 @@ class TestOneWindowReader:
             exp = _database_experiment("Generic2dOscillator_LEMS" if standard == "custom" else "FitzHughNagumo_Ex9")
         else:
             exp = _inline(recipe)
-        _patch_window(monkeypatch)
+        _set_window(exp)
         if standard == "custom":
             ctx = build_lems_context(exp)
         else:
@@ -313,14 +300,12 @@ class TestOneWindowReader:
         pytest.importorskip("brian2")
         from tvbo.generate.backends.brian2.adapter import Brian2Adapter
 
-        _patch_window(monkeypatch, transient_time=2.5)
-        ctx = Brian2Adapter(_inline(f"dynamics:{LIF_CELL}")).prepare_context()
+        ctx = Brian2Adapter(_set_window(_inline(f"dynamics:{LIF_CELL}"), transient_time=2.5)).prepare_context()
         assert (ctx["dt_ms"], ctx["transient_ms"], ctx["measured_ms"], ctx["total_ms"]) == (0.25, 2.5, 12.5, 15.0)
 
     def test_gillespie(self, monkeypatch):
         """The settle is simulated ahead of the measured window and cut: it stays on `.transient` and ends at t = 0, and `.data` opens one step later with `duration / dt` samples."""
-        _patch_window(monkeypatch, transient_time=2.5)
-        sim = _inline(RELAXATION).run(format="gillespie").integration
+        sim = _set_window(_inline(RELAXATION), transient_time=2.5).run(format="gillespie").integration
         measured, settle = sim.data.time.values, sim.transient.data.time.values
         assert len(measured) == 50 and measured[0] == pytest.approx(0.25) and measured[-1] == pytest.approx(12.5)
         assert len(settle) == 10 and settle[0] == pytest.approx(-2.25) and settle[-1] == 0.0

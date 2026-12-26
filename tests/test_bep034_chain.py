@@ -11,6 +11,7 @@ import xarray as xr
 import yaml
 
 from tvbo import Network, SimulationExperiment
+from tvbo.run import inputs
 from tvbo.share import bep034
 from tvbo.specify.datamodel import DataRef
 from tvbo.specify.sources import dataref
@@ -72,7 +73,7 @@ def test_a_warm_start_reads_the_source_from_the_dataset_as_from_the_run(tmp_path
     )
     assert dataref.run_dynamics(str(held))["name"] == "Relaxation"
     for root in (native, out):
-        np.testing.assert_array_equal(np.asarray(consumer._resolve_from_experiment_seed(root)["x"]), [1.0, 2.0])
+        np.testing.assert_array_equal(np.asarray(inputs.source_endpoint(consumer, root)["x"]), [1.0, 2.0])
 
 
 def test_a_reader_takes_the_result_of_its_own_subject_and_session(tmp_path, consumer):
@@ -87,7 +88,7 @@ def test_a_reader_takes_the_result_of_its_own_subject_and_session(tmp_path, cons
             f"ses-{session}" if session else f"sub-{subject}"
         )
         consumer._active_subject, consumer._active_session = subject, session or None
-        np.testing.assert_array_equal(np.asarray(consumer._resolve_from_experiment_seed(out)["x"]), [end, 2 * end])
+        np.testing.assert_array_equal(np.asarray(inputs.source_endpoint(consumer, out)["x"]), [end, 2 * end])
         read = dataref.resolve_dataref(
             DataRef(experiment=7, output="algorithm__second__x_final"),
             results_root=out,

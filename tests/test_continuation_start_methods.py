@@ -46,7 +46,7 @@ def _started(backend, experiment):
     """The dynamics *backend* hands `run_one` for *experiment*'s continuation."""
     adapter = backend(experiment)
     adapter.run_one = lambda model, cont, name, **kwargs: model
-    return adapter.run()
+    return adapter.run()["eq"]
 
 
 def _initial(model):

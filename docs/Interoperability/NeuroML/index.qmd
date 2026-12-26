@@ -113,21 +113,14 @@ paths = adapter.export("./output")   # split=False
 
 ### Run via Downstream Simulators
 
-The NeuroML adapter supports multiple downstream simulators via [pyNeuroML](https://pyneuroml.readthedocs.io/) runners:
+`exp.run("neuroml")` runs the exported LEMS document through [pyNeuroML](https://pyneuroml.readthedocs.io/), on the simulator `backend` names. The result is on the experiment's clock and in the units its variables declare, as on every other tool.
 
 ```python
-# Via adapter directly (default: jNeuroML reference engine)
-adapter.run()
-
-# Via SimulationExperiment.run()
-exp.run("neuroml")
-
-# Specify a downstream backend
-adapter.run(backend="neuron")    # NEURON
-adapter.run(backend="brian2")    # Brian2
-adapter.run(backend="netpyne")   # NetPyNE
-adapter.run(backend="eden")      # EDEN simulator
-exp.run("neuroml", backend="neuron")  # also via experiment
+exp.run("neuroml")                     # jNeuroML, the reference engine
+exp.run("neuroml", backend="neuron")   # NEURON
+exp.run("neuroml", backend="brian2")   # Brian2
+exp.run("neuroml", backend="netpyne")  # NetPyNE
+exp.run("neuroml", backend="eden")     # EDEN
 ```
 
 | Backend | pyNeuroML Runner | Install |

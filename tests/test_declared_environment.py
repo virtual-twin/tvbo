@@ -293,7 +293,7 @@ def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypat
     from tvbo.run import study as study_run
 
     experiment = _needing_absent_package()
-    monkeypatch.setattr(type(experiment), "_run_backend", lambda self, *a, **k: "ran")
+    monkeypatch.setattr("tvbo.run.experiment.run", lambda *a, **k: "ran")
     monkeypatch.setattr("tvbo.generate.backends.base.require_observations", lambda *a: None)
     with study_run.declared_checked():
         assert experiment.run() == "ran"

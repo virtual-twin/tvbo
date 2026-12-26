@@ -1,43 +1,13 @@
-"""DifferentialEquations.jl backend adapter for SimulationExperiment.
-
-Generates a self-contained Julia script from the existing Julia templates and executes it via juliacall, returning a TVBO TimeSeries.
-"""
+"""Writes a `SimulationExperiment` as a DifferentialEquations.jl script."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from tvbo.generate.backends.base import BaseAdapter
-from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
-
-if TYPE_CHECKING:
-    from tvbo.run.results.types import ExperimentResult
-
-
-REQUIRED_PACKAGES = [
-    "OrdinaryDiffEqTsit5",
-    "StochasticDiffEq",
-]
-
-
-def _strip_plot_lines(code: str) -> str:
-    """Remove 'using Plots' and plot() calls — plotting is handled in Python."""
-    lines = []
-    for line in code.splitlines():
-        s = line.strip()
-        if s.startswith("using Plots"):
-            continue
-        if s.startswith("plot(") and "sol" in s:
-            continue
-        lines.append(line)
-    return "\n".join(lines)
+from tvbo.specify.elaboration.integration import integration_window
 
 
 class DiffEqAdapter(BaseAdapter):
-    """Adapter for running SimulationExperiment via DifferentialEquations.jl.
-
-    Renders the Julia DifferentialEquations template, executes it via juliacall, and returns a TVBO TimeSeries.
-    """
+    """Writes one model of an experiment, or its bare dynamics, for DifferentialEquations.jl."""
 
     TEMPLATE = "tvbo-julia-DifferentialEquations.jl.mako"
 
@@ -47,7 +17,7 @@ class DiffEqAdapter(BaseAdapter):
         Reads the experiment and does not modify it, like every other renderer: a model is normalised when it is built, and re-normalising here made the emitted source depend on how many times it had already been rendered. The time span opens at ``-transient_time``, so the settle ends and the measured window opens at ``t = 0`` as on every backend.
         """
         exp = self.experiment
-        window = self.get_integration_info()
+        window = integration_window(self.experiment)
         return {
             "experiment": exp,
             "model": exp.dynamics,
@@ -55,55 +25,4 @@ class DiffEqAdapter(BaseAdapter):
             "transient_time": window["transient_time"],
             "dt": window["dt"],
             "plot": False,
-            "fout": False,
         }
-
-    def run(self, **kwargs) -> ExperimentResult:
-        """Run simulation using DifferentialEquations.jl.
-
-        Returns:
-        -------
-        ExperimentResult
-            Simulation results with named dimensions and coordinates.
-        """
-        from tvbo.run.results.types import ExperimentResult, SimulationResult
-        from tvbo.run.runtimes.julia import (
-            ensure_packages,
-            extract_ode_solution,
-            run_julia_code,
-            solution_to_dataarray,
-        )
-
-        exp = self.experiment
-        model = exp.dynamics
-
-        # 1. Ensure required Julia packages, the declared method's solver among them
-        from tvbo.generate.backends.julia.model import julia_solve
-
-        ensure_packages(
-            *REQUIRED_PACKAGES, julia_solve(bool(exp.noise_driven), exp.integration, exp.integration.step_size)["package"]
-        )
-
-        # 2. Generate Julia code, strip plotting
-        code = self.render_code(**kwargs)
-        code = _strip_plot_lines(code)
-
-        # 3. Execute in Julia
-        run_julia_code(code)
-
-        # 4. Extract solution
-        t, u, sol = extract_ode_solution()
-
-        # 5. Build xr.DataArray directly — dims (time, variable, node[, mode])
-        sv_names = list(model.state_variables.keys())
-        n_modes = getattr(model, "number_of_modes", 1) or 1
-        da = solution_to_dataarray(t, u, sv_names, 1, n_modes)
-
-        da, n_settle = on_the_measurement_clock(da, 0.0, exp.integration.step_size)
-        sim = SimulationResult(data=da, n_transient=n_settle)
-        return ExperimentResult(
-            integration=sim,
-            source=exp,
-            name=getattr(exp, "label", None),
-            sol=sol,
-        )

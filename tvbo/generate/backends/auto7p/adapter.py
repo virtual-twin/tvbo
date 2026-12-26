@@ -54,7 +54,7 @@ def _warmup_to_steady_state(model, cont) -> np.ndarray:
     """The state AUTO starts *cont* from, by the ``initial_state`` `ContinuationAdapter.initial_state` resolves.
 
     - ``given`` and ``newton``: *model*'s declared initial state (`ContinuationAdapter.declared_state`), which `ContinuationAdapter.start_dynamics` set to the Newton equilibrium for ``newton``, with no integration.
-    - ``time_integration``, the default: integrate the model's vector field for ``initial_state.duration`` time units and return the final state, by the ``initial_state.solver`` declared. An adaptive solver SciPy implements (`SCIPY_SOLVERS`, `SOLVE_IVP_METHODS`) runs at the ``initial_state``'s ``abs_tol`` and ``rel_tol``, the pair BifurcationKit reads; a fixed-step method (Euler, Heun, RungeKutta4thOrder) steps by its update expression (`compgraph.integration_step`) at the solver's ``step_size``. Without a solver the settle is SciPy's LSODA, tolerance-controlled like BifurcationKit's rather than stepped by a fixed-step method, which a stiff or fast model would take outside its stability region at a step nobody declared.
+    - ``time_integration``, the default: integrate the model's vector field for ``initial_state.duration`` time units and return the final state, by the ``initial_state.solver`` declared. An adaptive solver SciPy implements (`SCIPY_SOLVERS`, `SOLVE_IVP_METHODS`) runs at the ``initial_state``'s ``abs_tol`` and ``rel_tol``, the pair BifurcationKit reads; a fixed-step method (Euler, Heun, RungeKutta4thOrder) steps by its update expression (`integration_step`) at the solver's ``step_size``. Without a solver the settle is SciPy's LSODA, tolerance-controlled like BifurcationKit's rather than stepped by a fixed-step method, which a stiff or fast model would take outside its stability region at a step nobody declared.
 
     Raises:
         ValueError: The solver is one SciPy does not implement (``Tsit5``, `Solver.method`'s default, among them), a fixed-step method without a ``step_size``, or an adaptive one with one.
@@ -62,9 +62,8 @@ def _warmup_to_steady_state(model, cont) -> np.ndarray:
     """
     from scipy.integrate import solve_ivp
 
-    from tvbo.run.compgraph import integration_step
     from tvbo.specify.datamodel import InitialState, Integrator
-    from tvbo.specify.elaboration.integration import integration_method
+    from tvbo.specify.elaboration.integration import integration_method, integration_step
 
     x0 = ContinuationAdapter.declared_state(model)
     if not ContinuationAdapter.integrates_to_start(cont):
