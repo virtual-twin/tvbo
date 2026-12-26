@@ -1,4 +1,4 @@
-<%
+<%!
 from tvbo.generate.printing.template_helpers import docstring_text
 %>\
 """The continuations of ${docstring_text(experiment.label or experiment.dynamics.name)} in AUTO-07p: the source of each model, the constants of every run and the points the branches start from."""

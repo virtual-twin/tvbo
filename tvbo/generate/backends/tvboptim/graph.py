@@ -342,30 +342,6 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
     return transforms, const_env, "length" in labels_used, needs_network
 
 
-def classify_network_obs_inputs(obs_names: Any, observations: dict) -> tuple[list[str], list[str]]:
-    """Split an algorithm's observations into the two kinds it is handed from outside the simulation.
-
-    Returns ``(input_names, network_obs_inputs)`` in the order of *obs_names*: an observation declaring a ``data_source`` is a run-time input, and one whose first ``source`` is a ``network.observations.*`` or ``dataset.subject.*`` reference is a module-level constant that ``_bind_network_observations`` binds, which the algorithm is passed as well. Names absent from *observations* are skipped.
-    """
-    input_names: list[str] = []
-    network_obs_inputs: list[str] = []
-    for name in obs_names:
-        obs = observations.get(name)
-        if not obs:
-            continue
-        if getattr(obs, "data_source", None) is not None:
-            input_names.append(name)
-            continue
-        src = getattr(obs, "source", None)
-        if isinstance(src, (list, tuple)):
-            src = src[0] if src else None
-        if src is not None and hasattr(src, "name"):
-            src = src.name
-        if src and (str(src).startswith("network.observations.") or str(src).startswith("dataset.subject")):
-            network_obs_inputs.append(name)
-    return input_names, network_obs_inputs
-
-
 def edge_const(label: str) -> str:
     """Module-constant identifier holding the embedded matrix for ``label``."""
     return "_network_edge_" + re.sub(r"\W", "_", label)

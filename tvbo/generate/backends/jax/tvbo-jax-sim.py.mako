@@ -144,12 +144,8 @@ def ${"integrated" if n_transient else "kernel"}(state):
 
     ## Extract trace and derived vars from scan output
     % if step_outputs:
-    ## Integrate returned (next_state, _output_derived) or (next_state, cX, _output_derived)
-        % if monitor_node_coupling:
-    trace, node_coupling, output_derived = res
-        % else:
+    ## Integrate returned (next_state, _output_derived)
     trace, output_derived = res
-        % endif
     % else:
     trace = res
     % endif

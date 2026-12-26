@@ -111,5 +111,5 @@ def test_a_parameter_the_recording_cannot_evaluate_is_refused():
 def test_cubic_interpolation_of_a_recording_is_refused():
     events = copy.deepcopy(EXP["events"])
     events["drive"]["interpolation"] = "cubic"
-    with pytest.raises(ValueError, match="interpolates linearly"):
+    with pytest.raises(ValueError, match="takes linear interpolation"):
         _experiment(events=events).render("tvboptim")

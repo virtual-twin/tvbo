@@ -6,7 +6,6 @@ A model ``Dynamics`` declares its constants as ``parameters`` (scalar, or array-
 import numpy as np
 import pytest
 
-from tvbo.common.templates import lookup
 from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
 from tvbo.specify.datamodel import (
     DerivedVariable,
@@ -16,6 +15,8 @@ from tvbo.specify.datamodel import (
     Parameter,
     StateVariable,
 )
+
+from .reducer_harness import reducer_source
 
 
 def _observer(state_rhs, output_rhs, parameters=None):
@@ -95,13 +96,9 @@ def test_an_observer_without_parameters_resolves_unchanged():
 
 # --- emission: the rendered init/update/finalize triple ------------------------------
 
-_TEMPLATE = "tvbo-tvboptim-observation.py.mako"
-
 
 def _render(obs):
-    red = resolve_reduction(obs)
-    tmpl = lookup.get_template(_TEMPLATE).get_def("render_reduction")
-    return tmpl.render(red=red, name="obs", s_idx=0, dt=0.1)
+    return reducer_source(resolve_reduction(obs), dt=0.1)
 
 
 def test_constants_are_bound_in_the_rendered_triple():
@@ -154,7 +151,7 @@ def test_a_sourced_operator_emits_a_lazy_load_not_its_bytes(tmp_path):
         {"A": Parameter(name="A", source="ops.h5", measure="grad_op")},
     )
     red = resolve_reduction(obs, _Experiment(tmp_path / "study.yaml"))
-    code = lookup.get_template(_TEMPLATE).get_def("render_reduction").render(red=red, name="obs", s_idx=0, dt=0.1)
+    code = reducer_source(red, dt=0.1)
 
     assert "_load_constant(" in code
     assert "grad_op" in code

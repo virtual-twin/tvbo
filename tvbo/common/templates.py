@@ -42,9 +42,10 @@ lookup = TemplateLookup(
     directories=sorted(
         {str(path.parent) for stage in ("generate", "run", "report") for path in (_PACKAGE / stage).rglob("*.mako")}
     ),
-    module_directory=_mako_module_dir(),
+    module_directory=join(_mako_module_dir(), "strict"),
+    strict_undefined=True,
 )
-"""Finds a template by its file name; ``lookup.get_template("tvbo-tvb-model.py.mako")``."""
+"""Finds a template by its file name; ``lookup.get_template("tvbo-tvb-model.py.mako")``. A name a template reads and nobody gives raises. Mako writes that rule into the compiled module and does not compile again when the setting alone changed, so the modules lie in a folder of their own."""
 
 
 def render(name: str, /, **context) -> str:

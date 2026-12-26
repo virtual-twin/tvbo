@@ -133,36 +133,7 @@ result_history.${target_name}.append(state.dynamics.${target_name})
 
 ## Mako Template Best Practices
 
-**Minimal processing inside templates.** Templates should be clean and redundancy-free:
-
-1. **Metadata Objects First:** Information is already well-structured in LinkML metadata objects (`model.parameters`, `coupling.parameters`, etc.). Access attributes directly rather than transforming.
-
-2. **Shared Utilities in `utils.py`:** Common extraction patterns belong in `tvbo/generate/backends/tvboptim/utils.py`. Import and call these functions in template `<%` blocks.
-
-3. **No Duplicate Logic:** If dfun, cfun, and experiment templates all need the same data (e.g., param names/defaults/shapes), use ONE shared function like `get_param_info()`.
-
-4. **Minimal Unpacking:** Don't unpack metadata into intermediate dicts/lists unless necessary. Prefer direct attribute access: `p.name`, `p.value`, `p.shape`.
-
-5. **Shape Attribute = Array:** If a parameter has a `shape` attribute, it needs array initialization. No need to also check `heterogeneous` - shape is sufficient.
-
-Example - shared utility:
-```python
-# tvbo/generate/backends/tvboptim/utils.py
-def get_param_info(parameters):
-    """Extract param names, defaults, and shapes from parameters collection."""
-    param_names = [p.name for p in parameters.values()]
-    param_defaults = {p.name: float(p.value) if p.value else 1.0 for p in parameters.values()}
-    param_shapes = {p.name: str(p.shape) for p in parameters.values() if p.shape}
-    return param_names, param_defaults, param_shapes
-```
-
-Example - template usage:
-```mako
-<%
-from tvbo.generate.backends.tvboptim.literals import get_param_info
-param_names, param_defaults, param_shapes = get_param_info(model.parameters)
-%>
-```
+A template lays out text from names it is given. What a program states is resolved in Python before the template is rendered, one function per topic, in the folder of its tool (`tvbo/generate/backends/tvboptim/program/` for tvboptim). A `<%! %>` block imports the functions the template's expressions call, a `<% %>` block at most names a value it was handed, and a name nobody gives is an error. `tests/test_templates_lay_out_text.py` holds this; the `codegen-templates` skill explains it.
 
 ## Symbolic Mathematics Principles
 

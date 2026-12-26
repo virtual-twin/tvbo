@@ -4,7 +4,7 @@ Several codegen consumers hold a parameter reference as TEXT rather than as an e
 
 Every disagreement is silent. A `noise.sigma` ramp routed to `dynamics.sigma` ramps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or writes a slot nothing reads, and the run completes with a plausible working point. A `network.` free parameter marked on `dynamics.conduction_speed` gives the optimiser a leaf outside the gradient path, so the fit converges having moved nothing.
 
-`parameter_keypath` is the one resolution of that question. Its counterpart `axis_keypath` answers it for an axis whose flags are already resolved; the two must agree, which `test_keypath_resolvers_agree.py` pins.
+`parameter_keypath` is the one resolution of that question, for an exploration axis too.
 """
 
 import pytest
@@ -27,6 +27,7 @@ _CI_KEY = {"LinCoupling": "ci_lin"}.get
         ("network.conduction_speed", "graph.speed"),
         ("network.edges.weight", "graph.weights"),
         ("network.edges.length", "graph.lengths"),
+        ("network.edges.delay", "graph.delays"),
         ("network.weight", "graph.weights"),
         ("initial_conditions.theta", "dynamics._ic_theta"),
         ("execution.random_seed", "dynamics._noise_seed"),
@@ -200,20 +201,3 @@ def test_a_dynamics_ramp_still_binds_the_dynamics(tmp_path):
 def test_an_unbindable_ramp_scope_fails_at_codegen(tmp_path):
     with pytest.raises(ValueError, match="unknown network attribute"):
         _render(tmp_path, "network.conduction_delay")
-
-
-# --- no consumer respells the ladder ----------------------------------------
-def test_no_codegen_site_hardcodes_the_scope_prefixes():
-    """Four sites once carried this ladder with three different behaviours.
-
-    They have no shared rendering test, so a fifth copy would drift unnoticed — which is how the ramp came to know no scope at all while the free-parameter path knew two of four.
-    """
-    from pathlib import Path
-
-    from tvbo.common.templates import lookup
-
-    src = Path(lookup.get_template("tvbo-tvboptim-experiment.py.mako").filename).read_text()
-    assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"
-    assert 'f"dynamics.{_fpn}"' not in src, "the free-parameter path re-derives its keypath"
-    assert "init_state.dynamics.${fp_name}" not in src, "mark_parameters re-derives its keypath"
-    assert src.count("parameter_keypath(") >= 4

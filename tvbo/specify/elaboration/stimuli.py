@@ -180,18 +180,22 @@ def stimulus_of_time(event) -> bool:
     return "stimul" in kind and not getattr(event, "dataLocation", None) and "data" not in names
 
 
+def driving_events(experiment: Any) -> list:
+    """The events of the experiment that act on a state or an input of its model: stimuli, and what a condition or a time triggers."""
+
+    def drives(event) -> bool:
+        kind = str(getattr(event, "event_type", None) or "stimulus").lower()
+        return "stimul" in kind or kind in ("continuous", "discrete")
+
+    return [event for _, event in keyed_items(getattr(experiment, "events", None), "events") if drives(event)]
+
+
 def active_stimulus_events(experiment: Any) -> list:
     """Return the events this experiment integrates as time-domain external inputs.
 
     Selects stimulus/continuous/discrete events from ``experiment.events``, excluding any event that a ``fisher`` analysis observation names as its ``target``: that event is metadata for the linear-response computation (stimulated variable, node mask, swept amplitude) and is never integrated in time, so it must not emit an ExternalInput class.
     Raises ``ValueError`` when an active event's name cannot spell the ``<name>Input`` class the stimulus template emits for it, which would otherwise land as a syntax error in the generated module rather than as a message about the recipe.
     """
-    items = keyed_items(getattr(experiment, "events", None), "events")
-
-    def _is_input(ev):
-        et = str(getattr(ev, "event_type", "stimulus") or "stimulus").lower()
-        return ("stimul" in et) or (et in ("continuous", "discrete"))
-
     targets = set()
     for _name, obs in keyed_items(getattr(experiment, "observations", None), "observations"):
         an = getattr(obs, "analysis", None)
@@ -200,7 +204,7 @@ def active_stimulus_events(experiment: Any) -> list:
             if t:
                 targets.add(str(t))
 
-    active = [ev for k, ev in items if _is_input(ev) and str(k) not in targets]
+    active = [event for event in driving_events(experiment) if str(event.name) not in targets]
 
     for ev in active:
         cn = str(ev.name) + "Input"

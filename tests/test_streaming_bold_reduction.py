@@ -28,7 +28,7 @@ from tvbo.specify.datamodel import (
     Range,
 )
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_namespace, reducer_source
 
 
 class _Exp:
@@ -156,10 +156,7 @@ def _bold_red(ds, tr, K):
 
 def _emit_reducer(red, kernel):
     """Render the convolution reducer def and exec it with a stub ``hrf_kernel``."""
-    src = OBS_TEMPLATE.get_def("render_convolution_reduction").render(red=red, name="bold", s_idx=0, dt=1.0)
-    ns = reducer_namespace(hrf_kernel=lambda: kernel)
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold"]
+    return reducer_factory(red, "bold", hrf_kernel=lambda: kernel)
 
 
 def _reference_bold(data_col, kernel, ds, tr, k_1, V_0, skip=0):
@@ -315,7 +312,7 @@ def test_the_declared_warmup_is_what_a_caller_must_keep():
     measured_steps = 360
     red = _bold_red(ds, tr, K)
     kernel = jnp.abs(jax.random.normal(jax.random.PRNGKey(0), (K,)))
-    src = OBS_TEMPLATE.get_def("render_convolution_reduction").render(red=red, name="bold", s_idx=0, dt=1.0)
+    src = reducer_source(red, "bold")
     ns = reducer_namespace(hrf_kernel=lambda: kernel)
     exec(compile(src, "<reducer>", "exec"), ns)
     warmup = int(ns["_warmup_bold"])

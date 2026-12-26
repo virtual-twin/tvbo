@@ -91,7 +91,7 @@ def test_a_swept_noise_amplitude_reaches_the_tuning():
 def test_the_tuned_target_is_recorded_on_its_node_axis(experiment):
     code = _code(experiment)
     assert '_point_out["algorithm_tune_g"]=_ps.dynamics["g"]' in code
-    assert '"algorithm_tune_g":["node"]' in code
+    assert '"algorithm_tune_g":("node",)' in code
 
 
 @pytest.mark.slow

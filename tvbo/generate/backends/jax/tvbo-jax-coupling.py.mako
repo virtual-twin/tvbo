@@ -14,7 +14,7 @@ if _has_coupling:
     # Collect coupling parameter names for use in expressions
     coupling_param_names = [par.name for par in coupling.parameters.values()] if coupling.parameters else []
 
-    has_delay = coupling.delayed and ('experiment' not in context.keys() or experiment.horizon > 1)
+    has_delay = coupling.delayed and ('experiment' not in context.keys() or context['experiment'].horizon > 1)
 
     from tvbo.specify.elaboration.coupling import is_list_expression
     from tvbo.specify.elaboration.coupling import coupling_bindings
@@ -58,16 +58,10 @@ def cfun(weights, history, current_state, p, delay_indices):
     % if has_delay:
     history[${cvar_idx}, delay_indices[0], delay_indices[1]],
     % else:
-        % if not scalar_pre:
     current_state[${_sv_index[name]}, delay_indices[1]],
-        % else:
-    current_state[${_sv_index[name]}],
-        % endif
     % endif
 % endfor
     ])
-% if not scalar_pre:
-% endif
 
 % for state_name in bare_states:
     ${state_name} = x_j[${_cvar_index[state_name]}]
@@ -76,7 +70,7 @@ def cfun(weights, history, current_state, p, delay_indices):
     ${alias} = x_j[${row}]
 % endfor
 % for alias, sv_idx in pre_i_aliases:
-    ${alias} = current_state[${sv_idx}]${'' if scalar_pre else '[:, None]'}
+    ${alias} = current_state[${sv_idx}][:, None]
 % endfor
 % endif
 
@@ -85,17 +79,10 @@ def cfun(weights, history, current_state, p, delay_indices):
 % else:
     pre = ${pre_code}
 % endif
-    % if not scalar_pre:
     pre = pre.reshape(-1, n_node ,n_node)
-    %endif
 
-% if not scalar_pre:
     def op(x):
         return jnp.sum(weights * x, axis=-1)
-% else:
-    def op(x):
-        return weights @ x
-% endif
     gx = jax.vmap(op, in_axes=0)(pre)
 % for k in gx_indices:
     gx_${k} = gx[${k}]

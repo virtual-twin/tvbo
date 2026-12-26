@@ -25,12 +25,14 @@ class PartFormat:
         language: The language written, which formats it (`tvbo.generate.printing.style`).
         entry: The name the code binds, given the part; empty for a format nothing executes.
         options: What the template is given beside the part and the options of the render, which win over it.
+        resolve: What the template lays out, resolved from all it is given, for a template that reads no record itself.
     """
 
     write: str | Callable
     language: str = "python"
     entry: Callable | None = None
     options: Mapping = field(default_factory=dict)
+    resolve: Callable[[dict], dict] = lambda context: {}
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,20 @@ def _loss(format: str) -> Callable:
     return write
 
 
+def _tvboptim_dynamics(context: dict) -> dict:
+    """The class of a model on its own as a tvboptim program defines it."""
+    from tvbo.generate.backends.tvboptim.program.model import dynamics_class
+
+    return dynamics_class(context["model"])
+
+
+def _tvboptim_coupling(context: dict) -> dict:
+    """The class of a coupling on its own as a tvboptim program defines it."""
+    from tvbo.generate.backends.tvboptim.program.wiring import coupling_classes
+
+    return coupling_classes({str(context["coupling"].name): context["coupling"]})
+
+
 def _dfun(part) -> str:
     return "dfun"
 
@@ -94,13 +110,15 @@ PARTS: dict[str, Part] = {
     "Dynamics": Part(
         {
             "tvb": PartFormat("tvbo-tvb-model.py.mako", entry=_named("GeneratedDynamics")),
-            "tvboptim": PartFormat("tvbo-tvboptim-dynamics.py.mako", entry=_named("GeneratedDynamics")),
+            "tvboptim": PartFormat(
+                "tvbo-tvboptim-dynamics.py.mako", entry=_named("GeneratedDynamics"), resolve=_tvboptim_dynamics
+            ),
             "python": PartFormat("tvbo-python-model.py.mako", entry=_named("dfun")),
             "python-network": PartFormat(
                 "tvbo-python-model.py.mako", entry=_named("dfun"), options={"coupling_as_argument": True}
             ),
-            "jax": PartFormat("tvbo-jax-dfuns.py.mako", entry=_dfun, options={"format": "jax", "jax": True}),
-            "numpy": PartFormat("tvbo-jax-dfuns.py.mako", entry=_dfun, options={"format": "numpy", "jax": False}),
+            "jax": PartFormat("tvbo-jax-dfuns.py.mako", entry=_dfun, options={"fmt": "jax"}),
+            "numpy": PartFormat("tvbo-jax-dfuns.py.mako", entry=_dfun, options={"fmt": "numpy"}),
             "julia": PartFormat("tvbo-julia-DifferentialEquations.jl.mako", "julia"),
             "neuroml": PartFormat(_component_types, "xml"),
             "lems": PartFormat(_component_types, "xml"),
@@ -110,7 +128,7 @@ PARTS: dict[str, Part] = {
     "Coupling": Part(
         {
             "tvb": PartFormat("tvbo-tvb-coupling.py.mako", entry=_name),
-            "tvboptim": PartFormat("tvbo-tvboptim-coupling.py.mako", entry=_name),
+            "tvboptim": PartFormat("tvbo-tvboptim-coupling.py.mako", entry=_name, resolve=_tvboptim_coupling),
             "jax": PartFormat("tvbo-jax-coupling.py.mako"),
             "python": PartFormat(_coupling_expression),
         },
@@ -220,7 +238,7 @@ def render(part, format: str, **options) -> str:
             f"dynamics {part.name!r} declares no state variables, so the {format} format has no right-hand side to emit."
         )
     context = {**PARTS[kind].context(part), **spec.options, **options}
-    return format_source(templates.render(spec.write, **context), spec.language)
+    return format_source(templates.render(spec.write, **context, **spec.resolve(context)), spec.language)
 
 
 def _beside(part, options: dict) -> tuple[set, set]:

@@ -78,11 +78,12 @@ def _emitted_bold(exp, voi=0, settle=None):
 def _load_sim(name, t1, transient):
     """Load an experiment, shrink durations, drop target-only observations.
 
-    Target and empirical observations are only needed for the optimization loss, so any that source network observational data are dropped and simulation mode then runs without a companion BIDS measure. Observations that depend on a dropped one are dropped transitively.
+    Target and empirical observations are only needed for the optimization loss, so any that source network observational data are dropped and simulation mode then runs without a companion BIDS measure. Observations that depend on a dropped one are dropped transitively. The algorithms, whose tuning reads those targets, are dropped as well.
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / f"{name}.yaml"))
     exp.integration.duration = t1
     exp.integration.transient_time = transient
+    exp.algorithms = {}
     if exp.observations:
         state_vars = set(exp.dynamics.state_variables or {})
 

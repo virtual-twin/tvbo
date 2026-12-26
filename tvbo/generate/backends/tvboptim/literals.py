@@ -16,6 +16,11 @@ def literal_code(value: Any) -> str:
     return value if isinstance(value, str) else repr(value)
 
 
+def observed_code(held: str, output: str | None = None) -> str:
+    """The code that reads an observation the program holds as *held*: its named *output*, else its data, or the value itself where it is no container."""
+    return f"{held}.{output}" if output and output != "data" else f"_obs_data({held})"
+
+
 def kwargs_code(kwargs: Mapping[str, Any]) -> str:
     """*kwargs* as the code that continues a call's argument list: ``, name=value`` per entry, in order, each value as its ``repr``."""
     return "".join(f", {name}={value!r}" for name, value in kwargs.items())
@@ -162,3 +167,13 @@ def coupling_param_keys(couplings: Any, key_fn: Any = None) -> dict[str, Any]:
             if name:
                 keys[str(name)] = key_fn(coupling_key) if key_fn else coupling_key
     return keys
+
+
+def max_of(terms) -> str:
+    """The emitted expression for the largest of *terms*, each an emitted expression: the one term itself, or ``max(...)`` over several."""
+    return f"max({', '.join(terms)})" if len(terms) > 1 else terms[0]
+
+
+def times(factor) -> str:
+    """The emitted suffix that scales a value by *factor*, empty at 1."""
+    return "" if factor == 1.0 else f" * {factor!r}"

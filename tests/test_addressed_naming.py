@@ -96,7 +96,7 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
     """
     code = _event_experiment("flash_burst").render(format="tvboptim")
 
-    assert '"flash_burst": 1,' in code  # EXTERNAL_INPUTS
+    assert '"flash_burst": 1' in code  # EXTERNAL_INPUTS
     assert 'hasattr(external, "flash_burst")' in code  # the binding
     assert "class flash_burstInput(" in code  # the input class
     assert '"flash_burst": flash_burstInput()' in code  # the wiring

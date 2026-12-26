@@ -110,7 +110,7 @@ def test_a_parameter_that_leaves_its_domain_out_keeps_the_curated_bound(tmp_path
     experiment = SimulationExperiment.from_string(FIT.replace("DOMAIN", ""))
     if read_back:
         experiment = _read_back(experiment, tmp_path)
-    assert _marked(experiment) == "init_state.dynamics.w = BoundedParameter("
+    assert _marked(experiment) == "init_state.dynamics.w = BoundedParameter(init_state.dynamics.w, low=0.0, high=1.0)"
 
 
 def test_a_kit_s_frozen_spec_states_the_nulls_and_reads_back_unbounded(tmp_path):

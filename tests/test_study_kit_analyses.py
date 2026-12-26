@@ -190,7 +190,7 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "result_stem": "exp-2_result",
         "axes": [],
     }
-    smk = render_kit_template("study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert 'f"{OUT_DIR}/ana-mean_result.h5",' in _rule(smk, "exp_2")
 
 

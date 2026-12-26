@@ -40,39 +40,29 @@ Templates render with **Mako**, the only template engine in the package.
 4. Register a `backend_<tool>` pytest marker (see the `tests-and-backends` skill).
 5. Put the optional dependency in `pyproject.toml` under `[project.optional-dependencies]`.
 
-## Slim templates — resolution in the adapter, code *structure* in Mako
+## Templates only lay out text
 
-Two separate concerns, two separate homes — don't merge them:
+A program is written in two steps, and each has one home:
 
-**1. Resolution / parsing → the Python adapter layer** (`prepare_context()` in `tvbo/generate/backends/<tool>/adapter.py`, or a helper it owns such as `tvbo/generate/backends/tvboptim/keypaths.py`).
-Turn stringly-typed metadata into clean, typed context ONCE: resolve dotted refs to state paths, decode transforms, compute bounds, look up observation names. `source:
-[network.observations.X]` is resolved at load into typed data, not re-parsed in template + utils + runtime. Pure functions returning small strings/dicts (e.g.
-`resolve_solver_kwargs`, `resolve_optimizer_mode`) are ideal — testable in isolation.
+1. **Resolution, in Python.** Everything a program states is worked out before its template is rendered: dotted references become state paths, transforms are decoded, bounds and windows computed, observations looked up, and what cannot be written is refused with the name of what was declared. The result is a set of names: plain values, small mappings and emitted expressions, and a few functions that print one.
+2. **Layout, in Mako.** The template writes the module, its classes and functions from those names with `% for`, `% if` and `${...}`. A function body is laid out in the template, never assembled from strings in Python.
 
-**2. Code structure / layout → a Mako `<%def>` partial, NOT Python string-building.**
-The *shape* of generated code (a whole function body, a class, a branching block) is laid out with Mako `% for` / `${...}` over the clean context — never assembled by a Python helper doing `emit()`/`"".join()`/string concatenation. Building a 30–60-line body in
-Python is the anti-pattern (fragile indentation, unreadable, un-diffable). Reserve Python helpers for resolution and *small* one-line fragments; move anything structural to Mako.
+A template's `<%! %>` block imports the few functions its expressions call, and a `<% %>` block may give a name to a value it was handed. Neither decides, loops, defines or raises. `tests/test_templates_lay_out_text.py` holds this, with the list of the templates still to be converted, to which none is added. An expression in `${...}` stays short: a value, a join, a choice between two words.
 
-**Modular partials** — for non-trivial or conditional codegen, factor it out of the monolithic experiment template into its own partial and insert it conditionally (keeps the big template readable and the feature self-contained):
+A name a template reads and nobody gives is an error (`strict_undefined`). Mako would otherwise read it as an undefined value, which is false in an `% if`, so a misspelt flag would drop its feature without a word. A name Python itself defines (`format`, `type`, `id`) is found there instead, so none is given. Give a name that has no value as `None`, and do not ask the context whether it holds one.
+
+**The names of a tvboptim program** come from `tvbo/generate/backends/tvboptim/program/`. Each topic of the program (the solver, the couplings, the inputs, the observations, the fits, the tuning algorithms, the sweeps) is one function, listed in `_TOPICS` of `program/__init__.py` after those it reads. It takes by name what earlier topics gave, or all of it as `known`, and returns the names it adds, each given once; the test above also compares the names given with those the templates read. To add a feature, extend the topic it belongs to and lay its names out in the template; to find where a name comes from, search `program/` for it.
+
+**Partials.** A feature that is laid out apart from the rest has a template of its own with `<%def>`s, reached by `<%namespace>` and called where its code belongs:
 
 ```mako
-## top of the experiment template
 <%namespace name="search" file="tvbo-tvboptim-search.py.mako"/>
-## imports at module scope, gated by a has_<feature> flag
-% if has_nsga2:
-import numpy as _np
-from pymoo.optimize import minimize as _pymoo_minimize
-% endif
-## conditional insertion where the code belongs
 % if expl['strategy'] == 'nsga2':
 ${search.nsga2_body(expl)}
 % endif
 ```
 
-The partial holds parameterized `<%def name="nsga2_body(expl)">…</%def>` blocks that lay out the code from `expl` (already resolved: `expl['nsga2_axes']` with `path`/`transform`, etc.). Reference implementation: `tvbo/generate/backends/tvboptim/tvbo-tvboptim-search.py.mako` (NSGA-II + Pareto-seed refinement). Heavy imports gated by `has_<feature>` at the module top — never `import` inside a generated function body.
-
-**Why:** the adapter can dedup/harmonize and its resolution reuses across backends (jax/julia/matlab); the Mako partial keeps codegen readable and maintainable. A verbatim function body with heavy `% if/for` branching buried in the 3000-line experiment template,
-*or* a Python routine string-building that same body, are both smells — split them.
+`<%include>` hands a template the context alone, so what it reads has to be a name of the context and not a variable of the including template. Imports of the generated module stand at its top, gated by the flag of the feature that needs them.
 
 ## Generated code runs at grid scale — count what it does per cell
 
@@ -95,5 +85,5 @@ Two live examples. tvboptim fixed exactly the collection bug above inside its ow
 ## Common pitfalls
 
 - **Don't hard-code paths** inside templates; name the template to `lookup`.
-- **Don't cram processing into `<% %>` blocks** — see "Slim templates" above.
+- **Don't resolve in a template**: see "Templates only lay out text" above.
 - Generated Python is formatted by `tvbo.generate.printing.style`, so a template needs correct indentation, not pretty line lengths.

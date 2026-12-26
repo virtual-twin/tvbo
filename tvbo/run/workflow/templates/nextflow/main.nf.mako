@@ -3,7 +3,7 @@
 
     Inputs: processes (tvbo.run.workflow.kit.processes.processes, in the order they may be called), heading (the lines naming what the kit runs), now (str).
 </%doc>\
-<%
+<%!
 from tvbo.run.workflow.kit.processes import call
 %>\
 // ------------------------------------------------------------------

@@ -21,7 +21,7 @@ jax.config.update("jax_enable_x64", True)
 
 from tvbo.specify.equations.expression import parse_eq
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_source
 
 
 def _wave_red(P, period=5):
@@ -47,10 +47,7 @@ def _wave_red(P, period=5):
 
 
 def _factory(red, name="wave"):
-    src = OBS_TEMPLATE.get_def("render_reduction").render(red=red, name=name, s_idx=0, dt=1.0)
-    ns = reducer_namespace()
-    exec(compile(src, "<wave-reducer>", "exec"), ns)
-    return ns[f"_reduction_{name}"], src
+    return reducer_factory(red, name), reducer_source(red, name)
 
 
 def _reference(block, P, period=5, skip=0):

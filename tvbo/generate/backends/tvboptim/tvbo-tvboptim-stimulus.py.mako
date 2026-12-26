@@ -1,241 +1,18 @@
 # -*- coding: utf-8 -*-
 <%doc>
-TVB-Optim Stimulus / Event Template
-====================================
-
-Generates AbstractExternalInput subclasses from experiment.events.
-
-Each event with event_type == 'stimulus' produces a custom ExternalInput class
-that evaluates the event's equation at time t, with spatial weighting (regions).
-
-The event's `name` becomes the variable name available in dfun equations.
-E.g., event name='P' → EXTERNAL_INPUTS = {'P': 1}, and `P` is available
-as a variable in the dynamics method.
-
-Context Variables:
-- experiment: SimulationExperiment instance (required)
-- stimulus_events: list of Event objects with event_type == 'stimulus' (set by parent template)
-
-Output:
-- One AbstractExternalInput subclass per stimulus event
-
-Design:
-- Maximally generic: works for ANY time-dependent event equation
-- Spatial weighting: regions + weighting define per-node amplitude masks
-- Parameters: event parameters become class DEFAULT_PARAMS
+The external inputs of a tvboptim program, one class per event a run integrates, laid out from `input_classes` (`tvbo.generate.backends.tvboptim.program.inputs.input_classes`). An event is read by its name in the equations of the model, a stimulus `P` as `P`.
 </%doc>
-<%def name="node_mask(nodes, weights)" filter="trim">
-## What each node receives of an event: the weight of a node it names, 1 where it weights none, and all nodes alike where it names none.
-<% weighted = list(zip(nodes, weights or [1.0] * len(nodes))) %>
-% if weighted:
-jnp.zeros(network.graph.n_nodes).at[jnp.array([${', '.join(str(node) for node, _ in weighted)}])].set(jnp.array([${', '.join(str(float(weight)) for _, weight in weighted)}]))
-% else:
-jnp.ones(network.graph.n_nodes)
-% endif
-</%def>
-<%
-from tvbo.generate.printing.code import render_expression
+% for event in input_classes:
 
-# Extract stimulus events from experiment context
-assert 'experiment' in context.keys(), "experiment required for stimulus template"
+% if event.kind == 'triggered':
+class ${event.name}Input(AbstractExternalInput):
+    """Closed-loop (state-triggered) external input: ${event.name}.
 
-from tvbo.specify.elaboration.stimuli import active_stimulus_events
-from tvbo.generate.backends.tvboptim.literals import shape_ndim
-from tvbo.generate.printing.template_helpers import docstring_text
-stimulus_events = active_stimulus_events(experiment)
-driven = [str(event.name) for event in stimulus_events]
-if len(set(driven)) < len(driven):
-    raise NotImplementedError(f"several stimuli drive {', '.join(sorted({name for name in driven if driven.count(name) > 1}))}, and tvboptim takes one input per variable. State their sum in one event, or run it on python, jax or tvb.")
+    ${event.description}
 
-# State index lookup for continuous-event conditions (map a state name to its
-# row in the [n_states, n_nodes] state array).
-_model = experiment.dynamics
-_state_names = [str(sv.name) for sv in _model.state_variables.values()] if getattr(_model, 'state_variables', None) else []
-_state_index = {nm: i for i, nm in enumerate(_state_names)}
-
-# Collect user-defined functions from model (for code rendering)
-model = experiment.dynamics
-_model_functions = getattr(model, 'functions', None) or {}
-_exp_functions = getattr(experiment, 'functions', None) or {}
-user_functions = {}
-if hasattr(_model_functions, 'keys'):
-    user_functions.update({str(fname): str(fname) for fname in _model_functions.keys()})
-if hasattr(_exp_functions, 'keys'):
-    user_functions.update({str(fname): str(fname) for fname in _exp_functions.keys()})
-
-n_nodes = getattr(experiment.network, 'number_of_nodes', None) or getattr(experiment.network, 'number_of_regions', 1)
-
-# Integration timing — needed to size pre-generated per-step input arrays and to map a time t to an integer step index. The scan runs from -transient to +duration on the measurement clock, so t spans [-transient, duration] and the step index counts from the scan start, not from t=0.
-_dt = float(experiment.integration.step_size)
-_inv_dt = 1.0 / _dt
-_duration = float(experiment.integration.duration) if experiment.integration.duration else 0.0
-_transient = float(experiment.integration.transient_time) if experiment.integration.transient_time else 0.0
-_n_steps_total = int(round((_transient + _duration) / _dt)) + 2  # +2 for rounding safety
-
-def param_default(pobj, fallback=0.0):
-    """An event parameter's default as code: its value, repeated once per node where its declared shape is per node, so a sweep, a fit or a gradient can write each node's value."""
-    value = fallback if pobj is None or pobj.value is None else float(pobj.value)
-    shape = str(getattr(pobj, 'shape', None) or '')
-    return f"jnp.full(({n_nodes},), {value})" if shape_ndim(shape) == 1 and 'n_nodes' in shape else f"{value}"
-
-def stim_jaxcode(expr, param_names=None):
-    """Render event equation to JAX code via SymPy parsing."""
-    return render_expression(expr, format='jax', user_functions=user_functions,
-                             parameters=param_names)
-
-def _time_axis_draw(event):
-    """The key of *event*'s parameter drawn afresh at every step and the source drawing it, else (None, None): the one `StartKind.STIMULUS_TIME` start the registry lets tvboptim draw (`event_draws_over_time`), read by `start_draw` on the run's seed, the reading every drawn parameter shares, so its family is drawn as declared and a family, bound or moment no draw takes is refused by name. The sequence is pre-generated once under ``jax.random.key(seed)`` and indexed per step, so a study rebuilds it from the same seed and moments."""
-    from tvbo.specify.elaboration.starts import event_draws_over_time, start_draw
-    from tvbo.specify.elaboration.values import run_seed
-    from tvbo.specify.elaboration.starts import StartKind
-    from tvbo.generate.backends.tvboptim.starts import draw_expression
-
-    params = dict(event.parameters) if event.parameters else {}
-    for start in event_draws_over_time(experiment):
-        key = next((k for k, p in params.items() if p is start.parameter), None)
-        if key is not None and start.kind == StartKind.STIMULUS_TIME:
-            family, spec = start_draw(start, run_seed(experiment))
-            moments = {field: spec[field] for field in ("lo", "hi", "mean", "std")}
-            return key, draw_expression(family, f"jax.random.key({spec['seed']})", "(self.STOCH_N_STEPS,)", **moments)
-    return None, None
-%>
-
-% for event in stimulus_events:
-<%
-    ev_name = str(event.name)
-    class_name = ev_name + 'Input'
-    ev_params = dict(event.parameters) if event.parameters else {}
-    ev_regions = list(getattr(event, 'nodes', None) or getattr(event, 'regions', None) or [])
-    ev_weighting = list(getattr(event, 'weights', None) or getattr(event, 'weighting', None) or [])
-
-    # Build spatial mask: array of shape (n_nodes,) with weights per region
-    has_spatial = bool(ev_regions)
-
-    # `subset`: each trial stimulates round(fraction * pool) regions drawn without replacement; prepare() pre-samples every trial's mask and DEFAULT_PARAMS.trial selects the row.
-    _wd = getattr(event, 'weight_distribution', None)
-    is_subset = _wd is not None and str(getattr(_wd, 'name', '') or '').lower() == 'subset'
-    if is_subset:
-        if ev_weighting:
-            raise ValueError(
-                f"event {str(event.name)!r} declares both `weights` and a `subset` "
-                f"weight_distribution; the per-trial mask is uniform over the drawn regions, "
-                f"so the declared weighting would be discarded. Declare one or the other."
-            )
-        _wd_params = dict(getattr(_wd, 'parameters', None) or {})
-        _frac_obj = _wd_params.get('fraction')
-        _frac_val = getattr(_frac_obj, 'value', _frac_obj) if _frac_obj is not None else None
-        subset_fraction = float(_frac_val) if _frac_val is not None else 0.1
-        subset_seed = int(getattr(_wd, 'seed', None) or 0)
-        subset_pool = [int(r) for r in ev_regions]  # empty -> all nodes
-        _pool_n = len(subset_pool) if subset_pool else int(n_nodes)
-        subset_k = max(1, int(round(subset_fraction * _pool_n)))
-        subset_n_trials = 1
-        for _expl in (getattr(experiment, 'explorations', None) or {}).values():
-            _nt = getattr(_expl, 'n_trials', None)
-            if _nt:
-                subset_n_trials = max(subset_n_trials, int(_nt))
-        has_spatial = False
-
-    # Closed-loop 'continuous' event: onset is triggered when a state condition
-    # crosses zero, then the affect waveform (a function of tau = t - t_trigger)
-    # is emitted. A stateful ExternalInput carries armed/t_trigger/cond_prev.
-    _ev_type = str(getattr(event, 'event_type', 'stimulus'))
-    is_continuous = _ev_type in ('continuous', 'discrete')
-    if is_continuous:
-        cond_rhs = str(event.condition.rhs) if getattr(event, 'condition', None) else '0.0'
-        _aff = getattr(event, 'affect', None) or getattr(event, 'equation', None)
-        affect_rhs = str(_aff.rhs) if _aff else '0.0'
-        cond_states = [str(s) for s in (getattr(event, 'condition_states', None) or [])]
-        cond_idx = [_state_index.get(s, 0) for s in cond_states]
-        _wlo = float(ev_params['window_lo'].value) if ('window_lo' in ev_params and ev_params['window_lo'].value is not None) else 0.0
-        _whi = float(ev_params['window_hi'].value) if ('window_hi' in ev_params and ev_params['window_hi'].value is not None) else 1e30
-        # +1 = trigger on upward zero crossing (default), -1 = downward
-        _cdir = float(ev_params['crossing'].value) if ('crossing' in ev_params and ev_params['crossing'].value is not None) else 1.0
-        wave_params = {k: v for k, v in ev_params.items() if k not in ('window_lo', 'window_hi', 'crossing')}
-
-    # Data-driven stimulus: waveform read from a file and interpolated at time t,
-    # instead of evaluating a symbolic equation.
-    data_location = None if is_continuous else getattr(event, 'dataLocation', None)
-    is_data = bool(data_location)
-    # Sourced data-driven stimulus: the samples are another run's recorded output, named by a `data` parameter's `used:` DataRef and injected at run time (never inlined), so a per-subject run plays its own subject's recording.
-    _data_param = None if is_continuous else ev_params.get('data')
-    is_sourced = _data_param is not None and getattr(_data_param, 'used', None) is not None
-    if _data_param is not None and not is_sourced:
-        raise ValueError(
-            f"event {ev_name!r} declares a `data` parameter without `used:`; a data-driven stimulus reads its "
-            f"samples either from `dataLocation` (a file) or from a `data` parameter sourcing another run's output."
-        )
-    if is_sourced and is_data:
-        raise ValueError(
-            f"event {ev_name!r} declares both `dataLocation` and a sourced `data` parameter; the samples must come from one."
-        )
-    if is_subset and (is_continuous or is_data or is_sourced):
-        raise ValueError(
-            f"event {ev_name!r} declares a `subset` weight_distribution, which is only "
-            f"implemented for open-loop symbolic stimuli (event_type '{_ev_type}', "
-            f"dataLocation={data_location!r})."
-        )
-    if is_data:
-        sampling_rate = float(getattr(event, 'sampling_rate', None) or 1.0)
-        interp_kind = str(getattr(event, 'interpolation', None) or 'linear')
-        if interp_kind not in ('linear', 'cubic'):
-            raise ValueError(
-                f"event {ev_name!r} declares interpolation {interp_kind!r}; the data-driven "
-                f"stimulus is interpolated by tvboptim's DataInput, which implements 'linear' and 'cubic'."
-            )
-        # optional onset (ms): shifts when the waveform starts playing
-        onset = float(ev_params['onset'].value) if ('onset' in ev_params and ev_params['onset'].value is not None) else 0.0
-        # `onset` positions the waveform on the clock and is consumed here; `amplitude` becomes a live parameter of the emitted input. A data-driven waveform has no equation whose symbols anything else could bind to, so any further parameter would be accepted and never read.
-        unsupported = sorted(k for k in ev_params if k not in ('onset', 'amplitude'))
-        if unsupported:
-            raise ValueError(
-                f"event {ev_name!r} reads its signal from {data_location!r} and declares "
-                f"parameter(s) {', '.join(unsupported)}, which nothing in a data-driven stimulus "
-                f"evaluates. Such a stimulus takes `onset` (where the waveform starts) and "
-                f"`amplitude` (its gain); a parameter the signal depends on belongs in an "
-                f"`equation:` stimulus instead."
-            )
-        amplitude = param_default(ev_params.get('amplitude'), 1.0)
-    elif is_sourced:
-        sampling_rate = float(getattr(event, 'sampling_rate', None) or 1.0)
-        interp_kind = str(getattr(event, 'interpolation', None) or 'linear')
-        if interp_kind != 'linear':
-            raise ValueError(
-                f"event {ev_name!r} sources its samples from another run and declares interpolation {interp_kind!r}; "
-                f"a sourced stimulus interpolates linearly between recorded samples, and no other kind is implemented for it."
-            )
-        onset = float(ev_params['onset'].value) if ('onset' in ev_params and ev_params['onset'].value is not None) else 0.0
-        amplitude = param_default(ev_params.get('amplitude'), 1.0)
-        # `channel` maps each node to the recorded column it plays (per node, so it can be swept); `trial` picks the recorded trial and is written by the random-seed axis, not declared.
-        unsupported = sorted(k for k in ev_params if k not in ('data', 'onset', 'amplitude', 'channel'))
-        if unsupported:
-            raise ValueError(
-                f"event {ev_name!r} plays another run's recording and declares parameter(s) {', '.join(unsupported)}, "
-                f"which nothing in a sourced stimulus evaluates. It takes `data` (the recording), `channel` (the column "
-                f"each node plays), `onset` and `amplitude`."
-            )
-        _ch = ev_params.get('channel')
-        _ch_val = getattr(_ch, 'value', None) if _ch is not None else None
-        channel_default = None if _ch_val is None else [float(v) for v in (_ch_val if isinstance(_ch_val, (list, tuple)) else [_ch_val])]
-    else:
-        eq_rhs = str(event.equation.rhs) if event.equation else '0.0'
-    # The per-step draw of a stimulus that is an equation of time (`_time_axis_draw`); every other event's is refused before rendering.
-    _stoch_pname, _stoch_draw = _time_axis_draw(event)
-    is_stochastic = _stoch_pname is not None
-    # The deterministic equation parameters exclude the stochastic one (it is
-    # supplied by the pre-generated array, not a scalar DEFAULT_PARAM).
-    det_params = {k: v for k, v in ev_params.items() if k != _stoch_pname}
-%>
-
-% if is_continuous:
-class ${class_name}(AbstractExternalInput):
-    """Closed-loop (state-triggered) external input: ${ev_name}.
-
-    ${docstring_text(event.description or event.label or 'Condition-triggered input.')}
-
-    Arms when the condition ``${cond_rhs}`` crosses zero (${'upward' if _cdir >= 0 else 'downward'})
-    within the window [${_wlo}, ${_whi}] s, then emits the affect waveform as a
-    function of ``tau`` = t - t_trigger:  ${affect_rhs}
+    Arms when the condition ``${event.condition_text}`` crosses zero (${'upward' if event.direction >= 0 else 'downward'})
+    within the window [${event.window[0]}, ${event.window[1]}] s, then emits the affect waveform as a
+    function of ``tau`` = t - t_trigger:  ${event.waveform_text}
 
     Triggering is detected by a per-step sign change of the condition (checked in
     update_state on the post-step state); there is no sub-step root polish, so the
@@ -245,18 +22,18 @@ class ${class_name}(AbstractExternalInput):
 
     N_OUTPUT_DIMS = 1
     DEFAULT_PARAMS = Bunch(
-        % for pname, pobj in wave_params.items():
-        ${pname}=${param_default(pobj)},
+        % for pname, default in event.defaults.items():
+        ${pname}=${default},
         % endfor
     )
-    WINDOW_LO = ${_wlo}
-    WINDOW_HI = ${_whi}
-    CROSS_DIR = ${_cdir}
-    COND_IDX = (${', '.join(str(i) for i in cond_idx)}${',' if len(cond_idx) == 1 else ''})
+    WINDOW_LO = ${event.window[0]}
+    WINDOW_HI = ${event.window[1]}
+    CROSS_DIR = ${event.direction}
+    COND_IDX = ${tuple(event.condition_rows.values())}
 
     def prepare(self, network, dt: float):
         _n = network.graph.n_nodes
-        _mask = ${node_mask(ev_regions, ev_weighting)}
+        _mask = ${event.mask}
         input_data = Bunch(mask=_mask, dt=dt)
         # armed / trigger time / previous (direction-adjusted) condition / step
         # counter — per node. cond_prev starts at +inf so (cond_prev < 0) is False
@@ -270,20 +47,20 @@ class ${class_name}(AbstractExternalInput):
         return input_data, input_state
 
     def compute(self, t, state, input_data, input_state, params):
-        % for pname in wave_params:
+        % for pname in event.defaults:
         ${pname} = params.${pname}
         % endfor
         tau = t - input_state.t_trigger          # per-node time since each node's trigger
-        _wave = ${stim_jaxcode(affect_rhs, param_names=list(wave_params.keys()) + ['tau'])}
+        _wave = ${event.waveform}
         signal = jnp.where(input_state.armed > 0.5, _wave, 0.0)
         return (signal * input_data.mask)[None, :]
 
     def update_state(self, input_data, input_state, new_state):
         # Evaluate the condition on the post-step state (per node)
-        % for s, i in zip(cond_states, cond_idx):
-        ${s} = new_state[${i}]
+        % for state, row in event.condition_rows.items():
+        ${state} = new_state[${row}]
         % endfor
-        _cond = self.CROSS_DIR * (${stim_jaxcode(cond_rhs, param_names=cond_states) if cond_states else '0.0'})
+        _cond = self.CROSS_DIR * (${event.condition})
         _t_now = input_state.step * input_data.dt
         _crossed = (input_state.cond_prev < 0.0) & (_cond >= 0.0)
         _in_win = (_t_now >= self.WINDOW_LO) & (_t_now < self.WINDOW_HI)
@@ -294,29 +71,29 @@ class ${class_name}(AbstractExternalInput):
             cond_prev=_cond,
             step=input_state.step + 1.0,
         )
-% elif is_sourced:
-class ${class_name}(AbstractExternalInput):
-    """Data-driven external input played from another run's recording: ${ev_name}(t).
+% elif event.kind == 'recorded':
+class ${event.name}Input(AbstractExternalInput):
+    """Data-driven external input played from another run's recording: ${event.name}(t).
 
-    ${docstring_text(event.description or event.label or 'Sourced data-driven stimulus.')}
+    ${event.description}
 
-    The samples are the run-time resolution of the `data` parameter's DataRef (sampling_rate=${sampling_rate}/ms, onset=${onset} ms, linear), injected by the caller rather than inlined, laid out (trial, sample, channel). Node k plays column `channel[k]` of trial `trial`; a random-seed axis writes `trial` per cell, so each seed of an ensemble plays its own recorded trial. `data`, `trial`, `channel` and `amplitude` are live config leaves. Outside the sampled span the stimulus is silent.
+    The samples are the run-time resolution of the `data` parameter's DataRef (sampling_rate=${event.sampling_rate}/ms, onset=${event.onset} ms, linear), injected by the caller rather than inlined, laid out (trial, sample, channel). Node k plays column `channel[k]` of trial `trial`; a random-seed axis writes `trial` per cell, so each seed of an ensemble plays its own recorded trial. `data`, `trial`, `channel` and `amplitude` are live config leaves. Outside the sampled span the stimulus is silent.
     """
 
     N_OUTPUT_DIMS = 1
     TRIAL_BANK = True
-    ONSET = ${onset}
-    SAMPLING_RATE = ${sampling_rate}
+    ONSET = ${event.onset}
+    SAMPLING_RATE = ${event.sampling_rate}
 
     def __init__(self, **kwargs):
-        _samples = _stimulus_samples(${repr(ev_name)})
+        _samples = _stimulus_samples(${repr(event.name)})
         _n_channels = _samples.shape[-1]
-        % if channel_default is not None:
-        _channel = jnp.asarray(${channel_default}, dtype=float)
+        % if event.channel is not None:
+        _channel = jnp.asarray(${event.channel}, dtype=float)
         % else:
         _channel = None
         % endif
-        self.DEFAULT_PARAMS = Bunch(data=_samples, trial=0.0, channel=_channel, amplitude=${amplitude})
+        self.DEFAULT_PARAMS = Bunch(data=_samples, trial=0.0, channel=_channel, amplitude=${event.amplitude})
         super().__init__(**kwargs)
 
     def prepare(self, network, dt: float):
@@ -325,10 +102,10 @@ class ${class_name}(AbstractExternalInput):
         # Undeclared, the columns are the nodes themselves, or one column is broadcast to all of them.
         if self.params.channel is None and _n_channels not in (1, _n):
             raise ValueError(
-                "stimulus ${ev_name}: the recording has %d channels for %d nodes; declare `channel`, the column "
+                "stimulus ${event.name}: the recording has %d channels for %d nodes; declare `channel`, the column "
                 "each node plays." % (_n_channels, _n)
             )
-        _mask = ${node_mask(ev_regions, ev_weighting)}
+        _mask = ${event.mask}
         return Bunch(mask=_mask), Bunch()
 
     def compute(self, t, state, input_data, input_state, params):
@@ -349,29 +126,29 @@ class ${class_name}(AbstractExternalInput):
 
     def update_state(self, input_data, input_state, new_state):
         return input_state
-% elif is_data:
-class ${class_name}(DataInput):
-    """Data-driven external input: ${ev_name}(t), interpolated from a file.
+% elif event.kind == 'file':
+class ${event.name}Input(DataInput):
+    """Data-driven external input: ${event.name}(t), interpolated from a file.
 
-    ${docstring_text(event.description or event.label or 'Data-driven stimulus.')}
+    ${event.description}
 
-    Source: ${docstring_text(data_location)}  (sampling_rate=${sampling_rate}/ms, onset=${onset} ms, ${interp_kind})
+    Source: ${event.location}  (sampling_rate=${event.sampling_rate}/ms, onset=${event.onset} ms, ${event.interpolation})
 
-    The samples go to tvboptim's DataInput, which interpolates them with diffrax inside the scan, so the declared interpolation is the one the solver runs. Outside the sampled span the stimulus is silent. `amplitude` (${amplitude}) scales it as a live config leaf, so a sweep or a gradient fit can write the drive's gain.
+    The samples go to tvboptim's DataInput, which interpolates them with diffrax inside the scan, so the declared interpolation is the one the solver runs. Outside the sampled span the stimulus is silent. `amplitude` (${event.amplitude}) scales it as a live config leaf, so a sweep or a gradient fit can write the drive's gain.
 
     The interpolation kind is construction metadata, not a parameter: the solve snapshots every entry of `params` into the config it jits, and a string is not a valid JAX type there. It lives on the class and is lent to the base class only where a tvboptim release reads it off `params`: prepare() in 0.4, compute() in 0.5. A DataInput that keeps the kind as its own attribute reads neither, which is why the class drops it from `params` only when it is there.
     """
 
-    INTERPOLATION = "${interp_kind}"
+    INTERPOLATION = "${event.interpolation}"
 
     def __init__(self, **kwargs):
         import numpy as _np
-        _samples = jnp.asarray(_np.load(${repr(str(data_location))}), dtype=jnp.float32)
+        _samples = jnp.asarray(_np.load(${repr(str(event.location))}), dtype=jnp.float32)
         _samples = _samples.reshape(-1) if _samples.ndim == 1 else _samples.reshape(_samples.shape[0], -1)
-        _times = ${onset} + jnp.arange(_samples.shape[0], dtype=jnp.float32) / ${sampling_rate}
-        super().__init__(times=_times, data=_samples, interpolation="${interp_kind}")
+        _times = ${event.onset} + jnp.arange(_samples.shape[0], dtype=jnp.float32) / ${event.sampling_rate}
+        super().__init__(times=_times, data=_samples, interpolation="${event.interpolation}")
         # `amplitude` rides beside the samples as a live config leaf, which is what lets a sweep or a gradient fit write the drive's gain.
-        _gain = Bunch(amplitude=${amplitude})
+        _gain = Bunch(amplitude=${event.amplitude})
         _gain.update(kwargs)
         self.DEFAULT_PARAMS = Bunch(self.DEFAULT_PARAMS, **_gain)
         self.params = Bunch(self.params, **_gain)
@@ -388,7 +165,7 @@ class ${class_name}(DataInput):
             input_data, input_state = super().prepare(network, dt)
         finally:
             self.params.pop("interpolation_type")
-        input_data.mask = ${node_mask(ev_regions, ev_weighting)}
+        input_data.mask = ${event.mask}
         input_data.t_lo = self.params.times[0]
         input_data.t_hi = self.params.times[-1]
         return input_data, input_state
@@ -399,47 +176,47 @@ class ${class_name}(DataInput):
         _sounding = (t >= input_data.t_lo) & (t <= input_data.t_hi)
         return jnp.where(_sounding, signal, 0.0) * params.amplitude * input_data.mask
 % else:
-class ${class_name}(AbstractExternalInput):
-    """External input: ${ev_name}(t).
+class ${event.name}Input(AbstractExternalInput):
+    """External input: ${event.name}(t).
 
-    ${docstring_text(event.description or event.label or 'Time-dependent external input.')}
+    ${event.description}
 
-    Equation: ${eq_rhs}
+    Equation: ${event.text}
     """
 
     N_OUTPUT_DIMS = 1
     DEFAULT_PARAMS = Bunch(
-        % for pname, pobj in det_params.items():
-        ${pname}=${param_default(pobj)},
+        % for pname, default in event.defaults.items():
+        ${pname}=${default},
         % endfor
-        % if is_subset:
+        % if event.drawn_nodes:
         trial=0.0,
         % endif
     )
-    % if is_subset:
+    % if event.drawn_nodes:
 
     # Keyed by fold_in(key(SUBSET_SEED), trial) so adding trials never perturbs the existing ones.
-    SUBSET_SEED = ${subset_seed}
-    SUBSET_K = ${subset_k}
-    SUBSET_N_TRIALS = ${subset_n_trials}
+    SUBSET_SEED = ${event.drawn_nodes.seed}
+    SUBSET_K = ${event.drawn_nodes.count}
+    SUBSET_N_TRIALS = ${event.drawn_nodes.n_trials}
     % endif
-    % if is_stochastic:
+    % if event.draw:
 
-    # ${_stoch_pname} drawn afresh at every integration step (axis: time), pre-generated once in `prepare`.
-    STOCH_N_STEPS = ${_n_steps_total}
-    INV_DT = ${_inv_dt}
-    SCAN_T0 = ${-_transient}   # the scan's own start on the measurement clock
+    # ${event.draw[0]} drawn afresh at every integration step (axis: time), pre-generated once in `prepare`.
+    STOCH_N_STEPS = ${input_steps}
+    INV_DT = ${input_steps_per_time}
+    SCAN_T0 = ${-settle['transient_time']}   # the scan's own start on the measurement clock
     % endif
 
     def prepare(self, network, dt: float):
-        % if is_stochastic:
+        % if event.draw:
         # Pre-generate the iid per-step sequence (indexed by step = round((t - scan_t0)/dt)).
-        _u = ${_stoch_draw}
+        _u = ${event.draw[1]}
         % endif
-        % if is_subset:
+        % if event.drawn_nodes:
         # Pre-sample every trial's mask (pure array -> vmap/pmap-safe).
-        % if subset_pool:
-        _pool = jnp.asarray([${', '.join(str(r) for r in subset_pool)}])
+        % if event.drawn_nodes.pool:
+        _pool = jnp.asarray(${event.drawn_nodes.pool})
         % else:
         _pool = jnp.arange(network.graph.n_nodes)
         % endif
@@ -448,20 +225,20 @@ class ${class_name}(AbstractExternalInput):
             return jnp.zeros(network.graph.n_nodes).at[_idx].set(1.0)
         _keys = jax.vmap(lambda i: jax.random.fold_in(jax.random.key(self.SUBSET_SEED), i))(jnp.arange(self.SUBSET_N_TRIALS))
         _masks = jax.vmap(_draw_mask)(_keys)
-        % if is_stochastic:
+        % if event.draw:
         return Bunch(masks=_masks, u=_u), Bunch()
         % else:
         return Bunch(masks=_masks), Bunch()
         % endif
-        % elif has_spatial:
-        _mask = ${node_mask(ev_regions, ev_weighting)}
-        % if is_stochastic:
+        % elif event.nodes:
+        _mask = ${event.mask}
+        % if event.draw:
         return Bunch(mask=_mask, u=_u), Bunch()
         % else:
         return Bunch(mask=_mask), Bunch()
         % endif
         % else:
-        % if is_stochastic:
+        % if event.draw:
         return Bunch(u=_u), Bunch()
         % else:
         return Bunch(), Bunch()
@@ -470,23 +247,23 @@ class ${class_name}(AbstractExternalInput):
 
     def compute(self, t, state, input_data, input_state, params):
         # Unpack parameters
-        % for pname in det_params:
+        % for pname in event.defaults:
         ${pname} = params.${pname}
         % endfor
-        % if is_stochastic:
+        % if event.draw:
         # Per-step iid sample: index the pre-generated sequence by step number, counted from the scan start so the settle draws its own samples; rounded, because a step time on a grid that starts off zero lands a hair under its index.
         _step = jnp.int32(jnp.clip(jnp.round((t - self.SCAN_T0) * self.INV_DT), 0, input_data.u.shape[0] - 1))
-        ${_stoch_pname} = input_data.u[_step]
+        ${event.draw[0]} = input_data.u[_step]
         % endif
 
         # Evaluate event equation
-        signal = ${stim_jaxcode(event.equation or eq_rhs, param_names=list(det_params.keys()) + ([_stoch_pname] if is_stochastic else []) + ['t'])}
+        signal = ${event.signal}
 
-        % if is_subset:
+        % if event.drawn_nodes:
         # This trial's pre-sampled random-subset mask (params.trial is a state.external leaf).
         _mask = input_data.masks[jnp.int32(params.trial)]
         return (signal * _mask)[None, :]
-        % elif has_spatial:
+        % elif event.nodes:
         # Apply spatial mask (broadcast to [1, n_nodes])
         return (signal * input_data.mask)[None, :]
         % else:

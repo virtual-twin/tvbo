@@ -1,6 +1,6 @@
 """An `includes:` argument override has to reach the rule it overrides.
 
-A combined loop runs an included algorithm's update rule alongside its own. `get_all_hyperparams` merges both sets into ONE variable per name and lets the enclosing algorithm's value win a collision, so an included rule whose hyperparameter shares a name — `eta` under an algorithm that also has an `eta` — read the outer number. The declared override was computed and then dropped at the call site.
+A combined loop runs an included algorithm's update rule alongside its own. Merging both sets of hyperparameters into one variable per name lets the enclosing algorithm's value win a collision, so an included rule whose hyperparameter shares a name, `eta` under an algorithm that also has an `eta`, reads the outer number and the declared override is lost.
 
 It is a silent divergence, not a crash: the combined FIC+EIB loop ran its feedback-inhibition step at the EIB rate of 0.005 instead of the declared 0.1, twenty times too weak to hold excitatory activity at target. Mean S_e drifted from 0.23 to 0.49 over the loop and the fitted FC scored 0.26 against the reference workflow's 0.70.
 """

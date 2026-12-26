@@ -27,11 +27,15 @@ from tvbo.run.workflow.kit.written import (
 logger = logging.getLogger(__name__)
 
 
+NOTHING_FROZEN = {"script_relpath": None, "spec_relpath": None, "bundled_code": False}
+"""What a kit holds of an experiment until it is frozen into it: no script, no spec and no modules of its own."""
+
+
 def slurm_script(plan, name: str = "run.sbatch.mako", **frozen) -> str:
     """The script that starts the array job of *plan*, or the one its companion template *name* gives. *frozen* is what the kit holds of the experiment; without it, the script runs the authoring study, reading the results that lie there."""
     if not frozen:
         read_from_the_study(plan)
-        frozen = {"script_relpath": None}
+        frozen = NOTHING_FROZEN
     return render_kit_template(name, plan=plan, block=plan.engine_block, **frozen)
 
 
@@ -49,7 +53,7 @@ def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
     """Freeze *experiment* into ``spec/<key>.yaml`` with the files and the modules it reads, and the script that spec renders. A spec that cannot be written leaves the kit running the authoring one, which is refused where a parameter reads one of *networks*, held by the frozen spec alone."""
     spec, written = out_dir / "spec" / f"{plan.experiment_key}.yaml", set()
     bundle_root = bundle_dataset(experiment, out_dir, spec.parent, bundle_select, written)
-    frozen = {"script_relpath": None, "spec_relpath": None, "bundled_code": False}
+    frozen = dict(NOTHING_FROZEN)
     try:
         frozen["bundled_code"] = freeze_experiment_spec(
             experiment, spec, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root, written=written
