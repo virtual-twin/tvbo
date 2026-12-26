@@ -59,6 +59,7 @@ backends:
     - brian
     performs:
     - ODEIntegration
+    - SDEIntegration
     - EventDrivenIntegration
     supports:
     - SpikingSimulation
@@ -70,5 +71,7 @@ backends:
     - Observations
     - NetworkSimulation
     - DelayedCoupling
+    integrates_by:
+    - Euler
 modules:
 - brian2
