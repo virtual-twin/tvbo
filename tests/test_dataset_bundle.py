@@ -46,7 +46,7 @@ def _stub(dataset, observations, source_file=None):
         "loss_references",
         "held_references",
         "bound_arguments",
-        "referenced",
+        "_referenced",
         "referenced_cohorts",
         "per_subject_cohorts",
         "reference_cohort_files",
