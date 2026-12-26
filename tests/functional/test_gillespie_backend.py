@@ -84,7 +84,7 @@ def test_generic_decomposition(tmp_path):
     from tvbo.adapters.gillespie import GillespieAdapter
 
     exp = _experiment(tmp_path)
-    exp.configure()
+    exp = exp.elaborate()
     activity, sv_names, tau, birth_fn, slow_fns = GillespieAdapter(exp)._compile(exp.dynamics)
     assert activity == "E"  # first output = activity variable
     assert set(slow_fns) == {"x", "u"}  # the rest integrate deterministically

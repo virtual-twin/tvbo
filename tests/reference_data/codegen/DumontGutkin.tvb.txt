@@ -197,7 +197,7 @@ class DumontGutkin(Model):
         tau_s = self.tau_s
 
         # Coupling Terms (from coupling array)
-        c_glob = coupling[0, :]
+        c_glob = coupling[2, :]
 
         # Derived Variables
 

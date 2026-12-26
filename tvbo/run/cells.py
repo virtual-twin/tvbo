@@ -157,19 +157,23 @@ _LABEL = re.compile(r"[A-Za-z0-9_.:/+-]+")
 
 
 def slot_step(holder, segment: str):
-    """What *segment* names on *holder*: a key of a mapping, an attribute, or a key of a keyed collection.
+    """What *segment* names on *holder*: a key of a mapping, an attribute, or a key of a keyed collection. A coupling is returned filled from the function it names (`Coupling.fill_function`), so a value set inside it changes that function and leaves its other parts.
 
     Raises:
         LookupError: *segment* names nothing on *holder*.
     """
+    from tvbo.datamodel import Coupling
+
     if isinstance(holder, dict) and segment in holder:
-        return holder[segment]
-    if hasattr(holder, segment):
-        return getattr(holder, segment)
-    try:
-        return holder[segment]
-    except Exception as exc:
-        raise LookupError(f"cannot resolve {segment!r} on {type(holder).__name__}") from exc
+        held = holder[segment]
+    elif hasattr(holder, segment):
+        held = getattr(holder, segment)
+    else:
+        try:
+            held = holder[segment]
+        except Exception as exc:
+            raise LookupError(f"cannot resolve {segment!r} on {type(holder).__name__}") from exc
+    return held.fill_function() if isinstance(held, Coupling) else held
 
 
 def _record_class(field, keyed: bool = False):

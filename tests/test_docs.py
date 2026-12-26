@@ -239,6 +239,7 @@ def test_doc_executes(qmd_path, doc_name, docs_kernel):
         env.setdefault("JAX_PLATFORMS", "cpu")
         env.setdefault("XLA_PYTHON_CLIENT_ALLOCATOR", "platform")
         env.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
+        env.setdefault("OPENBLAS_NUM_THREADS", "1")  # more threads wait on each other when the machine is busy
         env["JUPYTER_PATH"] = str(docs_kernel)
         # Console scripts the docs shell out to (meson, ninja, jnml) live beside the interpreter.
         env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), env.get("PATH", "")])

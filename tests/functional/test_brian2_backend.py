@@ -754,7 +754,7 @@ def _unconnected_cells(tmp_path):
 def test_the_default_coupling_of_unconnected_cells_is_passed_over(tmp_path):
     experiment = _unconnected_cells(tmp_path)
     before = experiment.render("brian2")
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.network.coupling and experiment.render("brian2") == before
     assert SimulationExperiment.from_string(experiment.to_yaml()).render("brian2") == before
 

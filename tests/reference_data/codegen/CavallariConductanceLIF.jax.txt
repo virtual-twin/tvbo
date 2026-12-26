@@ -18,10 +18,10 @@ def dfun(current_state, t, cX, _p):
     g_GABA = _p.g_GABA
 
     # Coupling
-    S_AMPA_rec = cX[0]
-    S_AMPA_tha = cX[1]
-    S_AMPA_cort = cX[2]
-    S_GABA = cX[3]
+    S_AMPA_rec = 0
+    S_AMPA_tha = 0
+    S_AMPA_cort = 0
+    S_GABA = 0
 
     # State variables
     v = current_state[0]

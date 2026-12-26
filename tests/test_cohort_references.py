@@ -595,13 +595,13 @@ def test_configure_raises_what_a_bound_length_layer_cannot_read(
     from tvbo import SimulationStudy
 
     experiment = SimulationStudy.from_file(str(_study_file(root, tmp_path, **network_extra))).get_experiment(1)
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.integration.delayed
     assert experiment.max_delay == 0.0 and experiment.horizon == 1
     experiment._active_subject = subject
     experiment._bind_network_references(results_root=results)
     with pytest.raises(error, match=message):
-        experiment.configure()
+        experiment = experiment.elaborate()
 
 
 LISTED = ["04", OUTSIDER, "01", "07"]
@@ -1189,17 +1189,17 @@ def test_held_lengths_masked_through_a_reference_keep_their_delay_flags_until_bo
     path = _study_file(root, tmp_path, **network, transforms=[_network_spec()["transforms"][1]])
     experiment = SimulationStudy.from_file(str(path)).get_experiment(1)
     assert not experiment.network.sources_layer("length")
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.integration.delayed
     assert experiment.network.reads_references("length") and not experiment.network.reads_references("weight")
 
     experiment._bind_network_references(results_root=results)
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.integration.delayed
 
     experiment._bind_network_references(results_root=tmp_path / "nowhere")
     with pytest.raises((FileNotFoundError, LookupError)):
-        experiment.configure()
+        experiment = experiment.elaborate()
 
 
 def test_a_network_built_from_a_datamodel_record_keeps_its_enumerations_and_its_own_copy(root, results):
@@ -1221,7 +1221,7 @@ def test_configure_reads_a_network_held_as_a_datamodel_record(root, tmp_path, re
     path = _study_file(root, tmp_path, edges=[{"label": "weight"}], transforms=[])
     experiment = SimulationStudy.from_file(str(path)).get_experiment(1)
     experiment.network = datamodel.Network(nodes=[{"id": i, "label": lbl} for i, lbl in enumerate(LABELS)])
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert not [w for w in recwarn if "Could not configure delays" in str(w.message)]
     assert not experiment.integration.delayed
 

@@ -1,0 +1,26 @@
+name: ModelingToolkit.jl
+description: 'A Julia modelling framework for symbolic-numeric computation: models
+  are stated as symbolic equations, simplified, and compiled to DifferentialEquations.jl
+  problems.'
+homepage: https://docs.sciml.ai/ModelingToolkit/stable/
+license: MIT
+repository: https://github.com/SciML/ModelingToolkit.jl
+ecosystem:
+- julia_registry
+programming_language:
+- Julia
+runtime_platform:
+- DifferentialEquations.jl
+is_accessible_for_free: true
+backends:
+  modelingtoolkit:
+    key: modelingtoolkit
+    label: ModelingToolkit.jl
+    aliases:
+    - mtk
+    - modelingtoolkit.jl
+    performs:
+    - ODEIntegration
+    supports:
+    - JuliaJIT
+    - DiffEqIntegrators

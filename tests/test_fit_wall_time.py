@@ -136,4 +136,4 @@ def test_a_budget_on_a_fit_refining_an_exploration_front_is_refused_at_load():
     with pytest.raises(
         ValueError, match=r"optimization 'refine' refines the front of exploration 'ga_presearch'.*wall_time_budget"
     ):
-        exp.configure()
+        exp = exp.elaborate()

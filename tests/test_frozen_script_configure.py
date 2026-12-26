@@ -1,6 +1,6 @@
 """A kit freezes the script a run renders, so the frozen script integrates what ``run()`` integrates when every delay of the network vanishes.
 
-A kit freezes its backend script with `_freeze_backend_script`, and ``tvbo run --rendered`` runs that script through `SimulationExperiment.run`, which configures the experiment first. When every delay vanishes, at an infinite conduction speed or on tract lengths of zero, configure turns the couplings' declared `delayed` off, so a run renders an instantaneous coupling. A script rendered without configuring keeps the declared delayed coupling at zero delay, which reads the incoming states from a history buffer that opens on the dynamics' default state, not on the drawn phases, so its first step couples different phases and the trajectories part from there. The two integrate different systems, against `run`'s promise that a frozen script and the from-spec render give identical results.
+A kit freezes its backend script with `_freeze_backend_script`, and ``tvbo run --rendered`` runs that script through `SimulationExperiment.run`. When every delay vanishes, at an infinite conduction speed or on tract lengths of zero, `elaborate()` turns the couplings' declared `delayed` off, and the render, the frozen script and the run all read the elaborated experiment, so each integrates an instantaneous coupling. A delayed coupling at zero delay would read the incoming states from a history buffer that opens on the dynamics' default state, not on the drawn phases, so its first step would couple different phases and the trajectories would part from there.
 
 A script the freeze cannot render leaves the kit to run that experiment in spec mode, which the freeze says in a warning rather than an info line.
 
@@ -98,8 +98,8 @@ def _emit(spec, kit, engine="snakemake"):
 
 @pytest.mark.parametrize("case", list(VANISHING))
 def test_a_kit_freezes_the_script_a_run_renders_when_every_delay_vanishes(case, tmp_path):
-    """The frozen script is the configured render, which builds no delayed graph, though the couplings declare themselves delayed."""
-    assert "DenseLengthGraph(" in _experiment(case).render("tvboptim"), "the declared render must be delayed"
+    """The frozen script is the render, which builds no delayed graph, though the couplings declare themselves delayed."""
+    assert _experiment(case).network.coupling["KuramotoCoupling"].delayed, "the coupling must declare itself delayed"
     frozen = _freeze(_experiment(case), tmp_path / "spec" / "1.yaml", tmp_path)
     assert "DenseLengthGraph(" not in frozen
     assert frozen == _experiment(case).render_code("tvboptim")

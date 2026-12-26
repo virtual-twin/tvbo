@@ -118,11 +118,9 @@ tvbo:Backend a owl:Class ;
     rdfs:comment "A code-generation or simulation backend (JAX, TVB, PyRates, tvboptim, NetworkDynamics.jl, BifurcationKit.jl)."@en .
 
 tvbo:SimulationTask a owl:Class ;
-    rdfs:label "Simulation task"@en ;
     rdfs:comment "A computational task: forward integration in some formalism, parameter exploration, gradient-based optimisation, numerical continuation, or bifurcation analysis."@en .
 
 tvbo:BackendCapability a owl:Class ;
-    rdfs:label "Backend capability"@en ;
     rdfs:comment "A feature a backend either provides or lacks (autodiff, JIT, GPU, vectorised RNG, delay buffer, stochastic solver, stiff solver, continuation solver, code generation, etc.). Used to gate task support."@en .
 
 tvbo:supportsTask a owl:ObjectProperty ;

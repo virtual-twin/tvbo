@@ -100,7 +100,7 @@ def test_a_tracked_quantity_named_as_a_track_of_the_history_is_refused_at_load(t
     exp = _fic()
     exp.algorithms["fic"].functions = [FunctionCall(function=track)]
     with pytest.raises(ValueError, match=rf"algorithm 'fic' tracks a quantity named '{track}'"):
-        exp.configure()
+        exp.elaborate()
 
 
 def test_the_joined_history_is_stored_beside_a_per_stage_selection(tmp_path):
@@ -130,7 +130,7 @@ def test_the_report_prints_a_declared_stage_history():
 def test_a_stage_history_on_an_algorithm_without_stages_is_refused_at_load():
     exp = _fic(history="all_stages", stages=())
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history 'all_stages' and runs no stages"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
@@ -139,7 +139,7 @@ def test_a_stage_history_on_an_algorithm_run_as_a_nested_include_is_refused_at_l
     exp.algorithms["fic"].history = "last_stage"
     exp.algorithms["fic_eib"].includes[0].mode = "nested"
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history.*nested.*'fic_eib'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_inside_an_exploration_is_refused_at_load():
@@ -152,7 +152,7 @@ def test_a_stage_history_on_an_algorithm_inside_an_exploration_is_refused_at_loa
         )
     }
     with pytest.raises(ValueError, match=r"algorithm 'fic' declares history.*exploration 'grid'.*none of its history"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_stage_history_on_an_algorithm_tuning_a_cohort_on_device_is_refused():

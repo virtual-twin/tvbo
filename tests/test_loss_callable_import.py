@@ -97,12 +97,12 @@ def test_a_loss_function_declared_under_functions_imports_nothing():
     "loss", ["function: fc_corr_loss", "callable: {name: fc_corr_loss}"], ids=["function", "callable-without-module"]
 )
 def test_a_loss_naming_a_function_nothing_defines_is_refused(loss):
-    """Nothing declares or imports the name, so the spec is refused naming the optimization and the missing function."""
+    """Nothing declares or imports the name, so elaborating the spec is refused naming the optimization and the missing function."""
     with pytest.raises(
         ValueError,
         match=r"optimization 'fit': its loss calls 'fc_corr_loss', which no `functions:` entry declares and no `callable: \{module: \.\.\.\}` imports",
     ):
-        _experiment(loss, DECLARED)
+        _experiment(loss, DECLARED).elaborate()
 
 
 def test_a_list_argument_reaches_the_loss_as_a_list():

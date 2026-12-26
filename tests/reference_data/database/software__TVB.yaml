@@ -54,6 +54,57 @@ same_as:
 - https://scicrunch.org/resolver/RRID:SCR_004841
 issue_tracker: https://github.com/the-virtual-brain/tvb-root/issues
 is_accessible_for_free: true
+backends:
+  tvb:
+    key: tvb
+    label: TVB
+    performs:
+    - ODEIntegration
+    - DDEIntegration
+    - SDEIntegration
+    - SDDEIntegration
+    - ParameterExploration
+    supports:
+    - NumPyExecution
+    - BuiltinModelLibrary
+    - DelayHistoryBuffer
+    - StochasticSolver
+    - ExperimentEvents
+    - RunTiming
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
+  rateml:
+    key: rateml
+    label: RateML (Python)
+    aliases:
+    - rateml-python
+    performs:
+    - ODEIntegration
+    supports:
+    - CodeGeneration
+  rateml-cuda:
+    key: rateml-cuda
+    label: RateML (CUDA)
+    aliases:
+    - cuda
+    performs:
+    - ODEIntegration
+    - ParameterExploration
+    supports:
+    - CodeGeneration
+    - GPUSupport
+  rateml-driver:
+    key: rateml-driver
+    label: RateML (CUDA driver)
+    performs:
+    - ODEIntegration
+    - ParameterExploration
+    supports:
+    - CodeGeneration
+    - GPUSupport
 modules:
 - tvb
 interfaces:

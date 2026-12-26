@@ -201,7 +201,6 @@ coupling_inputs:
     description: Long-range input added to the pyramidal membrane potential inside
       the pyramidal sigmoid, the sum over connected nodes of the coupling weight times
       their delayed y1 (Cai et al., 2024).
-    dimension: 1
     local: false
 state_variables:
   y0:

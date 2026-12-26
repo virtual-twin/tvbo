@@ -17,8 +17,8 @@ def dfun(current_state, t, cX, _p):
     tau_gaba = _p.tau_gaba
 
     # Coupling
-    c_ampa = cX[0]
-    c_gaba = cX[1]
+    c_ampa = 0
+    c_gaba = 0
 
     # State variables
     v = current_state[0]

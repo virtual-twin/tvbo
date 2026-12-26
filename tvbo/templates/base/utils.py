@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any
 
-from tvbo.utils import as_list, keyed_items
+from tvbo.utils import keyed_items
 
 
 def is_name(text: str) -> bool:
@@ -78,40 +78,40 @@ def get_coupling_terms(model):
     return all_terms, [t for t in all_terms if t not in local_terms], local_terms
 
 
-def gathered_states(model, coupling=None):
-    """Names of the state variables transmitted to connected nodes, in gather order.
-
-    The coupling's ``incoming_states`` is the authority: the schema defines ``coupling_variable`` as the model's default, "used when omitted", and says the coupling "may override this via its incoming_states attribute". JansenRit1995 is the case that needs the override — it marks only ``y4`` a coupling variable, yet the inter-column coupling transmits the PSP difference ``y1 - y2``.
-
-    The delay history, the ``x_j`` gather and the history write-back must all agree on this one order, so all three read it from here. Disagreeing would not raise: a delayed source would silently be read from another state's row.
-
-    Args:
-        model: The :class:`~tvbo.classes.dynamics.Dynamics` declaring the states, or ``None`` for a coupling rendered on its own, whose ``incoming_states`` are then taken as declared.
-        coupling: The coupling whose ``incoming_states`` overrides the default, or ``None`` to use the model's ``coupling_variable`` states.
-
-    Returns:
-        list[str]: State-variable names, ordered as the gathered rows are.
-    """
-    declared = as_list(getattr(coupling, "incoming_states", None))
-    declared = list(dict.fromkeys(s if isinstance(s, str) else getattr(s, "name", str(s)) for s in declared))
-    if model is None:
-        return declared
-    names = list(model.state_variables.keys())
-    declared = [s for s in declared if s in names]
-    if declared:
-        return declared
-    return [n for n, sv in model.state_variables.items() if sv.coupling_variable]
-
-
-def transmitted_states(model, coupling) -> list[str]:
-    """The states a node of *model* sends over a connection of *coupling*, in the order ``x_j[k]`` counts them: its `gathered_states`, and all its states where it marks none."""
-    return gathered_states(model, coupling) or list(model.state_variables or {})
-
-
 def gathered_state_indices(model, coupling=None):
-    """Positions in ``model.state_variables`` of :func:`gathered_states`, same order."""
+    """Positions in ``model.state_variables`` of the states a node transmits through *coupling* (`tvbo.semantics.coupling.transmitted_states`), same order: the one order the delay history, the ``x_j`` gather and the history write-back share."""
+    from tvbo.semantics.coupling import transmitted_states
+
     order = list(model.state_variables.keys())
-    return [order.index(name) for name in gathered_states(model, coupling)]
+    return [order.index(name) for name in transmitted_states(model, coupling)]
+
+
+def coupling_array_rows(model, couplings=None) -> dict[str, int]:
+    """The row of the coupling array each network input of *model* reads, the array holding one row per row of the output of the one coupling in *couplings*, keyed as its network declares it (`tvbo.semantics.coupling.wiring`).
+
+    A model rendered without its coupling reads the array a coupling of one row per transmitted state fills (`tvbo.semantics.coupling.transmitted_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
+
+    Raises:
+        ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
+    """
+    from tvbo.semantics.coupling import transmitted_states, wiring
+
+    if couplings is not None:
+        return {name: feed.index for name, feed in wiring(model, couplings).items()}
+    states = transmitted_states(model)
+    if not states:
+        return {}
+    rows = {}
+    for name, ci in (model.coupling_inputs or {}).items():
+        if is_local_coupling(name, ci):
+            continue
+        state = getattr(ci, "state", None)
+        if state and state not in states:
+            raise ValueError(
+                f"coupling input {name!r} of {model.name} reads the row {state!r}, which is none of the states the model transmits ({states}), so a coupling's `outsym` names it. Render the model with the experiment whose coupling declares that row."
+            )
+        rows[name] = states.index(state) if state else 0
+    return rows
 
 
 def referenced(names, *expressions):
@@ -247,7 +247,7 @@ def parse_list_elements(rhs_str: str) -> list[str]:
 
 
 def coupling_bindings(model, coupling):
-    r"""Resolve which names a coupling's ``pre``/``post`` bodies must bind, and to what.
+    r"""The names a coupling's ``pre``/``post`` bodies bind, and to what: `tvbo.semantics.coupling.bind`'s binding as the index pairs the jax, tvb and python backends emit.
 
     A coupling expression may name a source state three ways, and they are distinct references, not spellings of one:
 
@@ -258,63 +258,40 @@ def coupling_bindings(model, coupling):
     ``u_i``
         the *target* node's own current value, ``current_state[i]``.
 
-    A difference coupling (``u_j - u_i``) needs the last two together, which is why the bare name cannot stand in for either. Word-boundary matching keeps the three apart: ``\\bu\\b`` does not match the ``u`` inside ``u_j``, so a pre-expression written only in subscripts binds no unread bare name. This mirrors ``state_aliases_j`` / ``state_aliases_i`` in :func:`tvbo.templates.tvboptim.utils.resolve_coupling_spec`.
+    A difference coupling (``u_j - u_i``) needs the last two together, which is why the bare name cannot stand in for either. Word-boundary matching keeps the three apart: ``\\bu\\b`` does not match the ``u`` inside ``u_j``, so a pre-expression written only in subscripts binds no unread bare name. ``x_j`` and ``x_i`` are always the placeholders, never the aliases of a state called ``x``.
 
     Args:
         model: The dynamics declaring the state variables, or ``None`` for a coupling rendered on its own, whose declared incoming and local states stand for them.
         coupling: The coupling whose expressions are being emitted; its ``incoming_states`` and ``local_states`` declare the source and target-local state names.
 
     Returns:
-        dict: ``cvar_names`` (gather order, which is the order ``x_j`` holds its rows in, not ``vec_states`` order), ``cvar_index``, ``sv_index``, ``vec_states`` (the declared incoming then local names, as ``resolve_coupling_spec`` resolves them), ``bare`` (states read by bare name), ``pre_j``/``pre_i``/``post_i`` (alias, index) pairs, ``pre_rhs``, ``needs_x_i``/``needs_x_j`` (whether ``pre`` reads the target's own rows or the gathered ones), ``is_list_expr`` (whether ``pre`` is a list of components) and ``gx_indices`` (one per component of a multi-component ``pre``, which reduces to one ``gx_k`` each for ``post`` to address; empty for a single one).
+        dict: ``cvar_names`` (gather order, which is the order ``x_j`` holds its rows in, not ``vec_states`` order), ``cvar_index``, ``sv_index``, ``vec_states`` (the declared incoming then local names, as ``resolve_coupling_spec`` resolves them), ``bare`` (states read by bare name), ``pre_j``/``pre_i``/``post_i`` (alias, index) pairs, ``pre_rhs``, ``needs_x_i``/``needs_x_j`` (whether ``pre`` reads the target's own rows or the gathered ones), ``x_i_rows`` (the state indices of the target's rows ``x_i`` holds, the local states or else the gathered ones), ``post_needs_x_i`` (whether ``post`` reads them), ``is_list_expr`` (whether ``pre`` is a list of components) and ``gx_indices`` (one per component of a multi-component ``pre``, which reduces to one ``gx_k`` each for ``post`` to address; empty for a single one).
 
     Raises:
         ValueError: a local state the model does not declare, or a source state that is read but never transmitted — both of which would emit an unbound name.
     """
-    incoming = as_list(getattr(coupling, "incoming_states", None))
-    local = as_list(getattr(coupling, "local_states", None))
-    states = list(model.state_variables.keys()) if model is not None else list(dict.fromkeys(incoming + local))
+    from tvbo.semantics.coupling import bind
+
+    binding = bind(model, coupling)
+    states = list(model.state_variables) if model is not None else list(binding.states)
     sv_index = {name: i for i, name in enumerate(states)}
-    cvar_names = gathered_states(model, coupling)
-    cvar_index = {name: i for i, name in enumerate(cvar_names)}
-    vec_states = list(dict.fromkeys(incoming + local))
-
-    unknown = [s for s in local if s not in sv_index]
-    if unknown:
-        raise ValueError(
-            f"coupling `local_states` names {unknown}, which the model does not declare as "
-            f"state variables ({states}); a local state is the target node's own state, so "
-            "it must be one of them."
-        )
-
-    pre_rhs = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
-    post_rhs = str(coupling.post_expression.rhs) if coupling.post_expression else ""
-    read_bare = referenced(vec_states, pre_rhs)
-
-    ungathered = [s for s in read_bare if s not in cvar_index and s not in local]
-    if ungathered:
-        raise ValueError(
-            f"coupling `pre_expression` reads {ungathered} as a source state, but only "
-            f"{cvar_names} are transmitted, so there is no gathered row for them. List them "
-            "in the coupling's `incoming_states` (or mark them `coupling_variable: true` on "
-            f"the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
-        )
-
-    is_list_expr = pre_rhs.strip().startswith("[") and pre_rhs.strip().endswith("]")
-    n_pre = len(parse_list_elements(pre_rhs.strip())) if is_list_expr else 1
+    cvar_index = {name: i for i, name in enumerate(binding.gathered)}
     return {
-        "cvar_names": cvar_names,
+        "cvar_names": list(binding.gathered),
         "cvar_index": cvar_index,
         "sv_index": sv_index,
-        "vec_states": vec_states,
-        "bare": [s for s in read_bare if s in cvar_index],
-        "pre_j": [(f"{s}_j", cvar_index[s]) for s in vec_states if f"{s}_j" in pre_rhs and s in cvar_index],
-        "pre_i": [(f"{s}_i", sv_index[s]) for s in vec_states if f"{s}_i" in pre_rhs and s in sv_index],
-        "post_i": [(f"{s}_i", sv_index[s]) for s in vec_states if f"{s}_i" in post_rhs and s in sv_index],
-        "pre_rhs": pre_rhs,
-        "needs_x_i": "x_i" in pre_rhs,
-        "needs_x_j": "x_j" in pre_rhs or any(str(name) in pre_rhs for name in vec_states),
-        "is_list_expr": is_list_expr,
-        "gx_indices": list(range(n_pre)) if n_pre > 1 else [],
+        "vec_states": list(binding.states),
+        "bare": list(binding.bare),
+        "pre_j": [(f"{s}_j", cvar_index[s]) for s in binding.source],
+        "pre_i": [(f"{s}_i", sv_index[s]) for s in binding.target],
+        "post_i": [(f"{s}_i", sv_index[s]) for s in binding.post_target],
+        "pre_rhs": binding.pre,
+        "needs_x_i": binding.reads_x_i,
+        "needs_x_j": binding.reads_x_j,
+        "x_i_rows": [sv_index[s] for s in binding.x_i_states],
+        "post_needs_x_i": binding.post_reads_x_i,
+        "is_list_expr": binding.is_list,
+        "gx_indices": list(range(binding.components)) if binding.components > 1 else [],
     }
 
 
@@ -500,6 +477,6 @@ def get_distribution_seed(model, default=0):
 
 
 def sample_expression(dist):
-    """Julia drawing one value of a per-node parameter uniform on its *dist*'s `domain` from the NetworkDynamics.jl module's `rng`, the one parameter draw that backend makes: another family is refused (`refuse_undrawn_starts`), and so is a draw over time (`refuse_draws_over_time`)."""
+    """Julia drawing one value of a per-node parameter uniform on its *dist*'s `domain` from the NetworkDynamics.jl module's `rng`, the one parameter draw that backend makes: another family is refused (`refuse_undrawn_starts`), and so is a draw over time (`tvbo.semantics.refuse_unsupported`)."""
     lo, hi = dist.domain.lo, dist.domain.hi
     return f"{lo} .+ ({hi} - {lo}) .* rand(rng)"

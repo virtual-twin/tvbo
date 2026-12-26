@@ -117,6 +117,8 @@ plt.show()
 
 Reference a curated coupling by its ontology `iri`. The **key must be the coupling input declared by the model** — for models ported from TVB that is `c_glob`:
 
+A coupling that applies its expression to each state it transmits yields one row per state, named by the state, and a coupling that declares `outsym` names its rows there. A model with several inputs states the row each one receives, `coupling_inputs: {c_x1: {state: x1}, c_x2: {state: x2}}`, or names an input after its row; the order in which inputs or states are listed never decides. A coupling of one row feeds it to every input.
+
 ```{python}
 #| label: build-exp
 from tvbo import SimulationExperiment

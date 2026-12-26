@@ -236,21 +236,19 @@ class EpileptorRestingState(Model):
         label="Drift functions",
         default={
             "g": "tt*(0.001*x1 - 0.01*g)",
-            "x1": "tt*(Iext + y1 - z + Kvf*c_glob0 + local_coupling*x1 + x1*x1cond)",
-            "x2": "tt*(1.05 + Iext2 + x2 - y2 - x2**3 - 0.3*z + Kf*c_glob1 + bb*g)",
-            "x_rs": "d_rs*tau_rs*(lc_1 + I_rs*gamma_rs + alpha_rs*y_rs + e_rs*x_rs**2 - f_rs*x_rs**3 + K_rs*c_glob2*gamma_rs)",
+            "x1": "tt*(Iext + y1 - z + Kvf*c_x1 + local_coupling*x1 + x1*x1cond)",
+            "x2": "tt*(1.05 + Iext2 + x2 - y2 - x2**3 - 0.3*z + Kf*c_x2 + bb*g)",
+            "x_rs": "d_rs*tau_rs*(lc_1 + I_rs*gamma_rs + alpha_rs*y_rs + e_rs*x_rs**2 - f_rs*x_rs**3 + K_rs*c_x_rs*gamma_rs)",
             "y1": "tt*(c - y1 - d*x1**2)",
             "y2": "tt*(y2cond - y2)/tau",
             "y_rs": "d_rs*(a_rs + b_rs*x_rs - beta_rs*y_rs)/tau_rs",
-            "z": "r*tt*(zcond - z - 4*x0 + 4*x1 + Ks*c_glob0)",
+            "z": "r*tt*(zcond - z - 4*x0 + 4*x1 + Ks*c_x1)",
         },
     )
 
     cvar = np.array([1, 2, 3], dtype=np.int32)
 
-    coupling_terms = Final(
-        label="Coupling terms", default=["c_glob0", "c_glob1", "c_glob2"]
-    )
+    coupling_terms = Final(label="Coupling terms", default=["c_x1", "c_x2", "c_x_rs"])
 
     _R = None
     _stimulus = 0.0
@@ -298,9 +296,9 @@ class EpileptorRestingState(Model):
         x0 = self.x0
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
-        c_glob2 = coupling[2, :]
+        c_x1 = coupling[0, :]
+        c_x2 = coupling[1, :]
+        c_x_rs = coupling[2, :]
 
         # Derived Variables
         self.lc_1 = lc_1 = local_coupling * x_rs
@@ -319,10 +317,10 @@ class EpileptorRestingState(Model):
         _derivs = np.broadcast_arrays(
             np.asarray(tt * (0.001 * x1 - 0.01 * g)),  # g
             np.asarray(
-                tt * (Iext + y1 - z + Kvf * c_glob0 + local_coupling * x1 + x1 * x1cond)
+                tt * (Iext + y1 - z + Kvf * c_x1 + local_coupling * x1 + x1 * x1cond)
             ),  # x1
             np.asarray(
-                tt * (1.05 + Iext2 + x2 - y2 - x2**3 - 0.3 * z + Kf * c_glob1 + bb * g)
+                tt * (1.05 + Iext2 + x2 - y2 - x2**3 - 0.3 * z + Kf * c_x2 + bb * g)
             ),  # x2
             np.asarray(
                 d_rs
@@ -333,12 +331,12 @@ class EpileptorRestingState(Model):
                     + alpha_rs * y_rs
                     + e_rs * x_rs**2
                     - f_rs * x_rs**3
-                    + K_rs * c_glob2 * gamma_rs
+                    + K_rs * c_x_rs * gamma_rs
                 )
             ),  # x_rs
             np.asarray(tt * (c - y1 - d * x1**2)),  # y1
             np.asarray(tt * (y2cond - y2) / tau),  # y2
             np.asarray(d_rs * (a_rs + b_rs * x_rs - beta_rs * y_rs) / tau_rs),  # y_rs
-            np.asarray(r * tt * (zcond - z - 4 * x0 + 4 * x1 + Ks * c_glob0)),  # z
+            np.asarray(r * tt * (zcond - z - 4 * x0 + 4 * x1 + Ks * c_x1)),  # z
         )
         return np.array(_derivs)

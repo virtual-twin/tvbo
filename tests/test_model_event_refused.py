@@ -1,6 +1,6 @@
 """A backend with no path for the affect of an event a model declares, such as a spike's reset, refuses the model by that declaration rather than integrate it without the affect.
 
-The refusal reads what the model declares, the event and the affect it sets, never its name: the curated Izhikevich2007 cell, whose ``spike`` event resets ``v = c; u = u + d``, is refused on every backend that has no reset path (DifferentialEquations.jl, ModelingToolkit.jl, the CUDA kernel, tvb, NetworkDynamics.jl, python, pyrates and gillespie), by render where a format renders it and by run where only a run reaches the backend, and the same dynamics under another name is refused with the same message. An event with a condition alone, which only marks a spike, passes, and LEMS still renders the reset.
+The refusal reads what the model declares, the event and the affect it sets, never its name: the curated Izhikevich2007 cell, whose ``spike`` event resets ``v = c; u = u + d``, is refused on every backend whose record does not list `ModelEvents`, by render where a format renders it and by run where only a run reaches the backend, and the same dynamics under another name is refused with the same message. Every backend whose record lists it passes the check. An event with a condition alone, which only marks a spike, passes, and LEMS still renders the reset.
 """
 
 from __future__ import annotations
@@ -10,11 +10,11 @@ import re
 import pytest
 
 from tvbo import Dynamics, SimulationExperiment
+from tvbo.semantics import refuse_unsupported
 
-RESET = re.escape(
-    "has no path for the affect of an event a model declares, so it would integrate the model without it: "
-    "event 'spike' sets v = c; u = u + d."
-)
+from .refusals import lacking, listing, refuses
+
+RESET = re.escape("event 'spike', which sets v = c; u = u + d")
 
 
 def _experiment(dynamics):
@@ -27,28 +27,15 @@ def _reset_cell(name="Izhikevich2007"):
     return _experiment(Dynamics.from_db("Izhikevich2007").copy(name=name))
 
 
-@pytest.mark.parametrize(
-    "key, backend",
-    [
-        ("julia", "julia"),
-        ("modelingtoolkit", "modelingtoolkit"),
-        ("cuda", "rateml-cuda"),
-        ("tvb", "tvb"),
-        ("networkdynamics", "networkdynamics"),
-    ],
-    ids=["julia", "modelingtoolkit", "cuda", "tvb", "networkdynamics"],
-)
-def test_a_render_with_no_reset_path_refuses_a_reset(key, backend):
-    """The render names the backend, the event and the affect it would drop."""
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {RESET}"):
-        _reset_cell().render_code(key)
+@pytest.mark.parametrize("backend", lacking("ModelEvents"))
+def test_a_backend_with_no_reset_path_refuses_a_reset(backend):
+    """The refusal names the backend, the capability it lacks, the event and the affect it would drop."""
+    refuses(_reset_cell, backend, "ModelEvents", RESET)
 
 
-@pytest.mark.parametrize("backend", ["python", "pyrates", "gillespie"])
-def test_a_run_only_backend_refuses_a_reset_before_it_runs(backend):
-    """python, pyrates and gillespie, which no format registers, meet the check where every run does, before the dispatch."""
-    with pytest.raises(NotImplementedError, match=rf"the {backend} backend {RESET}"):
-        _reset_cell().run(backend)
+@pytest.mark.parametrize("backend", listing("ModelEvents"))
+def test_a_backend_that_lists_model_events_passes_the_check(backend):
+    refuse_unsupported(_reset_cell(), backend)
 
 
 def test_the_refusal_reads_the_declaration_not_the_name():

@@ -1,0 +1,114 @@
+"""The capabilities an experiment needs of a backend, and the refusal of a backend that lacks one.
+
+A capability is a value of the schema's `BackendCapability`. A backend lists the ones it provides under `supports` in its tool's record (`tvbo/database/software`), and an experiment that needs another is refused before anything is rendered or run, by the name of the capability and of what declares the need.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+
+EXECUTION_OWNERS = ("explorations", "optimizations", "algorithms", "inferences", "continuations")
+"""The collections of an experiment whose members carry an `execution` of their own."""
+
+
+def features(experiment) -> dict[str, list[str]]:
+    """The capabilities *experiment* needs of a backend, each with the declarations that need it, in the order they are found.
+
+    A model rendered on its own carries only its own events, which are part of the model, so the events it names need nothing; an event without an affect, a condition that only marks a spike, changes no trajectory and needs nothing either.
+    """
+    from tvbo.adapters.base import dynamics_library, parameter_starts
+    from tvbo.classes.network import realised_per_trial
+    from tvbo.export.registry import StartKind
+    from tvbo.utils import keyed_items
+
+    needed: dict[str, list[str]] = {}
+
+    def need(capability: str, declared_by: str) -> None:
+        needed.setdefault(str(capability), []).append(declared_by)
+
+    for start in parameter_starts(experiment):
+        need(start.kind, start.label)
+        if start.per_trial:
+            need(StartKind.TRIAL, start.label)
+    if realised_per_trial(getattr(experiment, "network", None)):
+        need(StartKind.TRIAL, "`network.realisation: trial`")
+    if hasattr(experiment, "dynamics"):
+        for name, _ in keyed_items(getattr(experiment, "events", None), "events"):
+            need("ExperimentEvents", f"event {str(name)!r}")
+    for model in dynamics_library(experiment).values():
+        for name, event in keyed_items(getattr(model, "events", None), "events"):
+            if getattr(getattr(event, "affect", None), "rhs", None):
+                need("ModelEvents", f"event {str(name)!r}, which sets {event.affect.rhs}")
+    if getattr(getattr(experiment, "execution", None), "timing", None) is not None:
+        need("RunTiming", "`execution.timing`")
+    return needed
+
+
+def refuse_unsupported(experiment, backend: str, supports: Collection[str] | None = None) -> None:
+    """Raise where *experiment* needs a capability the backend *backend* does not list, naming each one, what needs it and the backends that list it: the one check a render and a run share.
+
+    A name no curated tool declares as a backend supports nothing. *supports* replaces the backend's own list, for an engine that provides less than the backend it belongs to. A timing record declared on the `execution` of one part of the experiment is refused on every backend, because the record is the run's.
+
+    Raises:
+        NotImplementedError: The experiment needs a capability the backend lacks, or times one of its parts.
+    """
+    from tvbo.classes.software import Backend
+    from tvbo.utils import keyed_items
+
+    nested = [
+        f"{owner}.{name}"
+        for owner in EXECUTION_OWNERS
+        for name, member in keyed_items(getattr(experiment, owner, None), owner)
+        if getattr(getattr(member, "execution", None), "timing", None) is not None
+    ]
+    if nested:
+        raise NotImplementedError(
+            f"`execution.timing` is declared on {', '.join(nested)}, and a timing record is the run's: no backend times one part of an experiment by its own setting. "
+            "Declare it under the experiment's own `execution`."
+        )
+    declared = Backend.find(backend)
+    if declared is not None:
+        backend = declared.key
+    if supports is None:
+        supports = () if declared is None else declared.supports
+    lacking = {capability: needs for capability, needs in features(experiment).items() if capability not in supports}
+    if not lacking:
+        return
+    clauses = []
+    for capability, needs in lacking.items():
+        able = ", ".join(b.key for b in Backend.every() if capability in b.supports) or "none"
+        clauses.append(f"{capability}, needed by {'; '.join(dict.fromkeys(needs))} (backends that support it: {able})")
+    raise NotImplementedError(
+        f"the {backend} backend does not support {' and '.join(clauses)}. Run the experiment on a backend that does, or remove the declaration."
+    )
+
+
+def refuse_unoffered_method(experiment, backend: str, solver: str | None = None) -> None:
+    """Raise where *backend* does not integrate by the method *experiment* declares, or takes by the schema's default (`Backend.steps_by`), or by the *solver* a run asks for in its place: the one check the planner, a render and a run share. An experiment that writes its scheme out (`Integrator.states_own_scheme`) passes on a backend that steps by it, and a name no curated tool declares as a backend is not checked.
+
+    Raises:
+        NotImplementedError: The backend steps by other methods than the one asked for.
+    """
+    from tvbo.adapters.base import BaseAdapter
+    from tvbo.classes.software import Backend
+
+    declared = Backend.find(backend)
+    if declared is None:
+        return
+    integration = getattr(experiment, "integration", None)
+    method = BaseAdapter.canonical_integration_method(solver or BaseAdapter.declared_integration(integration, "method"))
+    if declared.steps_by(method) or (
+        integration and "DeclaredScheme" in declared.supports and integration.states_own_scheme()
+    ):
+        return
+    if solver:
+        stated = "the solver this run asks for"
+    elif getattr(integration, "method", None) and "method" in integration.model_fields_set:
+        stated = "the method this experiment declares"
+    else:
+        stated = "the method this experiment takes by default"
+    others = ", ".join(sorted(other.key for other in Backend.every() if method in other.integrates_by))
+    raise NotImplementedError(
+        f"the {declared.key} backend integrates by {', '.join([*sorted(declared.integrates_by), *sorted(declared.solvers)])}, and not by {method}, {stated}. "
+        f"Declare a method it offers under `integration`{f', or run the experiment on a backend that integrates by {method} ({others})' if others else ''}."
+    )

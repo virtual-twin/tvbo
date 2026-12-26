@@ -145,16 +145,16 @@ class ReducedSetFitzHughNagumo(Model):
     state_variable_dfuns = Final(
         label="Drift functions",
         default={
-            "xi": "K11*(-xi + np.dot(xi, Aik)) + tau*(IE_i + local_coupling*xi + np.sum(c_glob0, axis=-1, keepdims=True)) + tau*(xi - eta - 1/3*e_i*xi**3) - K12*(-xi + np.dot(alpha, Bik))",
+            "xi": "K11*(-xi + np.dot(xi, Aik)) + tau*(IE_i + local_coupling*xi + np.sum(c_xi, axis=-1, keepdims=True)) + tau*(xi - eta - 1/3*e_i*xi**3) - K12*(-xi + np.dot(alpha, Bik))",
             "eta": "(m_i + xi - b*eta)/tau",
-            "alpha": "K21*(-alpha + np.dot(xi, Cik)) + tau*(II_i + local_coupling*xi + np.sum(c_glob0, axis=-1, keepdims=True)) + tau*(alpha - beta - 1/3*f_i*alpha**3)",
+            "alpha": "K21*(-alpha + np.dot(xi, Cik)) + tau*(II_i + local_coupling*xi + np.sum(c_xi, axis=-1, keepdims=True)) + tau*(alpha - beta - 1/3*f_i*alpha**3)",
             "beta": "(alpha + n_i - b*beta)/tau",
         },
     )
 
     cvar = np.array([0, 2], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_xi", "c_alpha"])
 
     _R = None
     _stimulus = 0.0
@@ -221,8 +221,8 @@ class ReducedSetFitzHughNagumo(Model):
         n_i = self.n_i
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_xi = coupling[0, :]
+        c_alpha = coupling[1, :]
 
         # Derived Variables
 
@@ -235,7 +235,7 @@ class ReducedSetFitzHughNagumo(Model):
             np.asarray(
                 K11 * (-xi + np.dot(xi, Aik))
                 + tau
-                * (IE_i + local_coupling * xi + np.sum(c_glob0, axis=-1, keepdims=True))
+                * (IE_i + local_coupling * xi + np.sum(c_xi, axis=-1, keepdims=True))
                 + tau * (xi - eta - 1 / 3 * e_i * xi**3)
                 - K12 * (-xi + np.dot(alpha, Bik))
             ),  # xi
@@ -243,7 +243,7 @@ class ReducedSetFitzHughNagumo(Model):
             np.asarray(
                 K21 * (-alpha + np.dot(xi, Cik))
                 + tau
-                * (II_i + local_coupling * xi + np.sum(c_glob0, axis=-1, keepdims=True))
+                * (II_i + local_coupling * xi + np.sum(c_xi, axis=-1, keepdims=True))
                 + tau * (alpha - beta - 1 / 3 * f_i * alpha**3)
             ),  # alpha
             np.asarray((alpha + n_i - b * beta) / tau),  # beta

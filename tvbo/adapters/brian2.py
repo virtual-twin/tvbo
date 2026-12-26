@@ -151,9 +151,9 @@ def _membrane_noise_sigma(sv):
 def _refuse_unread_connections(network) -> None:
     """Raise where *network* connects its nodes by what this backend does not read: a coupling function, a connectivity no edge states, or a delay on an edge.
 
-    The default coupling, which `configure` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
+    The default coupling, which `elaborate` gives a model with a coupling input and a saved record then holds, only sums over the connections, so it is passed over and the connections are checked instead.
     """
-    from tvbo.behaviour.experiment import is_default_coupling
+    from tvbo.semantics.elaborate import is_default_coupling
 
     if declared_node_count(network) < 2:
         return

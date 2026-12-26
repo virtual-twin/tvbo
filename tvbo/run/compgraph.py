@@ -1,6 +1,6 @@
 """Reference simulation of network dynamics on a computational graph.
 
-Provides helpers that start each node's trace, compile a coupling with its states bound by name (`coupling_transforms`), propagate delayed coupling between nodes of a `networkx` graph, step every node synchronously by the declared integration method (`integration_step`), and collect the results into a [TimeSeries](../data/types.qmd).
+Provides helpers that start each node's trace, compile each coupling with its states bound by name (`coupling_transforms`) and feed a model's inputs from them (`node_coupling`), propagate delayed coupling between nodes of a `networkx` graph, step every node synchronously by the declared integration method (`integration_step`), and collect the results into a [TimeSeries](../data/types.qmd).
 """
 
 from collections.abc import Callable
@@ -45,100 +45,118 @@ def delayed_state(trace, lag):
 
 
 class CouplingTransforms(NamedTuple):
-    """A coupling compiled for one model: what `coupling_transforms` returns and a node's afferent input goes through."""
+    """A coupling compiled for one model: what `coupling_transforms` returns."""
 
     pre: Callable
     post: Callable
     zero: np.ndarray
-    inject: Callable
+    rows: int
     delayed: bool
 
 
 def coupling_transforms(model, coupling) -> CouplingTransforms:
-    """*coupling*'s pre- and post-transform on *model*, each name bound as `coupling_bindings` binds it for the code-generating backends, the post-transform the default one where the coupling declares none (`Coupling.fill_post_expression`).
+    """*coupling*'s pre- and post-transform on *model*, each name bound by the coupling contract (`bind`), the post-transform the default one where the coupling declares none (`Coupling.fill_post_expression`).
 
-    ``pre(source, target)`` takes the two nodes' state vectors and reads the source's gathered states (the coupling's ``incoming_states``, else the model's coupling variables, in that order) as ``x_j``, the target's as ``x_i``, a gathered source state by its bare name or as ``<state>_j``, and the target's own value of a state as ``<state>_i``. ``post(gx, target)`` reads the weighted sum ``gx``, its rows ``gx_<k>`` where ``pre`` is a list, and ``<state>_i``. ``zero`` is an empty sum, shaped as ``pre``'s output, so a node without afferents receives the post-transform of zero, as on every array backend. ``inject(rows)`` places row ``k`` of the post-transform at the state the ``python-network`` derivative function reads the model's ``k``-th global coupling input from (`gathered_state_indices`).
-
-    Raises:
-        ValueError: The post-transform yields fewer rows than the model has global coupling inputs.
+    ``pre(source, target)`` takes the two nodes' state vectors and reads the source's gathered states (the coupling's ``incoming_states``, else the model's coupling variables, in that order) as ``x_j``, the target's local states (its ``local_states``, else the gathered ones) as ``x_i``, a gathered source state by its bare name or as ``<state>_j``, and the target's own value of a state as ``<state>_i``. ``post(gx, target)`` reads the weighted sum ``gx``, its rows ``gx_<k>`` where ``pre`` is a list, ``x_i`` and ``<state>_i``. ``zero`` is an empty sum, shaped as ``pre``'s output, so a node without afferents receives the post-transform of zero, as on every array backend; ``rows`` is the number of rows the post-transform yields, and ``delayed`` whether the coupling reads its sources one delay back.
     """
     from sympy import Symbol, lambdify
 
     from tvbo.parse.expression import parse_eq
-    from tvbo.templates.base.utils import coupling_bindings, gathered_state_indices, get_coupling_terms
+    from tvbo.semantics.coupling import bind
     from tvbo.utils import initial_value
 
-    bindings = coupling_bindings(model, coupling.fill_post_expression())
-    parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items()}
-    gathered = [bindings["sv_index"][name] for name in bindings["cvar_names"]]
-    bare = [bindings["cvar_index"][name] for name in bindings["bare"]]
-    source_rows = [row for _, row in bindings["pre_j"]]
-    target_rows = [row for _, row in bindings["pre_i"]]
-    post_rows = [row for _, row in bindings["post_i"]]
+    binding = bind(model, coupling.fill_post_expression())
+    states = list(model.state_variables)
+    gathered = [states.index(name) for name in binding.gathered]
+    local = [states.index(name) for name in binding.x_i_states]
+    bare = [states.index(name) for name in binding.bare]
+    source_rows = [states.index(name) for name in binding.source]
+    target_rows = [states.index(name) for name in binding.target]
+    post_rows = [states.index(name) for name in binding.post_target]
+    gx_rows = list(range(binding.components)) if binding.components > 1 else []
+    parameters = dict(binding.parameters)
 
     def compile_(rhs, names):
         names = [*names, *parameters]
         return lambdify([Symbol(name) for name in names], parse_eq(rhs, parameters=names), "numpy")
 
     pre_fn = compile_(
-        bindings["pre_rhs"],
-        [
-            "x_j",
-            "x_i",
-            *bindings["bare"],
-            *(alias for alias, _ in bindings["pre_j"]),
-            *(alias for alias, _ in bindings["pre_i"]),
-        ],
+        binding.pre,
+        ["x_j", "x_i", *binding.bare, *(f"{s}_j" for s in binding.source), *(f"{s}_i" for s in binding.target)],
     )
     post_fn = compile_(
-        str(coupling.post_expression.rhs),
-        ["gx", *(f"gx_{k}" for k in bindings["gx_indices"]), *(alias for alias, _ in bindings["post_i"])],
+        binding.post,
+        ["gx", *(f"gx_{k}" for k in gx_rows), "x_i", *(f"{s}_i" for s in binding.post_target)],
     )
     values = list(parameters.values())
 
     def pre(source, target):
-        xj = source[gathered]
         return np.asarray(
-            pre_fn(xj, target[gathered], *xj[bare], *xj[source_rows], *target[target_rows], *values), dtype=float
+            pre_fn(source[gathered], target[local], *source[bare], *source[source_rows], *target[target_rows], *values),
+            dtype=float,
         )
 
     def post(gx, target):
         gx = np.atleast_1d(gx)
-        return np.atleast_1d(np.asarray(post_fn(gx, *gx[bindings["gx_indices"]], *target[post_rows], *values), dtype=float))
+        return np.atleast_1d(np.asarray(post_fn(gx, *gx[gx_rows], target[local], *target[post_rows], *values), dtype=float))
 
     probe = np.array([initial_value(sv) for sv in model.state_variables.values()])
     with np.errstate(all="ignore"):
         zero = np.zeros_like(pre(probe, probe))
-        n_rows = post(zero, probe).size
-    inputs = gathered_state_indices(model)[: len(get_coupling_terms(model)[1])]
-    if n_rows < len(inputs):
-        raise ValueError(
-            f"{coupling.name}'s post-transform yields {n_rows} row(s), and {model.name} reads {len(inputs)} global coupling input(s) from it"
-        )
+        rows = post(zero, probe).size
+    return CouplingTransforms(pre, post, zero, rows, binding.delayed)
 
-    def inject(rows):
-        signal = np.zeros(len(probe))
-        signal[inputs] = rows[: len(inputs)]
-        return signal
 
-    return CouplingTransforms(pre, post, zero, inject, bool(coupling.delayed))
+class NodeCoupling(NamedTuple):
+    """How a node of one model is coupled: its ``n_inputs`` global coupling inputs, in the order the ``python-network`` derivative function reads them (`get_coupling_terms`), and each coupling that feeds some of them, compiled (`coupling_transforms`), with the ``(input, row)`` pairs it feeds."""
+
+    n_inputs: int
+    feeds: tuple[tuple[CouplingTransforms, tuple[tuple[int, int], ...]], ...]
+
+
+def node_coupling(model, couplings) -> NodeCoupling:
+    """*model*'s global coupling inputs fed from *couplings*, keyed by the role each plays in the network, as `wiring` assigns them: each input the row of the coupling that feeds it.
+
+    Raises:
+        ValueError: A coupling's post-transform yields fewer rows than an input reads from it.
+    """
+    from tvbo.semantics.coupling import wiring
+    from tvbo.templates.base.utils import get_coupling_terms
+
+    inputs = get_coupling_terms(model)[1]
+    pairs: dict[str, list[tuple[int, int]]] = {}
+    for name, feed in wiring(model, couplings).items():
+        pairs.setdefault(feed.coupling, []).append((inputs.index(name), feed.index))
+    feeds = []
+    for key, fed in pairs.items():
+        transforms = coupling_transforms(model, couplings[key])
+        read = max(row for _, row in fed) + 1
+        if transforms.rows < read:
+            raise ValueError(
+                f"{key}'s post-transform yields {transforms.rows} row(s), and {model.name} reads {read} from it into its coupling inputs {[inputs[i] for i, _ in fed]}"
+            )
+        feeds.append((transforms, tuple(fed)))
+    return NodeCoupling(len(inputs), tuple(feeds))
 
 
 def compute_delayed_input_signal(node, G, dt):
-    """Aggregate a node's afferent input at the start of the step its sources' traces end on.
+    """Aggregate a node's afferent input at the start of the step its sources' traces end on, one value per global coupling input (`node_coupling`).
 
-    Graph edges point in signal direction, so the afferents are the node's in-edges: each one pre-transforms the source's state one delay before the step (`delayed_state`), or at it under a coupling that is not delayed, against the node's own, and weights it; the node's coupling (`coupling_transforms`) post-transforms the sum, an empty one for a node without afferents, and places it where the node's derivative function reads it. A node without a coupling receives zero input.
+    Graph edges point in signal direction, so the afferents are the node's in-edges. Each coupling that feeds the node pre-transforms every afferent's source state against the node's own, the state one delay before the step where the coupling is delayed (`delayed_state`), weights and sums them, and post-transforms the sum, an empty one for a node without afferents; each input it feeds takes its row. An input no coupling feeds receives zero.
     """
     data = G.nodes[node]
-    transforms = data.get("coupling")
-    if transforms is None:
-        return np.zeros_like(data["state"])
-    gx = transforms.zero
-    for neighbor in G.predecessors(node):
-        edge = G[neighbor][node]
-        source = delayed_state(G.nodes[neighbor]["trace"], edge["delay"] / dt if transforms.delayed else 0)
-        gx = gx + edge["weight"] * transforms.pre(source, data["state"])
-    return transforms.inject(transforms.post(gx, data["state"]))
+    coupling = data["coupling"]
+    signal = np.zeros(coupling.n_inputs)
+    for transforms, fed in coupling.feeds:
+        gx = transforms.zero
+        for neighbor in G.predecessors(node):
+            edge = G[neighbor][node]
+            lag = edge["delay"] / dt if transforms.delayed else 0.0
+            gx = gx + edge["weight"] * transforms.pre(delayed_state(G.nodes[neighbor]["trace"], lag), data["state"])
+        rows = transforms.post(gx, data["state"])
+        for index, row in fed:
+            signal[index] = rows[row]
+    return signal
 
 
 def integration_step(integration):

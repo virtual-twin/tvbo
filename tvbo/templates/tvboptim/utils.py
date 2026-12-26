@@ -41,6 +41,8 @@ from tvbo.codegen.dims import (
 from tvbo.codegen.templater import canonical_observation_ref, model_names
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import mathematical_values, sympify
+from tvbo.semantics.coupling import bind, is_list_expression, wiring
+from tvbo.semantics.elaborate import network_writers
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
     array_literal,
     distribution_family,
@@ -1013,25 +1015,6 @@ def refuse_interpolated_delay_function(network, every_coupling: bool = False) ->
     )
 
 
-def _writers_of_graph_leaves(experiment, leaves: tuple, sweeps=lambda exploration: True) -> list[str]:
-    """The exploration axes and free parameters of *experiment* that write one of the graph *leaves* (``speed``, ``lengths``), each named for a message; the axes only of the explorations *sweeps* admits."""
-    asked = []
-    for name, exploration in keyed_items(get_attr(experiment, "explorations", None), "explorations"):
-        if not sweeps(exploration):
-            continue
-        for key, axis in keyed_items(get_attr(exploration, "space", None), "space"):
-            ref = get_attr(axis, "parameter", None) or key
-            if network_axis_leaf(str(ref)) in leaves:
-                asked.append(f"the exploration axis {ref} of {name}")
-    for name, optimization in keyed_items(get_attr(experiment, "optimizations", None), "optimizations"):
-        for stage in [optimization, *as_list(get_attr(optimization, "stages", None))]:
-            for free in as_list(get_attr(stage, "free_parameters", None)):
-                ref = free if isinstance(free, str) else get_attr(free, "parameter", None) or get_attr(free, "name", None)
-                if network_axis_leaf(str(ref)) in leaves:
-                    asked.append(f"the free parameter {ref} of {name}")
-    return asked
-
-
 def length_clock_factor(experiment) -> float:
     """The factor that brings tract lengths onto the integration's clock, so that length over conduction speed is a delay on it (`SimulationExperiment.derived_delay_clock_factor`).
 
@@ -1040,7 +1023,7 @@ def length_clock_factor(experiment) -> float:
     from tvbo.classes.network import realised_per_trial
 
     network = get_attr(experiment, "network", None)
-    if not (realised_per_trial(network) or _writers_of_graph_leaves(experiment, ("lengths",))):
+    if not (realised_per_trial(network) or network_writers(experiment, ("length",))):
         return experiment.derived_delay_clock_factor()
     factor = network.length_over_speed_factor(experiment._clock())
     _refuse_unscaled(
@@ -1095,7 +1078,11 @@ def bypasses_grid(experiment, exploration) -> bool:
 
 def _unscaled_writers(experiment, leaf: str) -> list[str]:
     """The writers of the graph's per-edge *leaf* (``lengths`` or ``delays``) that do not keep its values in the unit the network states, each named for a message: an axis of an exploration that bypasses the grid binding (`bypasses_grid`), which sets the leaf as stated, and a free parameter on the leaf, whose fitted values and history the result reports as the leaf holds them."""
-    return _writers_of_graph_leaves(experiment, (leaf,), sweeps=lambda exploration: bypasses_grid(experiment, exploration))
+    return network_writers(
+        experiment,
+        ({"lengths": "length", "delays": "delay"}[leaf],),
+        sweeps=lambda exploration: bypasses_grid(experiment, exploration),
+    )
 
 
 def refuse_unrenderable_declared_delays(experiment) -> None:
@@ -1123,7 +1110,7 @@ def refuse_unrenderable_declared_delays(experiment) -> None:
             experiment.network_delays()
 
     stated = " and ".join(s for s in ("a delay on its edges" if network.delay_source() == "edges" else None, declared) if s)
-    asked = _writers_of_graph_leaves(experiment, ("speed", "lengths"))
+    asked = network_writers(experiment, ("conduction_speed", "length"))
     if asked:
         raise NotImplementedError(
             f"{', '.join(asked)}: {network} states its delays itself, by {stated}, so they do not follow the conduction_speed or the tract lengths while a run is under way. "
@@ -1168,14 +1155,11 @@ def emitted_graph(network, has_delay: bool | None = None) -> tuple[bool, bool, s
     return use_length_graph, use_delay_graph, graph_representation(network, use_length_graph, has_transforms)
 
 
-def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, func_to_ci, n_modes=1) -> dict[str, Any]:
+def resolve_coupling_spec(coupling, coupling_key, model, n_modes=1, rows_read=1) -> dict[str, Any]:
     """Resolve every derived field a tvboptim coupling class needs from a Coupling.
 
-    Keeps the cfun mako template emission-only (resolution lives here, per the resolve-in-Python-not-mako convention). Covers: output dimension, incoming/local states (explicit, inferred from the pre-expression, or the model's coupling_variable states), the mode fold (a multi-mode cvar → its per-node mode slots, one output per mode), pre-expression term parsing (list decomposition + n_pre), vectorized-vs-per-edge selection, class/base names, the differentiable- delay kwarg, state-subscript aliases (``{state}_j``/``_i``) and post-recombination symbols, plus the symbol list for the JAX expression printer. Expression rendering (``jaxcode``) stays in the template.
+    Keeps the cfun mako template emission-only (resolution lives here, per the resolve-in-Python-not-mako convention). *rows_read* is how many rows of the coupling's output the model's inputs read (`coupling_rows_read`); where they read more than one, ``pre()`` returns its every row, one per gathered state. Covers: output dimension, incoming/local states (explicit, else `tvbo.semantics.coupling.transmitted_states`), the mode fold (a multi-mode cvar → its per-node mode slots, one output per mode), pre-expression term parsing (list decomposition + n_pre), vectorized-vs-per-edge selection, class/base names, the differentiable- delay kwarg, state-subscript aliases (``{state}_j``/``_i``) and post-recombination symbols, plus the symbol list for the JAX expression printer. Expression rendering (``jaxcode``) stays in the template.
     """
-    ci_key = func_to_ci.get(coupling_key, coupling_key)
-    ci_info = coupling_inputs_info.get(ci_key, {"dimension": 1, "keys": None})
-    n_output = ci_info["dimension"]
     has_delay = getattr(coupling, "delayed", False)
     param_names, param_defaults, param_shapes = get_param_info(getattr(coupling, "parameters", None))
 
@@ -1191,35 +1175,23 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
     pre_expr = getattr(coupling, "pre_expression", None) or None
     post_expr = getattr(coupling, "post_expression", None) or None
 
-    # Infer incoming_states from the pre-expression when not explicit: match model state-variable names in the RHS, else fall back to the coupling_variable states.
-    if not incoming_states and not local_states and pre_expr:
-        svar_names = set()
-        if model and getattr(model, "state_variables", None):
-            svar_names = {
-                sv if isinstance(sv, str) else getattr(sv, "name", str(sv))
-                for sv in (model.state_variables.keys() if hasattr(model.state_variables, "keys") else model.state_variables)
-            }
-        pre_rhs = str(pre_expr.rhs) if pre_expr else ""
-        for sv in svar_names:
-            if sv in pre_rhs:
-                incoming_states.append(sv)
-        if not incoming_states:
-            cvars = []
-            if model and getattr(model, "state_variables", None):
-                for sv_name, sv_obj in model.state_variables.items():
-                    if getattr(sv_obj, "coupling_variable", False):
-                        cvars.append(sv_name)
-            incoming_states = cvars if cvars else [pre_rhs.strip()]
+    binding = bind(model, coupling)
+    n_output = len(binding.outputs) or 1
+    declared_incoming = incoming_states
+    incoming_states = list(binding.gathered) or incoming_states
+    reads_target = binding.reads_x_i or binding.target or binding.post_reads_x_i or binding.post_target
+    if reads_target and not local_states:
+        local_states = list(binding.x_i_states)
 
-    # Mode fold (number_of_modes>1): a coupling reading a multi-mode cvar emits one coupled output per mode; resolve the source cvar to its n_modes per-node slots.
+    # Mode fold (number_of_modes>1): a coupling reading multi-mode states emits one coupled output per mode of each state the inputs read; resolve each to its n_modes per-node slots.
     mode_coupling = bool(n_modes > 1 and incoming_states and not local_states)
+    per_row = bool(rows_read > 1 and n_output == 1 and not mode_coupling)
     if mode_coupling:
-        src_cvar = incoming_states[0]
-        incoming_states = [f"{src_cvar}__mode{m}" for m in range(n_modes)]
-        n_output = n_modes
+        incoming_states = [f"{state}__mode{m}" for state in incoming_states[:rows_read] for m in range(n_modes)]
+        n_output = len(incoming_states)
 
     _pre_rhs0 = str(pre_expr.rhs).strip() if pre_expr else ""
-    pre_is_list = _pre_rhs0.startswith("[") and _pre_rhs0.endswith("]")
+    pre_is_list = binding.is_list
     pre_terms = parse_list_elements(_pre_rhs0) if pre_is_list else ([_pre_rhs0] if _pre_rhs0 else [])
     n_pre = len(pre_terms)
     if n_pre > 1 and n_output == 1 and referenced(["gx"], getattr(post_expr, "rhs", None)):
@@ -1233,7 +1205,7 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
     if (
         not vectorized
         and (incoming_states or local_states)
-        and (vec_identity_sentinel or (local_states and not incoming_states))
+        and (vec_identity_sentinel or (local_states and not declared_incoming))
     ):
         vectorized = True
     vec_states = list(dict.fromkeys(incoming_states + local_states))
@@ -1249,28 +1221,35 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
         "history_interpolation='linear', " if (has_delay and bool(getattr(coupling, "interpolate_delays", False))) else ""
     )
 
-    # Target-state aliases (theta_i) referenced in post_expression.
+    # Target-state aliases (theta_i) referenced in post_expression, and the rows of local_states the placeholder x_i stands for there.
     post_aliases_i = []
+    post_x_i_rows = []
     post_is_list = False
     if post_expr:
         _post_rhs_str = str(post_expr.rhs).strip()
-        post_is_list = _post_rhs_str.startswith("[") and _post_rhs_str.endswith("]")
+        post_is_list = is_list_expression(_post_rhs_str)
         _post_state_list = vec_states if vectorized else local_states
-        for idx, s in enumerate(_post_state_list):
-            if f"{s}_i" in _post_rhs_str:
-                post_aliases_i.append((f"{s}_i", idx))
+        post_aliases_i = [(f"{s}_i", _post_state_list.index(s)) for s in binding.post_target if s in _post_state_list]
+        if binding.post_reads_x_i:
+            post_x_i_rows = [_post_state_list.index(s) for s in binding.x_i_states]
 
-    # Source/target subscript aliases ({state}_j / {state}_i) in the pre-expression.
-    state_aliases_j = []
-    state_aliases_i = []
-    if pre_expr:
-        _pre_rhs_str = str(pre_expr.rhs)
-        for idx, s in enumerate(incoming_states):
-            if f"{s}_j" in _pre_rhs_str:
-                state_aliases_j.append((f"{s}_j", idx))
-        for idx, s in enumerate(local_states):
-            if f"{s}_i" in _pre_rhs_str:
-                state_aliases_i.append((f"{s}_i", idx))
+    # Source/target subscript aliases ({state}_j / {state}_i) in the pre-expression, as `bind` reads them.
+    state_aliases_j = [(f"{s}_j", incoming_states.index(s)) for s in binding.source if s in incoming_states]
+    state_aliases_i = [(f"{s}_i", local_states.index(s)) for s in binding.target if s in local_states]
+    # States the per-edge pre() reads by bare name, each as (name, the argument it is read from, row): the source's, `bind`'s where the coupling gathers states.
+    if binding.gathered:
+        pre_bare = [(s, "incoming_states", k) for k, s in enumerate(incoming_states) if s in binding.bare]
+    else:
+        pre_bare = [
+            (s, "incoming_states", k)
+            for k, s in enumerate(incoming_states)
+            if s not in local_states and referenced([s], _pre_rhs0)
+        ]
+        pre_bare += [
+            (s, "local_states", k)
+            for k, s in enumerate(local_states)
+            if s not in incoming_states and referenced([s], _pre_rhs0)
+        ]
     alias_symbols = [a[0] for a in state_aliases_j] + [a[0] for a in state_aliases_i]
     # pre() reads a target-local state: a <state>_i alias, or x_i / local_states as whole tokens.
     uses_local = (
@@ -1292,8 +1271,9 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
 
     return {
         "n_output": n_output,
-        # The class's N_OUTPUT_STATES: pre()'s leading axis, so a factored pre that post() recombines (n_pre > 1, n_output == 1) reduces over n_pre.
-        "n_output_states": n_pre if (n_pre > 1 and n_output == 1) else n_output,
+        # The class's N_OUTPUT_STATES: pre()'s leading axis, one row per gathered state where pre() applies x_j to each, n_pre where post() recombines a factored pre.
+        "n_output_states": binding.rows if per_row else n_pre if (n_pre > 1 and n_output == 1) else n_output,
+        "per_row": per_row,
         "has_delay": has_delay,
         "param_names": param_names,
         "param_defaults": param_defaults,
@@ -1314,9 +1294,11 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
         "base_class": base_class,
         "interp_kw": interp_kw,
         "post_aliases_i": post_aliases_i,
+        "post_x_i_rows": post_x_i_rows,
         "post_is_list": post_is_list,
         "state_aliases_j": state_aliases_j,
         "state_aliases_i": state_aliases_i,
+        "pre_bare": pre_bare,
         "uses_local": uses_local,
         "gx_symbols": gx_symbols,
         "all_symbols": all_symbols,
@@ -1324,84 +1306,51 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
     }
 
 
-def resolve_coupling_input_map(model, all_couplings):
-    """Map *model*'s coupling inputs to coupling functions, the one pairing the tvboptim network dict and the coupling classes read.
+def coupling_input_wiring(model: Any, couplings: Any) -> tuple[dict, Any]:
+    """What feeds each of *model*'s coupling inputs, and the key tvboptim's state holds each coupling under: the one pairing the network dict, the dynamics and the coupling classes read.
 
-    tvboptim keys coupling by coupling-input name; the schema keys by function name. Resolution order: (1) explicit ``CouplingInput.source``, (2) same name, (3) a single unmapped function broadcasts to all remaining inputs, (4) equal counts zip positionally. LOCAL inputs (``CouplingInput.local=True``, e.g. ``local_coupling``) are then dropped from the network mapping — a local term is TVB's surface/local coupling, zero for the region-based simulations tvboptim supports, so it must not be wired to the long-range connectome (the dfun binds it to 0 via its fallback).
-
-    Returns ``(ci_coupling_map, func_to_first_ci)`` where ``ci_coupling_map`` maps ci_name -> (func_name, coupling_obj) and ``func_to_first_ci`` maps func_name to the first ci_name using it, which names the coupling's parameters in the network state and whose dimension and keys its coupling class is rendered with.
+    Returns ``(feeds, state_key)``: what `tvbo.semantics.coupling.wiring` wires to each input, and a function from a coupling's key to the key ``state.coupling`` holds it, and so its parameters, under: the one input it feeds, or its own key where it feeds several inputs or none.
     """
-    ci_coupling_map = {}
-    func_to_first_ci = {}
-    coupling_inputs_dict = (getattr(model, "coupling_inputs", None) or {}) if model is not None else {}
-    if coupling_inputs_dict and all_couplings:
-        funcs = list(all_couplings.items())
-        ci_names = list(coupling_inputs_dict.keys())
-
-        # 1. Explicit source attribute
-        for ci_name in ci_names:
-            ci_obj = coupling_inputs_dict[ci_name]
-            src = getattr(ci_obj, "source", None)
-            if src and src in all_couplings:
-                ci_coupling_map[ci_name] = (src, all_couplings[src])
-                func_to_first_ci.setdefault(src, ci_name)
-
-        # 2. Same-name match
-        for ci_name in ci_names:
-            if ci_name not in ci_coupling_map and ci_name in all_couplings:
-                ci_coupling_map[ci_name] = (ci_name, all_couplings[ci_name])
-                func_to_first_ci.setdefault(ci_name, ci_name)
-
-        # 3/4. Fallback for remaining unmapped
-        unmapped_cis = [c for c in ci_names if c not in ci_coupling_map]
-        unmapped_funcs = [(n, o) for n, o in funcs if n not in func_to_first_ci]
-        if len(unmapped_funcs) == 1 and unmapped_cis:
-            for ci_name in unmapped_cis:
-                ci_coupling_map[ci_name] = unmapped_funcs[0]
-            func_to_first_ci.setdefault(unmapped_funcs[0][0], unmapped_cis[0])
-        elif len(unmapped_funcs) == len(unmapped_cis):
-            for ci_name, (fn, co) in zip(unmapped_cis, unmapped_funcs, strict=True):
-                ci_coupling_map[ci_name] = (fn, co)
-                func_to_first_ci.setdefault(fn, ci_name)
-
-    # Drop LOCAL coupling terms from the network wiring (they stay in coupling_inputs_dict so the dfun still binds the symbol to its 0.0 fallback).
-    for ci_name, ci in coupling_inputs_dict.items():
-        if getattr(ci, "local", False):
-            ci_coupling_map.pop(ci_name, None)
-
-    return ci_coupling_map, func_to_first_ci
+    feeds = wiring(model, couplings or {})
+    fed: dict[str, list[str]] = {}
+    for name, feed in feeds.items():
+        fed.setdefault(feed.coupling, []).append(name)
+    state_keys = {key: names[0] for key, names in fed.items() if len(names) == 1}
+    return feeds, lambda key: state_keys.get(key, key)
 
 
-def coupling_inputs_info(model) -> dict[str, dict[str, Any]]:
-    """``{name: {"dimension": int, "keys": list | None}}`` for each coupling input *model* declares."""
-    info = {}
-    for ci_key, ci in (getattr(model, "coupling_inputs", None) or {}).items():
-        keys = getattr(ci, "keys", None)
-        info[ci_key] = {"dimension": getattr(ci, "dimension", 1) or 1, "keys": list(keys) if keys else None}
-    return info
+def coupling_input_reads(model, all_couplings) -> dict[str, tuple[str, int]]:
+    """For each coupling input of *model* a coupling feeds: the key the network state holds that coupling under, and the row of its output the input reads (`coupling_input_wiring`)."""
+    feeds, state_key = coupling_input_wiring(model, all_couplings)
+    return {name: (state_key(feed.coupling), feed.index) for name, feed in feeds.items()}
+
+
+def coupling_rows_read(model, all_couplings) -> dict[str, int]:
+    """How many rows of each coupling's output, by key, the coupling inputs of *model* read (`tvbo.semantics.coupling.wiring`)."""
+    read: dict[str, int] = {}
+    for feed in wiring(model, all_couplings or {}).values():
+        read[feed.coupling] = max(read.get(feed.coupling, 1), feed.index + 1)
+    return read
 
 
 def coupling_input_channels(model, all_couplings) -> dict[str, int]:
-    """The channel count the generated dynamics declares for each coupling input of *model* (its ``COUPLING_INPUTS``).
+    """The channels the generated dynamics declares under each key of ``state.coupling`` (its ``COUPLING_INPUTS``).
 
-    An input the network wires a coupling to (`resolve_coupling_input_map`) receives that coupling's ``N_OUTPUT_STATES``, one channel per mode under the mode fold, which tvboptim checks against the declaration when it builds the network; an input no coupling feeds receives zeros of its declared ``dimension``.
+    A coupling is held once, under its state key (`coupling_input_wiring`), with its ``N_OUTPUT_STATES`` channels, one per mode under the mode fold, which tvboptim checks against the declaration when it builds the network; an input no coupling feeds declares one channel of zeros under its own name.
     """
-    info = coupling_inputs_info(model)
-    channels = {name: ci["dimension"] for name, ci in info.items()}
     n_modes = get_mode_layout(model)[0]
-    wired, func_to_ci = resolve_coupling_input_map(model, all_couplings)
-    for ci_name, (func_name, coupling) in wired.items():
-        channels[ci_name] = resolve_coupling_spec(coupling, func_name, model, info, func_to_ci, n_modes)["n_output_states"]
+    rows_read = coupling_rows_read(model, all_couplings)
+    feeds, state_key = coupling_input_wiring(model, all_couplings)
+    channels: dict[str, int] = {}
+    for name in getattr(model, "coupling_inputs", None) or {}:
+        if name not in feeds:
+            channels[name] = 1
+            continue
+        key = feeds[name].coupling
+        if state_key(key) not in channels:
+            spec = resolve_coupling_spec(all_couplings[key], key, model, n_modes, rows_read[key])
+            channels[state_key(key)] = spec["n_output_states"]
     return channels
-
-
-def coupling_input_wiring(model: Any, couplings: Any) -> tuple[dict, Any]:
-    """Which coupling feeds each of *model*'s coupling inputs, and the key tvboptim's state holds each coupling under.
-
-    Returns ``(ci_coupling_map, state_key)``: the input → ``(coupling key, coupling)`` map of :func:`resolve_coupling_input_map`, and a function from a coupling's key to the name of the first input it feeds, which is how tvboptim keys ``state.coupling``. A coupling that feeds no input keeps its own key. Every template addressing a coupling on the state goes through this one resolution.
-    """
-    ci_coupling_map, first_input = resolve_coupling_input_map(model, couplings)
-    return ci_coupling_map, lambda key: first_input.get(key, key) if key else None
 
 
 def get_node_state_overrides(

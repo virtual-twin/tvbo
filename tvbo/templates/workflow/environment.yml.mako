@@ -2,7 +2,7 @@
 <%
     env_name = "{}-{}".format(plan.study_key, plan.experiment_key).replace(" ", "_")
 %>\
-# Conda environment for the ${plan.backend.name} kit — generated ${now}
+# Conda environment for the ${plan.backend.key} kit — generated ${now}
 name: ${env_name}
 channels:
   - conda-forge

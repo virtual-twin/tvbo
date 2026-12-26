@@ -4,7 +4,7 @@ The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend em
 
 The references are read from disk rather than rendered again, because the corpus test already holds a fresh render byte-identical to them; reading them keeps this module to parsing and comparing.
 
-A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
+A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a coupling input bound to another input's row as `differs`, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
 """
 
 from __future__ import annotations
@@ -107,6 +107,21 @@ def test_swapped_state_indices_are_reported():
 
 
 @pytest.mark.backend_core
+def test_a_coupling_input_bound_to_another_inputs_row_is_reported():
+    """MontbrioPazoRoxin's TVB class reads `c_r` from the row of `r` and `c_V` from the row of `V`, the rows its inputs name; with the two rows swapped `dV/dt`, which reads both, differs."""
+    model = MODEL_ROOT / "MontbrioPazoRoxin.yaml"
+    reference = _reference(_case_id(model, "tvb"))
+    assert "c_r = coupling[1, :]" in reference and "c_V = coupling[0, :]" in reference
+    swapped = reference.replace("c_r = coupling[1, :]", "c_r = coupling[0, :]").replace(
+        "c_V = coupling[0, :]", "c_V = coupling[1, :]"
+    )
+
+    verdicts = check_backend(_model(model), "tvb", code=swapped)
+
+    assert {verdict.name: verdict.status for verdict in verdicts} == {"V": DIFFERS, "r": EQUAL}
+
+
+@pytest.mark.backend_core
 def test_an_unknown_call_is_refused_rather_than_skipped():
     """A call the reader has no meaning for makes the whole output `unread`, and the verdict names it."""
     unknown = _altered("jax", "Delta / jnp.pi", "jnp.unknown(Delta)")
@@ -132,7 +147,7 @@ def test_an_input_the_code_fixes_is_fixed_in_the_specification_too():
 @pytest.mark.backend_core
 def test_a_coupling_input_the_code_drops_is_named_in_the_verdict():
     """An emitter that writes `c_glob = 0.0` instead of reading the coupling array says so in `dV/dt`'s verdict."""
-    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[0]", "c_glob = 0.0"))
+    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[1]", "c_glob = 0.0"))
 
     assert "the code fixes c_glob = 0" in v_verdict.detail
 

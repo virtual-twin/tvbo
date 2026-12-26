@@ -11,7 +11,7 @@
 <%
 import numpy as np
 
-from tvbo.codegen.pyrates import circuit_label, network_operator
+from tvbo.codegen.pyrates import circuit_label, joined, network_operator
 from tvbo.utils import network_couplings
 
 # Can be used with either:
@@ -39,21 +39,20 @@ def get_node_labels(network, n_nodes):
 operators = {}  # op_name -> Dynamics model (not dict anymore)
 nodes = {}
 edge_list = []
-channels = {}  # model name -> the (source variable, target variable) its nodes' edges join, None for an end it does not have
+channels = {}  # model name -> the variables its nodes send and those they receive on (`joined`)
 
 
 def add_operator(model_name, dyn):
-    """Declare the operator of the nodes running *dyn*, and the channel their edges join."""
+    """Declare the operator of the nodes running *dyn*, and the variables their edges join."""
     if model_name not in channels:
         operators[f"{model_name}_op"], channels[model_name] = network_operator(dyn, network)
 
 
 def add_edge(src, tgt, weight, delay):
-    """Join two nodes by the channel of their models."""
-    bare = ("x", "x")
-    sent, received = channels.get(nodes[src], bare), channels.get(nodes[tgt], bare)
-    if sent[0] and received[1]:
-        edge_list.append({'src': src, 'tgt': tgt, 'src_op': f"{nodes[src]}_op", 'tgt_op': f"{nodes[tgt]}_op", 'src_var': sent[0], 'tgt_var': received[1], 'weight': weight, 'delay': delay})
+    """Join two nodes by the variables of their models."""
+    bare = ({0: "x"}, {0: "x"})
+    for sent, received in joined(channels.get(nodes[src], bare)[0], channels.get(nodes[tgt], bare)[1]):
+        edge_list.append({'src': src, 'tgt': tgt, 'src_op': f"{nodes[src]}_op", 'tgt_op': f"{nodes[tgt]}_op", 'src_var': sent, 'tgt_var': received, 'weight': weight, 'delay': delay})
 
 
 def add_matrix_edges(labels, weights, delays):

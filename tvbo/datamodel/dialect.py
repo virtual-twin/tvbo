@@ -9,6 +9,7 @@ Every function here takes and returns plain data for ONE level of nesting. Recur
 
 from __future__ import annotations
 
+import copy
 import difflib
 import os
 import typing
@@ -583,7 +584,17 @@ def _fold_software_requirement(data: dict) -> None:
         data["role"] = "optional"
 
 
+def _fold_coupling_input(data: dict) -> None:
+    """Read the ``dimension: 1`` an older tvbo wrote on every coupling input, so its records and run sidecars still load, and refuse a wider ``dimension`` or ``keys``, which named the outputs of a coupling by index."""
+    keys, dimension = data.pop("keys", None), data.pop("dimension", None)
+    if keys or dimension not in (None, 1):
+        raise ValueError(
+            "CouplingInput.dimension and CouplingInput.keys were retired: declare one coupling input per output of the coupling, each naming its row with `state` or carrying the name of an entry of the coupling's `outsym`."
+        )
+
+
 SEMANTIC_FOLDS = {
+    "CouplingInput": _fold_coupling_input,
     "StateVariable": _fold_state_variable_domain,
     "Dynamics": _fold_dynamics,
     "Node": _fold_label_keyed_node,
@@ -619,6 +630,7 @@ RETIRED_SLOTS: dict[str, dict[str, str]] = {
     "TimeSeries": {
         "software_environment": "the sidecar of the container holding the data records the environment that generated it, as `provenance.environment`"
     },
+    "SimulationTool": {"codegen_format": "declare the backend under the tool's `backends`, keyed by the format's name"},
 }
 """Slots a class no longer has, each with where its meaning is written now. None maps one to one onto a slot of its own class, so a record that still carries one is refused at load rather than renamed or dropped."""
 
@@ -673,14 +685,23 @@ def wrap_lists(cls_name: str, data: dict) -> dict:
     return data
 
 
-def fold_slot(cls_name: str, slot: str, value):
-    """*value*, assigned to *cls_name*'s *slot* after construction, in the spelling construction would have given it: its unit canonical, its shortcut lifted, its members keyed, its terse distribution completed and its one bare member wrapped.
+def fill_defaults(cls_name: str, data: dict, slots) -> None:
+    """Give each of *slots* that *data* leaves out or states as null the default the schema declares for it (``SLOT_DEFAULTS``), in place; each record takes its own copy, since a default that is a mapping is folded in place by the dialect of its range."""
+    defaults = SLOT_DEFAULTS.get(cls_name, {})
+    for slot in slots:
+        if slot in defaults and data.get(slot) is None:
+            data[slot] = copy.deepcopy(defaults[slot])
 
-    Pydantic validates an assignment against the value assigned, not against the mapping the class's ``mode="before"`` validator returns, so what :func:`normalize` folds there never reaches the slot. The folds that read the one slot apply here. Those that need the whole record or the construction around it stay with :func:`normalize`: ``iri`` expansion, the defaults that fill after it, and the semantic folds, among them reading ``nodes`` as a mapping, whose label-keyed nodes only the network's construction gives ids.
+
+def fold_slot(cls_name: str, slot: str, value):
+    """*value*, assigned to *cls_name*'s *slot* after construction, in the spelling construction would have given it: a null replaced by the default the schema states for the slot, its unit canonical, its shortcut lifted, its members keyed, its terse distribution completed and its one bare member wrapped.
+
+    Pydantic validates an assignment against the value assigned, not against the mapping the class's ``mode="before"`` validator returns, so what :func:`normalize` folds there never reaches the slot. The folds that read the one slot apply here. Those that need the whole record or the construction around it stay with :func:`normalize`: ``iri`` expansion and the semantic folds, among them reading ``nodes`` as a mapping, whose label-keyed nodes only the network's construction gives ids.
     """
     from tvbo.utils.yaml_loader import _lift_one_distribution
 
     data = paths_as_text({slot: value})
+    fill_defaults(cls_name, data, (slot,))
     canonicalize_units(cls_name, data)
     lift_shortcuts(cls_name, data)
     key_members(cls_name, data)
@@ -694,7 +715,7 @@ def normalize(cls_name: str, data: dict) -> dict:
 
     Aliases fold and scalar shortcuts lift first, on the recipe here and on the curated record in :func:`curated_entry`, so the two meet at the same depth when merged: a recipe's ``parameters: {a: 2.0}`` overrides the curated ``a``'s value and keeps its definition and domain, where merging the bare scalar replaced the whole parameter. Folding precedes lifting so the shortcut pass sees every value under the name it looks for. Lifting first left ``BoundaryCondition(value="0")`` — the older spelling of ``equation`` — a bare string where the model wanted a mapping, and it raised. Keying comes last, once every member is a mapping that can carry a name.
 
-    Schema-declared defaults (``SLOT_DEFAULTS``, for slots whose class range ``ifabsent`` cannot serve) fill after the ``iri`` expansion, so a curated record's own value is never overridden by the default, and before construction, so the record carries the default the schema states.
+    Schema-declared defaults (``SLOT_DEFAULTS``, for slots whose class range ``ifabsent`` cannot serve) fill after the ``iri`` expansion (:func:`fill_defaults`), so a curated record's own value is never overridden by the default, and before construction, so the record carries the default the schema states.
 
     The semantic folds come after keying, so a fold reads each collection under the names the class will — a record spelling one as a list is not a different case to it. The terse ``distribution`` lift follows the domain fold, since a clamp folded out of ``boundaries`` can leave one behind for it to complete. The bare member of a list slot is wrapped last, once a mapping of members has been read as the list it abbreviates, so what is left as a mapping is the one member it spells.
 
@@ -711,9 +732,7 @@ def normalize(cls_name: str, data: dict) -> dict:
     canonicalize_units(cls_name, data)
     lift_shortcuts(cls_name, data)
     expand_iri(cls_name, data)
-    for slot, default in SLOT_DEFAULTS.get(cls_name, {}).items():
-        if data.get(slot) is None:
-            data[slot] = default
+    fill_defaults(cls_name, data, SLOT_DEFAULTS.get(cls_name, {}))
 
     key_members(cls_name, data)
 

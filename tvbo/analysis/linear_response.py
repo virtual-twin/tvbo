@@ -28,10 +28,36 @@ import sympy as sp
 
 
 def _coupling_split(model):
-    """``(network, local)``: the model's coupling-input names, split by whether the input is local (non-network)."""
-    cpl_inputs = dict(getattr(model, "coupling_inputs", {}) or {})
-    local = [c for c, ci in cpl_inputs.items() if getattr(ci, "local", False)]
-    return [c for c in cpl_inputs if c not in local], local
+    """``(network, local)``: the model's coupling-input names, split by whether the input is local (non-network, `is_local_coupling`)."""
+    from tvbo.templates.base.utils import get_coupling_terms
+
+    _, network, local = get_coupling_terms(model)
+    return network, local
+
+
+def _coupling_source(model) -> str:
+    """The state every network coupling input reads at the source, ``c_i = Σ_j W_ij s_j``: the one the input names, else the one the model transmits (`transmitted_states`); a model without network inputs reads none, and its first state stands in.
+
+    Raises:
+        ValueError: The model has network inputs and transmits no state: it flags none of several states ``coupling_variable``.
+        NotImplementedError: The model transmits several states into several network inputs, which its default coupling feeds one row each (`tvbo.semantics.coupling.wiring`), and the linear response reads one source state for every input.
+    """
+    from tvbo.semantics.coupling import transmitted_states
+    from tvbo.templates.base.utils import coupling_array_rows
+
+    transmitted = transmitted_states(model)
+    network = _coupling_split(model)[0]
+    if not network:
+        return next(iter(model.state_variables))
+    if not transmitted:
+        raise ValueError(
+            f"{model.name} flags none of its states {', '.join(model.state_variables)} `coupling_variable`, so the state its network coupling inputs {network} read at the source is not stated. Flag the transmitted state `coupling_variable: true`."
+        )
+    if len(transmitted) > 1 and len(network) > 1:
+        raise NotImplementedError(
+            f"{model.name} transmits {transmitted} into its network coupling inputs {network}, one state each, and the linear response reads one source state for every input."
+        )
+    return transmitted[coupling_array_rows(model)[network[0]]]
 
 
 def _parsed(model, group):
@@ -55,16 +81,12 @@ def _unfolded(model, expressions):
 
 
 def _dfun_symbols(model, inline_functions=False):
-    """Return (state_vars, state_syms, net_coupling_names, source_var, per-node f expressions).
+    """Return (state_vars, state_syms, net_coupling_names, per-node f expressions).
 
     ``f`` are the state-variable RHS through :func:`_unfolded` — so each ``f_k`` is expressed in state variables, network-coupling inputs, and parameters only, and, with *inline_functions*, with every call to a model function replaced by its body.
     """
     svs = list(model.state_variables)
     net_cpls, _ = _coupling_split(model)
-    source_var = next(
-        (n for n, sv in model.state_variables.items() if getattr(sv, "coupling_variable", False)),
-        svs[0],
-    )
     rhs = _parsed(model, "state-equations")
     f = _unfolded(model, {v: rhs[v] for v in svs})
     if inline_functions:
@@ -73,15 +95,15 @@ def _dfun_symbols(model, inline_functions=False):
 
         bodies = function_bodies(model)
         f = {v: inline(expr, bodies) for v, expr in f.items()} if bodies else f
-    return svs, [sp.Symbol(v) for v in svs], net_cpls, source_var, [f[v] for v in svs]
+    return svs, [sp.Symbol(v) for v in svs], net_cpls, [f[v] for v in svs]
 
 
 def jacobian_terms(model, inline_functions=False):
     """Symbolic per-node Jacobian terms of the metadata dfun.
 
-    Returns a dict with the symbolic ``Jloc`` (∂f/∂state, ``n_sv × n_sv``) and ``Jcpl`` (∂f/∂net-coupling, ``n_sv × n_cpl``) sympy matrices plus the symbol ordering needed to lower them (state vars, network coupling names, the coupling source variable). Backend-independent — a printer turns these into code. A model function stays a call, whose derivative SymPy leaves unevaluated, unless *inline_functions* differentiates its body instead.
+    Returns a dict with the symbolic ``Jloc`` (∂f/∂state, ``n_sv × n_sv``) and ``Jcpl`` (∂f/∂net-coupling, ``n_sv × n_cpl``) sympy matrices plus the symbol ordering needed to lower them (state vars, network coupling names). Backend-independent — a printer turns these into code. A model function stays a call, whose derivative SymPy leaves unevaluated, unless *inline_functions* differentiates its body instead.
     """
-    svs, state_syms, net_cpls, source_var, f = _dfun_symbols(model, inline_functions)
+    svs, state_syms, net_cpls, f = _dfun_symbols(model, inline_functions)
     cpl_syms = [sp.Symbol(c) for c in net_cpls]
     fmat = sp.Matrix(f)
     return {
@@ -89,7 +111,6 @@ def jacobian_terms(model, inline_functions=False):
         "state_syms": state_syms,
         "net_couplings": net_cpls,
         "coupling_syms": cpl_syms,
-        "source_var": source_var,
         "rhs": f,  # per-node RHS (derived-var chain unfolded, local coupling zeroed)
         "Jloc": fmat.jacobian(state_syms),
         "Jcpl": fmat.jacobian(cpl_syms) if cpl_syms else sp.zeros(len(svs), 0),
@@ -148,7 +169,7 @@ def linear_response_context(model):
     Returns the state / coupling / parameter layout — including which parameters are per-node (``pernode``: heterogeneous, gathered by node index) and the symbol set the printer must treat as plain symbols (``syms``) — plus the symbolic per-node RHS (``rhs``), local Jacobian (``Jloc``), coupling Jacobian (``Jcpl``) and the declared per-state noise amplitudes (``noise``, or ``None`` when the model declares none).
     """
     t = jacobian_terms(model)
-    svs, net_cpls, src = t["state_vars"], t["net_couplings"], t["source_var"]
+    svs, net_cpls, src = t["state_vars"], t["net_couplings"], _coupling_source(model)
     pnames = [p.name for p in model.parameters.values()]
     pernode = {p.name for p in model.parameters.values() if getattr(p, "heterogeneous", False)}
     return {
@@ -190,7 +211,7 @@ def network_jacobian(model, weights: Any, state: Any, params: dict) -> np.ndarra
         ``k·N .. (k+1)·N``), matching the network state layout used elsewhere.
     """
     t = jacobian_terms(model)
-    svs, net_cpls, src = t["state_vars"], t["net_couplings"], t["source_var"]
+    svs, net_cpls, src = t["state_vars"], t["net_couplings"], _coupling_source(model)
     n_sv = len(svs)
     W = np.asarray(weights, float)
     Y = np.asarray(state, float).reshape(n_sv, W.shape[0])

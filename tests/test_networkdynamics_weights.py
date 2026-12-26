@@ -381,11 +381,11 @@ def test_a_custom_edge_body_is_weighted_after_it_runs():
     assert "function BeamForce_obsf!(obsout, u, v_src, v_dst, (K, L, w,), t)" in code
 
 
-def test_a_multidimensional_coupling_is_weighted_and_post_applied_elementwise(tmp_path):
+def test_a_multidimensional_coupling_is_weighted_and_post_applied_per_input(tmp_path):
     spec = yaml.safe_load((DOCS / "diffusion_2d.yaml").read_text())
     code = SimulationExperiment.from_file(str(DOCS / "diffusion_2d.yaml")).render_code(format="networkdynamics")
     assert "    e_dst .= w .* (@. v_src .- v_dst)" in code
-    assert "    dx .= esum" in code
+    assert "    c_x = esum[1]\n    c_phi = esum[2]\n" in code
 
     coupling = spec["network"]["coupling"]["DiffusiveCoupling2D"]
     coupling["parameters"] = {"k": {"name": "k", "value": 0.5}}
@@ -393,7 +393,10 @@ def test_a_multidimensional_coupling_is_weighted_and_post_applied_elementwise(tm
     (tmp_path / "diffusion_2d.yaml").write_text(yaml.safe_dump(spec, sort_keys=False))
     code = SimulationExperiment.from_file(str(tmp_path / "diffusion_2d.yaml")).render_code(format="networkdynamics")
     assert "DiffusiveCoupling2D_post(gx, (k,)) = gx .* k" in code
-    assert "    dx .= DiffusiveCoupling2D_post.(esum, Ref((DiffusiveCoupling2D_k,)))" in code
+    assert (
+        "    c_x = DiffusiveCoupling2D_post(esum[1], (DiffusiveCoupling2D_k,))\n    c_phi = DiffusiveCoupling2D_post(esum[2], (DiffusiveCoupling2D_k,))\n"
+        in code
+    )
 
 
 # ── An event on one line runs on its declared direction and trips both ────
@@ -744,17 +747,17 @@ def test_the_identity_pre_expression_reads_the_declared_state_at_the_source():
 
 
 def test_a_name_no_vertex_output_carries_raises():
-    """``W`` is a state the coupling declares and the vertex does not output, since Generic2dOscillator transmits ``V`` alone; ``U_j`` names nothing."""
+    """``W`` is a state the coupling declares and the vertex does not output, since Generic2dOscillator transmits ``V`` alone, so its target value is out of an edge's reach; ``U_j`` names nothing."""
     unsent = {
         "Unsent": {
             "name": "Unsent",
             "delayed": False,
             "incoming_states": ["V"],
             "local_states": ["W"],
-            "pre_expression": {"rhs": "W_j - x_i"},
+            "pre_expression": {"rhs": "V_j - W_i"},
         }
     }
-    with pytest.raises(NotImplementedError, match="reads the state `W` at the source"):
+    with pytest.raises(NotImplementedError, match="reads the state `W` at the target"):
         _experiment(_probe_digraph_edges(coupling=unsent)).render_code(format="networkdynamics")
     unbound = {"Unbound": {"name": "Unbound", "delayed": False, "pre_expression": {"rhs": "U_j - x_i"}}}
     with pytest.raises(NotImplementedError, match="reads `U_j`, which is neither"):

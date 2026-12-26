@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import sympify
+from tvbo.semantics.coupling import sent_states, transmitted_states
 from tvbo.templates.base.utils import (
     collect_param_distributions,
     collect_sv_distributions,
@@ -227,59 +228,6 @@ def parameter_starts(experiment) -> list[ParameterStart]:
             kind = (TIME_KINDS if samples_over_time(distribution) else SPACE_KINDS)[owner_kind]
             found.append(ParameterStart(owner_kind, owner, name, kind, parameter))
     return found + event_draws_over_time(experiment)
-
-
-def refuse_draws_over_time(starts: list[ParameterStart], backend: str, lowered: tuple[str, ...]) -> None:
-    """Raise where *backend* would hold at one value for the whole run a start of *starts* drawn at every step (`per_step`) whose kind it does not list among *lowered*.
-
-    tvboptim lists a dynamics parameter (`StartKind.TIME`) and the one such parameter of a stimulus that is an equation of time (`StartKind.STIMULUS_TIME`); no backend lists a coupling parameter or any other event's. The message names what the backend does honour: `axis: space` where it lowers that kind's draw over space (`SPACE_KINDS`), a `value` everywhere, and tvboptim where it draws every held one.
-    """
-    held = [start for start in starts if start.per_step and start.kind not in lowered]
-    if not held:
-        return
-    over_space = {time: SPACE_KINDS[owner] for owner, time in TIME_KINDS.items()}
-    hint = (
-        "with `axis: space`, which this backend draws when it builds the network, or by `value`"
-        if all(over_space.get(start.kind) in lowered for start in held)
-        else "by `value`"
-    )
-    tvboptim = all(start.kind in (StartKind.TIME, StartKind.STIMULUS_TIME) for start in held) and StartKind.TIME not in lowered
-    raise NotImplementedError(
-        f"the {backend} backend sets these parameters once and never per step, so {', '.join(start.named for start in held)}, declared with `axis: time`, would hold one value for the whole run. "
-        f"Declare each {hint}{', or run the experiment on tvboptim, which draws it at every step' if tvboptim else ''}."
-    )
-
-
-def refuse_parameter_starts(experiment, backend: str, lowered: tuple[str, ...] = ()) -> None:
-    """Raise where *backend* would accept a parameter that declares its start and integrate one constant in its place.
-
-    A backend whose templates read a parameter's ``value`` alone runs a declared distribution at that value on every node and in every seed, and a parameter defined by an equation at whatever its fallback is, and still reports success; one that draws a start once per run gives every trial of an ensemble the same draw. *lowered* names the kinds of `ParameterStart` the backend does honour; every other one, a draw at every step first (`refuse_draws_over_time`), and a start drawn per trial where `StartKind.TRIAL` is not among them, is refused by name.
-    """
-    starts = parameter_starts(experiment)
-    refuse_draws_over_time(starts, backend, lowered)
-    dropped = [start.label for start in starts if start.kind not in lowered]
-    if dropped:
-        raise NotImplementedError(
-            f"the {backend} backend does not lower {'; '.join(dropped)}, so each would be integrated at one constant on every node and in every run. "
-            "Run the experiment on tvboptim, which draws a declared distribution and evaluates a parameter's equation when it builds the network, or declare the parameter by `value`."
-        )
-    once = [start.label for start in starts if start.per_trial and StartKind.TRIAL not in lowered]
-    if once:
-        raise NotImplementedError(
-            f"the {backend} backend draws a parameter start once per run, so {'; '.join(once)} would start every trial of an ensemble from one draw. "
-            "Declare `axis: space` to share the draw between the trials, or run the experiment on tvboptim, which draws it for each trial."
-        )
-
-
-def refuse_trial_network(experiment, backend: str, lowered: tuple[str, ...] = ()) -> None:
-    """Raise where *backend*, which builds one network per run, would run every trial of an ensemble on the one realisation of a network declared ``realisation: trial``; a backend honours it by listing `StartKind.TRIAL` in *lowered*, as it does for a parameter start drawn per trial."""
-    from tvbo.classes.network import realised_per_trial
-
-    if StartKind.TRIAL not in lowered and realised_per_trial(getattr(experiment, "network", None)):
-        raise NotImplementedError(
-            f"the {backend} backend builds one network per run, so `network.realisation: trial` would run every trial of an ensemble on one realisation. "
-            "Run the experiment on tvboptim, which builds the network for each trial, or drop `realisation: trial`."
-        )
 
 
 def node_declared_parameters(network) -> set[str]:
@@ -649,11 +597,17 @@ class BaseAdapter:
     def resolve_couplings(self) -> OrderedDict:
         """The network's couplings, keyed by the role each plays in it.
 
-        The one place a backend asks what couplings an experiment has, so that a template never derives it: a template that reads the model itself is a second answer to a question this class already answers, and the two drift. A backend needing them keyed differently overrides this and calls up — see ``TvboptimAdapter``. Each coupling carries its post-expression, the default one where it declares none (`Coupling.fill_post_expression`), also when it was put on the network after the experiment was built, and one with a parameter that neither its expressions nor the experiment's events read is refused (`Coupling.refuse_unread`).
+        A coupling that gathers nothing (`tvbo.semantics.coupling.gathers_nothing`) is left out: it sums nothing, so a backend emits no code for it and the inputs it would feed read zero. The one place a backend asks what couplings an experiment has, so that a template never derives it: a template that reads the model itself is a second answer to a question this class already answers, and the two drift. A backend needing them keyed differently overrides this and calls up — see ``TvboptimAdapter``. Each coupling carries its post-expression, the default one where it declares none (`Coupling.fill_post_expression`), also when it was put on the network after the experiment was built, and one with a parameter that neither its expressions nor the experiment's events read is refused (`Coupling.refuse_unread`).
         """
         from tvbo.behaviour.coupling import fill_network_couplings
+        from tvbo.semantics.coupling import gathers_nothing
 
-        return OrderedDict(fill_network_couplings(self.experiment))
+        model = getattr(self.experiment, "dynamics", None)
+        return OrderedDict(
+            (key, coupling)
+            for key, coupling in fill_network_couplings(self.experiment).items()
+            if not gathers_nothing(model, coupling)
+        )
 
     def get_default_coupling(self, all_couplings: OrderedDict | None = None):
         """The coupling a backend applies where an edge names none — the first declared."""
@@ -661,22 +615,32 @@ class BaseAdapter:
             all_couplings = self.resolve_couplings()
         return next(iter(all_couplings.values()), None)
 
+    def get_single_coupling(self, backend: str) -> dict:
+        """The one coupling the model's coupling inputs read (`tvbo.semantics.coupling.wiring`), the default one where none reads any, under its key in the network, for *backend*, which computes a single coupling; empty for a network without one.
+
+        Raises:
+            NotImplementedError: The inputs read more than one coupling of the network.
+        """
+        from tvbo.semantics.coupling import wiring
+
+        couplings = self.resolve_couplings()
+        feeds = wiring(getattr(self.experiment, "dynamics", None), couplings)
+        read = {feed.coupling: couplings[feed.coupling] for feed in feeds.values()}
+        if len(read) > 1:
+            fed = ", ".join(f"{name} reads {feed.coupling!r}" for name, feed in feeds.items())
+            raise NotImplementedError(
+                f"the {backend} backend computes one coupling per network, and the model's inputs read several: {fed}. Run the network on tvboptim or the python backend."
+            )
+        return read or dict(list(couplings.items())[:1])
+
     # ── Coupling dimension ───────────────────────────────────────────────
 
     @staticmethod
-    def get_coupling_vars(dynamics) -> list[str]:
-        """Get names of state variables marked as coupling variables."""
-        if not dynamics or not dynamics.state_variables:
-            return []
-        return [name for name, sv in dynamics.state_variables.items() if getattr(sv, "coupling_variable", False)]
-
-    @staticmethod
-    def get_outdim(dynamics) -> int:
-        """Coupling output dimension: number of coupling variables, or n_sv."""
+    def get_outdim(dynamics, coupling=None) -> int:
+        """Coupling output dimension: the number of states *coupling* transmits (`sent_states`)."""
         if not dynamics or not dynamics.state_variables:
             return 1
-        cvars = BaseAdapter.get_coupling_vars(dynamics)
-        return len(cvars) if cvars else len(dynamics.state_variables)
+        return len(sent_states(dynamics, coupling))
 
     @staticmethod
     def get_outsym_names(dynamics, outdim: int, coupling=None) -> list[str]:
@@ -689,7 +653,7 @@ class BaseAdapter:
             return list(coupling.outsym)
         if outdim == 1:
             return ["coupling"]
-        cvars = BaseAdapter.get_coupling_vars(dynamics)
+        cvars = transmitted_states(dynamics, coupling)
         if cvars:
             return [f"flow_{v}" for v in cvars]
         return [f"flow_{name}" for name in list(dynamics.state_variables.keys())[:outdim]]
@@ -983,8 +947,8 @@ class BaseAdapter:
         all_couplings = self.resolve_couplings()
         coupling = self.get_default_coupling(all_couplings)
 
-        coupling_vars = self.get_coupling_vars(model)
-        outdim = self.get_outdim(model)
+        coupling_vars = transmitted_states(model, coupling)
+        outdim = self.get_outdim(model, coupling)
         outsym_names = self.get_outsym_names(model, outdim, coupling)
 
         network_info = self.get_network_info()

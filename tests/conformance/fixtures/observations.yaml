@@ -1,0 +1,26 @@
+label: one decaying node, subsampled and averaged over two steps
+dynamics:
+  name: Decay
+  parameters:
+    a: {value: 1.0}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x"}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.5
+execution:
+  random_seed: 0
+  precision: float64
+observations:
+  every_other:
+    iri: tvbo:observation_models/subsample
+    source: [x]
+    period: 0.25
+  averaged:
+    iri: tvbo:observation_models/temporal_average_tvboptim
+    source: [x]
+    period: 0.25

@@ -299,7 +299,7 @@ def _experiment(**planted):
     return SimulationExperiment.from_dict({"label": "p", **declared, **collections})
 
 
-CODE_FORMATS = [f.key for f in registry.list_formats() if f.renderer and f.parameter_starts is not None]
+CODE_FORMATS = [f.key for f in registry.list_formats() if f.renderer and f.integrates]
 
 
 @pytest.mark.parametrize("place", ["value", "bound", "state_bound", "coupling", "name", "method"])

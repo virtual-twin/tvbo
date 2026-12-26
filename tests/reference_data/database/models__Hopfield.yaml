@@ -61,13 +61,13 @@ references:
 - Hopfield1984
 - Hopfield1982
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
-    dimension: 1
+  c_x:
+    name: c_x
+    state: x
     local: false
-  c_glob1:
-    name: c_glob1
-    dimension: 1
+  c_theta:
+    name: c_theta
+    state: theta
     local: false
 state_variables:
   theta:
@@ -80,7 +80,7 @@ state_variables:
     description: Slow state variable at node i
     equation:
       lhs: Derivative(theta, t)
-      rhs: Piecewise(((c_glob1 - theta)/tauT, dynamic > 0), ((c_glob0 - x)/taux, True))
+      rhs: Piecewise(((c_theta - theta)/tauT, dynamic > 0), ((c_x - x)/taux, True))
       latex: false
     record: true
     variable_of_interest: true
@@ -97,7 +97,7 @@ state_variables:
       log_scale: false
     equation:
       lhs: Derivative(x, t)
-      rhs: (c_glob0 - x)/taux
+      rhs: (c_x - x)/taux
       latex: false
     record: true
     variable_of_interest: true

@@ -3596,7 +3596,7 @@ class NeuroMLAdapter(BaseAdapter):
 
         Raises:
             ValueError: If *backend* is not a supported name.
-            NotImplementedError: If jNeuroML does not integrate by the experiment's method (`tvbo.run.backends.refuse_unoffered_method`), which the LEMS file tvbo writes does not name.
+            NotImplementedError: If jNeuroML does not integrate by the experiment's method (`tvbo.semantics.refuse_unoffered_method`), which the LEMS file tvbo writes does not name.
             RuntimeError: If the downstream simulator fails.
         """
         import tempfile
@@ -3606,7 +3606,7 @@ class NeuroMLAdapter(BaseAdapter):
         import xarray as xr
 
         from tvbo.data.types import ExperimentResult, SimulationResult
-        from tvbo.run.backends import refuse_unoffered_method
+        from tvbo.semantics import refuse_unoffered_method
 
         backend = backend.lower()
         if backend not in self._BACKENDS:

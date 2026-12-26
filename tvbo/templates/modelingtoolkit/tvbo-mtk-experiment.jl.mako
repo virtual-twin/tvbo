@@ -96,10 +96,6 @@ def _expand_func_calls(code):
 juliacode_raw = make_renderer(model, fmt='mtk')
 juliacode = lambda expr: _expand_func_calls(juliacode_raw(expr))
 
-# Output variables: those marked coupling_variable=true
-coupling_vars = [name for name, sv in model.state_variables.items()
-                 if getattr(sv, 'coupling_variable', False)]
-
 # Detect higher-order ODEs: equation_order > 1
 higher_order_svs = {}
 for sv_name, sv in model.state_variables.items():

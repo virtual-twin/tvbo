@@ -112,8 +112,7 @@ dynamics:
     # --- COUPLING INPUTS ---
     # Key must match network.coupling key (which becomes class name)
   coupling_inputs:
-    DelayedSigmoidalJansenRit:
-      dimension: 1
+    DelayedSigmoidalJansenRit: {}
 
 # --------------------------------------------------------
 # NETWORK

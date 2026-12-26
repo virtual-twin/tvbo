@@ -142,12 +142,10 @@ coupling_inputs:
   instant:
     name: instant
     description: Instantaneous network coupling input
-    dimension: 1
     local: false
   delayed:
     name: delayed
     description: Delayed network coupling input
-    dimension: 1
     local: false
 state_variables:
   S:

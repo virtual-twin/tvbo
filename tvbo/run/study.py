@@ -19,8 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from tvbo.classes.software import Backend
 from tvbo.datamodel.dialect import slot_record, state_nulls
-from tvbo.run.backends import effective_backend, resolve_backend
+from tvbo.run.backends import effective_backend
 from tvbo.run.workflow import declared_requirements, dynamics_parameter, extract_axes, is_per_node, unmet_requirements
 from tvbo.utils import keyed_items
 
@@ -604,33 +605,23 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
 
 
 def set_slot(chain: list, segs: list[str], value) -> None:
-    """Set *value* at the last of *segs* on ``chain[-1]``, what the segments before it name from ``chain[0]``: an entry of a keyed collection a record declares as the entry a recipe declaring the value there holds (:func:`keyed_entry`), by assigning the collection anew on that record, ``chain[-2]``, so the datamodel builds the entry, named by its key, and validates it as a recipe's does; a slot of a record by assignment, one set to none over a value stated as null (:func:`tvbo.datamodel.dialect.state_nulls`); a key of any other mapping by item. Every coupling the value set is or holds, a whole network's and a network's ``coupling`` collection's included, is filled from the function it names as a loaded recipe's is (:meth:`tvbo.behaviour.coupling.CouplingBehaviour.filled`)."""
-    from tvbo.datamodel import Coupling, Network
-    from tvbo.utils import network_couplings
-
+    """Set *value* at the last of *segs* on ``chain[-1]``, what the segments before it name from ``chain[0]``: an entry of a keyed collection a record declares as the entry a recipe declaring the value there holds (:func:`keyed_entry`), by assigning the collection anew on that record, ``chain[-2]``, so the datamodel builds the entry, named by its key, and validates it as a recipe's does; a slot of a record by assignment, one set to none over a value stated as null (:func:`tvbo.datamodel.dialect.state_nulls`); a key of any other mapping by item."""
     cur, leaf = chain[-1], segs[-1]
     if isinstance(cur, dict) and len(chain) > 1 and segs[-2] in getattr(type(chain[-2]), "model_fields", {}):
         owner, collection = chain[-2], segs[-2]
         setattr(owner, collection, {**cur, leaf: keyed_entry(owner, collection, leaf, value)})
-        held = getattr(owner, collection)[leaf]
     elif isinstance(cur, dict):
-        cur[leaf] = held = value
+        cur[leaf] = value
     elif hasattr(cur, leaf):
         before = getattr(cur, leaf)
         setattr(cur, leaf, value)
-        held = getattr(cur, leaf)
         if value is None and before is not None and leaf in getattr(type(cur), "model_fields", {}):
             state_nulls(cur, {leaf})
     else:
         try:
-            cur[leaf] = held = value
+            cur[leaf] = value
         except Exception:
             setattr(cur, leaf, value)
-            held = value
-    couplings = network_couplings(held) if isinstance(held, Network) else held if isinstance(held, dict) else {leaf: held}
-    for coupling in couplings.values():
-        if isinstance(coupling, Coupling):
-            coupling.filled()
 
 
 def keyed_entry(owner, collection: str, key: str, value):
@@ -964,8 +955,7 @@ def _set_axis_parameter(experiment, parameter: str, value) -> None:
         holder = slot_step(holder, segment)
         if holder is None:
             raise StudyRunError(f"{where}: the experiment declares no {segment}")
-    parameters = getattr(holder, "parameters", None) or {}
-    entry = parameters.get(leaf)
+    entry = (slot_step(holder, "parameters") or {}).get(leaf)
     if entry is None:
         raise StudyRunError(f"{where}: {getattr(holder, 'name', None) or '.'.join(path)!r} has no parameter {leaf!r}")
     entry.value = value
@@ -1125,19 +1115,12 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
         _exec_one(experiment, backend, out_dir, options, prov_ctx)
         return
     option = "--shard" if shard is not None else "--limit"
-    # Sliceable in-process only where the backend vectorises every swept axis (BackendSpec.can_vectorize).
-    try:
-        capabilities = resolve_backend(backend)
-    except ValueError:
-        capabilities = None
+    # Sliceable in-process only where the backend vectorises every swept axis (Backend.can_vectorize).
+    capabilities = Backend.find(backend)
     fanned = [ax for ax in axes if capabilities is None or not capabilities.can_vectorize(ax.kind)]
     if fanned:
         names = ", ".join(f"{ax.parameter} ({ax.kind})" for ax in fanned)
-        why = (
-            "does not vectorise"
-            if capabilities is not None
-            else "is not in the backend capability registry, so it vectorises none of"
-        )
+        why = "does not vectorise" if capabilities is not None else "is declared by no tool record, so it vectorises none of"
         raise StudyRunError(
             f"{option} slices a sweep in the backend's vectorised batch, but backend {backend!r} {why}: {names}. Emit the kit with snakemake/nextflow (which fan these axes into per-cell tasks), or use a backend that vectorises them (e.g. tvboptim)."
         )
@@ -1257,7 +1240,7 @@ def _exec_one(
         else:
             logger.info(f"--limit {limit}: ran {ran} of {total} sweep cells, an evenly strided sample")
             if ran < total:
-                experiment._active_split = 0  # a sample is named as slice 0 of its sweep, never as the whole sweep
+                result.source._active_split = 0  # the saved record names a sample slice 0 of its sweep, not the whole
     out_dir.mkdir(parents=True, exist_ok=True)
     if hasattr(result, "save"):
         saved = result.save(str(out_dir), compress=options.compress, record_only=options.record_only)

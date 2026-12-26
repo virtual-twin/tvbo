@@ -1,0 +1,24 @@
+label: 256 uncoupled Ornstein-Uhlenbeck nodes, the noise declared on the state variable
+dynamics:
+  name: Decay
+  parameters:
+    a: {value: 1.0}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x"}
+      noise:
+        additive: true
+        seed: 7
+        parameters:
+          sigma: {value: 0.5}
+network:
+  number_of_nodes: 256
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 256.0
+  transient_time: 8.0
+execution:
+  random_seed: 0
+  precision: float64

@@ -64,7 +64,7 @@ def _render(tmp_path, domain_line):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     experiment_code = exp.render_code("tvboptim")
     solver_code = templates.lookup.get_template("tvboptim/tvbo-tvboptim-solver.py.mako").render(experiment=exp)
     return experiment_code, solver_code

@@ -7,7 +7,7 @@ Each renderer is a thin closure ``(experiment, **kwargs) -> str``. Heavy adapter
 
 from __future__ import annotations
 
-from .registry import ExportFormat, StartKind, register
+from .registry import ExportFormat, register
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
@@ -49,7 +49,7 @@ def _render_pdf(exp, **kw) -> str:
 # Code generation (delegates to existing render_code branches via templates)
 
 
-def _codegen_context(exp, **kw) -> dict:
+def _codegen_context(exp, backend: str, **kw) -> dict:
     """The model and coupling every code template renders, resolved once by the adapter.
 
     ``BaseAdapter`` reads ``network.coupling`` — where a coupling is declared — and names the default. A template deriving its own is a second answer to a question the adapter already answers, and the two drift.
@@ -61,7 +61,6 @@ def _codegen_context(exp, **kw) -> dict:
 
     integration = getattr(exp, "integration", None)
     if integration is not None:
-        integration.enrich()
         if getattr(integration, "update_expression", None) is None:
             canonical = integration_method(integration.method, strict=False)
             raise ValueError(
@@ -72,7 +71,8 @@ def _codegen_context(exp, **kw) -> dict:
 
     adapter = BaseAdapter(exp)
     kw.setdefault("model", exp.dynamics)
-    kw.setdefault("coupling", adapter.get_default_coupling())
+    kw["couplings"] = adapter.get_single_coupling(backend)
+    kw["coupling"] = next(iter(kw["couplings"].values()), None)
     # The settle plan, resolved once: which window to integrate and which leading part of it is not measurement. A template computing `transient_time + duration` for itself is a second answer to a question the adapter already answers, and that is how TVB and tvboptim came to disagree about what `duration` means.
     kw.setdefault("settle", adapter.get_integration_info())
     return kw
@@ -104,7 +104,7 @@ def _render_tvb(exp, **kw):
             "per_stage, or declare per_step."
         )
     template = templates.lookup.get_template("tvbo-tvb-SimulationExperiment.py.mako")
-    return template.render(experiment=exp, **_codegen_context(exp, **kw))
+    return template.render(experiment=exp, **_codegen_context(exp, "tvb", **kw))
 
 
 def _render_jax(exp, **kw):
@@ -124,7 +124,7 @@ def _render_jax(exp, **kw):
             for name, obs in keyed_items(getattr(exp, "observations", None), "observations")
         },
     )
-    context = _codegen_context(exp, **kw)
+    context = _codegen_context(exp, "jax", **kw)
     per_stage = _coupling_evaluation(exp) == "per_stage"
     coupling = context["coupling"]
     if per_stage and coupling is not None and coupling.delayed and exp.horizon > 1:
@@ -228,10 +228,12 @@ def _render_brian2(exp, **kw):
 
 
 def _render_rateml_python(exp, **kw):
+    from tvbo.adapters.base import BaseAdapter
     from tvbo.classes.experiment import templates
 
     template = templates.lookup.get_template("rateml/tvbo-rateml-python.py.mako")
-    return template.render(model=exp.dynamics, experiment=exp, **kw)
+    couplings = BaseAdapter(exp).get_single_coupling("rateml")
+    return template.render(model=exp.dynamics, experiment=exp, couplings=couplings, **kw)
 
 
 def _render_rateml_cuda(exp, **kw):
@@ -269,7 +271,7 @@ _BUILTINS = [
         _render_yaml,
         aliases=("tvbo", "tvbo-yaml"),
         supports_with_data=True,
-        parameter_starts=None,
+        integrates=False,
     ),
     # No language: `to_yaml(filepath=...)` writes the file, so normalising would diverge.
     ExportFormat("pyrates-yaml", "PyRates YAML", ".yaml", "application/yaml", _render_pyrates_yaml, aliases=("pyrates_yaml",)),
@@ -284,7 +286,7 @@ _BUILTINS = [
         importer=_import_openminds,
         writes_file=True,
         options=("results",),
-        parameter_starts=None,
+        integrates=False,
     ),
     # reports
     ExportFormat(
@@ -294,9 +296,9 @@ _BUILTINS = [
         "text/markdown",
         _render_markdown,
         aliases=("md", "report"),
-        parameter_starts=None,
+        integrates=False,
     ),
-    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, writes_file=True, parameter_starts=None),
+    ExportFormat("pdf", "PDF report", ".pdf", "application/pdf", _render_pdf, writes_file=True, integrates=False),
     # standards
     ExportFormat(
         "neuroml",
@@ -306,8 +308,6 @@ _BUILTINS = [
         _render_neuroml,
         aliases=("nml",),
         language="xml",
-        events="integrated",
-        model_events=True,
         noise="none",
         states_method=False,
     ),
@@ -318,23 +318,11 @@ _BUILTINS = [
         "application/xml",
         _render_lems,
         language="xml",
-        events="integrated",
-        model_events=True,
         noise="none",
         states_method=False,
     ),
     # code: python
-    ExportFormat(
-        "tvb",
-        "TVB Python",
-        ".py",
-        "text/x-python",
-        _render_tvb,
-        language="python",
-        events="integrated",
-        timing=True,
-        noise="per_state",
-    ),
+    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", noise="per_state"),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
@@ -343,10 +331,6 @@ _BUILTINS = [
         _render_tvboptim,
         aliases=("tvb-optim",),
         language="python",
-        parameter_starts=tuple(k for k in StartKind if k not in (StartKind.COUPLING_TIME, StartKind.EVENT_TIME)),
-        events="integrated",
-        model_events=True,
-        timing=True,
         noise="shared",
     ),
     ExportFormat(
@@ -357,8 +341,6 @@ _BUILTINS = [
         _render_jax,
         aliases=("autodiff",),
         language="python",
-        events="integrated",
-        model_events=True,
         noise="per_state",
     ),
     ExportFormat(
@@ -369,7 +351,6 @@ _BUILTINS = [
         _render_pde,
         aliases=("pde-fem", "pde-python"),
         language="python",
-        events="integrated",
     ),
     ExportFormat(
         "brian2",
@@ -379,8 +360,6 @@ _BUILTINS = [
         _render_brian2,
         aliases=("brian",),
         language="python",
-        events="integrated",
-        model_events=True,
         noise="own",
     ),
     # code: julia
@@ -402,8 +381,6 @@ _BUILTINS = [
         _render_networkdynamics,
         aliases=("nd", "networkdynamics.jl"),
         language="julia",
-        parameter_starts=(StartKind.NODE,),
-        events="integrated",
         noise="per_state",
     ),
     ExportFormat(
@@ -424,7 +401,6 @@ _BUILTINS = [
         _render_bifurcationkit,
         aliases=("bifurcationkit.jl", "bifurcation", "bifurcation-julia"),
         language="julia",
-        events="continuation",
     ),
     ExportFormat(
         "pyrates-bifurcation",
@@ -434,7 +410,6 @@ _BUILTINS = [
         _render_pyrates_bifurcation,
         aliases=("pyrates-bif", "pycobi", "bifurcation-pyrates"),
         language="python",
-        events="continuation",
     ),
     ExportFormat(
         "numcont",
@@ -443,7 +418,6 @@ _BUILTINS = [
         "text/x-fortran",
         _render_numcont,
         aliases=("auto", "auto-07p", "auto07p", "bifurcation-auto7p", "bifurcation-numcont"),
-        events="continuation",
     ),
     # code: rateml
     ExportFormat(

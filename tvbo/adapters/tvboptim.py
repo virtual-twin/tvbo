@@ -20,12 +20,11 @@ from tvbo.adapters.base import (
     post_step_resets,
     refuse_model_events,
     refuse_observations,
-    refuse_parameter_starts,
-    refuse_trial_network,
     require_edge_attributes,
     run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
+from tvbo.semantics.coupling import wiring
 from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
@@ -317,35 +316,15 @@ def to_tvboptim(
     else:
         dyn_obj = None
 
-    # CouplingInput.source remaps function keys to CI keys, then name matching, then position.
+    # Each coupling input takes the coupling `tvbo.semantics.coupling.wiring` feeds it; dynamics passed in ready-made take the couplings as keyed, or the one coupling at their one input.
     if coupling is None and network_couplings(network):
-        coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in network_couplings(network).items()}
-        if dynamics is not None and hasattr(dynamics, "COUPLING_INPUTS"):
-            ci_keys = set(dynamics.COUPLING_INPUTS.keys())
-            func_keys = list(coup_dict.keys())
-
-            # Build func_name → ci_name mapping from source attribute
-            remap = {}
-            if dyn_obj is not None and hasattr(dyn_obj, "coupling_inputs") and dyn_obj.coupling_inputs:
-                for ci_name, ci_obj in dyn_obj.coupling_inputs.items():
-                    src = getattr(ci_obj, "source", None)
-                    if src and src in coup_dict:
-                        remap[src] = ci_name
-
-            if remap:
-                # Apply explicit source remapping
-                coupling = {}
-                for fk, fv in coup_dict.items():
-                    ci_name = remap.get(fk, fk)
-                    coupling[ci_name] = fv
-            elif set(func_keys) <= ci_keys:
-                # Names already match COUPLING_INPUTS
-                coupling = coup_dict
-            else:
-                # Positional fallback
-                coupling = list(coup_dict.values())
-        else:
-            coupling = coup_dict
+        couplings = network_couplings(network)
+        coup_dict = {key: coup_obj.execute("tvboptim") for key, coup_obj in couplings.items()}
+        inputs = getattr(dynamics, "COUPLING_INPUTS", None) or {}
+        fed = {name: feed.coupling for name, feed in wiring(dyn_obj, couplings).items()}
+        if dyn_obj is None and len(inputs) == len(couplings) == 1:
+            fed = dict(zip(inputs, couplings, strict=True))
+        coupling = {name: coup_dict[key] for name, key in fed.items()} or coup_dict
 
     if dynamics is None or coupling is None:
         raise ValueError(
@@ -699,11 +678,13 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     """
     from tvboptim.experimental.network_dynamics import prepare
 
+    from tvbo.classes.software import Backend
     from tvbo.data.types import ExperimentResult, SimulationResult
+    from tvbo.export.registry import StartKind
+    from tvbo.semantics import refuse_unsupported
 
     refuse_observations(experiment, "heterogeneous tvboptim")
-    refuse_parameter_starts(experiment, "heterogeneous tvboptim")
-    refuse_trial_network(experiment, "heterogeneous tvboptim")
+    refuse_unsupported(experiment, "heterogeneous tvboptim", supports=set(Backend.of("tvboptim").supports) - set(StartKind))
     adapter = TvboptimAdapter(experiment)
     network = experiment.network
     lib = dynamics_lib if dynamics_lib is not None else adapter.build_dynamics_dict()

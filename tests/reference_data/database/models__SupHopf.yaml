@@ -41,17 +41,16 @@ derived_variables:
       latex: false
     record: false
 coupling_inputs:
-  c_glob0:
-    name: c_glob0
-    dimension: 1
+  c_x:
+    name: c_x
+    state: x
     local: false
-  c_glob1:
-    name: c_glob1
-    dimension: 1
+  c_y:
+    name: c_y
+    state: y
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   x:
@@ -64,7 +63,7 @@ state_variables:
     description: First state-variable of the Supercritical Hopf model
     equation:
       lhs: Derivative(x, t)
-      rhs: c_glob0 + lc_0 - omega*y + x*(a - x**2 - y**2)
+      rhs: c_x + lc_0 - omega*y + x*(a - x**2 - y**2)
       latex: false
     record: true
     variable_of_interest: true
@@ -82,7 +81,7 @@ state_variables:
     description: Second state-variable of the Supercritical Hopf model
     equation:
       lhs: Derivative(y, t)
-      rhs: c_glob1 + omega*x + y*(a - x**2 - y**2)
+      rhs: c_y + omega*x + y*(a - x**2 - y**2)
       latex: false
     record: true
     variable_of_interest: true

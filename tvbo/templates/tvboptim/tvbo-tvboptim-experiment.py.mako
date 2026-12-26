@@ -133,20 +133,6 @@ state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, as finite clamped bounds wrap it in BoundedSolver.
 noise_cov = get_noise_covariance(model, experiment)
 
-# Build coupling_inputs dict from model.coupling_inputs
-coupling_inputs_dict = {}
-coupling_keys = {}  # ci_name -> list of key names
-
-if model.coupling_inputs:
-    for ci_name, ci in model.coupling_inputs.items():
-        coupling_inputs_dict[ci_name] = ci.dimension or 1
-        if ci.keys:
-            coupling_keys[ci_name] = list(ci.keys)
-
-# First coupling input key (for parameter access) - None for uncoupled models
-first_coupling_key = list(coupling_inputs_dict.keys())[0] if coupling_inputs_dict else None
-has_coupling = bool(coupling_inputs_dict)
-
 # Resolved by TvboptimAdapter.resolve_couplings, in Python — see tvbo/adapters/tvboptim.py.
 all_couplings = context['all_couplings']
 
@@ -157,7 +143,7 @@ external_input_parameters = {str(ev.name): {'amplitude', 'trial', *map(str, ev.p
 external_input_keys = set(external_input_parameters)
 
 # Which coupling feeds each coupling input (local terms dropped), and the coupling-input key tvboptim's state holds a coupling under.
-ci_coupling_map, _to_ci_key = coupling_input_wiring(model, all_couplings)
+coupling_feeds, _to_ci_key = coupling_input_wiring(model, all_couplings)
 # The shared dotted-reference resolver, bound to this experiment's couplings and external inputs.
 _parameter_keypath = lambda ref: parameter_keypath(ref, couplings=all_couplings, coupling_key=_to_ci_key, external=external_input_keys)
 # Each fitted parameter's state keypath to the axes it is fitted on, which label what the result container stores of it.
@@ -379,7 +365,7 @@ for sv_name, sv in model.state_variables.items():
 parameter_start_groups = resolve_parameter_starts(
     experiment, random_seed,
     couplings=all_couplings,
-    coupling_inputs={_fn: [_ci for _ci, (_f, _o) in ci_coupling_map.items() if _f == _fn] for _fn in all_couplings},
+    coupling_inputs={_fn: [_ci for _ci, _feed in coupling_feeds.items() if _feed.coupling == _fn] for _fn in all_couplings},
 )
 parameter_start_names = {(_g['owner_kind'], _g['owner'] if _g['owner_kind'] == 'coupling' else None): set(_g['names']) for _g in parameter_start_groups}
 dyn_start_names = parameter_start_names.get(('dynamics', None), set())
@@ -1752,10 +1738,10 @@ def create_network(
         _${coupling_key}_params.update(coupling_params['${coupling_key}'])
     % endfor
 
-    ## Assign coupling instances keyed by coupling_input name (tvboptim requirement)
-    % for ci_name, (func_name, _ci_obj) in ci_coupling_map.items():
+    ## One instance per coupling under its state key; each input the coupling feeds reads its row of it.
+    % for func_name in dict.fromkeys(_feed.coupling for _feed in coupling_feeds.values()):
 <%  c_class_name = func_name.replace(' ', '').replace('-', '') %>\
-    coupling_dict['${ci_name}'] = ${c_class_name}(**dict(_${func_name}_params))
+    coupling_dict['${_to_ci_key(func_name)}'] = ${c_class_name}(**dict(_${func_name}_params))
     % endfor
     _DELAY_LINES.update({_k: (list(getattr(_c, "SOURCE_STATE_NAMES", None) or _c.INCOMING_STATE_NAMES), _c.buffer_strategy) for _k, _c in coupling_dict.items() if isinstance(_c, DelayedCoupling)})
 

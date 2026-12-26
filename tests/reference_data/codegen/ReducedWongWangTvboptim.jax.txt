@@ -14,7 +14,7 @@ def dfun(current_state, t, cX, _p):
 
     # Coupling
     instant = cX[0]
-    delayed = cX[1]
+    delayed = cX[0]
 
     # State variables
     S = current_state[0]

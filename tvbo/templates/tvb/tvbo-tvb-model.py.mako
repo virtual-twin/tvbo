@@ -4,7 +4,7 @@
 <%
 import numpy as np
 from tvbo.codegen.templater import time_dependent_equations
-from tvbo.templates.base.utils import docstring_text, gathered_state_indices, get_func_name, is_local_coupling, referenced_parameters
+from tvbo.templates.base.utils import coupling_array_rows, docstring_text, gathered_state_indices, get_func_name, is_local_coupling, referenced_parameters
 from tvbo.templates.tvboptim.utils import get_mode_layout, get_recorded_variable_names, state_only_dependencies, state_only_derived_var_names
 if 'experiment' in context.keys():
     model = context['experiment'].dynamics
@@ -22,6 +22,7 @@ render_cse = (lambda obj: model.render_equation_cse(obj, format='numpy')) if get
 global_coupling_inputs = {k: v for k, v in model.coupling_inputs.items() if not is_local_coupling(k, v)}
 local_coupling_inputs = {k: v for k, v in model.coupling_inputs.items() if k not in global_coupling_inputs}
 has_local_coupling = bool(local_coupling_inputs)
+coupling_rows = coupling_array_rows(model, context.get("couplings"))
 
 # TVB's dfun takes no time argument, so a `t` term would emit an unbound name.
 _time_dependent = time_dependent_equations(model)
@@ -231,7 +232,7 @@ ${indented_fndef}
 ## Coupling Terms
         # Coupling Terms (from coupling array)
 % for cterm in global_coupling_inputs:
-        ${cterm} = coupling[${list(global_coupling_inputs).index(cterm)}, :]
+        ${cterm} = ${f'coupling[{coupling_rows[cterm]}, :]' if cterm in coupling_rows else '0.0'}
 % endfor
 
 ## Derived Variables

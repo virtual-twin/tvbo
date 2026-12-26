@@ -1,23 +1,17 @@
-"""What a backend performs, provides and steps by is stated once in the ontology and once in the table a run reads, and a run by a method the backend does not offer stops."""
+"""A backend's record states the methods it steps by, and a run by a method it does not offer stops."""
 
 from __future__ import annotations
 
-import pathlib
-
 import numpy as np
 import pytest
-from rdflib import Graph, Namespace
-from rdflib.namespace import RDF, RDFS
 
 from tvbo import SimulationExperiment
 from tvbo.adapters.tvboptim import SOLVER_MAP
+from tvbo.classes.software import Backend
 from tvbo.datamodel import Exploration
-from tvbo.run.backends import BACKENDS, refuse_unoffered_method
 from tvbo.run.workflow import plan
+from tvbo.semantics import refuse_unoffered_method
 from tvbo.utils import INTEGRATION_METHODS
-
-TVBO = Namespace("https://w3id.org/tvbo/")
-AXIOMS_PATH = pathlib.Path(__file__).resolve().parents[1] / "ontology" / "tvb-o-axioms.ttl"
 
 
 def _decay(method=None, **scheme) -> SimulationExperiment:
@@ -27,26 +21,12 @@ def _decay(method=None, **scheme) -> SimulationExperiment:
     return SimulationExperiment(dynamics=model, integration=integration)
 
 
-@pytest.mark.parametrize(
-    "predicate, field", [("supportsTask", "tasks"), ("providesCapability", "capabilities"), ("integratesBy", "methods")]
-)
-def test_the_table_states_what_the_ontology_does(predicate, field):
-    axioms = Graph().parse(AXIOMS_PATH, format="turtle")
-    stated = {
-        str(axioms.value(backend, RDFS.label)): {
-            str(value).rsplit("/", 1)[1] for value in axioms.objects(backend, TVBO[predicate])
-        }
-        for backend in axioms.subjects(RDF.type, TVBO.Backend)
-    }
-    assert stated == {spec.label: set(getattr(spec, field)) for spec in BACKENDS.values()}
-
-
 def test_every_stated_method_is_one_tvbo_knows():
-    assert set().union(*(spec.methods for spec in BACKENDS.values())) == set(INTEGRATION_METHODS)
+    assert set().union(*(backend.integrates_by for backend in Backend.every())) == set(INTEGRATION_METHODS)
 
 
 def test_tvboptim_has_a_solver_for_every_method_it_states():
-    assert set(SOLVER_MAP) == BACKENDS["tvboptim"].methods
+    assert set(SOLVER_MAP) == set(Backend.of("tvboptim").integrates_by)
 
 
 @pytest.mark.parametrize("backend", ["jax", "tvb", "python", "pyrates", "brian2", "neuroml"])
@@ -77,7 +57,7 @@ def test_a_scheme_the_experiment_writes_out_stops_where_it_is_not_read(backend):
 
 def test_an_expression_the_ontology_fills_in_is_no_scheme_of_the_experiment():
     experiment = _decay("Identity")
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.integration.update_expression is not None
     with pytest.raises(NotImplementedError, match="and not by Identity"):
         refuse_unoffered_method(experiment, "python")

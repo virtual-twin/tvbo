@@ -5,8 +5,6 @@ Attached to the generated ``SimulationExperiment`` by ``hatch_build``, so every 
 
 from __future__ import annotations
 
-import copy
-import inspect
 import logging
 import os
 import re
@@ -42,7 +40,7 @@ except ImportError:
     validate_lems = None  # PyLEMS is optional (neuroml extra)
 
 if TYPE_CHECKING:
-    from tvbo.data.types import ExperimentResult, TimeSeries
+    from tvbo.data.types import TimeSeries
     from tvbo.datamodel import SimulationExperiment
 
 
@@ -76,57 +74,15 @@ def _stated_seed(experiment) -> int | None:
     return _slot(_slot(experiment, "execution"), "random_seed")
 
 
-def _hoist_coupling_parameters(parameters) -> None:
+def _hoist_coupling_parameters(parameters, declared: int) -> None:
     """Address a coupling's parameters as ``coupling.*``, whatever holds the coupling.
 
-    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: one coupling flattens to ``coupling.<param>``, several stay keyed by role as ``coupling.<role>.<param>``.
+    The parameter collection is the flat namespace generated code addresses — the JAX backend emits ``state.parameters.coupling`` — so it is a view for codegen, not the record's shape. A coupling is declared on the network, and this is what keeps that from being something every backend has to know: the coupling of a network of one flattens to ``coupling.<param>``, and those of a network that declares several (*declared*, their number) stay keyed by role as ``coupling.<role>.<param>``, also where only one of them has parameters.
     """
     network = parameters.get("network")
     couplings = network.pop("coupling", None) if isinstance(network, dict) else None
     if couplings:
-        parameters["coupling"] = next(iter(couplings.values())) if len(couplings) == 1 else couplings
-
-
-def _fill_network_couplings(network):
-    """Fill each of *network*'s couplings from the function it names (`Coupling.filled`). A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), not here, so an experiment or result saved with one still loads."""
-    for coup in network_couplings(network).values():
-        coup.filled()
-
-
-def default_coupling():
-    """The coupling a network gets that needs one and names none, filled in, because backends need its expressions and parameters at codegen time and not just its name."""
-    return _dm().Coupling(iri="tvbo:Linear").enrich()
-
-
-def is_default_coupling(coupling) -> bool:
-    """Whether *coupling* computes what `default_coupling` does, beside the slots `configure` resolves from the model and the network."""
-    resolved = {"incoming_states", "local_states", "delayed"}
-    return coupling.model_dump(exclude=resolved) == default_coupling().model_dump(exclude=resolved)
-
-
-def _resolve_coupling(experiment):
-    """Give a network that needs a coupling one, and tell each coupling what it reads.
-
-    Single source of truth for both ``__init__`` and ``from_datamodel`` paths.
-
-    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared and there is nothing to reconcile it against. What is left is supplying the default: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``.
-
-    Each coupling is then told which states it reads, from the dynamics' ``state_variables[*].coupling_variable`` flag — but only when it declares neither incoming nor local states, so a vectorized flavour that states its own is left alone.
-    """
-    dyn = getattr(experiment, "dynamics", None)
-    network = getattr(experiment, "network", None)
-    if network is None:
-        return
-
-    if getattr(dyn, "coupling_inputs", None) and not getattr(network, "coupling", None):
-        network.coupling["Linear"] = default_coupling()
-
-    if dyn:
-        cvars = [str(sv.name) for sv in dyn.state_variables.values() if getattr(sv, "coupling_variable", False)]
-        if cvars:
-            for coup in network_couplings(network).values():
-                if not getattr(coup, "incoming_states", None) and not getattr(coup, "local_states", None):
-                    coup.incoming_states = list(cvars)
+        parameters["coupling"] = next(iter(couplings.values())) if declared == 1 else couplings
 
 
 RUN_ONLY_SLOTS = ("step_size", "time_unit", "transient_time", "noise", "noise_draw", "state_wise_sigma", "block_size")
@@ -291,11 +247,6 @@ def _axis_points(name: str, da) -> np.ndarray:
     return np.asarray(da.values)
 
 
-def _step_grid(total: float, dt: float) -> np.ndarray:
-    """The times ``0, dt, …, total`` a Python run of *total* time units records, both ends included, so the window after the settle holds the ``duration / dt`` samples every other backend records."""
-    return dt * np.arange(int(round(total / dt)) + 1)
-
-
 def _unit_name(unit) -> str:
     """*unit*, an enum member or its text, as the curated name it normalises to, else as written."""
     from tvbo.utils.units import normalize_unit
@@ -402,9 +353,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A network is given where none is declared and settled against the recipe's directory, and then each of its couplings, the ones its file states among them, is filled from the function it names. An integrator is given where none is declared and populated from the ontology, so a loaded one ends up populated exactly like a defaulted one.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
 
-        Coupling resolution (incoming states, the default network coupling) is deliberately left to `configure`, so it runs at the execution boundary across all backends and the resolved state is observable only once the experiment is explicitly prepared.
+        What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, a coupling's incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
         from tvbo.run.cells import numbers_from_text, refuse_whole_run_values
 
@@ -421,88 +372,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if getattr(self, "dynamics", None):
             self.model = self.dynamics.name
 
-        self._fill_curated_observations()
-
-        if not getattr(self, "network", None):
-            self.network = _dm().Network()
-
         self._source_file = current_source_file()
         with drawing_from(_stated_seed(self)):
             self.network.settle(source_dir=Path(self._source_file).parent if self._source_file else None)
-        _fill_network_couplings(self.network)
-
-        if not getattr(self, "integration", None):
-            self.integration = _dm().Integrator()
-        self.integration.enrich()
-        self._validate_trajectory_observations()
-        self._validate_optimization_losses()
-        self._validate_fit_controls()
-
-    def fit_integration(self, fit):
-        """The integration of *fit*'s own solves: the slots its ``integration`` states, and this experiment's for the others. None where it states no integration, so it runs the experiment's. A slot written as null is not stated, and values are compared as a backend reads them, a method by its canonical name and a clock as the unit it resolves to.
-
-        A record an earlier tvbo saved spells out every slot, a default nobody stated among them. Where the experiment differs, a slot of `RUN_ONLY_SLOTS` held at the schema's default is taken from the experiment, and in a record that holds one, any other slot at its default takes effect; each is named in a warning. A clock is no such sign, since a recipe states its unit whether or not it is the default.
-
-        Raises:
-            NotImplementedError: it states a slot of `RUN_ONLY_SLOTS` at a value of its own, which a fit does not read.
-        """
-        from tvbo.adapters.base import BaseAdapter
-
-        own = fit.integration
-        if not own:
-            return None
-
-        def resolved(integration, clock) -> dict:
-            values = {slot: BaseAdapter.declared_integration(integration, slot) for slot in FIT_INTEGRATION_SLOTS}
-            values |= {slot: value.model_dump() for slot, value in values.items() if hasattr(value, "model_dump")}
-            return values | {
-                "method": BaseAdapter.canonical_integration_method(values["method"]),
-                "time_unit": time_unit_of(integration, default=clock),
-            }
-
-        mine, run = resolved(own, self._clock()), resolved(self.integration, self._clock())
-        default = resolved(_dm().Integrator(), DEFAULT_TIME_UNIT)
-        stated = {slot for slot in FIT_INTEGRATION_SLOTS if slot in own.model_fields_set and getattr(own, slot) is not None}
-        defaults = {slot for slot in stated if mine[slot] == default[slot]}
-        differing = [
-            slot for slot in FIT_INTEGRATION_SLOTS if mine[slot] != run[slot] and (slot in stated or slot == "time_unit")
-        ]
-        run_only = [slot for slot in differing if slot in RUN_ONLY_SLOTS]
-        unread = [slot for slot in run_only if mine[slot] != default[slot]]
-        if unread:
-            raise NotImplementedError(
-                f"optimization {fit.name!r} states its own {', '.join(unread)}, which a fit takes from the experiment's integration. State it there, or leave it out of the fit."
-            )
-        if run_only:
-            warnings.warn(
-                f"optimization {fit.name!r} takes {', '.join(run_only)} from the experiment's integration, and not the schema's default its record holds.",
-                stacklevel=2,
-            )
-        kept = [slot for slot in differing if slot in defaults and slot not in RUN_ONLY_SLOTS]
-        if kept and defaults & set(RUN_ONLY_SLOTS) - {"time_unit"}:
-            warnings.warn(
-                f"optimization {fit.name!r} integrates by the schema's default for {', '.join(kept)}, which its record holds, and not by the experiment's. An earlier tvbo wrote every default into a saved fit: leave out what the fit does not state.",
-                stacklevel=2,
-            )
-        return own.model_copy(
-            update={
-                slot: BaseAdapter.declared_integration(self.integration, slot)
-                for slot in FIT_INTEGRATION_SLOTS
-                if slot not in stated or slot in run_only
-            }
-            | {"time_unit": run["time_unit"]}
-        )
-
-    @classmethod
-    def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
-        """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
-
-        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `configure` does before a run.
-        """
-        obj = super().from_datamodel(dm)
-        obj._validate_network_observations()
-        obj._resolve_events()
-        return obj
+        for coupling in network_couplings(self.network).values():
+            coupling.fill_function()
 
     @classmethod
     def from_pyrates(cls, filepath: str) -> SimulationExperiment:
@@ -600,12 +474,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             exp = cls._from_document(filepath)
             exp._source_file = source_file
         return exp
-
-    def __setattr__(self, name, value):
-        """Fill reassigned observations as construction fills them: each one naming a curated model by ``iri`` is filled from it (:meth:`_fill_curated_observations`). A document being built as written is left as written, as its construction is."""
-        super().__setattr__(name, value)
-        if name == "observations" and not constructing_as_written():
-            self._fill_curated_observations()
 
     def _fill_curated_observations(self) -> None:
         """Fill each observation that names a curated model by ``iri`` from that model, and add the helper functions its pipeline calls to ``functions``.
@@ -795,12 +663,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return next(iter(network_couplings(self.network).values()), None)
 
     def couplings_by_input(self) -> dict:
-        """Each coupling input of the model mapped to the coupling of the network that feeds it, by the wiring the reference backend runs (:func:`tvbo.templates.tvboptim.utils.resolve_coupling_input_map`): the input's declared ``source``, else the coupling of its name, else the one coupling no input names, or the unnamed couplings in turn where there are as many as unnamed inputs; a local input is fed by none."""
-        from tvbo.templates.tvboptim.utils import normalize_coupling_aliases, resolve_coupling_input_map
+        """Each coupling input of the model a coupling of the network feeds, mapped to that coupling, as `tvbo.semantics.coupling.wiring` wires them for every backend."""
+        from tvbo.semantics.coupling import wiring
 
-        couplings = normalize_coupling_aliases(network_couplings(self.network), self.dynamics)
-        wiring, _ = resolve_coupling_input_map(self.dynamics, couplings)
-        return {name: coupling for name, (_, coupling) in wiring.items()}
+        couplings = network_couplings(self.network)
+        return {name: couplings[feed.coupling] for name, feed in wiring(self.dynamics, couplings).items()}
 
     def symbolic(self, integrate=False, indexed=False, delays=False, evaluate=True):
         """Symbolic representation of the full experiment equations.
@@ -829,23 +696,23 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         from sympy import IndexedBase
 
         from tvbo.parse.symbols import symbol_in
+        from tvbo.semantics.coupling import wiring
 
         if delays:
             indexed = True
 
         dyn_sym = self.dynamics.symbolic if evaluate else self._written_dynamics()
 
-        coupling_map = self.couplings_by_input()
+        couplings = network_couplings(self.network)
+        coupling_exprs = {
+            name: couplings[feed.coupling].symbolic(delays=delays, model=self.dynamics, row=feed.index)
+            for name, feed in wiring(self.dynamics, couplings).items()
+        }
 
         # If no coupling to resolve, return dynamics as-is
-        if not coupling_map:
+        if not coupling_exprs:
             dyn_sym["coupling"] = {}
             return dyn_sym
-
-        # Build coupling symbolic expressions
-        coupling_exprs = {}
-        for ct_name, coup in coupling_map.items():
-            coupling_exprs[ct_name] = coup.symbolic(delays=delays, states=self._coupled_states(coup))
 
         subs_index = {}
         subs_coupling = {}
@@ -887,15 +754,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             "derived": dv_eqs,
             "parameters": dyn_sym["parameters"],
         }
-
-    def _coupled_states(self, coupling) -> list[str]:
-        """The states *coupling* reads where it declares none, as the reference backend resolves them (:func:`tvbo.templates.tvboptim.utils.resolve_coupling_spec`): the model's states its pre-expression names, else its coupling variables."""
-        from tvbo.templates.base.utils import referenced
-
-        states = {str(name): state for name, state in self.dynamics.state_variables.items()}
-        pre = getattr(coupling.pre_expression, "rhs", None)
-        named = [name for name in states if referenced([name, f"{name}_i", f"{name}_j"], pre)]
-        return named or [name for name, state in states.items() if getattr(state, "coupling_variable", False)]
 
     def _written_dynamics(self) -> dict:
         """The model's equations as written (:meth:`Dynamics.get_equations` without evaluation), under the keys of its analysis view (:attr:`Dynamics.symbolic`)."""
@@ -987,13 +845,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             from tvbo.classes.dynamics import Dynamics as DynamicsClass
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
 
-            _resolve_coupling(self)
+            experiment = self.elaborate()
 
             # Get network
-            network = getattr(self, "network", None)
+            network = getattr(experiment, "network", None)
 
             # Build dynamics dict: primary model + any network dynamics
-            dynamics = self.dynamics
+            dynamics = experiment.dynamics
 
             # Convert datamodel _dm().Dynamics to full _dm().Dynamics class with methods
             if dynamics is not None and not hasattr(dynamics, "render_equation"):
@@ -1019,8 +877,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     dynamics=dynamics_dict,
                     network=network,
                     filepath=filepath,
-                    seed=run_seed(self),
-                    time_unit=self._clock(),
+                    seed=run_seed(experiment),
+                    time_unit=experiment._clock(),
                     edges=edges,
                 )
             else:
@@ -1028,8 +886,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     dynamics=dynamics,
                     network=network,
                     filepath=filepath,
-                    seed=run_seed(self),
-                    time_unit=self._clock(),
+                    seed=run_seed(experiment),
+                    time_unit=experiment._clock(),
                     edges=edges,
                 )
         else:
@@ -1053,58 +911,77 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         return self.to_yaml(filepath=None)
 
-    def configure(self):
-        """Resolve coupling declarations and normalize delay flags.
+    def fit_integration(self, fit):
+        """The integration of *fit*'s own solves: the slots its ``integration`` states, and this experiment's for the others. None where it states no integration, so it runs the experiment's. A slot written as null is not stated, and values are compared as a backend reads them, a method by its canonical name and a clock as the unit it resolves to.
 
-        Runs at the execution boundary and is backend-agnostic and idempotent: the resolved state persists on the experiment so YAML re-serialization and metadata export reflect what was actually executed. Delayed integration/coupling is disabled when the network has no delays (`Network.integrated_delays`, asked with this experiment's integration step and clock) or they are all zero, as with an infinite conduction speed. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (:meth:`Network.reads_references`), have no values until a run binds the network's references (:meth:`Network.bind_references`), so until then the declared delay flags stand, and once they are bound an error reading them is raised here. So is an error reading the delays of a network that declares them (:meth:`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. A transform aimed at a layer the network does not have is refused (:meth:`Network.refuse_transforms_without_a_layer`). Declarative stimulus events are lowered at the same boundary, turning `target_variable` into a name and `target_regions` into node indices — the fields codegen consumes. An optimization's ``trajectory_observations``, its loss and its fit controls are checked here too (`_validate_trajectory_observations`, `_validate_optimization_losses`, `_validate_fit_controls`), so one set after construction is refused before any backend renders it, and so are the coordinates the observations declare, which read literals only and are evaluated here (:func:`tvbo.data.types.declared_observation_coords`).
+        A record an earlier tvbo saved spells out every slot, a default nobody stated among them. Where the experiment differs, a slot of `RUN_ONLY_SLOTS` held at the schema's default is taken from the experiment, and in a record that holds one, any other slot at its default takes effect; each is named in a warning. A clock is no such sign, since a recipe states its unit whether or not it is the default.
+
+        Raises:
+            NotImplementedError: it states a slot of `RUN_ONLY_SLOTS` at a value of its own, which a fit does not read.
         """
-        from tvbo.data.types import declared_observation_coords
+        from tvbo.adapters.base import BaseAdapter
 
-        _resolve_coupling(self)
-        self._resolve_events()
-        self._validate_trajectory_observations()
-        self._validate_optimization_losses()
-        self._validate_fit_controls()
-        declared_observation_coords(self)
+        own = fit.integration
+        if not own:
+            return None
 
-        network = getattr(self, "network", None)
-        if network is None:
-            return
-        conn = network if isinstance(network, _dm().Network) else _dm().Network.from_datamodel(network)
-        conn.refuse_transforms_without_a_layer()
+        def resolved(integration, clock) -> dict:
+            values = {slot: BaseAdapter.declared_integration(integration, slot) for slot in FIT_INTEGRATION_SLOTS}
+            values |= {slot: value.model_dump() for slot, value in values.items() if hasattr(value, "model_dump")}
+            return values | {
+                "method": BaseAdapter.canonical_integration_method(values["method"]),
+                "time_unit": time_unit_of(integration, default=clock),
+            }
 
-        must_read = False
-        # Delayed logic is switched off where the network's delays are absent or all zero.
-        try:
-            step, clock = self._delay_step(), self._clock()
+        mine, run = resolved(own, self._clock()), resolved(self.integration, self._clock())
+        default = resolved(_dm().Integrator(), DEFAULT_TIME_UNIT)
+        stated = {slot for slot in FIT_INTEGRATION_SLOTS if slot in own.model_fields_set and getattr(own, slot) is not None}
+        defaults = {slot for slot in stated if mine[slot] == default[slot]}
+        differing = [
+            slot for slot in FIT_INTEGRATION_SLOTS if mine[slot] != run[slot] and (slot in stated or slot == "time_unit")
+        ]
+        run_only = [slot for slot in differing if slot in RUN_ONLY_SLOTS]
+        unread = [slot for slot in run_only if mine[slot] != default[slot]]
+        if unread:
+            raise NotImplementedError(
+                f"optimization {fit.name!r} states its own {', '.join(unread)}, which a fit takes from the experiment's integration. State it there, or leave it out of the fit."
+            )
+        if run_only:
+            warnings.warn(
+                f"optimization {fit.name!r} takes {', '.join(run_only)} from the experiment's integration, and not the schema's default its record holds.",
+                stacklevel=2,
+            )
+        kept = [slot for slot in differing if slot in defaults and slot not in RUN_ONLY_SLOTS]
+        if kept and defaults & set(RUN_ONLY_SLOTS) - {"time_unit"}:
+            warnings.warn(
+                f"optimization {fit.name!r} integrates by the schema's default for {', '.join(kept)}, which its record holds, and not by the experiment's. An earlier tvbo wrote every default into a saved fit: leave out what the fit does not state.",
+                stacklevel=2,
+            )
+        return own.model_copy(
+            update={
+                slot: BaseAdapter.declared_integration(self.integration, slot)
+                for slot in FIT_INTEGRATION_SLOTS
+                if slot not in stated or slot in run_only
+            }
+            | {"time_unit": run["time_unit"]}
+        )
 
-            if conn.delays_await_binding():
-                # Tract lengths that read a reference are lengths even while no run has named what it resolves against: the declared delay flags stand.
-                return
-            integrates_delays = any(coup.delayed for coup in network_couplings(self.network).values())
-            must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
-            try:
-                delays = conn.integrated_delays(step, clock)
-            except NoDelays:
-                delays = None
-            except Exception:
-                if must_read:
-                    raise
-                delays = None  # any other network is read best-effort: the declared flags stand where the read fails
+    @classmethod
+    def from_datamodel(cls, dm: _dm().SimulationExperiment) -> SimulationExperiment:
+        """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
 
-            if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
-                if getattr(self, "integration", None) is not None:
-                    self.integration.delayed = False
-                # A network with no delays has none for any of its couplings.
-                for coup in network_couplings(self.network).values():
-                    coup.delayed = False
-        except Exception as e:
-            if must_read:
-                raise
-            # Best-effort; keep defaults if anything goes wrong
-            import warnings
+        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `configure` does before a run.
+        """
+        obj = super().from_datamodel(dm)
+        obj._validate_network_observations()
+        obj._resolve_events()
+        return obj
 
-            warnings.warn(f"Could not configure delays: {e}", stacklevel=2)
+    def elaborate(self):
+        """This experiment with what it leaves implicit stated, as a new record; this one is left as it was (`tvbo.semantics.elaborate`)."""
+        from tvbo.semantics import elaborate
+
+        return elaborate(self)
 
     def add_stimulus(self, stimulus):
         """Attach a stimulus to the experiment.
@@ -1122,7 +999,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def collect_state(self, initial_conditions: TimeSeries | None = None):
         """Assemble a `SimulationState` pytree for the JAX-style backends.
 
-        Gathers the parameter collection (expanding coupling parameters with shape annotations, wrapping array-valued parameters as ndarrays so the JAX backend receives real arrays, and giving a parameter the declared nodes set a per-node column), the network with the weight and length matrices its kernel reads resident, integration step/step-count, and the noise wrapper into a single state object.
+        Read from the elaborated experiment (`elaborate`), as the kernel it is passed to is rendered from it. Gathers the parameter collection (expanding coupling parameters with shape annotations, wrapping array-valued parameters as ndarrays so the JAX backend receives real arrays, and giving a parameter the declared nodes set a per-node column), the network with the weight and length matrices its kernel reads resident, integration step/step-count, and the noise wrapper into a single state object.
 
         Args:
             initial_conditions: History to seed the state with. When omitted, initial conditions are collected from the experiment via `collect_initial_conditions`.
@@ -1132,7 +1009,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         """
         from tvbo.data.types import SimulationState
 
-        parameters = self.get_parameters_collection(
+        experiment = self.elaborate()
+        parameters = experiment.get_parameters_collection(
             keys_to_exclude=[
                 "derived_parameters",
                 "conduction_speed",
@@ -1140,26 +1018,28 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             ]
         )
         # Wrap array-valued (per-mode) parameters as ndarrays so the JAX backend receives jnp arrays. Bare Python lists would survive convert_dtype's tree_map (which descends into the list and only converts the scalar elements, leaving a list[Array]) and then break `scalar * param` arithmetic in the generated dfun. Mirrors render_jax_default (tvboptim).
-        self._arrayify_parameter_values(parameters)
-        for name, values in self._node_parameter_arrays().items():
+        experiment._arrayify_parameter_values(parameters)
+        for name, values in experiment._node_parameter_arrays().items():
             parameters.dynamics[name] = values[:, None]  # a column over (node, mode), the state rows' layout
 
-        network = self.network
+        network = experiment.network
         if network is not None:
             network = network.materialize(*(name for name in ("weight", "length") if network.carries(name)))
         state = SimulationState(
-            initial_conditions=(initial_conditions if initial_conditions is not None else self.collect_initial_conditions()),
+            initial_conditions=(
+                initial_conditions if initial_conditions is not None else experiment.collect_initial_conditions()
+            ),
             network=network,
-            dt=self.integration.step_size,
-            nt=int(np.ceil(self.integration.duration / self.integration.step_size)),
-            noise=self.run_noise,
+            dt=experiment.integration.step_size,
+            nt=int(np.ceil(experiment.integration.duration / experiment.integration.step_size)),
+            noise=experiment.run_noise,
             parameters=parameters,
             stimulus=None,
             monitor_parameters=None,
         )
         # Attach state variable names for ergonomic noise setters
         try:
-            state._svar_names = list(self.dynamics.state_variables.keys())
+            state._svar_names = list(experiment.dynamics.state_variables.keys())
         except Exception:
             pass
         return state
@@ -1192,7 +1072,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def execute(self, format="tvb", rendered_code=None, **kwargs):
         """Render and build the executable object for a backend without running it.
 
-        Calls `configure` to normalize coupling/delay metadata, renders the backend code, and executes it to produce a ready-to-run artefact. The return type depends on `format`:
+        Builds from the elaborated experiment (`elaborate`), whose couplings, events and delay flags are resolved: renders the backend code and executes it to produce a ready-to-run artefact. The return type depends on `format`:
 
         - `"tvb"`: a configured `tvb` `Simulator`.
         - `"tvboptim"` / `"tvb-optim"`: a `Bunch` namespace of the generated functions.
@@ -1212,31 +1092,34 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         Raises:
             ValueError: If `format` is not one of the supported backends.
         """
+        from tvbo.classes.software import Backend
         from tvbo.codegen import templater
         from tvbo.data.types import TimeSeries
 
-        # Ensure coupling resolution / delay flags are normalized before any backend code generation. Idempotent — safe if called twice via run().
-        self.configure()
-        if format.lower() == "tvb":
-            code = rendered_code if rendered_code is not None else self.render_code(format=format)
+        experiment = self.elaborate()
+        key = Backend.of(format).key
+        if key == "tvb":
+            code = rendered_code if rendered_code is not None else experiment.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
-            kwargs.setdefault("model_kwargs", self._node_parameter_arrays())
-            sim = namespace["define_simulation"](connectivity=self.network.execute("tvb", time_unit=self._clock()), **kwargs)
-            sim.initial_conditions = self.collect_initial_conditions().data
+            kwargs.setdefault("model_kwargs", experiment._node_parameter_arrays())
+            sim = namespace["define_simulation"](
+                connectivity=experiment.network.execute("tvb", time_unit=experiment._clock()), **kwargs
+            )
+            sim.initial_conditions = experiment.collect_initial_conditions().data
             sim.configure()
             return sim
 
-        elif format.lower() in ["tvboptim", "tvb-optim"]:
+        elif key == "tvboptim":
             namespace = {}
-            code = rendered_code if rendered_code is not None else self.render_code("tvboptim")
+            code = rendered_code if rendered_code is not None else experiment.render_code("tvboptim")
             exec(code, namespace)
             return Bunch(**namespace)
 
-        elif format.lower() in ["autodiff", "jax"]:
+        elif key == "jax":
             _return_namespace = kwargs.pop("_return_namespace", False)
             jit = kwargs.get("jit", True)
-            code = rendered_code if rendered_code is not None else self.render_code(format=format, **kwargs)
+            code = rendered_code if rendered_code is not None else experiment.render_code(format=format, **kwargs)
             # Use a fresh namespace each time to avoid JAX tracer leaks between repeated executions (stale tracers in shared globals cause UnexpectedTracerError on re-runs).
             namespace = {"TimeSeries": TimeSeries}
             exec(code, namespace)
@@ -1247,14 +1130,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                 return jax_model, namespace
             return jax_model
 
-        elif format.lower() in ["pde", "pde-fem", "pde-python"]:
-            code = rendered_code if rendered_code is not None else self.render_code(format="pde")
+        elif key == "pde":
+            code = rendered_code if rendered_code is not None else experiment.render_code(format="pde")
             namespace = templater.exec_globals
             exec(code, namespace)
             return namespace
 
         else:
-            raise ValueError(f"Format {format} not supported. Valid formats: tvb, tvboptim, jax.")
+            raise ValueError(
+                f"the {key} backend builds no executable object here; `execute` builds one for tvb, tvboptim, jax and pde."
+            )
 
     def _locate_source_result(self, results_root, source_id):
         """Path to the ``from_experiment`` source run's saved result HDF5.
@@ -1819,7 +1704,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
     def run(self, format=None, initial_conditions=None, results_root=None, rendered_code=None, **kwargs):
         """Configure, build, and run the experiment on a backend.
 
-        Dispatches on `format` to the corresponding backend (`tvb`, `tvboptim`, `jax`/`autodiff`, `cuda`, `python`, or `pde`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
+        Dispatches on the backend `format` names, by the key or an alias its tool record declares (`tvbo.classes.software.Backend`), executes the simulation, and wraps the output in an [`ExperimentResult`](../data/types.qmd).
 
         Args:
             format: Backend identifier selecting how to run the experiment. When omitted, it is resolved from the experiment's declared ``execution.backend`` (e.g. a spiking model that sets ``brian2``), falling back to ``tvboptim``.
@@ -1831,7 +1716,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         The run computes at the declared `execution.precision` whatever 64-bit setting JAX has where it is called, a caller's `enable_x64` context included, and leaves JAX's process-wide setting and the calling thread's own as it found them (`tvbo.utils.jax_precision.computing_at`), so what the process computes after a float32 run is not computed in float32.
 
         Returns:
-            An `ExperimentResult` holding the integrated time series and any observations, with `source` set to this experiment.
+            An `ExperimentResult` holding the integrated time series and any observations, with `source` set to the elaborated experiment the run read (`elaborate`).
 
         Raises:
             StudyRunError: The experiment declares a package this environment lacks or holds at a version it excludes; a run inside one that checked its own packages already, a study's or a sweep's, asks for none (:func:`tvbo.run.study.declared_checked`).
@@ -1855,10 +1740,11 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return result
 
     def _backend(self, format=None) -> str:
-        """The backend a run uses (`tvbo.run.backends.effective_backend`), an alias under its canonical name."""
-        from tvbo.run.backends import backend_name, effective_backend
+        """The backend a run uses (`tvbo.run.backends.effective_backend`), an alias under its key."""
+        from tvbo.classes.software import Backend
+        from tvbo.run.backends import effective_backend
 
-        return backend_name(effective_backend(self, format))
+        return Backend.of(effective_backend(self, format)).key
 
     def _declares_x64(self) -> bool:
         """Whether a run computes in 64 bits: its ``execution.precision`` is ``float64`` or unset, the schema's default."""
@@ -1885,10 +1771,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             )
 
     def _run_backend(self, format, initial_conditions, results_root, rendered_code, **kwargs):
-        """The run on backend *format* that :meth:`run` documents, before its result is checked against the declared observations."""
-        from tvbo.data.types import ExperimentResult, SimulationResult, TimeSeries, tvb_monitor_results, tvb_observation_name
-        from tvbo.run.graph import GraphRunner as _Network
-
+        """The run on backend *format* that :meth:`run` documents, of the elaborated experiment (`elaborate`), before its result is checked against the declared observations."""
         # The switch the CLI uses, so ``exp.run(...)`` and ``tvbo run`` log identically; a no-op once the embedding application has configured logging itself.
         ensure_configured()
 
@@ -1898,610 +1781,30 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if self._active_subject is None and self.dataset_on_device():
             self._refuse_per_subject_reads_on_device(results_root)
 
-        self.configure()
-        Bunch()
+        experiment = self.elaborate()
 
         # The experiment's own ``execution.backend`` selects the engine when the caller passed none (a spiking network declares ``brian2``).
         format = self._backend(format)
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
-        from tvbo import export as _export
+        from tvbo.export.registry import refuse_code_in_record, refuse_undrawn_noise
         from tvbo.multiscale import lower
-        from tvbo.run.backends import refuse_unoffered_method
         from tvbo.run.cells import refuse_unexpanded_run_cells
+        from tvbo.run.runners import RUNNERS
+        from tvbo.semantics import refuse_unoffered_method, refuse_unsupported
 
-        lower(self)
-        _export.refuse_unlowered_parameter_starts(self, format)
-        _export.refuse_undeclared_events(self, format)
-        _export.refuse_unapplied_model_events(self, format)
-        _export.refuse_unhonoured_timing(self, format)
-        _export.refuse_undrawn_noise(self, format)
-        refuse_unoffered_method(self, format, kwargs.get("solver"))
-        refuse_unexpanded_run_cells(self)
-        _export.refuse_code_in_record(self, format)
-
-        if format.lower() == "tvb":
-            declared = [str(name) for name, _ in keyed_items(self.explorations, "explorations")]
-            if declared:
-                raise ValueError(
-                    f"Backend 'tvb' runs no exploration in-process, and {self.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend tvb`), whose tasks run each cell as a TVB run of its own, or run the sweep on a backend that runs explorations (tvboptim)."
-                )
-            from tvbo.adapters.base import BaseAdapter
-            from tvbo.run.timing import RunTiming
-
-            host = self._host_observations()  # read before the run, so a missing subject is refused before it
-            timing = RunTiming.declared(self)
-
-            def build():
-                return self.execute(rendered_code=rendered_code)
-
-            def integrate(simulator):
-                """Run *simulator* over the declared window: the simulator, the step it opened at, and what its monitors recorded. TVB stamps step k at k * dt, and `execute`'s one configure on a history of H rows counted H - 1 steps before the first."""
-                return simulator, simulator.current_step, simulator.run(**kwargs)
-
-            # A timed evaluation integrates a simulator built anew from the same script, off the clock, so every evaluation covers the declared window from the declared opening.
-            simulator_, start_step, simres = (
-                integrate(build())
-                if timing is None
-                else timing.run("integration", integrate, setup=build, read=lambda run: run[2])
-            )
-            settle = float(BaseAdapter.declared_integration(self.integration, "transient_time"))
-            monitors = tvb_monitor_results(simulator_, simres, settle, start_step)
-
-            observations = {}
-            sim_result = None
-            declared = {name for name, _ in keyed_items(self.observations, "observations")}
-            for m, recorded in monitors:
-                name = tvb_observation_name(m)
-                if type(m).__name__ == "Raw":
-                    sim_result = recorded
-                    # The raw trajectory is the integration series, and it is also an observation whenever the experiment asked for one. Recorded only under `.data`, a declared raw observation is missing from `observations` entirely, so a caller asking each backend by name whether it emitted what was declared is told this one did not — while the template's own default `Raw()`, which no experiment asked for, stays out of `observations`.
-                    if name not in declared:
-                        continue
-                observations[name] = recorded
-            observations.update(host)
-
-            if sim_result is None:
-                # No Raw monitor: a copy of the first one recorded stands as the integration series.
-                sim_result = copy.copy(monitors[0][1])
-
-            # A Bunch so tvb results carry dot-access (result.observations.BOLD_TVB) like the jax/tvboptim backends; assigned after construction, which bypasses SimulationResult's own normalization.
-            sim_result.observations = Bunch(observations)
-            return ExperimentResult(
-                integration=sim_result,
-                source=self,
-                name=self.label,
-                **({} if timing is None else {"timing": timing.record()}),
-            )
-
-        elif format.lower() in ["tvboptim", "tvb-optim"]:
-            # Heterogeneous networks (different dynamics per node) run in process through the tvboptim HeterogeneousNetwork engine rather than the homogeneous codegen path below.
-            from tvbo.adapters.tvboptim import (
-                handed_network,
-                is_heterogeneous,
-                run_heterogeneous_tvboptim,
-                solver_weights,
-            )
-
-            if is_heterogeneous(self):
-                # The in-process HeterogeneousNetwork engine integrates from the network's own defaults and does not yet apply the cross-experiment seeds resolved from ``results_root``, so a declared seed refuses loudly rather than returning a default-seeded (wrong) result.
-                _declared = [
-                    label
-                    for label, seed in (
-                        ("initial_state.from_experiment", self._resolve_from_experiment_seed(results_root)),
-                        ("sourced Parameter (used:/measure:)", self._resolve_from_experiment_params(results_root)),
-                        ("initial_state.source_point='branch'", self._resolve_from_experiment_branch(results_root)),
-                        ("ExplorationAxis values or builder used:", self._resolve_builder_datarefs(results_root)),
-                        ("stimulus data used:", self._resolve_stimulus_datarefs(results_root)),
-                        ("optimization loss used:", self._loss_references() or None),
-                    )
-                    if seed is not None
-                ]
-                if _declared:
-                    raise NotImplementedError(
-                        "Heterogeneous tvboptim runs do not yet apply cross-experiment "
-                        "seeds, but this experiment declares: "
-                        + ", ".join(_declared)
-                        + ". Run the homogeneous tvboptim path, or remove the seed until "
-                        "the HeterogeneousNetwork engine supports it."
-                    )
-                if getattr(self.execution, "timing", None) is not None:
-                    raise NotImplementedError(
-                        "`execution.timing` is declared on a network of different dynamics per node, which tvboptim integrates in process through its HeterogeneousNetwork engine, and that path times nothing. Time a network of one dynamics, or remove `execution.timing`."
-                    )
-                return run_heterogeneous_tvboptim(self, **kwargs)
-
-            import time
-
-            benchmark = kwargs.pop("benchmark", False)
-            timings = Bunch() if benchmark else None
-
-            # Get the namespace (reuse execute to avoid code duplication)
-            if benchmark:
-                t0 = time.perf_counter()
-            ns = self.execute("tvboptim", rendered_code=rendered_code)
-            if benchmark:
-                timings.code_generation = time.perf_counter() - t0
-
-            # Mode defaults to 'all' - run complete workflow
-            mode = kwargs.pop("mode", "all")
-
-            node_labels = self.network.node_labels or None  # the xarray 'node' coord
-
-            # One delayed coupling is enough to need the matrix, however many there are.
-            any_delayed = any(getattr(coup, "delayed", False) for coup in network_couplings(self.network).values())
-            delay_matrix = self.network_delays() if any_delayed else None
-
-            net_obs = self.bound_observations()
-            if not getattr(self, "_active_subject", None) and self.dataset_on_device():
-                # On-device cohort: stack the whole cohort into a leading subject axis (B, ...) so the generated vmap driver maps one lane per subject, instead of one workflow job per subject.
-                _batched, _subj_ids = self.resolve_dataset_observations_batched()
-                net_obs.update(_batched)
-                self._cohort_subject_ids = _subj_ids
-            if net_obs:
-                kwargs.setdefault("network_observations", net_obs)
-
-            # Resolve InitialState.from_experiment -> the operating point another experiment already reached, loaded from its saved run and handed to the generated code as seed_dynamics. No-op unless method == from_experiment.
-            _seed = self._resolve_from_experiment_seed(results_root)
-            if _seed is not None:
-                kwargs.setdefault("seed_dynamics", _seed)
-
-            _pseed = self._resolve_from_experiment_params(results_root)
-            if _pseed is not None:
-                kwargs.setdefault("seed_params", _pseed)
-
-            # source_point='branch': the source run's WHOLE branch is a per-cell seed (axis values + settled state per point), handed over as branch_seed so an independent exploration can restart an analysis at every branch point.
-            _branch = self._resolve_from_experiment_branch(results_root)
-            if _branch is not None:
-                kwargs.setdefault("branch_seed", _branch)
-
-            _bdata = self._resolve_builder_datarefs(results_root)
-            if _bdata is not None:
-                kwargs.setdefault("builder_data", _bdata)
-
-            _sdata = self._resolve_stimulus_datarefs(results_root)
-            if _sdata is not None:
-                kwargs.setdefault("stimulus_data", _sdata)
-
-            _ndata = self.network.sourced_transform_data("weight")
-            if _ndata:
-                kwargs.setdefault("network_data", _ndata)
-
-            _lanes = self.network_realisations()
-            if _lanes is not None:
-                kwargs.setdefault("network_realisations", _lanes)
-
-            kwargs = {**handed_network(ns, self.network), **kwargs}
-            if mode in ("optimization", "all"):
-                _named = (
-                    p.name for p in inspect.signature(ns.run_experiment).parameters.values() if p.kind is not p.VAR_KEYWORD
-                )
-                kwargs.update(self._resolve_loss_datarefs(results_root, taken={*_named, *kwargs}) or {})
-
-            # Run the experiment with optional per-step timing
-            if benchmark:
-                # Run with detailed timing
-                t0 = time.perf_counter()
-                results = ns.run_experiment(
-                    weights=solver_weights(self.network),
-                    distances=self.network.distances,
-                    delays=delay_matrix,
-                    region_labels=node_labels,
-                    mode=mode,
-                    **kwargs,
-                )
-                # Wait for JAX async dispatch to complete
-                jax.block_until_ready(results.result.data if hasattr(results, "result") else results)
-                timings.total = time.perf_counter() - t0
-
-                # Add timings to results and wrap in ExperimentResult
-                results.timings = timings
-                return ExperimentResult(results, experiment_name=self.label, source=self)
-            else:
-                raw_results = ns.run_experiment(
-                    weights=solver_weights(self.network),
-                    distances=self.network.distances,
-                    delays=delay_matrix,
-                    region_labels=node_labels,
-                    mode=mode,
-                    **kwargs,
-                )
-                return ExperimentResult(raw_results, experiment_name=self.label, source=self)
-
-        elif format.lower() in ["autodiff", "jax"]:
-            state = self.collect_state(initial_conditions=initial_conditions)
-            state = state.convert_dtype(target_dtype=jnp.float64 if jax.config.read("jax_enable_x64") else jnp.float32)
-
-            jax_model, _jax_ns = self.execute(format="jax", _return_namespace=True, rendered_code=rendered_code, **kwargs)
-            _run_fn = _jax_ns.get("run_experiment")
-            if _run_fn is not None:
-                # Template builds ExperimentResult directly (mirrors tvboptim backend).
-                result = _run_fn(state)
-                result.source = self
-                result.name = result.name or self.label
-                return result
-            # Fallback: IC-finding kernel returns a tuple, not an ExperimentResult.
-            ts = jax_model(state)
-            return ExperimentResult.from_timeseries(ts, source=self, name=self.label)
-
-        elif format.lower() == "cuda":
-            from tvbo.codegen.cuda import run_cuda
-
-            cuda_result = run_cuda(self, **kwargs)
-            if isinstance(cuda_result, TimeSeries):
-                return ExperimentResult.from_timeseries(cuda_result, source=self, name=self.label)
-            return ExperimentResult(integration=cuda_result, source=self, name=self.label)
-
-        elif format.lower() == "python":
-            from tvbo.adapters.base import (
-                BaseAdapter,
-                declared_node_count,
-                on_the_measurement_clock,
-                refuse_observations,
-                run_seed,
-            )
-
-            refuse_observations(self, "python")
-            dt = self.integration.step_size
-            settle = float(BaseAdapter.declared_integration(self.integration, "transient_time") or 0.0)
-            total = settle + kwargs.get("duration", self.integration.duration)
-            net = self.network
-            # A single explicit node still declares a network, so the graph runner takes it; the count alone decides for every other form.
-            declared = net is not None and (declared_node_count(net) > 1 or bool(getattr(net, "nodes", None)))
-            if not declared:
-                opening = self.dynamics.get_initial_values(seed=run_seed(self))
-                ts = self.dynamics.run(format="python", t=_step_grid(total, dt), integration=self.integration, u_0=opening)
-            else:
-                # normalize_weights=False: weight transforms are declared in the spec; the runner must not mutate the experiment's network in place.
-                bnm = _Network(net, normalize_weights=False, dt=dt, time_unit=self._clock())
-                bnm.add_local_model(self.dynamics)
-                bnm.add_coupling(BaseAdapter(self).get_default_coupling())
-                ts = bnm.run(duration=total, dt=dt, integration=self.integration, seed=run_seed(self))
-            recorded = ExperimentResult.from_timeseries(ts, source=self, name=self.label).integration
-            data, n_settle = on_the_measurement_clock(recorded.data, settle, dt)
-            measured = SimulationResult(data=data, n_transient=n_settle, observations=dict(recorded.observations or {}))
-            return ExperimentResult(integration=measured, source=self, name=self.label)
-
-        elif format.lower() in ["pde", "pde-fem", "pde-python"]:
-            ns = self.execute(format="pde", rendered_code=rendered_code)
-            solve = ns.get("solve_pde")
-            viz = ns.get("visualize")
-            meta = ns.get("meta")
-
-            if solve is None:
-                raise RuntimeError("PDE backend did not expose solve_pde.")
-
-            steps = kwargs.get("steps", None)
-            out = kwargs.get("out", None)
-
-            # Optional node-based initial condition and source
-            u0_override = None
-            src = kwargs.get("source", None)
-
-            # Accept explicit u0 or u0_override kwarg
-            u0_kw = kwargs.get("u0", None)
-            if u0_kw is None:
-                u0_kw = kwargs.get("u0_override", None)
-
-            if u0_kw is not None:
-                arr = np.asarray(u0_kw, dtype=float).ravel()
-                if meta and isinstance(meta, dict):
-                    ndofs = int(meta.get("ndofs", arr.size) or arr.size)
-                    n_vars = int(meta.get("n_vars", 1))
-                    # Either one variable's field, or the whole stacked state.
-                    if arr.size not in (ndofs, n_vars * ndofs):
-                        raise ValueError(
-                            f"u0 length {arr.size} != ndofs {ndofs} (or {n_vars * ndofs} for all {n_vars} variables)"
-                        )
-                u0_override = arr
-            elif initial_conditions is not None:
-                # A TimeSeries contributes its final sample across ALL variables (stacked variable-major, like u0).
-                if isinstance(initial_conditions, TimeSeries):
-                    arr = np.asarray(
-                        initial_conditions.data.isel(time=-1).values,
-                        dtype=float,
-                    ).ravel()
-                else:
-                    arr = np.asarray(initial_conditions, dtype=float).ravel()
-                if meta and isinstance(meta, dict):
-                    ndofs = int(meta.get("ndofs", arr.size) or arr.size)
-                    n_vars = int(meta.get("n_vars", 1))
-                    if arr.size not in (ndofs, n_vars * ndofs):
-                        raise ValueError(
-                            f"initial_conditions length {arr.size} != ndofs {ndofs} "
-                            f"(or {n_vars * ndofs} for all {n_vars} variables)"
-                        )
-                u0_override = arr
-
-            # Always compute and return a full TimeSeries (save_timeseries=True)
-            solve_kwargs = dict(save_timeseries=True, outpath=out)
-            if u0_override is not None:
-                solve_kwargs["u0_override"] = u0_override
-            if src is not None:
-                solve_kwargs["source"] = src
-
-            if steps is not None:
-                solve_kwargs["steps"] = int(steps)
-            u, U = solve(**solve_kwargs)
-
-            if kwargs.get("visualize", False) and viz is not None:
-                try:
-                    viz(u)
-                except Exception:
-                    pass
-
-            T = U.shape[0] if U is not None else 1
-            t = np.arange(T) * float(meta.get("dt", 1.0))
-            n_vars = int(meta.get("n_vars", 1))
-            names = list(meta.get("variables") or [str(meta.get("unknown", "u"))])
-            data_raw = U if U is not None else np.asarray(u)[np.newaxis, ...]
-            data_np = np.asarray(data_raw, dtype=float).reshape(T, n_vars, -1)
-            n_region = data_np.shape[-1]
-
-            da = xr.DataArray(
-                data=data_np,
-                dims=["time", "variable", "node"],
-                coords={
-                    "time": t,
-                    "variable": names[:n_vars],
-                    "node": [str(i) for i in range(n_region)],
-                },
-            )
-            sim = SimulationResult(data=da)
-            return ExperimentResult(
-                integration=sim,
-                source=self,
-                name=self.label,
-            )
-
-        elif format.lower() == "pyrates":
-            return self._run_pyrates(**kwargs)
-
-        elif format.lower() in ["networkdynamics", "nd", "networkdynamics.jl"]:
-            return self._run_networkdynamics(**kwargs)
-
-        elif format.lower() in ["mtk", "modelingtoolkit", "modelingtoolkit.jl"]:
-            return self._run_modelingtoolkit(**kwargs)
-
-        elif format.lower() in [
-            "bifurcationkit",
-            "bifurcationkit.jl",
-            "bifurcation",
-            "bifurcation-julia",
-        ]:
-            return self._run_bifurcation(**kwargs)
-
-        elif format.lower() in [
-            "pyrates-bifurcation",
-            "pyrates-bif",
-            "pycobi",
-            "bifurcation-pyrates",
-        ]:
-            return self._run_pyrates_bifurcation(**kwargs)
-
-        elif format.lower() in [
-            "numcont",
-            "auto",
-            "auto-07p",
-            "auto07p",
-            "bifurcation-auto7p",
-            "bifurcation-numcont",
-        ]:
-            return self._run_numcont(**kwargs)
-
-        elif format.lower() in [
-            "julia",
-            "diffeq",
-            "differentialequations",
-            "differentialequations.jl",
-        ]:
-            return self._run_julia(**kwargs)
-
-        elif format.lower() in ["neuroml", "nml", "lems"]:
-            from tvbo.adapters.neuroml import NeuroMLAdapter
-
-            return NeuroMLAdapter(self).run(**kwargs)
-
-        elif format.lower() in ["brian2", "brian"]:
-            from tvbo.adapters.brian2 import Brian2Adapter
-
-            return Brian2Adapter(self).run(**kwargs)
-
-        elif format.lower() in ["gillespie", "ssa"]:
-            from tvbo.adapters.gillespie import GillespieAdapter
-
-            return GillespieAdapter(self).run(**kwargs)
-
-        else:
+        lower(experiment)
+        refuse_unsupported(experiment, format)
+        refuse_undrawn_noise(experiment, format)
+        refuse_unoffered_method(experiment, format, kwargs.get("solver"))
+        refuse_unexpanded_run_cells(experiment)
+        refuse_code_in_record(experiment, format)
+        runner = RUNNERS.get(format)
+        if runner is None:
             raise ValueError(
-                f"Format {format} not supported. Valid formats: tvb, jax, python, pyrates, "
-                "networkdynamics, mtk, modelingtoolkit, bifurcationkit.jl, "
-                "pyrates-bifurcation, julia, neuroml, nml, lems, brian2"
+                f"the {format} backend renders code and has no run path; write the code out with `render_code({format!r})` and run it where its tool is installed."
             )
-
-    def _run_pyrates(
-        self,
-        solver: str | None = None,
-        inputs: dict | None = None,
-        outputs: list[str] | None = None,
-        matrix_edge_threshold: int = 100,
-        **kwargs,
-    ) -> ExperimentResult:
-        """Run simulation using PyRates backend.
-
-        Parameters
-        ----------
-        solver : str, optional
-            ODE solver: "euler", "heun", "scipy". Defaults to mapped integration.method.
-        inputs : dict, optional
-            External inputs as {node/op/var: array} or will be auto-generated.
-        outputs : list[str], optional
-            Variables to monitor. If None, monitors all state variables.
-        matrix_edge_threshold : int, optional
-            For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100. **kwargs Additional kwargs passed to circuit.run().
-
-        Returns:
-        -------
-        ExperimentResult
-        """
-        from tvbo.adapters.pyrates import PyRatesAdapter
-
-        adapter = PyRatesAdapter(self)
-        return adapter.run(
-            solver=solver,
-            inputs=inputs,
-            outputs=outputs,
-            matrix_edge_threshold=matrix_edge_threshold,
-            **kwargs,
-        )
-
-    def _run_networkdynamics(self, **kwargs) -> ExperimentResult:
-        """Run simulation using NetworkDynamics.jl via pyjulia."""
-        from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
-
-        adapter = NetworkDynamicsAdapter(self)
-        return adapter.run(**kwargs)
-
-    def _run_modelingtoolkit(self, **kwargs) -> ExperimentResult:
-        """Run simulation using pure ModelingToolkit.jl via pyjulia."""
-        from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
-
-        adapter = ModelingToolkitAdapter(self)
-        return adapter.run(**kwargs)
-
-    def _run_bifurcation(self, **kwargs) -> ExperimentResult:
-        """Run bifurcation analysis via BifurcationKit.jl."""
-        from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-        from tvbo.data.types import ExperimentResult
-
-        exploration_kwargs = kwargs.pop("exploration_kwargs", {})
-        adapter = BifurcationKitAdapter(self)
-        bif_result = adapter.run(**kwargs)
-        return ExperimentResult(
-            continuations=self._wrap_bifurcation_result(bif_result),
-            explorations=self._run_python_explorations(**exploration_kwargs),
-            source=self,
-            name=self.label,
-        )
-
-    def _run_pyrates_bifurcation(self, **kwargs) -> ExperimentResult:
-        """Run bifurcation analysis via PyRates/PyCoBi (AUTO-07p)."""
-        from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-        from tvbo.data.types import ExperimentResult
-
-        exploration_kwargs = kwargs.pop("exploration_kwargs", {})
-        adapter = PyRatesBifurcationAdapter(self)
-        bif_result = adapter.run(**kwargs)
-        return ExperimentResult(
-            continuations=self._wrap_bifurcation_result(bif_result),
-            explorations=self._run_python_explorations(**exploration_kwargs),
-            source=self,
-            name=self.label,
-        )
-
-    def _run_numcont(self, **kwargs) -> ExperimentResult:
-        """Run bifurcation analysis via the in-tree AUTO-07p (numcont) adapter."""
-        from tvbo.adapters.numcont import NumContAdapter
-        from tvbo.data.types import ExperimentResult
-
-        exploration_kwargs = kwargs.pop("exploration_kwargs", {})
-        adapter = NumContAdapter(self)
-        bif_result = adapter.run(**kwargs)
-        return ExperimentResult(
-            continuations=self._wrap_bifurcation_result(bif_result),
-            explorations=self._run_python_explorations(**exploration_kwargs),
-            source=self,
-            name=self.label,
-        )
-
-    def _run_python_explorations(self, **kwargs):
-        """Run declared time-series explorations directly from the dynamics object."""
-        from tvbo.data.types import ExplorationResult
-
-        explorations = getattr(self, "explorations", None) or {}
-        if not explorations:
-            return {}
-
-        from itertools import product
-
-        results = {}
-        from tvbo.adapters.base import BaseAdapter
-
-        duration = kwargs.get("duration", getattr(self.integration, "duration", 1200))
-        dt = kwargs.get("dt", getattr(self.integration, "step_size", 0.1))
-        settle = float(BaseAdapter.declared_integration(self.integration, "transient_time") or 0.0)
-
-        for name, exploration in explorations.items():
-            axes = as_list(getattr(exploration, "space", None))
-            axis_values = []
-            axis_info = []
-            for axis in axes:
-                parameter = str(axis.parameter)
-                values = list(getattr(axis, "explored_values", None) or [])
-                if not values:
-                    # Fall back to the axis domain (lo/hi + n or step) so a domain-based sweep works here too, not only explicit lists.
-                    dom = getattr(axis, "domain", None)
-                    lo = getattr(dom, "lo", None) if dom is not None else None
-                    hi = getattr(dom, "hi", None) if dom is not None else None
-                    if lo is not None and hi is not None:
-                        lo, hi = float(lo), float(hi)
-                        n = int(getattr(dom, "n", 0) or 0)
-                        step = getattr(dom, "step", None)
-                        if n >= 1:
-                            # n==1 -> linspace(lo, hi, 1) == [lo] (a single-point axis), not the 11-point default below.
-                            values = [float(v) for v in jnp.linspace(lo, hi, n)]
-                        elif step:
-                            values = [float(v) for v in jnp.arange(lo, hi + float(step) / 2, float(step))]
-                        else:
-                            values = [float(v) for v in jnp.linspace(lo, hi, 11)]
-                if not values:
-                    raise ValueError(f"Exploration {name!r} axis {parameter!r} needs explored_values or a domain (lo/hi)")
-                axis_values.append(values)
-                # Harmonized axis shape shared by every backend: Bunch(name, explored_values, n) — the coordinate source for ExplorationResult.as_grid().
-                axis_info.append(Bunch(name=parameter, explored_values=jnp.asarray(values), n=len(values)))
-
-            obs = getattr(exploration, "observable", None)
-            output_name = getattr(obs, "output", None) or getattr(obs, "function", None) or getattr(obs, "name", None)
-            output_names = [str(output_name)] if output_name else [next(iter(self.dynamics.state_variables))]
-            state_names = list(self.dynamics.state_variables)
-            output_indices = [state_names.index(var) for var in output_names]
-
-            dyn = self.dynamics.copy()
-            data = []
-            for values in product(*axis_values):
-                for axis, value in zip(axes, values, strict=True):
-                    parameter = str(axis.parameter)
-                    parameter_name = parameter.split(".")[-1]
-                    dyn.parameters[parameter_name].value = float(value)
-                ts = dyn.run(format="python", t=_step_grid(settle + duration, dt), integration=self.integration)
-                measured = np.asarray(ts.time) > settle + dt / 2  # the measured window, as every backend records it
-                data.append(ts.data[measured][:, output_indices, 0, 0])
-
-            results[str(name)] = ExplorationResult(
-                name=str(name),
-                axes=axis_info,
-                results=np.asarray(data),
-                observable=", ".join(output_names),
-                dt=dt,
-                output_names=output_names,
-            )
-
-        return results
-
-    def _wrap_bifurcation_result(self, bif_result):
-        """Map adapter return (single result or dict) to named continuations dict."""
-        if isinstance(bif_result, dict):
-            return bif_result
-        conts = getattr(self, "continuations", None) or {}
-        name = next(iter(conts.keys())) if conts else "default"
-        return {name: bif_result}
-
-    def _run_julia(self, **kwargs) -> ExperimentResult:
-        """Run simulation using DifferentialEquations.jl via juliacall."""
-        from tvbo.adapters.diffeq import DiffEqAdapter
-
-        adapter = DiffEqAdapter(self)
-        return adapter.run(**kwargs)
+        return runner(experiment, initial_conditions, results_root, rendered_code, **kwargs)
 
     def plot(self, layout=None, panels=None, run_kwargs=None, auto=True, **kwargs):
         """Plot experiment outputs directly or compose multi-panel layouts.
@@ -2673,7 +1976,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return out
 
     def _validate_network_observations(self) -> None:
-        """Load-time check: every ``network.observations.<measure>`` an observation references must be declared in the network's ``observational_measures``. Cheap (names only, no data load) and turns a runtime ``NameError`` deep in generated JAX into a clear message at experiment-resolution time."""
+        """Hold every ``network.observations.<measure>`` an observation references to the network's ``observational_measures``, where it declares any: names only, no data load, so a measure the network lacks is refused by name instead of failing as a ``NameError`` in generated JAX."""
         measures = self.network_observation_measures
         if not measures or self.network is None:
             return
@@ -3473,17 +2776,13 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         return TimeSeries(t, history)
 
     def render_code(self, format="tvb", **kwargs):
-        """Render generated code in *format* (back-compat shim around the registry)."""
-        # Backend codegen requires resolved coupling/delay/stimulus metadata (configure lowers coupling + stimulus events; idempotent).
-        self.configure()
-        from tvbo import export as _export
-
-        return _export.render(self, format, **kwargs)
+        """Render generated code in *format*: `render` with TVB as the default format."""
+        return self.render(format, **kwargs)
 
     def render(self, format="yaml", **kwargs) -> str:
         """Unified entry point for rendering the experiment in any output format.
 
-        Dispatches via the :mod:`tvbo.export.registry`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
+        Renders the elaborated experiment (`elaborate`), so a format states what every backend runs and this experiment is left as it was. Dispatches via the :mod:`tvbo.export.registry`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
 
         Parameters
         ----------
@@ -3542,9 +2841,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
 
-        _export.write(
-            self, fmt.key, path, **kwargs
-        )  # through render(), so the file carries the formatting render_code() returns
+        _export.write(self, fmt.key, path, **kwargs)  # through render(), so the file carries the formatting render() returns
 
         if not metadata_only and self.network is not None:
             self.network.save(path.with_stem(path.stem + "_network").with_suffix(".yaml"), binary_format="h5")
@@ -3586,7 +2883,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             callback_kwargs={"parameters": parameters},
             keys_to_exclude=keys_to_exclude,
         )
-        _hoist_coupling_parameters(parameters)
+        _hoist_coupling_parameters(parameters, len(network_couplings(self.network)))
         return parameters
 
     @property
@@ -3604,7 +2901,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         mul_symbol: str | None = None,
         reorder: bool = False,
     ) -> str:
-        r"""Render a human-readable report for this experiment.
+        r"""Render a human-readable report for this experiment, as it runs: the report reads the elaborated experiment (`elaborate`).
 
         - Reuses the model/dynamics report template via Mako include to avoid redundancy.
         - Summarizes integration, network/connectome, coupling, monitors, stimulation, and software info.
@@ -3638,7 +2935,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         md_template = templates.lookup.get_template(f"report/{template_name}.md.mako")
         md_render = md_template.render(
-            experiment=self, derivative_notation=derivative_notation, mul_symbol=mul_symbol, reorder=reorder
+            experiment=self.elaborate(),
+            derivative_notation=derivative_notation,
+            mul_symbol=mul_symbol,
+            reorder=reorder,
         )
 
         render = md_render

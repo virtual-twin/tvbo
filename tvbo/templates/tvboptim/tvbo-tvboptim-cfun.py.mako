@@ -16,13 +16,12 @@ Output:
 from tvbo.codegen import render_expression
 from tvbo.templates.base.utils import referenced
 from tvbo.templates.base.utils import parse_list_elements
-from tvbo.templates.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_inputs_info as _coupling_inputs_info, resolve_coupling_input_map
+from tvbo.templates.tvboptim.utils import get_param_info, normalize_coupling_aliases, get_mode_layout, resolve_coupling_spec, coupling_rows_read
 
 # Two modes: experiment (full pipeline) or standalone (single coupling)
 if 'experiment' in context.keys():
     network = experiment.network
     model = experiment.dynamics
-    coupling_inputs_info = _coupling_inputs_info(model)
 
     # Resolved by TvboptimAdapter.resolve_couplings — see tvbo/adapters/tvboptim.py.
     from tvbo.adapters.tvboptim import TvboptimAdapter
@@ -33,7 +32,6 @@ elif 'coupling' in context.keys():
     _standalone_coupling = context['coupling']
     model = None
     all_couplings = normalize_coupling_aliases({_standalone_coupling.name: _standalone_coupling}, model)
-    coupling_inputs_info = {}
 
 else:
     assert False, "cfun template requires 'experiment' or 'coupling' in context"
@@ -43,7 +41,7 @@ else:
 # output per mode (each mode coupled independently across nodes via the existing
 # 2-D matmul), so n_output == n_modes and the cvar resolves to its mode slots.
 n_modes, _mode_slot_names, _var_slots = get_mode_layout(model) if model is not None else (1, [], {})
-_func_to_ci = resolve_coupling_input_map(model, all_couplings)[1]
+_rows_read = coupling_rows_read(model, all_couplings)
 %>
 <%namespace name="compact" file="tvbo-tvboptim-compact-coupling.py.mako"/>
 % if any(getattr(_c, 'delayed', False) for _c in all_couplings.values()):
@@ -54,7 +52,7 @@ ${compact.render_compact_delayed_coupling()}
     # Coupling resolution lives in the tvboptim Python layer (resolve_coupling_spec);
     # this template only emits. Unpack the spec to the local names the emission below
     # already uses. Expression rendering (jaxcode) stays here — it needs the printer.
-    spec = resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, _func_to_ci, n_modes)
+    spec = resolve_coupling_spec(coupling, coupling_key, model, n_modes, _rows_read.get(coupling_key, 1))
     n_output = spec['n_output']
     has_delay = spec['has_delay']
     param_names, param_defaults, param_shapes = spec['param_names'], spec['param_defaults'], spec['param_shapes']
@@ -74,15 +72,18 @@ ${compact.render_compact_delayed_coupling()}
     base_class = spec['base_class']
     _interp_kw = spec['interp_kw']
     _post_aliases_i = spec['post_aliases_i']
+    _post_x_i_rows = spec['post_x_i_rows']
     post_is_list = spec['post_is_list']
     _state_aliases_j = spec['state_aliases_j']
     _state_aliases_i = spec['state_aliases_i']
+    _pre_bare = spec['pre_bare']
     _gx_symbols = spec['gx_symbols']
     all_symbols = spec['all_symbols']
     description = spec['description']
     jaxcode = lambda expr: render_expression(expr, format='jax', parameters=all_symbols)
     _uses_local = spec['uses_local']    # pre() reads a target-local state (resolved in resolve_coupling_spec)
     n_output_states = spec['n_output_states']
+    per_row = spec['per_row']
 %>
 
 class ${class_name}(${base_class}):
@@ -108,7 +109,7 @@ class ${class_name}(${base_class}):
     def __init__(self, **kwargs):
         % if vectorized:
 ## tvboptim keeps incoming (source) and local (target) states distinct and post() reads only local, so a target-local alias must register both.
-        super().__init__(${_interp_kw}incoming_states=${vec_states}${''.join([', local_states=' + str(vec_states)] if _post_aliases_i else [])}, **kwargs)
+        super().__init__(${_interp_kw}incoming_states=${vec_states}${''.join([', local_states=' + str(vec_states)] if _post_aliases_i or _post_x_i_rows else [])}, **kwargs)
         % elif incoming_states:
         super().__init__(${_interp_kw}incoming_states=${incoming_states}${''.join([', local_states=' + str(local_states)] if local_states else [])}, **kwargs)
         % elif local_states:
@@ -143,25 +144,17 @@ class ${class_name}(${base_class}):
         % for name in referenced(param_names, _pre_ref):
         ${name} = params.${name}
         % endfor
-## Assign incoming state variables (skip when name collides with local)
-        % for i, state_name in enumerate(incoming_states):
-        % if state_name not in local_states and referenced([state_name], _pre_ref):
-        ${state_name} = incoming_states[${i}]
-        % endif
-        % endfor
-## The base class aligns local states to the message axes, so pre() indexes straight in and stays elementwise.
-        % for i, state_name in enumerate(local_states):
-        % if state_name not in incoming_states and referenced([state_name], _pre_ref):
-        ${state_name} = local_states[${i}]
-        % endif
+## States read by bare name; the base class aligns local states to the message axes, so pre() indexes straight in and stays elementwise.
+        % for state_name, rows, i in _pre_bare:
+        ${state_name} = ${rows}[${i}]
         % endfor
 <%
         # pre() names states as x_i/x_j placeholders, theta_i/theta_j state subscripts, or the literal incoming_states/local_states.
         _pre_rhs = str(pre_expr.rhs) if pre_expr else ''
-        _need_xj = 'x_j' in _pre_rhs and 'x_j' not in incoming_states
-        _need_xi = 'x_i' in _pre_rhs and 'x_i' not in local_states
-        _all_xj = mode_coupling or 'x_j[' in _pre_rhs
-        _all_xi = 'x_i[' in _pre_rhs
+        _need_xj = bool(referenced(['x_j'], _pre_rhs))
+        _need_xi = bool(referenced(['x_i'], _pre_rhs)) and 'x_i' not in local_states
+        _all_xj = mode_coupling or per_row or 'x_j[' in _pre_rhs
+        _all_xi = per_row or 'x_i[' in _pre_rhs
         _need_incoming = 'incoming_states' in _pre_rhs
         _need_local = 'local_states' in _pre_rhs
 %>
@@ -172,8 +165,8 @@ class ${class_name}(${base_class}):
         % for alias_name, idx in _state_aliases_i:
         ${alias_name} = local_states[${idx}]
         % endfor
-        % if _need_xj and incoming_states:
-## x_j keeps every incoming state when pre() indexes it (`x_j[0] - x_j[1]`) or a mode fold reduces each mode with the connectome independently.
+        % if _need_xj:
+## x_j keeps every incoming state when pre() indexes it (`x_j[0] - x_j[1]`), applies to each of them, or a mode fold reduces each mode with the connectome independently.
         x_j = incoming_states${'' if _all_xj else '[0]'}
         % endif
         % if _need_xi and local_states:
@@ -197,6 +190,9 @@ class ${class_name}(${base_class}):
         % if pre_is_list:
 ## Stacked list pre: already 3D [n_pre, N_target, N_source].
         return coupling_term
+        % elif per_row:
+## One row per gathered state: coupling_term already carries the leading output axis.
+        return coupling_term
         % elif (incoming_states and local_states) or has_delay:
 ## Prepend the n_output axis whatever the message's rank, so the base class reduces every output component over the edges.
         return jnp.expand_dims(coupling_term, axis=0)
@@ -217,16 +213,19 @@ class ${class_name}(${base_class}):
         % if referenced(['gx'], _post_ref):
         gx = summed_inputs
         % endif
-## n_pre reductions recombined into one coupling output are exposed as gx_0, gx_1, …; with n_output > 1 each reduction is its own output and gx stays the [n_output, n_nodes] stack.
-        % if n_pre > 1 and n_output == 1:
-        % for k in range(n_pre):
-        gx_${k} = summed_inputs[${k}]
+## The n_pre reductions the post-expression names are exposed as gx_0, gx_1, …; gx stays the stack of them.
+        % for name in referenced(spec['gx_symbols'], _post_ref):
+        ${name} = summed_inputs[${name.removeprefix('gx_')}]
         % endfor
-        % endif
-## Target-state aliases (`{state}_i`) the post-expression reads, bound in every case.
+## Target-state aliases (`{state}_i`) and the placeholder `x_i` the post-expression reads, bound in every case.
         % for alias_name, idx in _post_aliases_i:
         ${alias_name} = local_states[${idx}]
         % endfor
+        % if len(_post_x_i_rows) == 1:
+        x_i = local_states[${_post_x_i_rows[0]}]
+        % elif _post_x_i_rows:
+        x_i = local_states[jnp.array(${_post_x_i_rows})]
+        % endif
         % if post_is_list:
         return jnp.stack([${', '.join(jaxcode(e) for e in parse_list_elements(str(post_expr.rhs).strip()))}], axis=0)
         % elif n_pre > 1 and n_output == 1:

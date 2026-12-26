@@ -213,7 +213,7 @@ def flatten_reservoir(
                 "equation": {"rhs": f"(1/tau) * (-x + {activation}({coupling_name}))"},
             }
         },
-        "coupling_inputs": {coupling_name: {"dimension": 1}},
+        "coupling_inputs": {coupling_name: {}},
     }
     flat_coupling = {
         coupling_name: {

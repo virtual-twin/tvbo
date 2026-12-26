@@ -62,7 +62,7 @@ def _render(tmp_path, execution_block):
     path = tmp_path / "spec.yaml"
     path.write_text(spec)
     exp = SimulationExperiment.from_file(str(path))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 

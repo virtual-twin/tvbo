@@ -114,7 +114,7 @@ def test_the_convergence_summary_leaves_out_the_tracks_the_history_keeps_for_its
 @pytest.mark.parametrize("budget", [0.0, -5.0])
 def test_a_budget_that_is_not_positive_is_refused_at_load(budget):
     with pytest.raises(ValueError, match=r"algorithm 'fic'.*wall_time_budget.*positive"):
-        _fic(budget=budget).configure()
+        _fic(budget=budget).elaborate()
 
 
 def test_a_budget_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
@@ -122,7 +122,7 @@ def test_a_budget_on_an_algorithm_run_as_a_nested_include_is_refused_at_load():
     exp.algorithms["fic"].wall_time_budget = 60.0
     exp.algorithms["fic_eib"].includes[0].mode = "nested"
     with pytest.raises(ValueError, match=r"algorithm 'fic'.*wall_time_budget.*nested.*'fic_eib'"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_budget_on_an_algorithm_tuning_a_cohort_on_device_is_refused():
@@ -273,4 +273,4 @@ def test_a_budget_on_an_algorithm_inside_an_exploration_is_refused_at_load():
         )
     }
     with pytest.raises(ValueError, match=r"algorithm 'fic'.*wall_time_budget.*exploration 'grid'"):
-        exp.configure()
+        exp = exp.elaborate()

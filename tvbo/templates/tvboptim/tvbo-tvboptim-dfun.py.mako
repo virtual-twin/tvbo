@@ -107,25 +107,17 @@ for pname in param_names:
     regular_param_names.append(pname)
 param_names = regular_param_names
 
-# Each coupling input unpacks by its declared dimension, a dimension > 1 with keys into one name per key (coupling: {dimension: 2, keys: [lre, ffi]} gives lre = coupling.coupling[0]).
-coupling_inputs_dict = {}
-coupling_keys = {}  # ci_name -> list of key names (for unpacking)
-
-if hasattr(model, 'coupling_inputs') and model.coupling_inputs:
-    for ci_name, ci in model.coupling_inputs.items():
-        dim = getattr(ci, 'dimension', 1) or 1
-        coupling_inputs_dict[ci_name] = dim
-        keys = getattr(ci, 'keys', None)
-        if keys:
-            coupling_keys[ci_name] = list(keys)
-
-# COUPLING_INPUTS declares the channels of the coupling the network wires to each input, which tvboptim checks when it builds the network; a model rendered on its own wires none.
+# COUPLING_INPUTS declares the channels of each coupling the network holds, under its state key, which tvboptim checks when it builds the network; each input reads one row of the coupling that feeds it. A model rendered on its own wires none, and each input reads the coupling of its own name.
+input_names = list(getattr(model, 'coupling_inputs', None) or {})
 if 'experiment' in context.keys():
     from tvbo.adapters.tvboptim import TvboptimAdapter
-    from tvbo.templates.tvboptim.utils import coupling_input_channels
-    coupling_input_channels_dict = coupling_input_channels(model, context.get('all_couplings') or TvboptimAdapter(experiment).resolve_couplings())
+    from tvbo.templates.tvboptim.utils import coupling_input_channels, coupling_input_reads
+    _wired_couplings = context.get('all_couplings') or TvboptimAdapter(experiment).resolve_couplings()
+    coupling_input_channels_dict = coupling_input_channels(model, _wired_couplings)
+    coupling_input_reads_dict = coupling_input_reads(model, _wired_couplings)
 else:
-    coupling_input_channels_dict = coupling_inputs_dict
+    coupling_input_channels_dict = dict.fromkeys(input_names, 1)
+    coupling_input_reads_dict = {}
 
 class_name = entry_point_name(model, 'tvboptim')
 
@@ -227,22 +219,16 @@ class ${class_name}(AbstractDynamics):
         % endfor
         % endif
 
-        % for ci_name, ci_dim in coupling_inputs_dict.items():
+        % for ci_name in input_names:
+<%      held, row = coupling_input_reads_dict.get(ci_name, (ci_name, 0)) %>\
         % if n_modes > 1:
-        ## Mode fold: the coupling emits per-mode output (n_modes, n_nodes); present
+        ## Mode fold: the coupling emits per-mode output (n_modes, n_nodes) for each state read; present
         ## it as (n_nodes, n_modes) so the mode-aware equations (mode_sum over the
         ## trailing axis) reduce it exactly as TVB's coupling[cvar].sum(over modes).
-        ${ci_name} = jnp.moveaxis(coupling.${ci_name}, 0, -1) if hasattr(coupling, '${ci_name}') else 0.0
-        % elif ci_name in coupling_keys:
-        ## Multi-dimensional with named keys: unpack each key
-        % for idx, key_name in enumerate(coupling_keys[ci_name]):
-        ${key_name} = coupling.${ci_name}[${idx}] if hasattr(coupling, '${ci_name}') else 0.0
-        % endfor
-        % elif ci_dim == 1:
-        ## An unsatisfied coupling input arrives as a scalar, so atleast_1d makes it indexable and is a no-op for a real array.
-        ${ci_name} = jnp.atleast_1d(coupling.${ci_name})[0] if hasattr(coupling, '${ci_name}') else 0.0
+        ${ci_name} = jnp.moveaxis(coupling.${held}${f'[{row * n_modes}:{(row + 1) * n_modes}]' if coupling_input_channels_dict.get(held, 1) > n_modes else ''}, 0, -1) if hasattr(coupling, '${held}') else 0.0
         % else:
-        ${ci_name} = coupling.${ci_name} if hasattr(coupling, '${ci_name}') else jnp.zeros(${ci_dim})
+        ## An unsatisfied coupling input arrives as a scalar, so atleast_1d makes it indexable and is a no-op for a real array.
+        ${ci_name} = jnp.atleast_1d(coupling.${held})[${row}] if hasattr(coupling, '${held}') else 0.0
         % endif
         % endfor
 

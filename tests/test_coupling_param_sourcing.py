@@ -75,7 +75,7 @@ def _render(tmp_path, w_binding):
     spec = tmp_path / "spec.yaml"
     spec.write_text(_SPEC.replace("          # W_BINDING\n", w_binding))
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 

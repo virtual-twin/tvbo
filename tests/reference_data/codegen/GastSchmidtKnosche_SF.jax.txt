@@ -14,8 +14,8 @@ def dfun(current_state, t, cX, _p):
     tau = _p.tau
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_r = cX[3]
+    c_V = cX[2]
 
     # State variables
     A = current_state[0]
@@ -31,8 +31,8 @@ def dfun(current_state, t, cX, _p):
         + eta
         + V**2
         - A
-        + c_glob0 * cr
-        + c_glob1 * cv
+        + c_V * cv
+        + c_r * cr
         + J * r * tau
         - jnp.pi**2 * r**2 * tau**2
     ) / tau

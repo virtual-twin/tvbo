@@ -1,0 +1,178 @@
+"""The elaborated form of an experiment: the same schema, with what the canonical record leaves implicit stated.
+
+`elaborate` never changes the record it is given. It resolves a copy that holds the original's arrays, so an experiment over a large network or cohort is elaborated without copying its data.
+"""
+
+from __future__ import annotations
+
+import copy
+import warnings
+
+import numpy as np
+
+
+def elaborate(experiment):
+    """A new experiment with *experiment*'s observations, couplings, integrator, events and delay flags resolved, as every render and run reads them; *experiment* is left as it was.
+
+    An observation naming a curated model by ``iri`` takes that model's pipeline, parameters and class reference where it states none of its own, and the helper functions the model ships join the experiment's. A model whose coupling inputs need a coupling gets the default one, each coupling is filled from the function it names, and each takes the default post-expression and reads the states the model flags where it declares none (`_resolve_coupling`). The integrator is populated from the ontology. Declarative stimulus events are lowered, turning `target_variable` into a name and `target_regions` into node indices, the fields code generation reads. A network observation an observation reads, an optimization's ``trajectory_observations``, its loss and its fit controls are checked, so one the record gets wrong is refused before any backend renders it. The delay flags are switched off where the network has no delays (`_resolve_delay_flags`). Elaborating an elaborated experiment changes nothing.
+
+    Raises:
+        ValueError: A transform is aimed at a layer the network does not have, a declared stimulus, network observation or optimization does not resolve, an observation declares a coordinate that cannot be evaluated, or the delays of a network that declares them cannot be read.
+    """
+    from tvbo.data.types import declared_observation_coords
+
+    elaborated = shared_copy(experiment)
+    elaborated._fill_curated_observations()
+    _resolve_coupling(elaborated)
+    elaborated.integration.enrich()
+    elaborated._resolve_events()
+    elaborated._validate_network_observations()
+    elaborated._validate_trajectory_observations()
+    elaborated._validate_optimization_losses()
+    elaborated._validate_fit_controls()
+    declared_observation_coords(elaborated)
+    _resolve_delay_flags(elaborated)
+    return elaborated
+
+
+def default_coupling():
+    """The coupling a network gets that needs one and names none, filled in, because backends need its expressions and parameters and not just its name."""
+    from tvbo.datamodel import Coupling
+
+    return Coupling(iri="tvbo:Linear").enrich()
+
+
+def is_default_coupling(coupling) -> bool:
+    """Whether *coupling* computes what `default_coupling` does, beside the slots `elaborate` resolves from the model and the network."""
+    resolved = {"incoming_states", "local_states", "delayed", "post_expression"}
+    return coupling.model_dump(exclude=resolved) == default_coupling().model_dump(exclude=resolved)
+
+
+def _resolve_coupling(experiment) -> None:
+    """Give a network that needs a coupling one, fill each coupling from the function it names, and tell each what it reads.
+
+    A coupling acts over a connectivity, so ``network.coupling`` is the only place one is declared: a model whose ``coupling_inputs`` declare coupling targets needs a coupling to compute them, and a network that names none gets ``Linear``. Each is filled from the function it names (`Coupling.fill_function`), and a curated function's own post-expression is the one its coupling takes. A parameter nothing reads is refused where a backend reads the couplings (`BaseAdapter.resolve_couplings`), so an experiment or result saved with one still loads. Each coupling that declares no post-expression takes the default (`Coupling.fill_post_expression`). Each coupling that declares neither incoming nor local states transmits the states `transmitted_states` names: those the model flags ``coupling_variable``, else the one state of a one-state model. On a single node, which has no connection to transmit through, and over a model without a network coupling input, which reads no coupling, a coupling of a model that names none is left without states.
+
+    Raises:
+        ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
+    """
+    from tvbo.adapters.base import declared_node_count
+    from tvbo.semantics.coupling import transmitted_states
+    from tvbo.templates.base.utils import get_coupling_terms
+    from tvbo.utils import network_couplings
+
+    dynamics = getattr(experiment, "dynamics", None)
+    network = experiment.network
+    for coupling in network_couplings(network).values():
+        coupling.fill_function()
+    if getattr(dynamics, "coupling_inputs", None) and not getattr(network, "coupling", None):
+        network.coupling["Linear"] = default_coupling()
+    for coupling in network_couplings(network).values():
+        coupling.post_expression = coupling.fill_post_expression().post_expression
+    if not dynamics:
+        return
+    for key, coupling in network_couplings(network).items():
+        if getattr(coupling, "incoming_states", None) or getattr(coupling, "local_states", None):
+            continue
+        states = transmitted_states(dynamics, coupling)
+        if not states and (declared_node_count(network) < 2 or not get_coupling_terms(dynamics)[1]):
+            continue
+        if not states:
+            raise ValueError(
+                f"the coupling {key!r} declares no `incoming_states`, and {dynamics.name!r} flags none of its states {', '.join(dynamics.state_variables)} `coupling_variable`, so which of them the coupling transmits is not stated. Declare `incoming_states` on the coupling or flag the transmitted states `coupling_variable: true`."
+            )
+        coupling.incoming_states = states
+
+
+def _resolve_delay_flags(experiment) -> None:
+    """Switch the integration's and every coupling's ``delayed`` off where the network has no delays or they are all zero, as with an infinite conduction speed.
+
+    The delays are those `Network.integrated_delays` gives for this experiment's integration step and clock. Tract lengths or a delay layer that depend on a ``used:`` reference, their own or an argument's of a transform on them (`Network.reads_references`), have no values until a run binds the network's references (`Network.bind_references`), and those an exploration axis or a fit writes (`network_writers`) none until the run writes them, so until then the declared delay flags stand, and once they are bound an error reading them is raised. So is an error reading the delays of a network that declares them (`Network.declares_delays`): a delay layer in a unit that is no time is refused, not answered with an undelayed run. Any other network is read best-effort, and its declared flags stand where the read fails. A transform aimed at a layer the network does not have is refused (`Network.refuse_transforms_without_a_layer`).
+    """
+    from tvbo.behaviour.network import NoDelays
+    from tvbo.datamodel import Network
+    from tvbo.utils import network_couplings
+
+    network = experiment.network
+    conn = network if isinstance(network, Network) else Network.from_datamodel(network)
+    conn.refuse_transforms_without_a_layer()
+
+    must_read = False
+    try:
+        step, clock = experiment._delay_step(), experiment._clock()
+        if conn.delays_await_binding() or network_writers(experiment, ("length", "delay")):
+            return
+        integrates_delays = any(coup.delayed for coup in network_couplings(network).values())
+        must_read = conn.delays_read_references() or (integrates_delays and conn.delay_source() is not None)
+        try:
+            delays = conn.integrated_delays(step, clock)
+        except NoDelays:
+            delays = None
+        except Exception:
+            if must_read:
+                raise
+            delays = None
+        if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
+            experiment.integration.delayed = False
+            for coup in network_couplings(network).values():
+                coup.delayed = False
+    except Exception as e:
+        if must_read:
+            raise
+        warnings.warn(f"Could not configure delays: {e}", stacklevel=2)
+
+
+def network_writers(experiment, attributes: tuple[str, ...], sweeps=lambda exploration: True) -> list[str]:
+    """The exploration axes and fitted parameters of *experiment* that write one of the network's *attributes*, an edge attribute such as ``length`` or a network scalar such as ``conduction_speed``, each named for a message; the axes only of the explorations *sweeps* admits."""
+    from tvbo.utils import as_list, edge_label, keyed_items
+
+    def writes(ref) -> bool:
+        ref = str(ref)
+        return ref.startswith("network.") and (edge_label(ref) or ref.removeprefix("network.")) in attributes
+
+    named = []
+    for name, exploration in keyed_items(getattr(experiment, "explorations", None), "explorations"):
+        if sweeps(exploration):
+            for key, axis in keyed_items(getattr(exploration, "space", None), "space"):
+                ref = getattr(axis, "parameter", None) or key
+                if writes(ref):
+                    named.append(f"the exploration axis {ref} of {name}")
+    for name, optimization in keyed_items(getattr(experiment, "optimizations", None), "optimizations"):
+        for stage in [optimization, *as_list(getattr(optimization, "stages", None))]:
+            for free in as_list(getattr(stage, "free_parameters", None)):
+                ref = free if isinstance(free, str) else getattr(free, "parameter", None) or getattr(free, "name", None)
+                if writes(ref):
+                    named.append(f"the free parameter {ref} of {name}")
+    return named
+
+
+def shared_copy(record):
+    """A deep copy of *record* that holds the same arrays as *record*: a NumPy array, a JAX array or an xarray object it reaches through records, mappings and sequences is the copy's as well, everything else is copied."""
+    from pydantic import BaseModel
+
+    memo: dict[int, object] = {}
+    seen: set[int] = set()
+    pending = [record]
+    while pending:
+        value = pending.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        if _is_array(value):
+            memo[id(value)] = value
+        elif isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, (list, tuple, set, frozenset)):
+            pending.extend(value)
+        elif isinstance(value, BaseModel):
+            pending.extend(vars(value).values())
+            pending.extend((value.__pydantic_private__ or {}).values())
+    return copy.deepcopy(record, memo)
+
+
+def _is_array(value) -> bool:
+    """Whether *value* is array data that a copy shares rather than duplicates."""
+    if isinstance(value, np.ndarray):
+        return True
+    module = type(value).__module__
+    return module.startswith(("jax", "jaxlib", "xarray"))

@@ -7,7 +7,7 @@ Signatures:
 </%doc>
 <%!
 import textwrap
-from tvbo.templates.base.utils import get_coupling_terms, get_func_name, get_func_args, gathered_state_indices, np_module, needs_scipy_special, referenced_parameters
+from tvbo.templates.base.utils import coupling_array_rows, get_coupling_terms, get_func_name, get_func_args, np_module, needs_scipy_special, referenced_parameters
 %>
 
 ## The special-function import is gated on the equations actually using it, since emitting it unconditionally is what left `jsp` unused in every JAX module; `model=None` cannot be checked, so it keeps the unconditional form.
@@ -44,15 +44,12 @@ ${dp.name} = ${render(dp)}
 
 <%def name="coupling(model, var='cX')">
 <%
-_, global_terms, local_terms = get_coupling_terms(model)
+rows = coupling_array_rows(model, context.get('couplings'))
 %>\
-% if global_terms or local_terms:
+% if model.coupling_inputs:
 # Coupling
-% for i, ct in enumerate(global_terms):
-${ct} = ${var}[${i}]
-% endfor
-% for ct in local_terms:
-${ct} = 0
+% for ct in model.coupling_inputs:
+${ct} = ${f'{var}[{rows[ct]}]' if ct in rows else 0}
 % endfor
 % endif
 </%def>
@@ -133,10 +130,6 @@ ${derivs(model, fmt, stim, return_aux)}\
 <%
 _, global_terms, local_terms = get_coupling_terms(model)
 name = get_func_name(model, func_name)
-if coupling_as_argument:
-    gsi = gathered_state_indices(model)
-    if len(global_terms) > len(gsi):
-        raise ValueError(f"{name}: {len(global_terms)} coupling inputs but only {len(gsi)} gathered states to index the coupling vector")
 %>\
 % if signature == 'standard':
 def dfun(current_state, t, cX, _p):
@@ -160,9 +153,9 @@ def ${name}(
 ):
     stim_t = stimulus(t) if stimulus else 0.0
 % if coupling_as_argument:
-<%doc>The network runtime hands one coupling vector indexed by state variable, so each global input reads the row of the state it is gathered from; without this the body's `c_glob` is unbound and the first step raises NameError.</%doc>\
+<%doc>The network runtime hands one coupling vector with a value per global input, in their declared order (`tvbo.run.compgraph.node_coupling`).</%doc>\
 % for i, ct in enumerate(global_terms):
-    ${ct} = coupling[${gsi[i]}]
+    ${ct} = coupling[${i}]
 % endfor
 % endif
 % for ct in local_terms:

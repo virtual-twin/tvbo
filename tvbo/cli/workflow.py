@@ -15,9 +15,9 @@ from typing import Annotated, Any
 
 import typer
 
+from tvbo.classes.software import Backend
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _wf
-from tvbo.run.backends import list_backends
 from tvbo.utils import as_list, coerce_value
 
 from . import _common
@@ -166,7 +166,7 @@ def _plan_payload(plan) -> dict:
     return {
         "study": plan.study_key,
         "experiment": plan.experiment_key,
-        "backend": plan.backend.name,
+        "backend": plan.backend.key,
         "engine": plan.engine,
         "container": plan.container,
         "out_dir": plan.out_dir,
@@ -190,7 +190,7 @@ def _print_plan_block(plan, *, show_study: bool = True) -> None:
     if show_study:
         typer.echo(f"study      : {plan.study_key}")
     typer.echo(f"experiment : {plan.experiment_key}")
-    typer.echo(f"backend    : {plan.backend.name} ({plan.backend.label})")
+    typer.echo(f"backend    : {plan.backend.key} ({plan.backend.label})")
     typer.echo(f"engine     : {plan.engine}")
     typer.echo(f"container  : {plan.container or '(none)'}")
     typer.echo(f"out_dir    : {plan.out_dir}")
@@ -1070,7 +1070,7 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
     _stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
 
     script_relpath = (
-        _freeze_backend_script(spec_path, _authoring_results(experiment), out_dir, plan.backend.name, plan.experiment_key)
+        _freeze_backend_script(spec_path, _authoring_results(experiment), out_dir, plan.backend.key, plan.experiment_key)
         if spec_relpath
         else None
     )
@@ -1429,7 +1429,7 @@ def _freeze_backend_script(spec_path: Path, results_root, out_dir: Path, backend
 
     The rendered tvboptim/jax/… code imports only stable tvbo runtime modules (never codegen), so a kit executes it as-is via ``tvbo run … --rendered`` — no code generation on the node. Returns the kit-relative path, or ``None`` when the render fails, in which case the kit falls back to re-rendering from the frozen spec and a warning names the experiment and the error, since that run is no longer the frozen code the kit was meant to carry. A deliberate abort (:func:`_common.die`), such as two staged arrays under one name, stops the emission.
 
-    The script is the code spec mode renders on the node: the frozen spec, loaded from *spec_path*, rendered through :meth:`SimulationExperiment.render_code` inside :meth:`SimulationExperiment.references_bound`, which binds its references as a run binds them, against *results_root*, the results of the authoring study, which hold what the kit stages. It renders with the kit's ``constants/`` as ``$TVBO_CONSTANTS_DIR``, as a kit rule does, so it reads the files the kit staged there and stages what its bound arguments hold there. So it reads the network and the files the kit carries, never the author's files a network loaded from a BIDS folder names, and, since ``render_code`` configures the experiment first, it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare. The script is frozen before any subject runs, so an experiment that reads the running subject's own member of a cohort is left unbound (*subject_pending*), and each subject's run binds its own member on the node.
+    The script is the code spec mode renders on the node: the frozen spec, loaded from *spec_path*, rendered through :meth:`SimulationExperiment.render_code` inside :meth:`SimulationExperiment.references_bound`, which binds its references as a run binds them, against *results_root*, the results of the authoring study, which hold what the kit stages. It renders with the kit's ``constants/`` as ``$TVBO_CONSTANTS_DIR``, as a kit rule does, so it reads the files the kit staged there and stages what its bound arguments hold there. So it reads the network and the files the kit carries, never the author's files a network loaded from a BIDS folder names, and, since ``render_code`` renders the elaborated experiment, it is the code ``run()`` executes: a network whose delays all vanish (an infinite conduction speed, or tract lengths of zero) freezes the instantaneous coupling a run integrates, not the delayed coupling its couplings declare. The script is frozen before any subject runs, so an experiment that reads the running subject's own member of a cohort is left unbound (*subject_pending*), and each subject's run binds its own member on the node.
     """
     from unittest import mock
 
@@ -1619,7 +1619,7 @@ def _study_kit(
             # Freeze the backend script that spec renders ALONGSIDE it, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _spec_only:
                 scripts_relpath = _freeze_backend_script(
-                    edir / "experiment.yaml", _authoring_results(exp), out_dir, plan.backend.name, key
+                    edir / "experiment.yaml", _authoring_results(exp), out_dir, plan.backend.key, key
                 )
                 _common.info(f"froze experiment {key} ({len(plan.workflow_axes)} fan-out axes)")
             elif _fanned_parameter:
@@ -1650,7 +1650,7 @@ def _study_kit(
                 "binds_arguments": bool(exp.bound_arguments()),
                 "select": select,
                 # The plan resolves an unset backend to the experiment's execution.backend (else tvboptim) and the rule passes that resolved name, never the raw None; a whole-run cell passes only the backend asked for, so a cell resolves its own once pinned.
-                "backend": backend if _whole_run else plan.backend.name,
+                "backend": backend if _whole_run else plan.backend.key,
                 # Smoke iteration cap threaded to the rule's `tvbo run --max-iterations` (None => uncapped).
                 "max_iterations": max_iterations,
                 # Snakemake's native `benchmark:` directive (a near-zero-overhead resource TSV per cell); on unless --no-benchmark / --set benchmark=false.
@@ -2601,8 +2601,7 @@ def finalize(
     def _recipe(out_dir: str) -> str:
         declared = _declared()
         declared._bind_network_references(None if results_root is None else str(results_root))
-        declared.configure()  # the resolution a run makes at its execution boundary, which its recipe records
-        return declared.freeze_yaml(out_dir, network_stem=f"{stem.rsplit('_', 1)[0]}_network")
+        return declared.elaborate().freeze_yaml(out_dir, network_stem=f"{stem.rsplit('_', 1)[0]}_network")
 
     has_spec = sidecar is not None
     listed = _common.listed_parts(parts_from)
@@ -2913,30 +2912,23 @@ def _provision_env_layer(kit: Path, *, dry_run: bool) -> None:
         )
 
 
-@app.command("backends", help="List backends and their ontology-derived capabilities.")
+@app.command("backends", help="List backends and what each performs, supports and batches.")
 def backends(
     json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """List execution backends and their ontology-derived capabilities (continuous/spiking/jit/etc.)."""
-    rows = []
-    for spec in list_backends():
-        rows.append(
-            {
-                "name": spec.name,
-                "label": spec.label,
-                "tasks": sorted(spec.tasks),
-                "capabilities": sorted(spec.capabilities),
-                "vectorize_axes": sorted(spec.vectorize_axes),
-            }
-        )
+    """List the backends the curated tool records declare, each with the tasks it performs, the capabilities it supports and the sweep axes it batches."""
+    rows = [
+        backend.model_dump(include={"key", "label", "aliases", "performs", "supports", "vectorizes"}, mode="json")
+        for backend in Backend.every()
+    ]
     if json:
         import json as _json
 
         typer.echo(_json.dumps(rows, indent=2))
         return
     for r in rows:
-        typer.echo(f"{r['name']}  ({r['label']})")
-        typer.echo(f"  tasks         : {', '.join(r['tasks'])}")
-        typer.echo(f"  capabilities  : {', '.join(r['capabilities'])}")
-        typer.echo(f"  vectorize_axes: {', '.join(r['vectorize_axes']) or '(none — workflow handles all)'}")
+        typer.echo(f"{r['key']}  ({r['label']})")
+        typer.echo(f"  performs  : {', '.join(r['performs'])}")
+        typer.echo(f"  supports  : {', '.join(r['supports'])}")
+        typer.echo(f"  vectorizes: {', '.join(r['vectorizes']) or '(none — workflow handles all)'}")
         typer.echo("")

@@ -42,7 +42,7 @@ description: ''
 references:
 - Byrne2020
 coupling_inputs:
-  c_glob: {}
+  c_glob: {state: r}
 state_variables:
   V:
     domain:

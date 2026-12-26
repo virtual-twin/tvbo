@@ -25,10 +25,12 @@ from tvbo.codegen.code import inline_functions
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/codegen/pyrates.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
 from tvbo.codegen.pyrates import (  # noqa: F401
+    COUPLING_SENT,
     PYRATES_REPL,
     circuit_label,
-    coupling_written_inputs,
+    coupling_reads,
     driven_input,
+    joined,
     network_operator,
 )
 from tvbo.parse.expression import function_bodies, parse_eq, states_an_expression
@@ -168,17 +170,20 @@ def _patch_pyrates_missing_funcs():
         _pr_parser.ExpressionParser.parse_expr = _patched_parse_expr
 
 
-def _patch_pyrates_delay_history():
-    """Start PyRates' delay lines at the sending variable's opening value.
+def _patch_pyrates_delay_lines():
+    """Start PyRates' delay lines at the sending variable's opening value, and give each variable a node sends lines of its own.
 
-    PyRates fills the buffer of a delayed edge with zeros, so until the delay has passed a node receives nothing, where every other backend sends it the initial state.
+    PyRates fills the buffer of a delayed edge with zeros, so until the delay has passed a node receives nothing, where every other backend sends it the initial state. It names a buffer's indices without the variable, so two delayed variables of one operator (`tvbo.codegen.pyrates.coupled_model`) would collide.
     """
     from pyrates.ir.circuit import NetworkGraph
 
     def opened(add_buffer):
         @functools.wraps(add_buffer)
         def add(self, node, op, var, *args, **kwargs):
-            add_buffer(self, node, op, var, *args, **kwargs)
+            buffer_id = kwargs.pop("buffer_id", "") + (
+                var.removeprefix(COUPLING_SENT) if var.startswith(COUPLING_SENT) else ""
+            )
+            add_buffer(self, node, op, var, *args, buffer_id=buffer_id, **kwargs)
             variables = self[f"{node}/{op}"]["variables"]
             for name, variable in variables.items():
                 if name.startswith(f"{var}_buffer") and variable["vtype"] == "variable":
@@ -330,7 +335,7 @@ class PyRatesAdapter(BaseAdapter):
         # Register missing math functions (erfc, erf, fmod)
         _patch_pyrates_missing_funcs()
 
-        _patch_pyrates_delay_history()
+        _patch_pyrates_delay_lines()
         _patch_pyrates_heun()
 
         # Allow declared params named like SymPy fns (Gamma, beta, exp, …)
@@ -431,7 +436,7 @@ class PyRatesAdapter(BaseAdapter):
         node, operator, variable = path.split("/")
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
         if model is not None:
-            written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
+            written = coupling_reads(model, getattr(self.experiment, "network", None))
             name = next((name for name in written if _spelled(name) == _spelled(variable)), None)
             if name:
                 variable = driven_input(name)
@@ -788,7 +793,7 @@ class PyRatesAdapter(BaseAdapter):
             os.remove(f)
 
     def _add_edges_from_matrix(self, circuit, network) -> None:
-        """Join the nodes of *circuit* as the weight matrix of *network* states, each edge on the channel of the models at its two ends (`network_operator`), with the delays `_get_delays` reads."""
+        """Join the nodes of *circuit* as the weight matrix of *network* states, one edge per variable the models at its two ends join (`network_operator`, `joined`), with the delays `_get_delays` reads."""
         weights = dense_matrix(network, "weight")
         if weights is None:
             return
@@ -798,18 +803,17 @@ class PyRatesAdapter(BaseAdapter):
         channels = {name: network_operator(dynamics[name], network)[1] for name in nmap}
         for source, sending in nmap.items():
             for target, receiving in nmap.items():
-                if channels[source][0] is None or channels[target][1] is None:
-                    continue
                 block = np.ix_(receiving["rows"], sending["rows"])
-                circuit.add_edges_from_matrix(
-                    source_var=f"{sending['op']}/{channels[source][0]}",
-                    target_var=f"{receiving['op']}/{channels[target][1]}",
-                    source_nodes=sending["nodes"],
-                    target_nodes=receiving["nodes"],
-                    weight=weights[block],
-                    edge_attr=None if delays is None else {"delay": delays[block]},
-                    min_weight=0.0,
-                )
+                for sent, received in joined(channels[source][0], channels[target][1]):
+                    circuit.add_edges_from_matrix(
+                        source_var=f"{sending['op']}/{sent}",
+                        target_var=f"{receiving['op']}/{received}",
+                        source_nodes=sending["nodes"],
+                        target_nodes=receiving["nodes"],
+                        weight=weights[block],
+                        edge_attr=None if delays is None else {"delay": delays[block]},
+                        min_weight=0.0,
+                    )
 
     def _get_delays(self, network):
         """The network's delays as this experiment integrates them (`SimulationExperiment.network_delays`), or ``None`` where no coupling it declares is delayed and for a network that states no delay and has no tract of positive length. A connection that states no delay beside others that do has none."""
@@ -849,28 +853,28 @@ class PyRatesAdapter(BaseAdapter):
         if not any(name in (model.derived_variables or {}) for *_, model in nodes for name in model.output or []):
             return result
         arriving = defaultdict(list)
-        for source, receiver, weight, delay in connections:
-            arriving[receiver].append((source, weight, delay))
+        for source, sent_as, receiver, variable, weight, delay in connections:
+            arriving[receiver, variable].append(((source, sent_as), weight, delay))
         models = {operator: model for *_, operator, model in nodes}
         operators = {operator: network_operator(model, self.experiment.network) for operator, model in models.items()}
         known, sent = {}, {}
         for label, _, operator, _ in nodes:
-            runs, (source, _) = operators[operator]
+            runs, (sending, _) = operators[operator]
             recorded = {name: columns.get(_path(label, operator, name)) for name in runs.state_variables or {}}
             values = _scalar_parameters(runs) | {name: result[column].values for name, column in recorded.items() if column}
             values.setdefault("t", np.asarray(result.index, dtype=float))
             known[label] = {name: value for name, value in values.items() if _path(label, operator, name) not in inputs}
-            sent[label] = None if source is None else _evaluated(source, runs, known[label])[0]
+            for variable in sending.values():
+                sent[label, _spelled(variable)] = _evaluated(variable, runs, known[label])[0]
 
         for label, prefix, operator, model in nodes:
-            runs, (_, target) = operators[operator]
-            if all(sent[source] is not None and not delay for source, _, delay in arriving[label]):
-                received = sum((weight * sent[source] for source, weight, _ in arriving[label]), 0.0)
-                known[label] |= {
-                    name: received if _spelled(name) == target else 0.0
-                    for name in runs.coupling_inputs or {}
-                    if _path(label, operator, name) not in inputs
-                }
+            runs, _ = operators[operator]
+            for name in runs.coupling_inputs or {}:
+                arrives = arriving[label, _spelled(name)]
+                if _path(label, operator, name) not in inputs and all(
+                    sent[source] is not None and not delay for source, _, delay in arrives
+                ):
+                    known[label][name] = sum((weight * sent[source] for source, weight, _ in arrives), 0.0)
             for name in model.output or []:
                 if name not in (model.derived_variables or {}):
                     continue
@@ -885,9 +889,9 @@ class PyRatesAdapter(BaseAdapter):
 
     @staticmethod
     def _connections(circuit) -> list[tuple]:
-        """``(sending node, receiving node, weight, delay)`` of every edge *circuit* holds."""
+        """``(sending node, variable sent, receiving node, variable received, weight, delay)`` of every edge *circuit* holds."""
         return [
-            (source.split("/")[0], target.split("/")[0], attributes.get("weight", 1.0), attributes.get("delay") or 0.0)
+            (*source.split("/")[::2], *target.split("/")[::2], attributes.get("weight", 1.0), attributes.get("delay") or 0.0)
             for source, target, _, attributes in circuit.edges
         ]
 

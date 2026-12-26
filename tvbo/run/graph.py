@@ -33,7 +33,7 @@ class GraphRunner:
             except Exception:
                 pass
         self.connectome = connectome
-        self.coupling = None
+        self.couplings = {}
         graph = connectome.create_graph(dt=dt, time_unit=time_unit)
         if isinstance(graph, (nx.MultiDiGraph, nx.MultiGraph)):
             if any(key > 0 for _, _, key in graph.edges(keys=True)):
@@ -55,18 +55,19 @@ class GraphRunner:
             for node in model:
                 self.graph.nodes[node]["model"] = model[node]
 
-    def add_coupling(self, coupling):
-        """Attach the coupling every node's afferent input goes through.
+    def add_couplings(self, couplings):
+        """Attach the couplings the nodes' afferent inputs go through, keyed by the role each plays in the network.
 
         Args:
-            coupling: A [`Coupling`](../classes/coupling.qmd#Coupling), which every node's input goes through, a node without afferents included, and without the edges' delays where it is declared ``delayed: false``; or ``None``, which leaves every node uncoupled.
+            couplings: [`Coupling`](../classes/coupling.qmd#Coupling)s by role (`BaseAdapter.resolve_couplings`), which feed each node's coupling inputs as `tvbo.semantics.coupling.wiring` assigns them, a node without afferents included; an empty mapping leaves every node uncoupled.
 
         Raises:
-            TypeError: *coupling* is neither.
+            TypeError: An entry of *couplings* is not a `Coupling`.
         """
-        if coupling is not None and not isinstance(coupling, Coupling):
-            raise TypeError(f"GraphRunner integrates one Coupling through every node's input, not a {type(coupling).__name__}")
-        self.coupling = coupling
+        wrong = {key: type(c).__name__ for key, c in couplings.items() if not isinstance(c, Coupling)}
+        if wrong:
+            raise TypeError(f"GraphRunner integrates Couplings, keyed by role, through the nodes' inputs, not {wrong}")
+        self.couplings = dict(couplings)
 
     def to_yaml(self, format: str = "tvbo", filepath: str | None = None) -> str:
         """Export Network to YAML format.
@@ -120,13 +121,13 @@ class GraphRunner:
             self.graph.nodes[node]["dfun"] = self.graph.nodes[node]["model"].execute("python-network")
 
     def setup_cfuns(self):
-        """Compile the coupling for each node's model (`compgraph.coupling_transforms`) and store it under the node's `"coupling"`; without a coupling every node's is ``None``."""
+        """Compile how each node's model is coupled (`compgraph.node_coupling`) and store it under the node's `"coupling"`."""
         compiled = {}
         for node in self.graph.nodes:
             model = self.graph.nodes[node]["model"]
-            if self.coupling is not None and id(model) not in compiled:
-                compiled[id(model)] = compgraph.coupling_transforms(model, self.coupling)
-            self.graph.nodes[node]["coupling"] = compiled.get(id(model))
+            if id(model) not in compiled:
+                compiled[id(model)] = compgraph.node_coupling(model, self.couplings)
+            self.graph.nodes[node]["coupling"] = compiled[id(model)]
 
     def setup_initial_conditions(self, seed=0):
         """Initialize each node's state and dynamics parameters from what it declares for itself.

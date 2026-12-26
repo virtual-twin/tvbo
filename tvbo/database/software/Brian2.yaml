@@ -53,3 +53,20 @@ same_as:
 issue_tracker: https://github.com/brian-team/brian2/issues
 modules:
 - brian2
+backends:
+  brian2:
+    label: Brian2
+    aliases:
+    - brian
+    performs:
+    - ODEIntegration
+    - SDEIntegration
+    - EventDrivenIntegration
+    supports:
+    - SpikingSimulation
+    - NumPyExecution
+    - CodeGeneration
+    - ExperimentEvents
+    - ModelEvents
+    integrates_by:
+    - Euler

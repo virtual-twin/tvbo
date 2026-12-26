@@ -48,21 +48,21 @@ Templates are Mako trees, one per backend, and they express the *shape* of the e
 
 ## The backends
 
-Each backend declares what it can do, and the declaration is what the workflow planner consults when deciding whether a sweep axis vectorizes inside the backend or fans out across jobs.
+Each backend declares what it can do on the record of its tool, and the declaration is what the workflow planner consults when deciding whether a sweep axis vectorizes inside the backend or fans out across jobs, and what a render or a run consults before it refuses a declaration the backend does not support.
 
 ```{python}
 #| label: backends
 #| echo: false
-from tvbo.run.backends import BACKENDS
+from tvbo.classes.software import Backend
 import pandas as pd
 
 rows = [
     {
-        "Backend": spec.label,
-        "Tasks": ", ".join(sorted(spec.tasks)),
-        "Vectorizes over": ", ".join(sorted(spec.vectorize_axes)) or "—",
+        "Backend": backend.label,
+        "Tasks": ", ".join(sorted(backend.performs)) or "—",
+        "Vectorizes over": ", ".join(sorted(backend.vectorizes)) or "—",
     }
-    for spec in BACKENDS.values()
+    for backend in Backend.every()
 ]
 Markdown(pd.DataFrame(rows).to_markdown(index=False))
 ```

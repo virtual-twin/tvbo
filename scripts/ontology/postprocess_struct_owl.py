@@ -15,7 +15,8 @@ LinkML's `gen-owl` emits a usable OWL file but stops short of the publication-re
 * a union or intersection of one distinct member as that member;
 * one kind for every property, and fillers of that kind only;
 * a property's range only where every class that restricts the property stays within it;
-* a description of every schema module that terms are `skos:inScheme` of.
+* a description of every schema module that terms are `skos:inScheme` of;
+* the definition of a class on the TVB-O class it names as its `class_uri` from another module.
 
 We do this as a post-process rather than fighting LinkML's emitter so that future LinkML upgrades remain drop-in.
 
@@ -394,6 +395,21 @@ def _label_terms(g: Graph, view: SchemaView) -> None:
         g.add((term, RDFS.label, Literal(label)))
 
 
+def _define_named_classes(g: Graph, view: SchemaView) -> None:
+    """Define every TVB-O class that a class of another module names as its `class_uri`, by that class's description.
+
+    `gen-owl` writes a class at the IRI of the module that declares it and links the class it names by `skos:exactMatch` alone: `Backend` of the software schema is `sw:Backend`, an exact match of `tvbo:Backend`. The named class is the one the schema's records are instances of, so it carries the same definition.
+
+    Args:
+        g: The parsed T-box, mutated in place.
+        view: The LinkML schema with its imports, read for every class's `class_uri` and `description`.
+    """
+    for cls in view.all_classes().values():
+        named = URIRef(view.get_uri(cls, expand=True))
+        if cls.description and named.startswith(TVBO) and (None, SKOS.exactMatch, named) in g:
+            g.add((named, SKOS.definition, Literal(cls.description.strip())))
+
+
 def _augment(g: Graph, schema: dict) -> None:
     """Write the §2.3 ontology header into *g* and repair the labels ROBOT report flags on imported terms.
 
@@ -520,6 +536,7 @@ def main() -> int:
     _describe_schemes(g, view)
     _drop_annotation_tags(g)
     _label_terms(g, view)
+    _define_named_classes(g, view)
     _augment(g, schema)
     write_canonical(g, args.owl, format="xml")
     print(f"\u2713 Augmented ontology header in {args.owl}")

@@ -117,6 +117,25 @@ def test_every_global_input_receives_the_sum_of_the_first_transmitted_state(mode
     np.testing.assert_allclose(_run(_experiment(delay, model=model)), _run(_experiment(delay)), atol=1e-12)
 
 
+@pytest.mark.parametrize("delay", [0.0, 1.0])
+@pytest.mark.parametrize("unreached", [False, True])
+def test_inputs_that_read_different_states_each_receive_their_own(delay, unreached, monkeypatch):
+    """Two uncoupled states, each driven by its own row of one coupling, run as the two models of one state do, also where a node receives no connection."""
+    pytest.importorskip("pyrates")
+    if unreached:
+        monkeypatch.setattr(f"{__name__}.WEIGHTS", WEIGHTS * [[0.0], [1.0], [1.0]])
+    alone = [_leaky(), _leaky("y", rhs="-0.5*{x} + c")]
+    both = _leaky(inputs=())
+    both["state_variables"] |= {"y": {**alone[1]["state_variables"]["y"], "equation": {"rhs": "-0.5*y + c_y"}}}
+    both["state_variables"]["x"]["equation"] = {"rhs": "-x + c_x"}
+    both["coupling_inputs"] = {"c_x": {"state": "x"}, "c_y": {"state": "y"}}
+    ran = _experiment(delay, model=both).run("pyrates", solver="heun").integration.data
+    for state, model in zip(("x", "y"), alone, strict=True):
+        np.testing.assert_allclose(
+            np.asarray(ran.sel(variable=state)).squeeze(), _run(_experiment(delay, model=model)), atol=1e-12
+        )
+
+
 def test_a_coupling_without_a_pre_expression_sends_the_state():
     pytest.importorskip("pyrates")
     couplings = [
@@ -218,8 +237,7 @@ def test_an_export_before_a_run_carries_the_coupling_the_run_applies():
     experiment = _experiment()
     experiment.network.coupling = {}
     before = experiment.to_yaml(format="pyrates")
-    experiment.configure()
-    assert "coupling_sent" in before and before == experiment.to_yaml(format="pyrates")
+    assert "coupling_sent" in before and before == experiment.elaborate().to_yaml(format="pyrates")
 
 
 @pytest.mark.parametrize("named", ["I", "I_"])
@@ -260,6 +278,12 @@ def test_a_coupling_named_for_one_input_feeds_that_input_alone():
     np.testing.assert_allclose(
         _run(_experiment(model=two, coupling={"c": linear})), _run(_experiment(coupling={"c": linear})), atol=1e-12
     )
+
+
+@pytest.mark.parametrize("name", ["summed", "coupling_sent", "c_driven"])
+def test_a_model_that_declares_a_name_the_coupling_takes_is_refused(name):
+    with pytest.raises(ValueError, match=f"'Leaky' declares '{name}'"):
+        _experiment(model=_leaky(rhs="-{x} + c + " + name, parameters={name: {"value": 5.0}})).render_code("pyrates-yaml")
 
 
 def _split_names_run(network):

@@ -157,7 +157,7 @@ def _render_delay_sweep(tmp_path, parameter, axis):
     p = tmp_path / "delay.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.render_code("tvboptim")
 
 
@@ -230,7 +230,7 @@ def _run_two_network_axes(tmp_path, monkeypatch):
     p = tmp_path / "two_axes.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.run("tvboptim", mode="exploration")
 
 

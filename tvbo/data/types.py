@@ -197,7 +197,7 @@ def _known_observation_dims(source) -> dict:
 
 
 def declared_observation_coords(source) -> dict:
-    """The coordinates each of *source*'s observations declares, keyed by observation name, each evaluated once over literals as :func:`tvbo.data.analysis_io.declared_coordinates` gives them, and refused there by name where one cannot be. An experiment evaluates them at its execution boundary (``SimulationExperiment.configure``), before any simulation, and its result labels each observation's own array with them when it is written."""
+    """The coordinates each of *source*'s observations declares, keyed by observation name, each evaluated once over literals as :func:`tvbo.data.analysis_io.declared_coordinates` gives them, and refused there by name where one cannot be. An experiment evaluates them where it is elaborated (`tvbo.semantics.elaborate`), before any simulation, and its result labels each observation's own array with them when it is written."""
     from tvbo.data.analysis_io import declared_coordinates
 
     return {

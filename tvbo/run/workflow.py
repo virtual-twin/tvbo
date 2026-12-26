@@ -6,7 +6,7 @@ Given a Study + Experiment + workflow spec + (resolved) backend, produce a :clas
 * which axes the workflow engine must fan out as wildcards / array tasks,
 * the resulting cell count, chunking, and per-cell command line.
 
-The planner is backend-aware. It consults the capability table in :mod:`tvbo.run.backends`, so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
+The planner is backend-aware. It consults what each backend batches on the record of its tool (`tvbo.classes.software.Backend`), so the same ``study.yaml`` produces a *different* DAG when re-rendered against a different backend. `tvbo workflow` emits the plan as a Slurm, Snakemake or Nextflow kit, and `tvbo run --shard` / `--limit` read its sweep axes to decide whether the backend can slice a run in process.
 """
 
 from __future__ import annotations
@@ -24,7 +24,9 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.run.backends import BackendSpec, axis_kind_of, effective_backend, refuse_unoffered_method, resolve_backend
+from tvbo.classes.software import Backend
+from tvbo.run.backends import axis_kind_of, effective_backend
+from tvbo.semantics import refuse_unoffered_method
 from tvbo.utils import is_unset
 
 logger = logging.getLogger(__name__)
@@ -140,7 +142,7 @@ class WorkflowPlan:
 
     study_key: str
     experiment_key: str
-    backend: BackendSpec
+    backend: Backend
     engine: str  # local | slurm | snakemake | nextflow
     out_dir: str  # template; may contain ``{wildcard}``
     container: str | None
@@ -1235,7 +1237,7 @@ def place_axes(axes: list[SweepAxis], distribute: dict[str, Any], backend=None) 
             raise ValueError(f"Axis {ax.parameter!r} is in both distribute.vectorize and distribute.workflow.")
         if forced_vec and not _can_vectorize(ax):
             raise ValueError(
-                f"Backend {backend.name!r} cannot vectorize axis kind {ax.kind!r} (parameter {ax.parameter!r}). Drop it from distribute.vectorize or pick a different backend."
+                f"Backend {backend.key!r} cannot vectorize axis kind {ax.kind!r} (parameter {ax.parameter!r}). Drop it from distribute.vectorize or pick a different backend."
             )
         fanned = forced_wf or (not forced_vec and (by == "workflow" or not _can_vectorize(ax)))
         placement = "workflow" if fanned else "vectorize"
@@ -1310,7 +1312,7 @@ def plan(
     from tvbo.utils import as_list
 
     spec = dict(workflow_spec or {})
-    bk = resolve_backend(effective_backend(experiment, backend))
+    bk = Backend.of(effective_backend(experiment, backend))
 
     distribute = dict(spec.get("distribute") or {})
 
@@ -1349,7 +1351,7 @@ def plan(
     if whole_run:
         _refuse_whole_run_placement(experiment, whole_run, workflow, engine, set(distribute.get("vectorize") or []), backend)
     else:
-        refuse_unoffered_method(experiment, bk.name)
+        refuse_unoffered_method(experiment, bk.key)
 
     unsized = sorted(ax.parameter for ax in workflow if ax.runtime_sized)
     if unsized:
@@ -1426,7 +1428,7 @@ def _read_cells(
     """Build each whole-run cell of *experiment* once (:func:`tvbo.run.cells.built_cells`), so every cell is built before a kit is emitted, and keep of it only what the kit reads, each copy dropped once read: ``(wildcard, {label: block})`` where an axis among *axes* sets the cells' ``execution.accelerator``, the wildcard of the axis that decides it (:func:`tvbo.run.cells.axis_setting`), an axis over the whole ``execution`` record among them, and for each of its labels as a kit spells it (:func:`tvbo.run.cells.label_text`) the block of *engine* under the workflow *spec* (:func:`engine_resources`) the cell built there takes, else ``None``; and, where an axis can change the network (:func:`tvbo.run.cells.reaches_network`), ``(pins, network)`` for each cell, the network it builds (:func:`tvbo.run.cells.built_network`), which the kit compares with the one its frozen spec builds (:func:`tvbo.run.cells.refuse_kit_cells`), after reading the network the experiment builds pinned at no cell (:func:`tvbo.run.cells.unpinned_network`), else none.
 
     Raises:
-        ValueError: A cell cannot be built or read, or declares a method that *backend*, or without one the backend the cell itself resolves, does not integrate by (:func:`tvbo.run.backends.refuse_unoffered_method`), naming it, or the network an axis can change cannot be read.
+        ValueError: A cell cannot be built or read, or declares a method that *backend*, or without one the backend the cell itself resolves, does not integrate by (:func:`tvbo.semantics.refuse_unoffered_method`), naming it, or the network an axis can change cannot be read.
     """
     from tvbo.run.cells import axis_setting, built_cells, built_network, label_text, reaches_network, unpinned_network
 

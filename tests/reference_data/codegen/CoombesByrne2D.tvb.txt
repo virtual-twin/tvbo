@@ -91,7 +91,7 @@ class CoombesByrne2D(Model):
         v_syn = self.v_syn
 
         # Coupling Terms (from coupling array)
-        c_glob = coupling[0, :]
+        c_glob = coupling[1, :]
 
         # Derived Variables
 

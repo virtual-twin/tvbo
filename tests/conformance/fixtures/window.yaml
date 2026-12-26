@@ -1,0 +1,17 @@
+label: one decaying node, a transient before the measured window
+dynamics:
+  name: Decay
+  parameters:
+    a: {value: 1.0}
+  state_variables:
+    x:
+      initial_value: 1.0
+      equation: {rhs: "-a * x"}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.5
+execution:
+  random_seed: 0
+  precision: float64
