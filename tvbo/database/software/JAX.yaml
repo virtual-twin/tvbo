@@ -15,7 +15,9 @@ backends:
     - autodiff
     performs:
     - ODEIntegration
+    - DDEIntegration
     - SDEIntegration
+    - SDDEIntegration
     - ParameterExploration
     - GradientBasedOptimization
     supports:
@@ -31,6 +33,12 @@ backends:
     - Observations
     - NetworkSimulation
     - DelayedCoupling
+    - DelayHistoryBuffer
+    - DeclaredScheme
+    integrates_by:
+    - Euler
+    - Heun
+    - RungeKutta4thOrder
     vectorizes:
     - parameters
     - initial_conditions

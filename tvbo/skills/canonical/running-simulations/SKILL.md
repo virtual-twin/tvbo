@@ -139,7 +139,7 @@ code = exp.render_code("jax")  # render code WITHOUT executing (export)
 | `tvb` | `pip install tvbo[tvb]` | TVB's curated neural-mass models & monitors |
 | `pyrates` | `pip install tvbo[pyrates]` | Rate-coded models + numerical continuation |
 | `julia` | `pip install tvbo[julia]` | DifferentialEquations.jl, ModelingToolkit, NetworkDynamics |
-| `numpy` | in core | Reference / debugging |
+| `python` (alias `numpy`) | in core | Reference / debugging |
 | `neuroml` | `pip install tvbo[neuroml]` | Multi-compartment models via NEURON/LEMS |
 
 List every backend, with what it performs and supports, with `tvbo workflow backends` or `from tvbo.classes.software import Backend; Backend.every()`.
@@ -222,7 +222,7 @@ refined = exp.run("jax")
 assert abs(my_metric(refined) - my_metric(base)) < a_tolerance_you_can_defend
 ```
 
-`exp.integration` is an `Integrator`; `method`, `step_size`, `rel_tol`, `abs_tol` and `duration` are plain assignable fields on it. Which knob bites depends on the method — tolerances do nothing for a fixed-step `Heun`, `step_size` does nothing for an adaptive one.
+`exp.integration` is an `Integrator`; `method`, `step_size`, `rel_tol`, `abs_tol` and `duration` are plain assignable fields on it. Which knob bites depends on the method — tolerances do nothing for a fixed-step `Heun`, and `step_size` does nothing for an adaptive one that chooses its steps over the whole run. On `tvboptim` an adaptive method (`Dopri5`, `Tsit5`) chooses its substeps within each `step_size`, and under the default `coupling_evaluation: per_step` the network coupling is held over that step, so the error stays first order in `step_size` however tight the tolerances: refine `step_size` too, or declare `per_stage`.
 
 Four habits for choosing and checking the step:
 
