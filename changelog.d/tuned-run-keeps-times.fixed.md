@@ -1,0 +1,1 @@
+- An experiment that tunes writes when each sample of its evaluation, and of a sweep whose cells it tunes, was taken, also where the observation is computed while the run integrates; they carried no `time` before. The last window of the tuning, whose samples have no times, has an axis of its own.

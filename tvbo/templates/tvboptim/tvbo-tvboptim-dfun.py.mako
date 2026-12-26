@@ -200,6 +200,16 @@ class ${class_name}(AbstractDynamics):
         % endif
         % endfor
 
+        % if model.functions:
+        % for f in model.functions.values():
+<%
+    _fdef = capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip()
+    _fdef = textwrap.indent(textwrap.dedent(_fdef), '        ')
+%>\
+${_fdef}
+        % endfor
+        % endif
+
         % if derived_param_names:
         % for dp in model.in_dependency_order('derived_parameters').values():
         ${dp.name} = ${jaxcode_obj(dp)}
@@ -235,16 +245,6 @@ class ${class_name}(AbstractDynamics):
         % for ei_name in external_inputs_dict:
         ${external_local[ei_name]} = ${ei_name + ' + ' if ei_name in input_names else ''}(jnp.atleast_1d(external.${ei_name})[0] if hasattr(external, '${ei_name}') else 0.0)
         % endfor
-
-        % if model.functions:
-        % for f in model.functions.values():
-<%
-    _fdef = capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip()
-    _fdef = textwrap.indent(textwrap.dedent(_fdef), '        ')
-%>\
-${_fdef}
-        % endfor
-        % endif
 
         % if model.derived_variables:
         % for dv in model.in_dependency_order('derived_variables').values():
