@@ -132,8 +132,8 @@ def test_every_section_restores_to_a_slot_the_recipe_declares():
 
     The tree re-spells the writer's singular segments into the recipe's plurals from this table rather than from the schema, so a slot renamed in the schema would otherwise leave every container reading back under a path no recipe declares.
     """
-    from tvbo.run.results.io import _SEGMENT_SLOTS, RESULT_SECTIONS
     from tvbo.specify import datamodel as dm
+    from tvbo.specify.elaboration.outputs import _SEGMENT_SLOTS, RESULT_SECTIONS
 
     slots = set(dm.SimulationExperiment.model_fields)
     assert set(RESULT_SECTIONS.values()) <= slots, set(RESULT_SECTIONS.values()) - slots

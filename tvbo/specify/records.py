@@ -1,11 +1,10 @@
 """Readers and helpers for any record: its collections, its plain form and what a value is written as."""
 
 import json
+import keyword
 import numbers
 
 import numpy as np
-
-from tvbo.common.pytree import Bunch
 
 
 def as_list(obj) -> list:
@@ -193,102 +192,81 @@ def to_yaml(obj, filepath: str | None = None) -> str:
     return produced
 
 
-def add_to_parameters_collection(key, value, path, parameters):
-    """Adds a value to a Bunch object using the provided path, without inserting a redundant sub-level.
+def is_name(text: str) -> bool:
+    """Whether *text* can stand as an identifier: Python's own rule, minus its keywords.
 
-    A Parameter may carry both a scalar ``value`` AND a nested ``distribution`` (e.g.
-    ``omega_mean_hz = 10 Hz + Normal(mean, std)``): its scalar and the distribution's sub-parameters navigate through the same name. The two must coexist rather than overwrite — a scalar already stored at a name is preserved under a reserved ``value`` key when that name has to become a sub-Bunch, and a scalar written onto a name that is already a sub-Bunch is stored under ``value`` instead of clobbering the sub-tree.
+    The one definition of the question, so the boundary that rewrites a string to satisfy it and the boundary that refuses a string for failing it cannot drift apart.
     """
-    current_level = parameters
-    for part in path:
-        if part == "parameters":
-            continue
-        if part == key:
-            continue  # the final leaf is written after the loop; never turn it into a Bunch
-        part_key = str(part) if isinstance(part, int) else part
-        existing = current_level.get(part_key)
-        if not isinstance(existing, Bunch):
-            nested = Bunch()
-            if existing is not None:
-                nested["value"] = existing  # keep a scalar leaf already stored at this name
-            current_level[part_key] = nested
-        current_level = current_level[part_key]
-    final_key = str(key) if isinstance(key, int) else key
-    existing = current_level.get(final_key)
-    if isinstance(existing, Bunch):
-        existing["value"] = value.value  # a nested sub-tree already occupies this slot
-    else:
-        current_level[final_key] = value.value
+    return bool(text) and text.isidentifier() and not keyword.iskeyword(text)
 
 
-def traverse_metadata(
-    metadata,
-    target_instance=None,
-    path=None,
-    callback=None,
-    callback_kwargs=None,
-    keys_to_exclude=(),
-):
-    """Recursively traverses the attributes of a metadata object, calling a callback on each Parameter."""
-    if target_instance is None:
-        from tvbo.specify import datamodel as tvbo_datamodel
+def safe_name(name: str, fallback: str = "item") -> str:
+    r"""A spec string as a valid Python identifier, preserving case.
 
-        target_instance = tvbo_datamodel.Parameter
-    if callback is None:
-        callback = add_to_parameters_collection
-    if callback_kwargs is None:
-        callback_kwargs = {}
-    if path is None:
-        path = []
+    For the free-prose slots — a stimulus ``label`` above all — which carry a human title and are rightly unconstrained. A generator that concatenates one straight into a ``class`` or ``def`` emits a module that will not parse, and the failure surfaces at import of the generated file rather than at the spelling that caused it. That constraint belongs to Python, so it is applied here where Python is emitted.
 
-    def _is_datamodel_like(obj):
-        try:
-            mod = getattr(type(obj), "__module__", "")
-            if mod.startswith("tvbo.specify.datamodel."):
-                return True
-            for base in type(obj).mro():
-                if getattr(base, "__module__", "").startswith("tvbo.specify.datamodel."):
-                    return True
-        except Exception:
-            pass
-        return False
+    A slot the rest of the spec *addresses* something by is the other case and not this one: it is a name in TVBO's own grammar, is held to being one where it is authored, and arrives here already an identifier — see `_reject_unnamed`. Explorations, algorithms and optimizations are addressed that way (``res.explorations.<name>``) but are still only sanitized here, so a title with a space is silently a different key on the result than in the recipe.
 
-    if hasattr(metadata, "__dict__"):
-        if isinstance(metadata, target_instance):
-            if callback:
-                callback(path[-1], metadata, path, **callback_kwargs)
+    Each character is tested against Python's own rule rather than against ``\W``. The two disagree — ``²`` is ``isalnum`` and so a word character, but is not valid in an identifier — and a name that survived the regex only to fail the check had to be discarded whole. Discarding is what collides: ``sweep²`` and ``run²`` both became the fallback, and two entries then share one key. Per character, they stay distinct.
 
-        for attr_name, attr_value in metadata.__dict__.items():
-            if attr_name in keys_to_exclude or attr_value is None:
-                continue
+    The result is still checked rather than assumed, and a name with nothing left in it falls back.
+    """
+    text = str(name or "")
+    cleaned = "".join(char if ("a" + char).isidentifier() else "_" for char in text)
+    if cleaned and cleaned[0].isdigit():
+        cleaned = f"_{cleaned}"
+    if keyword.iskeyword(cleaned):
+        cleaned = f"{cleaned}_"
+    if not is_name(cleaned) or not cleaned.strip("_"):
+        return fallback
+    return cleaned
 
-            current_path = path + [attr_name]
-            if _is_datamodel_like(attr_value):
-                traverse_metadata(
-                    attr_value,
-                    target_instance,
-                    current_path,
-                    callback,
-                    callback_kwargs,
-                    keys_to_exclude,
-                )
-            elif isinstance(attr_value, list):
-                for i, item in enumerate(attr_value):
-                    traverse_metadata(
-                        item,
-                        target_instance,
-                        current_path + [i],
-                        callback,
-                        callback_kwargs,
-                        keys_to_exclude,
-                    )
-            elif isinstance(attr_value, dict):
-                for key, value in attr_value.items():
-                    traverse_metadata(
-                        value,
-                        target_instance,
-                        current_path + [key],
-                        callback,
-                        callback_kwargs,
-                        keys_to_exclude,
-                    )
+
+_DECLARING_SLOTS = (
+    "parameters",
+    "derived_parameters",
+    "derived_variables",
+    "coupling_inputs",
+    "state_variables",
+    "functions",
+    "arguments",
+)
+"""The slots of a model, a coupling, an experiment or a function whose entries the code generated from it declares by name: an experiment's own `functions` among them, a coupling's `parameters`."""
+
+
+def _declared_names(model, slots=_DECLARING_SLOTS):
+    """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of its *slots* and each argument of a function among them."""
+    for slot in slots:
+        for name, item in keyed_items(getattr(model, slot, None), slot):
+            yield name
+            yield from (argument for argument, _ in keyed_items(getattr(item, "arguments", None), "arguments"))
+
+
+def get_func_name(model, override=None, fallback="dfun"):
+    """The identifier generated code binds *model* to.
+
+    A function for the dfun backends and a class for TVB and tvboptim, but one name either way, so the name a template emits and the name [`Dynamics.execute`](#tvbo.specify.methods.dynamics_runtime.DynamicsRuntime.execute) looks up in the executed namespace cannot drift apart.
+
+    Sanitizing is [`safe_name`](#tvbo.specify.records.safe_name)'s per-character rule rather than deletion of the two separators that happen to be common: a model named after a paper carries whatever its author wrote, and deleting separators collides (``AB-C`` and ``A-BC`` both become ``ABC``) where substituting them does not.
+    """
+    return override or safe_name(getattr(model, "name", None), fallback)
+
+
+def jsonable(value):
+    """*value* as JSON can carry it: arrays to lists, numpy scalars to Python ones, enums and generated records to their dict form, anything else to its string."""
+    from jax import Array as JaxArray
+    from pydantic import BaseModel
+
+    if isinstance(value, BaseModel):
+        return record_dict(value)
+    if isinstance(value, JaxArray):
+        value = np.asarray(value)
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, tuple):
+        return list(value)
+    if hasattr(value, "__dict__"):
+        return {k: v for k, v in value.__dict__.items() if not k.startswith("_")}
+    return str(value)

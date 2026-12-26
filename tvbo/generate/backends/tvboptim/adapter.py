@@ -11,21 +11,13 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.generate.backends.base import (
-    BaseAdapter,
-    dense_matrix,
-    edge_needs,
-    node_initial_states,
-    node_parameter_arrays,
-    post_step_resets,
-    refuse_model_events,
-    require_edge_attributes,
-    run_seed,
-)
-from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
-from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.generate.backends.base import BaseAdapter, edge_needs, require_edge_attributes
+from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
 from tvbo.specify.elaboration.coupling import wiring
+from tvbo.specify.elaboration.events import post_step_resets, refuse_model_events
+from tvbo.specify.elaboration.nodes import node_dynamics_name, node_initial_states, node_parameter_arrays
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
+from tvbo.specify.elaboration.values import run_seed
 from tvbo.specify.records import keyed_items, normalize_params
 
 if TYPE_CHECKING:
@@ -656,10 +648,10 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     """
     from tvboptim.experimental.network_dynamics import prepare, solvers
 
-    from tvbo.generate.formats.registry import StartKind
     from tvbo.run.results.types import ExperimentResult, SimulationResult
     from tvbo.specify.datamodel import Backend
     from tvbo.specify.elaboration.features import refuse_unsupported
+    from tvbo.specify.elaboration.starts import StartKind
     from tvbo.specify.elaboration.stimuli import write_out_stimuli
 
     experiment = write_out_stimuli(experiment)

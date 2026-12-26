@@ -18,10 +18,10 @@ import xarray as xr
 import yaml
 
 from tvbo.explore.database import stem_entities
-from tvbo.share.bids import bids_uri, level_path, map_scalars
 from tvbo.specify.datamodel.pydantic import version as schema_version
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
 from tvbo.specify.records import deep_merge
+from tvbo.specify.sources.bids import bids_uri, level_path, map_scalars
 from tvbo.specify.sources.dataref import experiment_id, sidecar_path
 from tvbo.specify.sources.matrix_io import file_slots
 from tvbo.specify.sources.network_io import CONNECTIVITY_SLOTS, load_network
@@ -78,7 +78,7 @@ def _nested(leaves: dict) -> dict:
 
 
 def _spelled(value):
-    """`value` as JSON can spell it: a non-finite number becomes its name in `tvbo.share.bids.NON_FINITE`."""
+    """`value` as JSON can spell it: a non-finite number becomes its name in `tvbo.specify.sources.bids.NON_FINITE`."""
     if isinstance(value, float) and not math.isfinite(value):
         return json.dumps(value)
     return value

@@ -203,8 +203,8 @@ def test_the_step_coordinate_of_a_fit_holds_the_saved_step_numbers(fit, steps, t
 
 
 def test_the_step_coordinate_of_a_multi_start_fit_holds_the_saved_step_numbers(tmp_path):
-    from tvbo.common.pytree import Bunch
     from tvbo.generate.backends.tvboptim.fitting import fit_lanes, lane_state, starts_result
+    from tvbo.specify.pytree import Bunch
 
     def loss(state):
         return jnp.sum((state.dynamics.x - 3.0) ** 2)

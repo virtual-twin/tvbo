@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.array_transforms import apply_transform
 
 # --------------------------------------------------------------------------- WHERE
 
@@ -206,10 +207,10 @@ def locate_exp_container(results_root, source_id, subject=None, session=None) ->
 
 
 def session_label(session) -> str | None:
-    """*session* as a file name spells it (:func:`tvbo.share.bids.entity_label`); ``None`` for none."""
+    """*session* as a file name spells it (:func:`tvbo.specify.sources.bids.entity_label`); ``None`` for none."""
     if session is None:
         return None
-    from tvbo.share.bids import entity_label
+    from tvbo.specify.sources.bids import entity_label
 
     return entity_label("ses", session)
 
@@ -225,7 +226,7 @@ def _pick(cands, is_cohort, source_id, subject=None, session=None) -> Path:
     """The container a reader with *subject* and *session* takes out of :func:`_exp_candidates`' answer, by the rules :func:`locate_exp_container` states; a cohort's shards share one directory, which a missing shard's refusal names."""
     if subject is None or not is_cohort:
         return cands[0]
-    from tvbo.share.bids import entity_label
+    from tvbo.specify.sources.bids import entity_label
 
     sub = entity_label("sub", subject)
     shards = {p: m.group(2) for p in cands if (m := _SHARD_PREFIX.match(p.name)).group(1) == sub}
@@ -291,7 +292,7 @@ def analysis_container_path(results_root, name) -> Path:
     """
     from bids.layout.writing import build_path
 
-    from tvbo.share.bids import RESULT_PATTERNS, analysis_entities
+    from tvbo.specify.sources.bids import RESULT_PATTERNS, analysis_entities
 
     root = Path(results_root) if results_root else Path.cwd()
     return root / build_path(analysis_entities(name), RESULT_PATTERNS)
@@ -317,7 +318,7 @@ def sidecar_path(container) -> Path:
 def result_record(container) -> dict | None:
     """The recipe the run of a result container was frozen as, or ``None`` when it has none.
 
-    It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.share.bids.read_description`), and it has none when the nearest dataset above it describes no such experiment.
+    It is the YAML beside the container (:func:`sidecar_path`), an empty one being a recipe that states nothing. A container named by ``sim-<id>`` in a dataset in the BEP034 layout has none beside it: its recipe is the description of that experiment in the dataset, with the values of its subject and of its session laid over it (:func:`tvbo.specify.sources.bids.read_description`), and it has none when the nearest dataset above it describes no such experiment.
     """
     from tvbo.explore.database import stem_entities
     from tvbo.specify.sources.study_layout import study_root
@@ -330,7 +331,7 @@ def result_record(container) -> dict | None:
     entities = stem_entities(container.stem)
     if "sim" not in entities:
         return None
-    from tvbo.share.bids import read_description
+    from tvbo.specify.sources.bids import read_description
 
     try:
         return read_description(study_root(container), entities["sim"], entities.get("sub"), entities.get("ses"))
@@ -930,7 +931,7 @@ def trim_to_cell(da, cells: Collection[str] = (), skipped: Collection[str] = (),
 
     Along an axis the cells hold at different labels, an array of one cell (every gathered axis selected) keeps only the labels its cell holds, so it reads back label by label what the cell wrote, and a variable the padding widened to float is returned in its stored integer or boolean type once it holds no NaN. An array across several cells passes only where every cell holds every label it reads; one that reaches labels some cells do not hold is refused, naming each cell's extent and the extent all of them share, since the padding there would pass for data and shrink every statistic over the cells without saying so. So is a read of a variable some of the cells it reads never wrote. A timing record whose cells name their machines (:data:`CELL_MACHINE`) is read as the record of the one machine class the cells it reads were timed on, and refused across two (:func:`_on_one_machine`); those coordinates are dropped from every other variable. The ``cell_holds__`` and ``cell_machine__`` coordinates and the ``cell_dtype``, ``cells_without`` and ``machine_per_cell`` attributes are dropped, so none reaches what is derived from the array; an array from any other container comes back unchanged.
 
-    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.run.analysis.analysis_io.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, nor are the machines a timing record names where any axis they lie along is one of those, since that reader reads the machines of each cell it takes along the rest, and every mark is kept for that reader. *skipped* names axes along which the reader takes the cells one at a time and skips their padding itself, as a function that declares them in ``skips_padding_along`` does: a mark over cells the array holds along those axes alone is taken off with the labels the gather gave an axis no cell labels, the padding left as NaN where a cell did not write, and one over those and *cells* is deferred as a mark over *cells* is. The machines a timing record names along *skipped* alone are read here, as along an axis the reader does not take cell by cell, since that function reads the record of every cell along them at once.
+    *cells* names axes along which the reader takes the cells one at a time and trims each itself, as an analysis mapped over them does (:func:`tvbo.specify.sources.arguments.argument_value`): a mark over cells the array still holds along those axes alone is neither applied nor refused here, nor are the machines a timing record names where any axis they lie along is one of those, since that reader reads the machines of each cell it takes along the rest, and every mark is kept for that reader. *skipped* names axes along which the reader takes the cells one at a time and skips their padding itself, as a function that declares them in ``skips_padding_along`` does: a mark over cells the array holds along those axes alone is taken off with the labels the gather gave an axis no cell labels, the padding left as NaN where a cell did not write, and one over those and *cells* is deferred as a mark over *cells* is. The machines a timing record names along *skipped* alone are read here, as along an axis the reader does not take cell by cell, since that function reads the record of every cell along them at once.
 
     A read of no *values*, as a ``coordinate`` read alone is (:func:`reads_values`), takes no timing, so the machines its cells name are neither applied nor refused, and the ``cell_machine__`` coordinates are kept for it to read which machine each cell was timed on.
 
@@ -1005,7 +1006,7 @@ def _on_one_machine(da, names: list):
     Raises:
         ValueError: The cells it reads were timed on different classes, which the read would set side by side; it names two classes and a cell of each.
     """
-    from tvbo.run.analysis.analysis_io import machine_attrs, one_class
+    from tvbo.specify.sources.dataref import machine_attrs, one_class
 
     classes = _cells_by_class(da, names)
     one_class(
@@ -1023,10 +1024,10 @@ def _on_one_machine(da, names: list):
 
 
 def _cells_by_class(da, names: list) -> dict:
-    """The machine class of the first cell of *da* timed on each, keyed by that cell's label, the machines read from the coordinates *names* (:data:`CELL_MACHINE`) and their class as :func:`tvbo.run.analysis.analysis_io.machine_class` reads it; a cell that names no CPU is no timing record and left out."""
+    """The machine class of the first cell of *da* timed on each, keyed by that cell's label, the machines read from the coordinates *names* (:data:`CELL_MACHINE`) and their class as :func:`tvbo.specify.sources.dataref.machine_class` reads it; a cell that names no CPU is no timing record and left out."""
     import numpy as np
 
-    from tvbo.run.analysis.analysis_io import machine_class
+    from tvbo.specify.sources.dataref import machine_class
 
     marks = da.coords[names[0]]
     first: dict[tuple, int] = {}
@@ -1060,8 +1061,8 @@ def joined_attrs(attrs: Sequence[Mapping], context=None) -> dict:
 
 
 def machines_apart(cells: list[list]) -> list[dict]:
-    """The machine each of *cells*, the variables of each of the cells about to be joined, names in its timing record (``{field: value}``, :func:`tvbo.run.timing.machine`, empty for a cell that names none), where they name more than one class (:func:`tvbo.run.analysis.analysis_io.machine_of`), a cell that names none counting as a class of its own beside one that names one: that machine is then taken off each variable of the record in place and the variable marked :data:`MACHINE_PER_CELL`, for the joined cells to name each one's in their coordinates (:func:`with_cell_machines`). Empty, and every variable untouched, where every cell names one class or none does, the join keeping that class as the record's attributes."""
-    from tvbo.run.analysis.analysis_io import MACHINE, machine_of
+    """The machine each of *cells*, the variables of each of the cells about to be joined, names in its timing record (``{field: value}``, :func:`tvbo.run.timing.machine`, empty for a cell that names none), where they name more than one class (:func:`tvbo.specify.sources.dataref.machine_of`), a cell that names none counting as a class of its own beside one that names one: that machine is then taken off each variable of the record in place and the variable marked :data:`MACHINE_PER_CELL`, for the joined cells to name each one's in their coordinates (:func:`with_cell_machines`). Empty, and every variable untouched, where every cell names one class or none does, the join keeping that class as the record's attributes."""
+    from tvbo.specify.sources.dataref import MACHINE, machine_of
 
     records = [[variable for variable in cell if machine_of(variable) is not None] for cell in cells]
     if len({machine_of(record[0]) if record else None for record in records}) < 2:
@@ -1099,7 +1100,7 @@ def _with_own_machines(parts: list) -> tuple[list, list[str]]:
     """*parts*, the records of a per-subject cohort's subjects about to be stacked along ``subject``, each naming each of its cells' machine in the ``cell_machine__`` coordinates (:data:`CELL_MACHINE`) where any of them is a gather of cells of several machine classes that names them so, and the names of those coordinates, for the stack to join them along ``subject`` and the axes that gather names them along. A part of one class names its record's machine for each of its cells, taken off its attributes, the stack spreading it along an axis the part does not hold, as a run of the whole sweep in one job holds none, and a part that is no timing record names none; *parts* are returned as they are, and no names, where none is such a gather."""
     import numpy as np
 
-    from tvbo.run.analysis.analysis_io import MACHINE
+    from tvbo.specify.sources.dataref import MACHINE
 
     held = sorted({str(name) for part in parts for name in part.coords if str(name).startswith(CELL_MACHINE)})
     if not held:
@@ -1198,7 +1199,7 @@ def refuse_machines_along(da, dim: str, where: str) -> None:
     """Raise, naming *where*, where *da*, a timing record whose cells name their machines (:data:`CELL_MACHINE`), holds cells of different machine classes along *dim* at any one cell of its other axes: the check a reader runs before it reduces the cells along *dim* together, as an equation's ``aggregate`` over an axis it maps over does (:func:`tvbo.run.analysis.analysis_io._per_cell`). Anything else passes."""
     from itertools import product
 
-    from tvbo.run.analysis.analysis_io import one_class
+    from tvbo.specify.sources.dataref import one_class
 
     names = [name for name in getattr(da, "coords", ()) if str(name).startswith(CELL_MACHINE)]
     if not names or MACHINE_PER_CELL not in da.attrs or dim not in da.coords[names[0]].dims:
@@ -1537,14 +1538,14 @@ def resolve_dataref(
 
     *cells* names the axes an analysis maps over: a container whose cells were padded onto one grid keeps its marks along them for the analysis to trim cell by cell (:func:`trim_to_cell`), unless the reference declares a ``transform`` or a ``coordinate``, which read the array whole. *labels* reads the array for its labels alone, as a sheet's index does (:func:`tvbo.run.analysis.analysis_io._index_labels`), every mark kept, since no value is read. *skipped* names the axes the analysis's function skips that padding along itself (``skips_padding_along``): the marks along them are taken off, the padding left as NaN where a cell did not write, before a ``transform`` or a ``coordinate`` reads the array too.
 
-    A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.report.checks.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
+    A reference to a target ``quantity`` reads its published side among *targets*, the study's ``targets:``, as a 0-d array (:func:`tvbo.run.analysis.targets.published`), and is refused by name where *targets* is None, a reader not handed them.
 
     A *local* reference (no WHERE) raises, as it does in :func:`locate_container`; callers test :func:`is_local_ref` first and route those to the in-run resolver.
     """
     import xarray as xr
 
     if getattr(ref, "quantity", None) is not None:
-        from tvbo.report.checks.targets import published
+        from tvbo.run.analysis.targets import published
 
         return published(ref, targets, results_root, source_dir)
 
@@ -1711,16 +1712,34 @@ def as_table(ds, output=None):
     return pd.DataFrame({str(k).split("__", 1)[-1]: v.values for k, v in ds.data_vars.items()}, index=index)
 
 
-def apply_transform(da, name: str | None):
-    """Apply a named ``fn(da) -> da`` reduction, or return ``da`` unchanged for no transform.
+MACHINE = ("cpu_model", "gpu_model")
+"""The attributes of a timing record that name the class of machine it was timed on (:func:`tvbo.run.timing.machine`), which timings are comparable within; its ``host`` is kept beside them and never compared, since nodes of one class and a laptop whose host name changed are one machine to compare on."""
 
-    Resolves the name against the shared ``bsplot`` transform registry — the same one a figure ``Layer.transform`` and a study's ``code_modules`` use — so a sourced array and a figure layer name the same transforms. Imported lazily to keep this module free of an adapter dependency; a miss raises the registry's actionable "not registered" error.
-    """
-    if not name:
-        return da
-    import xarray as xr
 
-    from tvbo.report.figures.bsplot import TRANSFORMS, registered
+def machine_of(value) -> tuple | None:
+    """The machine class a timing record names (:data:`MACHINE`), ``None`` for a value that names none, which is no timing record."""
+    attrs = getattr(value, "attrs", None) or {}
+    return machine_class(attrs) if "cpu_model" in attrs else None
 
-    with xr.set_options(keep_attrs=False):
-        return registered(TRANSFORMS, name, "transform")(da)
+
+def machine_class(machine: Mapping) -> tuple:
+    """The machine class (:data:`MACHINE`) that *machine*, the attributes of a timing record or a machine's fields (:func:`tvbo.run.timing.machine`), names."""
+    return tuple(str(machine.get(field, "")) for field in MACHINE)
+
+
+def machine_attrs(machine: tuple) -> dict:
+    """The attributes a timing record of the class *machine* (:func:`machine_class`) carries, the fields it names."""
+    return {field: value for field, value in zip(MACHINE, machine, strict=True) if value}
+
+
+def one_class(where: str, classes: Mapping, remedy: str) -> None:
+    """Refuse, naming the first two and *remedy*, different machine classes among *classes*, the class each timing record names (:func:`machine_class`) keyed by what names the record, ``None`` for a value that is no timing record."""
+    machines = {}
+    for label, machine in classes.items():
+        if machine is not None:
+            machines.setdefault(machine, label)
+    if len(machines) > 1:
+        (first, a), (second, b) = list(machines.items())[:2]
+        raise ValueError(
+            f"{where}: sets side by side timing records of different machines, {a} from {' / '.join(filter(None, first))} and {b} from {' / '.join(filter(None, second))}; {remedy}"
+        )

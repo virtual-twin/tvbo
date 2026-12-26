@@ -16,8 +16,11 @@ Output:
 - CUDA kernel for parallel brain network simulation
 </%doc>
 <%
-from tvbo.generate.backends.base import baked_opening, declared_node_count, run_seed
-from tvbo.generate.printing.template_helpers import get_coupling_terms, get_func_name
+from tvbo.specify.elaboration.starts import baked_opening
+from tvbo.specify.elaboration.nodes import declared_node_count
+from tvbo.specify.elaboration.values import run_seed
+from tvbo.specify.elaboration.coupling import get_coupling_terms
+from tvbo.specify.records import get_func_name
 from tvbo.specify.elaboration.coupling import accumulated_states
 from tvbo.generate.backends.rateml.utils import cuda_code, get_boundary_str, right_sides
 from tvbo.specify.elaboration.connections import network_couplings

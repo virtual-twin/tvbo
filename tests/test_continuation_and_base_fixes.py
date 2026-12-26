@@ -14,6 +14,7 @@ import pytest
 from tvbo import SimulationExperiment
 from tvbo.generate.backends.base import BaseAdapter, ContinuationAdapter
 from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
+from tvbo.specify.elaboration.integration import FIXED_STEP_METHODS, canonical_integration_method, is_fixed_step
 
 DYNAMICS = {"name": "Generic2dOscillator", "iri": "tvbo:Generic2dOscillator"}
 COUPLING = {"Linear": {"name": "Linear", "iri": "tvbo:Linear"}}
@@ -160,17 +161,17 @@ def test_the_adapter_canonicalises_through_the_one_table(monkeypatch):
     import tvbo.explore.database
 
     monkeypatch.setattr(tvbo.explore.database, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
-    assert BaseAdapter.canonical_integration_method("rk4") == "RungeKutta4thOrder"
-    assert BaseAdapter.canonical_integration_method("tsit5") == "Tsit5"
-    assert BaseAdapter.canonical_integration_method("AutoTsit5") == "AutoTsit5"
+    assert canonical_integration_method("rk4") == "RungeKutta4thOrder"
+    assert canonical_integration_method("tsit5") == "Tsit5"
+    assert canonical_integration_method("AutoTsit5") == "AutoTsit5"
 
 
 def test_the_fixed_step_methods_are_canonical_names():
     from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
-    assert BaseAdapter.FIXED_STEP_METHODS <= set(INTEGRATION_METHODS)
-    assert BaseAdapter.is_fixed_step("rk4") and BaseAdapter.is_fixed_step("euler")
-    assert not BaseAdapter.is_fixed_step("Dopri5")
+    assert FIXED_STEP_METHODS <= set(INTEGRATION_METHODS)
+    assert is_fixed_step("rk4") and is_fixed_step("euler")
+    assert not is_fixed_step("Dopri5")
 
 
 def test_every_canonical_method_has_a_julia_solver_and_its_package():
@@ -220,7 +221,7 @@ def _schema_window():
     from tvbo.specify.datamodel import Integrator
 
     schema = Integrator()
-    return schema.step_size, schema.duration, schema.transient_time, BaseAdapter.canonical_integration_method(schema.method)
+    return schema.step_size, schema.duration, schema.transient_time, canonical_integration_method(schema.method)
 
 
 def test_an_integration_slot_written_none_reads_as_the_schema_default():
@@ -239,7 +240,7 @@ def test_an_experiment_without_an_integration_integrates_the_schema_default():
 
 
 def test_an_undeclared_method_is_the_schema_default():
-    assert BaseAdapter.canonical_integration_method(None) == _schema_window()[3] == "Heun"
+    assert canonical_integration_method(None) == _schema_window()[3] == "Heun"
 
 
 # ── One codim-2 rule ──────────────────────────────────────────────────────

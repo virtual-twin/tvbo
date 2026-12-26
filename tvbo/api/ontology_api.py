@@ -294,7 +294,7 @@ class OntologyAPI:
     ) -> dict:
         """Render the configured experiment into *directory*.
 
-        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.generate.formats.registry`.
+        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.generate.formats`.
 
         Args:
             format: Export format name or alias.

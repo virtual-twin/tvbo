@@ -11,61 +11,7 @@ from typing import ClassVar
 
 import numpy as np
 
-
-def jsonable(value):
-    """*value* as JSON can carry it: arrays to lists, numpy scalars to Python ones, enums and generated records to their dict form, anything else to its string."""
-    from jax import Array as JaxArray
-    from pydantic import BaseModel
-
-    from tvbo.specify.records import record_dict
-
-    if isinstance(value, BaseModel):
-        return record_dict(value)
-    if isinstance(value, JaxArray):
-        value = np.asarray(value)
-    if isinstance(value, np.generic):
-        return value.item()
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, tuple):
-        return list(value)
-    if hasattr(value, "__dict__"):
-        return {k: v for k, v in value.__dict__.items() if not k.startswith("_")}
-    return str(value)
-
-
-def static_spec(record, held_out=()) -> str:
-    """A generated record's fields as canonical JSON, without *held_out*: the static half of its pytree, which its constructor takes back. A slot the record states as null is in it as ``null`` (:func:`~tvbo.specify.records.record_dict`), and :func:`static_record` rebuilds the record stating it. An `Equation`'s ``_code`` collapses to its text, which its constructor takes back."""
-    from tvbo.specify.records import record_dict
-
-    def strip(obj):
-        if isinstance(obj, dict):
-            if "_code" in obj and isinstance(obj["_code"], dict) and "text" in obj["_code"]:
-                return obj["_code"]["text"]
-            return {k: strip(v) for k, v in obj.items()}
-        if isinstance(obj, list):
-            return [strip(x) for x in obj]
-        return obj
-
-    meta = record_dict(record)
-    held = set(held_out)
-    return json.dumps(
-        strip({k: v for k, v in meta.items() if not str(k).startswith("_") and k not in held}),
-        sort_keys=True,
-        default=jsonable,
-    )
-
-
-def static_record(cls, static: str):
-    """The record of class *cls* rebuilt from *static* (:func:`static_spec`), stating the nulls the flattened record stated (:func:`tvbo.specify.datamodel.dialect.restate_nulls`), so it flattens to the same static spec and JAX finds the two treedefs equal."""
-    from tvbo.specify.datamodel.dialect import STATED_NULLS, restate_nulls, state_nulls
-    from tvbo.specify.methods._enrich import _schema_class
-
-    fields = restate_nulls(_schema_class(cls), json.loads(static))
-    nulls = fields.pop(STATED_NULLS, ())
-    record = cls(**fields)
-    state_nulls(record, nulls)
-    return record
+from tvbo.specify.records import jsonable, record_dict
 
 
 class Pytree:
@@ -327,3 +273,137 @@ def format_pytree_as_string(
             result.append(f"{current_prefix}{name}: {type(pytree).__name__}")
 
     return "\n".join(result)
+
+
+def static_spec(record, held_out=()) -> str:
+    """A generated record's fields as canonical JSON, without *held_out*: the static half of its pytree, which its constructor takes back. A slot the record states as null is in it as ``null`` (:func:`~tvbo.specify.records.record_dict`), and :func:`static_record` rebuilds the record stating it. An `Equation`'s ``_code`` collapses to its text, which its constructor takes back."""
+
+    def strip(obj):
+        if isinstance(obj, dict):
+            if "_code" in obj and isinstance(obj["_code"], dict) and "text" in obj["_code"]:
+                return obj["_code"]["text"]
+            return {k: strip(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [strip(x) for x in obj]
+        return obj
+
+    meta = record_dict(record)
+    held = set(held_out)
+    return json.dumps(
+        strip({k: v for k, v in meta.items() if not str(k).startswith("_") and k not in held}),
+        sort_keys=True,
+        default=jsonable,
+    )
+
+
+def static_record(cls, static: str):
+    """The record of class *cls* rebuilt from *static* (:func:`static_spec`), stating the nulls the flattened record stated (:func:`tvbo.specify.datamodel.dialect.restate_nulls`), so it flattens to the same static spec and JAX finds the two treedefs equal."""
+    from tvbo.specify.datamodel.dialect import STATED_NULLS, restate_nulls, state_nulls
+    from tvbo.specify.methods._enrich import _schema_class
+
+    fields = restate_nulls(_schema_class(cls), json.loads(static))
+    nulls = fields.pop(STATED_NULLS, ())
+    record = cls(**fields)
+    state_nulls(record, nulls)
+    return record
+
+
+def add_to_parameters_collection(key, value, path, parameters):
+    """Adds a value to a Bunch object using the provided path, without inserting a redundant sub-level.
+
+    A Parameter may carry both a scalar ``value`` AND a nested ``distribution`` (e.g.
+    ``omega_mean_hz = 10 Hz + Normal(mean, std)``): its scalar and the distribution's sub-parameters navigate through the same name. The two must coexist rather than overwrite — a scalar already stored at a name is preserved under a reserved ``value`` key when that name has to become a sub-Bunch, and a scalar written onto a name that is already a sub-Bunch is stored under ``value`` instead of clobbering the sub-tree.
+    """
+    current_level = parameters
+    for part in path:
+        if part == "parameters":
+            continue
+        if part == key:
+            continue  # the final leaf is written after the loop; never turn it into a Bunch
+        part_key = str(part) if isinstance(part, int) else part
+        existing = current_level.get(part_key)
+        if not isinstance(existing, Bunch):
+            nested = Bunch()
+            if existing is not None:
+                nested["value"] = existing  # keep a scalar leaf already stored at this name
+            current_level[part_key] = nested
+        current_level = current_level[part_key]
+    final_key = str(key) if isinstance(key, int) else key
+    existing = current_level.get(final_key)
+    if isinstance(existing, Bunch):
+        existing["value"] = value.value  # a nested sub-tree already occupies this slot
+    else:
+        current_level[final_key] = value.value
+
+
+def traverse_metadata(
+    metadata,
+    target_instance=None,
+    path=None,
+    callback=None,
+    callback_kwargs=None,
+    keys_to_exclude=(),
+):
+    """Recursively traverses the attributes of a metadata object, calling a callback on each Parameter."""
+    if target_instance is None:
+        from tvbo.specify import datamodel as tvbo_datamodel
+
+        target_instance = tvbo_datamodel.Parameter
+    if callback is None:
+        callback = add_to_parameters_collection
+    if callback_kwargs is None:
+        callback_kwargs = {}
+    if path is None:
+        path = []
+
+    def _is_datamodel_like(obj):
+        try:
+            mod = getattr(type(obj), "__module__", "")
+            if mod.startswith("tvbo.specify.datamodel."):
+                return True
+            for base in type(obj).mro():
+                if getattr(base, "__module__", "").startswith("tvbo.specify.datamodel."):
+                    return True
+        except Exception:
+            pass
+        return False
+
+    if hasattr(metadata, "__dict__"):
+        if isinstance(metadata, target_instance):
+            if callback:
+                callback(path[-1], metadata, path, **callback_kwargs)
+
+        for attr_name, attr_value in metadata.__dict__.items():
+            if attr_name in keys_to_exclude or attr_value is None:
+                continue
+
+            current_path = path + [attr_name]
+            if _is_datamodel_like(attr_value):
+                traverse_metadata(
+                    attr_value,
+                    target_instance,
+                    current_path,
+                    callback,
+                    callback_kwargs,
+                    keys_to_exclude,
+                )
+            elif isinstance(attr_value, list):
+                for i, item in enumerate(attr_value):
+                    traverse_metadata(
+                        item,
+                        target_instance,
+                        current_path + [i],
+                        callback,
+                        callback_kwargs,
+                        keys_to_exclude,
+                    )
+            elif isinstance(attr_value, dict):
+                for key, value in attr_value.items():
+                    traverse_metadata(
+                        value,
+                        target_instance,
+                        current_path + [key],
+                        callback,
+                        callback_kwargs,
+                        keys_to_exclude,
+                    )

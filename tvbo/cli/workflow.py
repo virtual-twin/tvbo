@@ -253,7 +253,7 @@ CONNECTOME = "network"
 
 def _networks_parameters_read(experiment) -> list[tuple[object, Path]]:
     """``(used, sidecar)`` for each parameter of *experiment* that reads a network's quantity through ``used:``, such as its node strengths: the reference, and the file of the network it names (:func:`tvbo.specify.sources.dataref.names_a_network`)."""
-    from tvbo.specify.records import traverse_metadata
+    from tvbo.specify.pytree import traverse_metadata
     from tvbo.specify.sources.dataref import names_a_network
 
     source_dir = experiment._reference_context()["source_dir"]
@@ -325,7 +325,7 @@ def _stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> 
 
     The file is the one the authoring run reads (:func:`tvbo.specify.sources.param_io._resolve_path`). In a kit the declared ``source`` resolves against the frozen spec's folder, which does not hold it, so the reader takes the file of that name under ``$TVBO_CONSTANTS_DIR`` or the run directory's ``constants/`` (:func:`tvbo.specify.sources.matrix_io.resolve_staged_path`), as a frozen script finds the arrays it loads, and a kit rule runs from the kit root. Two different files under one name are refused (:func:`_copy_into_bundle`, with *written* the emission's record of the files it has placed). An absolute ``source`` is staged with the arrays a frozen script loads (:func:`_bundle_script_artifacts`), and one that names no file is left to the run.
     """
-    from tvbo.specify.records import traverse_metadata
+    from tvbo.specify.pytree import traverse_metadata
     from tvbo.specify.sources.param_io import _resolve_path
 
     source_dir = experiment._reference_context()["source_dir"]
@@ -433,7 +433,8 @@ def _kit_dataset_id(experiment) -> str:
         return str(own)
     cohorts = getattr(experiment, "referenced_cohorts", list)()
     if cohorts:
-        from tvbo.specify.sources.cohort import _slot, find_cohort
+        from tvbo.specify.sources.arguments import _slot
+        from tvbo.specify.sources.cohort import find_cohort
 
         return str(_slot(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
     return "dataset"
@@ -758,7 +759,6 @@ def _kit_analyses(
     """
     from tvbo.report.figures.workflow import analyses_read
     from tvbo.run.analysis.analysis_io import (
-        _slot,
         analysis_closure,
         analysis_name,
         container_path,
@@ -769,6 +769,7 @@ def _kit_analyses(
         schedule,
         study_analyses,
     )
+    from tvbo.specify.sources.arguments import _slot
 
     analyses, targets = study_analyses(study), study.targets
     by_name = {analysis_name(a): a for a in analyses}
@@ -878,7 +879,6 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
     import yaml
 
     from tvbo.run.analysis.analysis_io import (
-        _slot,
         analysis_name,
         container_path,
         is_persisted,
@@ -887,7 +887,8 @@ def _stage_table_conversions(study, spec: str, names, results_dir: Path, written
         table_path,
         used_cohorts,
     )
-    from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import _analysis_fingerprint
+    from tvbo.specify.sources.arguments import _slot
     from tvbo.specify.sources.dataref import locate_analysis_container, sidecar_path
 
     source_dir = _study_run.spec_base(spec)

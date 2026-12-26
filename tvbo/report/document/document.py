@@ -43,7 +43,7 @@ USAGE = {
     "report": (),
     "share": ("experiment",),
 }
-"""Each usage operation and the block slots its snippet needs; `report/tvbo-report-usage.py.mako` lays the snippet out."""
+"""Each usage operation and the block slots its snippet needs; `tvbo-report-usage.py.mako` lays the snippet out."""
 
 USAGE_IMPORTS = ("load", "share")
 """The operations whose snippet opens with an import of its own, in the order the imports are written. Usage blocks are cumulative: an import is written once, the first time it is owed, and a study is loaded once."""

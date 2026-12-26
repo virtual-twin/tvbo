@@ -18,8 +18,9 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.run.analysis.analysis_io import _arg_items, _slot, analysis_name, cell_value, swept_axes
+from tvbo.run.analysis.analysis_io import _arg_items, analysis_name, cell_value, swept_axes
 from tvbo.specify.records import as_list
+from tvbo.specify.sources.arguments import _slot
 from tvbo.specify.sources.dataref import file_iri
 
 WORKDIR = "workdir"

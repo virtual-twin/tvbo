@@ -3,7 +3,7 @@
 
 """House style for generated source, one formatter per output language.
 
-Generated code is read, reviewed and attached to papers, so it is held to the same bar as the rest of tvbo. Every backend declares the language it emits (:attr:`~tvbo.generate.formats.registry.ExportFormat.language`) and :func:`tvbo.generate.formats.registry.render` routes the assembled source through the matching formatter here — once, centrally, rather than each renderer remembering to do it.
+Generated code is read, reviewed and attached to papers, so it is held to the same bar as the rest of tvbo. Every backend declares the language it emits (:attr:`~tvbo.generate.formats.ExportFormat.language`) and :func:`tvbo.generate.formats.render` routes the assembled source through the matching formatter here — once, centrally, rather than each renderer remembering to do it.
 
 The gate is deliberately a *parse* gate, not only a cosmetic one. Source that a formatter cannot parse is source tvbo would have handed the user as a runnable program, and it fails at import with a worse message than the one raised here. So ``python`` and ``xml`` raise :class:`GeneratedSourceError` rather than passing the text through: an emitter that produces unparseable output has a bug, and silence is what let one live in the JAX templates.
 

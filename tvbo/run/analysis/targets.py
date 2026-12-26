@@ -2,7 +2,7 @@
 
 A :class:`~tvbo.specify.datamodel.ReplicationTarget` holds the paper's claim, its named quantities (a published side, a reproduced side, or both) and its pass criteria. A target that declares a ``status`` (``out``, ``blocked``) is not scored and reads nothing (:func:`scored`). :func:`write` reads every quantity of the scored targets from the containers the run produced and writes two containers beside the analyses':
 
-* the replication pairs (:data:`tvbo.report.checks.replication.ANALYSIS_NAME`): one row per quantity with both sides, in the portfolio contract of :mod:`tvbo.report.checks.replication`, checked with :func:`~tvbo.report.checks.replication.conforms` before it is written, with the quantities whose containers are missing listed as ``pending``, those with no reproduced side as ``unsourced`` and those a reading cannot be taken of as ``unreadable``, with the reason;
+* the replication pairs (:data:`tvbo.run.analysis.replication.ANALYSIS_NAME`): one row per quantity with both sides, in the portfolio contract of :mod:`tvbo.run.analysis.replication`, checked with :func:`~tvbo.run.analysis.replication.conforms` before it is written, with the quantities whose containers are missing listed as ``pending``, those with no reproduced side as ``unsourced`` and those a reading cannot be taken of as ``unreadable``, with the reason;
 * the scorecard (:data:`SCORECARD_NAME`): one row per target with its status, the first criterion's value, the number of criteria and a detail line, plus the same evaluated on the published side.
 
 A criterion's ``value`` and ``bound`` are read in a fixed grammar (:data:`FUNCTIONS`, arithmetic, ``published(<name>)``) by walking their Python syntax tree, so no text of a declaration reaches an evaluator that could run it. A quantity whose container has not been produced reads as missing, never as an error, so a study part-way through its runs scores what exists. A reading that cannot be read as one number (a container that lacks the output it names, a selection of no value, text) makes its target ``short`` with the reason as its detail, and leaves every other target's verdict standing.
@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.report.checks.replication import ANALYSIS_NAME, conforms, pairs_payload
+from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms, pairs_payload
 from tvbo.specify.records import as_list
 
 SCORECARD_NAME = "target_scores"
@@ -618,7 +618,7 @@ def _pairs(readings: _Readings) -> tuple[list[dict], list[str], list[str], dict[
 def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], list[str], dict[str, str]]:
     """``(rows, pending, unsourced, unreadable)`` over every quantity with a published side of a scored target (:func:`scored`), in declaration order.
 
-    A quantity with both sides read is a row of the replication pairs (:func:`tvbo.report.checks.replication.pairs_payload`), taking its target's ``kind``; one whose container on either side is missing is pending; one with no reproduced side is unsourced; one whose side cannot be read as one number (:func:`read`) is unreadable, with the reason. The four partition those quantities.
+    A quantity with both sides read is a row of the replication pairs (:func:`tvbo.run.analysis.replication.pairs_payload`), taking its target's ``kind``; one whose container on either side is missing is pending; one with no reproduced side is unsourced; one whose side cannot be read as one number (:func:`read`) is unreadable, with the reason. The four partition those quantities.
     """
     check(study)
     return _pairs(_Readings(study, results_root, source_dir))
@@ -626,7 +626,7 @@ def pairs(study, results_root, source_dir=None) -> tuple[list[dict], list[str], 
 
 def declaration_digest(study) -> str:
     """The digest of the ``targets:`` declaration, recorded in each target container's sidecar and compared by :func:`container_problems`."""
-    from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import _analysis_fingerprint
 
     return _analysis_fingerprint(as_list(study.targets))
 

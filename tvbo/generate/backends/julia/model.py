@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import re
 
-from tvbo.generate.backends.base import dense_matrix
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
 from tvbo.specify.elaboration.coupling import accumulated_states
+from tvbo.specify.elaboration.integration import declared_integration, is_fixed_step
 from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.equations.expression import parse_eq, states_an_expression
 
@@ -110,14 +110,12 @@ def julia_solve(stochastic: bool, integration=None, dt=0.01) -> dict:
 
     ``stochastic`` is *stochastic*; ``solver`` is the integration's method (`julia_sde_solver` or `julia_solver`; the schema's default where the integration declares none), or ``EulerHeun`` / ``Tsit5`` for a bare model with no integration; ``package`` exports it; ``kwargs`` are the `solve` keywords, where a fixed-step solver is handed the declared step and told not to adapt it.
     """
-    from tvbo.generate.backends.base import BaseAdapter
-
-    method = BaseAdapter.declared_integration(integration, "method") if integration is not None else None
+    method = declared_integration(integration, "method") if integration is not None else None
     if stochastic:
         solver = julia_sde_solver(method) if method else "EulerHeun"
         return {"stochastic": True, "solver": solver, "package": "StochasticDiffEq", "kwargs": f"dt={dt}, saveat={dt}"}
     solver = julia_solver(method) if method else "Tsit5"
-    fixed = method is not None and BaseAdapter.is_fixed_step(method)
+    fixed = method is not None and is_fixed_step(method)
     return {
         "stochastic": False,
         "solver": solver,
@@ -331,7 +329,7 @@ def initial_state_draws(model, seed: int) -> dict[str, str]:
     Raises:
         ValueError: Where `initial_state_distribution` refuses a declaration, naming the variable.
     """
-    from tvbo.generate.printing.template_helpers import collect_sv_distributions, initial_state_distribution
+    from tvbo.specify.elaboration.distributions import collect_sv_distributions, initial_state_distribution
 
     draws = {}
     for _, sv, _ in collect_sv_distributions(model):
@@ -349,7 +347,7 @@ def initial_state_stream(model, run_seed: int, backend: str) -> tuple[int, dict[
     Raises:
         NotImplementedError: Where two of the distributions resolve to different seeds, which one stream cannot honour, naming *backend*.
     """
-    from tvbo.generate.printing.template_helpers import collect_sv_distributions
+    from tvbo.specify.elaboration.distributions import collect_sv_distributions
 
     seeds = {sv.name: run_seed if d.seed is None else int(d.seed) for _, sv, d in collect_sv_distributions(model)}
     if len(set(seeds.values())) > 1:

@@ -78,15 +78,14 @@ def environment_code(analysis, root: Path) -> tuple[list[str], set[str]]:
 
     from tvbo.run.analysis.analysis_io import (
         _arg_items,
-        _plain,
         _procedure_steps,
-        _slot,
         analysis_name,
         environment_folders,
         environment_location,
         interpreter_environment,
     )
     from tvbo.run.runtimes.command import named_study_file, study_file
+    from tvbo.specify.sources.arguments import _plain, _slot
 
     if interpreter_environment(analysis) is None:
         return [], set()

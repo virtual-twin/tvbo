@@ -17,9 +17,10 @@ from enum import Enum
 from pathlib import Path
 from types import SimpleNamespace
 
-from tvbo.generate.backends.base import dense_matrix
 from tvbo.generate.templates import lookup
+from tvbo.specify.elaboration.connections import dense_matrix
 from tvbo.specify.records import as_list
+from tvbo.specify.sources.array_transforms import TRANSFORMS, registered
 
 
 def open_container(path):
@@ -57,7 +58,6 @@ _TEMPLATE = "tvbo-bsplot-figure.py.mako"
 
 # --------------------------------------------------------------------------- registries Extension points for the layer `transform` and the `custom` panel escape hatch. Core ships no built-ins: a study ships figure-specific transforms/panels in its code_source module and decorates them with these; the emitted plot.py imports that module so the registration fires before lookup (see Figure.code_modules).
 
-TRANSFORMS: dict = {}  # name -> fn(da) -> da       presentation-only layer reductions
 CUSTOM_PANELS: dict = {}  # name -> fn(fig, ax, ctx)   bespoke `custom` panel drawers
 
 
@@ -2320,21 +2320,6 @@ def _triangle_cells(shape, which):
     return np.triu(ones, 1) if which == "upper" else np.tril(ones, -1)
 
 
-def registered(registry, name, kind):
-    """Look a spec-declared name up in a registry, or raise an actionable error (public API).
-
-    Shared by the adapter and the emitted plot.py, which imports it, so both report a miss the same way. The registries are empty until a figure's code_modules are imported and their register_* decorators run, so a miss almost always means code_modules is missing the module, or importing it failed.
-    """
-    try:
-        return registry[name]
-    except KeyError:
-        known = ", ".join(sorted(registry)) or "none — no code_modules registered anything"
-        raise KeyError(
-            f"{kind} {name!r} is not registered (registered: {known}). Declare the module "
-            f"that defines it in the figure's code_modules; it must be importable from here."
-        ) from None
-
-
 def resolve_path(p, base_dir):
     """Resolve a spec-relative file reference against *base_dir* (the study dir) — public API.
 
@@ -3626,7 +3611,7 @@ def _container_path(iri, base_dir: Path, results_dir: Path | None = None, *, pla
     """
     if not iri:
         return ""
-    from tvbo.share.bids import entity_value
+    from tvbo.specify.sources.bids import entity_value
     from tvbo.specify.sources.dataref import (
         analysis_container_path,
         iri_scope,
@@ -5451,6 +5436,4 @@ def compose_caption(figure, base_dir=None, *, titled: bool = True) -> str:
     return " ".join(" ".join(lead + told).split())
 
 
-from tvbo.report.figures import (
-    distributions as bsplot_distributions,  # noqa: E402,F401  (registers the histogram and joint_density panels)
-)
+import tvbo.report.figures.distributions  # noqa: E402,F401  (registers the histogram and joint_density panels)

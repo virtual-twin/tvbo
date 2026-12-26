@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from tvbo.common.pytree import Pytree, static_record, static_spec
 from tvbo.specify.methods._runtime import _dm
+from tvbo.specify.pytree import Pytree, static_record, static_spec
 
 
 class NoiseMethods(Pytree):

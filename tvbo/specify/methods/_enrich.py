@@ -100,7 +100,8 @@ class IriEnrichable:
 
         A keyed collection is never assigned, only mutated member by member, so a record declaring one parameter of ten gains the other nine and keeps its own. Which slots are keyed collections is read off the schema rather than sniffed from the value, so this holds for an empty collection too.
         """
-        from tvbo.specify.datamodel.dialect import KEYED_COLLECTIONS, stated_nulls
+        from tvbo.specify.datamodel.dialect import stated_nulls
+        from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
         from tvbo.specify.records import keyed_items
 
         collections = KEYED_COLLECTIONS.get(_schema_class(type(self)), {})

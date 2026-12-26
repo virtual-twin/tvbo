@@ -15,17 +15,8 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation as _FuncAnimation
 import bsplot
 from bsplot import panels as _bpanels
-from tvbo.report.figures.bsplot import (TRANSFORMS as _TF, CUSTOM_PANELS as _CP,
-                                  at_frame as _at, expand_bare_axes as _expand_bare_axes,
-                                  fan_entries as _fan_entries, open_container as _open_container,
-                                  load_scalar as _load_scalar, format_fields as _format_fields, registered as _registered,
-                                  significance_marks as _significance_marks,
-                                  scale_colormap as _scale_cmap, heatmap_orientation as _orient,
-                                  to_display as _display, cut_to as _cut_to, label_colorbar as _label_colorbar,
-                                  atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values,
-                                  refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs,
-                                  spanned_limits as _spanned_limits, averaged_image as _averaged_image,
-                                  placed_by_index as _placed_by_index, draw_key as _draw_key)
+from tvbo.specify.sources.array_transforms import TRANSFORMS as _TF, registered as _registered
+from tvbo.report.figures.bsplot import CUSTOM_PANELS as _CP, at_frame as _at, expand_bare_axes as _expand_bare_axes, fan_entries as _fan_entries, open_container as _open_container, load_scalar as _load_scalar, format_fields as _format_fields, significance_marks as _significance_marks, scale_colormap as _scale_cmap, heatmap_orientation as _orient, to_display as _display, cut_to as _cut_to, label_colorbar as _label_colorbar, atlas_strip as _atlas_strip, triangle as _triangle, spanned_values as _spanned_values, refuse_colliding_blocks as _refuse_colliding_blocks, saved_kwargs as _saved_kwargs, spanned_limits as _spanned_limits, averaged_image as _averaged_image, placed_by_index as _placed_by_index, draw_key as _draw_key
 from tvbo.specify.sources.dataref import HOLDS as _HOLDS, match_output as _match_output, output_array as _output_array, refuse_padding as _refuse_padding, resolve_dim as _resolve_dim, select_labeled as _select
 from tvbo.report.plot import axis_rule as _axis_rule, field as _field, palette as _palette
 from tvbo.report.plot.capture import capture as _capture

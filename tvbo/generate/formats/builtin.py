@@ -1,13 +1,13 @@
 """Built-in export-format registrations.
 
-Importing this module populates :mod:`tvbo.generate.formats.registry` with every backend that ships with TVBO. Third-party packages can register their own formats the same way (preferably in their own module's import-time code).
+Importing this module populates :mod:`tvbo.generate.formats` with every backend that ships with TVBO. Third-party packages can register their own formats the same way (preferably in their own module's import-time code).
 
 Each renderer is a thin closure ``(experiment, **kwargs) -> str``. Heavy adapter imports happen *inside* the closure so that simply listing formats does not pull in optional dependencies (Mako templates, NeuroML, …).
 """
 
 from __future__ import annotations
 
-from tvbo.generate.formats.registry import ExportFormat, register
+from tvbo.generate.formats import ExportFormat, register
 
 # Serialisation (LinkML YAML / openMINDS JSON-LD of recorded runs)
 
@@ -80,7 +80,8 @@ def _codegen_context(exp, backend: str, **kw) -> dict:
 
 def _coupling_evaluation(exp) -> str | None:
     """*exp*'s ``coupling_evaluation`` where it changes the system integrated (`coupling_evaluation_in_effect`), else ``None``."""
-    from tvbo.generate.backends.base import coupling_evaluation_in_effect, declared_node_count
+    from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
+    from tvbo.specify.elaboration.nodes import declared_node_count
 
     return coupling_evaluation_in_effect(getattr(exp, "integration", None), declared_node_count(getattr(exp, "network", None)))
 
@@ -243,11 +244,11 @@ def _render_rateml_python(exp, **kw):
 
 
 def _render_rateml_cuda(exp, **kw):
-    from tvbo.generate.backends.base import dynamics_library
     from tvbo.generate.backends.rateml.utils import KERNEL_NAMES
-    from tvbo.generate.formats.registry import _VARIABLES
+    from tvbo.generate.formats import _VARIABLES
     from tvbo.generate.printing.code import _CKeywordsMixin, refuse_declared_names
     from tvbo.generate.templates import lookup
+    from tvbo.specify.elaboration.nodes import dynamics_library
 
     _refuse_time(exp)
     refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)

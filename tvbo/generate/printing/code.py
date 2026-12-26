@@ -10,7 +10,6 @@ import keyword
 import logging
 import math
 import re
-from functools import lru_cache
 
 import sympy.printing.fortran as spf
 import sympy.printing.julia as spj
@@ -30,8 +29,8 @@ from tvbo.specify.elaboration.dims import (
     is_static,
     named_axis,
 )
-from tvbo.specify.equations.expression import parse_eq
-from tvbo.specify.records import keyed_items
+from tvbo.specify.equations.expression import inline_functions, parse_eq
+from tvbo.specify.records import _DECLARING_SLOTS, _declared_names
 
 logger = logging.getLogger(__name__)
 
@@ -129,95 +128,6 @@ ARRAY_FUNCTION_MAPPINGS = {
         "concatenate": "list.__add__",
     },
 }
-
-
-def inline_functions(expr, func_defs):
-    """Replace every call to a model-defined function with that function's body.
-
-    The one inliner in TVBO. Backends with no user-function mechanism (LEMS, PyRates) must expand every call before printing, and the generic printers expand on request; all of them arrive here. Build *func_defs* with [`function_bodies`](../parse/expression.qmd#function_bodies), which reads each body from the model's symbolic layer, parsed once against the model's own scope.
-
-    A body may itself call a function — the call graph is a DAG, e.g. Zerlaut's ``TF_e`` calls ``sigmaV`` calls ``muV`` — so the bodies are first expanded into *each other*, once, and only then substituted into *expr* in a single pass.
-
-    Reaching the fixed point on *expr* instead re-probes every body against an expression that grows as it is inlined: Zerlaut's NeuroML render spent 5.6 s of 10 s here, walking a 12 000-node expression four times over to find nothing on the last pass. Flattening the bodies costs the same work once, over expressions that are small, and the result is memoised because every equation in a model inlines against the same table.
-
-    Parameters
-    ----------
-    expr : sympy.Expr
-        The expression containing function calls to inline.
-    func_defs : dict
-        Maps function name -> (arg_names, body_expr). *arg_names* are the formal arguments, as strings or as Symbols; *body_expr* is the parsed body.
-
-    Returns:
-    -------
-    sympy.Expr
-        Expression with all function calls replaced by their inlined bodies.
-
-    Example:
-    -------
-    >>> from sympy import symbols, Function, exp
-    >>> A, x, y, e0, r, v0 = symbols('A x y e0 r v0')
-    >>> func_defs = {'Sigm': (['v'], 2*e0/(1 + exp(r*(v0 - symbols('v')))))}
-    >>> inline_functions(A*Function('Sigm')(x - y), func_defs) 2*A*e0/(1 + exp(r*(v0 - x + y)))
-    """
-    if not func_defs:
-        return expr
-    definitions = tuple(
-        (
-            str(name),
-            tuple(a if isinstance(a, Symbol) else Symbol(str(a)) for a in arg_names),
-            body,
-        )
-        for name, (arg_names, body) in func_defs.items()
-    )
-    for name, formals, body in _flattened_bodies(definitions):
-        expr = _replace_calls(expr, name, formals, body)
-    return expr
-
-
-def _replace_calls(expr, name, formals, body):
-    """Substitute every call to *name* in *expr* with *body*.
-
-    The head is matched by name rather than by rebuilding `Function(name)`. An `UndefinedFunction` carrying assumptions is a *different class* from a bare one, so a reconstructed head silently matches nothing wherever the scope built its heads with `real=True`: the expression visibly contains `Sigm(...)` while `expr.has(Function("Sigm"))` is False. A model function is identified by its name; its assumptions are not part of that identity.
-    """
-    return expr.replace(
-        lambda e: e.is_Function and getattr(e.func, "__name__", None) == name,
-        lambda e: _substitute(name, formals, body, *e.args),
-    )
-
-
-def _substitute(name, formals, body, *actual):
-    """Bind *actual* to *formals*, refusing a call whose arity does not match.
-
-    `zip` would truncate silently: an extra argument is dropped and a missing one leaves its formal free, so the surplus symbol prints into the emitted source as an undeclared name and fails at run time in whichever backend consumed it.
-    """
-    if len(actual) != len(formals):
-        raise ValueError(
-            f"{name}() takes {len(formals)} argument(s) "
-            f"({', '.join(str(f) for f in formals) or 'none'}) but is called with {len(actual)}"
-        )
-    return body.xreplace(dict(zip(formals, actual, strict=True)))
-
-
-@lru_cache(maxsize=64)
-def _flattened_bodies(definitions):
-    """Function bodies with every nested call already expanded, so one pass inlines them all.
-
-    Keyed on the definitions themselves — SymPy expressions are hashable — because every equation in a model inlines against the same table, and flattening it once is what turns a fixed point over the growing target expression into a single pass over small ones.
-    """
-    bodies = {name: (formals, body) for name, formals, body in definitions}
-    for _ in range(len(bodies) + 1):
-        expanded = False
-        for name, (formals, body) in bodies.items():
-            for other, (other_formals, other_body) in bodies.items():
-                if other == name:
-                    continue
-                replaced = _replace_calls(body, other, other_formals, other_body)
-                if replaced != body:
-                    body, expanded = replaced, True
-            bodies[name] = (formals, body)
-        if not expanded:
-            break
-    return tuple((name, formals, body) for name, (formals, body) in bodies.items())
 
 
 def print_Piecewise(Printer, expr, verbose=False):
@@ -1120,25 +1030,6 @@ class _CKeywordsMixin(_ReservedWordsMixin):
 
 _RESERVED_WORDS = {mixin.reserved_language.lower(): mixin for mixin in (_PythonKeywordsMixin, _JuliaKeywordsMixin)}
 """The printer of each output language (:func:`tvbo.generate.printing.templater.source_language`) that reserves words and declares every name of a record, by that language. The one C format, the CUDA kernel, writes functions and couplings in place and checks the variables it declares itself."""
-
-_DECLARING_SLOTS = (
-    "parameters",
-    "derived_parameters",
-    "derived_variables",
-    "coupling_inputs",
-    "state_variables",
-    "functions",
-    "arguments",
-)
-"""The slots of a model, a coupling, an experiment or a function whose entries the code generated from it declares by name: an experiment's own `functions` among them, a coupling's `parameters`."""
-
-
-def _declared_names(model, slots=_DECLARING_SLOTS):
-    """Every name *model* declares, a model, a coupling, an experiment or a function: each entry of its *slots* and each argument of a function among them."""
-    for slot in slots:
-        for name, item in keyed_items(getattr(model, slot, None), slot):
-            yield name
-            yield from (argument for argument, _ in keyed_items(getattr(item, "arguments", None), "arguments"))
 
 
 def refuse_reserved_names(models, language: str) -> None:

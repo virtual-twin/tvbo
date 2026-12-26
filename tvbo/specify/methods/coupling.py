@@ -262,14 +262,14 @@ class CouplingMethods(Catalogued):
     @property
     def pre(self):
         """The parsed pre-summation expression of the coupling function."""
-        from tvbo.generate.printing.code import parse_eq
+        from tvbo.specify.equations.expression import parse_eq
 
         return parse_eq(self.pre_expression)
 
     @property
     def post(self):
         """The parsed post-summation expression of the coupling function, the default where none is declared."""
-        from tvbo.generate.printing.code import parse_eq
+        from tvbo.specify.equations.expression import parse_eq
 
         return parse_eq(self.fill_post_expression().post_expression)
 
@@ -281,7 +281,8 @@ class CouplingMethods(Catalogued):
         Raises:
             ValueError: a parameter's ``instance_of`` names a ``tvbo:`` term that is not a class of the TVB-O ontology, or two parameters are declared the global scaling.
         """
-        from tvbo.explore.ontology.query import TVBO_NAMESPACE, class_at_iri, tvbo_iri
+        from tvbo.explore.database import NAMESPACE as TVBO_NAMESPACE
+        from tvbo.explore.ontology.query import class_at_iri, tvbo_iri
         from tvbo.specify.records import keyed_items
 
         scaling_class = TVBO_NAMESPACE + "GlobalCouplingScaling"
@@ -320,7 +321,7 @@ class CouplingMethods(Catalogued):
         """
         import warnings
 
-        from tvbo.generate.printing.template_helpers import referenced
+        from tvbo.specify.equations.expression import referenced
 
         scaling = self.global_scaling()
         filled = self
@@ -350,7 +351,7 @@ class CouplingMethods(Catalogued):
         Raises:
             ValueError: a parameter of the coupling is read by none of its expressions and none of those events.
         """
-        from tvbo.generate.printing.template_helpers import referenced
+        from tvbo.specify.equations.expression import referenced
         from tvbo.specify.records import keyed_items
 
         parameters = keyed_items(self.parameters, "parameters")

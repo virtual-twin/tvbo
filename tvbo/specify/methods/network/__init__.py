@@ -25,7 +25,6 @@ from matplotlib.figure import Figure
 from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
-from tvbo.common.pytree import Pytree, static_record, static_spec
 from tvbo.explore.database import (
     carries,
     curated_key,
@@ -43,6 +42,7 @@ from tvbo.explore.database import (
 from tvbo.specify.elaboration.connections import edge_param, transform_target
 from tvbo.specify.equations.text import mathematical_values
 from tvbo.specify.methods._runtime import YamlDocument, _dm
+from tvbo.specify.pytree import Pytree, static_record, static_spec
 from tvbo.specify.records import is_unset, keyed_items, normalize_params, to_dict
 from tvbo.specify.sources.matrix_io import csv_link_slots, declared_arrays, file_slots, is_csv, named_entries
 from tvbo.specify.sources.origin import constructing_as_written, current_source_dir
@@ -5974,7 +5974,7 @@ class NetworkMethods(YamlDocument, Pytree):
         eq = getattr(func, "equation", None)
         if eq is None:
             return None, {}
-        from tvbo.generate.printing.code import parse_eq
+        from tvbo.specify.equations.expression import parse_eq
 
         arg_values: dict = {}
         for name, a in (getattr(func, "arguments", {}) or {}).items():
@@ -5983,7 +5983,7 @@ class NetworkMethods(YamlDocument, Pytree):
             for pname, pval in eq.parameters.items():
                 arg_values.setdefault(pname, getattr(pval, "value", pval))
 
-        from tvbo.generate.printing.transforms import prepare
+        from tvbo.specify.elaboration.transforms import prepare
 
         exp = parse_eq(eq)
         if exp is None:
@@ -6098,7 +6098,7 @@ class NetworkMethods(YamlDocument, Pytree):
         if exp is None:
             return M
         from tvbo.generate.printing.code import render_expression
-        from tvbo.generate.printing.transforms import edge_symbols, runtime_env
+        from tvbo.specify.elaboration.transforms import edge_symbols, runtime_env
 
         with _precision_of(M):
             env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp, masks), jnp, jsp)

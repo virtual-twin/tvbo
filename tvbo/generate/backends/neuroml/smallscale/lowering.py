@@ -224,27 +224,6 @@ def nml_type(dynamics, default=None):
 # ── Node grouping and role classification ─────────────────────────────
 
 
-def node_dynamics_name(node, default_dyn_name):
-    """The ``Dynamics`` name a node runs.
-
-    ``Node.dynamics`` is a name-reference slot, so it may arrive as a bare name or as a resolved ``Dynamics``; a node that declares none falls back to *default_dyn_name* — the experiment's top-level dynamics. One rule, shared by every backend, so they cannot disagree about which model a node runs.
-    """
-    node_dyn = getattr(node, "dynamics", None)
-    if not node_dyn:
-        return default_dyn_name
-    return getattr(node_dyn, "name", None) or str(node_dyn)
-
-
-def group_nodes_by_dynamics(nodes, default_dyn_name):
-    """Group nodes by their ``Dynamics`` name, preserving first-encounter order."""
-    from collections import OrderedDict
-
-    groups = OrderedDict()
-    for node in nodes:
-        groups.setdefault(node_dynamics_name(node, default_dyn_name), []).append(node)
-    return groups
-
-
 def classify_node_role(dyn_name, dyn_lib_obj, vocab):
     """Classify a node group as a cell, current-input, or event-source.
 

@@ -17,7 +17,8 @@ if _has_coupling:
     has_delay = coupling.delayed and (experiment.horizon > 1)
 
     from tvbo.specify.elaboration.coupling import is_list_expression
-    from tvbo.generate.printing.template_helpers import coupling_bindings, referenced
+    from tvbo.specify.elaboration.coupling import coupling_bindings
+    from tvbo.specify.equations.expression import referenced
     _b = coupling_bindings(model, coupling)
     vec_states, cvar_names, _cvar_index, _sv_index = (
         _b['vec_states'], _b['cvar_names'], _b['cvar_index'], _b['sv_index'])

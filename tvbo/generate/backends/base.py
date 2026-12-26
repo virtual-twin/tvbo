@@ -6,410 +6,37 @@ Backend-specific adapters (NetworkDynamics, PyRates, etc.) inherit from BaseAdap
 
 from __future__ import annotations
 
-import ast
 import re
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+from tvbo.specify.elaboration.connections import dense_matrix
+from tvbo.specify.elaboration.integration import (
+    canonical_integration_method,
+    declared_integration,
+    is_fixed_step,
+)
+from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library, parse_node_parameters
+from tvbo.specify.elaboration.noise import state_noise_sigmas
+from tvbo.specify.elaboration.values import run_seed
 
 if TYPE_CHECKING:
     from tvbo.run.analysis.bifurcation import BifurcationResult
     from tvbo.specify.datamodel import SimulationExperiment
 
-from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
-from tvbo.generate.formats.registry import StartKind
-from tvbo.generate.printing.template_helpers import (
-    collect_param_distributions,
-    collect_sv_distributions,
-    distribution_family,
-    get_distribution_seed,
-    has_distributions,
-    resolve_distribution,
-    samples_over_time,
-    samples_per_trial,
-)
 from tvbo.specify.elaboration.connections import delay_declaration, network_couplings
 from tvbo.specify.elaboration.coupling import sent_states, transmitted_states
-from tvbo.specify.elaboration.noise import noise_sigma
+from tvbo.specify.elaboration.distributions import (
+    collect_param_distributions,
+    collect_sv_distributions,
+    get_distribution_seed,
+    has_distributions,
+)
+from tvbo.specify.elaboration.nodes import node_dynamics_name
 from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.records import keyed_items, normalize_params
-
-
-def dense_matrix(network, name: str, dtype=float) -> np.ndarray | None:
-    """*network*'s edge matrix ``name`` as a dense array of ``dtype``, or ``None`` when it carries none.
-
-    `Network.matrix` returns a matrix in its stored format, which may be sparse. A backend that integrates a dense connectome — TVB, CUDA, a Julia literal, a plot — says so through this one call rather than converting on its own, so "dense, this dtype, or None" is spelled once. A backend that can take the stored form reads `matrix` directly. A declared transform keeps the stored matrix's precision (`Network._apply_transform`).
-    """
-    matrix = getattr(network, "matrix", None)
-    if not callable(matrix):
-        return None
-    m = matrix(name, format="dense")
-    return None if m is None else np.asarray(m, dtype=dtype)
-
-
-def declared_node_count(network) -> int:
-    """How many nodes a network declares, whichever of the equivalent forms declared them.
-
-    A matrix-only or parcellation-only connectome must not read as a single node, so every form `to_yaml_with_network` accepts is consulted: an explicit count, explicit node objects, edges, a data file, a parcellation, or a weight matrix with more than one entry. A network declaring none of them, or no network at all, is one node.
-    """
-    if network is None:
-        return 1
-    count = int(getattr(network, "number_of_nodes", None) or getattr(network, "number_of_regions", None) or 0)
-    if count > 1:
-        return count
-    nodes = getattr(network, "nodes", None) or []
-    if len(nodes) > 1:
-        return len(nodes)
-    if getattr(network, "edges", None) or getattr(network, "data_file", None) or getattr(network, "parcellation", None):
-        return max(count, 2)
-    weights = dense_matrix(network, "weight")
-    if weights is not None and weights.size > 1:
-        return int(weights.shape[0])
-    return max(count, 1)
-
-
-def node_parameter_arrays(network, dynamics) -> dict[str, np.ndarray]:
-    """``{parameter: (n_nodes,) values}`` for each of *dynamics*' own parameters a declared node of *network* sets, one row per node in declaration order, the connectome matrices' order (`Network.node_index_map`); every other node keeps the dynamics' value. The values are the tvboptim backend's reader's (`get_node_param_overrides`), one per row."""
-    from tvbo.generate.backends.tvboptim.utils import get_node_param_overrides
-
-    n_nodes = getattr(network, "number_of_nodes", None) or 0
-    defaults = {name: float(p.value) for name, p in dynamics.parameters.items() if np.isscalar(p.value)}
-    overrides = get_node_param_overrides(network, n_nodes, defaults) if n_nodes else {}
-    return {name: np.asarray(values, dtype=float) for name, values in overrides.items() if name in defaults}
-
-
-def node_initial_states(network, dynamics, states) -> np.ndarray:
-    """*states*, an ``(n_state_variables, n_nodes)`` initial state of *dynamics* with one column per node of *network* in declaration order (`Network.node_index_map`), with each state a declared node sets for itself (``nodes: [{state: {x: {value: 2.0}}}]``) in that node's column. The values are the tvboptim backend's reader's (`get_node_state_overrides`), one per row; every entry no node declares is kept, so a sampled initial state survives."""
-    from tvbo.generate.backends.tvboptim.utils import get_node_state_overrides
-
-    states = np.array(states, dtype=float)
-    names = list(dynamics.state_variables)
-    defaults = [initial_value(sv) for sv in dynamics.state_variables.values()]
-    nodes = list(getattr(network, "nodes", None) or [])
-    for name, values in get_node_state_overrides(network, states.shape[1], names, defaults).items():
-        declared = [name in (getattr(node, "state", None) or {}) for node in nodes]
-        row = names.index(name)
-        states[row] = np.where(declared, np.asarray(values, dtype=float), states[row])
-    return states
-
-
-def coupling_evaluation_in_effect(integration, n_nodes: int) -> str | None:
-    """The ``coupling_evaluation`` *integration* declares where the two values integrate different systems, else ``None``.
-
-    ``per_stage`` and ``per_step`` differ only for a method of several stages over a network of more than one node: a single-stage method (`BaseAdapter.SINGLE_STAGE_METHODS`) evaluates the coupling once per step either way, and a single node has no coupling to hold. A backend that integrates one way only refuses the other where this names it, and a backend that honours both switches on it.
-    """
-    method = BaseAdapter.canonical_integration_method(BaseAdapter.declared_integration(integration, "method"))
-    if method in BaseAdapter.SINGLE_STAGE_METHODS or n_nodes < 2:
-        return None
-    return str(BaseAdapter.declared_integration(integration, "coupling_evaluation"))
-
-
-def dynamics_library(experiment) -> OrderedDict:
-    """Every distinct Dynamics of *experiment* by name: its own model first, then each further entry of the network's dynamics library (a heterogeneous network), one per name."""
-    model, network = getattr(experiment, "dynamics", None), getattr(experiment, "network", None)
-    library = OrderedDict()
-    if model:
-        library[model.name] = model
-    net_dynamics = getattr(network, "dynamics", None) if network else None
-    if isinstance(net_dynamics, dict):
-        for name, dyn in net_dynamics.items():
-            if name not in library:
-                library[name] = dyn
-    return library
-
-
-class ParameterStart(NamedTuple):
-    """One dynamics, coupling or event parameter whose value is declared by something other than a literal: a distribution, or an equation.
-
-    ``kind`` is the `StartKind` a backend must honour: a dynamics parameter drawn per node, a coupling parameter drawn per node or per connection, or an equation evaluated once from the other parameters of its owner. A draw whose distribution declares ``axis: trial`` is drawn again for each trial of an ``n_trials`` ensemble (`per_trial`), which a backend honours only by listing `StartKind.TRIAL` as well. A distribution declared with ``axis: time`` is drawn again at every step (`per_step`), by the kind its owner gives it.
-    """
-
-    owner_kind: str
-    owner: str
-    name: str
-    kind: StartKind
-    parameter: Any
-
-    @property
-    def per_trial(self) -> bool:
-        """Whether the start is a draw redrawn for each trial of an ``n_trials`` ensemble."""
-        return self.kind != StartKind.EQUATION and samples_per_trial(self.parameter.distribution)
-
-    @property
-    def per_step(self) -> bool:
-        """Whether the start is a draw redrawn at every integration step, a stochastic input."""
-        return self.kind in (StartKind.TIME, StartKind.COUPLING_TIME, StartKind.STIMULUS_TIME, StartKind.EVENT_TIME)
-
-    @property
-    def named(self) -> str:
-        """The parameter with its owner, as a message names it."""
-        return f"parameter {self.name!r} of {self.owner_kind} {self.owner!r}"
-
-    @property
-    def label(self) -> str:
-        """The parameter as a message names it, with what it declares."""
-        sampled = f"a distribution sampled over {'time' if self.per_step else 'space'}"
-        declares = "an equation" if self.kind == StartKind.EQUATION else sampled
-        return f"{self.named} ({declares}{', drawn per trial' if self.per_trial else ''})"
-
-
-def declared_parameters(experiment) -> list[tuple[str, str, str, Any]]:
-    """Every parameter of *experiment*'s dynamics and couplings as ``(owner_kind, owner, name, parameter)``, in declaration order."""
-    owners = [("dynamics", str(name), dyn) for name, dyn in dynamics_library(experiment).items()]
-    owners += [("coupling", str(key), c) for key, c in network_couplings(getattr(experiment, "network", None)).items()]
-    return [
-        (owner_kind, owner, str(getattr(parameter, "name", None) or key), parameter)
-        for owner_kind, owner, holder in owners
-        for key, parameter in keyed_items(getattr(holder, "parameters", None), "parameters")
-    ]
-
-
-SPACE_KINDS = {"dynamics": StartKind.NODE, "coupling": StartKind.COUPLING}
-TIME_KINDS = {"dynamics": StartKind.TIME, "coupling": StartKind.COUPLING_TIME}
-
-
-def stimulus_of_time(event) -> bool:
-    """Whether *event* is a stimulus whose signal is an equation of time: not triggered by a state condition, and read neither from a recording (`dataLocation`) nor from another run's output (a `data` parameter)."""
-    kind = str(getattr(event, "event_type", None) or "stimulus").lower()
-    names = {str(getattr(p, "name", None) or key) for key, p in keyed_items(getattr(event, "parameters", None), "parameters")}
-    return "stimul" in kind and not getattr(event, "dataLocation", None) and "data" not in names
-
-
-def event_draws_over_time(experiment) -> list[ParameterStart]:
-    """Every event parameter of *experiment* whose distribution declares ``axis: time``: `StartKind.STIMULUS_TIME` where it is the only one of a stimulus that is an equation of time (`stimulus_of_time`), else `StartKind.EVENT_TIME`, so that which of several is drawn never rests on declaration order."""
-    found = []
-    for key, event in keyed_items(getattr(experiment, "events", None), "events"):
-        over_time = [
-            (str(getattr(p, "name", None) or name), p)
-            for name, p in keyed_items(getattr(event, "parameters", None), "parameters")
-            if samples_over_time(getattr(p, "distribution", None))
-        ]
-        kind = StartKind.STIMULUS_TIME if len(over_time) == 1 and stimulus_of_time(event) else StartKind.EVENT_TIME
-        found += [ParameterStart("event", str(key), name, kind, p) for name, p in over_time]
-    return found
-
-
-def parameter_starts(experiment) -> list[ParameterStart]:
-    """Every parameter of *experiment*'s dynamics and couplings that declares where its value starts, and every event parameter drawn over time (`event_draws_over_time`), in declaration order.
-
-    A parameter with an ``equation`` is listed as ``equation`` whatever else it declares, so a backend that cannot evaluate one refuses it; a parameter with a ``distribution`` is a draw, over space or, declared with ``axis: time``, again at every step (`TIME_KINDS`).
-    """
-    found = []
-    for owner_kind, owner, name, parameter in declared_parameters(experiment):
-        distribution = getattr(parameter, "distribution", None)
-        if getattr(parameter, "equation", None) is not None:
-            found.append(ParameterStart(owner_kind, owner, name, StartKind.EQUATION, parameter))
-        elif distribution is not None:
-            kind = (TIME_KINDS if samples_over_time(distribution) else SPACE_KINDS)[owner_kind]
-            found.append(ParameterStart(owner_kind, owner, name, kind, parameter))
-    return found + event_draws_over_time(experiment)
-
-
-def node_declared_parameters(network) -> set[str]:
-    """The names of the dynamics parameters any declared node of *network* sets to a value, the dynamics' own value included: each pins the parameter on that node."""
-    nodes = getattr(network, "nodes", None) or []
-    return {name for node in nodes for name, value in BaseAdapter.parse_node_parameters(node).items() if value is not None}
-
-
-def nodes_stating_values(experiment) -> dict[str, list[str]]:
-    """The nodes of *experiment*'s network that set a parameter or an initial state of their dynamics to another value than it has, by label, each with the names it sets."""
-    from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
-
-    models = dynamics_library(experiment)
-    stating = {}
-    for node in getattr(getattr(experiment, "network", None), "nodes", None) or []:
-        model = models.get(node_dynamics_name(node, next(iter(models), None)))
-        if model is None:
-            continue
-        own = {name: value for name, value in BaseAdapter.parse_node_parameters(node).items() if name in model.parameters}
-        names = [name for name, value in own.items() if value is not None and value != model.parameters[name].value]
-        for name, stated in (getattr(node, "state", None) or {}).items():
-            if name in model.state_variables and stated.value != initial_value(model.state_variables[name]):
-                names.append(name)
-        if names:
-            stating[str(node.label or node.id)] = names
-    return stating
-
-
-def value_elsewhere(parameter: Any, owner_kind: str, name: str, experiment: Any) -> str | None:
-    """Where the network takes the value of the parameter *name* of a dynamics or coupling (*owner_kind*) from, other than its declaration, or None.
-
-    A `source` or `producer`, a `used` reference, a `measure` read under ``initial_state.method: from_experiment``, or, for a dynamics parameter, a value a node of the network declares for it (`node_declared_parameters`). Each replaces whatever `value`, distribution or equation the parameter declares.
-    """
-    from tvbo.specify.sources import param_io
-
-    initial = getattr(experiment, "initial_state", None)
-    if param_io.is_lazy(parameter):
-        return "a `source` or `producer`"
-    if getattr(parameter, "used", None) is not None:
-        return "a `used` reference"
-    if getattr(parameter, "measure", None) and str(getattr(initial, "method", "") or "") == "from_experiment":
-        return "a `measure` read from the experiment the initial state names"
-    if owner_kind == "dynamics" and name in node_declared_parameters(getattr(experiment, "network", None)):
-        return "per-node values on the network's nodes"
-    return None
-
-
-def _other_declaration(start: ParameterStart, experiment: Any) -> str | None:
-    """What else declares the value of a parameter that declares its start, or None: a parameter has one definition."""
-    parameter = start.parameter
-    if start.kind == StartKind.EQUATION and getattr(parameter, "value", None) is not None:
-        return "a `value`"
-    if start.kind == StartKind.EQUATION and getattr(parameter, "distribution", None) is not None:
-        return "a `distribution`"
-    return value_elsewhere(parameter, start.owner_kind, start.name, experiment)
-
-
-def refuse_second_definition(start: ParameterStart, experiment: Any) -> None:
-    """Raise where a parameter that declares its start declares its value a second time (`_other_declaration`), on every backend that honours the start."""
-    also = _other_declaration(start, experiment)
-    if also is not None:
-        inherited = " `value: null` clears a value inherited through a merge key." if also == "a `value`" else ""
-        raise ValueError(
-            f"{start.label}: the parameter also declares {also}, and a parameter has one definition. Keep one of the two.{inherited}"
-        )
-
-
-def run_seed(experiment) -> int:
-    """The seed *experiment* runs on: its `execution.random_seed`, 0 where it declares none. A distribution with its own `seed` overrides it (`resolve_distribution`)."""
-    return int(getattr(getattr(experiment, "execution", None), "random_seed", None) or 0)
-
-
-def refuse_state_distribution(state_variables, backend: str, reason: str) -> None:
-    """Raise where any of *state_variables*, a mapping by name, declares an initial-state distribution the *backend* has no place for, saying why in *reason*."""
-    drawn = [str(name) for name, sv in state_variables.items() if getattr(sv, "distribution", None)]
-    if drawn:
-        raise NotImplementedError(
-            f"the {backend} backend {reason}, so the initial-state distribution declared on {', '.join(map(repr, drawn))} cannot reach the run. "
-            "Run the experiment on a backend that draws it for each node (tvb, jax, tvboptim), or declare an initial value instead."
-        )
-
-
-def affect_assignments(event) -> list[tuple[str, str]]:
-    """The ``(lhs, rhs)`` assignments the affect of *event* makes, in declared order, each side stripped: ``v = c; u = u + d`` gives ``[("v", "c"), ("u", "u + d")]``."""
-    affect = getattr(getattr(event, "affect", None), "rhs", None)
-    pieces = (piece.split("=", 1) for piece in str(affect or "").split(";") if "=" in piece)
-    return [(lhs.strip(), rhs.strip()) for lhs, rhs in pieces]
-
-
-def pure_resets(assignments) -> set[str]:
-    """The variables *assignments* set without reading them (``v = reset``, not ``w = w + b``): the ones a refractory period holds."""
-    return {lhs for lhs, rhs in assignments if not re.search(r"\b" + re.escape(lhs) + r"\b", rhs)}
-
-
-class ModelReset(NamedTuple):
-    """One event of a model as a backend applies it after an integration step: its name, its condition and its assignments in declared order."""
-
-    name: str
-    condition: str
-    assignments: list[tuple[str, str]]
-
-
-def unapplied_event_reason(event, assignments, states, readable, kinds: str) -> str | None:
-    """Why a backend cannot apply *event*, or None where it can: the backend tests a comparison as its condition, has no down-crossing for an ``affect_negative``, assigns only *states*, and evaluates only the names in *readable*, the *kinds* of variable its message names."""
-    from sympy.core.relational import Relational
-
-    from tvbo.specify.equations.expression import parse_eq
-
-    condition = getattr(getattr(event, "condition", None), "rhs", None)
-    if not condition:
-        return "it declares no condition"
-    parsed = parse_eq(event.condition, local_dict=readable)
-    if not isinstance(parsed, Relational):
-        return f"its condition {condition} is not a comparison"
-    if getattr(getattr(event, "affect_negative", None), "rhs", None):
-        return "it declares an affect_negative, a down-crossing a step has no point for"
-    unassignable = [lhs for lhs, _ in assignments if lhs not in states]
-    if unassignable:
-        return f"it assigns {', '.join(unassignable)}, which is not a state variable"
-    read = parsed.free_symbols.union(*(parse_eq(rhs, local_dict=readable).free_symbols for _, rhs in assignments))
-    unread = sorted({s.name for s in read} - set(readable))
-    if unread:
-        return f"it reads {', '.join(unread)}, which is not {kinds}"
-    return None
-
-
-def post_step_resets(dynamics, backend: str) -> list[ModelReset]:
-    """The events of *dynamics* that carry an affect, read as a *backend* that applies them after each integration step reads them, or raise naming the event it cannot apply.
-
-    Such a backend tests the condition on the stepped state and, where it holds, makes the assignments in declared order. It applies an event whose condition is a comparison, which declares no ``affect_negative``, and whose assignments set state variables of *dynamics* from its state variables and parameters. Any other event is refused by its declaration, under whatever name the model carries, and so is any such event of a model with more than one mode.
-    """
-    import sympy as sp
-
-    states = list(getattr(dynamics, "state_variables", None) or {})
-    readable = {name: sp.Symbol(name) for name in [*states, *normalize_params(getattr(dynamics, "parameters", None))]}
-    resets = []
-    for name, event in keyed_items(getattr(dynamics, "events", None), "events"):
-        assignments = affect_assignments(event)
-        if not assignments:
-            continue
-        reason = unapplied_event_reason(event, assignments, states, readable, "a state variable or a parameter")
-        if reason:
-            raise NotImplementedError(
-                f"the {backend} backend applies a model's event where its condition holds after an integration step, and cannot apply event {str(name)!r}, which sets {event.affect.rhs}: {reason}."
-            )
-        resets.append(ModelReset(str(name), str(event.condition.rhs), assignments))
-    modes = int(getattr(dynamics, "number_of_modes", None) or 1)
-    if modes > 1:
-        refuse_model_events(
-            resets, backend, f"its model has {modes} modes, and a mode axis gives the condition no one value per node"
-        )
-    return resets
-
-
-def refuse_model_events(resets, backend: str, why: str) -> None:
-    """Raise naming the first of *resets* where *backend*, in the setting *why* describes, cannot apply events after each step."""
-    if resets:
-        raise NotImplementedError(
-            f"the {backend} backend cannot apply event {resets[0].name!r} ({resets[0].condition}): {why}."
-        )
-
-
-def baked_opening(model, seed: int, backend: str, instances: int = 1) -> dict[str, float]:
-    """The state *model* opens on, one number per state variable, for a backend that writes the opening into what it renders: the draw `get_initial_values` makes on *seed*, the run's seed (`run_seed`), as tvb and jax open, each declared distribution drawn and every other variable at its initial value.
-
-    The render gives each of the *instances* it builds of *model* that one opening, so a distribution on a model built more than once, which tvb and jax draw apart for each node, is refused (`refuse_state_distribution`).
-    """
-    state_variables = model.state_variables or {}
-    if instances > 1:
-        refuse_state_distribution(
-            state_variables,
-            backend,
-            f"writes one opening per state variable, shared by all {instances} instances of the model",
-        )
-    values = np.asarray(model.get_initial_values(seed=seed), dtype=float).ravel()
-    return dict(zip(state_variables, map(float, values), strict=True))
-
-
-def start_draw(start: ParameterStart, random_seed: int) -> tuple[str, dict[str, Any]]:
-    """The family a drawn parameter start draws from and its resolved distribution (`resolve_distribution`), on every backend that draws one.
-
-    Refused, by name: a name no draw implements, a bound or a moment the family needs and the distribution does not declare, bounds in the wrong order or a spread that is not positive, and a `domain` on a normal, which is unbounded and would ignore it.
-    """
-    distribution = start.parameter.distribution
-    spec = resolve_distribution(distribution, random_seed, bounds=(None, None))
-    family = distribution_family(spec["dist"])
-    needs = {"uniform": ("lo", "hi"), "normal": ("mean", "std"), "truncated_normal": ("lo", "hi", "mean", "std")}.get(family)
-    if needs is None:
-        raise ValueError(
-            f"{start.label}: no draw is implemented for the distribution {getattr(distribution, 'name', None)!r}. Declare Uniform, Normal (Gaussian) or TruncatedNormal."
-        )
-    missing = [field for field in needs if spec[field] is None]
-    if missing:
-        raise ValueError(
-            f"{start.label}: a {family.replace('_', ' ')} draw needs {', '.join(needs)}, and the distribution declares no {', '.join(missing)} "
-            "(`domain: {lo, hi}` for the bounds, `parameters: {mean, std}` for the moments)."
-        )
-    if ("lo" in needs and not spec["lo"] < spec["hi"]) or ("std" in needs and not spec["std"] > 0):
-        raise ValueError(
-            f"{start.label}: the distribution needs lo < hi and std > 0, and declares { ({k: spec[k] for k in needs}) }."
-        )
-    if family == "normal" and getattr(distribution, "domain", None) is not None:
-        raise ValueError(
-            f"{start.label}: a normal draw is unbounded, so the `domain` the distribution declares would be ignored. Declare TruncatedNormal to draw inside the domain, or drop the domain."
-        )
-    return family, spec
+from tvbo.specify.records import keyed_items
 
 
 def require_observations(experiment, result, backend: str) -> None:
@@ -425,15 +52,6 @@ def require_observations(experiment, result, backend: str) -> None:
         raise NotImplementedError(
             f"the {backend} backend returned the trajectory alone and none of the observations the experiment declares ({', '.join(declared)})."
         )
-
-
-def on_the_measurement_clock(data, settle: float, step: float, opening: float = 0.0):
-    """*data*, recorded on a run that opens at the start of its settle, moved onto the measurement clock, and how many of its samples are the settle.
-
-    The settle, and an initial state the run recorded, end at ``t = 0``, where the settle ends on every backend; the measured window opens one step later. *opening* is the time *data*'s own axis gives the run's opening: 0, except on an engine that counts steps it never integrated, as TVB counts the rows of a delay history. A sample counts as settle up to a quarter step after ``t = 0``: that absorbs a time column's rounding, and keeps out a sample stamped at the centre of its averaging window, whose first window inside the measured window is stamped half a step or more after ``t = 0``.
-    """
-    shifted = data.assign_coords(time=data.time - (opening + settle))
-    return shifted, int((shifted.time <= step / 4).sum())
 
 
 def edge_needs(
@@ -669,7 +287,7 @@ class BaseAdapter:
     @staticmethod
     def is_stochastic_dynamics(dynamics_dict: OrderedDict) -> bool:
         """Detect a stochastic system: any state variable with a positive noise amplitude."""
-        return any(max(BaseAdapter.get_noise_sigmas(dyn), default=0.0) > 0 for dyn in dynamics_dict.values())
+        return any(max(state_noise_sigmas(dyn), default=0.0) > 0 for dyn in dynamics_dict.values())
 
     # ── Graph / network ──────────────────────────────────────────────────
 
@@ -747,39 +365,6 @@ class BaseAdapter:
 
     # ── Integration ──────────────────────────────────────────────────────
 
-    FIXED_STEP_METHODS = frozenset({"Euler", "Heun", "RungeKutta4thOrder", "Identity"})
-    """The canonical methods (`tvbo.specify.elaboration.integration.INTEGRATION_METHODS`) that advance by the step the recipe declares rather than choosing their own. A backend whose solver interface adapts by default (DifferentialEquations.jl) has to be told the step and told not to adapt it, so every template that emits a solve call needs the distinction."""
-
-    SINGLE_STAGE_METHODS = frozenset({"Euler", "Identity"})
-    """The canonical methods that evaluate the vector field once per step, so the coupling they see is the step's start whatever ``coupling_evaluation`` declares (`coupling_evaluation_in_effect`)."""
-
-    @classmethod
-    def is_fixed_step(cls, method) -> bool:
-        """Whether *method* advances by a supplied step rather than choosing its own."""
-        return cls.canonical_integration_method(method) in cls.FIXED_STEP_METHODS
-
-    @staticmethod
-    def declared_integration(integration, slot: str):
-        """*integration*'s *slot*, or the schema's default for it (`Integrator`'s ``ifabsent``) where the slot, or the integration itself, is absent or ``None``.
-
-        The one source of integration defaults: a backend integrates exactly the window the recipe would serialise to, and an explicit ``None`` reads like a slot left out rather than failing on ``float(None)``.
-        """
-        from tvbo.specify.datamodel import Integrator
-
-        value = getattr(integration, slot, None)
-        return getattr(Integrator(), slot) if value is None else value
-
-    @classmethod
-    def canonical_integration_method(cls, method) -> str:
-        """*method* under its canonical name, `tvbo.specify.elaboration.integration.integration_method`'s, or unchanged where tvbo does not know the spelling.
-
-        An unrecognised name is passed through rather than replaced: `Integrator.method` is an open vocabulary where the backend brings its own solver (``AutoTsit5``, ``TRBDF2``), and silently rewriting it would be worse than handing it on. An undeclared method is the schema's default (`declared_integration`).
-        """
-        from tvbo.specify.elaboration.integration import integration_method
-
-        name = str(method or cls.declared_integration(None, "method"))
-        return integration_method(name, strict=False) or name
-
     def get_integration_info(self) -> dict:
         """The window a backend integrates, and which part of it is settling rather than measurement.
 
@@ -795,14 +380,14 @@ class BaseAdapter:
         from tvbo.specify.elaboration.observation_sampling import tvb_iround
 
         integration = getattr(self.experiment, "integration", None)
-        dt = float(self.declared_integration(integration, "step_size"))
-        duration = float(self.declared_integration(integration, "duration"))
-        n_transient = tvb_iround(float(self.declared_integration(integration, "transient_time")) / dt) if dt else 0
+        dt = float(declared_integration(integration, "step_size"))
+        duration = float(declared_integration(integration, "duration"))
+        n_transient = tvb_iround(float(declared_integration(integration, "transient_time")) / dt) if dt else 0
         transient = round(n_transient * dt, 12)  # rounded, so that 3 steps of 0.1 are 0.3
         return {
             "dt": dt,
             "duration": duration,
-            "method": self.canonical_integration_method(self.declared_integration(integration, "method")),
+            "method": canonical_integration_method(declared_integration(integration, "method")),
             "transient_time": transient,
             "total_duration": transient + duration,
             "n_transient": n_transient,
@@ -810,42 +395,6 @@ class BaseAdapter:
         }
 
     # ── Per-node parameter parsing ───────────────────────────────────────
-
-    @staticmethod
-    def parse_node_parameters(node) -> dict[str, float]:
-        """Parse per-node parameter overrides from a Node object.
-
-        Node.parameters is now a keyed dict {name: Parameter} (inlined).
-        Returns {param_name: value}.
-        """
-        node_params = {}
-        params = getattr(node, "parameters", None)
-        if not params:
-            return node_params
-        # New format: dict keyed by ParameterName -> Parameter object
-        if isinstance(params, dict):
-            for name, p in params.items():
-                if hasattr(p, "value"):
-                    node_params[str(name)] = p.value
-                elif isinstance(p, dict):
-                    node_params[str(name)] = p.get("value")
-            return node_params
-        # Legacy fallback: list of ParameterName strings or dicts
-        for p in params:
-            if isinstance(p, dict):
-                node_params[p.get("name", "")] = p.get("value")
-            elif hasattr(p, "name") and not isinstance(p, str):
-                node_params[getattr(p, "name", "")] = getattr(p, "value", None)
-            elif isinstance(p, str):
-                try:
-                    d = ast.literal_eval(str(p))
-                    if isinstance(d, dict) and "name" in d:
-                        node_params[d["name"]] = d.get("value")
-                except (ValueError, SyntaxError):
-                    pass
-        return node_params
-
-    # ── Distribution collection ──────────────────────────────────────────
 
     @staticmethod
     def collect_all_distributions(dynamics_dict: OrderedDict, default_seed: int = 0) -> dict:
@@ -864,13 +413,6 @@ class BaseAdapter:
         return result
 
     # ── Noise ────────────────────────────────────────────────────────────
-
-    @staticmethod
-    def get_noise_sigmas(dynamics) -> list[float]:
-        """Per-state-variable noise amplitude σ, ``0.0`` where none is declared."""
-        return [noise_sigma(getattr(sv, "noise", None)) or 0.0 for sv in (dynamics.state_variables or {}).values()]
-
-    # ── Events ────────────────────────────────────────────────────────
 
     def collect_events(self) -> list:
         """Collect all events from experiment, nodes, and edges.
@@ -1021,7 +563,7 @@ class BaseAdapter:
             "n_measured": integration_info["n_measured"],
             "solver_method": julia_solver(method),
             # The step keywords of a DifferentialEquations.jl `solve` call: a fixed-step method is handed the declared step and told not to adapt it.
-            "solve_kwargs": f"dt={dt}, adaptive=false, saveat={dt}" if self.is_fixed_step(method) else f"saveat={dt}",
+            "solve_kwargs": f"dt={dt}, adaptive=false, saveat={dt}" if is_fixed_step(method) else f"saveat={dt}",
             "needs_stiff": "auto" in method.lower(),
             # Graph
             "weight_matrix": W,
@@ -1040,7 +582,7 @@ class BaseAdapter:
             "find_fixpoint": exec_info["find_fixpoint"],
             # Utilities (pass functions for template use)
             "is_static": self.is_static,
-            "parse_node_parameters": self.parse_node_parameters,
+            "parse_node_parameters": parse_node_parameters,
         }
 
 
@@ -1360,8 +902,6 @@ class ContinuationAdapter(BaseAdapter):
     def declared_state(model):
         """*model*'s declared initial state, each state variable's `tvbo.specify.elaboration.values.initial_value`, as every continuation backend reads it."""
         import numpy as np
-
-        from tvbo.specify.elaboration.values import initial_value
 
         return np.array([initial_value(variable) for variable in model.state_variables.values()], dtype=float)
 

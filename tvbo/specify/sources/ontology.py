@@ -1056,7 +1056,7 @@ def import_model(
         )
 
     # Coupling inputs; only the global ones are wired to the connectome.
-    from tvbo.generate.printing.template_helpers import is_local_coupling
+    from tvbo.specify.elaboration.coupling import is_local_coupling
 
     for k, ci in model_data.coupling_inputs.items():
         c_class = _create_subclass(

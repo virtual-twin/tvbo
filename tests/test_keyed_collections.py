@@ -62,6 +62,6 @@ def test_an_unkeyable_list_is_left_to_fail():
 @pytest.mark.backend_core
 def test_a_list_valued_collection_is_not_keyed():
     """``inlined_as_list`` is a collection whose spelling IS a list; it has no keys."""
-    from tvbo.specify.datamodel.dialect import KEYED_COLLECTIONS
+    from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
 
     assert "constructor_args" not in KEYED_COLLECTIONS.get("ClassReference", {})

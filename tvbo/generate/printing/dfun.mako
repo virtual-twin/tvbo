@@ -7,7 +7,10 @@ Signatures:
 </%doc>
 <%!
 import textwrap
-from tvbo.generate.printing.template_helpers import coupling_array_rows, get_coupling_terms, get_func_name, get_func_args, np_module, needs_scipy_special, referenced_parameters
+from tvbo.specify.elaboration.coupling import coupling_array_rows, get_coupling_terms
+from tvbo.specify.records import get_func_name
+from tvbo.generate.printing.template_helpers import get_func_args, np_module, needs_scipy_special
+from tvbo.specify.equations.expression import referenced_parameters
 %>
 
 ## The special-function import is gated on the equations actually using it, since emitting it unconditionally is what left `jsp` unused in every JAX module; `model=None` cannot be checked, so it keeps the unconditional form.

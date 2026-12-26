@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from tvbo.specify.elaboration.integration import SINGLE_STAGE_METHODS, canonical_integration_method, declared_integration
 from tvbo.specify.records import as_list
 
 PLACEHOLDERS = ("x_j", "x_i")
@@ -107,7 +108,8 @@ def bind(model, coupling) -> CouplingBinding:
     Raises:
         ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
-    from tvbo.generate.printing.template_helpers import parse_list_elements, referenced
+    from tvbo.specify.elaboration.coupling import parse_list_elements
+    from tvbo.specify.equations.expression import referenced
 
     incoming = _names(getattr(coupling, "incoming_states", None))
     local = _names(getattr(coupling, "local_states", None))
@@ -236,7 +238,7 @@ def wiring(model, couplings: Mapping[str, Any]) -> dict[str, Feed]:
     Raises:
         ValueError: Inputs name no coupling while several couplings are left for them, an input names no row of a coupling of several rows, or a coupling that gathers nothing has a post-expression that is not zero over an empty sum.
     """
-    from tvbo.generate.printing.template_helpers import is_local_coupling
+    from tvbo.specify.elaboration.coupling import is_local_coupling
 
     inputs = (
         {name: ci for name, ci in (getattr(model, "coupling_inputs", None) or {}).items() if not is_local_coupling(name, ci)}
@@ -320,3 +322,144 @@ def accumulated_states(model, couplings: Mapping[str, Any]) -> dict[str, str]:
                 f"coupling input {name!r} of {model.name} reads the row {feed.row!r} of the coupling {feed.coupling!r}, which transmits {states}, and this backend lowers a coupling as the weighted sum of one transmitted state. Run it on tvboptim, jax or python."
             )
     return read
+
+
+def is_local_coupling(name, coupling_input=None):
+    """Whether a coupling input is driven by the node's own neighbourhood.
+
+    Local by declaration (``local: true``) or by the one reserved name, ``local_coupling``. Both clauses carry weight: not every curated model that names ``local_coupling`` also flags it, and a flagged input may be named anything.
+
+    The one definition, because the coupling function returns a row per *global* input only. A backend that counts a local term among them indexes past the end of that array, and JAX clamps an out-of-range index rather than raising — so the local term would silently take a global term's value instead of failing.
+    """
+    return getattr(coupling_input, "local", False) or name == "local_coupling"
+
+
+def get_coupling_terms(model):
+    """*model*'s coupling inputs, split by where each one is driven from.
+
+    The local names are returned rather than a flag, because the emitters bind them: a backend that asked only *whether* there is a local term could bind nothing but the reserved spelling, leaving an input flagged ``local: true`` under any other name unbound in the generated dfun. An empty list is falsy, so a caller that only needs the question still reads it as one.
+
+    Returns:
+        tuple: (all_terms, global_terms, local_terms)
+    """
+    inputs = getattr(model, "coupling_inputs", None) or {}
+    all_terms = list(inputs)
+    local_terms = [t for t in all_terms if is_local_coupling(t, inputs[t])]
+    return all_terms, [t for t in all_terms if t not in local_terms], local_terms
+
+
+def gathered_state_indices(model, coupling=None):
+    """Positions in ``model.state_variables`` of the states a node transmits through *coupling* (`tvbo.specify.elaboration.coupling.transmitted_states`), same order: the one order the delay history, the ``x_j`` gather and the history write-back share."""
+    from tvbo.specify.elaboration.coupling import transmitted_states
+
+    order = list(model.state_variables.keys())
+    return [order.index(name) for name in transmitted_states(model, coupling)]
+
+
+def coupling_array_rows(model, couplings=None) -> dict[str, int]:
+    """The row of the coupling array each network input of *model* reads, the array holding one row per row of the output of the one coupling in *couplings*, keyed as its network declares it (`tvbo.specify.elaboration.coupling.wiring`).
+
+    A model rendered without its coupling reads the array a coupling of one row per transmitted state fills (`tvbo.specify.elaboration.coupling.transmitted_states`), as every coupling of TVB does: the row of the state the input names, and the first row where it names none. An input missing from the result reads no row: no coupling feeds it, or the model transmits no state, so the array has none.
+
+    Raises:
+        ValueError: The model is rendered without its coupling and an input names a row that is none of the model's gathered states, so only the coupling that declares that row can place it.
+    """
+    from tvbo.specify.elaboration.coupling import transmitted_states, wiring
+
+    if couplings is not None:
+        return {name: feed.index for name, feed in wiring(model, couplings).items()}
+    states = transmitted_states(model)
+    if not states:
+        return {}
+    rows = {}
+    for name, ci in (model.coupling_inputs or {}).items():
+        if is_local_coupling(name, ci):
+            continue
+        state = getattr(ci, "state", None)
+        if state and state not in states:
+            raise ValueError(
+                f"coupling input {name!r} of {model.name} reads the row {state!r}, which is none of the states the model transmits ({states}), so a coupling's `outsym` names it. Render the model with the experiment whose coupling declares that row."
+            )
+        rows[name] = states.index(state) if state else 0
+    return rows
+
+
+def parse_list_elements(rhs_str: str) -> list[str]:
+    """Split a ``[a, b, c]`` list-literal string into top-level element strings, respecting nested brackets/parens (so ``[f(x, y), g(z)]`` yields two elements)."""
+    inner = rhs_str[1:-1]  # strip [ ]
+    elements: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for c in inner:
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            elements.append("".join(current).strip())
+            current = []
+            continue
+        current.append(c)
+    if current:
+        elements.append("".join(current).strip())
+    return elements
+
+
+def coupling_bindings(model, coupling):
+    r"""The names a coupling's ``pre``/``post`` bodies bind, and to what: `tvbo.specify.elaboration.coupling.bind`'s binding as the index pairs the jax, tvb and python backends emit.
+
+    A coupling expression may name a source state three ways, and they are distinct references, not spellings of one:
+
+    ``u``
+        the bare name — the gathered source row, ``x_j[k]``;
+    ``u_j``
+        the same row written explicitly, used when the target's value also appears;
+    ``u_i``
+        the *target* node's own current value, ``current_state[i]``.
+
+    A difference coupling (``u_j - u_i``) needs the last two together, which is why the bare name cannot stand in for either. Word-boundary matching keeps the three apart: ``\\bu\\b`` does not match the ``u`` inside ``u_j``, so a pre-expression written only in subscripts binds no unread bare name. ``x_j`` and ``x_i`` are always the placeholders, never the aliases of a state called ``x``.
+
+    Args:
+        model: The dynamics declaring the state variables, or ``None`` for a coupling rendered on its own, whose declared incoming and local states stand for them.
+        coupling: The coupling whose expressions are being emitted; its ``incoming_states`` and ``local_states`` declare the source and target-local state names.
+
+    Returns:
+        dict: ``cvar_names`` (gather order, which is the order ``x_j`` holds its rows in, not ``vec_states`` order), ``cvar_index``, ``sv_index``, ``vec_states`` (the declared incoming then local names, as ``resolve_coupling_spec`` resolves them), ``bare`` (states read by bare name), ``pre_j``/``pre_i``/``post_i`` (alias, index) pairs, ``pre_rhs``, ``needs_x_i``/``needs_x_j`` (whether ``pre`` reads the target's own rows or the gathered ones), ``x_i_rows`` (the state indices of the target's rows ``x_i`` holds, the local states or else the gathered ones), ``post_needs_x_i`` (whether ``post`` reads them), ``is_list_expr`` (whether ``pre`` is a list of components) and ``gx_indices`` (one per component of a multi-component ``pre``, which reduces to one ``gx_k`` each for ``post`` to address; empty for a single one).
+
+    Raises:
+        ValueError: a local state the model does not declare, or a source state that is read but never transmitted — both of which would emit an unbound name.
+    """
+    from tvbo.specify.elaboration.coupling import bind
+
+    binding = bind(model, coupling)
+    states = list(model.state_variables) if model is not None else list(binding.states)
+    sv_index = {name: i for i, name in enumerate(states)}
+    cvar_index = {name: i for i, name in enumerate(binding.gathered)}
+    return {
+        "cvar_names": list(binding.gathered),
+        "cvar_index": cvar_index,
+        "sv_index": sv_index,
+        "vec_states": list(binding.states),
+        "bare": list(binding.bare),
+        "pre_j": [(f"{s}_j", cvar_index[s]) for s in binding.source],
+        "pre_i": [(f"{s}_i", sv_index[s]) for s in binding.target],
+        "post_i": [(f"{s}_i", sv_index[s]) for s in binding.post_target],
+        "pre_rhs": binding.pre,
+        "needs_x_i": binding.reads_x_i,
+        "needs_x_j": binding.reads_x_j,
+        "x_i_rows": [sv_index[s] for s in binding.x_i_states],
+        "post_needs_x_i": binding.post_reads_x_i,
+        "is_list_expr": binding.is_list,
+        "gx_indices": list(range(binding.components)) if binding.components > 1 else [],
+    }
+
+
+def coupling_evaluation_in_effect(integration, n_nodes: int) -> str | None:
+    """The ``coupling_evaluation`` *integration* declares where the two values integrate different systems, else ``None``.
+
+    ``per_stage`` and ``per_step`` differ only for a method of several stages over a network of more than one node: a single-stage method (`SINGLE_STAGE_METHODS`) evaluates the coupling once per step either way, and a single node has no coupling to hold. A backend that integrates one way only refuses the other where this names it, and a backend that honours both switches on it.
+    """
+    method = canonical_integration_method(declared_integration(integration, "method"))
+    if method in SINGLE_STAGE_METHODS or n_nodes < 2:
+        return None
+    return str(declared_integration(integration, "coupling_evaluation"))

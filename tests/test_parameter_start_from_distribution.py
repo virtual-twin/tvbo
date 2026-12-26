@@ -1010,7 +1010,7 @@ def test_a_zip_seed_axis_with_a_streamed_observation_draws_per_cell():
 
 def test_a_format_no_tool_declares_as_a_backend_refuses_every_start(monkeypatch):
     """A format registered without a record supports nothing, so it renders a constant parameter and refuses a drawn one."""
-    from tvbo.generate.formats import registry
+    from tvbo.generate import formats as registry
 
     probe = registry.ExportFormat("probe-format", "Probe", ".txt", "text/plain", lambda experiment, **kwargs: "rendered")
     monkeypatch.setitem(registry._REGISTRY, "probe-format", probe)

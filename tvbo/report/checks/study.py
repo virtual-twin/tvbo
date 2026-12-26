@@ -16,8 +16,8 @@ from typing import Any
 import yaml
 
 from tvbo.specify.records import as_list
+from tvbo.specify.sources.code_source import _composed_nodes, is_authored, referenced_files
 from tvbo.specify.sources.study_layout import study_path
-from tvbo.specify.sources.yaml_loader import _INCLUDE_TAG
 
 SELF_HISTORY_PATTERNS = (
     r"earlier version",
@@ -30,54 +30,6 @@ SELF_HISTORY_PATTERNS = (
 """Whole phrases (regular expressions, matched as words and case aside) by which a document narrates its own drafting instead of stating what is true; a generic word a scientific statement also uses ("no longer", "previously") is never one alone. A report states the current result; how it got there belongs in the changelog."""
 
 _SELF_HISTORY = [re.compile(rf"\b{pattern}\b", re.IGNORECASE) for pattern in SELF_HISTORY_PATTERNS]
-
-
-def _composed_nodes(path: Path):
-    """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
-    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-    stack, seen = [root], set()
-    while stack:
-        node = stack.pop()
-        if node is None or id(node) in seen:
-            continue
-        seen.add(id(node))
-        yield node
-        if isinstance(node, yaml.MappingNode):
-            stack.extend(part for pair in node.value for part in pair)
-        elif isinstance(node, yaml.SequenceNode):
-            stack.extend(node.value)
-
-
-def _is_file(path: Path) -> bool:
-    """Whether *path* is a file, for a string that may be any scalar of a YAML document (a sentence, a number) rather than a path."""
-    try:
-        return path.is_file()
-    except (OSError, ValueError):
-        return False
-
-
-def is_authored(path: Path, folder: Path) -> bool:
-    """Whether *path*, a file beneath the code directory *folder*, is a study's own: neither hidden there nor in an interpreter's cache."""
-    return not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(folder).parts)
-
-
-def referenced_files(recipe: Path, root: Path) -> set[Path]:
-    """Every file the recipe reaches: through ``!include``, or as a string value naming a file relative to the including file or to the study root, followed transitively through the YAML files among them."""
-    found, queue = set(), [recipe.resolve()]
-    while queue:
-        path = queue.pop()
-        if path in found:
-            continue
-        found.add(path)
-        if path.suffix not in (".yaml", ".yml"):
-            continue
-        for node in _composed_nodes(path):
-            if not isinstance(node, yaml.ScalarNode):
-                continue
-            tag, value = node.tag, str(node.value)
-            bases = [path.parent] if tag == _INCLUDE_TAG else [path.parent, root]
-            queue.extend(c.resolve() for c in (b / value for b in bases) if "\n" not in value and _is_file(c))
-    return found
 
 
 def unreferenced_fragments(recipe: Path, root: Path) -> list[str]:
@@ -176,9 +128,8 @@ def _read_present(held: set, readers: dict) -> dict:
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.run.analysis.analysis_io.prepare_calls`, which states what is not checked).
 
-    The references of an argument are its own (:func:`tvbo.run.analysis.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.report.checks.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
+    The references of an argument are its own (:func:`tvbo.run.analysis.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.run.analysis.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
-    from tvbo.report.checks.targets import quantity_readings
     from tvbo.run.analysis.analysis_io import (
         _arg_items,
         analysis_name,
@@ -187,6 +138,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
         reference_context,
         study_analyses,
     )
+    from tvbo.run.analysis.targets import quantity_readings
     from tvbo.specify.sources.dataref import with_label_references
 
     source = getattr(study, "_source_file", None)
@@ -245,7 +197,7 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
 
 def stale_analyses(study, results_root: Path) -> list[str]:
     """The analysis and target containers written from a declaration other than the one the study holds now, by the digest each records."""
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     source = getattr(study, "_source_file", None)
     return stale_or_missing_analyses(study, results_root, Path(source) if source else None, missing=False)
@@ -311,11 +263,11 @@ def typed_equations(paths, root: Path) -> list[str]:
 
 
 def pairs_problems(study, results_root: Path) -> list[str]:
-    """What the replication-pairs container lacks to keep the portfolio contract (:func:`tvbo.report.checks.replication.conforms`), where the study declares ``targets:`` or that analysis and the container has been written."""
+    """What the replication-pairs container lacks to keep the portfolio contract (:func:`tvbo.run.analysis.replication.conforms`), where the study declares ``targets:`` or that analysis and the container has been written."""
     import h5py
 
-    from tvbo.report.checks.replication import ANALYSIS_NAME, conforms
     from tvbo.run.analysis.analysis_io import analysis_name, container_path, study_analyses
+    from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms
 
     declared = as_list(getattr(study, "targets", None)) or ANALYSIS_NAME in {analysis_name(a) for a in study_analyses(study)}
     if not declared:

@@ -126,7 +126,7 @@ def write_dense_relmat(path, matrix) -> None:
 def to_bep017(network, output_dir):
     """Export a tvbo Network to BEP017-compatible per-measure files.
 
-    Each template edge becomes one ``<stem>_meas-<label>_relmat.dense.tsv`` + JSON sidecar, ``<label>`` being the edge name as a BIDS label (:func:`~tvbo.share.bids.entity_value`) and the sidecar's ``RelationshipMeasure`` the name itself, and the nodes one ``<stem>_nodeindices.tsv``, where ``<stem>`` is the network's own BIDS name in the entity order of :data:`~tvbo.specify.sources.network_io.RELMAT_PATTERNS` (:func:`_bep017_stem`, through pybids ``build_path``, §6.5), so a subject's or a template's connectome keeps its ``sub-`` or ``tpl-``. Reads data directly from the Network object — no YAML round-trip needed.
+    Each template edge becomes one ``<stem>_meas-<label>_relmat.dense.tsv`` + JSON sidecar, ``<label>`` being the edge name as a BIDS label (:func:`~tvbo.specify.sources.bids.entity_value`) and the sidecar's ``RelationshipMeasure`` the name itself, and the nodes one ``<stem>_nodeindices.tsv``, where ``<stem>`` is the network's own BIDS name in the entity order of :data:`~tvbo.specify.sources.network_io.RELMAT_PATTERNS` (:func:`_bep017_stem`, through pybids ``build_path``, §6.5), so a subject's or a template's connectome keeps its ``sub-`` or ``tpl-``. Reads data directly from the Network object — no YAML round-trip needed.
 
     Parameters
     ----------
@@ -135,7 +135,7 @@ def to_bep017(network, output_dir):
     output_dir : str or Path
         Output directory for BEP017 files.
     """
-    from tvbo.share.bids import entity_value
+    from tvbo.specify.sources.bids import entity_value
 
     store = getattr(network, "_store", None)
     # `Network.arrays` is keyed by companion path; `edge_arrays` is the same set keyed by the edge name a BEP017 filename is built from.
@@ -190,7 +190,3 @@ def to_bep017(network, output_dir):
             nid = _get(node, "id")
             lines.append(f"{nid}\tatlas-{atlas}\t{nid}\t{_get(node, 'label', '')}")
         (out / "_".join(filter(None, [stem, "nodeindices.tsv"]))).write_text("\n".join(lines))
-
-
-# Backward-compatible re-exports; the converters now live in tvbo.generate.backends.tvb.adapter.
-from tvbo.generate.backends.tvb.adapter import from_tvb, from_tvb_h5, from_tvb_surface, from_tvb_zip  # noqa: F401, E402

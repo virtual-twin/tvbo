@@ -12,7 +12,6 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.common.pytree import Bunch
 from tvbo.generate.backends.tvboptim.callbacks import WallClock
 from tvbo.run.results.types import AlgorithmResult
 from tvbo.specify.datamodel import (
@@ -25,6 +24,7 @@ from tvbo.specify.datamodel import (
     Parameter,
     StateSelection,
 )
+from tvbo.specify.pytree import Bunch
 
 _EXP = database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"
 _STOP_TOKENS = ("_halted", "stopped_at", "evaluate_on_stop", "_budgeted_step")

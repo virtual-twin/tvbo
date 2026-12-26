@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.generate.formats import registry
+from tvbo.generate import formats as registry
 from tvbo.specify.datamodel import Backend, SimulationTool
 
 pytestmark = pytest.mark.backend_core

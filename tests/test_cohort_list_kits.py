@@ -137,7 +137,7 @@ def test_a_plan_names_a_subject_file_that_is_missing(tmp_path):
 
 def test_a_cohort_analysis_digest_follows_a_list_in_a_file(root, tmp_path):
     """The staleness digest of an analysis over a cohort is taken from the members the file gives, so a grown list marks its aggregate for a re-run."""
-    from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.run.study_manifest import _analysis_fingerprint
     from tvbo.specify.datamodel import Dataset
 
     listing = tmp_path / "four.txt"

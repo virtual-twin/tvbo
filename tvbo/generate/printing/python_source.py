@@ -45,7 +45,8 @@ def python_source(source, target_class: type[BaseModel]) -> str:
 
 def _call(cls: type[BaseModel], mapping: dict, classes: set[str]) -> str:
     """The constructor call of *cls* stating every slot *mapping* states, under its canonical name, a keyed collection of records as the list of its members, each stating its key."""
-    from tvbo.specify.datamodel.dialect import KEYED_COLLECTIONS, fold_aliases, key_members
+    from tvbo.specify.datamodel.dialect import fold_aliases, key_members
+    from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
 
     name = cls.__name__
     classes.add(name)

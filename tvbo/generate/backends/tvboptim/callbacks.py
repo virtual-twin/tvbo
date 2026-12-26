@@ -15,7 +15,7 @@ from contextlib import contextmanager
 
 from tvboptim.optim.callbacks import AbstractCallback
 
-from tvbo.run.timing import usable_cpu_count
+from tvbo.common.machine import usable_cpu_count
 
 logger = logging.getLogger("tvbo.run")
 

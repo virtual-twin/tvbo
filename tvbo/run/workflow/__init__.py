@@ -26,6 +26,7 @@ import numpy as np
 
 from tvbo.run.backends import axis_kind_of, effective_backend
 from tvbo.specify.datamodel import Backend
+from tvbo.specify.elaboration.nodes import parse_node_parameters
 from tvbo.specify.records import is_unset
 
 logger = logging.getLogger(__name__)
@@ -346,8 +347,9 @@ def _short_name(parameter: str) -> str:
 
 def dynamics_parameter(experiment, path: str) -> tuple[str, Any]:
     """Where the parameter reference *path* binds, as :func:`tvbo.generate.backends.tvboptim.utils.parameter_keypath` resolves it, and the dynamics parameter it names when that is the dynamics (``None`` when it binds a coupling, an external input or a reserved scope, or the model declares no parameter of that name)."""
-    from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, parameter_keypath
+    from tvbo.generate.backends.tvboptim.utils import parameter_keypath
     from tvbo.specify.elaboration.connections import network_couplings
+    from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
     binds = parameter_keypath(
         path,
@@ -366,7 +368,7 @@ def is_per_node(param, leaf: str, nodes: list) -> bool:
     if "n_nodes" in str(getattr(param, "shape", None) or ""):
         return True
     shared = getattr(param, "value", None)
-    declared = (BaseAdapter.parse_node_parameters(nd).get(leaf) for nd in nodes)
+    declared = (parse_node_parameters(nd).get(leaf) for nd in nodes)
     return any(value is not None and value != shared for value in declared)
 
 
@@ -386,9 +388,9 @@ def _expands_per_node(experiment, path: str) -> bool:
 def extract_axes(experiment) -> list[SweepAxis]:
     """Collect every ExplorationAxis declared on *experiment*.
 
-    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.run.cells.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.specify.methods.experiment.axis_values`), and so is a ``name`` on an axis of any other exploration, whose dimension the backend names by the parameter.
+    The axis kind is inferred from the parameter path (see :func:`tvbo.run.backends.axis_kind_of`); placement defaults to ``"auto"`` and is resolved by :func:`plan`. The axes of an exploration whose every cell is a whole run (:func:`tvbo.specify.elaboration.exploration.runs_each_cell`) come last, sorted by parameter, and are placed on the workflow, except one that reads its point from a reference (``values``), which is one point every cell runs at (:func:`tvbo.run.cells.referenced_pins`) and fans nothing out; such ``values`` beside another source of points, or on the seed axis, is refused here (:func:`tvbo.specify.methods.experiment.axis_values`), and so is a ``name`` on an axis of any other exploration, whose dimension the backend names by the parameter.
     """
-    from tvbo.run.cells import runs_each_cell
+    from tvbo.specify.elaboration.exploration import runs_each_cell
     from tvbo.specify.methods.experiment import axis_values
     from tvbo.specify.records import as_list
 
@@ -456,8 +458,8 @@ def extract_axes(experiment) -> list[SweepAxis]:
 
 
 def gathered_axes(experiment) -> tuple[dict[str, tuple], frozenset[str]]:
-    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.run.results.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis on a numeric slot is labelled in the type of that slot (:func:`tvbo.run.cells.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``; any other axis by the labels of its values (:func:`tvbo.run.cells.axis_labels`), such as the IRIs of the models a ``dynamics`` axis sets."""
-    from tvbo.run.cells import slot_type
+    """What a gather of *experiment*'s pinned cells places them by (:func:`tvbo.run.results.types.reassemble_experiment_results`): each exploration axis's declared values by parameter, empty for an axis sized at run time, and the parameters of the axes whose every cell is a whole run. A whole-run axis on a numeric slot is labelled in the type of that slot (:func:`tvbo.specify.elaboration.exploration.slot_type`), so a seed axis reads ``0, 1, …`` and a float parameter ``1.0, 2.0, …``; any other axis by the labels of its values (:func:`tvbo.run.cells.axis_labels`), such as the IRIs of the models a ``dynamics`` axis sets."""
+    from tvbo.specify.elaboration.exploration import slot_type
 
     axes = extract_axes(experiment)
     whole_run = frozenset(ax.parameter for ax in axes if ax.whole_run)
@@ -952,9 +954,9 @@ def cell_run_flag(parameter: str, value: str) -> str:
 def _cohort_result_files(experiment, subjects: list[str]) -> list[str]:
     """Canonical per-subject result filenames for an on_device cohort, one per subject.
 
-    Built through the same :func:`tvbo.share.bids.build_result_path` that :meth:`ExperimentResult.save` writes through — the subject is injected as the ``_active_subject`` entity, exactly as the per-subject save does — so the rule's declared outputs cannot drift from the files the cohort job actually produces.
+    Built through the same :func:`tvbo.specify.sources.bids.build_result_path` that :meth:`ExperimentResult.save` writes through — the subject is injected as the ``_active_subject`` entity, exactly as the per-subject save does — so the rule's declared outputs cannot drift from the files the cohort job actually produces.
     """
-    from tvbo.share.bids import build_result_path
+    from tvbo.specify.sources.bids import build_result_path
 
     saved = getattr(experiment, "_active_subject", None)
     files: list[str] = []

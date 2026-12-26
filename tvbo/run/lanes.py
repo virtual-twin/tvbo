@@ -136,7 +136,7 @@ def settle(experiment, namespace, network):
     import jax
     import jax.numpy as jnp
 
-    from tvbo.generate.backends.base import run_seed
+    from tvbo.specify.elaboration.values import run_seed
 
     sim = namespace.run_simulation(network, run_main=False)
     state = sim.state

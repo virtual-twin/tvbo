@@ -210,9 +210,9 @@ def test_no_codegen_site_hardcodes_the_scope_prefixes():
     """
     from pathlib import Path
 
-    import tvbo.generate.backends.tvboptim as _pkg
+    from tvbo.generate.templates import lookup
 
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-experiment.py.mako").read_text()
+    src = Path(lookup.get_template("tvbo-tvboptim-experiment.py.mako").filename).read_text()
     assert "'AdditiveNoise', 'Noise'" not in src, "a codegen site spells the noise scope itself"
     assert 'f"dynamics.{_fpn}"' not in src, "the free-parameter path re-derives its keypath"
     assert "init_state.dynamics.${fp_name}" not in src, "mark_parameters re-derives its keypath"

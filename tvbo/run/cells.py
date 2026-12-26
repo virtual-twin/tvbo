@@ -9,14 +9,23 @@ import hashlib
 import json
 import math
 import re
-import typing
 from itertools import combinations, pairwise, product
 from typing import Any
 
 import numpy as np
 
-RUN = "run"
-"""The `Exploration.each_cell` value that makes every cell a whole run."""
+from tvbo.specify.elaboration.exploration import (
+    _collection,
+    _fields,
+    _record_class,
+    parameter_value,
+    pin_scope,
+    run_explorations,
+    runs_each_cell,
+    slot_path,
+    slot_step,
+    slot_type,
+)
 
 _SWEEP_SLOTS = (
     "observable",
@@ -37,20 +46,6 @@ _DEFAULTS = {"strategy": "grid", "mode": "product", "sweep_seeding": "independen
 
 _AXIS_SLOTS = ("builder", "element_domains", "reduce")
 """Axis slots that size or reduce an axis inside the backend's program."""
-
-
-def runs_each_cell(exploration) -> bool:
-    """Whether every cell of *exploration* is a whole run (`each_cell: run`)."""
-    cell = getattr(exploration, "each_cell", None)
-    return str(getattr(cell, "value", cell) or "") == RUN
-
-
-def run_explorations(experiment) -> list[tuple[str, Any]]:
-    """The explorations of *experiment* whose cells are whole runs, as ``(name, exploration)`` sorted by name."""
-    from tvbo.specify.records import keyed_items
-
-    declared = keyed_items(getattr(experiment, "explorations", None), "explorations")
-    return sorted(((str(name), expl) for name, expl in declared if runs_each_cell(expl)), key=lambda item: item[0])
 
 
 def run_cell_axes(experiment) -> list:
@@ -156,85 +151,6 @@ _LABEL = re.compile(r"[A-Za-z0-9_.:/+-]+")
 """A cell's label (:func:`axis_labels`): one word a file path and a command line both carry unquoted."""
 
 
-def slot_step(holder, segment: str):
-    """What *segment* names on *holder*: a key of a mapping, an attribute, or a key of a keyed collection. A coupling is returned filled from the function it names (`Coupling.fill_function`), so a value set inside it changes that function and leaves its other parts.
-
-    Raises:
-        LookupError: *segment* names nothing on *holder*.
-    """
-    from tvbo.specify.datamodel import Coupling
-
-    if isinstance(holder, dict) and segment in holder:
-        held = holder[segment]
-    elif hasattr(holder, segment):
-        held = getattr(holder, segment)
-    else:
-        try:
-            held = holder[segment]
-        except Exception as exc:
-            raise LookupError(f"cannot resolve {segment!r} on {type(holder).__name__}") from exc
-    return held.fill_function() if isinstance(held, Coupling) else held
-
-
-def _record_class(field, keyed: bool = False):
-    """The one record class the datamodel *field* holds, or, *keyed*, that each entry of the keyed collection it holds is; ``None`` for a field of any other type or of several record classes."""
-    from pydantic import BaseModel
-
-    hint = field.annotation
-    kinds = typing.get_args(hint) or (hint,)
-    if keyed:
-        kinds = [typing.get_args(kind)[-1] for kind in kinds if typing.get_origin(kind) is dict]
-    records = [t for t in kinds if isinstance(t, type) and issubclass(t, BaseModel)]
-    return records[0] if len(records) == 1 else None
-
-
-def _fields(holder) -> dict:
-    """The datamodel fields of *holder*, a record or a record class; none for anything else."""
-    return getattr(holder if isinstance(holder, type) else type(holder), "model_fields", {})
-
-
-def _collection(steps):
-    """The datamodel field declaring the keyed collection whose entry the last segment of *steps* (:func:`slot_path`) names, such as the ``parameters`` of ``dynamics.parameters.a``; ``None`` where that segment names a slot of a record."""
-    if len(steps) < 2 or not isinstance(steps[-1][0], dict):
-        return None
-    owner, collection = steps[-2]
-    return _fields(owner).get(collection)
-
-
-def slot_path(experiment, path: str) -> list | None:
-    """``[(holder, segment), ...]`` along the dotted *path* into *experiment*: each holder is what the segment before it names (:func:`slot_step`), or, past a slot the experiment leaves unset, the record class the datamodel declares there. ``None`` where the first segment is no slot of the experiment, so the path names a model or coupling parameter.
-
-    Raises:
-        LookupError: A segment before the last names nothing on its holder.
-    """
-    segments = [s for s in str(path).split(".") if s]
-    if not segments or segments[0] not in type(experiment).model_fields:
-        return None
-    steps, holder = [], experiment
-    for segment in segments:
-        steps.append((holder, segment))
-        if len(steps) == len(segments):
-            break
-        held = None if isinstance(holder, type) else slot_step(holder, segment)
-        field = _fields(holder).get(segment)
-        holder = held if held is not None else (_record_class(field) if field is not None else None)
-        if holder is None:
-            raise LookupError(f"cannot resolve {segments[len(steps)]!r} past {'.'.join(segments[: len(steps)])!r}")
-    return steps
-
-
-def _slot_field(experiment, path: str):
-    """The datamodel field the dotted *path* ends on (:func:`slot_path`), that of the keyed collection for an entry of one, ``None`` for a model, coupling or network parameter (``network.<name>``) and for a path that names no slot."""
-    try:
-        steps = slot_path(experiment, path)
-    except LookupError:
-        return None
-    if steps is None:
-        return None
-    holder, leaf = steps[-1]
-    return _collection(steps) or _fields(holder).get(leaf)
-
-
 def _validated(steps, value):
     """*value* as the slot at the end of *steps* (:func:`slot_path`) holds it once a run sets it there (:func:`tvbo.run.study.set_slot`), set on a shallow copy of its holder, or, for an entry of a keyed collection, of the record declaring the collection, so the datamodel validates it and the experiment is left as it was.
 
@@ -252,21 +168,6 @@ def _validated(steps, value):
     trial = copy.copy(owner)
     set_slot([trial, holder], [collection, leaf], copy.deepcopy(value))
     return getattr(trial, collection)[leaf]
-
-
-def parameter_value(experiment, parameter: str) -> bool:
-    """Whether every value of *parameter* is a number, read off its path alone: a name (:func:`pin_scope`), which sets the value of a parameter or an initial condition, or a slot path ending on the value of a parameter, ``<record>.parameters.<p>.value``, so ``a``, ``Generic2dOscillator.a`` and ``dynamics.parameters.a.value`` all take a number."""
-    segments = str(parameter).split(".")
-    return pin_scope(experiment, parameter)[0] != "slot" or (segments[-3:-2] == ["parameters"] and segments[-1] == "value")
-
-
-def slot_type(experiment, parameter: str) -> type:
-    """The type a pin of *parameter* sets on *experiment*: ``float`` for the value of a parameter however its path spells it (:func:`parameter_value`) and for an initial condition, else that of the slot its dotted path ends on (:func:`slot_path`), ``int`` for ``execution.random_seed`` and ``str`` for ``execution.backend``, ``object`` for a record or a slot of any other type."""
-    field = None if parameter_value(experiment, parameter) else _slot_field(experiment, parameter)
-    if field is None:
-        return float
-    kinds = [arg for arg in typing.get_args(field.annotation) if arg is not type(None)] or [field.annotation]
-    return kinds[0] if len(kinds) == 1 and kinds[0] in (int, float, bool, str) else object
 
 
 def axis_labels(axis) -> list:
@@ -331,38 +232,6 @@ def pinned_value(axis, label):
             f"exploration axis {str(axis.parameter)!r} labels its points {labels}, and {label!r} names {len(hits) or 'none'} of them."
         )
     return values[hits[0]]
-
-
-def pin_scope(experiment, parameter: str) -> tuple[str | None, str | None, str]:
-    """Where a pin of *parameter* writes on *experiment*, as ``(scope, key, leaf)``: ``slot`` for a path whose first segment is a slot of the experiment, set as written, except ``network.<p>`` naming no slot of the network, a parameter of the network, scope ``network``, so whether a path is a slot path is read off the path alone; any other path as the axis classifier of a rendered sweep reads it (:func:`tvbo.generate.backends.tvboptim.utils.axis_scope`), over the experiment's couplings, its active external inputs (:func:`tvbo.generate.backends.tvboptim.utils.active_stimulus_events`) and its dynamics, a coupling's *key* the one the network holds it under, the default coupling named by its key or its name, and an external input's the one the experiment's ``events`` holds it under."""
-    from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, axis_scope
-    from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.records import keyed_items
-
-    segments = str(parameter).split(".")
-    network = getattr(experiment, "network", None)
-    if (
-        segments[0] == "network"
-        and len(segments) == 2
-        and segments[1] not in _fields(_record_class(type(experiment).model_fields["network"]))
-    ):
-        return "network", None, segments[1]
-    if segments[0] in type(experiment).model_fields:
-        return "slot", None, str(parameter)
-    declared = network_couplings(network)
-    couplings = {key: key for key in declared}
-    if declared:
-        default = next(iter(declared))
-        couplings.setdefault(str(getattr(declared[default], "name", None) or default), default)
-    active = active_stimulus_events(experiment)
-    events = {
-        str(event.name): str(key)
-        for key, event in keyed_items(getattr(experiment, "events", None), "events")
-        if any(event is a for a in active)
-    }
-    scope, key, leaf = axis_scope(parameter, couplings=couplings, external=events, model=getattr(experiment, "dynamics", None))
-    keys = {"coupling": couplings, "external": events}.get(scope)
-    return scope, keys[key] if keys else key, leaf
 
 
 def noise_holders(experiment) -> list[tuple[str, ...]]:
@@ -520,10 +389,10 @@ def cell_values(axis) -> list:
 def refuse_run_cell_slots(experiment) -> None:
     """Raise where a run exploration of *experiment* declares what only a sweep evaluated in one program reads, since each cell is the whole run and nothing else.
 
-    Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, whose values cannot be labelled (:func:`_unlabelled`) or set (:func:`_unpinnable`), or which has no ``domain``, ``explored_values`` or ``values`` reference, an exploration with no axis, an optimization that starts from the exploration, two axes the gathered container would name alike (:func:`axis_names`), a name it would store otherwise (:func:`tvbo.run.results.io.container_name`), and an axis whose coordinate would meet a name the result container writes bare (an observation's, an axis an exploration sweeps in one program, or one of :data:`tvbo.run.results.io.WRITTEN_NAMES` that is no part's first segment, :data:`tvbo.run.results.io.PART_NAMES`). Each is read off the declaration alone, so the gather of a kit checks it too; whether every cell can be built, its pins and axes set together and no two cells alike, is :func:`built_cells`'s.
+    Refused are :data:`_SWEEP_SLOTS`, a slot of :data:`_DEFAULTS` off its default, an axis slot of :data:`_AXIS_SLOTS` or a ``transform``, an axis whose cells exist only at run time, whose values cannot be labelled (:func:`_unlabelled`) or set (:func:`_unpinnable`), or which has no ``domain``, ``explored_values`` or ``values`` reference, an exploration with no axis, an optimization that starts from the exploration, two axes the gathered container would name alike (:func:`axis_names`), a name it would store otherwise (:func:`tvbo.specify.elaboration.outputs.container_name`), and an axis whose coordinate would meet a name the result container writes bare (an observation's, an axis an exploration sweeps in one program, or one of :data:`tvbo.specify.elaboration.outputs.WRITTEN_NAMES` that is no part's first segment, :data:`tvbo.specify.elaboration.outputs.PART_NAMES`). Each is read off the declaration alone, so the gather of a kit checks it too; whether every cell can be built, its pins and axes set together and no two cells alike, is :func:`built_cells`'s.
     """
-    from tvbo.run.results.io import PART_NAMES, WRITTEN_NAMES, container_name
     from tvbo.specify.elaboration.optimization import seed_name
+    from tvbo.specify.elaboration.outputs import PART_NAMES, WRITTEN_NAMES, container_name
     from tvbo.specify.methods.experiment import axis_values
     from tvbo.specify.records import keyed_items
 
@@ -616,48 +485,6 @@ def _without(form: dict, paths) -> dict:
         if isinstance(holder, dict):
             holder.pop(path[-1], None)
     return form
-
-
-def _number(value):
-    """*value* as a float where it is text that spells a number, else as it is."""
-    if not isinstance(value, str):
-        return value
-    try:
-        return float(value)
-    except ValueError:
-        return value
-
-
-def numbers_from_text(experiment) -> None:
-    """Read as a float each value an axis of *experiment*'s explorations lists as text that spells a number, as YAML reads ``1e-3``, where the axis's slot is numeric: on every axis of an exploration the backend evaluates in one program, and on a whole-run axis whose slot is a number (:func:`slot_type`), a model, coupling or network parameter among them. Text stays text on any other slot, and a value's label (:func:`axis_labels`) is the value as read."""
-    from tvbo.specify.records import keyed_items
-
-    for _, expl in keyed_items(getattr(experiment, "explorations", None), "explorations"):
-        whole_run = runs_each_cell(expl)
-        for key, axis in keyed_items(getattr(expl, "space", None), "space"):
-            values = getattr(axis, "explored_values", None) or []
-            parameter = str(getattr(axis, "parameter", None) or key)
-            if any(isinstance(v, str) for v in values) and (not whole_run or slot_type(experiment, parameter) in (int, float)):
-                axis.explored_values = [_number(v) for v in values]
-
-
-def refuse_whole_run_values(experiment) -> None:
-    """Refuse on an exploration of *experiment* the backend evaluates in one program what only a whole-run exploration sets: a value its axis lists (``explored_values``) that is no number, and ``explored_labels``.
-
-    Raises:
-        ValueError: Naming the exploration and the axis.
-    """
-    from tvbo.specify.records import keyed_items
-
-    for name, expl in keyed_items(getattr(experiment, "explorations", None), "explorations"):
-        if runs_each_cell(expl):
-            continue
-        for key, axis in keyed_items(getattr(expl, "space", None), "space"):
-            listed = [v for v in getattr(axis, "explored_values", None) or [] if not isinstance(v, float)]
-            if listed or getattr(axis, "explored_labels", None):
-                raise ValueError(
-                    f"exploration {name!r} sweeps axis {str(getattr(axis, 'parameter', key))!r} in one program, which sets numbers, and it lists {listed or '`explored_labels`'}. Values of any other type are set by an exploration whose every cell is a whole run (`each_cell: run`)."
-                )
 
 
 def _carries_reference(value) -> bool:
@@ -760,14 +587,3 @@ def refuse_kit_cells(experiment, frozen, networks) -> None:
             raise ValueError(
                 f"the cell at {cell_name(pins)} builds another network on the spec a kit freezes, which stores the connectome the study built, than on the study's own spec; run the experiment with `tvbo run`, or declare each network in an experiment of its own."
             )
-
-
-def refuse_unexpanded_run_cells(experiment) -> None:
-    """Raise where *experiment* still holds a run exploration, which no backend evaluates in one program: the one check every backend and every format that integrates share. A format that only states the experiment, its YAML, its openMINDS record or its report, holds the exploration as declared."""
-    names = [name for name, _ in run_explorations(experiment)]
-    if names:
-        raise ValueError(
-            f"exploration {', '.join(map(repr, names))} runs each cell as a run of its own (`each_cell: run`), which no backend evaluates in one program. "
-            "Run the experiment with `tvbo run`, which runs the cells one after another and gathers them, or through a Snakemake kit, which fans them out as jobs; "
-            "to render or run one cell, pin its axes (`tvbo run --pin <axis>=<value>`)."
-        )

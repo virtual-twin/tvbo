@@ -12,7 +12,6 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from tvbo.common.pytree import Bunch
 from tvbo.run.graph import GraphRunner
 from tvbo.run.results.types import (
     ExperimentResult,
@@ -24,6 +23,7 @@ from tvbo.run.results.types import (
     tvb_observation_name,
 )
 from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.pytree import Bunch
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -254,12 +254,10 @@ def run_rateml_cuda(experiment, initial_conditions, results_root, rendered_code,
 
 def run_python(experiment, initial_conditions, results_root, rendered_code, **kwargs):
     """Run *experiment* on the in-process Python integrator: the dynamics alone for one node, the graph runner for a network, cut to the measured window."""
-    from tvbo.generate.backends.base import (
-        BaseAdapter,
-        declared_node_count,
-        on_the_measurement_clock,
-        run_seed,
-    )
+    from tvbo.generate.backends.base import BaseAdapter
+    from tvbo.specify.elaboration.nodes import declared_node_count
+    from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
+    from tvbo.specify.elaboration.values import run_seed
 
     dt = experiment.integration.step_size
     settle = BaseAdapter(experiment).get_integration_info()["transient_time"]

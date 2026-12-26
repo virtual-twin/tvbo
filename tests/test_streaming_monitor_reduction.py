@@ -25,7 +25,6 @@ from tvbo.generate.backends.tvboptim.utils import (
     resolve_reduction,
     streaming_post_eval_plan,
 )
-from tvbo.run.results.types import Bunch
 from tvbo.specify.datamodel import (
     DerivedParameter,
     DerivedVariable,
@@ -36,6 +35,7 @@ from tvbo.specify.datamodel import (
     StateVariable,
 )
 from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.pytree import Bunch
 
 from .reducer_harness import OBS_TEMPLATE, reducer_namespace
 

@@ -3,11 +3,11 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from tvbo.common.pytree import Bunch
 from tvbo.report.plot.experiment_layout import _auto_experiment_panels
 from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
 from tvbo.run.runners import python_explorations
 from tvbo.specify.datamodel import Dynamics, SimulationExperiment
+from tvbo.specify.pytree import Bunch
 
 LINEAR = """
 name: LinearScalar

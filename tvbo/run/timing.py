@@ -17,26 +17,13 @@ import jax.numpy as jnp
 import numpy as np
 import xarray as xr
 
+from tvbo.common.machine import usable_cpu_count
+
 _TIMED_IN_PROCESS = False
 """Whether this process has recorded a timed run of its own, whose peak, which only grows, every later run's baseline would carry."""
 
 NULL_PART = "null"
 """The part that times a do-nothing evaluation of the same process (``Command.null_argv``), kept out of the sums over the parts so its start-up cost is read beside them and never folded in."""
-
-
-def usable_cpu_count() -> int:
-    """Cores this process may actually run on, which is not always the machine's core count.
-
-    A container or Slurm cpuset gives the process a subset of the host's CPUs, and sizing work by the host count there oversubscribes the allocation. Prefers the affinity-aware counts and degrades to :func:`os.cpu_count`, then 1.
-    """
-    for probe in (getattr(os, "process_cpu_count", None), lambda: len(os.sched_getaffinity(0)), os.cpu_count):
-        try:
-            n = probe() if probe is not None else None
-        except (AttributeError, OSError, NotImplementedError):
-            n = None
-        if n:
-            return int(n)
-    return 1
 
 
 SAMPLE_SECONDS = 0.02

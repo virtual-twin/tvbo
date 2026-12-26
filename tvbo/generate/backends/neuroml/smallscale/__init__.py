@@ -12,12 +12,11 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     connectivity_pairs,
     expand_edge_connections,
     expand_input_targets,
-    group_nodes_by_dynamics,
     merge_params,
-    node_dynamics_name,
     safe_id,
     unique_component_id,
 )
+from tvbo.specify.elaboration.nodes import group_nodes_by_dynamics, node_dynamics_name
 
 __all__ = [
     "ConnectionRecord",

@@ -1,7 +1,7 @@
 <%doc>
     Linear-response codegen partials (JAX/tvboptim backend).
 
-    Resolution — the symbolic per-node RHS / Jacobians and the state/coupling/parameter layout — comes from tvbo.run.analysis.linear_response.linear_response_context (Python). These <%def>s emit only the code STRUCTURE, rendering each symbolic entry via render_expression, so the same metadata prints to any backend (a Julia partial would emit Julia). No Python string-emit. `ctx` is the linear_response_context dict.
+    Resolution — the symbolic per-node RHS / Jacobians and the state/coupling/parameter layout — comes from tvbo.specify.elaboration.linear_response.linear_response_context (Python). These <%def>s emit only the code STRUCTURE, rendering each symbolic entry via render_expression, so the same metadata prints to any backend (a Julia partial would emit Julia). No Python string-emit. `ctx` is the linear_response_context dict.
 </%doc>\
 <%!
 from tvbo.generate.printing.code import render_expression

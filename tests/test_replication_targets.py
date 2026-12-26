@@ -12,8 +12,8 @@ import xarray as xr
 import yaml
 
 import tvbo
-from tvbo.report.checks import targets as T
-from tvbo.report.checks.replication import ANALYSIS_NAME, conforms
+from tvbo.run.analysis import targets as T
+from tvbo.run.analysis.replication import ANALYSIS_NAME, conforms
 from tvbo.specify.sources.study_layout import study_path
 
 ANALYSES = ["identity", "speedup", "published_speedup", "couplings", "never_run"]
@@ -712,7 +712,7 @@ def test_a_target_reading_an_output_its_analysis_lacks_is_short_and_the_run_hold
 def test_a_failed_scoring_leaves_no_target_container_to_read_as_current(tmp_path, caplog, monkeypatch):
     """The containers an earlier scoring wrote are removed, `stale` and the manuscript gate name them missing, the run reports the failure, and its analyses stand."""
     from tvbo.run.study import run_study
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     spec = tmp_path / "run.yaml"
     spec.write_text(RUN.replace("BOUND", "1"), encoding="utf-8")

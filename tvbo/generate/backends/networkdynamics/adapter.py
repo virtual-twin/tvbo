@@ -10,17 +10,14 @@ from typing import TYPE_CHECKING
 import numpy as np
 import xarray as xr
 
-from tvbo.generate.backends.base import (
-    BaseAdapter,
-    dense_matrix,
-    on_the_measurement_clock,
-    parameter_starts,
-    refuse_second_definition,
-    start_draw,
-)
+from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.julia.model import initial_state_draws
-from tvbo.generate.formats.registry import StartKind
+from tvbo.specify.elaboration.connections import dense_matrix
 from tvbo.specify.elaboration.coupling import is_list_expression, sent_states, transmitted_states
+from tvbo.specify.elaboration.integration import declared_integration
+from tvbo.specify.elaboration.nodes import parse_node_parameters
+from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
+from tvbo.specify.elaboration.starts import StartKind, parameter_starts, refuse_second_definition, start_draw
 from tvbo.specify.sources.array_formats import sender_row
 
 if TYPE_CHECKING:
@@ -260,7 +257,7 @@ def coupling_split(coupling, model) -> dict:
     """
     import re
 
-    from tvbo.generate.printing.template_helpers import referenced
+    from tvbo.specify.equations.expression import referenced
 
     declared = {str(name): getattr(p, "value", None) for name, p in (coupling.parameters or {}).items()}
     pre = _rhs(coupling.pre_expression) or "x_j - x_i"
@@ -362,7 +359,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
             dyn = dynamics_dict[dyn_name]
             if self.is_static(dyn):
                 # Static node: positions from per-node parameter overrides
-                params = self.parse_node_parameters(node)
+                params = parse_node_parameters(node)
                 if params:
                     vals = list(params.values())
                     positions[rows[node.id], : len(vals)] = [float(v) for v in vals[:n_cv]]
@@ -414,7 +411,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
             dyn = dynamics_dict[dyn_name]
             meta[node.id] = {
                 "dynamics": dyn_name,
-                "params": self.parse_node_parameters(node),
+                "params": parse_node_parameters(node),
                 "static": self.is_static(dyn),
                 "label": getattr(node, "label", None),
             }
@@ -500,11 +497,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 i,
                 j,
                 edge,
-                {
-                    name: value
-                    for name, value in self.parse_node_parameters(edge).items()
-                    if name != "weight" and value is not None
-                },
+                {name: value for name, value in parse_node_parameters(edge).items() if name != "weight" and value is not None},
             )
             for i, j, edge in listed
         ]
@@ -593,7 +586,8 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         NetworkDynamics.jl evaluates the edges inside the vector field, so a solver of several stages re-evaluates the coupling at each of them, which is ``per_stage``. For ``per_step``, the schema's default, each vertex reads its input off parameters instead, which a callback sets from the edges at the start of every step (`hold_rows`). A single-stage method, ``Euler`` whether it integrates an ODE or, as ``EM``, an SDE (`sde_solver`), sees the step's start either way, and a single node has no edge to hold (`coupling_evaluation_in_effect`).
         """
-        from tvbo.generate.backends.base import coupling_evaluation_in_effect, declared_node_count
+        from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
+        from tvbo.specify.elaboration.nodes import declared_node_count
 
         integration = getattr(self.experiment, "integration", None)
         return coupling_evaluation_in_effect(integration, declared_node_count(self.experiment.network)) == "per_step"
@@ -653,7 +647,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
         ctx = super().prepare_context()
         model = ctx["model"]
         if ctx["is_stochastic"]:
-            ctx["solver_method"] = julia_sde_solver(self.declared_integration(self.experiment.integration, "method"))
+            ctx["solver_method"] = julia_sde_solver(declared_integration(self.experiment.integration, "method"))
         ctx["initial_draws"] = {name: initial_state_draws(dyn, ctx["dist_seed"]) for name, dyn in ctx["dynamics_dict"].items()}
         ctx["coupling_splits"] = {key: coupling_split(c, model) for key, c in ctx["all_couplings"].items()}
         split = ctx["edge_split"] = next(iter(ctx["coupling_splits"].values()), None)
@@ -693,7 +687,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
             "parameters": [
                 (rows[n.id] + 1, name, value)
                 for n in nodes
-                for name, value in self.parse_node_parameters(n).items()
+                for name, value in parse_node_parameters(n).items()
                 if name in model.parameters and value is not None
             ],
         }
@@ -736,7 +730,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
 
         The module draws every declared distribution, initial conditions and parameters alike, from one `MersenneTwister` seeded once, with the first own `seed` it finds, else `execution.random_seed`. A distribution keyed by any other seed would be drawn from that one stream, so the seed it resolves to (`distribution.seed`, else the run's) would not key it.
         """
-        from tvbo.generate.printing.template_helpers import collect_param_distributions, collect_sv_distributions
+        from tvbo.specify.elaboration.distributions import collect_param_distributions, collect_sv_distributions
 
         run_seed = self.get_execution_info()["random_seed"]
         seeds = {}

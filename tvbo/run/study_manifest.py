@@ -247,7 +247,7 @@ def _set_slots(obj: Any) -> dict:
 def container_problems(
     inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True
 ) -> dict[str, str | None]:
-    """Every container the study's analyses and ``targets:`` declare, by name, with what is wrong with it or ``None``: that it is missing, unless *missing* is False, that it holds one cell of the analysis's sweep (``tvbo run --analysis <name> --pin``, whose sidecar records its ``pins``), or that it was written from a different declaration. The containers of the ``targets:`` are checked by :func:`tvbo.report.checks.targets.container_problems`.
+    """Every container the study's analyses and ``targets:`` declare, by name, with what is wrong with it or ``None``: that it is missing, unless *missing* is False, that it holds one cell of the analysis's sweep (``tvbo run --analysis <name> --pin``, whose sidecar records its ``pins``), or that it was written from a different declaration. The containers of the ``targets:`` are checked by :func:`tvbo.run.analysis.targets.container_problems`.
 
     Staleness is per analysis, keyed on a digest of THAT analysis's own declaration, not on the spec file's mtime. Comparing against the file made every unrelated edit — a caption, a new figure, a typo in a description — mark every analysis as needing a re-run, so a one-word change failed the build and demanded hours of recomputation it could not affect.
 
@@ -309,7 +309,7 @@ def container_problems(
             problems[name] = f"its source {', '.join(changed)} changed since its container was written (not re-run since)"
         else:
             problems[name] = "analysis declaration changed since its container was written (edited but not re-run)"
-    from tvbo.report.checks import targets
+    from tvbo.run.analysis import targets
 
     return problems | targets.container_problems(inv, results_root, missing=missing)
 

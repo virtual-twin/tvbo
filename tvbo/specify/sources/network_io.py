@@ -368,7 +368,7 @@ def _write_mesh(store, record: dict | None, carried: dict):
 
 def _csv_entities(path: str) -> list[str]:
     """The entities naming the CSV of the array at *path*: ``meas-<layer>`` (BEP017) for an edge layer, with ``param-<name>`` for one of its edge parameters, and ``<group>-<name>`` for any other array, each value cut to letters and digits as every BIDS entity value is."""
-    from tvbo.share.bids import entity_value
+    from tvbo.specify.sources.bids import entity_value
 
     group, _, rest = path.partition("/")
     if group == "edges":
@@ -677,7 +677,7 @@ def write_embedded_metadata(companion_path, meta: dict) -> None:
 
 def _companion_store(path, mode: str = "r"):
     """The store on ``path``, or ``None`` for a path in no array format, which a sidecar path is; a write mode on a format tvbo does not write is refused by name."""
-    from tvbo.generate.formats.registry import _ARRAY_FORMATS, array_format_for
+    from tvbo.specify.sources.array_formats import _ARRAY_FORMATS, array_format_for
 
     try:
         fmt = array_format_for(path)
@@ -694,8 +694,8 @@ def _name_files_from(sidecar: Path, meta: dict) -> None:
     for record, slot in file_slots(meta):
         name = record.get(slot)
         if isinstance(name, str) and name.startswith("bids:"):
-            from tvbo.share.bids import bids_uri_path  # deferred: the BIDS adapter is slow to import
             from tvbo.specify.methods.network import _reference_from
+            from tvbo.specify.sources.bids import bids_uri_path  # deferred: the BIDS adapter is slow to import
 
             record[slot] = _reference_from(sidecar.resolve().parent, bids_uri_path(name, sidecar))
 

@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 import yaml
 
-from tvbo.generate.backends.tvboptim.utils import get_node_param_overrides
 from tvbo.specify.datamodel import Network, Parameter
+from tvbo.specify.elaboration.nodes import get_node_param_overrides
 from tvbo.specify.sources.param_io import resolve_network_node
 
 LABELS = ["L.A1", "R.A1", "L.V1"]

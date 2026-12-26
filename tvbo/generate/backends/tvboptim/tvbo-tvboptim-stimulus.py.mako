@@ -30,7 +30,8 @@ from tvbo.generate.printing.code import render_expression
 # Extract stimulus events from experiment context
 assert 'experiment' in context.keys(), "experiment required for stimulus template"
 
-from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, _shape_ndim
+from tvbo.specify.elaboration.stimuli import active_stimulus_events
+from tvbo.generate.backends.tvboptim.utils import _shape_ndim
 from tvbo.generate.printing.template_helpers import docstring_text
 stimulus_events = active_stimulus_events(experiment)
 driven = [str(event.name) for event in stimulus_events]
@@ -75,8 +76,9 @@ def stim_jaxcode(expr, param_names=None):
 
 def _time_axis_draw(event):
     """The key of *event*'s parameter drawn afresh at every step and the source drawing it, else (None, None): the one `StartKind.STIMULUS_TIME` start the registry lets tvboptim draw (`event_draws_over_time`), read by `start_draw` on the run's seed, the reading every drawn parameter shares, so its family is drawn as declared and a family, bound or moment no draw takes is refused by name. The sequence is pre-generated once under ``jax.random.key(seed)`` and indexed per step, so a study rebuilds it from the same seed and moments."""
-    from tvbo.generate.backends.base import event_draws_over_time, run_seed, start_draw
-    from tvbo.generate.formats.registry import StartKind
+    from tvbo.specify.elaboration.starts import event_draws_over_time, start_draw
+    from tvbo.specify.elaboration.values import run_seed
+    from tvbo.specify.elaboration.starts import StartKind
     from tvbo.generate.backends.tvboptim.utils import draw_expression
 
     params = dict(event.parameters) if event.parameters else {}

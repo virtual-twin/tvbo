@@ -34,7 +34,7 @@ def per_backend(cases: dict, select) -> list[tuple[str, str]]:
 
 def reach(experiment, backend: str):
     """Render *experiment* on *backend* where a format renders that backend's code, else run it: the first public path on which the backend meets the capability check."""
-    from tvbo.generate.formats import registry
+    from tvbo.generate import formats as registry
 
     if any(fmt.key == backend and fmt.integrates for fmt in registry.list_formats()):
         return experiment.render_code(backend)

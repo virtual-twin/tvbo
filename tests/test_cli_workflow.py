@@ -1963,7 +1963,9 @@ def test_pde_experiment_template_has_main_block():
     """PDE template requires field_dynamics experiments; verify __main__ in source."""
     from pathlib import Path
 
-    src = Path("tvbo-pde-fem.py.mako").read_text()
+    from tvbo.generate.templates import lookup
+
+    src = Path(lookup.get_template("tvbo-pde-fem.py.mako").filename).read_text()
     assert 'if __name__ == "__main__":' in src
 
 

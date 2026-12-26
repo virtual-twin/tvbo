@@ -239,9 +239,9 @@ def operator_template(
     Returns:
         dict: ``op_name``, ``description``, ``equations`` (list of strings) and ``variables`` (name → PyRates spec).
     """
-    from tvbo.generate.backends.base import baked_opening
     from tvbo.generate.printing.code import refuse_declared_names
     from tvbo.generate.printing.templater import time_dependent_equations
+    from tvbo.specify.elaboration.starts import baked_opening
     from tvbo.specify.elaboration.values import initial_value, parameter_number
     from tvbo.specify.equations.text import sympify as tvbo_sympify
 
@@ -321,7 +321,8 @@ def sent_openings(model, opening: dict[str, float]) -> dict[str, float]:
 
 def node_values(model, network, seed: int, instances: int) -> list[dict[str, float]]:
     """What each node of *network* states for itself over the operator of *model*, one dictionary per node in declaration order, keyed as PyRates names the variables: the parameters and the initial state it declares (`node_parameter_arrays`, `node_initial_states`), and what it sends down its edges in that state (`sent_openings`)."""
-    from tvbo.generate.backends.base import baked_opening, node_initial_states, node_parameter_arrays
+    from tvbo.specify.elaboration.nodes import node_initial_states, node_parameter_arrays
+    from tvbo.specify.elaboration.starts import baked_opening
 
     shared = np.array([*baked_opening(model, seed, "pyrates", instances).values()])
     openings = node_initial_states(network, model, np.tile(shared[:, None], len(network.nodes)))
@@ -582,8 +583,8 @@ def to_pyrates_yaml_string(
         YAML string (or filepath if written to file).
     """
     from tvbo.generate import templates
-    from tvbo.generate.backends.base import dense_matrix, refuse_declared_delays
-    from tvbo.specify.elaboration.connections import connections_delayed
+    from tvbo.generate.backends.base import refuse_declared_delays
+    from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
     from tvbo.specify.methods.network import _holds_tract
 
     refuse_shared_circuit_labels(network)

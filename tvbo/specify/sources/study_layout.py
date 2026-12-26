@@ -501,7 +501,7 @@ def ignore_files_block(
 
 def result_names_block() -> str:
     """The result filename grammar, rendered from the patterns filenames are built with."""
-    from tvbo.share.bids import RESULT_ENTITIES, RESULT_PATTERNS
+    from tvbo.specify.sources.bids import RESULT_ENTITIES, RESULT_PATTERNS
 
     lines = ["```"]
     lines.extend(RESULT_PATTERNS)
@@ -513,7 +513,7 @@ def result_names_block() -> str:
 
 def spec_suffixes_block() -> str:
     """The suffix vocabulary, rendered from the suffix-to-class map itself."""
-    from tvbo.share.bids import SPEC_SUFFIXES
+    from tvbo.specify.sources.bids import SPEC_SUFFIXES
 
     lines = ["| suffix | declares |", "|--------|----------|"]
     lines.extend(f"| `_{suffix}` | one `{cls}` |" for suffix, cls in SPEC_SUFFIXES.items())

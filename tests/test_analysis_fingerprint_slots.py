@@ -7,7 +7,7 @@ from typing import Any
 
 import pydantic
 
-from tvbo.share.study_manifest import _analysis_fingerprint
+from tvbo.run.study_manifest import _analysis_fingerprint
 from tvbo.specify.datamodel import Analysis
 
 PROBE = {"name": "a", "equation": {"rhs": "x"}, "apply_on_dimension": "node"}

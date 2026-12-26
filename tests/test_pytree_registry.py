@@ -1,4 +1,4 @@
-"""One pytree registration in tvbo: a class declares its leaves and its static fields, `tvbo.common.pytree` does the rest.
+"""One pytree registration in tvbo: a class declares its leaves and its static fields, `tvbo.specify.pytree` does the rest.
 
 The bespoke `tree_flatten` pairs are gone, and with them their hazards: a dict in the static half made a treedef unhashable, so a class could be traced once but never cached; a fixed positional tuple of children made `vmap` over one field a reshuffle of every other. Here the static half is one JSON string, the children are keyed by name, and the same rules hold for `Network`, `Noise`, `TimeSeries`, `SimulationState` and `Bunch`.
 """
@@ -10,7 +10,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from tvbo.common.pytree import Bunch
+from tvbo.specify.pytree import Bunch
 from tvbo.specify.records import to_yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "tvbo"

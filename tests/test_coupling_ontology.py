@@ -13,11 +13,11 @@ import pytest
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-import tvbo
+from tvbo.explore.ontology import ONTO_DIR
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 MODULE_PATH = REPO_ROOT / "ontology" / "tvb-o-coupling.ttl"
-MERGED_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "tvbo.owl"
+MERGED_PATH = ONTO_DIR / "tvbo.owl"
 
 TVBO = Namespace("https://w3id.org/tvbo/")
 PER_STAGE = URIRef("https://w3id.org/tvbo/CouplingStageEvaluation#per_stage")

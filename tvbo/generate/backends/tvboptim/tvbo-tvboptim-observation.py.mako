@@ -4,18 +4,8 @@
 <%
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.observation_sampling import last_sampling_kind, tvb_iround as _tvb_iround
-from tvbo.generate.backends.tvboptim.utils import (
-    get_attr, to_numeric, get_recorded_variable_names,
-    adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples,
-    equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars,
-    observation_axes as _observation_axes, parse_reference, step_input, step_output_names,
-    edge_label as _edge_label, edge_const as _edge_const, collect_network_edge_arrays,
-    node_label as _node_label, node_const as _node_const, collect_network_node_arrays,
-    used_const as _used_const, collect_used_argument_arrays,
-    functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count,
-    _assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period,
-    monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read,
-)
+from tvbo.generate.backends.tvboptim.utils import get_attr, to_numeric, get_recorded_variable_names, adapt_class_reference_for_tvboptim, resolve_reduction, iter_parameter_values, resolve_tail_samples, equation_constants, equation_step_code, literal_arguments, observation_scalars as _observation_scalars, observation_axes as _observation_axes, parse_reference, step_input, step_output_names, edge_const as _edge_const, collect_network_edge_arrays, node_label as _node_label, node_const as _node_const, collect_network_node_arrays, used_const as _used_const, collect_used_argument_arrays, functions_by_name as _functions_by_name, reduction_has_memory, pipeline_step_name, kernel_support_steps as _kernel_support_steps, kernel_sample_count as _kernel_sample_count, _assert_transient_on_sample_grid, assert_measured_window_is_stable, emission_time_period, monitor_class_name, kernel_arguments, render_jax_default, obs_sources, obs_equation, called_name, observations_read
+from tvbo.specify.elaboration.connections import edge_label as _edge_label
 
 model = experiment.dynamics
 state_names = list(model.state_variables.keys()) if model else ['x']

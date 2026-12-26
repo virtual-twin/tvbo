@@ -10,8 +10,7 @@ import warnings
 
 import numpy as np
 
-GROUPINGS = ("equal_width", "equal_count")
-"""How units are cut into groups: bins of equal width over the grouping variable's range, or runs of equal size along its order."""
+from tvbo.specify.sources.cohort import GROUPINGS, group_index
 
 CORRELATIONS = ("pearson", "spearman")
 """The correlation coefficients: Pearson's over the values, and Spearman's, which is Pearson's over their ranks."""
@@ -35,23 +34,6 @@ REDUCE_STATISTICS = ("mean", "median", "min", "first", "none")
 def _quiet_nan_slices():
     """A context in which a slice of nothing but NaN gives NaN without a ``RuntimeWarning``, as the NaN-skipping reductions of numpy return it."""
     return warnings.catch_warnings(action="ignore", category=RuntimeWarning)
-
-
-def group_index(values, n_groups: int, grouping: str = "equal_width") -> np.ndarray:
-    """The group, ``0 .. n_groups - 1``, of each entry of the finite 1-D *values*.
-
-    ``equal_width`` cuts the range from the smallest to the largest value into *n_groups* bins of equal width, each closed below and open above and the last closed on both sides; a bin no value falls in stays empty. ``equal_count`` orders the values, ties in order of appearance, and cuts that order into *n_groups* consecutive runs whose sizes differ by at most one, the longer runs first, as :func:`numpy.array_split` does; equal values can then land in neighbouring groups.
-    """
-    values = np.asarray(values, dtype=float)
-    if grouping == "equal_width":
-        edges = np.linspace(values.min(), values.max(), n_groups + 1)
-        return np.clip(np.digitize(values, edges[1:-1], right=False), 0, n_groups - 1)
-    if grouping == "equal_count":
-        index = np.empty(values.size, dtype=int)
-        for k, members in enumerate(np.array_split(np.argsort(values, kind="stable"), n_groups)):
-            index[members] = k
-        return index
-    raise ValueError(f"grouping must be one of {GROUPINGS}, got {grouping!r}.")
 
 
 def _clusters(tree: np.ndarray, order: np.ndarray, cut: float) -> np.ndarray:
@@ -410,11 +392,11 @@ def _ranked_cells(scores: np.ndarray, labels: dict, keep: np.ndarray) -> list:
 
 
 def reduce_along(values, dim: str, statistic: str):
-    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.report.checks.targets._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
+    """*values* reduced along *dim* by *statistic* (:data:`REDUCE_STATISTICS`): ``mean``, ``median`` and ``min`` leave out NaN entries, as :func:`numpy.nanmean`, :func:`numpy.nanmedian` and :func:`numpy.nanmin` do, a slice of nothing but NaN giving NaN, the reductions a target's ``reduce`` reads (:data:`tvbo.run.analysis.targets._REDUCTIONS`); ``first`` is the first entry along *dim* in its stored order; ``none`` keeps every entry.
 
     *dim* stays, as one unlabelled axis of one entry for a reduction and of every entry for ``none``, so the results of all statistics have the same dimensions and coordinates and a ``space`` over *statistic* stacks them, padding the shorter with NaN as it pads every axis that carries no labels: every coordinate along *dim*, its labels and any other, is dropped. Every other dimension keeps its labels; a bare 1-D *values* runs along *dim*.
     """
-    from tvbo.report.checks.targets import _REDUCTIONS
+    from tvbo.run.analysis.targets import _REDUCTIONS
 
     if statistic not in REDUCE_STATISTICS:
         raise ValueError(f"statistic must be one of {REDUCE_STATISTICS}, got {statistic!r}.")

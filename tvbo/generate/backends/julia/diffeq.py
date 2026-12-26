@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tvbo.generate.backends.base import BaseAdapter, on_the_measurement_clock
+from tvbo.generate.backends.base import BaseAdapter
+from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
 
 if TYPE_CHECKING:
     from tvbo.run.results.types import ExperimentResult

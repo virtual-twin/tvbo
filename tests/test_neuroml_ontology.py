@@ -18,11 +18,11 @@ import pytest
 from rdflib import Graph, Namespace
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS
 
-import tvbo
+from tvbo.explore.ontology import ONTO_DIR
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 TTL_PATH = REPO_ROOT / "ontology" / "tvb-o-neuroml.ttl"
-CONTRACTS_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "neuroml_contracts.json"
+CONTRACTS_PATH = ONTO_DIR / "neuroml_contracts.json"
 SCRIPTS = REPO_ROOT / "scripts" / "ontology"
 
 sys.path.insert(0, str(SCRIPTS))

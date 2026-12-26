@@ -76,8 +76,8 @@ class PhenotypeMethods(YamlDocument):
         """
         import yaml
 
-        from tvbo.share.phenotype_io import write_companion
         from tvbo.specify.records import to_dict
+        from tvbo.specify.sources.phenotype_io import write_companion
 
         path = Path(path)
         if values is None:
@@ -117,7 +117,7 @@ class PhenotypeMethods(YamlDocument):
     @property
     def values(self) -> dict:
         """Dict of ``{measure_name: ndarray}``, loaded lazily."""
-        from tvbo.share.phenotype_io import read_companion
+        from tvbo.specify.sources.phenotype_io import read_companion
 
         if self._values_cache is None:
             object.__setattr__(self, "_values_cache", read_companion(self._data_path, self))

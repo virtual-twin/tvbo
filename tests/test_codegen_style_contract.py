@@ -2,7 +2,7 @@
 
 TVBO hands users generated code to read, review and attach to papers, so it is held to the same bar as the rest of the package. This module states that bar as an executable contract and checks every backend against it:
 
-* the source parses as the language its :class:`~tvbo.generate.formats.registry.ExportFormat` declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
+* the source parses as the language its :class:`~tvbo.generate.formats.ExportFormat` declares — a formatter that cannot read our output means we emitted a broken program, and the user would have hit it later with a worse message;
 * generated Python is byte-identical to its ``black`` form, so formatting is canonical rather than a matter of which template fragment wrote a line;
 * generated Python is clean under :data:`RUFF_RULES` — the blocking subset CI already applies to TVBO's own source, plus ``F401``/``F841``.
 
@@ -170,7 +170,7 @@ def test_generated_python_is_black_clean(name, fmt):
 
     code = _render(name, fmt)
     assert code == black.format_str(code, mode=black.FileMode()), (
-        f"{fmt} output is not black-clean; the central format gate in tvbo.generate.formats.registry.render should have made it so"
+        f"{fmt} output is not black-clean; the central format gate in tvbo.generate.formats.render should have made it so"
     )
 
 

@@ -133,7 +133,7 @@ class GraphRunner:
 
         A node's `"state"` holds its model's opening, the draw `get_initial_values` makes on *seed* for every node of the graph (each state variable's declared distribution, else its initial value), as tvb and jax open, with each state the node declares in its place (`node_initial_states`), and its `"parameters"` the model's parameters it sets (`node_parameter_arrays`), both read at the node's position in the graph, its declaration order.
         """
-        from tvbo.generate.backends.base import node_initial_states, node_parameter_arrays
+        from tvbo.specify.elaboration.nodes import node_initial_states, node_parameter_arrays
 
         declared = {}
         n_nodes = self.graph.number_of_nodes()

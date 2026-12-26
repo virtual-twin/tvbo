@@ -9,7 +9,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
+
+from tvbo.generate.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 
@@ -24,7 +25,7 @@ from tvboptim.experimental.network_dynamics.graph import DenseDelayGraph, Sparse
 from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
 from tvboptim.experimental.network_dynamics.solvers import BoundedSolver, Euler
 
-TEMPLATE = Template(filename="tvbo-tvboptim-compact-coupling.py.mako")
+TEMPLATE = lookup.get_template("tvbo-tvboptim-compact-coupling.py.mako")
 
 
 def _compact_namespace() -> dict:

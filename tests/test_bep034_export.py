@@ -17,9 +17,10 @@ from typer.testing import CliRunner
 from tvbo import Network, SimulationExperiment
 from tvbo.cli import app
 from tvbo.explore.database import DATABASE_ROOT
-from tvbo.share import bep034, bids
+from tvbo.share import bep034
 from tvbo.specify.datamodel import Dataset
 from tvbo.specify.datamodel.pydantic import version as schema_version
+from tvbo.specify.sources import bids
 
 pytestmark = pytest.mark.backend_core
 
@@ -633,7 +634,7 @@ def test_a_text_that_only_begins_like_a_bids_uri_is_read_as_written(tmp_path):
 
 
 def test_a_bids_uri_names_a_file_of_its_dataset_or_of_a_linked_one(tmp_path):
-    from tvbo.share.bids import bids_uri, bids_uri_path
+    from tvbo.specify.sources.bids import bids_uri, bids_uri_path
 
     here, there = tmp_path / "simulations", tmp_path / "connectomes"
     (here / "spec").mkdir(parents=True)

@@ -686,7 +686,7 @@ the table is counting two things or one.
 
 
 SCORED_VERDICTS = {"met": "met", "short": "short", "not run": "not attempted", "out": "out", "blocked": "blocked"}
-"""The outcome of :data:`VERDICTS` each status of a scorecard container (:mod:`tvbo.report.checks.targets`) reads as: a target not run yet is not attempted."""
+"""The outcome of :data:`VERDICTS` each status of a scorecard container (:mod:`tvbo.run.analysis.targets`) reads as: a target not run yet is not attempted."""
 
 
 def _target_order(target_id: str) -> tuple[str, int]:
@@ -740,11 +740,11 @@ class Scorecard:
     def from_study(
         cls, study, results_root, source_dir=None, verdicts: dict | None = None, tiers: Sequence[str] = TIERS
     ) -> "Scorecard":
-        """The scorecard of *study*'s declared ``targets:``, each scored now from the containers under *results_root* (:func:`tvbo.report.checks.targets.score`), so neither an edited declaration nor a refreshed container leaves an outcome behind.
+        """The scorecard of *study*'s declared ``targets:``, each scored now from the containers under *results_root* (:func:`tvbo.run.analysis.targets.score`), so neither an edited declaration nor a refreshed container leaves an outcome behind.
 
         A row's `Status` is the scored status as :data:`SCORED_VERDICTS` reads it, its `Kind` the target's kind, and its reason the scored detail, followed by the target's own ``description`` where it states one.
         """
-        from tvbo.report.checks.targets import _text, score
+        from tvbo.run.analysis.targets import _text, score
 
         scored = {r["target"]: r for r in score(study, results_root, source_dir)}
         rows, reasons = [], {}
@@ -943,12 +943,12 @@ def require_attempted(scorecard: Scorecard) -> list[dict]:
 
 
 def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
-    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.report.checks.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.report.checks.targets.pairs`).
+    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.run.analysis.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.run.analysis.targets.pairs`).
 
-    One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.report.checks.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
+    One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.run.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
     """
-    from tvbo.report.checks.replication import pairs_payload
-    from tvbo.report.checks.targets import _text, pairs, quantities
+    from tvbo.run.analysis.replication import pairs_payload
+    from tvbo.run.analysis.targets import _text, pairs, quantities
 
     rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
     deviations = pairs_payload(rows)["deviation"] if rows else []

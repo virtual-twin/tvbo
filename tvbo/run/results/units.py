@@ -140,7 +140,7 @@ def _recipes(root: Path) -> list[dict]:
 def _declared(container: Path) -> tuple[str, dict] | None:
     """``("experiment" | "analysis", its declaration)`` for what the study around *container* names it after, or ``None`` when the container is in no study or no recipe of it declares one of that name. The study is the nearest dataset above it with a recipe, since a results directory is a dataset of its own."""
     from tvbo.explore.database import stem_entities
-    from tvbo.share.bids import entity_label
+    from tvbo.specify.sources.bids import entity_label
     from tvbo.specify.sources.dataref import analysis_container_path
     from tvbo.specify.sources.study_layout import _study_roots
 

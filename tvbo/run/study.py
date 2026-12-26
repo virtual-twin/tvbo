@@ -537,7 +537,7 @@ def apply_overrides(experiment, overrides: Iterable[tuple[str, Any]]) -> list:
 
     Anything on the path that has already MATERIALISED from its declaration is invalidated before the value is written, and the path is then walked again, so what the invalidation puts back (the nodes and the count a node selection replaced) cannot overwrite the value and the rebuild starts from it. Without this an override of, say, a graph generator's connectome is reported and then ignored — the network resolved at load time and keeps the matrix it built — and the run completes, looks right, and is not the run that was asked for. An override of the experiment's ``execution.random_seed`` invalidates its network when the network drew a random subset of its source's nodes from it (:func:`_invalidate_drawn_network`), so the rebuild draws again. The invalidated objects are returned once each, in the order the overrides reached them, for :func:`rebuild_invalidated` to rebuild after every override has landed, since a declaration several overrides change together is consistent only at the end.
     """
-    from tvbo.run.cells import slot_step
+    from tvbo.specify.elaboration.exploration import slot_step
 
     def _step(cur, seg):
         try:
@@ -608,7 +608,8 @@ def keyed_entry(owner, collection: str, key: str, value):
     Raises:
         ValueError: *value* states a name other than *key*, naming both.
     """
-    from tvbo.specify.datamodel.dialect import KEYED_COLLECTIONS, STATED_NULLS, fold_aliases, lift_shortcuts, restate_nulls
+    from tvbo.specify.datamodel.dialect import STATED_NULLS, fold_aliases, lift_shortcuts, restate_nulls
+    from tvbo.specify.datamodel.dialect_tables import KEYED_COLLECTIONS
     from tvbo.specify.methods._enrich import _schema_class
     from tvbo.specify.records import deep_merge, record_dict
 
@@ -726,21 +727,13 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
 
     For each ``(parameter, value)``: set the axis's parameter on the experiment so the base (representative) run uses it — every DECLARED observation, host or not, is computed on that run, so this is what makes a fanned cell's host observation land at the cell's coordinates — AND drop that axis from every exploration so the sweep does not re-expand it. An exploration left with no axes is removed, collapsing the run to a single point. The run's container records each axis pinned whole as a scalar coordinate at the pinned value, so a cell of a fan-out says which point of the sweep it is and keeps the dimensions of an unpinned run.
 
-    A pin's path names a slot of the experiment, which it means in every cell, or a name, a model, coupling, network or noise parameter or an initial condition, which means something only in the experiment a cell runs (:func:`tvbo.run.cells.pin_scope`). The pins on slots are set first, an outer slot before one inside it, so a model parameter, or the amplitude of the noises a model drives, is set on the model a ``dynamics`` pin sets. Every other pin and every axis still declared, whole-run or swept inside the run, is then read on the experiment as those pins leave it, as the slots it writes (:func:`tvbo.run.cells.slots_written`), and what cannot be set together is refused (:func:`tvbo.run.cells.colliding`) before the other pins are set. A pin drops its own axis, whatever value it sets, and every axis writing exactly its slots, however that axis spells it, and records each as its coordinate under the axis's own parameter at the pin's label. A pin of a whole-run axis names one of the points the axis lists by its label (:func:`tvbo.run.cells.pinned_value`), which is set and recorded as the coordinate, so a cell of a ``dynamics`` axis is pinned and placed by the IRI of its model; a pin of any other axis sets the value it gives. A run whose pins set another model keeps the model the experiment declared before them in its result stem, none where it declared none (:func:`tvbo.share.bids.stem_model`), and a run whose pins set no other model names whatever model its dynamics declares when it is saved.
+    A pin's path names a slot of the experiment, which it means in every cell, or a name, a model, coupling, network or noise parameter or an initial condition, which means something only in the experiment a cell runs (:func:`tvbo.specify.elaboration.exploration.pin_scope`). The pins on slots are set first, an outer slot before one inside it, so a model parameter, or the amplitude of the noises a model drives, is set on the model a ``dynamics`` pin sets. Every other pin and every axis still declared, whole-run or swept inside the run, is then read on the experiment as those pins leave it, as the slots it writes (:func:`tvbo.run.cells.slots_written`), and what cannot be set together is refused (:func:`tvbo.run.cells.colliding`) before the other pins are set. A pin drops its own axis, whatever value it sets, and every axis writing exactly its slots, however that axis spells it, and records each as its coordinate under the axis's own parameter at the pin's label. A pin of a whole-run axis names one of the points the axis lists by its label (:func:`tvbo.run.cells.pinned_value`), which is set and recorded as the coordinate, so a cell of a ``dynamics`` axis is pinned and placed by the IRI of its model; a pin of any other axis sets the value it gives. A run whose pins set another model keeps the model the experiment declared before them in its result stem, none where it declared none (:func:`tvbo.specify.sources.bids.stem_model`), and a run whose pins set no other model names whatever model its dynamics declares when it is saved.
 
     A parameter written ``<path>[<element>]`` pins one element of a per-node parameter (:func:`_pin_element`): the element is the index its ``element:`` declares or a node label, and the other elements keep sweeping.
     """
-    from tvbo.run.cells import (
-        ELEMENT_PIN,
-        colliding,
-        explored_axes,
-        pin_scope,
-        pinned_value,
-        run_explorations,
-        runs_each_cell,
-        slots_written,
-    )
-    from tvbo.share.bids import declared_model, stem_model
+    from tvbo.run.cells import ELEMENT_PIN, colliding, explored_axes, pinned_value, slots_written
+    from tvbo.specify.elaboration.exploration import pin_scope, run_explorations, runs_each_cell
+    from tvbo.specify.sources.bids import declared_model, stem_model
 
     pins = [(str(parameter), label) for parameter, label in pins]
     if not pins:
@@ -899,14 +892,15 @@ def _node_index(experiment, element: str, what: str) -> int:
 
 
 def _set_axis_parameter(experiment, parameter: str, value) -> None:
-    """Write an exploration axis's value onto the slot its path names, in the scope a rendered sweep binds it in (:func:`tvbo.run.cells.pin_scope`), so a pinned run and the swept grid write the same target.
+    """Write an exploration axis's value onto the slot its path names, in the scope a rendered sweep binds it in (:func:`tvbo.specify.elaboration.exploration.pin_scope`), so a pinned run and the swept grid write the same target.
 
     A slot path is set as ``tvbo run --set`` sets it (:func:`apply_overrides`), which rebuilds what the value invalidates. A parameter's path sets the value of that parameter of the record it names on the experiment as it stands (:func:`tvbo.run.cells.parameter_holder`), the network, a network coupling, an external input or the dynamics, and a ``noise.`` path the amplitude of every noise that drives a state variable (:func:`_set_noise_amplitude`).
 
     Raises:
         StudyRunError: The path names nothing the experiment holds, such as a prefix that names none of its couplings, external inputs or dynamics, an initial condition, which no slot holds, or a record the experiment does not declare, or its slot does not take *value*, naming ``--pin`` and why.
     """
-    from tvbo.run.cells import parameter_holder, pin_scope, refusal, slot_step
+    from tvbo.run.cells import parameter_holder, refusal
+    from tvbo.specify.elaboration.exploration import pin_scope, slot_step
 
     scope, key, leaf = pin_scope(experiment, parameter)
     where = f"--pin: cannot resolve axis parameter {parameter!r}"
@@ -946,8 +940,9 @@ def _set_noise_amplitude(experiment, leaf: str, value, where: str) -> None:
         StudyRunError: *leaf* names no noise parameter an axis sweeps, the experiment drives no state variable, or it drives them at different amplitudes, which one value would overwrite; each message starts with *where*.
     """
     from tvbo.generate.backends.tvboptim.utils import noise_axis_param
-    from tvbo.run.cells import noise_holders, slot_step
+    from tvbo.run.cells import noise_holders
     from tvbo.specify import datamodel as dm
+    from tvbo.specify.elaboration.exploration import slot_step
     from tvbo.specify.elaboration.noise import NOISE_SCOPE
 
     try:
@@ -1069,7 +1064,8 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
         StudyRunError: ``--duration`` is given beside a pin or a whole-run axis that sets ``integration.duration``, the whole ``integration`` record included (:func:`tvbo.run.cells.axis_setting`), which would replace it.
         ValueError: An exploration whose every cell is a whole run declares what only a sweep evaluated in one program reads (:func:`tvbo.run.cells.refuse_run_cell_slots`), whether its axes are static or read a reference.
     """
-    from tvbo.run.cells import axis_setting, refuse_run_cell_slots, run_cell_axes, run_explorations
+    from tvbo.run.cells import axis_setting, refuse_run_cell_slots, run_cell_axes
+    from tvbo.specify.elaboration.exploration import run_explorations
 
     refuse_run_cell_slots(experiment)
     if options.duration is not None:
@@ -1275,8 +1271,8 @@ def warn_stale_analyses(
 
     ``recomputed`` names what this run actually produced, which both seeds the walk and drops out of its result. A transient analysis (``persist: false``) among them is recomputed by every run that reads it and seeds nothing: its other consumers go stale only through a persisted change upstream of it, which the walk reaches on its own. It is the CLOSURE, not what was asked for on the command line: a named analysis pulls a never-produced upstream in with it, and seeding on the request would miss every dependent of that upstream. The replication pairs and the scorecard *study* writes from its ``targets:`` are named too when they read anything this run produced or left stale, and so are the experiments of *records* that did not run whose saved result read a result this run re-computed or one of those analyses through a ``used:`` they declare (:meth:`SimulationExperiment.declared_references`), a bound argument or a parameter's value alike.
     """
-    from tvbo.report.checks.targets import CONTAINERS, reads_any
     from tvbo.run.analysis.analysis_io import analysis_name, container_path, dependents_of, is_persisted
+    from tvbo.run.analysis.targets import CONTAINERS, reads_any
 
     root = results_root(spec, out_dir)
     produced = set(recomputed)
@@ -1526,8 +1522,8 @@ def run_named_analyses(
 
 
 def write_targets(study, spec: str, out_dir: Path | None = None, *, base: Path | None = None) -> list[Path]:
-    """Score *study*'s ``targets:`` from the containers under its results directory and write the replication pairs and the scorecard there (:func:`tvbo.report.checks.targets.write`), each recording its run and the containers it read as an analysis container does; nothing for a study that declares none."""
-    from tvbo.report.checks import targets
+    """Score *study*'s ``targets:`` from the containers under its results directory and write the replication pairs and the scorecard there (:func:`tvbo.run.analysis.targets.write`), each recording its run and the containers it read as an analysis container does; nothing for a study that declares none."""
+    from tvbo.run.analysis import targets
     from tvbo.run.provenance import input_containers
     from tvbo.specify.records import as_list
 
@@ -1545,7 +1541,7 @@ def write_targets(study, spec: str, out_dir: Path | None = None, *, base: Path |
 
 
 def _rescore(study, spec: str, out_dir: Path | None = None, *, base: Path | None = None) -> bool:
-    """:func:`write_targets` within a run, returning whether the targets were scored and reporting rather than raising when they were not: the run's containers stand, the target containers are gone (:func:`tvbo.report.checks.targets.write`), and ``tvbo run <spec> --targets`` scores them again."""
+    """:func:`write_targets` within a run, returning whether the targets were scored and reporting rather than raising when they were not: the run's containers stand, the target containers are gone (:func:`tvbo.run.analysis.targets.write`), and ``tvbo run <spec> --targets`` scores them again."""
     try:
         write_targets(study, spec, out_dir, base=base)
     except Exception as e:  # noqa: BLE001 — a run's results stand whatever keeps its targets from being scored
@@ -1728,7 +1724,7 @@ def run_study(
     before, after = _study_analysis_stages(study, base)
     whole = experiment is None and options.shard is None and analyses
     if whole and as_list(getattr(study, "targets", None)):
-        from tvbo.report.checks.targets import check
+        from tvbo.run.analysis.targets import check
 
         check(study)
     records = select_experiments(study, experiment)
@@ -1844,7 +1840,7 @@ def run_tree(
         StudyRunError: A study the tree runs declares a package this environment lacks (:func:`require_declared`), checked before the first study starts; a study's analysis stage failed, or a result key does not resolve, and the manifest is not written.
     """
     from tvbo.run.analysis.analysis_io import analysis_name, study_analyses
-    from tvbo.share.study_manifest import MANIFEST_NAME, emit_manifest
+    from tvbo.run.study_manifest import MANIFEST_NAME, emit_manifest
     from tvbo.specify.records import as_list
 
     recipe_dir = Path(getattr(inv, "_source_file", spec)).resolve().parent

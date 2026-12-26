@@ -12,8 +12,8 @@ import sympy.printing.c as spc
 from sympy import Derivative, Expr
 from sympy.printing.pycode import PythonCodePrinter
 
-from tvbo.generate.printing.code import _CKeywordsMixin, inline_functions
-from tvbo.specify.equations.expression import function_bodies
+from tvbo.generate.printing.code import _CKeywordsMixin
+from tvbo.specify.equations.expression import function_bodies, inline_functions
 
 KERNEL_NAMES = frozenset(
     "i_step n_node nh n_step n_work_items dt weights lengths params_pwi state_pwi tavg_pwi id size params state tavg rec_speed_dt crndst sqrt_dt "

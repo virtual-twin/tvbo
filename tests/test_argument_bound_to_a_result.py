@@ -1,6 +1,6 @@
 """An argument bound with ``used:`` to another run's or an analysis's output is read when the code is rendered or run, and the code carries the value as it carries the literal it replaces.
 
-A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.run.analysis.analysis_io.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
+A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.specify.sources.arguments.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
 """
 
 from __future__ import annotations

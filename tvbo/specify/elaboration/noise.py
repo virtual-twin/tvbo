@@ -95,3 +95,8 @@ def noise_sigmas(dynamics, noise) -> dict[str, float]:
     """
     processes = noise_processes(dynamics, noise)
     return {name: noise_sigma(processes.get(name)) or 0.0 for name in getattr(dynamics, "state_variables", None) or {}}
+
+
+def state_noise_sigmas(dynamics) -> list[float]:
+    """The noise amplitude each state variable of *dynamics* declares on itself, in declaration order, ``0.0`` where it declares none."""
+    return [noise_sigma(getattr(sv, "noise", None)) or 0.0 for sv in (dynamics.state_variables or {}).values()]

@@ -268,7 +268,7 @@ def field_assembly_plan(experiment) -> dict:
         FieldPlanError: when the declared system cannot be lowered — an explicit failure in place of the old behaviour, which silently ignored the equation entirely.
         NotImplementedError: where a field declares an initial-state distribution, which a field opening at one value over its whole mesh cannot carry.
     """
-    from tvbo.generate.backends.base import refuse_state_distribution
+    from tvbo.specify.elaboration.starts import refuse_state_distribution
 
     fd = getattr(experiment, "field_dynamics", None)
     if fd is None:

@@ -30,7 +30,7 @@
     dt = integration.step_size if integration is not None else 0.1
     n_transient = settle['n_transient']
     settling = f' + {n_transient}' if n_transient else ''
-    from tvbo.generate.printing.template_helpers import gathered_state_indices
+    from tvbo.specify.elaboration.coupling import gathered_state_indices
     from tvbo.specify.elaboration.connections import coupling_parameters_path
     cvar = gathered_state_indices(model, coupling)
     vois = [sv.name for sv in experiment.dynamics.state_variables.values() if getattr(sv, 'record', True)]
@@ -97,7 +97,7 @@ import logging
 
 import jax
 from tvbo.run.results.types import TimeSeries
-from tvbo.common.pytree import Bunch
+from tvbo.specify.pytree import Bunch
 ## Usefull shorthands
 import jax.numpy as jnp
 
@@ -127,7 +127,7 @@ ${obs.create_all_observations(experiment, obs_sampling=context.get('obs_sampling
 
 ## Transformation for derived parameters
 <%
-    from tvbo.generate.printing.template_helpers import referenced_parameters
+    from tvbo.specify.equations.expression import referenced_parameters
     derived_params = list(experiment.dynamics.in_dependency_order('derived_parameters').values())
     ## Unpack only what the derived expressions read; the rest would be dead bindings.
     unpacked_params = referenced_parameters(

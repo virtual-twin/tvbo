@@ -1,4 +1,4 @@
-"""Regression tests for ``tvbo.run.analysis.linear_response`` and its codegen partials.
+"""Regression tests for ``tvbo.specify.elaboration.linear_response`` and its codegen partials.
 
 The linear-response path builds the network Jacobian ``A`` from a model's dfun metadata and solves the Lyapunov equation ``A P + P A^T + Q = 0`` for the stationary covariance.
 Two things about that are metadata-driven and were not, until these tests, pinned:
@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from tvbo import Dynamics
-from tvbo.run.analysis.linear_response import (
+from tvbo.specify.elaboration.linear_response import (
     _coupling_source,
     linear_response_context,
     network_jacobian,

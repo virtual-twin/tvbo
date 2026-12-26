@@ -13,7 +13,7 @@ import xarray as xr
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.common.pytree import Bunch  # noqa: E402
+from tvbo.specify.pytree import Bunch  # noqa: E402
 
 SPEC = """
 label: Settled BOLD sweep

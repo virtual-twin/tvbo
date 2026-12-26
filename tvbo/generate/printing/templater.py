@@ -12,7 +12,7 @@ from typing import Any
 
 import sympy as sp
 
-from tvbo.generate.printing.template_helpers import get_func_name
+from tvbo.specify.records import get_func_name
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def canonical_observation_ref(value: Any, observation_names: Any) -> Any:
 class CodeFormat:
     """How one component-level code format is rendered, formatted and re-entered.
 
-    A component format renders a single `Dynamics` rather than a whole experiment, so it names no :class:`~tvbo.generate.formats.registry.ExportFormat` and declares itself here instead. `template` is the Mako template that emits it, or empty for the formats an adapter builds. `entry` is the module-level name the emitted code binds its callable to; empty means the template names it after the model, falling back to `unnamed_entry` for a model with no name of its own. `language` selects the normaliser in :func:`format_code`, is empty for output returned verbatim, and is what says whether the output can be executed at all.
+    A component format renders a single `Dynamics` rather than a whole experiment, so it names no :class:`~tvbo.generate.formats.ExportFormat` and declares itself here instead. `template` is the Mako template that emits it, or empty for the formats an adapter builds. `entry` is the module-level name the emitted code binds its callable to; empty means the template names it after the model, falling back to `unnamed_entry` for a model with no name of its own. `language` selects the normaliser in :func:`format_code`, is empty for output returned verbatim, and is what says whether the output can be executed at all.
     """
 
     template: str = ""
@@ -104,12 +104,12 @@ def code_format(format: str) -> CodeFormat | None:
 def source_language(format: str) -> str:
     """Return the output language of *format*, or ``""`` when it emits none.
 
-    A backend declares its language once: component formats on their :data:`CODE_FORMATS` entry, experiment-level export backends on their :class:`~tvbo.generate.formats.registry.ExportFormat`.
+    A backend declares its language once: component formats on their :data:`CODE_FORMATS` entry, experiment-level export backends on their :class:`~tvbo.generate.formats.ExportFormat`.
     """
     spec = code_format(format)
     if spec is not None:
         return spec.language
-    from tvbo.generate.formats import registry
+    from tvbo.generate import formats as registry
 
     try:
         return registry.resolve(format).language
@@ -138,15 +138,10 @@ def entry_point_name(model, format: str) -> str:
     return spec.entry or get_func_name(model, fallback=spec.unnamed_entry)
 
 
-def model_names(model) -> set[str]:
-    """The names, lower-cased, that the prefix of a parameter's path (``<model>.<parameter>``) may call *model* by: its ``name`` and its ``label`` in any case, and the class the tvboptim code binds it to (:func:`entry_point_name`). The axis classifier of the tvboptim template and a pin (:func:`tvbo.run.study._set_axis_parameter`) read this one set."""
-    return {str(n).lower() for n in (model.name, getattr(model, "label", None), entry_point_name(model, "tvboptim")) if n}
-
-
 def format_code(code: str, format: str = "python", use_black: bool = True) -> str:
     """Format generated *code* for the backend named by *format*.
 
-    Component-level renders (a Dynamics, a Coupling, an Observation) come through here; whole-experiment renders are formatted by :func:`tvbo.generate.formats.registry.render`. Both resolve the language the same way and both route to :mod:`tvbo.generate.printing.style`, so they cannot drift apart.
+    Component-level renders (a Dynamics, a Coupling, an Observation) come through here; whole-experiment renders are formatted by :func:`tvbo.generate.formats.render`. Both resolve the language the same way and both route to :mod:`tvbo.generate.printing.style`, so they cannot drift apart.
 
     Args:
         code: Source code string to format

@@ -1363,7 +1363,7 @@ class DynamicsRuntime(Catalogued, Copyable):
         Returns:
             A NumPy array of initial values. When sampling from a distribution (or `random=True`) the shape is `(n_state_variables, N)`; otherwise it is 1-D with one entry per state variable.
         """
-        from tvbo.generate.printing.template_helpers import initial_state_distribution
+        from tvbo.specify.elaboration.distributions import initial_state_distribution
 
         if random:
             import warnings

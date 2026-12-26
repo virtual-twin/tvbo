@@ -10,7 +10,8 @@ from __future__ import annotations
 import numpy as np
 import sympy as sp
 
-from tvbo.generate.backends.base import BaseAdapter, run_seed
+from tvbo.generate.backends.base import BaseAdapter
+from tvbo.specify.elaboration.values import run_seed
 from tvbo.specify.equations.expression import parse_eq
 
 

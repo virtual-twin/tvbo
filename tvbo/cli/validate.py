@@ -244,8 +244,8 @@ def _suffix_problems(path: Path) -> list[str]:
 
     A file named ``*_dynamics.yaml`` whose envelope says ``tvbo:Network`` is a rename that went wrong, and nothing else notices: both halves are individually valid.
     """
-    from tvbo.share.bids import SPEC_SUFFIXES
     from tvbo.specify.sources import yaml_loader
+    from tvbo.specify.sources.bids import SPEC_SUFFIXES
 
     suffix = path.name.split(".")[0].rsplit("_", 1)[-1]
     expected = SPEC_SUFFIXES.get(suffix)

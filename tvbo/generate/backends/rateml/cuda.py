@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.generate.backends.base import dense_matrix, edge_needs, require_edge_attributes
+from tvbo.generate.backends.base import edge_needs, require_edge_attributes
+from tvbo.specify.elaboration.connections import dense_matrix
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import SimulationExperiment

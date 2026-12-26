@@ -23,8 +23,9 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from tvbo.generate.backends.base import dense_matrix, edge_needs, refuse_declared_delays, require_edge_attributes
+from tvbo.generate.backends.base import edge_needs, refuse_declared_delays, require_edge_attributes
 from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.elaboration.connections import dense_matrix
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Network

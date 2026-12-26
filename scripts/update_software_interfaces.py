@@ -34,7 +34,7 @@ REALISED_BY_MODEL_BASE = "tvbo:Dynamics"
 
 def cases():
     """`(case_id, format, code)` for every golden reference and every curated experiment a code format renders."""
-    from tvbo.generate.formats import registry
+    from tvbo.generate import formats as registry
     from tvbo.specify.datamodel import SimulationExperiment
 
     yield from corpus_cases(CORPUS)

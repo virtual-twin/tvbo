@@ -15,7 +15,7 @@ import yaml
 import tvbo
 from tvbo.generate import formats as export
 from tvbo.run.analysis import analysis_io
-from tvbo.share.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
+from tvbo.run.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
 from tvbo.specify.datamodel import Analysis
 from tvbo.specify.sources import dataref
 from tvbo.specify.sources.array_formats import import_table

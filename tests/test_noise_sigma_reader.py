@@ -6,7 +6,7 @@
 import pytest
 
 from tvbo import Dynamics
-from tvbo.specify.elaboration.noise import noise_sigma
+from tvbo.specify.elaboration.noise import noise_sigma, state_noise_sigmas
 
 
 def _noise(**kw):
@@ -110,7 +110,7 @@ def test_base_adapter_reads_the_declared_sigma():
     from tvbo.generate.backends.base import BaseAdapter
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
-    assert BaseAdapter.get_noise_sigmas(dyn) == [1.0]
+    assert state_noise_sigmas(dyn) == [1.0]
     assert BaseAdapter.is_stochastic_dynamics({"N": dyn}) is True
     assert BaseAdapter.is_stochastic_dynamics({"N": _dyn("{additive: true}")}) is False
 

@@ -10,6 +10,8 @@ import warnings
 
 import numpy as np
 
+from tvbo.specify.elaboration.nodes import parse_node_parameters
+
 
 class DeviatingCouplingWarning(UserWarning):
     """A network couples a model through another function than the one the model's equations are defined against (`Dynamics.requires_coupling`). A study of other couplings filters this category."""
@@ -51,11 +53,10 @@ def _resolve_coupling(experiment) -> None:
     Raises:
         ValueError: A coupling of a network of several nodes declares no states over a model of several states that flags none and has a network coupling input, so which of them it transmits is not stated.
     """
-    from tvbo.generate.backends.base import declared_node_count
-    from tvbo.generate.printing.template_helpers import get_coupling_terms
     from tvbo.specify.datamodel import Coupling
     from tvbo.specify.elaboration.connections import network_couplings
-    from tvbo.specify.elaboration.coupling import transmitted_states
+    from tvbo.specify.elaboration.coupling import get_coupling_terms, transmitted_states
+    from tvbo.specify.elaboration.nodes import declared_node_count
 
     dynamics = getattr(experiment, "dynamics", None)
     network = experiment.network
@@ -87,8 +88,7 @@ def _resolve_coupling(experiment) -> None:
 
 def _state_rows_read(model, couplings) -> None:
     """State, as its ``state``, the first row of a network's one coupling for each input of *model* that names none: on an isolated node no row receives anything from another node, so which one an input reads is no question to its author."""
-    from tvbo.generate.printing.template_helpers import is_local_coupling
-    from tvbo.specify.elaboration.coupling import bind
+    from tvbo.specify.elaboration.coupling import bind, is_local_coupling
 
     if len(couplings) != 1:
         return
@@ -100,14 +100,13 @@ def _state_rows_read(model, couplings) -> None:
 
 def _fill_parameters_only_nodes_state(experiment) -> None:
     """Give a parameter its model leaves without a value the first node's, where every node running the model sets one: the nodes' values are read as departures from the model's, which a parameter without one has nothing to depart from."""
-    from tvbo.generate.backends.base import BaseAdapter, dynamics_library
-    from tvbo.generate.backends.neuroml.smallscale.lowering import group_nodes_by_dynamics
+    from tvbo.specify.elaboration.nodes import dynamics_library, group_nodes_by_dynamics
 
     models = dynamics_library(experiment)
     for name, nodes in group_nodes_by_dynamics(
         getattr(experiment.network, "nodes", None) or [], next(iter(models), None)
     ).items():
-        stated = [BaseAdapter.parse_node_parameters(node) for node in nodes]
+        stated = [parse_node_parameters(node) for node in nodes]
         for key, parameter in models[name].parameters.items() if name in models else ():
             values = [own.get(key) for own in stated]
             if None not in values and parameter.value is None:
@@ -116,9 +115,9 @@ def _fill_parameters_only_nodes_state(experiment) -> None:
 
 def _report_deviating_couplings(experiment) -> None:
     """Warn for each model of *experiment*, its nodes' own ones included, that a network of several nodes couples only through other functions than the one the model requires."""
-    from tvbo.generate.backends.base import declared_node_count, dynamics_library
     from tvbo.specify.elaboration.connections import network_couplings
     from tvbo.specify.elaboration.coupling import coupling_function
+    from tvbo.specify.elaboration.nodes import declared_node_count, dynamics_library
 
     declared = network_couplings(experiment.network)
     if not declared or declared_node_count(experiment.network) < 2:

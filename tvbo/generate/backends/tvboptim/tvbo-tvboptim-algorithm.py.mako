@@ -3,13 +3,8 @@
 <%page args="stream_plan=None, own_settle=False, memory_monitors=()"/>\
 <%
 from tvbo.generate.printing.code import render_expression
-from tvbo.generate.backends.tvboptim.utils import (
-    safe_name, as_list, get_attr, is_network_observation, is_external_observation,
-    get_include_info, get_all_observations_from_algo, get_all_hyperparams,
-    streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal,
-    streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name,
-    stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed, obs_source as first_source,
-)
+from tvbo.generate.backends.tvboptim.utils import safe_name, get_attr, is_network_observation, is_external_observation, get_include_info, get_all_observations_from_algo, get_all_hyperparams, streaming_post_eval_plan, selection_settings, monitor_class_name, coupling_param_keys, set_literal, streaming_recipe, coupling_input_wiring, step_identity, equation_stage_bindings, refuse_unbound_equation_names, pipeline_step_name, stage_clock_settings, periods_ending_before, stage_definitions, first_full_window, monitor_computed, obs_source as first_source
+from tvbo.specify.records import as_list
 from tvbo.generate.printing.templater import canonical_observation_ref as _canonical_observation_ref
 
 # Shared with the experiment template, so the two sides cannot drift: non-empty `names` means post_model_fn returns streamed values rather than a trajectory.
@@ -186,7 +181,7 @@ from tvbo.specify.elaboration.connections import network_couplings
 coupling_param_to_key = coupling_param_keys(network_couplings(experiment.network), coupling_input_wiring(model, context['all_couplings'])[1])
 
 import re as _re_sym
-from tvbo.generate.printing.template_helpers import referenced
+from tvbo.specify.equations.expression import referenced
 model_param_names = list(model.parameters.keys()) if model and getattr(model, 'parameters', None) else []
 
 def rule_state_params(rule_rhs, target_name, observations, rule_params_dict):

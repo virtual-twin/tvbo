@@ -1,6 +1,11 @@
 """Code a record names: where it is fetched from, how it becomes importable and what it needs installed."""
 
+from pathlib import Path
+
+import yaml
+
 from tvbo.specify.records import as_list
+from tvbo.specify.sources.yaml_loader import _INCLUDE_TAG
 
 
 def register_recipe_code_paths(source_file, code_source=None) -> list:
@@ -102,3 +107,51 @@ def _fetch_git_code_source(url, ref=None):
 def environment_requirements(node) -> list:
     """The packages *node*'s own ``environment`` lists, none where it has no environment."""
     return as_list(getattr(getattr(node, "environment", None), "requirements", None))
+
+
+def _composed_nodes(path: Path):
+    """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
+    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    stack, seen = [root], set()
+    while stack:
+        node = stack.pop()
+        if node is None or id(node) in seen:
+            continue
+        seen.add(id(node))
+        yield node
+        if isinstance(node, yaml.MappingNode):
+            stack.extend(part for pair in node.value for part in pair)
+        elif isinstance(node, yaml.SequenceNode):
+            stack.extend(node.value)
+
+
+def _is_file(path: Path) -> bool:
+    """Whether *path* is a file, for a string that may be any scalar of a YAML document (a sentence, a number) rather than a path."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def is_authored(path: Path, folder: Path) -> bool:
+    """Whether *path*, a file beneath the code directory *folder*, is a study's own: neither hidden there nor in an interpreter's cache."""
+    return not any(part == "__pycache__" or part.startswith(".") for part in path.relative_to(folder).parts)
+
+
+def referenced_files(recipe: Path, root: Path) -> set[Path]:
+    """Every file the recipe reaches: through ``!include``, or as a string value naming a file relative to the including file or to the study root, followed transitively through the YAML files among them."""
+    found, queue = set(), [recipe.resolve()]
+    while queue:
+        path = queue.pop()
+        if path in found:
+            continue
+        found.add(path)
+        if path.suffix not in (".yaml", ".yml"):
+            continue
+        for node in _composed_nodes(path):
+            if not isinstance(node, yaml.ScalarNode):
+                continue
+            tag, value = node.tag, str(node.value)
+            bases = [path.parent] if tag == _INCLUDE_TAG else [path.parent, root]
+            queue.extend(c.resolve() for c in (b / value for b in bases) if "\n" not in value and _is_file(c))
+    return found

@@ -1,5 +1,7 @@
 """How a network's connections are named, indexed and delayed, one reader for every tool."""
 
+import numpy as np
+
 from tvbo.specify.records import keyed_items, normalize_params
 
 
@@ -101,3 +103,15 @@ def transform_target(func):
     ``name`` identifies the entry, so two transforms of one attribute cannot both be named after it: the first is (``name: weight``), and each later one names the attribute as its ``output`` (``name: cohortScale``, ``output: weight``). They apply in the order declared. Reading the target through here says which of the two meanings a call site wants.
     """
     return getattr(func, "output", None) or getattr(func, "name", None)
+
+
+def dense_matrix(network, name: str, dtype=float) -> np.ndarray | None:
+    """*network*'s edge matrix ``name`` as a dense array of ``dtype``, or ``None`` when it carries none.
+
+    `Network.matrix` returns a matrix in its stored format, which may be sparse. A backend that integrates a dense connectome — TVB, CUDA, a Julia literal, a plot — says so through this one call rather than converting on its own, so "dense, this dtype, or None" is spelled once. A backend that can take the stored form reads `matrix` directly. A declared transform keeps the stored matrix's precision (`Network._apply_transform`).
+    """
+    matrix = getattr(network, "matrix", None)
+    if not callable(matrix):
+        return None
+    m = matrix(name, format="dense")
+    return None if m is None else np.asarray(m, dtype=dtype)

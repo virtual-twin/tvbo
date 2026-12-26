@@ -279,9 +279,9 @@ def test_the_sweep_partials_do_not_respell_the_keypath():
     """
     from pathlib import Path
 
-    import tvbo.generate.backends.tvboptim as _pkg
+    from tvbo.generate.templates import lookup
 
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-sweep.py.mako").read_text()
+    src = Path(lookup.get_template("tvbo-tvboptim-sweep.py.mako").filename).read_text()
     assert src.count("axis_keypath(axis)") == 2, "a sweep partial stopped using the shared resolver"
     assert '"dynamics.%s"' not in src, "a sweep partial spells a grid keypath itself"
 

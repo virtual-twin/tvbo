@@ -74,7 +74,7 @@ def verify(
             f"Point it at the tvbo_manuscript.yaml (the study that nests `studies:`)."
         )
 
-    from tvbo.share.study_manifest import verify as _verify
+    from tvbo.run.study_manifest import verify as _verify
 
     base = Path(getattr(obj, "_source_file", spec)).resolve().parent
     keys = set().union(*(_scan_meta_keys(p) for p in manuscript)) if manuscript else None

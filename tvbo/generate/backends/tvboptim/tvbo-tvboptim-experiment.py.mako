@@ -34,26 +34,11 @@ from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.optimization import fitted_dims as _fitted_dims, fitted_parameters as _fitted_parameters, layout as _layout, optax_optimizer, seed_name
 from tvbo.specify.elaboration.dims import dynamics_sizes as _dynamics_sizes, shape_code as _shape_code, terms_dims as _terms_dims
 from tvbo.generate.printing.template_helpers import docstring_text
-from tvbo.generate.backends.tvboptim.utils import (
-    step_identity, equation_stage_bindings,
-    safe_name, iter_parameter_values, as_list, get_attr, is_network_observation, obs_has_all_args,
-    get_observation_refs, parse_loss_function,
-    parse_exploration, normalize_n_parallel, get_param_info, get_node_param_overrides,
-    materialise_lazy_params,
-    normalize_coupling_aliases, coupling_input_wiring,
-    get_node_state_overrides, render_jax_default, get_mode_layout,
-    get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix,
-    classify_network_obs_inputs, coupling_param_keys,
-    initial_conditions_axis_sv, noise_axis_param, axis_scope,
-    graph_selection, observation_axes, parameter_keypath,
-    has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name,
-    analysis_settings, set_literal, forward_traced_observations, functions_by_name,
-    resolve_distribution, distribution_family, draw_expression, initial_condition_draw, initial_state_key, initial_state_distribution,
-    stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_unknown_axis_parameter, refuse_initial_value_on_parameter_start, free_parameter_ref,
-    refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable,
-    kwargs_code, literal_code, spells_literal, called_name, laid_functions,
-)
-from tvbo.generate.printing.template_helpers import samples_over_time
+from tvbo.generate.backends.tvboptim.utils import step_identity, equation_stage_bindings, safe_name, iter_parameter_values, get_attr, is_network_observation, obs_has_all_args, get_observation_refs, parse_loss_function, parse_exploration, normalize_n_parallel, get_param_info, materialise_lazy_params, normalize_coupling_aliases, coupling_input_wiring, render_jax_default, get_mode_layout, get_all_observations_from_algo, get_transitive_observations_from_algo, get_include_info, get_all_hyperparams, network_axis_leaf, network_leaf_is_matrix, classify_network_obs_inputs, coupling_param_keys, initial_conditions_axis_sv, noise_axis_param, graph_selection, observation_axes, parameter_keypath, has_host_pipeline, pipeline_stage_is_host, observation_closure, data_source_arrays, selection_settings, stage_clock_settings, stage_definitions, monitor_class_name, analysis_settings, set_literal, forward_traced_observations, functions_by_name, draw_expression, initial_condition_draw, initial_state_key, stochastic_moments, resolve_parameter_starts, refuse_axis_on_parameter_start, refuse_unknown_axis_parameter, refuse_initial_value_on_parameter_start, free_parameter_ref, refuse_seed_outside_key_range, refuse_trial_starts_under_algorithms, resolve_optimization_starts, is_simple_callable, kwargs_code, literal_code, spells_literal, called_name, laid_functions
+from tvbo.specify.records import as_list
+from tvbo.specify.elaboration.nodes import get_node_param_overrides, get_node_state_overrides
+from tvbo.specify.elaboration.exploration import axis_scope
+from tvbo.specify.elaboration.distributions import distribution_family, initial_state_distribution, resolve_distribution, samples_over_time
 import numpy as np
 import re
 
@@ -135,7 +120,7 @@ noise_cov = get_noise_covariance(model, experiment)
 all_couplings = context['all_couplings']
 
 # External-input scope keys for the shared dotted-ref resolver AND for exploration/free-parameter axes: a swept or fitted `<event>.<param>` writes to `state.external.<event>.<param>`, where the emitted ExternalInput reads it, not to `state.dynamics`. Resolved here because `parameter_keypath` needs it from its first caller onwards.
-from tvbo.generate.backends.tvboptim.utils import active_stimulus_events as _active_stimulus_events
+from tvbo.specify.elaboration.stimuli import active_stimulus_events as _active_stimulus_events
 # Every external input also reads an `amplitude` and, where it draws or records several trials, a `trial`, declared or not.
 external_input_parameters = {str(ev.name): {'amplitude', 'trial', *map(str, ev.parameters or ())} for ev in _active_stimulus_events(experiment)}
 external_input_keys = set(external_input_parameters)
@@ -199,7 +184,8 @@ time_unit = time_unit_of(integration, experiment)
 time_si_factor = unit_to_si_factor(time_unit)
 
 # Differentiation strategy -> native-solver kwargs, resolved in the tvboptim Python layer (shared with the solver template) rather than duplicated across mako blocks.
-from tvbo.generate.backends.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_label, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.generate.backends.tvboptim.utils import resolve_solver_kwargs, resolve_optimizer_mode, render_analysis_observations, render_recorded_observable, render_inference, render_adiabatic_signal, resolve_reductions, streaming_block_size, streaming_post_eval_plan, edge_const, node_label, node_const, used_const, one_noise_sigma
+from tvbo.specify.elaboration.connections import edge_label
 solver_kwargs_str = resolve_solver_kwargs(integration, dt)
 # A forward scan honours coupling_evaluation but not the gradient kwargs, so only this one is passed.
 _ce = getattr(integration, 'coupling_evaluation', None) if integration else None
@@ -381,7 +367,7 @@ if has_noise and settle_seed is not None:
 
 # === Events metadata (stimuli and other time-dependent inputs) ===
 # Each active stimulus/continuous event becomes an AbstractExternalInput in the dfun; the shared resolver drops fisher-analysis target events, which are linear-response metadata and never integrated.
-from tvbo.generate.backends.tvboptim.utils import active_stimulus_events
+from tvbo.specify.elaboration.stimuli import active_stimulus_events
 stimulus_events = active_stimulus_events(experiment)
 has_stimulus_events = len(stimulus_events) > 0
 from tvbo.generate.backends.tvboptim.utils import is_data_driven_event

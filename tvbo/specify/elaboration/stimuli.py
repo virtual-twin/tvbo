@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import copy
 import re
+from typing import Any
+
+from tvbo.specify.elaboration.distributions import samples_over_time
+from tvbo.specify.records import keyed_items
 
 
 def write_out_stimuli(experiment):
@@ -13,9 +17,9 @@ def write_out_stimuli(experiment):
 
     An event that follows a state, plays a recording, or draws a parameter at each step or its regions for each trial stays an event, for a backend that integrates it as one.
     """
-    from tvbo.generate.backends.base import dynamics_library
-    from tvbo.generate.backends.tvboptim.utils import active_stimulus_events
     from tvbo.specify.elaboration.elaborate import shared_copy
+    from tvbo.specify.elaboration.nodes import dynamics_library
+    from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
     if not any(map(is_equation_of_time, active_stimulus_events(experiment))):
         return experiment
@@ -47,8 +51,8 @@ def refuse_unread_stimuli(experiment) -> None:
     Raises:
         ValueError: Such an event, by its name and that of each model.
     """
-    from tvbo.generate.backends.base import dynamics_library
-    from tvbo.generate.backends.tvboptim.utils import active_stimulus_events
+    from tvbo.specify.elaboration.nodes import dynamics_library
+    from tvbo.specify.elaboration.stimuli import active_stimulus_events
 
     models = dynamics_library(experiment).values()
     for event in active_stimulus_events(experiment) if models else ():
@@ -67,8 +71,6 @@ def refuse_unread_stimuli(experiment) -> None:
 
 def is_equation_of_time(event) -> bool:
     """Whether the signal of *event* is one equation of the time, the same in every trial and with no parameter drawn at each step."""
-    from tvbo.generate.backends.base import samples_over_time, stimulus_of_time
-
     redrawn = str(getattr(event.weight_distribution, "name", None) or "").lower() == "subset"
     drawn = any(samples_over_time(parameter.distribution) for parameter in event.parameters.values())
     return stimulus_of_time(event) and event.equation is not None and not redrawn and not drawn
@@ -76,7 +78,7 @@ def is_equation_of_time(event) -> bool:
 
 def _weights(event, network) -> list[float]:
     """What the signal of *event* is multiplied by at each node of *network*, in declaration order."""
-    from tvbo.generate.backends.base import declared_node_count
+    from tvbo.specify.elaboration.nodes import declared_node_count
 
     count = declared_node_count(network)
     if not event.nodes:
@@ -89,9 +91,9 @@ def _weights(event, network) -> list[float]:
 
 def _state_signal(experiment, event, models: list, default: str) -> str:
     """State the signal of *event* in each of *models* as `write_out_stimuli` describes it, and return the expression that reads it."""
-    from tvbo.generate.printing.code import _declared_names
     from tvbo.specify.datamodel import DerivedVariable, Parameter
     from tvbo.specify.elaboration.elaborate import _texts
+    from tvbo.specify.records import _declared_names
 
     key = next(str(key) for key, declared in experiment.events.items() if declared is event)
     taken = {name for model in models for name in _declared_names(model)}
@@ -144,8 +146,8 @@ def _drive(model, name: str, signal: str) -> None:
 
 def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], default: str) -> None:
     """Set the parameter *name* on each node of *network* that runs one of the *driven* models and has a weight."""
-    from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
     from tvbo.specify.datamodel import Node, Parameter
+    from tvbo.specify.elaboration.nodes import node_dynamics_name
 
     network.nodes += [Node(id=row) for row in range(len(network.nodes), len(weights))]
     for node, weight in zip(network.nodes, weights, strict=True):
@@ -169,3 +171,42 @@ def _read(name: str) -> str:
 def _calls(name: str, text: str) -> bool:
     """Whether the expression *text* calls the function *name*."""
     return re.search(rf"(?<![\w.]){re.escape(name)}\s*\(", text) is not None
+
+
+def stimulus_of_time(event) -> bool:
+    """Whether *event* is a stimulus whose signal is an equation of time: not triggered by a state condition, and read neither from a recording (`dataLocation`) nor from another run's output (a `data` parameter)."""
+    kind = str(getattr(event, "event_type", None) or "stimulus").lower()
+    names = {str(getattr(p, "name", None) or key) for key, p in keyed_items(getattr(event, "parameters", None), "parameters")}
+    return "stimul" in kind and not getattr(event, "dataLocation", None) and "data" not in names
+
+
+def active_stimulus_events(experiment: Any) -> list:
+    """Return the events this experiment integrates as time-domain external inputs.
+
+    Selects stimulus/continuous/discrete events from ``experiment.events``, excluding any event that a ``fisher`` analysis observation names as its ``target``: that event is metadata for the linear-response computation (stimulated variable, node mask, swept amplitude) and is never integrated in time, so it must not emit an ExternalInput class.
+    Raises ``ValueError`` when an active event's name cannot spell the ``<name>Input`` class the stimulus template emits for it, which would otherwise land as a syntax error in the generated module rather than as a message about the recipe.
+    """
+    items = keyed_items(getattr(experiment, "events", None), "events")
+
+    def _is_input(ev):
+        et = str(getattr(ev, "event_type", "stimulus") or "stimulus").lower()
+        return ("stimul" in et) or (et in ("continuous", "discrete"))
+
+    targets = set()
+    for _name, obs in keyed_items(getattr(experiment, "observations", None), "observations"):
+        an = getattr(obs, "analysis", None)
+        if an is not None and str(getattr(an, "type", "") or "") == "fisher":
+            t = getattr(an, "target", None)
+            if t:
+                targets.add(str(t))
+
+    active = [ev for k, ev in items if _is_input(ev) and str(k) not in targets]
+
+    for ev in active:
+        cn = str(ev.name) + "Input"
+        if not cn.isidentifier():
+            raise ValueError(
+                f"stimulus event {str(ev.name)!r} emits input class {cn!r}, which is not a "
+                f"Python identifier. Name the event so that '<name>Input' is one."
+            )
+    return active

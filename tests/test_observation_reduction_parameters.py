@@ -5,9 +5,9 @@ A model ``Dynamics`` declares its constants as ``parameters`` (scalar, or array-
 
 import numpy as np
 import pytest
-from mako.template import Template
 
 from tvbo.generate.backends.tvboptim.utils import resolve_reduction
+from tvbo.generate.templates import lookup
 from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
@@ -100,7 +100,7 @@ _TEMPLATE = "tvbo-tvboptim-observation.py.mako"
 
 def _render(obs):
     red = resolve_reduction(obs)
-    tmpl = Template(filename=_TEMPLATE).get_def("render_reduction")
+    tmpl = lookup.get_template(_TEMPLATE).get_def("render_reduction")
     return tmpl.render(red=red, name="obs", s_idx=0, dt=0.1)
 
 
@@ -154,7 +154,7 @@ def test_a_sourced_operator_emits_a_lazy_load_not_its_bytes(tmp_path):
         {"A": Parameter(name="A", source="ops.h5", measure="grad_op")},
     )
     red = resolve_reduction(obs, _Experiment(tmp_path / "study.yaml"))
-    code = Template(filename=_TEMPLATE).get_def("render_reduction").render(red=red, name="obs", s_idx=0, dt=0.1)
+    code = lookup.get_template(_TEMPLATE).get_def("render_reduction").render(red=red, name="obs", s_idx=0, dt=0.1)
 
     assert "_load_constant(" in code
     assert "grad_op" in code

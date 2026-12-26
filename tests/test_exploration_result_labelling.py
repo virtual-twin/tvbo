@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.common.pytree import Bunch
 from tvbo.run.results.types import ExplorationResult, _is_partial_shard, cells_to_grid, label_cells
+from tvbo.specify.pytree import Bunch
 
 C_VALS = np.array([0.1, 0.2, 0.3])
 W_VALS = np.array([1.0, 2.0])

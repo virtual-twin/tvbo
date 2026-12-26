@@ -8,6 +8,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from tvbo.specify.elaboration.integration import declared_integration
+
 try:
     from tqdm import tqdm
 except ImportError:
@@ -119,8 +121,7 @@ def node_coupling(model, couplings) -> NodeCoupling:
     Raises:
         ValueError: A coupling's post-transform yields fewer rows than an input reads from it.
     """
-    from tvbo.generate.printing.template_helpers import get_coupling_terms
-    from tvbo.specify.elaboration.coupling import wiring
+    from tvbo.specify.elaboration.coupling import get_coupling_terms, wiring
 
     inputs = get_coupling_terms(model)[1]
     pairs: dict[str, list[tuple[int, int]]] = {}
@@ -161,20 +162,17 @@ def compute_delayed_input_signal(node, G, dt):
 def integration_step(integration):
     """One step of *integration*'s declared method, ``step(f, x, t, dt) -> x_next`` under the vector field ``f(x, t)``, each stage at its own time (`Integrator.stage_times`), evaluated from the method's intermediate and update expressions (`Integrator.enrich`), the scheme the code-generating backends render.
 
-    An undeclared method is the schema's default (`BaseAdapter.declared_integration`). The noise and stimulus terms of a scheme are zero here: the Python backend integrates no noise, and a stimulus reaches a model through its derivative function. Both the graph runner and a single node's `Dynamics.run` step by it.
+    An undeclared method is the schema's default (`declared_integration`). The noise and stimulus terms of a scheme are zero here: the Python backend integrates no noise, and a stimulus reaches a model through its derivative function. Both the graph runner and a single node's `Dynamics.run` step by it.
 
     Raises:
         ValueError: The method has no symbolic update expression, as an adaptive solver a backend supplies (Dopri5, VODE, Tsit5) has none.
     """
     from sympy import Symbol, lambdify
 
-    from tvbo.generate.backends.base import BaseAdapter
     from tvbo.specify.datamodel import Integrator
     from tvbo.specify.equations.expression import parse_eq
 
-    scheme = (
-        integration if integration is not None else Integrator(method=BaseAdapter.declared_integration(None, "method"))
-    ).enrich()
+    scheme = (integration if integration is not None else Integrator(method=declared_integration(None, "method"))).enrich()
     update = getattr(getattr(scheme, "update_expression", None), "equation", None)
     if getattr(update, "rhs", None) is None:
         raise ValueError(
@@ -221,7 +219,7 @@ def simulate_graph_dynamics_with_delay(G, T, dt, integration=None, start=0.0):
 
     The update is synchronous: every node's afferent input is computed from the states at the start of the step before any node advances, so no node reads a neighbour's state from within the step. The input is read by every stage of the step, which is ``coupling_evaluation: per_step``; ``per_stage`` is refused wherever it would integrate another system (`coupling_evaluation_in_effect`).
     """
-    from tvbo.generate.backends.base import coupling_evaluation_in_effect
+    from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
 
     if coupling_evaluation_in_effect(integration, G.number_of_nodes()) == "per_stage":
         raise NotImplementedError(

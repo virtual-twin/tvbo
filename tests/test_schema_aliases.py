@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from tvbo import Dynamics, Network, SimulationExperiment
-from tvbo.specify.datamodel.dialect import SCALAR_SHORTCUTS, SLOT_ALIASES
+from tvbo.specify.datamodel.dialect_tables import SCALAR_SHORTCUTS, SLOT_ALIASES
 
 _BASE = "id: 1\nlabel: t\ndynamics: {name: Generic2dOscillator}\n"
 

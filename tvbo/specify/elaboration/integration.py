@@ -42,10 +42,10 @@ def as_integrated(experiment, backend: str):
     """The elaborated *experiment* as *backend* integrates it, for a render and a run alike: its subnetworks lowered (`tvbo.specify.elaboration.multiscale.lower`) and, where the backend lists no `Stimuli`, its stimuli written into the models (`write_out_stimuli`); the same object where there is nothing to write.
 
     Raises:
-        NotImplementedError: What is left needs a capability the backend does not list (`refuse_unsupported`), or a run exploration one program would have to evaluate (`tvbo.run.cells.refuse_unexpanded_run_cells`).
+        NotImplementedError: What is left needs a capability the backend does not list (`refuse_unsupported`), or a run exploration one program would have to evaluate (`tvbo.specify.elaboration.exploration.refuse_unexpanded_run_cells`).
     """
-    from tvbo.run.cells import refuse_unexpanded_run_cells
     from tvbo.specify.datamodel import Backend
+    from tvbo.specify.elaboration.exploration import refuse_unexpanded_run_cells
     from tvbo.specify.elaboration.features import refuse_unsupported
     from tvbo.specify.elaboration.multiscale import lower
     from tvbo.specify.elaboration.stimuli import write_out_stimuli
@@ -57,3 +57,35 @@ def as_integrated(experiment, backend: str):
     refuse_unsupported(experiment, backend)
     refuse_unexpanded_run_cells(experiment)
     return experiment
+
+
+FIXED_STEP_METHODS = frozenset({"Euler", "Heun", "RungeKutta4thOrder", "Identity"})
+"""The canonical methods (:data:`INTEGRATION_METHODS`) that advance by the step the recipe declares rather than choosing their own. A backend whose solver interface adapts by default (DifferentialEquations.jl) has to be told the step and told not to adapt it, so every template that emits a solve call needs the distinction."""
+
+SINGLE_STAGE_METHODS = frozenset({"Euler", "Identity"})
+"""The canonical methods that evaluate the vector field once per step, so the coupling they see is the step's start whatever ``coupling_evaluation`` declares (`tvbo.specify.elaboration.coupling.coupling_evaluation_in_effect`)."""
+
+
+def is_fixed_step(method) -> bool:
+    """Whether *method* advances by a supplied step rather than choosing its own."""
+    return canonical_integration_method(method) in FIXED_STEP_METHODS
+
+
+def declared_integration(integration, slot: str):
+    """*integration*'s *slot*, or the schema's default for it (`Integrator`'s ``ifabsent``) where the slot, or the integration itself, is absent or ``None``.
+
+    The one source of integration defaults: a backend integrates exactly the window the recipe would serialise to, and an explicit ``None`` reads like a slot left out rather than failing on ``float(None)``.
+    """
+    from tvbo.specify.datamodel import Integrator
+
+    value = getattr(integration, slot, None)
+    return getattr(Integrator(), slot) if value is None else value
+
+
+def canonical_integration_method(method) -> str:
+    """*method* under its canonical name, :func:`integration_method`'s, or unchanged where tvbo does not know the spelling.
+
+    An unrecognised name is passed through rather than replaced: `Integrator.method` is an open vocabulary where the backend brings its own solver (``AutoTsit5``, ``TRBDF2``), and silently rewriting it would be worse than handing it on. An undeclared method is the schema's default (:func:`declared_integration`).
+    """
+    name = str(method or declared_integration(None, "method"))
+    return integration_method(name, strict=False) or name

@@ -22,13 +22,13 @@ from pydantic import model_validator
 
 from tvbo import _configure_jax_backend as _cfg_jax
 from tvbo.common.log import ensure_configured
-from tvbo.common.pytree import Bunch
 from tvbo.generate import templates
 from tvbo.specify.elaboration.connections import edge_label, network_couplings
 from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.methods._runtime import Copyable, YamlDocument, _dm
 from tvbo.specify.methods.network import NoDelays, drawing_from, realised_per_trial
-from tvbo.specify.records import as_list, keyed_items, traverse_metadata
+from tvbo.specify.pytree import Bunch, traverse_metadata
+from tvbo.specify.records import as_list, keyed_items
 from tvbo.specify.sources import cohort as _cohort
 from tvbo.specify.sources.matrix_io import _slot
 from tvbo.specify.sources.origin import constructing_as_written, current_source_file
@@ -109,7 +109,7 @@ def _reject_unnamed(kind: str, entries) -> None:
 
     Every shape the schema allows is read, and a shape it does not allow raises rather than passing — see :func:`tvbo.specify.records.keyed_items`.
     """
-    from tvbo.generate.printing.template_helpers import is_name
+    from tvbo.specify.records import is_name
 
     lines = []
     for key, entry in keyed_items(entries, kind):
@@ -152,14 +152,14 @@ def _reject_unnamed_members(experiment) -> None:
 
 
 def _refuse_written_names(experiment) -> None:
-    """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.run.results.io.container_name`).
+    """Refuse an observation or exploration of *experiment* whose name, its key or its ``name``, meets in the result container a name tvbo gives a meaning there or the name of another entry, each as the container spells it (`tvbo.specify.elaboration.outputs.container_name`).
 
-    An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.run.results.io.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.run.results.io.PART_NAMES` or `tvbo.run.results.io.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.
+    An observation is stored under its bare key at the top of a sweep's container and beside what tvbo writes under the integration, an exploration and an algorithm, so it may take no name of `tvbo.specify.elaboration.outputs.WRITTEN_NAMES` and no slot of the experiment. An exploration's name is only the first segment of its outputs (``<exploration>__results``) and a part of the timing record, whose forward run is the part ``integration``, and the container's tree reads its outputs as a group of that name, so it may take no name of `tvbo.specify.elaboration.outputs.PART_NAMES` or `tvbo.specify.elaboration.outputs.AXIS_NAMES` and no slot of the experiment. Two entries of one section, observations, explorations, algorithms, optimizations, inferences or continuations, spelled alike in the container (``x_mean`` and ``x__mean``) would write one variable, since each key leads the names of its outputs.
 
     Raises:
         ValueError: Naming the entries and the name they take.
     """
-    from tvbo.run.results.io import AXIS_NAMES, PART_NAMES, WRITTEN_NAMES, container_name
+    from tvbo.specify.elaboration.outputs import AXIS_NAMES, PART_NAMES, WRITTEN_NAMES, container_name
 
     slots = set(type(experiment).model_fields)
     who = getattr(experiment, "label", None) or getattr(experiment, "id", None)
@@ -340,11 +340,11 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def settle(self) -> None:
         """Give this experiment what it runs with, from what it declares; idempotent.
 
-        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.run.cells.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.run.cells.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
+        Every addressed name is held to being a name, no observation or exploration takes a name the result already uses (`_refuse_written_names`), each value an exploration axis lists as text that spells a number is read as one where the axis's slot is numeric (`tvbo.specify.elaboration.exploration.numbers_from_text`), and an exploration the backend evaluates in one program lists numbers only (`tvbo.specify.elaboration.exploration.refuse_whole_run_values`). ``model`` and ``dynamics.name`` mirror each other, since the schema field is a string and the object carries the model. The network, which the schema gives an experiment that declares none, as it does the integrator, is settled against the recipe's directory, and each of its couplings is filled from the function it names (`Coupling.fill_function`), whether by ``iri`` or by its key.
 
         What the record leaves implicit is left to `elaborate`, which states it in a new record that every render and run reads: the helper functions a curated observation model ships, a coupling's incoming states and default post-expression, the default network coupling, the integrator's update step from the ontology, and the checks of an optimization's observations, loss and fit controls.
         """
-        from tvbo.run.cells import numbers_from_text, refuse_whole_run_values
+        from tvbo.specify.elaboration.exploration import numbers_from_text, refuse_whole_run_values
 
         _reject_unnamed_members(self)
         _refuse_written_names(self)
@@ -528,7 +528,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def from_bids(
         cls, dataset: str | Path, simulation: str, subject: str | None = None, session: str | None = None
     ) -> SimulationExperiment:
-        """Load the experiment `sim-<simulation>` from a BIDS dataset in the layout of the revised BEP034, as its description states it for *subject* and *session* (`tvbo.share.bids.read_description`).
+        """Load the experiment `sim-<simulation>` from a BIDS dataset in the layout of the revised BEP034, as its description states it for *subject* and *session* (`tvbo.specify.sources.bids.read_description`).
 
         Args:
             dataset: The root of the dataset.
@@ -543,7 +543,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
             FileNotFoundError: The dataset has no such subject or session.
             ValueError: A session is named without its subject.
         """
-        from tvbo.share.bids import read_description
+        from tvbo.specify.sources.bids import read_description
         from tvbo.specify.sources.code_source import register_recipe_code_paths
 
         description = read_description(dataset, simulation, subject, session)
@@ -835,9 +835,10 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         str YAML string or filepath if written to file.
         """
         if format.lower() == "pyrates":
-            from tvbo.generate.backends.base import dynamics_library, run_seed
             from tvbo.generate.backends.pyrates.circuit import to_pyrates_yaml_string
+            from tvbo.specify.elaboration.nodes import dynamics_library
             from tvbo.specify.elaboration.stimuli import write_out_stimuli
+            from tvbo.specify.elaboration.values import run_seed
 
             experiment = write_out_stimuli(self.elaborate())
             return to_pyrates_yaml_string(
@@ -937,8 +938,8 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         return state
 
     def _node_parameter_arrays(self) -> dict[str, np.ndarray]:
-        """`tvbo.generate.backends.base.node_parameter_arrays` for this experiment's network and dynamics."""
-        from tvbo.generate.backends.base import node_parameter_arrays
+        """`tvbo.specify.elaboration.nodes.node_parameter_arrays` for this experiment's network and dynamics."""
+        from tvbo.specify.elaboration.nodes import node_parameter_arrays
 
         return node_parameter_arrays(self.network, self.dynamics)
 
@@ -1442,11 +1443,11 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def arguments_bound(self, results_root=None):
         """Hold, while the block runs, each bound argument's value (:meth:`bound_arguments`) as its ``value`` in place of its reference, which is restored after it.
 
-        The value is read through :func:`tvbo.run.analysis.analysis_io.argument_value`, against *results_root*, else the results of the study the experiment belongs to (:func:`tvbo.specify.sources.dataref.reference_results_root`), and what the experiment's references resolve against (:meth:`_reference_context`). A scalar is held as the Python literal it is, so the code rendered inside the block is the code the same literal renders; an array is staged in a file named by its content (:func:`tvbo.specify.sources.param_io.stage_array`), under ``$TVBO_CONSTANTS_DIR`` when it is set, as a kit rule sets it, else in the results directory's ``constants/``, and held as the module constant a generated module reads it into (:class:`tvbo.specify.sources.matrix_io.StagedArray`), which a kit stages in its ``constants/``. Refused, naming the argument: a source that does not exist, another run's or an analysis's output when no results directory is known, a value saved per subject when no subject is running, a scalar that is not finite, which no literal spells, and a source whose ``units`` differ from the argument's ``unit``, which is not converted. Nothing reshapes the value: an argument declares no shape, so an array whose ``sel`` leaves several values is carried whole.
+        The value is read through :func:`tvbo.specify.sources.arguments.argument_value`, against *results_root*, else the results of the study the experiment belongs to (:func:`tvbo.specify.sources.dataref.reference_results_root`), and what the experiment's references resolve against (:meth:`_reference_context`). A scalar is held as the Python literal it is, so the code rendered inside the block is the code the same literal renders; an array is staged in a file named by its content (:func:`tvbo.specify.sources.param_io.stage_array`), under ``$TVBO_CONSTANTS_DIR`` when it is set, as a kit rule sets it, else in the results directory's ``constants/``, and held as the module constant a generated module reads it into (:class:`tvbo.specify.sources.matrix_io.StagedArray`), which a kit stages in its ``constants/``. Refused, naming the argument: a source that does not exist, another run's or an analysis's output when no results directory is known, a value saved per subject when no subject is running, a scalar that is not finite, which no literal spells, and a source whose ``units`` differ from the argument's ``unit``, which is not converted. Nothing reshapes the value: an argument declares no shape, so an array whose ``sel`` leaves several values is carried whole.
 
         The values are held on the experiment itself, so two threads must not bind the same experiment at once.
         """
-        from tvbo.run.analysis.analysis_io import argument_value
+        from tvbo.specify.sources.arguments import argument_value
         from tvbo.specify.sources.dataref import reference_results_root
 
         bound = self.bound_arguments()
@@ -1676,7 +1677,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         format = self._backend(format)
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
-        from tvbo.generate.formats.registry import refuse_code_in_record
+        from tvbo.generate.formats import refuse_code_in_record
         from tvbo.run.runners import RUNNERS
         from tvbo.specify.datamodel import Backend
         from tvbo.specify.elaboration.integration import as_integrated
@@ -1721,9 +1722,9 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         """Build a BIDS-style filename prefix for this experiment.
 
         Returns:
-            A string of the form `ses-<id>_desc-<label>`, where the description is the dynamics label, else its name, else `"simulation"`, each value reduced to its alphanumeric characters as a BIDS entity value must be (`tvbo.share.bids.entity_value`).
+            A string of the form `ses-<id>_desc-<label>`, where the description is the dynamics label, else its name, else `"simulation"`, each value reduced to its alphanumeric characters as a BIDS entity value must be (`tvbo.specify.sources.bids.entity_value`).
         """
-        from tvbo.share.bids import entity_value
+        from tvbo.specify.sources.bids import entity_value
 
         desc = self.dynamics.label or self.dynamics.name or "simulation"
         return f"ses-{entity_value(self.id)}_desc-{entity_value(desc)}"
@@ -1775,9 +1776,9 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def get_result_stem(self):
         """BIDS result basename (no extension), generated with pybids ``build_path``.
 
-        Returns e.g. ``exp-<id>_model-<name>_result`` — the shared stem for this experiment's ``<stem>.h5`` data file and ``<stem>.yaml`` provenance sidecar, identical whether written by a local run or the HPC gather pass. The naming is driven by ``tvbo.share.bids.RESULT_PATTERNS`` (a pybids rule string), so it stays BIDS-compliant and customizable in one place.
+        Returns e.g. ``exp-<id>_model-<name>_result`` — the shared stem for this experiment's ``<stem>.h5`` data file and ``<stem>.yaml`` provenance sidecar, identical whether written by a local run or the HPC gather pass. The naming is driven by ``tvbo.specify.sources.bids.RESULT_PATTERNS`` (a pybids rule string), so it stays BIDS-compliant and customizable in one place.
         """
-        from tvbo.share.bids import build_result_path
+        from tvbo.specify.sources.bids import build_result_path
 
         path = build_result_path(self, extension=".h5")
         return os.path.splitext(path)[0] if path else "result"
@@ -2635,8 +2636,9 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         Returns:
             A `TimeSeries` whose time axis is the history window and whose data is the seeded initial state.
         """
-        from tvbo.generate.backends.base import node_initial_states, run_seed
         from tvbo.run.results.types import TimeSeries
+        from tvbo.specify.elaboration.nodes import node_initial_states
+        from tvbo.specify.elaboration.values import run_seed
 
         history = []
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
@@ -2667,7 +2669,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
     def render(self, format="yaml", **kwargs) -> str:
         """Unified entry point for rendering the experiment in any output format.
 
-        Renders the elaborated experiment (`elaborate`), so a format states what every backend runs and this experiment is left as it was. Dispatches via the :mod:`tvbo.generate.formats.registry`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
+        Renders the elaborated experiment (`elaborate`), so a format states what every backend runs and this experiment is left as it was. Dispatches via the :mod:`tvbo.generate.formats`.  All supported formats (YAML, openMINDS, markdown/PDF report, TVB, JAX, tvboptim, Julia, NeuroML/LEMS, …) are looked up by canonical key or alias.
 
         Parameters
         ----------
@@ -2818,7 +2820,7 @@ class SimulationExperimentMethods(Copyable, YamlDocument):
         if normalized_format not in ["markdown", "md", "pdf"]:
             raise ValueError("format must be one of: markdown, pdf")
 
-        md_template = templates.lookup.get_template(f"report/{template_name}.md.mako")
+        md_template = templates.lookup.get_template(f"{template_name}.md.mako")
         md_render = md_template.render(
             experiment=self.elaborate(),
             derivative_notation=derivative_notation,

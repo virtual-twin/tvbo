@@ -185,7 +185,8 @@ set_defaults!(nw, u0)
 
 ## ── Initial state ───────────────────────────────────────────────────────────
 <%
-from tvbo.generate.printing.template_helpers import sample_expression, collect_param_distributions
+from tvbo.generate.printing.template_helpers import sample_expression
+from tvbo.specify.elaboration.distributions import collect_param_distributions
 %>
 s = NWState(nw)
 % if needs_random:

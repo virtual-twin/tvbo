@@ -136,7 +136,7 @@ def _state_jacobian(model, continuation) -> dict | None:
     import sympy as sp
     from sympy.core.function import AppliedUndef
 
-    from tvbo.run.analysis.linear_response import jacobian_terms
+    from tvbo.specify.elaboration.linear_response import jacobian_terms
 
     branches = ContinuationAdapter.declared_branches(continuation)
     if not any(ContinuationAdapter.is_codim2(branch, continuation) for branch in branches):

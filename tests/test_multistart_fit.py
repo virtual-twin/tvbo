@@ -21,10 +21,10 @@ from tvboptim.optim.callbacks import MultiCallback, SavingLossCallback, SavingPa
 from tvboptim.optim.optax import OptaxOptimizer
 from tvboptim.types.parameter import BoundedParameter, Parameter
 
-from tvbo.common.pytree import Bunch
 from tvbo.generate.backends.tvboptim import callbacks
 from tvbo.generate.backends.tvboptim.fitting import fit_lanes, lane_state, select_lane, starts_result, uniform_starts
 from tvbo.run.results.types import ExperimentResult, ExplorationResult, OptimizationResult
+from tvbo.specify.pytree import Bunch
 
 _TARGET = jnp.asarray([1.0, -2.0, 0.5])
 

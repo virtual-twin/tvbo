@@ -25,7 +25,7 @@ tstops, \
 <%!
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.equations.expression import parse_eq, states_an_expression
-from tvbo.generate.backends.base import run_seed
+from tvbo.specify.elaboration.values import run_seed
 from tvbo.generate.backends.julia.model import (
     equation_rhs_text, initial_state_stream, julia_ode_package, make_renderer, needs_special_functions, symbol_names,
 )

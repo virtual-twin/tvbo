@@ -15,7 +15,9 @@ Output:
 - TVB-compatible Model class with Numba-accelerated dfun
 </%doc>
 <%
-from tvbo.generate.printing.template_helpers import coupling_array_rows, docstring_text, gathered_state_indices, get_coupling_terms, get_func_name
+from tvbo.specify.elaboration.coupling import coupling_array_rows, gathered_state_indices, get_coupling_terms
+from tvbo.generate.printing.template_helpers import docstring_text
+from tvbo.specify.records import get_func_name
 from tvbo.generate.backends.rateml.utils import (
     python_code, right_sides, has_boundaries,
     get_domain_str, get_boundary_str, get_range_str

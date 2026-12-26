@@ -4,7 +4,10 @@
 <%
 import numpy as np
 from tvbo.generate.printing.templater import time_dependent_equations
-from tvbo.generate.printing.template_helpers import coupling_array_rows, docstring_text, gathered_state_indices, get_func_name, is_local_coupling, referenced_parameters
+from tvbo.specify.elaboration.coupling import coupling_array_rows, gathered_state_indices, is_local_coupling
+from tvbo.generate.printing.template_helpers import docstring_text
+from tvbo.specify.records import get_func_name
+from tvbo.specify.equations.expression import referenced_parameters
 from tvbo.generate.backends.tvboptim.utils import get_mode_layout, get_recorded_variable_names, state_only_dependencies, state_only_derived_var_names
 if 'experiment' in context.keys():
     model = context['experiment'].dynamics

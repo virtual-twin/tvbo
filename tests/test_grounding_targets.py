@@ -12,12 +12,12 @@ import pytest
 from rdflib import Graph
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-import tvbo
+from tvbo.explore.ontology import ONTO_DIR
 
 pytestmark = pytest.mark.backend_core
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
-MERGED_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "tvbo.owl"
+MERGED_PATH = ONTO_DIR / "tvbo.owl"
 DECLARING_TYPES = {OWL.Class, SKOS.Concept, OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty}
 """The types that declare a term; ``owl:NamedIndividual`` alone is what OWLAPI gives an IRI it only sees used."""
 

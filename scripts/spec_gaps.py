@@ -2,7 +2,7 @@
 
 Usage: `python scripts/spec_gaps.py > spec-gaps.md`
 
-The slots are those of every class a `SimulationExperiment` reaches through its slot ranges and subclasses. A slot counts as read by a module when its name appears there as an attribute, a keyword argument or a word of a string that is not a docstring (a key, a regex, a message); in a Mako template, after a dot or in quotes. The test over-reports reads, since a common name such as `name` is read everywhere, and misses only a slot reached by iteration, so a slot no code names is one no backend or core module spells out. Each adapter module and template directory is one reader, grouped into a backend by its name (`BACKEND_OF` for the exceptions); the modules outside `tvbo/generate/backends/` and `tvbo/generate/backends/`, those in `CORE` and the scripts under `scripts/` are core. A slot core reads is available to every backend, so only a slot no core module reads can be one backend's alone.
+The slots are those of every class a `SimulationExperiment` reaches through its slot ranges and subclasses. A slot counts as read by a module when its name appears there as an attribute, a keyword argument or a word of a string that is not a docstring (a key, a regex, a message); in a Mako template, after a dot or in quotes. The test over-reports reads, since a common name such as `name` is read everywhere, and misses only a slot reached by iteration, so a slot no code names is one no backend or core module spells out. Each folder of `tvbo/generate/backends/` is one backend; every other module and the scripts under `scripts/` are core. A slot core reads is available to every backend, so only a slot no core module reads can be one backend's alone.
 """
 
 from __future__ import annotations
@@ -19,54 +19,19 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 PACKAGE = REPO / "tvbo"
 SCHEMA = REPO / "schema" / "tvbo_datamodel.yaml"
 ROOT_CLASS = "SimulationExperiment"
-SKIPPED = ("datamodel",)
-"""Generated code."""
-CORE = frozenset(
-    {
-        "adapters/base",
-        "adapters/bep034",
-        "adapters/bids",
-        "adapters/bsplot",
-        "adapters/bsplot_distributions",
-        "adapters/colormaps",
-        "adapters/fhir",
-        "adapters/figure_workflow",
-        "adapters/observation_sampling",
-        "adapters/openminds",
-        "templates/base",
-        "templates/bsplot",
-        "templates/report",
-        "templates/study",
-        "templates/workflow",
-    }
-)
-"""Readers under `tvbo/generate/backends/` and `tvbo/generate/backends/` that serve every backend: shared rendering, I/O standards, figures, reports and workflows."""
-BACKEND_OF = {
-    "autodiff": "jax",
-    "generic_python": "python",
-    "diffeq": "julia",
-    "julia_model": "julia",
-    "pyrates_bifurcation": "pyrates",
-}
-"""The backend of a reader whose name is not the backend's."""
+BACKENDS = PACKAGE / "generate" / "backends"
+"""One folder per backend; a module beside the folders serves every backend."""
 MAKO_NAMES = re.compile(r"\.([A-Za-z_]\w*)|['\"]([A-Za-z_]\w*)['\"]")
 WORDS = re.compile(r"[A-Za-z_]\w*")
 
 
 def reader_of(path: pathlib.Path) -> str | None:
     """The backend *path* reads for, `"core"`, or `None` for a file the report skips."""
-    if not path.is_relative_to(PACKAGE):
-        return "core"
-    relative = path.relative_to(PACKAGE).as_posix()
-    if relative.startswith(SKIPPED):
+    if path.is_relative_to(PACKAGE / "specify" / "datamodel"):
         return None
-    parts = relative.split("/")
-    if parts[0] not in ("adapters", "templates") or len(parts) == 2 and parts[0] == "templates":
+    if not path.is_relative_to(BACKENDS) or path.parent == BACKENDS:
         return "core"
-    stem = pathlib.Path(parts[1]).stem
-    if f"{parts[0]}/{stem}" in CORE:
-        return "core"
-    return BACKEND_OF.get(stem, stem)
+    return path.relative_to(BACKENDS).parts[0]
 
 
 def names_in(path: pathlib.Path) -> set[str]:

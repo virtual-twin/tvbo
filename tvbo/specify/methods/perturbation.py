@@ -57,7 +57,7 @@ class StimulusMethods(YamlDocument):
 
         `label` is free text, so it is not a name a backend can be handed as one. This turns it into an identifier once, for every backend and for the lookup that follows execution.
         """
-        from tvbo.generate.printing.template_helpers import safe_name
+        from tvbo.specify.records import safe_name
 
         return safe_name(getattr(self, "label", None), fallback="Stimulus")
 

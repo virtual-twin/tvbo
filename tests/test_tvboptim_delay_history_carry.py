@@ -12,7 +12,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
+
+from tvbo.generate.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 
@@ -33,9 +34,9 @@ CARRY_CALL = "state = _carry_delay_history("
 def _template_namespace() -> dict:
     """``_carry_delay_history``, ``_refill_history`` and their registry, and the CompactDelayedCoupling, each rendered from its template def as the experiment template emits it."""
     namespace = {"jax": jax, "jnp": jnp, "eqx": eqx, "Bunch": Bunch, "DelayedCoupling": DelayedCoupling}
-    carry = Template(filename="tvbo-tvboptim-delay-carry.py.mako")
+    carry = lookup.get_template("tvbo-tvboptim-delay-carry.py.mako")
     exec(compile(carry.get_def("render_delay_history_carry").render(), "<delay_history_carry>", "exec"), namespace)
-    compact = Template(filename="tvbo-tvboptim-compact-coupling.py.mako")
+    compact = lookup.get_template("tvbo-tvboptim-compact-coupling.py.mako")
     exec(compile(compact.get_def("render_compact_delayed_coupling").render(), "<compact_coupling>", "exec"), namespace)
     return namespace
 

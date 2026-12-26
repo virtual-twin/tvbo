@@ -219,13 +219,13 @@ def _runs(sources: list, iri: str | None, what: str, spec: Path) -> list[_Run]:
 
 
 def _verify(runs: list[_Run], spec: Path) -> None:
-    """Refuse *runs* whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.run.provenance.experiment_digest`), an analysis's by whether its container is still declared and by the digest of its declaration the container's sidecar holds (:func:`tvbo.share.study_manifest.container_problems`).
+    """Refuse *runs* whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.run.provenance.experiment_digest`), an analysis's by whether its container is still declared and by the digest of its declaration the container's sidecar holds (:func:`tvbo.run.study_manifest.container_problems`).
 
     Raises:
         ValueError: A run's document declares something else now, or an experiment's record holds no digest of what it ran.
     """
     from tvbo.run.provenance import experiment_digest
-    from tvbo.share.study_manifest import container_problems
+    from tvbo.run.study_manifest import container_problems
     from tvbo.specify.sources.dataref import iri_scope
 
     documents: dict[Path, Any] = {}

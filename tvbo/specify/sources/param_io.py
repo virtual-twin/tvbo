@@ -389,10 +389,10 @@ def _reference_context(context: Any, ref: Any, where: str) -> dict:
 def _argument_values(producer: Any, context: Any, where: str) -> dict:
     """The producer's arguments as plain kwargs, entity references resolved.
 
-    A `network.*` value is resolved against the context, as a pipeline step's is. A `used:` reference is read as an analysis's argument is (:func:`tvbo.run.analysis.analysis_io.argument_value`), against what :func:`_reference_context` gives, and handed over as the labelled array it resolves to, so the producer pairs its entries with nodes by label; its labels key the call with its values (:func:`_hashable`). Everything else is a literal. An argument whose reference cannot be read is refused, naming the producer and the argument.
+    A `network.*` value is resolved against the context, as a pipeline step's is. A `used:` reference is read as an analysis's argument is (:func:`tvbo.specify.sources.arguments.argument_value`), against what :func:`_reference_context` gives, and handed over as the labelled array it resolves to, so the producer pairs its entries with nodes by label; its labels key the call with its values (:func:`_hashable`). Everything else is a literal. An argument whose reference cannot be read is refused, naming the producer and the argument.
     """
-    from tvbo.run.analysis.analysis_io import argument_value
     from tvbo.specify.records import keyed_items
+    from tvbo.specify.sources.arguments import argument_value
 
     out = {}
     for k, a in keyed_items(_slot(producer, "arguments", None), "arguments"):

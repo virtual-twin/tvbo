@@ -242,7 +242,7 @@ def flatten_reservoir(
 def _macro_weights(net: dict):
     """The macro structural connectivity, with every weight transform the network declares applied.
 
-    Applied by `Network` itself, which runs a declared `transforms:` entry through `tvbo.generate.printing.transforms`, so a transform means here exactly what it means on every backend however it is written — ``weight / max(weight)``, a masked reduction, or a callable. The network read here holds the weights alone, so it keeps the weight transforms alone: one the recipe declares on another layer has no layer to rewrite here.
+    Applied by `Network` itself, which runs a declared `transforms:` entry through `tvbo.specify.elaboration.transforms`, so a transform means here exactly what it means on every backend however it is written — ``weight / max(weight)``, a masked reduction, or a callable. The network read here holds the weights alone, so it keeps the weight transforms alone: one the recipe declares on another layer has no layer to rewrite here.
     """
     from tvbo.specify.datamodel import Network
     from tvbo.specify.methods.network.generators import catalog

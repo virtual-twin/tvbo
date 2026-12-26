@@ -24,7 +24,9 @@ def _schema() -> dict:
 
     import tvbo
 
-    return json.loads((pathlib.Path(tvbo.__file__).parent / "datamodel" / "tvbo_datamodel.schema.json").read_text())
+    return json.loads(
+        (pathlib.Path(tvbo.__file__).parent / "specify" / "datamodel" / "tvbo_datamodel.schema.json").read_text()
+    )
 
 
 SHEET = {

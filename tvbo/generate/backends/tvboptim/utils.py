@@ -12,10 +12,8 @@ Import these in template blocks to avoid code duplication.
 
 Usage in templates:
     <%
-    from tvbo.generate.backends.tvboptim.utils import (
-        safe_name, as_list, is_network_observation,
-        parse_loss_function, get_observation_refs
-    )
+    from tvbo.generate.backends.tvboptim.utils import safe_name, is_network_observation, parse_loss_function, get_observation_refs
+    from tvbo.specify.records import as_list
     %>
 """
 
@@ -29,21 +27,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tvbo.generate.formats.registry import StartKind
-from tvbo.generate.printing.template_helpers import (  # noqa: F401  re-exported for the mako templates
-    array_literal,
-    distribution_family,
-    initial_state_distribution,
-    parse_list_elements,
-    referenced,
-    renders_equation,
-    resolve_distribution,
-    samples_over_time,
-)
-from tvbo.generate.printing.template_helpers import safe_name as _base_safe_name
-from tvbo.generate.printing.templater import canonical_observation_ref, model_names
+from tvbo.generate.printing.template_helpers import array_literal, renders_equation
+from tvbo.generate.printing.templater import canonical_observation_ref
 from tvbo.specify.elaboration.connections import edge_label
-from tvbo.specify.elaboration.coupling import bind, is_list_expression, wiring
+from tvbo.specify.elaboration.coupling import bind, is_list_expression, parse_list_elements, wiring
 from tvbo.specify.elaboration.dims import (
     EDGE_DIMS,
     PositionalPairing,
@@ -53,12 +40,17 @@ from tvbo.specify.elaboration.dims import (
     expression_dims,
     text_arguments,
 )
+from tvbo.specify.elaboration.distributions import (
+    samples_over_time,
+)
 from tvbo.specify.elaboration.elaborate import network_writers
+from tvbo.specify.elaboration.exploration import _INITIAL_CONDITIONS_SCOPE, _NETWORK_SCOPE
 from tvbo.specify.elaboration.noise import NOISE_SCOPE, noise_processes
-from tvbo.specify.elaboration.values import is_array_valued
-from tvbo.specify.equations.expression import parse_eq, states_an_expression
+from tvbo.specify.elaboration.starts import StartKind
+from tvbo.specify.equations.expression import parse_eq, referenced, states_an_expression
 from tvbo.specify.equations.text import mathematical_values, sympify
 from tvbo.specify.records import as_list, keyed_items
+from tvbo.specify.records import safe_name as _base_safe_name
 
 # Basic Helpers
 
@@ -172,38 +164,6 @@ def has_host_pipeline(observations: Any) -> bool:
         for _name, obs in keyed_items(observations, "observations")
         for stage in (getattr(obs, "pipeline", None) or [])
     )
-
-
-def active_stimulus_events(experiment: Any) -> list:
-    """Return the events this experiment integrates as time-domain external inputs.
-
-    Selects stimulus/continuous/discrete events from ``experiment.events``, excluding any event that a ``fisher`` analysis observation names as its ``target``: that event is metadata for the linear-response computation (stimulated variable, node mask, swept amplitude) and is never integrated in time, so it must not emit an ExternalInput class.
-    Raises ``ValueError`` when an active event's name cannot spell the ``<name>Input`` class the stimulus template emits for it, which would otherwise land as a syntax error in the generated module rather than as a message about the recipe.
-    """
-    items = keyed_items(getattr(experiment, "events", None), "events")
-
-    def _is_input(ev):
-        et = str(getattr(ev, "event_type", "stimulus") or "stimulus").lower()
-        return ("stimul" in et) or (et in ("continuous", "discrete"))
-
-    targets = set()
-    for _name, obs in keyed_items(getattr(experiment, "observations", None), "observations"):
-        an = getattr(obs, "analysis", None)
-        if an is not None and str(getattr(an, "type", "") or "") == "fisher":
-            t = getattr(an, "target", None)
-            if t:
-                targets.add(str(t))
-
-    active = [ev for k, ev in items if _is_input(ev) and str(k) not in targets]
-
-    for ev in active:
-        cn = str(ev.name) + "Input"
-        if not cn.isidentifier():
-            raise ValueError(
-                f"stimulus event {str(ev.name)!r} emits input class {cn!r}, which is not a "
-                f"Python identifier. Name the event so that '<name>Input' is one."
-            )
-    return active
 
 
 def is_data_driven_event(event: Any) -> bool:
@@ -391,7 +351,7 @@ def _draw_code(start: Any, random_seed: int) -> tuple[str, bool, int]:
     """The JAX source that draws one parameter start, whether it follows the run's seed, and its rank; raises where the declaration does not say what to draw (`start_draw`) or a shape a draw cannot fill (`_start_shape`). A draw per trial folds the module's ``_trial`` index into its key through ``_trial_key``."""
     import zlib
 
-    from tvbo.generate.backends.base import start_draw
+    from tvbo.specify.elaboration.starts import start_draw
 
     parameter = start.parameter
     family, spec = start_draw(start, random_seed)
@@ -429,8 +389,8 @@ def _owner_parameter_starts(
 
     *declared* is every parameter of the owner by name. A draw resolves through `_draw_code`; an equation is parsed against the owner's parameters, resolved after everything it reads, and rendered to JAX in the order it is written. A literal it reads is the constant `create_network` gives that parameter, so one whose value on the network comes from elsewhere (`value_elsewhere`) is refused.
     """
-    from tvbo.generate.backends.base import value_elsewhere
     from tvbo.generate.printing.code import render_expression
+    from tvbo.specify.elaboration.starts import value_elsewhere
     from tvbo.specify.equations.expression import parse_eq
 
     by_name = {start.name: start for start in starts}
@@ -527,11 +487,11 @@ def resolve_parameter_starts(
 ) -> list[dict[str, Any]]:
     """The parameter starts a tvboptim module computes when it builds the network, one group per owner, or a refusal naming the declaration it cannot honour.
 
-    A start is a parameter of the experiment's dynamics or of one of its couplings that declares a distribution sampled over space, drawn per node or per connection, or an equation, evaluated once from the other parameters of the same owner (`tvbo.generate.backends.base.parameter_starts`); a draw at every step (`per_step`) is the stochastic input the dfun and stimulus templates draw, and is left to them. Each group carries the function the module emits for its owner (``function``) and the name `create_network` binds its result to (``variable``), the literal parameters its equations read (``inputs``), its starts in evaluation order (``starts``: ``name``, ``kind``, ``code``, ``seeded``, ``trial``, ``rank``, ``reads``), whether any start follows the run's seed (``seeded``) or is drawn again for each trial of an ensemble (``trial``), whether a draw is keyed by the run's seed (``run_key``) or fills the network's edges (``edges``), and for a coupling the coupling inputs it serves (``inputs_served``, from *coupling_inputs*). A coupling start is grouped under its coupling's key in *couplings*, the couplings the template integrates, whatever alias the network declares that coupling under.
+    A start is a parameter of the experiment's dynamics or of one of its couplings that declares a distribution sampled over space, drawn per node or per connection, or an equation, evaluated once from the other parameters of the same owner (`tvbo.specify.elaboration.starts.parameter_starts`); a draw at every step (`per_step`) is the stochastic input the dfun and stimulus templates draw, and is left to them. Each group carries the function the module emits for its owner (``function``) and the name `create_network` binds its result to (``variable``), the literal parameters its equations read (``inputs``), its starts in evaluation order (``starts``: ``name``, ``kind``, ``code``, ``seeded``, ``trial``, ``rank``, ``reads``), whether any start follows the run's seed (``seeded``) or is drawn again for each trial of an ensemble (``trial``), whether a draw is keyed by the run's seed (``run_key``) or fills the network's edges (``edges``), and for a coupling the coupling inputs it serves (``inputs_served``, from *coupling_inputs*). A coupling start is grouped under its coupling's key in *couplings*, the couplings the template integrates, whatever alias the network declares that coupling under.
 
-    Refused, by name: a start on a dynamics the module does not integrate, a parameter whose value something else declares as well (`tvbo.generate.backends.base.refuse_second_definition`), a distribution that does not say what to draw or a shape a draw cannot fill (`_draw_code`), and an equation that reads a symbol that is not a parameter of its owner, a parameter with no literal value or one whose value comes from elsewhere, or itself through other equations (`_owner_parameter_starts`).
+    Refused, by name: a start on a dynamics the module does not integrate, a parameter whose value something else declares as well (`tvbo.specify.elaboration.starts.refuse_second_definition`), a distribution that does not say what to draw or a shape a draw cannot fill (`_draw_code`), and an equation that reads a symbol that is not a parameter of its owner, a parameter with no literal value or one whose value comes from elsewhere, or itself through other equations (`_owner_parameter_starts`).
     """
-    from tvbo.generate.backends.base import parameter_starts, refuse_second_definition
+    from tvbo.specify.elaboration.starts import parameter_starts, refuse_second_definition
 
     model = getattr(experiment, "dynamics", None)
     owners = {("dynamics", str(getattr(model, "name", None) or "dynamics")): model}
@@ -1346,93 +1306,6 @@ def coupling_input_channels(model, all_couplings) -> dict[str, int]:
     return channels
 
 
-def get_node_state_overrides(
-    network: Any, n_nodes: int, state_names: list[str], default_initial_state: list[float]
-) -> dict[str, list[float]]:
-    """Scan network.nodes for per-node initial state overrides.
-
-    When nodes define ``state: {theta: {value: 0.8}}`` in the YAML, build per-node arrays for state variables that differ across nodes. Entry ``k`` is the ``k``-th declared node's, the connectome matrices' row order (`Network.node_index_map`), whatever ``id`` the node carries.
-
-    Args:
-        network: Network object with .nodes list
-        n_nodes: number of nodes
-        state_names: ordered list of state variable names
-        default_initial_state: default initial value per state variable
-
-    Returns:
-        dict of sv_name -> list of per-node values (length n_nodes)
-    """
-    if not network or not getattr(network, "nodes", None):
-        return {}
-
-    nodes = list(network.nodes) if not isinstance(network.nodes, list) else network.nodes
-    if len(nodes) != n_nodes:
-        return {}
-
-    overrides = {}
-    for i, sv_name in enumerate(state_names):
-        default = default_initial_state[i]
-        arr = [default] * n_nodes
-        has_override = False
-        for row, node in enumerate(nodes):
-            node_state = getattr(node, "state", None)
-            if node_state and sv_name in node_state:
-                sv_obj = node_state[sv_name]
-                val = float(sv_obj.value) if hasattr(sv_obj, "value") else float(sv_obj)
-                arr[row] = val
-                has_override = True
-        if has_override:
-            overrides[sv_name] = arr
-
-    return overrides
-
-
-def get_node_param_overrides(network: Any, n_nodes: int, dyn_param_defaults: dict[str, float]) -> dict[str, list[float]]:
-    """Scan network.nodes for per-node parameter overrides.
-
-    When nodes define parameters that differ from the dynamics defaults, build per-node arrays. Only parameters that differ on at least one node are returned. Entry ``k`` is the ``k``-th declared node's, the connectome matrices' row order (`Network.node_index_map`), whatever ``id`` the node carries. A parameter whose value is a vector (`is_array_valued`), such as the ``orientation`` `from_tvb` stores, holds no per-node scalar and is skipped.
-
-    Args:
-        network: Network object with .nodes list
-        n_nodes: number of nodes
-        dyn_param_defaults: dict of param_name -> scalar default from dynamics
-
-    Returns:
-        dict of param_name -> list of per-node values (length n_nodes)
-    """
-    if not network or not getattr(network, "nodes", None):
-        return {}
-
-    nodes = list(network.nodes) if not isinstance(network.nodes, list) else network.nodes
-    if len(nodes) != n_nodes:
-        return {}
-
-    # Collect per-node values for every scalar parameter defined on any node
-    node_params = {}  # param_name -> {row: value}
-    for row, node in enumerate(nodes):
-        if not getattr(node, "parameters", None):
-            continue
-        params = node.parameters
-        if hasattr(params, "values"):
-            params = params.values()
-        for p in params:
-            if p.value is not None and not is_array_valued(p.value):
-                node_params.setdefault(str(p.name), {})[row] = float(p.value)
-
-    # Build per-node arrays using dynamics defaults as base
-    overrides = {}
-    for pname, node_vals in node_params.items():
-        base = dyn_param_defaults.get(pname, 1.0)
-        arr = [base] * n_nodes
-        for row, val in node_vals.items():
-            arr[row] = val
-        # Only include if at least one node differs from default
-        if any(v != base for v in arr):
-            overrides[pname] = arr
-
-    return overrides
-
-
 def _callable_wants(ref, argument: str, source_dir=None) -> bool:
     """Whether the transform callable *ref* points at declares *argument* by name.
 
@@ -1485,8 +1358,8 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
     import numpy as np
 
     from tvbo.generate.printing.code import render_expression
-    from tvbo.generate.printing.transforms import edge_symbols, emit_env
     from tvbo.specify.elaboration.connections import edge_label, transform_target
+    from tvbo.specify.elaboration.transforms import edge_symbols, emit_env
 
     _source_dir = getattr(network, "_source_dir", None)
     node_vectors = getattr(network, "node_parameter_vectors", {}) or {}
@@ -3986,7 +3859,7 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
 
     The operating-point settle steps at ``settle_dt``, capped by the experiment's own integration step: a settle step is in MODEL time units, so a fixed one is right for only one time unit — 0.1 is a tenth of a millisecond for a millisecond model and a hundred milliseconds for a second-based one, well past the stability boundary of a 10 ms inhibitory time constant. The recipe already states a step that integrates this model stably, so never exceeding it is the metadata-driven bound.
     """
-    from tvbo.run.analysis.linear_response import (
+    from tvbo.specify.elaboration.linear_response import (
         constraint_expr,
         linear_response_context,
         observable_terms,
@@ -5263,233 +5136,6 @@ def refuse_misbound_arguments(experiment: Any) -> None:
 # Parameter Parsing
 
 
-def get_domain_bounds(param_name: str, model: Any, all_couplings: dict) -> tuple[float | None, float | None]:
-    """Lookup domain bounds from model.parameters or coupling.parameters.
-
-    Returns (lo, hi) tuple, where None means unbounded.
-    """
-
-    def extract_bounds(param):
-        """Read `(lo, hi)` domain bounds from a parameter as floats.
-
-        Args:
-            param: A schema parameter whose optional `domain` carries `lo`/`hi`.
-
-        Returns:
-            A `(lo, hi)` tuple of floats; either is `None` when unset or when the bound is not numeric.
-        """
-        domain = getattr(param, "domain", None)
-        if not domain:
-            return (None, None)
-        bounds = []
-        for attr in ("lo", "hi"):
-            value = getattr(domain, attr, None)
-            try:
-                bounds.append(float(value) if value is not None else None)
-            except (TypeError, ValueError):
-                bounds.append(None)
-        return (bounds[0], bounds[1])
-
-    # Check dynamics parameters
-    if model and hasattr(model, "parameters") and param_name in model.parameters:
-        lo, hi = extract_bounds(model.parameters[param_name])
-        if lo is not None or hi is not None:
-            return (lo, hi)
-
-    # Check coupling parameters
-    for cobj in all_couplings.values():
-        if hasattr(cobj, "parameters") and cobj.parameters and param_name in cobj.parameters:
-            return extract_bounds(cobj.parameters[param_name])
-
-    return (None, None)
-
-
-def parse_free_param(fp: Any, coupling_keys: set[str], model: Any = None, all_couplings: dict = None) -> dict | None:
-    """Parse a free_parameter entry.
-
-    Handles: str, dotted notation, stringified dict, dict, and Parameter objects.
-
-    Returns dict with: name, heterogeneous (None where the entry writes none), shape, coupling_key, dynamics_key, lower_bound, upper_bound
-    """
-    all_couplings = all_couplings or {}
-    result = None
-    source_key = None
-    is_coupling = False
-
-    # FreeParameter wrapper object: has .parameter (dotted ref), .heterogeneous, .shape, .domain
-    if hasattr(fp, "parameter") and getattr(fp, "parameter", None):
-        ref = str(fp.parameter)
-        if "." in ref:
-            prefix, param_name = ref.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        else:
-            param_name = ref
-        result = {
-            "name": param_name,
-            "heterogeneous": getattr(fp, "heterogeneous", None),
-            "shape": str(fp.shape) if getattr(fp, "shape", None) else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        domain = getattr(fp, "domain", None)
-        if domain:
-            lo = getattr(domain, "lo", None)
-            hi = getattr(domain, "hi", None)
-            if lo is not None:
-                try:
-                    result["lower_bound"] = float(lo)
-                except (TypeError, ValueError):
-                    pass
-            if hi is not None:
-                try:
-                    result["upper_bound"] = float(hi)
-                except (TypeError, ValueError):
-                    pass
-        # Optional optimizer start value (overrides the referenced Parameter's value), so the descent can begin from a declared point without mutating the base config.
-        iv = getattr(fp, "initial_value", None)
-        if iv is not None:
-            iv = getattr(iv, "value", iv)
-            try:
-                result["initial_value"] = float(iv)
-            except (TypeError, ValueError):
-                pass
-
-    elif isinstance(fp, str):
-        stripped = fp.strip()
-
-        # Check for stringified dict
-        if stripped.startswith("{") and stripped.endswith("}"):
-            try:
-                parsed = ast.literal_eval(stripped)
-                if isinstance(parsed, dict) and "name" in parsed:
-                    param_name = str(parsed["name"])
-                    if "." in param_name:
-                        prefix, param_name = param_name.rsplit(".", 1)
-                        is_coupling = prefix in coupling_keys
-                        source_key = prefix
-                    result = {
-                        "name": param_name,
-                        "heterogeneous": parsed.get("heterogeneous"),
-                        "shape": parsed.get("shape"),
-                        "coupling_key": source_key if is_coupling else None,
-                        "dynamics_key": source_key if not is_coupling and source_key else None,
-                    }
-            except (ValueError, SyntaxError):
-                pass
-
-        if result is None:
-            # Check for dotted notation
-            if "." in stripped:
-                prefix, param_name = stripped.rsplit(".", 1)
-                is_coupling = prefix in coupling_keys
-                source_key = prefix
-                result = {
-                    "name": param_name,
-                    "heterogeneous": None,
-                    "shape": None,
-                    "coupling_key": source_key if is_coupling else None,
-                    "dynamics_key": source_key if not is_coupling else None,
-                }
-            else:
-                result = {
-                    "name": fp,
-                    "heterogeneous": None,
-                    "shape": None,
-                    "coupling_key": None,
-                    "dynamics_key": None,
-                }
-
-    elif isinstance(fp, dict) and "name" in fp:
-        param_name = str(fp["name"])
-        if "." in param_name:
-            prefix, param_name = param_name.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        result = {
-            "name": param_name,
-            "heterogeneous": fp.get("heterogeneous"),
-            "shape": str(fp["shape"]) if fp.get("shape") else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        # Check for domain in dict
-        domain = fp.get("domain", {})
-        if isinstance(domain, dict):
-            if "lo" in domain:
-                try:
-                    result["lower_bound"] = float(domain["lo"])
-                except (TypeError, ValueError):
-                    pass
-            if "hi" in domain:
-                try:
-                    result["upper_bound"] = float(domain["hi"])
-                except (TypeError, ValueError):
-                    pass
-
-    elif not isinstance(fp, (str, dict)):
-        # Parameter object
-        param_name = str(getattr(fp, "name", ""))
-        if "." in param_name:
-            prefix, param_name = param_name.rsplit(".", 1)
-            is_coupling = prefix in coupling_keys
-            source_key = prefix
-        result = {
-            "name": param_name,
-            "heterogeneous": bool(getattr(fp, "heterogeneous", False)),
-            "shape": str(fp.shape) if getattr(fp, "shape", None) else None,
-            "coupling_key": source_key if is_coupling else None,
-            "dynamics_key": source_key if not is_coupling and source_key else None,
-        }
-        # Check domain on Parameter object
-        domain = getattr(fp, "domain", None)
-        if domain:
-            lo = getattr(domain, "lo", None)
-            hi = getattr(domain, "hi", None)
-            if lo is not None:
-                try:
-                    result["lower_bound"] = float(lo)
-                except (TypeError, ValueError):
-                    pass
-            if hi is not None:
-                try:
-                    result["upper_bound"] = float(hi)
-                except (TypeError, ValueError):
-                    pass
-
-    if result is None:
-        return None
-
-    # Set defaults
-    result.setdefault("coupling_key", None)
-    result.setdefault("dynamics_key", None)
-
-    # Lookup bounds from model if not specified
-    if "lower_bound" not in result or "upper_bound" not in result:
-        if model or all_couplings:
-            model_lo, model_hi = get_domain_bounds(result["name"], model, all_couplings)
-            if "lower_bound" not in result and model_lo is not None:
-                result["lower_bound"] = model_lo
-            if "upper_bound" not in result and model_hi is not None:
-                result["upper_bound"] = model_hi
-
-    result.setdefault("lower_bound", None)
-    result.setdefault("upper_bound", None)
-    result.setdefault("shape", None)
-
-    # Auto-detect coupling parameters
-    if result.get("coupling_key") is None and model and all_couplings:
-        param_name = result["name"]
-        is_dynamics = hasattr(model, "parameters") and param_name in model.parameters
-        if not is_dynamics:
-            for ck, cobj in all_couplings.items():
-                if hasattr(cobj, "parameters") and cobj.parameters and param_name in cobj.parameters:
-                    result["coupling_key"] = ck
-                    break
-
-    return result
-
-
 # Exploration Parsing
 
 
@@ -5868,7 +5514,6 @@ def edge_const(label: str) -> str:
 # `network.`-scoped exploration axes sweep a live leaf of the backend graph, so every cell sees its own value without a Network or graph rebuild. Each entry below names the graph leaf carrying an attribute; adding a sweepable edge attribute is one entry here plus a graph leaf that holds it.
 _NETWORK_EDGE_GRAPH_LEAVES = {"weight": "weights", "length": "lengths", "delay": "delays"}
 _NETWORK_SCALAR_GRAPH_LEAVES = {"conduction_speed": "speed"}
-_NETWORK_SCOPE = "network."
 _RANDOM_SEED_SCOPE = "execution.random_seed"
 # Leaves holding one value per edge. tvboptim rejects a graph shape change after prepare(), so a scalar swept onto one of these is written across the existing edges rather than replacing the matrix.
 _NETWORK_MATRIX_GRAPH_LEAVES = frozenset({"weights", "lengths", "delays"})
@@ -5963,9 +5608,6 @@ def axis_keypath(ax: Any) -> str:
     return f"dynamics.{name}"
 
 
-_INITIAL_CONDITIONS_SCOPE = "initial_conditions."
-
-
 def initial_conditions_axis_sv(ref: Any) -> str | None:
     """State variable swept by an ``initial_conditions.``-scoped axis, else None.
 
@@ -6023,33 +5665,6 @@ def parameter_keypath(ref: Any, *, couplings: Any = (), coupling_key: Any = None
     if text == _RANDOM_SEED_SCOPE:
         return "dynamics._noise_seed"
     return f"dynamics.{leaf}"
-
-
-def axis_scope(ref: Any, *, couplings: Any = (), external: Any = (), model: Any = None) -> tuple[str | None, str | None, str]:
-    """The scope an exploration axis's dotted *ref* binds in, as ``(scope, key, leaf)``: the one reading of an axis's path that the axis classifier of a rendered sweep and a pin of the axis (:func:`tvbo.run.cells.pin_scope`) share, so a kit pins every axis a swept grid sweeps.
-
-    The reserved prefixes ``noise.``, ``network.`` and ``initial_conditions.`` are the scopes of that name, *leaf* the rest of the path; ``<prefix>.<leaf>`` is a ``coupling`` where *prefix* is one of *couplings*, an ``external`` input where it is one of the event names *external*, ``execution`` where it is ``execution``, and the ``dynamics`` where *model* answers to it (:func:`tvbo.generate.printing.templater.model_names`), *key* the prefix; a bare name is a parameter of the ``dynamics``, *key* ``None``. A prefix that names none of them has the scope ``None``.
-    """
-    text = str(ref)
-    for scope, prefix in (
-        ("noise", NOISE_SCOPE),
-        ("network", _NETWORK_SCOPE),
-        ("initial_conditions", _INITIAL_CONDITIONS_SCOPE),
-    ):
-        if text.startswith(prefix):
-            return scope, None, text[len(prefix) :]
-    if "." not in text:
-        return "dynamics", None, text
-    prefix, leaf = text.rsplit(".", 1)
-    if prefix in (couplings or ()):
-        return "coupling", prefix, leaf
-    if prefix in (external or ()):
-        return "external", prefix, leaf
-    if prefix == "execution":
-        return "execution", prefix, leaf
-    if model is not None and prefix.lower() in model_names(model):
-        return "dynamics", prefix, leaf
-    return None, prefix, leaf
 
 
 def _network_const_refs(experiment: Any, observer_params: bool = False) -> list:

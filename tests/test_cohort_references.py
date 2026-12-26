@@ -20,7 +20,7 @@ pytest.importorskip("jax")
 
 from tvbo import Network  # noqa: E402
 from tvbo.run.analysis import analysis_io
-from tvbo.share.study_manifest import _analysis_fingerprint  # noqa: E402
+from tvbo.run.study_manifest import _analysis_fingerprint  # noqa: E402
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset  # noqa: E402
 from tvbo.specify.sources import cohort, dataref  # noqa: E402
 from tvbo.specify.sources.matrix_io import read_matrix  # noqa: E402
@@ -273,7 +273,7 @@ def test_verify_names_an_analysis_whose_cohort_the_spec_no_longer_declares(root,
     """A cohort renamed after its container was written is one problem ``verify`` reports for that analysis, not a traceback."""
     from types import SimpleNamespace
 
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     results = tmp_path / "results"
     analyses = _analyses()[:1]

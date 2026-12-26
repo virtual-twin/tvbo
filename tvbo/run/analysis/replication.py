@@ -2,7 +2,7 @@
 
 A replication study states its findings as *pairs*: a number the paper published beside the number this study reproduced. Every study emits them under one analysis name, in one schema, so a consumer joins on numbers and never parses prose or per-study naming.
 
-A study declares its targets under ``SimulationStudy.targets`` and tvbo writes the pairs from them (:mod:`tvbo.report.checks.targets`); a study module may still build a list of row mappings and hand them to :func:`pairs_payload`, whose return value is the analysis container payload. :func:`conforms` reports what a written container is missing, so a migration can be measured rather than assumed.
+A study declares its targets under ``SimulationStudy.targets`` and tvbo writes the pairs from them (:mod:`tvbo.run.analysis.targets`); a study module may still build a list of row mappings and hand them to :func:`pairs_payload`, whose return value is the analysis container payload. :func:`conforms` reports what a written container is missing, so a migration can be measured rather than assumed.
 """
 
 from __future__ import annotations

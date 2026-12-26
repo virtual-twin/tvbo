@@ -22,7 +22,7 @@ stochastic = (experiment.run_noise if 'experiment' in context.keys() else integr
 is_delayed = experiment.horizon > 1 if 'experiment' in context.keys() else integration.delayed
 jaxcode_obj = lambda obj: model.render_equation(obj, format='jax')
 
-from tvbo.generate.printing.template_helpers import referenced_parameters
+from tvbo.specify.equations.expression import referenced_parameters
 read_parameters = [str(name) for name in referenced_parameters(model)]
 
 # Identify output derived vars that depend on dfun arguments (must compute in integrate)
@@ -68,7 +68,7 @@ boundaries = [(sv.domain.lo, sv.domain.hi) for sv in model.state_variables.value
 get_lower_bound = lambda sv: float(sv.domain.lo) if _clamp_enforced(sv) and sv.domain.lo is not None else float('-inf')
 get_upper_bound = lambda sv: float(sv.domain.hi) if _clamp_enforced(sv) and sv.domain.hi is not None else float('inf')
 # The model's events act on the stepped state, after the clip, through _apply_model_events.
-from tvbo.generate.backends.base import post_step_resets
+from tvbo.specify.elaboration.events import post_step_resets
 model_resets = post_step_resets(model, "jax")
 %>
 
@@ -93,7 +93,7 @@ def integrate(state, weights, dt, params_integrate, delay_indices, external_inpu
     ${'=' * len(integration.method) + '='*len(" Integration")}
     """
 <%
-    from tvbo.generate.printing.template_helpers import referenced
+    from tvbo.specify.equations.expression import referenced
     _scheme = "\n".join(
         [str(integration.update_expression.equation.rhs)]
         + [str(s.equation.rhs) for s in integration.intermediate_expressions.values()]
@@ -218,7 +218,7 @@ ${textwrap.indent(capture(dfun.coupling, model).strip(), '    ')}
 ## Return for scan: carry, result
 % if is_delayed:
     <%
-    from tvbo.generate.printing.template_helpers import gathered_state_indices
+    from tvbo.specify.elaboration.coupling import gathered_state_indices
     cvar_list = gathered_state_indices(model, coupling)
     %>
     %if len(cvar_list) > 0:

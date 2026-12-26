@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo.common.pytree import Bunch
 from tvbo.run.results.types import AlgorithmResult, ExperimentResult
 from tvbo.specify.datamodel import Algorithm, AlgorithmStage, Parameter, SimulationExperiment, StateSelection
+from tvbo.specify.pytree import Bunch
 
 _EXP = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 _SEL_TOKENS = ("_sel_better", "restore_best", "selected_iteration", "_sel_in", "_stage_selection")

@@ -25,11 +25,13 @@ from matplotlib import colormaps
 from matplotlib.animation import FuncAnimation
 
 import tvbo.run.results.xarray_pytrees  # noqa: F401 – registers xr types as JAX pytrees
-from tvbo.common.pytree import Bunch, Pytree, format_pytree_as_string
-from tvbo.run.results.io import RESULT_SECTIONS, container_name, write_container
+from tvbo.run.results.io import write_container
 from tvbo.run.results.units import experiment_units
 from tvbo.specify.datamodel import Network
 from tvbo.specify.elaboration.dims import NODE, NODE_AXES, pair_dims
+from tvbo.specify.elaboration.optimization import HISTORY_TRACKS
+from tvbo.specify.elaboration.outputs import RESULT_SECTIONS, container_name, placeholder_dims
+from tvbo.specify.pytree import Bunch, Pytree, format_pytree_as_string
 from tvbo.specify.records import as_list, keyed_items
 
 logger = logging.getLogger(__name__)
@@ -173,11 +175,6 @@ def declared_observation_coords(source) -> dict:
 
 _PLACEHOLDER_AXIS = re.compile(r"_d\d+$")
 """A placeholder axis name, ``<name>_d<i>`` (:func:`placeholder_dims`), which the container gives an axis no declaration names."""
-
-
-def placeholder_dims(name: str, n: int) -> tuple[str, ...]:
-    """The placeholder axis names of *n* axes of *name* that no declaration names, ``<name>_d<i>``, as :data:`_PLACEHOLDER_AXIS` recognises them."""
-    return tuple(f"{name}_d{i}" for i in range(n))
 
 
 def _axis_labels(dims, shape, times=None, variables=None, nodes=None) -> dict:
@@ -414,11 +411,12 @@ def cells_to_grid(cells: xr.DataArray, axes) -> xr.DataArray:
 def stimulus_waveforms(experiment) -> dict:
     """``{name: expression in t}`` for every stimulus of *experiment* that is one signal in time.
 
-    The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.generate.backends.tvboptim.utils.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, a condition-triggered (``continuous``/``discrete``) event fires on the state and a data-driven one (``dataLocation``) is already a file, so both are left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
+    The candidates are the events the run integrates as time-domain inputs (:func:`~tvbo.specify.elaboration.stimuli.active_stimulus_events`), so the target of a ``fisher`` analysis, which is never integrated, is not among them. Of those, a condition-triggered (``continuous``/``discrete``) event fires on the state and a data-driven one (``dataLocation``) is already a file, so both are left out. Each remaining equation has its scalar parameters substituted, and one that still keeps a symbol other than ``t`` (an unset or per-node parameter) has no single signal in ``t`` and is left out too. The waveform is the event's shape before its per-node ``weights``. :func:`stimulus_signals` writes exactly these, and the experiment report shows the same set as display equations.
     """
     from sympy import Symbol
 
-    from tvbo.generate.backends.tvboptim.utils import active_stimulus_events, is_data_driven_event
+    from tvbo.generate.backends.tvboptim.utils import is_data_driven_event
+    from tvbo.specify.elaboration.stimuli import active_stimulus_events
     from tvbo.specify.equations.expression import parse_eq
 
     t = Symbol("t")
@@ -956,7 +954,8 @@ def _on_grid(mask, grid):
 
 def _timed_on_one_machine(paths: list[str], datasets: list) -> None:
     """Refuse, naming both, shards of one gather whose timing records name different machine classes (:func:`tvbo.run.analysis.analysis_io.one_machine`): a shard's record is not concatenated, so the gather keeps the first shard's, which would stand for a sweep timed on two."""
-    from tvbo.run.analysis.analysis_io import machine_of, one_machine
+    from tvbo.run.analysis.analysis_io import one_machine
+    from tvbo.specify.sources.dataref import machine_of
 
     one_machine(
         f"gathering {os.path.dirname(paths[0])!r}",
@@ -996,7 +995,7 @@ def write_dataset_description(out_dir, experiment) -> list:
 
     ``tvbo study init`` writes this for a scaffolded study; a run or a gather given ``-o`` somewhere else still needs its results directory to declare what it is, so a reader of the bare directory knows what they have.
     """
-    from tvbo.share.bids import DatasetDescription
+    from tvbo.specify.sources.bids import DatasetDescription
 
     dd = os.path.join(out_dir, "dataset_description.json")
     if os.path.exists(dd):
@@ -1411,10 +1410,6 @@ class SimulationResult:
         shape_str = f"{tuple(shape.shape)}" if shape is not None else "empty"
         obs_str = f", {n_obs} observations" if n_obs > 0 else ""
         return f"SimulationResult{shape_str}{obs_str}"
-
-
-HISTORY_TRACKS = ("stage", "wall_time")
-"""The tracks an algorithm's history holds of its own beside the quantities it tracks: ``wall_time``, the wall-clock seconds of each record, and ``stage``, the stage of each record under ``history: all_stages`` (:meth:`AlgorithmResult.join_stages`). No tracked quantity takes one of these names (:func:`tvbo.specify.elaboration.optimization.refuse_reserved_tracks`), and the convergence summary leaves them out."""
 
 
 def _first_finite_record(records) -> int:
@@ -3523,7 +3518,7 @@ def tvb_monitor_results(simulator, result, settle: float, start_step: int) -> li
 
     Its axes take the simulator's own labels where the monitor returned that many (`trajectory`): `GlobalAverage` collapses the regions to one signal, a projection monitor reports sensors rather than regions, and `AfferentCoupling` reports the coupled variables rather than all of them.
     """
-    from tvbo.generate.backends.base import on_the_measurement_clock
+    from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
 
     dt = float(simulator.integrator.dt)
     recorded = []

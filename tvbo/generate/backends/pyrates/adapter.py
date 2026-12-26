@@ -18,13 +18,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from tvbo.generate.backends.base import (
-    BaseAdapter,
-    coupling_evaluation_in_effect,
-    dense_matrix,
-    node_parameter_arrays,
-)
-from tvbo.generate.backends.neuroml.smallscale.lowering import node_dynamics_name
+from tvbo.generate.backends.base import BaseAdapter
 
 # Single source of truth (forward map + derived reverse) lives in tvbo/generate/backends/pyrates/circuit.py; re-imported here and used by the model template so the rename mapping is defined exactly once. See PYRATES_REPL there.
 from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
@@ -39,10 +33,12 @@ from tvbo.generate.backends.pyrates.circuit import (  # noqa: F401
     network_operator,
     sent_openings,
 )
-from tvbo.generate.printing.code import inline_functions
 from tvbo.generate.printing.templater import time_dependent_equations
-from tvbo.specify.elaboration.connections import connections_delayed, network_couplings
-from tvbo.specify.equations.expression import function_bodies, parse_eq
+from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, network_couplings
+from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect
+from tvbo.specify.elaboration.integration import declared_integration
+from tvbo.specify.elaboration.nodes import node_dynamics_name, node_parameter_arrays
+from tvbo.specify.equations.expression import function_bodies, inline_functions, parse_eq
 from tvbo.specify.methods.network import _holds_tract
 from tvbo.specify.records import as_list
 
@@ -354,7 +350,7 @@ class PyRatesAdapter(BaseAdapter):
         adaptive = solver == "scipy"
         scheme = exp.integration
         if scheme is None or solver is not None:
-            evaluation = self.declared_integration(scheme, "coupling_evaluation")
+            evaluation = declared_integration(scheme, "coupling_evaluation")
             scheme = Integrator(method=solver or window["method"], coupling_evaluation=evaluation)
         scheme.enrich()
         stages = [0.0] if adaptive else [0.0, *scheme.stage_times().values()]
@@ -531,7 +527,7 @@ class PyRatesAdapter(BaseAdapter):
         tuple
             ``(param_grid, param_map, axes)``
         """
-        from tvbo.common.pytree import Bunch
+        from tvbo.specify.pytree import Bunch
 
         dynamics_dict = self.build_dynamics_dict()
         nmap = self._pyrates_node_map()

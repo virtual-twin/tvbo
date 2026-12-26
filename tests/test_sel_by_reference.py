@@ -228,7 +228,7 @@ def test_a_gathered_cell_is_read_at_the_referenced_label_as_at_a_written_one(gat
 
 
 def test_the_transform_takes_the_selected_label_as_after_a_written_one(gathered):
-    from tvbo.report.figures.bsplot import TRANSFORMS
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
     TRANSFORMS["peak_normalised_test"] = lambda da: da / da.max()
     try:

@@ -31,3 +31,18 @@ def gpu_model() -> str | None:
     except (RuntimeError, AssertionError):
         return None
     return ", ".join(sorted({device.device_kind for device in devices if device.platform != "cpu"})) or None
+
+
+def usable_cpu_count() -> int:
+    """Cores this process may actually run on, which is not always the machine's core count.
+
+    A container or Slurm cpuset gives the process a subset of the host's CPUs, and sizing work by the host count there oversubscribes the allocation. Prefers the affinity-aware counts and degrades to :func:`os.cpu_count`, then 1.
+    """
+    for probe in (getattr(os, "process_cpu_count", None), lambda: len(os.sched_getaffinity(0)), os.cpu_count):
+        try:
+            n = probe() if probe is not None else None
+        except (AttributeError, OSError, NotImplementedError):
+            n = None
+        if n:
+            return int(n)
+    return 1

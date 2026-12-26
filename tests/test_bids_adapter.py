@@ -1,4 +1,4 @@
-"""``tvbo.share.bids.get_unique_entity_values``, public API with a page in the reference, reads each value an entity takes in a BIDS layout once."""
+"""``tvbo.specify.sources.bids.get_unique_entity_values``, public API with a page in the reference, reads each value an entity takes in a BIDS layout once."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import pytest
 from bids import BIDSLayout
 
-from tvbo.share.bids import get_unique_entity_values
+from tvbo.specify.sources.bids import get_unique_entity_values
 
 pytestmark = pytest.mark.backend_core
 

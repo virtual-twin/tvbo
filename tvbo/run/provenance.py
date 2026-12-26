@@ -45,7 +45,7 @@ def prov_label(produced_by: str) -> str:
 
     Built from the producer's own IRI scope, so a record set and the ``DataRef`` that reaches the same container agree on which thing produced it. ``tvbo:exp/<study>/exp-3`` gives ``exp3``; ``tvbo:ana/<study>/fcGradient`` gives ``anafcGradient``.
     """
-    from tvbo.share.bids import entity_value
+    from tvbo.specify.sources.bids import entity_value
     from tvbo.specify.sources.dataref import iri_scope
 
     kind, _study, name = iri_scope(produced_by)
@@ -132,8 +132,8 @@ def _code_directories(plan: Path, root: Path) -> set[Path]:
 
 
 def plan_revision(plan: Path, root: Path) -> str | None:
-    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.report.checks.study.referenced_files`) or in the study's code (:func:`_code_directories`), caches and hidden files aside. ``None`` for a plan git does not hold, one it ignores included."""
-    from tvbo.report.checks.study import is_authored, referenced_files
+    """The version of the document *plan* a run of the study at *root* follows, as ``Activity.plan_revision`` states it: what the kit it is in says (:data:`REVISION_FILE`), else the commit its repository is at, with ``-dirty`` where git reports a change in the plan, in a file it names (:func:`tvbo.specify.sources.code_source.referenced_files`) or in the study's code (:func:`_code_directories`), caches and hidden files aside. ``None`` for a plan git does not hold, one it ignores included."""
+    from tvbo.specify.sources.code_source import is_authored, referenced_files
 
     plan, root = Path(plan).resolve(), Path(root).resolve()
     stated = next((folder / REVISION_FILE for folder in plan.parents if (folder / REVISION_FILE).is_file()), None)
@@ -564,9 +564,9 @@ def provenance_rdf(study_root: Path | str):
     from rdflib.namespace import PROV, RDF, RDFS, XSD
 
     from tvbo.explore.database import encoded_iri
-    from tvbo.share.bids import OWN_DATASET, bids_uri
     from tvbo.specify.datamodel.dialect import expand_curie, schema_namespaces
     from tvbo.specify.records import as_list
+    from tvbo.specify.sources.bids import OWN_DATASET, bids_uri
 
     graph = Graph(bind_namespaces="core")
     namespaces = schema_namespaces()

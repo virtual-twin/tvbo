@@ -39,7 +39,7 @@ Is this code specific to generated output syntax?
 | `safe_name()` for template variable escaping | `tvbo/generate/printing/template_helpers.py` |
 | JAX code printer | `tvbo/generate/printing/code.py` |
 | Dynamics model template | `tvbo/generate/backends/tvboptim/tvbo-tvboptim-dfun.py.mako` |
-| `Bunch` | `tvbo/common/pytree.py` |
+| `Bunch` | `tvbo/specify/pytree.py` |
 
 ## Code Style Principles
 

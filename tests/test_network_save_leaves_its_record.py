@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from tvbo import Network
-from tvbo.common.pytree import Bunch
 from tvbo.run.results.types import AlgorithmResult, ExperimentResult
 from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.pytree import Bunch
 
 W = np.array([[0.0, 0.5, 0.25], [0.5, 0.0, 0.75], [0.25, 0.75, 0.0]])
 L = np.array([[0.0, 10.0, 20.0], [10.0, 0.0, 30.0], [20.0, 30.0, 0.0]])

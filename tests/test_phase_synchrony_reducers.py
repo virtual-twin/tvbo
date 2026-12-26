@@ -9,7 +9,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
+
+from tvbo.generate.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("TVBO_STREAMING_REDUCERS") == "0", reason="streaming reducers disabled (TVBO_STREAMING_REDUCERS=0)"
 )
 
-OBS_TEMPLATE = Template(filename="tvbo-tvboptim-observation.py.mako")
+OBS_TEMPLATE = lookup.get_template("tvbo-tvboptim-observation.py.mako")
 RECIPES = {"PhaseLockingValue": "phase_locking_value", "PhaseLagIndex": "phase_lag_index"}
 
 

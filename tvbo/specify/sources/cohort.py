@@ -11,9 +11,11 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+import numpy as np
+
 from tvbo.explore.database import stem_entities
-from tvbo.run.analysis.analysis_io import _slot
 from tvbo.specify.records import as_list, keyed_items, normalize_params
+from tvbo.specify.sources.arguments import _slot
 from tvbo.specify.sources.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.specify.sources.participants_table import TABLE_SUFFIXES, read_table, table_column
 
@@ -293,11 +295,11 @@ def phenotype_measure(path, measure: str) -> tuple[list[str], list[float]]:
 def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     """The members a cohort's ``rule`` admits (``CohortRule``): the candidates whose value of the rule's measure falls in the group it names.
 
-    The candidates are the members of the cohort ``of`` names, else the subjects the dataset lists, else the table's subjects, and the members come in their order. A candidate without a row or with a value that is not finite is counted and refused, or under ``missing: exclude`` left out before any group is formed. The groups are those of :func:`tvbo.run.analysis.statistics.group_index` over the remaining values, counted from 1 for the lowest: ``equal_width`` cuts the range from their smallest to their largest into bins closed below and open above, the last closed on both sides; ``equal_count`` cuts their ascending order, equal values in the candidates' order, into runs whose sizes differ by at most one, the longer runs first. *chain* holds the cohorts whose rules led here, so a rule that leads back to one of them raises. No message names a subject or a value.
+    The candidates are the members of the cohort ``of`` names, else the subjects the dataset lists, else the table's subjects, and the members come in their order. A candidate without a row or with a value that is not finite is counted and refused, or under ``missing: exclude`` left out before any group is formed. The groups are those of :func:`tvbo.specify.sources.cohort.group_index` over the remaining values, counted from 1 for the lowest: ``equal_width`` cuts the range from their smallest to their largest into bins closed below and open above, the last closed on both sides; ``equal_count`` cuts their ascending order, equal values in the candidates' order, into runs whose sizes differ by at most one, the longer runs first. *chain* holds the cohorts whose rules led here, so a rule that leads back to one of them raises. No message names a subject or a value.
     """
     import numpy as np
 
-    from tvbo.run.analysis.statistics import GROUPINGS, group_index
+    from tvbo.specify.sources.cohort import GROUPINGS, group_index
 
     cid, rule, owner = str(_slot(cohort, "cohort_id")), _slot(cohort, "rule"), _slot(dataset, "dataset_id")
     measure, grouping = str(_slot(rule, "measure")), str(_slot(rule, "grouping"))
@@ -514,12 +516,12 @@ def _column_labels(net, spellings: set) -> list[str] | None:
 def network_array(net, output: str, name: str):
     """*output* of the network *net* as a labelled ``DataArray``, as the network delivers it; *name* is how an error names the network.
 
-    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on the axes the parameter's ``dims`` name, or on placeholder axes (:func:`~tvbo.run.results.types.placeholder_dims`) where it names none; one the companion does not hold, and one held on another number of axes than ``dims`` names, are refused, naming where the parameter declares it.
+    An edge layer comes back on ``(node_i, node_j)`` with the transforms the network declares on it applied, a per-node quantity on ``node``, and ``positions`` on ``node`` and ``coordinate`` (``x``, ``y``, ``z``). ``nodes.<name>`` names a per-node quantity, never an edge layer of that name. Each carries the network's own node labels, so whatever consumes the array aligns by name; a layer that routes to another network carries that network's labels on ``node_j``, as the layer's ``dimension_labels`` state them. A network array, the array a network parameter of that name declares by its ``measure`` (:func:`~tvbo.specify.sources.matrix_io.declared_arrays`), runs over no nodes and comes back as stored, on the axes the parameter's ``dims`` name, or on placeholder axes (:func:`~tvbo.specify.elaboration.outputs.placeholder_dims`) where it names none; one the companion does not hold, and one held on another number of axes than ``dims`` names, are refused, naming where the parameter declares it.
     """
     import numpy as np
     import xarray as xr
 
-    from tvbo.run.results.types import placeholder_dims
+    from tvbo.specify.elaboration.outputs import placeholder_dims
     from tvbo.specify.sources.matrix_io import declared_arrays
     from tvbo.specify.sources.param_io import _NODE_MEASURES, resolve_network_node
 
@@ -684,3 +686,24 @@ def read_cohort(ref, datasets, *, subject=None, session=None, source_dir=None):
     return xr.concat(parts, dim=SUBJECT_DIM, coords="minimal", compat="override", join="exact").assign_coords(
         {SUBJECT_DIM: members}
     )
+
+
+GROUPINGS = ("equal_width", "equal_count")
+"""How units are cut into groups: bins of equal width over the grouping variable's range, or runs of equal size along its order."""
+
+
+def group_index(values, n_groups: int, grouping: str = "equal_width") -> np.ndarray:
+    """The group, ``0 .. n_groups - 1``, of each entry of the finite 1-D *values*.
+
+    ``equal_width`` cuts the range from the smallest to the largest value into *n_groups* bins of equal width, each closed below and open above and the last closed on both sides; a bin no value falls in stays empty. ``equal_count`` orders the values, ties in order of appearance, and cuts that order into *n_groups* consecutive runs whose sizes differ by at most one, the longer runs first, as :func:`numpy.array_split` does; equal values can then land in neighbouring groups.
+    """
+    values = np.asarray(values, dtype=float)
+    if grouping == "equal_width":
+        edges = np.linspace(values.min(), values.max(), n_groups + 1)
+        return np.clip(np.digitize(values, edges[1:-1], right=False), 0, n_groups - 1)
+    if grouping == "equal_count":
+        index = np.empty(values.size, dtype=int)
+        for k, members in enumerate(np.array_split(np.argsort(values, kind="stable"), n_groups)):
+            index[members] = k
+        return index
+    raise ValueError(f"grouping must be one of {GROUPINGS}, got {grouping!r}.")

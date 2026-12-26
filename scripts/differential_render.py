@@ -58,7 +58,7 @@ def _network(lengths: bool) -> dict:
 
 
 def _experiment_formats() -> list[str]:
-    from tvbo.generate.formats import registry
+    from tvbo.generate import formats as registry
 
     return sorted(f.key for f in registry.list_formats() if f.renderer is not None and f.key not in SKIPPED_FORMATS)
 

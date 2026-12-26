@@ -29,7 +29,7 @@ import sympy as sp
 
 def _coupling_split(model):
     """``(network, local)``: the model's coupling-input names, split by whether the input is local (non-network, `is_local_coupling`)."""
-    from tvbo.generate.printing.template_helpers import get_coupling_terms
+    from tvbo.specify.elaboration.coupling import get_coupling_terms
 
     _, network, local = get_coupling_terms(model)
     return network, local
@@ -42,8 +42,7 @@ def _coupling_source(model) -> str:
         ValueError: The model has network inputs and transmits no state: it flags none of several states ``coupling_variable``.
         NotImplementedError: The model transmits several states into several network inputs, which its default coupling feeds one row each (`tvbo.specify.elaboration.coupling.wiring`), and the linear response reads one source state for every input.
     """
-    from tvbo.generate.printing.template_helpers import coupling_array_rows
-    from tvbo.specify.elaboration.coupling import transmitted_states
+    from tvbo.specify.elaboration.coupling import coupling_array_rows, transmitted_states
 
     transmitted = transmitted_states(model)
     network = _coupling_split(model)[0]
@@ -90,8 +89,8 @@ def _dfun_symbols(model, inline_functions=False):
     rhs = _parsed(model, "state-equations")
     f = _unfolded(model, {v: rhs[v] for v in svs})
     if inline_functions:
-        from tvbo.generate.printing.code import inline_functions as inline
         from tvbo.specify.equations.expression import function_bodies
+        from tvbo.specify.equations.expression import inline_functions as inline
 
         bodies = function_bodies(model)
         f = {v: inline(expr, bodies) for v, expr in f.items()} if bodies else f

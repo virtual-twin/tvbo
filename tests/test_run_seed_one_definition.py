@@ -41,7 +41,7 @@ def _experiment(execution=None):
 
 @pytest.mark.parametrize("execution", [{"random_seed": 11}, None], ids=["declared", "undeclared"])
 def test_the_tvboptim_render_keys_its_run_with_run_seed(execution):
-    from tvbo.generate.backends.base import run_seed
+    from tvbo.specify.elaboration.values import run_seed
 
     experiment = _experiment(execution)
     assert set(KEY.findall(experiment.render_code("tvboptim"))) == {str(run_seed(experiment))}

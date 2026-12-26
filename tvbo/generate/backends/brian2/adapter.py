@@ -18,26 +18,21 @@ Anything outside this set (non-Poisson spike sources, constant-current inputs, a
 
 from __future__ import annotations
 
-from tvbo.generate.backends.base import (
-    BaseAdapter,
-    affect_assignments,
-    dynamics_library,
-    pure_resets,
-    refuse_state_distribution,
-    unapplied_event_reason,
-)
+from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.neuroml.smallscale.lowering import (
     EVENT_SOURCE_TYPES,
     POISSON_INPUT_TYPES,
     classify_node_role,
-    group_nodes_by_dynamics,
     nml_type,
     safe_id,
     shift_onset,
 )
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.connections import edge_param
+from tvbo.specify.elaboration.events import affect_assignments, pure_resets, unapplied_event_reason
+from tvbo.specify.elaboration.nodes import dynamics_library, group_nodes_by_dynamics
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigma
+from tvbo.specify.elaboration.starts import refuse_state_distribution
 from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.records import keyed_items, normalize_params
 from tvbo.specify.units import time_unit_factor
@@ -587,7 +582,8 @@ class Brian2Adapter(BaseAdapter):
         import numpy as np
         from brian2 import ms
 
-        from tvbo.run.results.types import Bunch, ExperimentResult, ExplorationResult, SimulationResult
+        from tvbo.run.results.types import ExperimentResult, ExplorationResult, SimulationResult
+        from tvbo.specify.pytree import Bunch
 
         ramp = model["ramp"]
         step, settle = model["measured_ms"], model["transient_ms"]

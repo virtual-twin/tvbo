@@ -26,6 +26,8 @@ from typing import Any
 
 from tvbo.specify.records import as_list, is_int, keyed_items
 from tvbo.specify.sources import dataref as _dref
+from tvbo.specify.sources.arguments import _padded, _plain, _resolved, _slot, argument_value
+from tvbo.specify.sources.dataref import machine_of, one_class
 
 logger = logging.getLogger("tvbo.run")
 
@@ -54,16 +56,6 @@ __all__ = [
 ]
 
 
-def _slot(obj: Any, name: str, default: Any = None) -> Any:
-    """Attribute or mapping item ``name``, tolerating both object and dict spellings."""
-    if obj is None:
-        return default
-    if isinstance(obj, Mapping):
-        return obj.get(name, default)
-    value = getattr(obj, name, default)
-    return default if value is None else value
-
-
 def analysis_name(analysis) -> str:
     """The analysis's declared name — its container key and its identity in a ``used:``."""
     name = _slot(analysis, "name")
@@ -89,8 +81,8 @@ def argument_refs(arg) -> list:
 
 
 def analysis_refs(analysis, targets=None) -> list:
-    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.report.checks.targets.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
-    from tvbo.report.checks.targets import quantity_readings
+    """Every DataRef the analysis reads, its arguments' (:func:`argument_refs`) in argument order, each reading a target quantity among *targets*, the study's ``targets:``, followed by the reference that quantity's published side reads (:func:`tvbo.run.analysis.targets.quantity_readings`), then those labelling its table's axes (``TableIndex.labels``), each followed by those a ``sel`` of it reads its labels from (:func:`tvbo.specify.sources.dataref.with_label_references`): what its dependencies, its cohorts, the networks it reads and its provenance are taken from."""
+    from tvbo.run.analysis.targets import quantity_readings
 
     labels = [ref for _, _, by in _table_indexes(_slot(analysis, "table")) if (ref := _slot(by, "labels")) is not None]
     refs = [ref for _, arg in _arg_items(_slot(analysis, "arguments")) for ref in argument_refs(arg)]
@@ -361,11 +353,11 @@ def foreign_files(analysis) -> list[str]:
 
 
 def source_digests(analysis, source_dir=None, sha256: str | None = None, targets=None) -> dict:
-    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.report.checks.targets.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
+    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.run.analysis.targets.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
-    from tvbo.report.checks.targets import published_quantity
-    from tvbo.share.study_manifest import _analysis_fingerprint
+    from tvbo.run.analysis.targets import published_quantity
+    from tvbo.run.study_manifest import _analysis_fingerprint
 
     table = _slot(analysis, "table")
     out = network_digests(analysis, source_dir, targets)
@@ -400,7 +392,7 @@ def _table_indexes(table):
 
 
 def convert_table(analysis, source_dir=None, sha256: str | None = None, refs: dict | None = None):
-    """The arrays an analysis's ``table`` declares, read from its file by the importer its ``format`` names, or its suffix names (:mod:`tvbo.generate.formats.registry`); *sha256* is the file's checksum when the caller has taken it already. A dim whose ``index`` gives ``labels`` takes the labels the reference carries (:func:`_index_labels`), read against *refs*, the context its arguments are read against (:func:`reference_context`), that of *source_dir* alone where none is given.
+    """The arrays an analysis's ``table`` declares, read from its file by the importer its ``format`` names, or its suffix names (:mod:`tvbo.generate.formats`); *sha256* is the file's checksum when the caller has taken it already. A dim whose ``index`` gives ``labels`` takes the labels the reference carries (:func:`_index_labels`), read against *refs*, the context its arguments are read against (:func:`reference_context`), that of *source_dir* alone where none is given.
 
     Refused, naming the analysis: a file whose checksum differs from a ``digest`` the table declares.
     """
@@ -852,23 +844,6 @@ BY_POSITION = "by_position_on"
 """The attribute :func:`_padded_cells` gives the labels of an axis it lays out by position, naming the dim (``<axis>_index``) they lie along, by which :func:`_on_own_labels` puts a cell back on its labels."""
 
 
-def _padded(objs: list, dims: list, points: list[tuple], where: str) -> list:
-    """*objs*, labelled arrays or datasets each laid out at its entry of *points*, its values on *dims*, with every axis none of them carries a coordinate for padded at its end to the longest it is in any of them, NaN filling the gap and an integer or boolean variable that is padded becoming floating point.
-
-    Any labelled axis keeps its coordinate, for the caller to join by label. An axis some of them carry a coordinate for and others do not is refused, naming the entries that do not, since their values could be matched neither by label nor by position.
-    """
-    for d in dict.fromkeys(d for o in objs for d in o.dims):
-        missing = [point for o, point in zip(objs, points, strict=True) if d in o.dims and d not in o.coords]
-        if missing and any(d in o.coords for o in objs):
-            entries = "; ".join(", ".join(f"{k}={v}" for k, v in zip(dims, point, strict=True)) for point in missing)
-            raise ValueError(
-                f"{where}: {d!r} carries a coordinate on some entries and not on those at {entries}, so their values could be matched neither by label nor by position."
-            )
-    bare = {d for o in objs for d in o.dims if not any(d in p.coords for p in objs)}
-    longest = {d: max(o.sizes.get(d, 0) for o in objs) for d in bare}
-    return [_pad_end(o, {d: longest[d] - o.sizes[d] for d in bare if o.sizes.get(d, longest[d]) < longest[d]}) for o in objs]
-
-
 def _padded_cells(cells: list, dims: list, points: list[tuple], where: str) -> tuple:
     """``(padded, extents, machines)``: *cells*, datasets that are the results of one computation at different settings, padded as :func:`_padded` pads them once the records of their own padding are taken off, what each held before, those records included (:func:`tvbo.run.results.types.cell_extents`), and the machine each one's timing record names where they name more than one class, taken off the record (:func:`tvbo.specify.sources.dataref.machines_apart`), for the grid they are joined into to record (:func:`tvbo.run.results.types.recorded_extents`, :func:`tvbo.specify.sources.dataref.with_cell_machines`), so a result computed per cell from timings of different machines is not attributed to the first cell's.
 
@@ -910,18 +885,6 @@ def _on_own_labels(cell):
         cell = cell.isel({index: ~np.isnan(cell[labels].values)}).swap_dims({index: labels})
         del cell[labels].attrs[BY_POSITION]
     return cell
-
-
-def _pad_end(obj, short: dict):
-    """*obj* padded with NaN at the end of each axis in *short* by its count, an integer or boolean variable on one of them becoming floating point."""
-    if not short:
-        return obj
-
-    def floats(v):
-        return v.astype(float) if v.dtype.kind in "biu" and set(v.dims) & set(short) else v
-
-    obj = obj.map(floats) if hasattr(obj, "data_vars") else floats(obj)
-    return obj.pad({d: (0, n) for d, n in short.items()})
 
 
 def _labelled(value):
@@ -1982,114 +1945,6 @@ def _renderer(analysis):
     return renderer
 
 
-def argument_value(arg, where: str, cells=(), skipped=(), **refs):
-    """One declared argument's value: its literal ``value`` as written, the labelled array its ``used:`` reference names (:func:`tvbo.specify.sources.dataref.resolve_dataref`, given *refs*), or the arrays its ``stack`` names stacked into one (:func:`_stacked`).
-
-    The one reading of an argument that an analysis and a parameter producer share, *where* naming the argument when it declares more than one of the three or its container cannot be found. *cells* are the axes an analysis maps over (``apply_on_dimension``), along which a ``used:`` read keeps the marks of a container whose cells were padded onto one grid, for each cell to be trimmed as it is taken (:func:`_per_entry`); *skipped* are the axes its function skips that padding along itself (:func:`_skipped_axes`), along which a ``used:`` read and each entry of a ``stack`` hand the padding over as NaN without its marks (:func:`tvbo.specify.sources.dataref.trim_to_cell`). A ``stack`` reads its entries whole along *cells*, refused where they reach the padding there, since the array it builds keeps no marks for each cell to be trimmed by.
-    """
-    used = _slot(arg, "used")
-    value = _slot(arg, "value")
-    stack = _slot(arg, "stack")
-    if used is not None and value is not None:
-        raise ValueError(
-            f"{where}: `value` and `used` are mutually exclusive — an argument is either a literal or a sourced array."
-        )
-    if stack is not None and (used is not None or value is not None):
-        raise ValueError(
-            f"{where}: `stack` and `{'used' if used is not None else 'value'}` are mutually exclusive — a stacked argument takes its arrays from its entries."
-        )
-    if stack is not None:
-        return _stacked(stack, where, skipped, **refs)
-    return value if used is None else _resolved(used, where, cells=cells, skipped=skipped, **refs)
-
-
-def _resolved(used, where: str, **refs):
-    """The labelled array the DataRef *used* names (:func:`tvbo.specify.sources.dataref.resolve_dataref`, given *refs*), a missing or ambiguous container refused naming *where*."""
-    try:
-        return _dref.resolve_dataref(used, **refs)
-    except (FileNotFoundError, _dref.AmbiguousContainerError) as e:
-        raise type(e)(f"{where}: {e}") from e
-
-
-def _stacked(stack, where: str, skipped: list, **refs):
-    """The arrays a ``stack`` names, read as arguments are (:func:`argument_value`), the padding of cells along *skipped* left as NaN, and stacked into one labelled array along its declared ``dims``, under the rules ``ArgumentStack`` states."""
-    import math
-
-    import numpy as np
-    import xarray as xr
-
-    dims = [str(d) for d in as_list(_slot(stack, "dims"))]
-    keys, arrays = [], []
-    for position, item in enumerate(as_list(_slot(stack, "entries"))):
-        labels = {str(k): _plain(_slot(v, "value")) for k, v in keyed_items(_slot(item, "labels"), "labels")}
-        at = f"{where}, stack entry {labels or position}"
-        if set(labels) != set(dims):
-            raise ValueError(
-                f"{at}: labels {sorted(labels)} where the stack declares dims {dims}; an entry names one label per stacked dimension and no other."
-            )
-        array = argument_value(item, at, skipped=skipped, **refs)
-        if not isinstance(array, xr.DataArray):
-            if np.ndim(array):
-                raise ValueError(f"{at}: reads an array with no named dimensions, so it cannot be stacked by name.")
-            array = xr.DataArray(array)
-        if set(array.dims) & set(dims):
-            raise ValueError(
-                f"{at}: carries the stacked dimension {sorted(set(array.dims) & set(dims))} itself; select it away with `sel`, or stack along another name."
-            )
-        keys.append(tuple(labels[d] for d in dims))
-        arrays.append(array)
-    machines = {key: machine_of(array) for key, array in zip(keys, arrays, strict=True)}
-    repeated = sorted({k for k in keys if keys.count(k) > 1}, key=str)
-    if repeated:
-        raise ValueError(
-            f"{where}: stack entries repeat the labels {repeated} on {dims}; each entry is one value of the stack."
-        )
-    own = {tuple(a.dims) for a in arrays}
-    if len({frozenset(d) for d in own}) > 1:
-        raise ValueError(
-            f"{where}: stack entries carry different dimensions {sorted(own)}; entries are stacked along their shared dimensions only."
-        )
-    order = next(iter(own)) if len(own) == 1 else tuple(sorted(arrays[0].dims))
-    arrays = _padded([a.transpose(*order) for a in arrays], dims, keys, where)
-    bare = [d for d in order if not any(d in a.coords for a in arrays)]
-    try:
-        coords = {d: sorted({k[i] for k in keys}) for i, d in enumerate(dims)}
-    except TypeError as e:
-        raise ValueError(f"{where}: the labels of one stacked dimension mix numbers and strings ({e}).") from e
-    gaps = len(keys) < math.prod(len(c) for c in coords.values()) or any(
-        not a.indexes[d].equals(arrays[0].indexes[d]) for a in arrays for d in order if d not in bare
-    )
-    if gaps:  # a gap is NaN, so a stack with one holds floats
-        arrays = [a.astype(float) if a.dtype.kind in "biu" else a for a in arrays]
-    arrays = xr.align(*arrays, join="outer")
-    dtype = np.result_type(*(a.dtype for a in arrays))
-    out = xr.DataArray(
-        np.full([len(coords[d]) for d in dims] + list(arrays[0].shape), np.nan if dtype.kind in "fc" else 0, dtype=dtype),
-        dims=dims + list(order),
-        coords={**coords, **{d: arrays[0][d].values for d in order if d in arrays[0].coords}},
-    )
-    for key, array in zip(keys, arrays, strict=True):
-        out.loc[dict(zip(dims, key, strict=True))] = array.values
-    return _labelled_by_machine(out, dims, coords, machines)
-
-
-def _labelled_by_machine(out, dims: list, coords: dict, machines: dict):
-    """The stacked array *out* with the machines its entries were timed on (*machines*, by entry key, :func:`machine_of`): one shared by every entry that names one as attributes, and several, which the stack compares along its declared *dims*, as one coordinate per field of :data:`MACHINE` on those dims, empty where an entry names none."""
-    import numpy as np
-
-    found = set(machines.values()) - {None}
-    if len(found) == 1:
-        return out.assign_attrs(machine_attrs(next(iter(found))))
-    if not found:
-        return out
-    labels = {field: np.full([len(coords[d]) for d in dims], "", dtype=object) for field in MACHINE}
-    for key, machine in machines.items():
-        at = tuple(coords[d].index(label) for d, label in zip(dims, key, strict=True))
-        for field, value in zip(MACHINE, machine or ("",) * len(MACHINE), strict=True):
-            labels[field][at] = value
-    return out.assign_coords({field: (dims, values.astype(str)) for field, values in labels.items()})
-
-
 def _joined(analysis, kwargs: dict) -> dict:
     """*kwargs* with every argument that declares a ``join`` laid out on the labels of the argument it names, under the rules ``ArgumentJoin`` states."""
     import numpy as np
@@ -2191,42 +2046,9 @@ def _arguments_on_one_machine(analysis, kwargs: Mapping, cell: str = "") -> None
     )
 
 
-MACHINE = ("cpu_model", "gpu_model")
-"""The attributes of a timing record that name the class of machine it was timed on (:func:`tvbo.run.timing.machine`), which timings are comparable within; its ``host`` is kept beside them and never compared, since nodes of one class and a laptop whose host name changed are one machine to compare on."""
-
-
-def machine_of(value) -> tuple | None:
-    """The machine class a timing record names (:data:`MACHINE`), ``None`` for a value that names none, which is no timing record."""
-    attrs = getattr(value, "attrs", None) or {}
-    return machine_class(attrs) if "cpu_model" in attrs else None
-
-
-def machine_class(machine: Mapping) -> tuple:
-    """The machine class (:data:`MACHINE`) that *machine*, the attributes of a timing record or a machine's fields (:func:`tvbo.run.timing.machine`), names."""
-    return tuple(str(machine.get(field, "")) for field in MACHINE)
-
-
-def machine_attrs(machine: tuple) -> dict:
-    """The attributes a timing record of the class *machine* (:func:`machine_class`) carries, the fields it names."""
-    return {field: value for field, value in zip(MACHINE, machine, strict=True) if value}
-
-
 def one_machine(where: str, values: Mapping, remedy: str) -> None:
     """Refuse, naming the first two and *remedy*, values of *values* that are timing records of different machine classes (:func:`machine_of`), which may not be set side by side unlabelled; a value that names no machine passes."""
     one_class(where, {label: machine_of(value) for label, value in values.items()}, remedy)
-
-
-def one_class(where: str, classes: Mapping, remedy: str) -> None:
-    """Refuse, naming the first two and *remedy*, different machine classes among *classes*, the class each timing record names (:func:`machine_class`) keyed by what names the record, ``None`` for a value that is no timing record."""
-    machines = {}
-    for label, machine in classes.items():
-        if machine is not None:
-            machines.setdefault(machine, label)
-    if len(machines) > 1:
-        (first, a), (second, b) = list(machines.items())[:2]
-        raise ValueError(
-            f"{where}: sets side by side timing records of different machines, {a} from {' / '.join(filter(None, first))} and {b} from {' / '.join(filter(None, second))}; {remedy}"
-        )
 
 
 def _on_one_node_order(analysis, kwargs: dict, refs: dict) -> tuple[dict, dict]:
@@ -2489,15 +2311,6 @@ def _strings_or_raise(name: str, key: str, arr):
         "Return arrays, DataArrays, strings, or scalars — a result container holds "
         "labelled numeric arrays."
     )
-
-
-def _plain(value):
-    """A declared literal as plain Python, with every string key spelled as `str`. Recursive because the nesting is: a mapping of mappings is one declaration, not two."""
-    if isinstance(value, dict):
-        return {str(k): _plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_plain(v) for v in value]
-    return value
 
 
 def _step_record(step):
@@ -2900,7 +2713,7 @@ def run_analysis(
         record["pins"] = {parameter: _plain(value) for parameter, value in pins.items()}
     else:
         # The declaration's own digest travels in the sidecar, so staleness is per analysis rather than "the spec file was touched" (see study_manifest.stale_or_missing_analyses) and the container has one companion rather than three.
-        from tvbo.share.study_manifest import _analysis_fingerprint
+        from tvbo.run.study_manifest import _analysis_fingerprint
 
         sources = source_digests(analysis, source_dir, sha256, targets)
         record["declaration_digest"] = _analysis_fingerprint(analysis, cohorts, sources)
@@ -2962,7 +2775,7 @@ def _reject_colliding_names(names) -> None:
     """Raise when two analysis names reach the same container filename."""
     from collections import defaultdict
 
-    from tvbo.share.bids import entity_value
+    from tvbo.specify.sources.bids import entity_value
 
     by_value = defaultdict(list)
     for name in names:

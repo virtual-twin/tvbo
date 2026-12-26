@@ -6,15 +6,17 @@ A store answers `keys(prefix)`, `info(key)` and `attrs(key)` from the file's hea
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import cache, cached_property
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import xarray as xr
 from scipy import sparse
 
-from tvbo.generate.formats.registry import ArrayFormat, array_format_for, register_array_format, resolve_array_format
 from tvbo.specify.sources import matrix_io
 from tvbo.specify.sources.matrix_io import ArrayInfo
 
@@ -728,17 +730,6 @@ class CsvCompanionStore(_Store):
         return matrix_io.read_csv_array(link["path"], shape, link.get("dtype"), fmt)
 
 
-for _fmt in (
-    ArrayFormat("hdf5", (".h5", ".hdf5"), H5Store, writes=True),
-    ArrayFormat("zarr", (".zarr",), ZarrStore, writes=True),
-    ArrayFormat("mat", (".mat",), mat_store),
-    ArrayFormat("npy", (".npy",), NpyStore),
-    ArrayFormat("npz", (".npz",), NpzStore),
-    ArrayFormat("text", tuple(TEXT_DELIMITERS), TextStore),
-):
-    register_array_format(_fmt)
-
-
 def open_store(source, *, format: str | None = None, **options) -> _Store:
     """The store that reads ``source``: by the registered format ``format`` names, else by the suffix. ``options`` are the store's constructor options (``mode``, a text store's ``delimiter``); one the format does not take is refused by name."""
     fmt = resolve_array_format(format) if format else array_format_for(source)
@@ -806,3 +797,63 @@ def read_array(
     with store:
         data = store.read(key or "")
     return declare(data, dims, what)
+
+
+@dataclass(frozen=True)
+class ArrayFormat:
+    """A file format arrays are read from: the suffixes that name it, the factory that opens a store on a file (`tvbo.specify.sources.array_formats`), and whether tvbo writes companions in it."""
+
+    key: str
+    extensions: tuple[str, ...]
+    store: Callable[..., Any]
+    writes: bool = False
+
+
+_ARRAY_FORMATS: dict[str, ArrayFormat] = {}
+
+
+def register_array_format(fmt: ArrayFormat) -> ArrayFormat:
+    """Register *fmt* under its key; a key or suffix already taken by another format raises."""
+    taken = _ARRAY_FORMATS.get(fmt.key)
+    if taken is not None and taken is not fmt:
+        raise ValueError(f"Array format key {fmt.key!r} is already registered.")
+    for other in _ARRAY_FORMATS.values():
+        if other.key != fmt.key and set(other.extensions) & set(fmt.extensions):
+            raise ValueError(f"Array format {fmt.key!r} claims a suffix {other.key!r} already claims.")
+    _ARRAY_FORMATS[fmt.key] = fmt
+    return fmt
+
+
+def resolve_array_format(key: str) -> ArrayFormat:
+    """The array format registered under *key*."""
+    try:
+        return _ARRAY_FORMATS[key]
+    except KeyError:
+        raise ValueError(f"No array format registered as {key!r}; known: {sorted(_ARRAY_FORMATS)}.") from None
+
+
+def array_format_for(path: str | Path) -> ArrayFormat:
+    """The array format a file's suffix names; a suffix-less directory holding a Zarr marker is Zarr.
+
+    Raises ``ValueError`` for a suffix no format claims, naming the suffixes that are claimed.
+    """
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if not suffix and path.is_dir() and any((path / marker).exists() for marker in ("zarr.json", ".zgroup")):
+        suffix = ".zarr"
+    for fmt in _ARRAY_FORMATS.values():
+        if suffix in fmt.extensions:
+            return fmt
+    known = sorted(e for f in _ARRAY_FORMATS.values() for e in f.extensions)
+    raise ValueError(f"{path} is not an array file tvbo reads: no array format claims {suffix!r} (known: {known}).")
+
+
+for _fmt in (
+    ArrayFormat("hdf5", (".h5", ".hdf5"), H5Store, writes=True),
+    ArrayFormat("zarr", (".zarr",), ZarrStore, writes=True),
+    ArrayFormat("mat", (".mat",), mat_store),
+    ArrayFormat("npy", (".npy",), NpyStore),
+    ArrayFormat("npz", (".npz",), NpzStore),
+    ArrayFormat("text", tuple(TEXT_DELIMITERS), TextStore),
+):
+    register_array_format(_fmt)

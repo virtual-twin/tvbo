@@ -128,7 +128,7 @@ def test_a_transient_analysis_feeds_its_reader_and_leaves_nothing_under_the_stud
 
 def test_a_transient_analysis_is_neither_missing_nor_stale(tmp_path, calls):
     """The manifest's staleness pass skips it: there is no container to be missing, and its readers re-run it."""
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     table = _analysis("table", "spectrum", {"n": {"value": 5}}, persist=False)
     reduction = _analysis("total", "total", {"power": {"used": {"analysis": "table", "output": "power"}}})
@@ -259,7 +259,7 @@ def test_a_sourced_argument_arrives_labelled_not_bare(tmp_path, calls):
 def test_the_container_name_is_a_legal_bids_filename(tmp_path, calls):
     """A name with an underscore in it is not a BIDS entity value, so the writer must not emit one.
 
-    The writer and ``tvbo validate study`` read the same rule from :func:`tvbo.share.bids.entity_value`; when this path spelled the name itself, an analysis called ``calcium_c10`` wrote a container the validator rejected.
+    The writer and ``tvbo validate study`` read the same rule from :func:`tvbo.specify.sources.bids.entity_value`; when this path spelled the name itself, an analysis called ``calcium_c10`` wrote a container the validator rejected.
     """
     from tvbo.cli.validate import _entity_problems
 

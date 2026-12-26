@@ -360,7 +360,7 @@ def test_a_command_is_stale_once_a_file_it_reads_changes(study, kind):
     """A file or folder a command takes as a path is digested by what it holds, a folder by its listing and contents and a link by its target, so editing it marks the analysis stale, naming it, while its declaration stays the same."""
     from types import SimpleNamespace
 
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     iri, edit = _edit(study, kind)
     analysis = _command(
@@ -544,7 +544,7 @@ def test_the_native_gate_accepts_a_released_program(tmp_path, argv, arguments, f
 def _stale(analysis, root):
     from types import SimpleNamespace
 
-    from tvbo.share.study_manifest import stale_or_missing_analyses
+    from tvbo.run.study_manifest import stale_or_missing_analyses
 
     inventory = SimpleNamespace(analyses=[analysis], datasets=None)
     return stale_or_missing_analyses(inventory, root / "derivatives" / "tvbo", root / "Toy2000.yaml")

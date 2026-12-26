@@ -664,9 +664,9 @@ def test_a_transform_reads_the_record_on_the_machines_of_the_cells_it_reads(swee
 
 def _read_by(reader: str, out: Path):
     """The gathered wall times read across every cell by *reader*, a reader of kept results other than a study analysis."""
-    from tvbo.report.checks import targets
     from tvbo.report.figures import bsplot
-    from tvbo.share import study_manifest
+    from tvbo.run import study_manifest
+    from tvbo.run.analysis import targets
 
     if reader == "target":
         return targets.read(types.SimpleNamespace(used=_wall_time(), reduce="mean"), out)

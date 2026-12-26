@@ -1,6 +1,6 @@
 ## -*- coding: utf-8 -*-
 <%!
-from tvbo.generate.backends.base import run_seed
+from tvbo.specify.elaboration.values import run_seed
 from tvbo.generate.backends.julia.model import build_model_context, initial_state_stream, julia_solve
 from tvbo.specify.elaboration.noise import noise_sigmas
 %>

@@ -21,16 +21,7 @@ import warnings
 from fractions import Fraction
 from typing import TYPE_CHECKING, NamedTuple
 
-from tvbo.generate.backends.base import (
-    BaseAdapter,
-    affect_assignments,
-    baked_opening,
-    declared_node_count,
-    nodes_stating_values,
-    pure_resets,
-    refuse_state_distribution,
-    run_seed,
-)
+from tvbo.generate.backends.base import BaseAdapter
 from tvbo.generate.backends.neuroml.smallscale.lowering import (
     CURRENT_INPUT_TYPES,
     EVENT_SOURCE_TYPES,
@@ -39,7 +30,6 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
     classify_node_role,
     expand_edge_connections,
     expand_input_targets,
-    group_nodes_by_dynamics,
     merge_params,
     nml_type,
     safe_id,
@@ -49,9 +39,12 @@ from tvbo.generate.backends.neuroml.smallscale.lowering import (
 from tvbo.generate.backends.neuroml.smallscale.lowering import (
     unique_component_id as _unique_component_id,
 )
-from tvbo.generate.printing.code import LEMSPrinter, inline_functions
-from tvbo.specify.elaboration.values import initial_value
-from tvbo.specify.equations.expression import function_bodies, states_an_expression
+from tvbo.generate.printing.code import LEMSPrinter
+from tvbo.specify.elaboration.events import affect_assignments, pure_resets
+from tvbo.specify.elaboration.nodes import declared_node_count, group_nodes_by_dynamics, nodes_stating_values
+from tvbo.specify.elaboration.starts import baked_opening, refuse_state_distribution
+from tvbo.specify.elaboration.values import initial_value, run_seed
+from tvbo.specify.equations.expression import function_bodies, inline_functions, states_an_expression
 from tvbo.specify.records import normalize_params
 from tvbo.specify.units import unit_multiplier
 
@@ -350,7 +343,7 @@ def _cut_the_settle(data, clock):
 
     LEMS writes its time column in SI seconds from the start of the run, the initial state included. The settle is every sample up to ``t = settle``, which is ``t = 0`` on the measurement clock, where the settle ends on every backend; the measured window opens one step later. Without a settle that leaves the initial state alone at ``t = 0``, so the measured window never records it, as on every other backend.
     """
-    from tvbo.generate.backends.base import on_the_measurement_clock
+    from tvbo.specify.elaboration.observation_sampling import on_the_measurement_clock
 
     seconds = unit_multiplier(clock.unit)
     return on_the_measurement_clock(data, float(Fraction(clock.settle or 0) * seconds), float(Fraction(clock.step) * seconds))

@@ -195,7 +195,7 @@ class _Scope:
 
     def row(self, index: int, bound: str | None = None):
         """The coupling input that row *index* of the coupling array stands for (`coupling_array_rows`): *bound*, the input the code binds the row to, where that input reads this row, else the first input that does, so a row bound to another input reads as the input it belongs to."""
-        from tvbo.generate.printing.template_helpers import coupling_array_rows
+        from tvbo.specify.elaboration.coupling import coupling_array_rows
 
         readers = [name for name, row in coupling_array_rows(self.model).items() if row == index]
         if not readers:
@@ -718,7 +718,7 @@ class _Comparison:
     """Compares expressions over one model's definitions at one fixed set of random points."""
 
     def __init__(self, model, pinned: dict):
-        from tvbo.generate.printing.code import inline_functions
+        from tvbo.specify.equations.expression import inline_functions
 
         self.inline_functions = inline_functions
         self.bodies = function_bodies(model)

@@ -408,7 +408,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
 
     def run_one(self, model, cont, name, **kwargs) -> BifurcationResult:
         """Render *cont* on *model* as BifurcationKit Julia, execute it, and wrap the branch in a `BifurcationResult`, with its periodic-orbit and codim-2 branches where it declares any."""
-        from tvbo.run.analysis import BifurcationResult
+        from tvbo.run.analysis.bifurcation import BifurcationResult
         from tvbo.run.runtimes.julia import extract_bifurcation_result, run_julia_code
 
         run_julia_code(self.render_continuation(model, cont, **kwargs))
@@ -431,7 +431,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         """
         import numpy as np
 
-        from tvbo.run.analysis import BifurcationResult
+        from tvbo.run.analysis.bifurcation import BifurcationResult
         from tvbo.run.runtimes.juliacall import eval_with_auto_install
 
         po = eval_with_auto_install("po_results")
@@ -458,8 +458,7 @@ class BifurcationKitAdapter(ContinuationAdapter):
         Raises:
             KeyError: If a curve records the primary or no second parameter under its name.
         """
-        from tvbo.run.analysis import BifurcationResult
-        from tvbo.run.analysis.bifurcation import continuation_kind
+        from tvbo.run.analysis.bifurcation import BifurcationResult, continuation_kind
         from tvbo.run.runtimes.juliacall import eval_with_auto_install
 
         kinds = {"HopfCont": "hopf", "FoldCont": "fold"}

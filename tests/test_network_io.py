@@ -327,7 +327,7 @@ class TestRelmatEntities:
 
 class TestFromTvbZip:
     def test_from_tvb_zip_missing_file(self):
-        from tvbo.specify.sources.converters import from_tvb_zip
+        from tvbo.generate.backends.tvb.adapter import from_tvb_zip
 
         with pytest.raises(FileNotFoundError):
             from_tvb_zip("/nonexistent/path.zip")
@@ -733,7 +733,7 @@ class TestFromTvbZipRoundTrip:
         """Create a fake TVB ZIP, import it, verify node positions + arrays."""
         import zipfile
 
-        from tvbo.specify.sources.converters import from_tvb_zip
+        from tvbo.generate.backends.tvb.adapter import from_tvb_zip
 
         n = 4
         weights = np.random.rand(n, n).astype("float64")

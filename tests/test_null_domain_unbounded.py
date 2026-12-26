@@ -155,9 +155,9 @@ def test_a_provenance_sidecar_holds_no_empty_slot(tmp_path):
 
 
 def test_an_experiment_written_after_its_arguments_were_bound_states_no_value_beside_the_reference(tmp_path, monkeypatch):
-    from tvbo.run.analysis import analysis_io
+    from tvbo.specify.sources import arguments
 
-    monkeypatch.setattr(analysis_io, "argument_value", lambda *args, **kwargs: 2.0)
+    monkeypatch.setattr(arguments, "argument_value", lambda *args, **kwargs: 2.0)
     experiment = SimulationExperiment.from_string(FIT.replace("DOMAIN", "").replace("functions:", "functions:" + SCALED, 1))
     with experiment.arguments_bound(tmp_path):
         assert experiment.functions["scaled"].arguments["s"].value == 2.0
@@ -209,7 +209,7 @@ def test_the_record_class_a_slot_holds_is_read_through_a_union_of_member_types(c
 
 def test_the_pytree_printer_shows_a_network_s_arrays_and_not_its_stated_nulls():
     jnp = pytest.importorskip("jax.numpy")
-    from tvbo.common.pytree import format_pytree_as_string
+    from tvbo.specify.pytree import format_pytree_as_string
 
     network = SimulationExperiment.from_string(NETWORK).network
     G = network.coupling["c_glob"].parameters["G"]
