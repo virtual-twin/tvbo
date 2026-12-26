@@ -850,15 +850,14 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         if format.lower() == "pyrates":
             from tvbo.adapters.base import dynamics_library, run_seed
             from tvbo.codegen.pyrates import to_pyrates_yaml_string
-            from tvbo.templates.tvboptim.utils import active_stimulus_events
+            from tvbo.semantics.stimuli import write_out_stimuli
 
-            experiment = self.elaborate()
+            experiment = write_out_stimuli(self.elaborate())
             return to_pyrates_yaml_string(
                 dynamics=experiment.dynamics if experiment.network is None else dynamics_library(experiment),
                 network=experiment.network,
                 filepath=filepath,
                 seed=run_seed(experiment),
-                stimulated=[str(event.name) for event in active_stimulus_events(experiment)],
                 time_unit=experiment._clock(),
                 edges=edges,
             )
@@ -1760,22 +1759,20 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         # Checked here as well as at render, for the run paths that never render through the export registry (python, pyrates, gillespie).
         from tvbo.export.registry import refuse_code_in_record
-        from tvbo.multiscale import lower
-        from tvbo.run.cells import refuse_unexpanded_run_cells
         from tvbo.run.runners import RUNNERS
-        from tvbo.semantics import refuse_unoffered_method, refuse_unsupported
+        from tvbo.semantics import as_integrated, refuse_unoffered_method
 
-        lower(experiment)
-        refuse_unsupported(experiment, format)
-        refuse_unoffered_method(experiment, format, kwargs.get("solver"))
-        refuse_unexpanded_run_cells(experiment)
-        refuse_code_in_record(experiment, format)
+        integrated = as_integrated(experiment, format)
+        refuse_unoffered_method(integrated, format, kwargs.get("solver"))
+        refuse_code_in_record(integrated, format)
         runner = RUNNERS.get(format)
         if runner is None:
             raise ValueError(
                 f"the {format} backend renders code and has no run path; write the code out with `render_code({format!r})` and run it where its tool is installed."
             )
-        return runner(experiment, initial_conditions, results_root, rendered_code, **kwargs)
+        result = runner(integrated, initial_conditions, results_root, rendered_code, **kwargs)
+        result.source = experiment
+        return result
 
     def plot(self, layout=None, panels=None, run_kwargs=None, auto=True, **kwargs):
         """Plot experiment outputs directly or compose multi-panel layouts.
@@ -2672,14 +2669,6 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                         "`value`, `source` or `producer`, so there is no weighting to read."
                     )
                 weighting = [float(x) for x in np.asarray(resolved).ravel()]
-                if not regions:
-                    regions = list(range(int(n_nodes)))
-                if len(weighting) != len(regions):
-                    raise ValueError(
-                        f"event {_key!r}: `weight_parameter` resolved to {len(weighting)} "
-                        f"weights but the event targets {len(regions)} node(s). A stimulus "
-                        "weighting is aligned with `nodes`, so the two must agree."
-                    )
 
             # A `subset` distribution stays declarative: the stimulus codegen draws one region mask per trial, so no static weighting is resolved here.
             wd = getattr(ev, "weight_distribution", None)
@@ -2694,8 +2683,12 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     # The sampler names a graph-generator step, which says nothing about which stimulus is unresolvable. Fail — dropping the weighting silently is the bug this replaced — but name the event and field.
                     raise ValueError(f"event {_key!r}: `weight_distribution` cannot be sampled: {exc}") from exc
                 weighting = [float(x) for x in samples]
-                if not regions:
-                    regions = list(range(int(n_nodes)))
+            if weighting and not regions:
+                regions = list(range(int(n_nodes)))
+            if weighting and len(weighting) != len(regions):
+                raise ValueError(
+                    f"event {_key!r} has {len(weighting)} weights and targets {len(regions)} node(s). A stimulus weighting is aligned with `nodes`, so the two must agree."
+                )
             if regions:
                 ev.nodes = regions
             if weighting:

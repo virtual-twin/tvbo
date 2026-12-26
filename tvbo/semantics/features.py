@@ -19,6 +19,7 @@ def features(experiment) -> dict[str, list[str]]:
     from tvbo.adapters.base import dynamics_library, nodes_stating_values, parameter_starts
     from tvbo.classes.network import realised_per_trial
     from tvbo.export.registry import StartKind
+    from tvbo.semantics.stimuli import is_equation_of_time
     from tvbo.utils import keyed_items
 
     needed: dict[str, list[str]] = {}
@@ -35,8 +36,13 @@ def features(experiment) -> dict[str, list[str]]:
     if realised_per_trial(getattr(experiment, "network", None)):
         need(StartKind.TRIAL, "`network.realisation: trial`")
     if hasattr(experiment, "dynamics"):
-        for name, _ in keyed_items(getattr(experiment, "events", None), "events"):
-            need("ExperimentEvents", f"event {str(name)!r}")
+        for name, event in keyed_items(getattr(experiment, "events", None), "events"):
+            kind = str(event.event_type or "stimulus").lower()
+            capability = "Stimuli" if "stimul" in kind else "PresetTimeEvents" if kind == "preset_time" else "ExperimentEvents"
+            stated = "" if capability != "Stimuli" or is_equation_of_time(event) else ", whose signal is no equation of time"
+            need(capability, f"event {str(name)!r}{stated}")
+        if getattr(experiment, "stimulation", None):
+            need("Stimulation", "`stimulation`, which an event of type `stimulus` states for every backend")
     for model in dynamics_library(experiment).values():
         for name, event in keyed_items(getattr(model, "events", None), "events"):
             if getattr(getattr(event, "affect", None), "rhs", None):

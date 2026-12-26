@@ -33,6 +33,9 @@ assert 'experiment' in context.keys(), "experiment required for stimulus templat
 from tvbo.templates.tvboptim.utils import active_stimulus_events, _shape_ndim
 from tvbo.templates.base.utils import docstring_text
 stimulus_events = active_stimulus_events(experiment)
+driven = [str(event.name) for event in stimulus_events]
+if len(set(driven)) < len(driven):
+    raise NotImplementedError(f"several stimuli drive {', '.join(sorted({name for name in driven if driven.count(name) > 1}))}, and tvboptim takes one input per variable. State their sum in one event, or run it on python, jax or tvb.")
 
 # State index lookup for continuous-event conditions (map a state name to its
 # row in the [n_states, n_nodes] state array).
@@ -496,7 +499,7 @@ class ${class_name}(AbstractExternalInput):
         % endif
 
         # Evaluate event equation
-        signal = ${stim_jaxcode(eq_rhs, param_names=list(det_params.keys()) + ([_stoch_pname] if is_stochastic else []) + ['t'])}
+        signal = ${stim_jaxcode(event.equation or eq_rhs, param_names=list(det_params.keys()) + ([_stoch_pname] if is_stochastic else []) + ['t'])}
 
         % if is_subset:
         # This trial's pre-sampled random-subset mask (params.trial is a state.external leaf).

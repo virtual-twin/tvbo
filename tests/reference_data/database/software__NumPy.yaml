@@ -22,7 +22,6 @@ backends:
     - DDEIntegration
     supports:
     - NumPyExecution
-    - ExperimentEvents
     - NetworkSimulation
     - NodeValues
     - DelayedCoupling

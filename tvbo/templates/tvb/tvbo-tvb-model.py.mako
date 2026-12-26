@@ -24,14 +24,11 @@ local_coupling_inputs = {k: v for k, v in model.coupling_inputs.items() if k not
 has_local_coupling = bool(local_coupling_inputs)
 coupling_rows = coupling_array_rows(model, context.get("couplings"))
 
-# TVB's dfun takes no time argument, so a `t` term would emit an unbound name.
-_time_dependent = time_dependent_equations(model)
-if _time_dependent:
+# The integrator and the simulator generated with an experiment hand the time on; TVB's own hand none, so a class for them cannot read it.
+clocked = time_dependent_equations(model)
+if clocked and standalone:
     raise ValueError(
-        f"{model.name!r} is non-autonomous: the derivative(s) of "
-        f"{', '.join(_time_dependent)} depend on time. TVB's Model.dfun takes no time "
-        f"argument, so the TVB backend cannot express it — render to 'jax', 'tvboptim' "
-        f"or 'julia', which pass t, or move the time dependence into a stimulus."
+        f"{model.name!r} is non-autonomous: the derivative(s) of {', '.join(clocked)} depend on time, and TVB hands Model.dfun none, so a model class on its own cannot express it. Render the experiment that integrates it, or the model for 'jax', 'tvboptim' or 'julia'."
     )
 %>
 % if standalone:
@@ -203,7 +200,7 @@ sv_boundaries = tvb_state_variable_boundaries(model)
 % endif
 
 ########## Basic Dfun ##########
-    def dfun(self, state_variables, coupling, local_coupling=0):
+    def dfun(self, state_variables, coupling, local_coupling=0${', *, t' if clocked else ''}):
 
         # shape (n_sv, n_modes)
 % for sv in model.state_variables:

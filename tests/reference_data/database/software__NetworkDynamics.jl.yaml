@@ -63,6 +63,7 @@ backends:
     - StochasticSolver
     - StiffSolver
     - ExperimentEvents
+    - PresetTimeEvents
     - ParameterStartNode
     - Noise
     - NoisePerState

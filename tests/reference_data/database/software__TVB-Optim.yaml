@@ -61,6 +61,7 @@ backends:
     - DelayHistoryBuffer
     - InterpolatedDelays
     - StaticDelayBuffer
+    - Stimuli
     - ExperimentEvents
     - ModelEvents
     - RunTiming

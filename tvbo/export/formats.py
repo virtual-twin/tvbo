@@ -218,10 +218,25 @@ def _render_brian2(exp, **kw):
     return Brian2Adapter(exp).render_code(**kw)
 
 
+def _refuse_time(exp) -> None:
+    """Refuse a model one of whose equations reads the time, a stimulus written into it among them: the derivatives of RateML are given none.
+
+    Raises:
+        NotImplementedError: Such a model, by the equations that read it.
+    """
+    from tvbo.codegen.templater import time_dependent_equations
+
+    if reading := time_dependent_equations(exp.dynamics):
+        raise NotImplementedError(
+            f"the rateml backend evaluates a model without the time, which the equations of {', '.join(reading)} in {exp.dynamics.name!r} read. Render it for tvb."
+        )
+
+
 def _render_rateml_python(exp, **kw):
     from tvbo.adapters.base import BaseAdapter
     from tvbo.classes.experiment import templates
 
+    _refuse_time(exp)
     template = templates.lookup.get_template("rateml/tvbo-rateml-python.py.mako")
     couplings = BaseAdapter(exp).get_single_coupling("rateml")
     return template.render(model=exp.dynamics, experiment=exp, couplings=couplings, **kw)
@@ -234,6 +249,7 @@ def _render_rateml_cuda(exp, **kw):
     from tvbo.export.registry import _VARIABLES
     from tvbo.templates.rateml.utils import KERNEL_NAMES
 
+    _refuse_time(exp)
     refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)
     taken = KERNEL_NAMES | {f"d{state}" for state in exp.dynamics.state_variables}
     refuse_declared_names([exp.dynamics], taken, "a name the CUDA kernel defines itself", _VARIABLES)

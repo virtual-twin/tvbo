@@ -44,7 +44,6 @@ from tvbo.codegen.pyrates import (  # noqa: F401
 )
 from tvbo.codegen.templater import time_dependent_equations
 from tvbo.parse.expression import function_bodies, parse_eq
-from tvbo.templates.tvboptim.utils import active_stimulus_events
 from tvbo.utils import as_list, connections_delayed, network_couplings
 
 if TYPE_CHECKING:
@@ -286,19 +285,6 @@ def _stepped_by(integration, n_stages: int, held: bool):
             setattr(owner, name, value)
 
 
-def _legacy_input_variable(dynamics):
-    """``I_ext`` where *dynamics* actually declares it, else nothing.
-
-    The historic default for a stimulus with no event to name its target. Checked against the model rather than assumed, so a model that calls its drive anything else fails loudly instead of being handed an input key for a variable it does not have.
-    """
-    if dynamics is None:
-        return None
-    declared = set()
-    for collection in ("state_variables", "parameters", "coupling_inputs", "derived_variables"):
-        declared |= set(getattr(dynamics, collection, None) or {})
-    return "I_ext" if "I_ext" in declared else None
-
-
 def _measured(result, settle: float, step: float):
     """*result* cut to the measured window, on the clock that opens there. PyRates samples before each step, so a run one sample longer, without the state it opens on, is sampled after each step as on every other backend; that state and the *settle* before the window are dropped together."""
     result = result.set_axis(np.asarray(result.index, dtype=float) - settle)
@@ -338,7 +324,7 @@ class PyRatesAdapter(BaseAdapter):
         solver : str, optional
             The integration method to step by (Euler, Heun, RungeKutta4thOrder, in any spelling `integration.method` takes), or "scipy" for PyRates' own adaptive solver. Defaults to the experiment's integration.
         inputs : dict, optional
-            External inputs as {node/op/var: array}, in place of the experiment's stimuli. An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it, and each row is held for its step.
+            External inputs as {node/op/var: array}, beside the experiment's stimuli, which the equations state (`tvbo.semantics.stimuli`). An array holds one row per integration step of the whole run, the settle (``transient_time``) first and the measured ``duration`` after it, and each row is held for its step.
         outputs : dict or list[str], optional
             Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
@@ -410,11 +396,8 @@ class PyRatesAdapter(BaseAdapter):
             n_run = window["n_transient"] + window["n_measured"]
             n_steps = (n_run // kept + 1) * kept
             times = self._evaluation_times(n_steps, stages, adaptive)
-            if inputs is None:
-                signals = self._stimulus_inputs(times)
-            else:
-                rows = np.minimum(np.arange(len(times)) // len(stages), n_run - 1)
-                signals = {path: np.asarray(series)[rows] for path, series in inputs.items()}
+            held_for = np.minimum(np.arange(len(times)) // len(stages), n_run - 1)
+            signals = {self._reached(path): np.asarray(series)[held_for] for path, series in (inputs or {}).items()}
             states = self._build_outputs()
             if outputs is not None:
                 columns = {path: column for column, path in states.items()}
@@ -425,7 +408,7 @@ class PyRatesAdapter(BaseAdapter):
                 "step_size": window["dt"],
                 "sampling_step_size": kept * window["dt"],
                 "simulation_time": n_steps * window["dt"],
-                "inputs": {self._reached(path): series for path, series in signals.items()} | self._clock_inputs(times),
+                "inputs": signals | self._clock_inputs(times),
                 "outputs": states,
                 "solver": "scipy" if adaptive else "euler",
             }
@@ -473,7 +456,7 @@ class PyRatesAdapter(BaseAdapter):
         """The variable the input *path* (``node/operator/variable``) is fed to: `driven_input` where the model writes that variable itself, named as the model or as PyRates names it.
 
         Raises:
-            ValueError: *path* names a state no stimulus event of the experiment drives, whose equation has no place for an input.
+            ValueError: *path* names a state of the model, whose equation has no place for an input.
         """
         node, operator, variable = path.split("/")
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
@@ -481,11 +464,9 @@ class PyRatesAdapter(BaseAdapter):
             written = [*coupling_reads(model, getattr(self.experiment, "network", None)), *model.state_variables]
             spelled = PYRATES_REPL.get(variable, variable)
             name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
-            if name in model.state_variables and name not in {
-                str(event.name) for event in active_stimulus_events(self.experiment)
-            }:
+            if name in model.state_variables:
                 raise ValueError(
-                    f"`inputs` names {path!r}, and {name} is a state of {model.name}, which only a stimulus event adds to. Declare an event with `target_variable: {name}`, or give the input to a coupling input of the model."
+                    f"`inputs` names {path!r}, and {name} is a state of {model.name}, whose equation has no place for an input. Declare a stimulus event with `target_variable: {name}`, or give the input to a coupling input of the model."
                 )
             if name:
                 variable = driven_input(name)
@@ -603,7 +584,11 @@ class PyRatesAdapter(BaseAdapter):
                     if param_name in (dyn.parameters or {}):
                         resolved = dyn_name
                         break
-            info = (resolved is not None and nmap.get(resolved)) or next(iter(nmap.values()))
+            if resolved is None:
+                raise NotImplementedError(
+                    f"Exploration '{getattr(expl, 'name', '')}': the axis '{ref}' is no parameter of a model, and the pyrates backend sweeps those alone. Run the exploration on tvboptim."
+                )
+            info = nmap.get(resolved) or next(iter(nmap.values()))
             param_map[grid_key] = {
                 "vars": [f"{info['op']}/{py_name}"],
                 "nodes": info["nodes"],
@@ -937,54 +922,6 @@ class PyRatesAdapter(BaseAdapter):
                         )
                     result[self._node_prefix(label) + output] = np.broadcast_to(values, len(result))
         return result
-
-    def _stimulus_inputs(self, times: np.ndarray) -> dict:
-        """The experiment's stimuli at *times*, by the path of the variable each drives: the signal of every stimulus event (`Event.signal`) at the nodes it names, all of them where it names none, times their weights; or the experiment's `stimulation` where it declares one, at the variable its event names (`_stimulus_target_variable`)."""
-        nodes = {
-            row: (label, info["op"], model)
-            for model, info in self._node_models()
-            for label, row in zip(info["nodes"], info["rows"], strict=True)
-        }
-        stimulation = getattr(self.experiment, "stimulation", None)
-        signals = {}
-        if stimulation is not None:
-            driven = [
-                (
-                    self._stimulus_target_variable(),
-                    stimulation.execute(format="python"),
-                    stimulation.regions or [0],
-                    stimulation.weighting,
-                )
-            ]
-        else:
-            driven = [
-                (event.name, event.signal(), event.nodes, event.weights) for event in active_stimulus_events(self.experiment)
-            ]
-        for variable, signal, regions, weights in driven:
-            series = np.broadcast_to(np.asarray(signal(times), dtype=float), times.shape)
-            for place, row in enumerate(regions or nodes):
-                label, operator, model = nodes[int(row)]
-                target = variable or _legacy_input_variable(model)
-                if target is None:
-                    raise ValueError(
-                        f"No stimulus event names the variable to drive, and {model.name!r} declares no 'I_ext' to fall back on. Name the target by giving the stimulus an event whose name is the driven variable."
-                    )
-                path = f"{label}/{operator}/{PYRATES_REPL.get(target, target)}"
-                signals[path] = signals.get(path, 0.0) + series * (weights[place] if place < len(weights or []) else 1.0)
-        return signals
-
-    def _stimulus_target_variable(self):
-        """The dfun variable a stimulus drives, named by its event.
-
-        TVBO expresses the target as the stimulus event's own *name*: `SimulationExperiment._resolve_events` lowers a declarative `target_variable` onto it, and that is where every other backend reads it. A `Stimulus` carries no target of its own, so asking one for `target_variable` yielded the `I_ext` default for every experiment ever run — addressing a variable the model need not have.
-        """
-        events = getattr(self.experiment, "events", None) or {}
-        for key, event in events.items() if hasattr(events, "items") else []:
-            if "stimul" in str(getattr(event, "event_type", "") or "").lower():
-                name = getattr(event, "name", None) or key
-                if name:
-                    return str(name)
-        return None
 
     def _df_to_simulation_result(self, result: pd.DataFrame) -> SimulationResult:
         """Convert PyRates pandas DataFrame result to SimulationResult."""

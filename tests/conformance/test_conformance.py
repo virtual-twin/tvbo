@@ -2,7 +2,7 @@
 
 A fixture is a recipe of one to three nodes (256 for the stochastic ones) that exercises one concern of the specification, and `conformance_reference` states what it must produce. The backends are those that integrate a rate model on this machine's CPU; Brian2, NeuroML, RateML and the PDE and continuation backends integrate other things. A backend passes a fixture in one of two ways: its result equals the reference, or it refuses the recipe with a `NotImplementedError` or a `ValueError`. Returning other numbers, and failing with any other exception, are defects.
 
-`REFUSES` lists the fixtures a backend is known to refuse. `DEFECTS` lists the known defects, each a strict expected failure, so that the entry has to be removed in the commit that repairs it.
+`REFUSES` lists the fixtures a backend is known to refuse.
 """
 
 from __future__ import annotations
@@ -40,12 +40,10 @@ NETWORK_FIXTURES = (
 
 REFUSES = {
     *(("observations", backend) for backend in ("python", "tvb", "pyrates", "networkdynamics", "modelingtoolkit", "julia")),
-    *(("stimulus", backend) for backend in ("networkdynamics", "modelingtoolkit", "julia")),
     *((fixture, backend) for fixture in NETWORK_FIXTURES for backend in ("modelingtoolkit", "julia")),
     ("delay", "networkdynamics"),
     *(("two_inputs", backend) for backend in ("jax", "tvb", "networkdynamics")),
     ("coupling_local_state", "tvb"),
-    ("time_dependent", "tvb"),
     ("noise_per_variable", "python"),
     ("noise_integration", "python"),
     *(
@@ -60,29 +58,11 @@ REFUSES = {
     ),
 }
 
-DEFECTS = {
-    ("stimulus", "python"): "integrates without the stimulus and returns the undriven trajectory",
-    ("stimulus", "jax"): "fails with a NameError on a stimulus event",
-    ("stimulus", "tvb"): "fails with a NameError on a stimulus event",
-}
-
-RAISES = {
-    ("stimulus", "jax"): NameError,
-    ("stimulus", "tvb"): NameError,
-}
-"""The exception a listed defect raises, where it returns no numbers to compare: any other one, a refusal included, fails the test, so an entry cannot outlive what it describes."""
-
 
 def _cases():
     for fixture in sorted(reference.EXPECTED):
         for backend, (mark, module) in BACKENDS.items():
             marks = [mark, pytest.mark.julia] if module == "juliacall" else [mark]
-            if (fixture, backend) in DEFECTS:
-                marks.append(
-                    pytest.mark.xfail(
-                        strict=True, raises=RAISES.get((fixture, backend), AssertionError), reason=DEFECTS[fixture, backend]
-                    )
-                )
             yield pytest.param(fixture, backend, marks=marks, id=f"{fixture}-{backend}")
 
 
