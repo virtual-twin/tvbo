@@ -11,9 +11,12 @@ import shutil
 import sys
 import tempfile
 import uuid
+import warnings
+from collections import defaultdict
 from typing import TYPE_CHECKING
 
 import numpy as np
+from sympy import Symbol, lambdify
 
 from tvbo.adapters.base import BaseAdapter, dense_matrix
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
@@ -38,17 +41,7 @@ if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult, SimulationResult
 
 
-# PyRates supported solvers and TVBO-to-PyRates mapping
 PYRATES_SOLVERS = {"euler", "heun", "scipy"}
-TVBO_TO_PYRATES_SOLVER = {
-    "EulerDeterministic": "euler",
-    "Euler": "euler",
-    "HeunDeterministic": "heun",
-    "Heun": "heun",
-    "RungeKutta4thOrder": "scipy",
-    "RungeKutta4": "scipy",
-    "RK4": "scipy",
-}
 
 
 def _patch_pyrates_networkx_backend():
@@ -234,6 +227,48 @@ def _after_opening(result):
     return result.loc[np.asarray(result.index, dtype=float) > 0]
 
 
+def _spelled(name: str) -> str:
+    """*name* as a PyRates operator spells it."""
+    return PYRATES_REPL.get(name, name)
+
+
+def _path(label: str, operator: str, name: str) -> str:
+    """The PyRates path of the variable the model calls *name*, in *operator* of the node *label*."""
+    return f"{label}/{operator}/{_spelled(name)}"
+
+
+def _scalar_parameters(model) -> dict[str, float]:
+    """The parameters of *model* that hold one number, by name."""
+    return {
+        name: float(parameter.value)
+        for name, parameter in (model.parameters or {}).items()
+        if parameter.value is not None and not is_array_valued(parameter.value)
+    }
+
+
+def _evaluated(name: str, model, known: dict) -> tuple:
+    """The variable *model* calls *name*, or PyRates spells so, computed from the values *known* holds by name, and the names it reads that neither *known* nor a derived variable gives. The value is None where there are any."""
+    scope, bodies = model.get_symbolic_elements(), function_bodies(model)
+    derived = {
+        _spelled(key): inline_functions(parse_eq(variable.equation, local_dict=scope), bodies)
+        for key, variable in {**(model.derived_parameters or {}), **(model.derived_variables or {})}.items()
+        if states_an_expression(variable.equation)
+    }
+    given = {_spelled(key): value for key, value in known.items()}
+    expression = Symbol(_spelled(name))
+    while replaced := {
+        symbol: derived[_spelled(symbol.name)]
+        for symbol in expression.free_symbols
+        if _spelled(symbol.name) not in given and _spelled(symbol.name) in derived
+    }:
+        expression = expression.xreplace(replaced)
+    read = sorted(expression.free_symbols, key=str)
+    unread = [symbol.name for symbol in read if _spelled(symbol.name) not in given]
+    if unread:
+        return None, unread
+    return lambdify(read, expression, "numpy")(*(given[_spelled(symbol.name)] for symbol in read)), unread
+
+
 class PyRatesAdapter(BaseAdapter):
     """Adapter for running SimulationExperiment via PyRates backend."""
 
@@ -257,7 +292,7 @@ class PyRatesAdapter(BaseAdapter):
         self,
         solver: str | None = None,
         inputs: dict | None = None,
-        outputs: list[str] | None = None,
+        outputs: dict[str, str] | list[str] | None = None,
         matrix_edge_threshold: int = 100,
         **kwargs,
     ) -> ExperimentResult:
@@ -268,11 +303,11 @@ class PyRatesAdapter(BaseAdapter):
         Parameters
         ----------
         solver : str, optional
-            ODE solver: "euler", "heun", "scipy". Defaults to mapped integration.method.
+            ODE solver: "euler", "heun" or "scipy", PyRates' adaptive one. Defaults to integration.method.
         inputs : dict, optional
             External inputs as {node/op/var: array} or will be auto-generated.
-        outputs : list[str], optional
-            Variables to monitor. If None, monitors all state variables.
+        outputs : dict or list[str], optional
+            Variables to monitor, as {column: node/op/var} or as node/op/var paths. If None, monitors all state variables.
         matrix_edge_threshold : int, optional
             For networks with N > threshold nodes, use add_edges_from_matrix instead of YAML edges for efficiency. Default is 100.
         **kwargs
@@ -321,9 +356,10 @@ class PyRatesAdapter(BaseAdapter):
             # For large networks, add edges via matrix
             if use_matrix_edges:
                 self._add_edges_from_matrix(circuit, network)
-            if solver == "scipy" and any(np.any(attributes.get("delay") or 0.0) for *_, attributes in circuit.edges):
+            connections = self._connections(circuit)
+            if solver == "scipy" and any(np.any(delay) for *_, delay in connections):
                 raise NotImplementedError(
-                    "PyRates's adaptive solver, which RungeKutta4thOrder runs on, does not integrate delayed connections correctly. Run this network with method Heun or Euler, or on another backend."
+                    "PyRates's adaptive solver does not integrate delayed connections correctly. Run this network with method Heun or Euler, or on another backend."
                 )
             if solver == "heun":
                 for *_, attributes in circuit.edges:  # PyRates advances a delay line at each evaluation, twice per Heun step
@@ -332,6 +368,8 @@ class PyRatesAdapter(BaseAdapter):
             # Build outputs/inputs if not provided
             if outputs is None:
                 outputs = self._build_outputs()
+            elif not isinstance(outputs, dict):
+                outputs = {path: path for path in outputs}
             if inputs is None:
                 inputs = self._build_inputs()
             inputs = {self._reached(path): series for path, series in inputs.items()}
@@ -364,8 +402,9 @@ class PyRatesAdapter(BaseAdapter):
                     **int_kwargs,
                 )
 
-                result_df = self._compute_outputs(_after_opening(result_df).copy())
-                sim_result = self._df_to_simulation_result(result_df)
+                columns = {path: column for column, path in outputs.items()}
+                result_df = self._compute_outputs(_after_opening(result_df).copy(), connections, columns, inputs)
+                sim_result = self._df_to_simulation_result(result_df, columns)
 
             # ── Explorations ─────────────────────────────────────────
             explorations = getattr(exp, "explorations", None) or {}
@@ -393,8 +432,7 @@ class PyRatesAdapter(BaseAdapter):
         model = self.build_dynamics_dict().get(operator.removesuffix("_op"))
         if model is not None:
             written = coupling_written_inputs(model, getattr(self.experiment, "network", None))
-            spelled = PYRATES_REPL.get(variable, variable)
-            name = next((name for name in written if PYRATES_REPL.get(name, name) == spelled), None)
+            name = next((name for name in written if _spelled(name) == _spelled(variable)), None)
             if name:
                 variable = driven_input(name)
         return f"{node}/{operator}/{variable}"
@@ -526,7 +564,7 @@ class PyRatesAdapter(BaseAdapter):
             axes.append(ax)
 
             # Prefer the class the prefix names, so `A.w` and `B.w` reach their own nodes.
-            py_name = PYRATES_REPL.get(param_name, param_name)
+            py_name = _spelled(param_name)
             resolved = None
             if dyn_class and dyn_class in dynamics_dict and param_name in (dynamics_dict[dyn_class].parameters or {}):
                 resolved = dyn_class
@@ -623,22 +661,11 @@ class PyRatesAdapter(BaseAdapter):
         )
 
     def _resolve_solver(self, solver: str | None, integration) -> str:
-        """Resolve solver from input or integration method."""
-        if solver is None:
-            method = getattr(integration, "method", None)
-            if method in TVBO_TO_PYRATES_SOLVER:
-                solver = TVBO_TO_PYRATES_SOLVER[method]
-            elif method in PYRATES_SOLVERS:
-                solver = method
-            elif method:
-                raise ValueError(
-                    f"Unsupported integration method '{method}' for PyRates. Supported: {list(TVBO_TO_PYRATES_SOLVER.keys())}"
-                )
-            else:
-                solver = "heun"
-        elif solver not in PYRATES_SOLVERS:
-            raise ValueError(f"Invalid solver '{solver}'. Supported: {sorted(PYRATES_SOLVERS)}")
-        return solver
+        """The PyRates solver of a run: *solver*, else the method *integration* declares, or takes by the schema's default."""
+        method = self.canonical_integration_method(solver or self.declared_integration(integration, "method"))
+        if method.lower() not in PYRATES_SOLVERS:
+            raise ValueError(f"PyRates has no solver for '{method}'. Supported: {sorted(PYRATES_SOLVERS)}")
+        return method.lower()
 
     def _get_node_count(self, network) -> int:
         """Get number of nodes in network."""
@@ -792,184 +819,77 @@ class PyRatesAdapter(BaseAdapter):
             return None
         return np.nan_to_num(self.experiment.network_delays())
 
-    def _build_outputs(self) -> dict:
-        """Build PyRates outputs dict from dynamics state variables.
-
-        Note: PyRates only tracks state variables (DEs) in its state vector.
-        Algebraic outputs are computed post-hoc in _compute_outputs.
-        """
-        dynamics_dict = self.build_dynamics_dict()
-        nmap = self._pyrates_node_map()
-
-        # Single-node circuits use clean variable names (no node prefix)
-        single_node = len(nmap) == 1 and len(next(iter(nmap.values()))["nodes"]) == 1
-
-        outputs = {}
-        for dyn_name, info in nmap.items():
-            dyn = dynamics_dict.get(dyn_name)
-            if not dyn:
-                continue
-            for node_label in info["nodes"]:
-                for sv_name in dyn.state_variables or {}:
-                    py_name = PYRATES_REPL.get(sv_name, sv_name)
-                    key = sv_name if single_node else f"{node_label}_{sv_name}"
-                    outputs[key] = f"{node_label}/{info['op']}/{py_name}"
-
-        return outputs
-
-    def _compute_outputs(self, result: pd.DataFrame) -> pd.DataFrame:
-        """Compute algebraic output variables from PyRates simulation results.
-
-        PyRates only records state variables. This method evaluates output equations (like 'r_eff = r_in*x') using recorded state values and parameters.
-        """
-        exp = self.experiment
+    def _recorded_nodes(self) -> list[tuple]:
+        """``(label, column prefix, operator, model)`` of every node of the circuit: the columns of a circuit of one node are named by the variable alone, those of any other by node and variable."""
         dynamics = self.build_dynamics_dict()
+        nodes = [
+            (label, info["op"], dynamics[name])
+            for name, info in self._pyrates_node_map().items()
+            if name in dynamics
+            for label in info["nodes"]
+        ]
+        return [(label, "" if len(nodes) == 1 else f"{label}_", operator, model) for label, operator, model in nodes]
 
-        if not dynamics:
+    def _build_outputs(self) -> dict:
+        """The PyRates path of every state variable of every node, by the column it is recorded in. PyRates records states alone; `_compute_outputs` adds the declared outputs that are derived variables."""
+        return {
+            f"{prefix}{name}": _path(label, operator, name)
+            for label, prefix, operator, model in self._recorded_nodes()
+            for name in model.state_variables or {}
+        }
+
+    def _compute_outputs(
+        self, result: pd.DataFrame, connections: list[tuple], columns: dict[str, str], inputs: dict
+    ) -> pd.DataFrame:
+        """*result* with a column for every declared output that is a derived variable, if there is any, evaluated on the recorded states and on what the nodes receive over *connections*, the undelayed ones of the circuit as run (`_connections`). *columns* names the column a PyRates path is recorded in, and *inputs* are the signals the run applied, by PyRates path.
+
+        An output that reads a value the run does not record, such as a delayed or driven input or a state the caller left out of the outputs, is NaN, with a warning.
+        """
+        nodes = self._recorded_nodes()
+        if not any(name in (model.derived_variables or {}) for *_, model in nodes for name in model.output or []):
             return result
+        arriving = defaultdict(list)
+        for source, receiver, weight, delay in connections:
+            arriving[receiver].append((source, weight, delay))
+        models = {operator: model for *_, operator, model in nodes}
+        operators = {operator: network_operator(model, self.experiment.network) for operator, model in models.items()}
+        known, sent = {}, {}
+        for label, _, operator, _ in nodes:
+            runs, (source, _) = operators[operator]
+            recorded = {name: columns.get(_path(label, operator, name)) for name in runs.state_variables or {}}
+            values = _scalar_parameters(runs) | {name: result[column].values for name, column in recorded.items() if column}
+            values.setdefault("t", np.asarray(result.index, dtype=float))
+            known[label] = {name: value for name, value in values.items() if _path(label, operator, name) not in inputs}
+            sent[label] = None if source is None else _evaluated(source, runs, known[label])[0]
 
-        default_dyn = next(iter(dynamics.values()))
-        network = getattr(exp, "network", None)
-
-        # Build node mapping
-        node_map = {}
-        if network is not None and hasattr(network, "nodes") and network.nodes:
-            for node in network.nodes:
-                node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = circuit_label(node_label)
-                node_map[safe_label] = node
-                node_map[node.id] = node
-
-        # Build edge map: target_node -> {coupling_term: source_col}
-        edge_map = self._build_edge_map(network, node_map)
-        n_time = len(result)
-
-        # Compute outputs for each node
-        if network is not None and hasattr(network, "nodes") and network.nodes:
-            for node in network.nodes:
-                node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = circuit_label(node_label)
-                prefix = f"{safe_label}_"
-
-                dyn_name = node_dynamics_name(node, None)
-                dyn = dynamics.get(dyn_name) if dyn_name else default_dyn
-
-                if dyn and dyn.output:
-                    self._compute_node_outputs(result, dyn, prefix, safe_label, edge_map, n_time)
-        else:
-            # Single dynamics case
-            dyn = default_dyn
-            if dyn and dyn.output:
-                self._compute_single_outputs(result, dyn)
-
+        for label, prefix, operator, model in nodes:
+            runs, (_, target) = operators[operator]
+            if all(sent[source] is not None and not delay for source, _, delay in arriving[label]):
+                received = sum((weight * sent[source] for source, weight, _ in arriving[label]), 0.0)
+                known[label] |= {
+                    name: received if _spelled(name) == target else 0.0
+                    for name in runs.coupling_inputs or {}
+                    if _path(label, operator, name) not in inputs
+                }
+            for name in model.output or []:
+                if name not in (model.derived_variables or {}):
+                    continue
+                value, unread = _evaluated(name, runs, known[label])
+                if unread:
+                    warnings.warn(
+                        f"output {name!r} of node {label!r} is NaN: it reads {', '.join(unread)}, which this PyRates run does not record.",
+                        stacklevel=2,
+                    )
+                result[f"{prefix}{name}"] = np.nan if unread else value
         return result
 
-    def _build_edge_map(self, network, node_map: dict) -> dict:
-        """Build edge map: target_node_label -> {coupling_term: source_col}."""
-        edge_map = {}
-        if network is None or not hasattr(network, "edges") or not network.edges:
-            return edge_map
-
-        for edge in network.edges:
-            src_id = edge.source
-            tgt_id = edge.target
-
-            src_node = node_map.get(src_id)
-            tgt_node = node_map.get(tgt_id)
-            if src_node is None or tgt_node is None:
-                continue
-
-            src_label = getattr(src_node, "label", None) or f"node_{src_id}"
-            tgt_label = getattr(tgt_node, "label", None) or f"node_{tgt_id}"
-            src_safe = circuit_label(src_label)
-            tgt_safe = circuit_label(tgt_label)
-
-            src_var = getattr(edge, "source_var", None) or getattr(edge, "source_variable", None) or "r"
-            tgt_var = getattr(edge, "target_var", None) or getattr(edge, "target_variable", None) or "r_in"
-
-            if tgt_safe not in edge_map:
-                edge_map[tgt_safe] = {}
-            edge_map[tgt_safe][tgt_var] = f"{src_safe}_{src_var}"
-
-        return edge_map
-
-    def _compute_node_outputs(
-        self,
-        result: pd.DataFrame,
-        dyn,
-        prefix: str,
-        safe_label: str,
-        edge_map: dict,
-        n_time: int,
-    ) -> None:
-        """Compute algebraic outputs for a single node."""
-        import sympy as sp
-
-        scope = dyn.get_symbolic_elements()
-        bodies = function_bodies(dyn)
-        for out_name in dyn.output:
-            out_var = dyn.derived_variables.get(out_name)
-            if out_var is None:
-                continue
-            eq = out_var.equation
-            if not states_an_expression(eq):
-                continue
-
-            expr = inline_functions(parse_eq(eq, local_dict=scope), bodies)
-            subs = {}
-
-            for sym in expr.free_symbols:
-                sym_name = sym.name
-                col_name = f"{prefix}{sym_name}"
-
-                if col_name in result.columns:
-                    subs[sym] = result[col_name].values
-                elif dyn.parameters and sym_name in dyn.parameters:
-                    param = dyn.parameters[sym_name]
-                    if param.value is not None and not is_array_valued(param.value):
-                        subs[sym] = float(param.value)
-                elif safe_label in edge_map and sym_name in edge_map[safe_label]:
-                    src_col = edge_map[safe_label][sym_name]
-                    if src_col in result.columns:
-                        subs[sym] = result[src_col].values
-                    else:
-                        subs[sym] = np.zeros(n_time)
-                else:
-                    subs[sym] = np.zeros(n_time)
-
-            if len(subs) == len(expr.free_symbols):
-                out_col = f"{prefix}{out_name}"
-                func = sp.lambdify(list(subs.keys()), expr, "numpy")
-                result[out_col] = func(*subs.values())
-
-    def _compute_single_outputs(self, result: pd.DataFrame, dyn) -> None:
-        """Compute algebraic outputs for single dynamics case."""
-        import sympy as sp
-
-        scope = dyn.get_symbolic_elements()
-        bodies = function_bodies(dyn)
-        for out_name in dyn.output:
-            out_var = dyn.derived_variables.get(out_name)
-            if out_var is None:
-                continue
-            eq = out_var.equation
-            if not states_an_expression(eq):
-                continue
-
-            expr = inline_functions(parse_eq(eq, local_dict=scope), bodies)
-            subs = {}
-
-            for sym in expr.free_symbols:
-                if sym.name in result.columns:
-                    subs[sym] = result[sym.name].values
-                elif dyn.parameters and sym.name in dyn.parameters:
-                    param = dyn.parameters[sym.name]
-                    if param.value is not None and not is_array_valued(param.value):
-                        subs[sym] = float(param.value)
-
-            if len(subs) == len(expr.free_symbols):
-                func = sp.lambdify(list(subs.keys()), expr, "numpy")
-                result[out_name] = func(*subs.values())
+    @staticmethod
+    def _connections(circuit) -> list[tuple]:
+        """``(sending node, receiving node, weight, delay)`` of every edge *circuit* holds."""
+        return [
+            (source.split("/")[0], target.split("/")[0], attributes.get("weight", 1.0), attributes.get("delay") or 0.0)
+            for source, target, _, attributes in circuit.edges
+        ]
 
     def _build_inputs(self) -> dict:
         """Build PyRates inputs dict from experiment stimulation."""
@@ -1048,48 +968,27 @@ class PyRatesAdapter(BaseAdapter):
                     return str(name)
         return None
 
-    def _df_to_simulation_result(self, result: pd.DataFrame) -> SimulationResult:
-        """Convert PyRates pandas DataFrame result to SimulationResult."""
+    def _df_to_simulation_result(self, result: pd.DataFrame, columns: dict[str, str]) -> SimulationResult:
+        """*result* as a SimulationResult, each column read as the variable of the node whose PyRates path *columns* records in it, or as the output `_compute_outputs` named."""
         import xarray as xr
 
         from tvbo.data.types import SimulationResult
 
-        exp = self.experiment
         time = np.array(result.index)
-        columns = list(result.columns)
-
-        # Get known node labels
-        known_node_labels = []
-        network = getattr(exp, "network", None)
-        if network is not None and hasattr(network, "nodes") and network.nodes:
-            for node in network.nodes:
-                node_label = getattr(node, "label", None) or f"node_{node.id}"
-                safe_label = circuit_label(node_label)
-                known_node_labels.append(safe_label)
+        nodes = self._recorded_nodes()
+        named = {
+            columns.get(_path(label, operator, name), f"{prefix}{name}"): (label, name)
+            for label, prefix, operator, model in nodes
+            for name in [*(model.state_variables or {}), *(model.output or [])]
+        }
 
         # Parse columns
         node_names = []
         sv_names = []
         node_sv_pairs = []
 
-        for col in columns:
-            node_name = None
-            sv_name = None
-
-            for node_label in known_node_labels:
-                prefix = f"{node_label}_"
-                if col.startswith(prefix):
-                    node_name = node_label
-                    sv_name = col[len(prefix) :]
-                    break
-
-            if node_name is None:
-                parts = col.rsplit("_", 1)
-                if len(parts) == 2:
-                    node_name, sv_name = parts
-                else:
-                    node_name, sv_name = col, col
-
+        for col in map(str, result.columns):
+            node_name, sv_name = named.get(col) or ((nodes[0][0], col) if len(nodes) == 1 else col.rpartition("_")[::2])
             node_sv_pairs.append((node_name, sv_name))
             if node_name not in node_names:
                 node_names.append(node_name)
@@ -1100,7 +999,7 @@ class PyRatesAdapter(BaseAdapter):
         n_nodes = len(node_names)
         n_svs = len(sv_names)
 
-        data = np.zeros((n_time, n_svs, n_nodes), dtype=np.float64)
+        data = np.full((n_time, n_svs, n_nodes), np.nan)
 
         for col_idx, (node_name, sv_name) in enumerate(node_sv_pairs):
             node_idx = node_names.index(node_name)

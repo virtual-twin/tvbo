@@ -11,9 +11,11 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo import Network, SimulationExperiment
+from tvbo import Coupling, Network, SimulationExperiment
 from tvbo.data.array_formats import CANONICAL_EDGE_DIMS, read_array
 from tvbo.data.network_io import load_network, save_network
+from tvbo.datamodel import Parameter
+from tvbo.run.graph import GraphRunner
 
 from .array_files import write_arrays
 
@@ -166,9 +168,91 @@ def test_each_backend_drives_the_target_not_the_source(backend):
     )
 
 
+def _delayed_ring(delayed, listed):
+    """Three nodes, each driving the other two over tracts whose length depends on the direction, stated on every edge or as matrices; the coupling is declared *delayed* or not."""
+    lengths = np.array([[0.0, 0.5, 2.0], [1.0, 0.0, 0.25], [0.1, 1.5, 0.0]])
+    weights = np.array([[0.0, 0.3, 0.7], [0.5, 0.0, 0.2], [0.9, 0.4, 0.0]])
+    if listed:
+        pairs = [(i, j) for i in range(3) for j in range(3) if i != j]
+        edges = [
+            {
+                "source": j,
+                "target": i,
+                "directed": True,
+                "parameters": {"weight": {"name": "weight", "value": w}, "length": {"name": "length", "value": d}},
+            }
+            for (i, j), w, d in ((pair, float(weights[pair]), float(lengths[pair])) for pair in pairs)
+        ]
+        network = Network(number_of_nodes=3, nodes=[{"id": k} for k in range(3)], edges=edges)
+    else:
+        network = Network.from_matrix(weights=weights, lengths=lengths)
+    network.parameters["conduction_speed"] = Parameter(name="conduction_speed", value=1.0)
+    network.coupling = {"Linear": Coupling(**{**LINEAR, "delayed": delayed})}
+    return SimulationExperiment(
+        dynamics=G2D, network=network, integration={"method": "Euler", "step_size": 0.05, "duration": 4.0}
+    )
+
+
+@pytest.mark.backend_tvboptim
+@pytest.mark.parametrize("listed", [True, False], ids=["edges", "matrices"])
+@pytest.mark.parametrize("delayed", [True, False], ids=["delayed", "undelayed"])
+@pytest.mark.parametrize(
+    "backend",
+    [
+        "python",
+        pytest.param("jax", marks=pytest.mark.backend_jax),
+        pytest.param("tvb", marks=pytest.mark.backend_tvb),
+        pytest.param("pyrates", marks=pytest.mark.backend_pyrates),
+    ],
+)
+def test_each_backend_delays_a_connection_by_its_own_tract(backend, delayed, listed):
+    """A tract's length belongs to its direction, however the network states it, and counts only under a delayed coupling."""
+    reference = _per_node(_delayed_ring(delayed, listed).run(format="tvboptim"))
+    other = _per_node(_delayed_ring(not delayed, listed).run(format="tvboptim"))
+    states = _per_node(_delayed_ring(delayed, listed).run(format=backend))
+    assert np.abs(reference - other).max() > 1e-6
+    assert np.abs(states - reference).max() < 1e-12
+
+
+def test_a_coupling_that_is_not_delayed_leaves_the_edges_their_delays():
+    """The runner reads a delay under the coupling it holds, so one coupling attached after another finds the network's own delays."""
+
+    def attached(*delayed):
+        edge = {"source": 0, "target": 1, "directed": True, "parameters": {"weight": {"value": 1.0}, "delay": {"value": 2.0}}}
+        runner = GraphRunner(Network(number_of_nodes=2, nodes=[{"id": 0}, {"id": 1}], edges=[edge]), dt=0.05)
+        runner.add_local_model(_experiment([]).dynamics)
+        for state in delayed:
+            runner.add_coupling(Coupling(**{**LINEAR, "delayed": state}))
+        return np.asarray(runner.run(duration=4.0, dt=0.05).data)
+
+    np.testing.assert_array_equal(attached(False, True), attached(True))
+    assert np.abs(attached(True) - attached(False)).max() > 1e-6
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["edges", "matrices"])
+def test_an_undelayed_coupling_reads_no_unit_of_a_tract(listed):
+    """A conduction speed without a unit of speed gives no delay, which stops a delayed run and is no matter to an undelayed one."""
+    runs = {}
+    for delayed in (True, False):
+        experiment = _delayed_ring(delayed, listed)
+        experiment.network.parameters["conduction_speed"].unit = "dimensionless"
+        runs[delayed] = experiment
+    with pytest.raises(ValueError, match="not a time"):
+        runs[True].run(format="python")
+    np.testing.assert_array_equal(
+        _per_node(runs[False].run(format="python")), _per_node(_delayed_ring(False, listed).run(format="python"))
+    )
+
+
+@pytest.mark.backend_tvb
+@pytest.mark.parametrize("delayed, factor", [(True, ""), (False, " * 0.0")])
+def test_a_tvb_script_drops_the_tracts_of_an_undelayed_coupling(delayed, factor):
+    assert f"tract_lengths=lengths{factor}," in _delayed_ring(delayed, listed=False).render_code(format="tvb")
+
+
 def test_nothing_in_tvbo_transposes_a_connectivity():
     """A reader or importer converts by name (`declare`, `sender_row`); ``.T`` on a connectivity is a flip waiting to happen."""
-    transposes = re.compile(r"\b(weights?|W|lengths?|connectivity|adjacency|sc|SC)\.T\b")
+    transposes = re.compile(r"\b(weights?|W|lengths?|connectivity|adjacency|sc|SC|delay_indices\[0\])\.T\b")
     sources = [
         path
         for path in [*(ROOT / "tvbo").rglob("*.py"), *(ROOT / "tvbo").rglob("*.mako")]

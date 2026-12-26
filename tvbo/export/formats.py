@@ -309,6 +309,7 @@ _BUILTINS = [
         events="integrated",
         model_events=True,
         noise="none",
+        states_method=False,
     ),
     ExportFormat(
         "lems",
@@ -320,6 +321,7 @@ _BUILTINS = [
         events="integrated",
         model_events=True,
         noise="none",
+        states_method=False,
     ),
     # code: python
     ExportFormat(
@@ -379,6 +381,7 @@ _BUILTINS = [
         language="python",
         events="integrated",
         model_events=True,
+        noise="own",
     ),
     # code: julia
     ExportFormat(

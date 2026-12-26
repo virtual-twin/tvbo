@@ -1,0 +1,1 @@
+- A reference to an equation in a Markdown report cites the equation's number under semantic anchors, where it printed the name of the variable.

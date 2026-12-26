@@ -25,6 +25,7 @@ import numpy as np
 
 from tvbo import datamodel as tvbo_datamodel
 from tvbo.adapters.base import dense_matrix, edge_needs, refuse_declared_delays, require_edge_attributes
+from tvbo.utils import connections_delayed
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -906,7 +907,7 @@ def tvb_node_fields(network, n_regions: int) -> dict[str, np.ndarray]:
 def to_tvb(network, time_unit: str | None = None):
     """Export a tvbo Network to a TVB Connectivity object, its per-region fields from `tvb_node_fields`.
 
-    TVB takes its delays as ``tract_lengths / speed`` and no unit, so the tract lengths are scaled onto *time_unit* (`Network.lengths_on_clock`) and that quotient is a delay on the clock the simulator's ``dt`` is in. Where that scaling is not 1 the connectivity holds no lengths in the network's distance unit, and `from_tvb` cannot read the network back from it.
+    TVB takes its delays as ``tract_lengths / speed`` and no unit, so the tract lengths are scaled onto *time_unit* (`Network.lengths_on_clock`) and that quotient is a delay on the clock the simulator's ``dt`` is in. Where that scaling is not 1 the connectivity holds no lengths in the network's distance unit, and `from_tvb` cannot read the network back from it. TVB has no switch for a coupling declared ``delayed: false``, so a run of one gets a connectivity without tracts.
 
     Parameters
     ----------
@@ -927,7 +928,7 @@ def to_tvb(network, time_unit: str | None = None):
     _weights = dense_matrix(network, "weight")
     if _weights is None:
         raise ValueError(f"{network} carries no weight matrix, so there is no connectome to build a TVB Connectivity from.")
-    _lengths = dense_matrix(network, "length")
+    _lengths = dense_matrix(network, "length") if time_unit is None or connections_delayed(network) else None
     if _lengths is None:
         _lengths = np.zeros_like(_weights)
     cs_param = getattr(network, "conduction_speed", None)

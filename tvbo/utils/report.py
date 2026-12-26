@@ -1298,13 +1298,21 @@ def model_equation_groups(model, delta=None, reorder=False):
     return equations
 
 
+_EQUATION_MEMBERS = {
+    "state": "state_variables",
+    "derived": "derived_variables",
+    "derived_parameters": "derived_parameters",
+    "functions": "functions",
+}
+"""Kind of equation → the collection of the model whose members state it."""
+
+
 def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
     """``(name, latex)`` for a model's equations of one kind, from its symbolic form, as written unless *reorder* (:func:`equation_latex`).
 
-    ``kind`` selects ``state`` (state variables) or ``derived`` (derived variables). The equations come from :meth:`Dynamics.get_equations`, so the report shows the same expressions the backend integrates. The *name* comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.
+    ``kind`` selects ``state`` (state variables), ``derived`` (derived variables), ``derived_parameters`` or ``functions``, a function reading ``f(args) = rhs``. The equations come from :meth:`Dynamics.get_equations`, so the report shows the same expressions the backend integrates. The *name* comes back with the LaTeX because a numbered report has to anchor each equation on the variable it defines, and because a variant prints only the subset its delta names.
     """
-    collection = "state_variables" if kind == "state" else "derived_variables"
-    members = getattr(model, collection, None) or {}
+    members = getattr(model, _EQUATION_MEMBERS[kind], None) or {}
     symbol_names = model.symbol_map() if hasattr(model, "symbol_map") else {}
     return [
         (name, equation_latex(eq, derivative_notation, symbol_names, mul_symbol, reorder))
@@ -1316,37 +1324,6 @@ def model_equations(model, kind="state", derivative_notation="dot", mul_symbol=N
 def model_equations_latex(model, kind="state", derivative_notation="dot", mul_symbol=None, reorder=False):
     """A model's equations of one kind, each as LaTeX (names dropped)."""
     return [ltx for _, ltx in model_equations(model, kind, derivative_notation, mul_symbol, reorder)]
-
-
-def _model_vocabulary(model):
-    """The symbol and function names a model's authored expressions may reference."""
-    names = []
-    for collection in ("parameters", "derived_parameters", "state_variables", "derived_variables", "coupling_inputs"):
-        names += [n for n, _ in name_items(slot(model, collection, None))]
-    return names, [n for n, _ in name_items(slot(model, "functions", None))]
-
-
-def model_functions(model, derivative_notation="dot", mul_symbol=None, reorder=False):
-    """``(name, latex)`` for a model's named functions, written ``f(args) = rhs``, as written unless *reorder* (:func:`equation_latex`).
-
-    Unlike the state equations these are not in ``get_equations()``, so the authored right-hand side is parsed against the model's own vocabulary — assembled from the model rather than by hand, so a symbol the assembler would have forgotten cannot fall back to raw Python in the middle of the Methods.
-    """
-    from tvbo.parse.expression import parse_eq
-
-    symbols, functions = _model_vocabulary(model)
-    out = []
-    for name, func in name_items(slot(model, "functions", None)):
-        rhs = slot(slot(func, "equation"), "rhs", "")
-        if rhs in (None, ""):
-            continue
-        args = [str(slot(a, "name", a)) for a in as_list(slot(func, "arguments", None) or None)]
-        try:
-            parsed = parse_eq(str(rhs), parameters=symbols + args, functions=functions, evaluate=reorder)
-            body = equation_latex(parsed, derivative_notation, None, mul_symbol, reorder)
-        except Exception:
-            body = str(rhs)
-        out.append((name, f"\\operatorname{{{name}}}({', '.join(args)}) = {body}"))
-    return out
 
 
 def study_sweeps(experiments):
@@ -1417,7 +1394,7 @@ def network_equations_latex(experiment, reorder=False) -> list[str]:
     The model's state equations and derived variables are written at a receiving node with each coupling substituted for the input it feeds (:meth:`SimulationExperiment.couplings_by_input`), every quantity that varies over the nodes indexed by node and every state read at its time where a coupling is delayed (:meth:`SimulationExperiment.symbolic`); the model's functions follow. A symbol the model declares for display (``Dynamics.symbol_map()``) prints as it does in the report's own equations. A model no coupling feeds is a single node, and prints its own equations.
     """
     model = experiment.dynamics
-    functions = [latex for _, latex in model_functions(model, reorder=reorder)]
+    functions = model_equations_latex(model, "functions", reorder=reorder)
     feeds = experiment.couplings_by_input()
     names = model.symbol_map()
     if not feeds:
@@ -2019,10 +1996,10 @@ def _meaning(obj, name=""):
     return str(slot(obj, "description", "") or slot(obj, "definition", "") or slot(obj, "label", "") or "")
 
 
-def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
+def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None):
     """One dense glossary of every symbol in a model: state, parameters, derived, coupling.
 
-    ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter its defining expression. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
+    ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter the reference to the equation that defines it. A derived parameter is an equation, so it is displayed as one, numbered, beside the model's other equations; set inside a cell its fractions shrink to script size and nothing can refer to it. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
 
     A coupling's parameters land here too, rather than in a table of their own after the coupling block: they are symbols of the same system, and a coupling usually restates the model's. Jansen1995's sigmoid coupling declares $e_0$, $r$ and $v_0$ at exactly the model's values — a separate table repeated three rows the reader had already read. A coupling parameter that genuinely differs, or that the model does not declare, keeps its row and is marked as the coupling's.
 
@@ -2031,7 +2008,7 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
         swept: Optional ``{parameter name: range text}``, so a parameter an experiment sweeps shows the range it takes rather than a single value it never holds.
         couplings: Couplings whose parameters belong to the same system.
         per_node: Optional ``{parameter name: range text}`` from :func:`node_parameters`, so a parameter the network sets region by region shows that span rather than the model's value.
-        reorder: Print a derived parameter's expression in SymPy's canonical order rather than as written (:func:`equation_latex`).
+        equations: The report's :class:`Equations`, which holds the anchor of each derived parameter's equation; without it, or for a parameter it did not print, the cell says that the parameter is defined by an equation, and a derived parameter that states no equation shows its value.
     """
     swept = swept or {}
     per_node = per_node or {}
@@ -2066,15 +2043,14 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
                 unit_text(slot(p, "unit")),
             ]
         )
-    scope = symbol_scope(model)
     for name, dp in name_items(slot(model, "derived_parameters", {})):
-        rhs = slot(slot(dp, "equation"), "rhs", "")
+        cited = equations.ref(model, name) if equations is not None else ""
         rows.append(
             [
                 f"${display_symbol(dp, name)}$",
                 "derived",
                 _meaning(dp, name),
-                f"${_safe_latex(rhs, scope, reorder)}$" if rhs != "" else "",
+                cited or ("by its equation" if slot(dp, "equation") is not None else _value_text(dp)),
                 unit_text(slot(dp, "unit")),
             ]
         )
@@ -2097,14 +2073,6 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, reorder=False):
     if not rows:
         return ""
     return table_or_prose(["Symbol", "Kind", "Meaning", "Value", "Unit"], rows, aligns=["l", "l", "l", "r", "l"])
-
-
-def _safe_latex(expression, scope=None, reorder=False):
-    """A derived parameter's right-hand side as LaTeX, parsed in *scope* (the builtin shadow when none is given) and printed as written unless *reorder* (:func:`equation_latex`), falling back to its source text."""
-    try:
-        return equation_latex(_parse(expression, scope, reorder), reorder=reorder)
-    except Exception:
-        return str(expression)
 
 
 def _axis_range(axis):
@@ -2519,17 +2487,17 @@ class Equations:
             anchor = f"eq-{self.prefix}{stem}-{_slug(key or self.n)}"
         anchor = self.unique_anchor(anchor)
         if key is not None and model is not None:
-            self.anchors[(id(model), str(key))] = anchor
+            self.anchors[(id(model), str(key))] = (anchor, self.n)
         if self.format == "qmd":
             return f"$${expression}$$ {{#{anchor}}}"
         return f"$${expression} \\tag{{{self.n}}}$$"
 
     def ref(self, model, key):
         """A cross-reference to an equation already rendered, or "" if it was not."""
-        anchor = self.anchors.get((id(model), str(key)))
+        anchor, number = self.anchors.get((id(model), str(key)), ("", 0))
         if not anchor:
             return ""
-        return f"@{anchor}" if self.format == "qmd" else f"Eq. ({anchor.rsplit('-', 1)[-1]})"
+        return f"@{anchor}" if self.format == "qmd" else f"Eq. ({number})"
 
 
 _PYTHON_CELL = re.compile(r"```+\s*\{python\}.*?```+", re.S)

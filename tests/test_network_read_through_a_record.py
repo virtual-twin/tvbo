@@ -71,3 +71,36 @@ def test_a_network_named_by_data_file_holds_what_its_record_states(tmp_path):
     np.testing.assert_array_equal(read.matrix("weight", format="dense"), W[:2, :2])
     own = Network(data_file=str(tmp_path / "n.yaml"), label="theirs", parameters={"conduction_speed": {"value": 7.0}})
     assert (own.label, own.parameters["conduction_speed"].value, own.parameters["G"].value) == ("theirs", 7.0, 0.3)
+
+
+INLINE = """
+number_of_nodes: 2
+nodes: [{id: 0, label: r0}, {id: 1, label: r1}]
+edges: [{source: 0, target: 1, weight: 0.5}, {source: 1, target: 0, weight: 0.25}]
+"""
+
+
+@pytest.mark.parametrize("companion", ["named-only", "without-arrays", "with-arrays"])
+def test_a_saved_record_names_a_companion_only_where_the_save_wrote_one(tmp_path, companion):
+    """A network that names the companion it was read from, saved elsewhere: one whose edges the record states leaves no companion to name, one with a matrix names the new one, and both read back the same."""
+    import h5py
+
+    for folder in ("from", "to"):
+        (tmp_path / folder).mkdir()
+    source, saved = tmp_path / "from" / "network.yaml", tmp_path / "to" / "saved.yaml"
+    source.write_text(INLINE)
+    if companion == "with-arrays":
+        net = Network(nodes=[{"id": i, "label": f"r{i}"} for i in range(2)], edges=[{"label": "weight"}])
+        net.set_matrix("weight", W[:2, :2])
+        net.save(source)
+    elif companion == "without-arrays":
+        source.write_text(INLINE + "data_file: network.h5\n")
+        h5py.File(source.with_suffix(".h5"), "w").close()
+    read = Network(data_file=str(source.with_suffix(".h5")))
+    read.save(saved)
+    named = yaml.safe_load(saved.read_text()).get("data_file")
+    assert named == ("saved.h5" if companion == "with-arrays" else None)
+    assert saved.with_suffix(".h5").is_file() == (companion == "with-arrays")
+    np.testing.assert_array_equal(
+        Network.from_file(str(saved)).matrix("weight", format="dense"), read.matrix("weight", format="dense")
+    )
