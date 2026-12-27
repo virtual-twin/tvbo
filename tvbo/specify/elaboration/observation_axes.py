@@ -400,7 +400,7 @@ def followed_axes(
         except ValueError as error:
             raise ValueError(f"Observation {name!r}: {error}") from None
     else:
-        axes = _input_axes(inputs) if sources else None
+        axes = _input_axes(inputs) if sources and slot_of(obs, "analysis") is None else None
     return None if _transformed_after_pipeline(obs) else axes
 
 

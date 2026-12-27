@@ -3,6 +3,7 @@
 from typing import Any, NamedTuple
 
 from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.specify.elaboration.axis_calls import FREQUENCY
 from tvbo.specify.elaboration.observation_axes import (
     aggregation_dims,
     followed_axes,
@@ -13,6 +14,7 @@ from tvbo.specify.elaboration.observation_axes import (
 )
 from tvbo.specify.elaboration.outputs import get_recorded_variable_names
 from tvbo.specify.elaboration.pipeline import functions_by_name
+from tvbo.specify.elaboration.shapes import EDGE_DIMS, NODE
 from tvbo.specify.records import as_list, keyed_items, slot_of
 
 
@@ -105,5 +107,12 @@ def observation_dims(experiment: Any, reductions: dict[str, Any] | None = None) 
     return observation_axes(experiment, reductions).dims
 
 
-ANALYSIS_OUTPUTS = {"lyapunov": {"": ("exponent",), "_xi": ("node",)}}
-"""The outputs each analysis type writes (:func:`render_analysis_observations`), by the suffix each adds to the analysis's name, with their axes: a Lyapunov analysis writes its leading exponents and the per-node profile of its leading Lyapunov vector."""
+ANALYSIS_OUTPUTS = {
+    "lyapunov": {"": ("exponent",), "_xi": (NODE,)},
+    "covariance": {"": EDGE_DIMS},
+    "psd": {"": (FREQUENCY, NODE)},
+    "stability": {"": ()},
+    "fisher": {"": ("intensity_step",), "_profile": ("intensity", NODE)},
+    "finite_difference": {"": ()},
+}
+"""The outputs each analysis type writes (:func:`render_analysis_observations`), by the suffix each adds to the analysis's name, with their axes. A Lyapunov analysis writes its leading exponents and the per-node profile of its leading Lyapunov vector; a Fisher analysis writes the information between every two neighbouring stimulus intensities and, where it declares a ``profile``, that variable per node at each intensity. A ``gradient`` has the layout of the parameter it is taken for (:func:`_analysis_dims`)."""

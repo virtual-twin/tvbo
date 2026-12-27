@@ -178,6 +178,7 @@ ARRAY_FUNCTIONS = {
     ),  # percentile(x, q[, axis]) → q-th percentile, linear interpolation ({np,jnp}.percentile)
     "nanmean": Function("nanmean"),  # nanmean(x[, axis]) → mean of the entries that are not NaN
     "nanmedian": Function("nanmedian"),  # nanmedian(x[, axis]) → median of the entries that are not NaN
+    "cumsum": Function("cumsum"),  # cumsum(x[, axis]) → running sum along axis; without one, of the flattened array
     "sort": Function("sort"),  # sort(x[, axis]) → x sorted ascending along axis, the last by default
     "argmax": Function(
         "argmax"

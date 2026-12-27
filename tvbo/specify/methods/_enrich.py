@@ -87,12 +87,13 @@ class IriEnrichable:
 
         The entry is raw YAML, so it is handed to this class's own constructor rather than read slot by slot: that types every member, in this object's own generated form, and applies the dialect the entry itself is written in.
         """
-        from tvbo.specify.datamodel.dialect import curated_entry
+        from tvbo.specify.datamodel.dialect import curated_entry, over_own_states
 
-        entry = curated_entry(schema_class_of(type(self)), key)
+        cls_name = schema_class_of(type(self))
+        entry = curated_entry(cls_name, key)
         if entry is None:
             return False
-        self._gap_fill(type(self)(**entry))
+        self._gap_fill(type(self)(**over_own_states(cls_name, entry, getattr(self, "incoming_states", None))))
         return True
 
     def _gap_fill(self, other) -> None:

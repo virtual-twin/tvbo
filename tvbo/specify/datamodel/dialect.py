@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import difflib
 import os
+import re
 import typing
 import warnings
 from functools import cache
@@ -213,6 +214,7 @@ def expand_iri(cls_name: str, data: dict) -> dict:
             data["name"] = key
         return data
     recipe = lift_shortcuts(cls_name, fold_aliases(cls_name, data))
+    entry = over_own_states(cls_name, entry, recipe.get("incoming_states"))
     merged = deep_merge(entry, recipe)
     _mark_stated_nulls(cls_name, merged, recipe, entry)
     if not _has_slot(cls_name, "iri"):
@@ -220,6 +222,32 @@ def expand_iri(cls_name: str, data: dict) -> dict:
     data.clear()
     data.update(merged)
     return data
+
+
+def over_own_states(cls_name: str, entry: dict, incoming) -> dict:
+    """The curated *entry* of a coupling with its expressions over the states *incoming* a record transmits, each in the place of the state the entry declares there; any other entry, or one whose record names no states, as it is.
+
+    A curated coupling names the states it reads, ``y1_j - y2_j``, and a model that calls them ``v1`` and ``v2`` says so by its own ``incoming_states: [v1, v2]``.
+
+    Raises:
+        ValueError: *incoming* names fewer states than the entry reads.
+    """
+    declared = entry.get("incoming_states") if cls_name == "Coupling" else None
+    own = [incoming] if isinstance(incoming, str) else list(incoming or ())
+    if not declared or not own or own == declared:
+        return entry
+    if len(own) < len(declared):
+        raise ValueError(
+            f"coupling {entry.get('name')!r} reads the states {declared}, and `incoming_states` names {own}; name one state for each, in that order."
+        )
+    names = dict(zip(declared, own, strict=False))
+    state = re.compile(rf"\b({'|'.join(map(re.escape, names))})(?=(_[ij])?\b)")
+    renamed = {
+        slot: {**entry[slot], "rhs": state.sub(lambda found: names[found[1]], str(entry[slot]["rhs"]))}
+        for slot in ("pre_expression", "post_expression")
+        if (entry.get(slot) or {}).get("rhs") is not None
+    }
+    return {**entry, **renamed, "incoming_states": own}
 
 
 def _mark_stated_nulls(cls_name: str, merged: dict, recipe: dict, curated: dict | None = None) -> None:
