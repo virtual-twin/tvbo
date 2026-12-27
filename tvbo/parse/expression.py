@@ -220,7 +220,7 @@ ARRAY_FUNCTIONS = {
     "rfftfreq": Function("rfftfreq"),  # rfftfreq(n, d) → frequencies of a length-n real FFT at sample spacing d
     "welch": Function(
         "welch"
-    ),  # welch(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided Welch PSD along the leading axis, or its power with 'spectrum' (scipy.signal.welch)
+    ),  # welch(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided Welch PSD over the axis named `time`, else the leading one, or its power with 'spectrum' (scipy.signal.welch)
     "any": Function("any"),  # any(x) → True if any element is truthy ({np,jnp}.any); e.g. any(p_div <= sig)
     "all": Function("all"),  # all(x) → True if every element is truthy ({np,jnp}.all)
     # Order statistics and one-axis operations, each with numpy's positional arguments and defaults; an axis is an integer literal or an axis name.
@@ -231,6 +231,7 @@ ARRAY_FUNCTIONS = {
     "nanmean": Function("nanmean"),  # nanmean(x[, axis]) → mean of the entries that are not NaN
     "nanmedian": Function("nanmedian"),  # nanmedian(x[, axis]) → median of the entries that are not NaN
     "sort": Function("sort"),  # sort(x[, axis]) → x sorted ascending along axis, the last by default
+    "cumsum": Function("cumsum"),  # cumsum(x[, axis]) → running sum along axis; without one, of the flattened array
     "argmax": Function(
         "argmax"
     ),  # argmax(x[, axis]) → index of the largest entry, the first of a tie; without an axis, of the flattened array
@@ -261,7 +262,7 @@ ARRAY_FUNCTIONS = {
     ),  # histogram(x, n_bins, lower, upper, density) → counts (or density) in n_bins equal bins on [lower, upper] ({np,jnp}.histogram), traceable
     "spectrogram": Function(
         "spectrogram"
-    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided density of each segment along the leading axis, or its power with 'spectrum' (scipy.signal.spectrogram)
+    ),  # spectrogram(x, window, fs, noverlap, nfft, detrend[, scaling]) → one-sided density of each segment over the axis named `time`, else the leading one, or its power with 'spectrum' (scipy.signal.spectrogram)
     "tukey": Function(
         "tukey"
     ),  # tukey(n, alpha) → periodic Tukey window of n samples (scipy.signal.windows.tukey(n, alpha, sym=False))

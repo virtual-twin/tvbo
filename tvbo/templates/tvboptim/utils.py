@@ -31,6 +31,8 @@ from typing import Any, NamedTuple
 
 from tvbo.codegen.dims import (
     EDGE_DIMS,
+    FREQUENCY,
+    NODE,
     PositionalPairing,
     axis_symbols,
     broadcast_by_name,
@@ -2947,7 +2949,7 @@ def _followed_axes(
         except ValueError as error:
             raise ValueError(f"Observation {name!r}: {error}") from None
     else:
-        axes = _input_axes(inputs) if sources else None
+        axes = _input_axes(inputs) if sources and get_attr(obs, "analysis") is None else None
     return None if _transformed_after_pipeline(obs) else axes
 
 
@@ -4101,8 +4103,15 @@ def _refuse_unhonoured_run_key(name: str, analysis: Any, settings: dict[str, Any
         )
 
 
-_ANALYSIS_OUTPUTS = {"lyapunov": {"": ("exponent",), "_xi": ("node",)}}
-"""The outputs each analysis type writes (:func:`render_analysis_observations`), by the suffix each adds to the analysis's name, with their axes: a Lyapunov analysis writes its leading exponents and the per-node profile of its leading Lyapunov vector."""
+_ANALYSIS_OUTPUTS = {
+    "lyapunov": {"": ("exponent",), "_xi": (NODE,)},
+    "covariance": {"": EDGE_DIMS},
+    "psd": {"": (FREQUENCY, NODE)},
+    "stability": {"": ()},
+    "fisher": {"": ("intensity_step",), "_profile": ("intensity", NODE)},
+    "finite_difference": {"": ()},
+}
+"""The outputs each analysis type writes (:func:`render_analysis_observations`), by the suffix each adds to the analysis's name, with their axes. A Lyapunov analysis writes its leading exponents and the per-node profile of its leading Lyapunov vector; a Fisher analysis writes the information between every two neighbouring stimulus intensities and, where it declares a ``profile``, that variable per node at each intensity. A ``gradient`` has the layout of the parameter it is taken for (:func:`_analysis_dims`)."""
 
 
 def render_analysis_observations(
