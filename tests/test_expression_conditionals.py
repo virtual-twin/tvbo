@@ -58,6 +58,13 @@ def test_a_choice_by_masks_keeps_its_condition(expression, chosen):
     assert parse_eq(expression) == sp.Piecewise((1, sp.sympify(chosen)), (2, True))
 
 
+@pytest.mark.parametrize("name", ["nan", "oo", "pi", "E"])
+@pytest.mark.parametrize("choice", ["Piecewise(({}, a < 1), (b, True))", "where(a < 1, {}, b)", "{} if a < 1 else b"])
+def test_a_constant_chosen_first_stays_the_constant(choice, name):
+    """A branch opens like the limits of a sum, ``(name, …, …)``, which name an index."""
+    assert parse_eq(choice.format(name)).free_symbols == set(sp.symbols("a b"))
+
+
 def test_a_choice_as_the_default_leaves_the_branches_beside_it():
     equation = Equation(rhs="where(v > 1, 5, 0)", conditionals=[{"condition": "v < 0", "expression": "-1"}])
     assert sp.piecewise_fold(parse_eq(equation)) == parse_eq("Piecewise((-1, v < 0), (5, v > 1), (0, True))")
