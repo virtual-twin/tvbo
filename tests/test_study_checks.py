@@ -299,6 +299,38 @@ def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
     )
 
 
+def test_a_transform_of_the_figures_modules_is_registered_before_an_argument_is_read(toy, monkeypatch):
+    """An argument whose `used:` names a transform that a figure's `code_modules` module registers passes, as its run does, which imports those modules first."""
+    from tvbo.adapters import bsplot
+
+    monkeypatch.setattr(bsplot, "TRANSFORMS", dict(bsplot.TRANSFORMS))
+    (toy / "code").mkdir()
+    (toy / "code" / "toy2000_doubling.py").write_text(
+        "from tvbo.adapters.bsplot import register_transform\n\nregister_transform('doubled')(lambda da: 2 * da)\n"
+    )
+    study = _with_analyses(
+        toy,
+        """\
+          - name: reads_doubled
+            callable: {module: numpy, name: mean}
+            arguments: {a: {used: {analysis: source, output: present, transform: doubled}}}
+        """,
+    )
+    study.figures[0].code_modules = ["toy2000_doubling"]
+    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert not [problem for problem in problems if "reads_doubled" in problem]
+
+
+def test_a_figure_module_that_exits_at_import_is_listed(toy):
+    """A `code_modules` module that calls `sys.exit(0)` as it is imported is listed, rather than ending the check with the module's status."""
+    (toy / "code").mkdir()
+    (toy / "code" / "toy2000_exits.py").write_text("import sys\n\nsys.exit(0)\n")
+    study = _load(toy)
+    study.figures[0].code_modules = ["toy2000_exits"]
+    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert "code module toy2000_exits: cannot be imported as its run imports it (SystemExit: 0)" in problems
+
+
 RAGGED = """\
 tvbo_class: tvbo:SimulationStudy
 citekey: Rag2000
