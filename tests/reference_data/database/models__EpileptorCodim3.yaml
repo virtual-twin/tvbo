@@ -114,7 +114,6 @@ parameters:
     value: 1.0
     description: 'Toggle the +0.1*(z-0.5)^7 stabilising term in z_dot: >0 (True, default)
       includes it, 0 (False) omits it.'
-time_unit: dimensionless
 description: The Epileptor codim 3 model is a neural mass model containing two subsystems
   acting at different timescales. The fast subsystem (x, y) uses the unfolding of
   a degenerate Takens-Bogdanov bifurcation of codimension 3; the slow subsystem (z)

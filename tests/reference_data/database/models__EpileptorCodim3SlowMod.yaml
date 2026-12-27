@@ -168,7 +168,6 @@ parameters:
     value: 1.0
     description: 'Toggle the +0.1*(z-0.5)^7 stabilising term in z_dot: >0 (True, default)
       includes it, 0 (False) omits it.'
-time_unit: dimensionless
 description: The Epileptor Codim 3 model with ultra-slow modulation of bursting classes
   (Saggio et al., 2017). It is a neural mass model containing a fast subsystem (x,
   y) built from the unfolding of a degenerate Takens-Bogdanov bifurcation of codimension

@@ -133,7 +133,6 @@ parameters:
       log_scale: false
     grounding:
     - GO:0060079
-time_unit: dimensionless
 description: Reduced set of Hindmarsh-Rose oscillators (Stefanescu & Jirsa 2008).
   A low-dimensional description of globally coupled heterogeneous excitatory and inhibitory
   Hindmarsh-Rose populations. The reduction projects an infinite population onto `number_of_modes`

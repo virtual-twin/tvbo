@@ -1,7 +1,6 @@
 name: EpileptorCodim3SlowMod
 iri: tvbo:models/EpileptorCodim3SlowMod
 model_type: neural_mass
-time_unit: dimensionless
 description: >-
   The Epileptor Codim 3 model with ultra-slow modulation of bursting classes
   (Saggio et al., 2017). It is a neural mass model containing a fast subsystem
