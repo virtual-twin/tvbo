@@ -149,8 +149,8 @@ def test_estimate_uses_resolved_not_placeholder_labels(tmp_path):
         coupling = None
         algorithms = {"a": SimpleNamespace(update_rules=[_rule("J_i")], includes=[])}
 
-        def node_order(self):
-            return ["L_V1", "R_V1"], {}  # hydrated real labels
+        def resolved_node_labels(self):
+            return ["L_V1", "R_V1"]  # hydrated real labels
 
     state = SimpleNamespace(dynamics=SimpleNamespace(J_i=_JaxParam([1.0, 2.0])), coupling=SimpleNamespace())
     res = ExperimentResult(algorithms={"a": SimpleNamespace(state=state)}, source=_Src())
