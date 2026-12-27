@@ -376,9 +376,15 @@ def test_the_axes_of_each_primitive_follow_its_operands(rhs, expected):
     assert expression_dims(parse_eq(rhs, parameters=["x", "c", "q"]), env) == expected
 
 
-@pytest.mark.parametrize("rhs", ["squeeze(x)", "off_diagonal(x)", "corrcoef(x)"])
+@pytest.mark.parametrize("rhs", ["squeeze(x)", "off_diagonal(x)"])
 def test_axes_these_primitives_leave_unnamed_are_unknown(rhs):
     assert expression_dims(parse_eq(rhs, parameters=["x"]), {"x": TVN}) is None
+
+
+def test_corrcoef_refuses_more_than_two_axes_by_name():
+    """A matrix is correlated row by row, so an operand that keeps a third axis is refused with the names of all three."""
+    with pytest.raises(ValueError, match=r"corrcoef\(M\): the operand lies on \['time', 'variable', 'node'\]"):
+        expression_dims(parse_eq("corrcoef(x)", parameters=["x"]), {"x": TVN})
 
 
 @pytest.mark.parametrize(
