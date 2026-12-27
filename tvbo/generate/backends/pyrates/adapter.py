@@ -16,7 +16,7 @@ from tvbo.generate.backends.pyrates.circuit import (
 )
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
-from tvbo.specify.elaboration.exploration import cell_values, swept_output
+from tvbo.specify.elaboration.exploration import cell_values, redraws, swept_output
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.nodes import node_parameter_arrays
 from tvbo.specify.equations.dependencies import time_dependent_equations
@@ -57,6 +57,10 @@ class PyRatesAdapter(BaseAdapter):
         ]
         sweeps = {}
         for name, exploration in keyed_items(experiment.explorations, "explorations"):
+            if redraws(exploration):
+                raise NotImplementedError(
+                    f"Exploration '{name}' draws the initial state of every point anew (`sweep_seeding: redrawn`), and the pyrates backend opens every point from the declared initial values. Run the exploration on tvboptim."
+                )
             grid, places = self._grid(exploration)
             if grid:
                 sweeps[str(name)] = {

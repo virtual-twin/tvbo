@@ -90,7 +90,7 @@ classes:
     DataRef:
         class_uri: prov:Entity
         description: >-
-            A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.
+            A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment, by id or label), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.
         slots:
             - iri
         attributes:
@@ -100,16 +100,7 @@ classes:
                     - range: integer
                     - range: string
                 description: >-
-                    WHERE (short form): an in-study experiment id whose saved result
-                    holds the array, resolved within the enclosing study like
-                    ``initial_state.source_experiment``. Written as the bare integer id
-                    (``34``), or as one of the string spellings the workflow planner also
-                    accepts (``exp-34``, ``"34"``) — ``tvbo.specify.sources.dataref`` normalises all
-                    three to the integer it globs the container by. Mutually exclusive with
-                    ``iri`` (the full cross-study / curated / external form). When
-                    both are absent the reference is local — ``output`` names this
-                    experiment's own output — otherwise falling back to
-                    ``initial_state.source_experiment`` when present.
+                    WHERE (short form): an in-study experiment whose saved result holds the array. Written as the experiment's id (``34``, ``"34"`` or ``exp-34``) or as its ``label``, which loading the study turns into the id its result is stored under; a label no experiment of the study has, or several have, is refused then. Mutually exclusive with ``iri`` (the full cross-study / curated / external form). When both are absent the reference is local — ``output`` names this experiment's own output — otherwise falling back to ``initial_state.source_experiment`` when present.
             analysis:
                 range: string
                 description: >-

@@ -941,7 +941,7 @@ def test_a_cap_of_no_tuning_iterations_reaches_the_rules(tmp_path, engine):
 
 
 def test_snakemake_runs_a_kit_again_once_a_file_the_kit_carries_changed(tmp_path: Path, monkeypatch):
-    """The frozen spec names the study's module and not its content, so an edit of the module reaches the rules through the kit's file of what it carries: the experiment and the analyses run again once the module changed, however old the edited file is, and none does once the kit is emitted again unchanged."""
+    """The frozen spec names the study's module and not its content, so an edit of the module reaches the rules through the kit's file of what it carries: the experiment and the analyses run again once the module changed, however old the edited file is, and none does once the kit is emitted again unchanged, though macOS left a `.DS_Store` in it."""
     pytest.importorskip("snakemake")
     monkeypatch.delitem(sys.modules, "stats", raising=False)  # another study's, which the emission would carry instead
     kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
@@ -956,6 +956,8 @@ def test_snakemake_runs_a_kit_again_once_a_file_the_kit_carries_changed(tmp_path
     for made in (kit / KIT_FILES, *(results / name for name in written)):
         made.write_text("made")
         os.utime(made, (now, now))
+    for folder in (kit / "code", next(kit.glob("spec/*/experiment.yaml")).parent):
+        (folder / ".DS_Store").write_text("left by macOS")
     assert _emit(recipe, kit).exit_code == 0
     assert _planned(kit) == set()
 

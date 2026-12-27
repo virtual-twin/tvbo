@@ -86,9 +86,9 @@ def _transformed_after_pipeline(obs: Any) -> bool:
 
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
-    """Whether *obs* sources model variables only: no other observation and no dotted reference."""
-    sources = source_names(obs)
-    return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
+    """Whether *obs* sources model variables only: no other observation and no dotted reference. One named after the variable it records sources that variable, as in :func:`tvbo.specify.elaboration.observations.source_observations`."""
+    sources, others = source_names(obs), set(obs_by_name) - {slot_of(obs, "name")}
+    return bool(sources) and not any(s in others or "." in s for s in sources)
 
 
 def _input_axes(inputs: list) -> tuple | None:

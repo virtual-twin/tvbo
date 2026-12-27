@@ -333,7 +333,8 @@ if _ini is not None and str(getattr(_ini, 'method', '') or '') == 'from_working_
     }
 
 # The source run's whole recorded branch becomes a per-cell seed, so an analysis restarts at every branch point in parallel and shards, unlike the sequential scan that produced it.
-from tvbo.generate.backends.tvboptim.graph import bypasses_grid as _bypasses_grid_of, restarts_over_a_branch as _restarts_over_a_branch
+from tvbo.generate.backends.tvboptim.graph import bypasses_grid as _bypasses_grid_of, refuse_undrawn_cells, restarts_over_a_branch as _restarts_over_a_branch
+from tvbo.specify.elaboration.exploration import redraws
 from_experiment_branch = _restarts_over_a_branch(experiment)
 
 # Detect parameters with distribution.axis == 'time' — these are stochastic
@@ -1064,6 +1065,9 @@ for expl in exploration_list:
     # from_previous seeds each point from the preceding point's settled state, and sweep_direction sets the traversal order.
     exp_info['sweep_seeding'] = str(getattr(expl, 'sweep_seeding', None) or 'independent')
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
+    exp_info['redrawn'] = redraws(expl)
+    if exp_info['redrawn']:
+        refuse_undrawn_cells(experiment, expl, drawn=bool(sv_distribution_info.keys() - node_state_overrides.keys()))
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
@@ -1782,10 +1786,10 @@ def create_network(
     )
 
 % if sv_distribution_info:
-def _sample_initial_conditions(state, seed=None):
+def _sample_initial_conditions(state, seed=None, draw=None):
     """Sample initial conditions from state variable distributions.
 
-    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that distribution's resolved seed (``distribution.seed`` overriding ``execution.random_seed``) with the variable's index folded in, so variables that share a seed still draw independently, which is the same key construction the trial ensemble uses. *seed* stands in for the run's seed, as a cell of a seed axis passes its own: a distribution without a seed of its own draws under it, one with its own keeps its draw.
+    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that distribution's resolved seed (``distribution.seed`` overriding ``execution.random_seed``) with the variable's index folded in, so variables that share a seed still draw independently, which is the same key construction the trial ensemble uses. *seed* stands in for the run's seed, as a cell of a seed axis passes its own: a distribution without a seed of its own draws under it, one with its own keeps its draw. *draw* numbers one of many draws under the same seed, as a cell of a sweep that redraws passes its own number: draw ``i`` is the initial state trial ``i`` of an ensemble opens from.
     """
     ic = state.initial_state.dynamics  # (n_states,) broadcast or (n_states, n_nodes)
     # Ensure per-node shape so sampling produces independent values per node
@@ -1793,6 +1797,8 @@ def _sample_initial_conditions(state, seed=None):
         ic = jnp.broadcast_to(ic[:, None], (ic.shape[0], n_nodes)).copy()
 % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
     _k${_si} = jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si})
+    if draw is not None:
+        _k${_si} = jax.random.fold_in(_k${_si}, draw)
     ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, '(n_nodes,)')})
 % endfor
     state.initial_state.dynamics = ic
@@ -3344,6 +3350,9 @@ ${sweep.branch_analysis_body(expl, dt, warmstart_solver_kwargs)}\
 ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
 % else:
 % if has_axes:
+% if expl['redrawn']:
+    _expl_state.dynamics._cell = jnp.uint32(0)   # the cell's number in the sweep, which `numbered_cells` gives each cell below
+% endif
     grid_state = copy.deepcopy(_expl_state)
     _axis_label_by_id = {}
 
@@ -3472,6 +3481,10 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     refuse_unequal_zip(${repr(expl['name'])}, grid_state, _axis_label_by_id, ${repr([ax.get('label', ax['name']) for ax in expl['axes'] if ax.get('referenced')])})
     % endif
     grid = Space(grid_state, mode="${expl['mode']}")
+% if expl['redrawn']:
+    from tvbo.generate.backends.tvboptim.callbacks import numbered_cells
+    grid = numbered_cells(grid)
+% endif
     _n_cells = len(grid)
     # A shard or a `--limit` sample is a strided slice of the grid this script built, still vectorised, reassembled by parameter value downstream; a slice that keeps every cell leaves the grid as built.
     _cells = sweep_slice(_n_cells, kwargs.get('shard'), kwargs.get('limit'))
@@ -3678,25 +3691,28 @@ ${folded_cells(_base_stream_names, _base_bs)}
 <%
     _on_seed_axis = any(ax.get('is_seed') for ax in expl['axes'])
     _seed_opens = seeded_initial_states and _on_seed_axis
+    _cell_opens = _seed_opens or expl['redrawn']
+    _keys_noise = _on_seed_axis and has_noise
+    _cell_seed = 's.dynamics._noise_seed' if _seed_opens else "kwargs.get('random_seed')"
 %>
-% if _seed_opens:
-    def _at_cell_seed(s):
-        """*s* opened from the initial state its cell's seed draws, under the declared per-node overrides and any supplied operating point, as the experiment declared at that seed opens."""
-        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, s.dynamics._noise_seed)))
+% if _cell_opens:
+    def _at_cell_draw(s):
+        """*s* opened from the initial state its cell draws, by its seed and number, under the declared per-node overrides and any supplied operating point."""
+        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${_cell_seed}${', s.dynamics._cell' if expl['redrawn'] else ''})))
 % endif
-% if _on_seed_axis and (has_noise or _seed_opens):
+% if _keys_noise or _cell_opens:
     ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap. The seed is applied before the initial-condition axes, whose swept value is written over the state it draws.
     _seed_base_fn = observable_fn
-<% _seed_vals = next(ax['values'] for ax in expl['axes'] if ax.get('is_seed')) %>\
+<% _seed_vals = next((ax['values'] for ax in expl['axes'] if ax.get('is_seed')), None) %>\
     def observable_fn(s):
-        % if has_noise:
+        % if _keys_noise:
         s.noise.key = jax.random.key(jnp.asarray(s.dynamics._noise_seed, dtype=jnp.uint32))
         % endif
-        % if _seed_opens and expl.get('n_trials', 1) <= 1:
-        ## Each trial of an ensemble draws its own initial state under the cell's seed instead (`_sample_ics`).
-        s = _at_cell_seed(s)
+        % if _cell_opens and expl.get('n_trials', 1) <= 1:
+        ## Each trial of an ensemble draws its own initial state in the cell instead (`_cell_trial_ics`).
+        s = _at_cell_draw(s)
         % endif
-        % for _tev in trial_bank_events:
+        % for _tev in (trial_bank_events if _on_seed_axis else []):
         ## The cell's position along the seed axis is the recorded trial it plays, so seed i of the ensemble meets trial i of the recording.
         s.external.${_tev.name}.trial = jnp.argmax(jnp.asarray(${list(_seed_vals)}) == jnp.asarray(s.dynamics._noise_seed)).astype(float)
         % endfor
@@ -3766,10 +3782,10 @@ ${folded_cells(_base_stream_names, _base_bs)}
     % endfor
         return ic
 
-% if _seed_opens:
+% if _cell_opens:
     def _cell_trial_ics(s):
-        """The initial state of every trial of the cell *s*, drawn under the cell's seed."""
-        return jax.vmap(lambda i: _sample_ics(i, s.dynamics._noise_seed))(jnp.arange(_n_trials))
+        """The initial state of every trial of the cell *s*, drawn under the cell's seed and number."""
+        return jax.vmap(lambda i: _sample_ics(${'s.dynamics._cell * _n_trials + i' if expl['redrawn'] else 'i'}, ${_cell_seed}))(jnp.arange(_n_trials))
 % else:
     _trial_ics = jax.vmap(_sample_ics)(jnp.arange(_n_trials))  # (n_trials, n_states, n_nodes)
 % endif
@@ -3796,7 +3812,7 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % if has_host_pipeline_obs or _rec_host:
     # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
     def observable_fn(s):
-% if sv_distribution_info and _seed_opens:
+% if sv_distribution_info and _cell_opens:
         _trial_ics = _cell_trial_ics(s)
 % endif
         _trial_outs = [_run_trial(s, *_trial) for _trial in zip(${', '.join(_trial_arrays)})]
@@ -3804,7 +3820,7 @@ ${folded_cells(_base_stream_names, _base_bs)}
 % else:
     @jax.jit
     def observable_fn(s):
-% if sv_distribution_info and _seed_opens:
+% if sv_distribution_info and _cell_opens:
         _trial_ics = _cell_trial_ics(s)
 % endif
 ${map_trials(_pmode, _pbatch, _trial_arrays)}\
@@ -3893,8 +3909,8 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
     def _algo_point_fn(_pt_state):
         # Bunch.copy() rebuilds the containers and shares the leaves, which is what a deepcopy cannot do here: the state carries a PRNG key, and deep-copying one while it is traced asserts, so a deepcopy pins the whole sweep to the sequential path.
         _ps = _pt_state.copy()
-% if _seed_opens:
-        _ps = _at_cell_seed(_ps)   # the cell's own opening, which the tuning below starts from too
+% if _cell_opens:
+        _ps = _at_cell_draw(_ps)   # the cell's own opening, which the tuning below starts from too
 % endif
 % if _seed_cell_starts:
         _ps = _apply_parameter_starts(_ps, _ps.dynamics._noise_seed, _start_n, _start_edges)   # the cell's own start, which the tuning below then updates

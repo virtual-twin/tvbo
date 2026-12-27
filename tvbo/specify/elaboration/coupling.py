@@ -1,6 +1,6 @@
 """What a coupling reads of the nodes it connects, decided once for every backend.
 
-`transmitted_states` names the states a coupling gathers from the source node, `bind` binds every name its expressions read, and `wiring` says which coupling, and which row of it, feeds each coupling input of a model: the coupling contract every backend translates (CS1).
+`transmitted_states` names the states a coupling gathers from the source node, `local_states` those it reads at the target beside them, `bind` binds every name its expressions read, and `wiring` says which coupling, and which row of it, feeds each coupling input of a model: the coupling contract every backend translates (CS1).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ PLACEHOLDERS = ("x_j", "x_i")
 def transmitted_states(model, coupling=None) -> list[str]:
     """The states a node of *model* transmits through *coupling*, in the order the gathered rows hold them.
 
-    The coupling's declared ``incoming_states`` that *model* declares, else the states *model* flags ``coupling_variable``, else the one state of a one-state model; empty where none of these says. Without a *model*, the declared states as written. `x_j` in a coupling expression is the placeholder for these states, never a state named ``x``.
+    The coupling's declared ``incoming_states`` that *model* declares; else the states *model* flags ``coupling_variable``; else the states the pre-expression names at the source (`states_at_source`), in the model's order, which also take precedence over the flags where they are not among the flagged ones (`overridden_flags`); else the one state of a one-state model; empty where none of these says. Without a *model*, the declared states as written. `x_j` in a coupling expression is the placeholder for these states, never a state named ``x``, so an expression that reads it names no state of its own.
     """
     declared = _names(getattr(coupling, "incoming_states", None))
     if model is None:
@@ -30,10 +30,51 @@ def transmitted_states(model, coupling=None) -> list[str]:
     declared = [s for s in declared if s in names]
     if declared:
         return declared
-    flagged = [name for name, sv in model.state_variables.items() if getattr(sv, "coupling_variable", False)]
-    if flagged:
+    named = [] if _reads(coupling, ["x_j"], "pre_expression") else states_at_source(names, coupling)
+    flagged = _flagged_states(model)
+    if flagged and set(named) <= set(flagged):
         return flagged
-    return names if len(names) == 1 else []
+    return named or (names if len(names) == 1 else [])
+
+
+def overridden_flags(model, coupling) -> list[str]:
+    """The states *model* flags ``coupling_variable`` where *coupling* transmits others, those its pre-expression names, without declaring them in ``incoming_states``: the equation and the model then disagree on what is transmitted, and one of them may be wrong. Empty where they agree."""
+    declared = _names(getattr(coupling, "incoming_states", None))
+    flagged = _flagged_states(model)
+    return [] if declared or set(transmitted_states(model, coupling)) <= set(flagged) else flagged
+
+
+def states_at_source(states, coupling) -> list[str]:
+    """Those of *states* the pre-expression of *coupling* reads at the source, by the bare name or as ``<state>_j``; a name the coupling declares as a parameter is that parameter."""
+    return _read_states(states, coupling, ("", "_j"), "pre_expression")
+
+
+def _flagged_states(model) -> list[str]:
+    """The states *model* flags ``coupling_variable``."""
+    return [name for name, sv in model.state_variables.items() if getattr(sv, "coupling_variable", False)]
+
+
+def local_states(states, gathered, coupling) -> list[str]:
+    """The target states *coupling* reads beside the *gathered* ones: its declared ``local_states``, else, where one of *states* that is not gathered is named as ``<state>_i`` in an expression, every state so named. An expression that also reads ``x_i``, the placeholder for the rows of these states, says nothing of them, so they have to be declared."""
+    declared = _names(getattr(coupling, "local_states", None))
+    slots = ("pre_expression", "post_expression")
+    if declared or _reads(coupling, ["x_i"], *slots):
+        return declared
+    named = _read_states(states, coupling, ("_i",), *slots)
+    return named if set(named) - set(gathered) else []
+
+
+def _read_states(states, coupling, suffixes, *slots) -> list[str]:
+    """Those of *states* that the expressions *slots* of *coupling* read with one of *suffixes*, placeholders and the coupling's own parameters aside."""
+    taken = {*PLACEHOLDERS, *map(str, getattr(coupling, "parameters", None) or ())}
+    return [s for s in states if _reads(coupling, [n for x in suffixes if (n := f"{s}{x}") not in taken], *slots)]
+
+
+def _reads(coupling, names, *slots) -> bool:
+    """Whether one of the expressions *slots* of *coupling* reads one of *names*."""
+    from tvbo.specify.equations.inlining import referenced
+
+    return bool(referenced(names, *(getattr(getattr(coupling, slot, None), "rhs", None) for slot in slots)))
 
 
 def sent_states(model, coupling=None) -> list[str]:
@@ -106,15 +147,21 @@ def bind(model, coupling) -> CouplingBinding:
     """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's. A name the coupling declares as a parameter is that parameter, also where a state of *model* has the same name; the state is then read as ``<state>_j``, ``<state>_i`` or through the placeholders.
 
     Raises:
-        ValueError: A local state *model* does not declare, an incoming state the pre-expression reads and *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
+        ValueError: A local state *model* does not declare, an incoming state the pre-expression reads and *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included, or a state an expression reads at the target as ``<state>_i`` that is neither transmitted nor local: every backend would bind it differently or not at all.
     """
     from tvbo.specify.elaboration.coupling import parse_list_elements
     from tvbo.specify.equations.inlining import referenced
 
     incoming = _names(getattr(coupling, "incoming_states", None))
-    local = _names(getattr(coupling, "local_states", None))
-    states = list(model.state_variables) if model is not None else list(dict.fromkeys(incoming + local))
+    states = list(
+        model.state_variables
+        if model is not None
+        else dict.fromkeys(incoming + _names(getattr(coupling, "local_states", None)))
+    )
     gathered = transmitted_states(model, coupling)
+    at_source = states_at_source(states, coupling)
+    incoming = incoming or [s for s in gathered if s in at_source]
+    local = local_states(states, gathered, coupling)
     declared = list(dict.fromkeys(incoming + local))
 
     unknown = [s for s in local if s not in states]
@@ -132,11 +179,20 @@ def bind(model, coupling) -> CouplingBinding:
             f"coupling `pre_expression` reads {foreign}, which the model does not declare as state variables ({states}); name the model's states in the coupling's `incoming_states`, one for each of {incoming} in that order."
         )
     read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS and s not in parameters]
-    read_source = [s for s in states if f"{s}_j" not in PLACEHOLDERS and referenced([f"{s}_j"], pre)]
-    ungathered = [s for s in dict.fromkeys(read_bare + read_source) if s not in gathered]
+    ungathered = [s for s in at_source if s not in gathered]
     if ungathered:
         raise ValueError(
             f"coupling `pre_expression` reads {ungathered} at the source, by bare name or as `<state>_j`, but only {gathered} are transmitted, so there is no gathered row for them. List them in the coupling's `incoming_states` (or mark them `coupling_variable: true` on the model), or read the target's own value as {[s + '_i' for s in ungathered]}."
+        )
+
+    unread = [
+        s for s in _read_states(states, coupling, ("_i",), "pre_expression", "post_expression") if s not in {*gathered, *local}
+    ]
+    if unread:
+        raise ValueError(
+            f"coupling reads {[s + '_i' for s in unread]} at the target beside `x_i`, which stands for the rows of its local states, so which states those are is not stated; list them in the coupling's `local_states`."
+            if not _names(getattr(coupling, "local_states", None))
+            else f"coupling reads {[s + '_i' for s in unread]} at the target, but its `local_states` names only {local}; list every target state the expressions read."
         )
 
     def aliased(suffix, expression, among):
