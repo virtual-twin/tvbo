@@ -25,7 +25,7 @@ import types
 from collections.abc import Collection
 
 import sympy
-from sympy import Function, IndexedBase, Ne, Piecewise, Product, Sum, Symbol, SympifyError, sqrt, true
+from sympy import Function, IndexedBase, Ne, Piecewise, Product, Sum, Symbol, SympifyError, oo, sqrt, true, zoo
 from sympy.core.basic import Basic
 from sympy.core.function import FunctionClass, UndefinedFunction
 from sympy.logic.boolalg import Boolean
@@ -443,6 +443,14 @@ def _piecewise(condition, value, otherwise):
     return Piecewise((value, condition), (otherwise, true))
 
 
+def _divided_as_floats(expression):
+    """*expression* with ``oo`` for each branch of a ``Piecewise`` that is ``zoo``: SymPy divides by a choice branch by branch, and a branch of zero gives infinity in floating point, whose sign is that of the factors outside the choice."""
+    return expression.replace(
+        lambda part: isinstance(part, Piecewise) and any(pair.expr is zoo for pair in part.args),
+        lambda part: Piecewise(*((oo if pair.expr is zoo else pair.expr, pair.cond) for pair in part.args)),
+    )
+
+
 def _acts_on_whole(name) -> bool:
     """Whether the function *name* reads its operand as a whole, a reduction or a matrix product, and not entry by entry."""
     from tvbo.codegen.dims import _ELEMENTWISE
@@ -834,6 +842,7 @@ def parse_eq(
 
     # Remaining kwargs forwarded to parse_expr (e.g., evaluate=False, global_dict=...)
     try:
-        return parse_expr(expression, local_dict=local_dict, transformations=transformations, **kwargs)
+        parsed = parse_expr(expression, local_dict=local_dict, transformations=transformations, **kwargs)
     except (tokenize.TokenError, SyntaxError, IndexError) as error:
         raise SympifyError(stated, error) from error
+    return _divided_as_floats(parsed) if isinstance(parsed, Basic) else parsed
