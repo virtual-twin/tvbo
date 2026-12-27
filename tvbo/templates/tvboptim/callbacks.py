@@ -434,6 +434,19 @@ def sweep_slice(n_cells: int, shard=None, limit=None) -> slice:
     return slice(start, None, step)
 
 
+def numbered_cells(grid):
+    """The cells of the ``Space`` *grid*, each carrying its number in the sweep as ``dynamics._cell``.
+
+    Numbered over the whole sweep, so a shard or a sample sliced from it (:func:`sweep_slice`) keeps the numbers its cells have there.
+    """
+    import jax.numpy as jnp
+    from tvboptim.types import DataAxis, Space
+
+    cells = grid[:]
+    cells.state.dynamics._cell = DataAxis(jnp.arange(len(grid), dtype=jnp.uint32))
+    return Space(cells.state, mode=cells.mode, key=cells.key)
+
+
 def refuse_unequal_zip(name: str, grid_state, label_by_id: dict, referenced=()) -> None:
     """Refuse the zipped exploration *name* when the axes bound in *grid_state* hold different numbers of points, which ``Space`` would cut to the shortest, naming each axis by its label in *label_by_id* with its count.
 
