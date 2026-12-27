@@ -1,1 +1,0 @@
-- **`erf`, `erfc` and `gamma` evaluate in the equations of an analysis.** They stopped with a `NameError`, since the module they are printed with was missing from the names the equations are evaluated with.
