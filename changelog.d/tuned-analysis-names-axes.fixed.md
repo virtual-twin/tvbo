@@ -1,1 +1,0 @@
-- **An analysis taken after tuning names its axes as the run does.** A tuned experiment stored its analysis observations, such as a Fisher information or Lyapunov exponents at the tuned values, without the axes declared for them, so an analysis that stacks them with an untuned experiment stopped.
