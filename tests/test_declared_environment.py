@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -293,10 +294,11 @@ def test_an_experiment_run_inside_a_checked_run_asks_for_nothing_again(monkeypat
     from tvbo.run import study as study_run
 
     experiment = _needing_absent_package()
-    monkeypatch.setattr(type(experiment), "_run_backend", lambda self, *a, **k: "ran")
+    ran = SimpleNamespace(source=None)
+    monkeypatch.setattr(type(experiment), "_run_backend", lambda self, *a, **k: ran)
     monkeypatch.setattr("tvbo.adapters.base.require_observations", lambda *a: None)
     with study_run.declared_checked():
-        assert experiment.run() == "ran"
+        assert experiment.run() is ran
 
 
 @pytest.fixture
