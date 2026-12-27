@@ -32,6 +32,7 @@ from tvbo.codegen.dims import (
     is_static,
     may_count_from_end,
     named_axis,
+    time_position,
 )
 from tvbo.codegen.indices import IndexNotationMixin
 from tvbo.datamodel import Equation
@@ -62,7 +63,6 @@ _MODULE_ARRAY_FUNCTIONS = {
         "min",
         "abs",
         "prod",
-        "cumsum",
         # shape / construction / manipulation
         "concatenate",
         "stack",
@@ -492,7 +492,7 @@ _SPECTRAL_SIGNATURE = "{}(x, window, fs, noverlap, nfft, detrend[, scaling])"
 
 
 def _afp_spectral(primitive):
-    """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend[, scaling])`` along the leading axis, handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1, and ``scaling`` one of :data:`SCALINGS`, quoted, ``'density'`` where it is left out."""
+    """Build the handler for ``welch`` or ``spectrogram``, ``(x, window, fs, noverlap, nfft, detrend[, scaling])`` over the axis named ``time``, the leading one where none is (:func:`tvbo.codegen.dims.time_position`), which is moved to the front and handed to the printer method of the same name; ``detrend`` must be the literal 0 or 1, and ``scaling`` one of :data:`SCALINGS`, quoted, ``'density'`` where it is left out."""
     signature = _SPECTRAL_SIGNATURE.format(primitive)
     at = NAME_ARGUMENTS[primitive]
 
@@ -502,7 +502,10 @@ def _afp_spectral(primitive):
         scaling = SCALINGS[0] if len(args) == at else str(args[at]) if isinstance(args[at], Symbol) else None
         if scaling not in SCALINGS:
             raise ValueError(f"{signature}: scaling must be 'density' or 'spectrum', quoted, got {args[at]}.")
-        return getattr(p, f"_{primitive}")(*map(p._print, args[:5]), detrend=detrend, scaling=scaling)
+        x, *rest = map(p._print, args[:5])
+        if at_time := time_position(p._operand_dims(args[0])):
+            x = f"{p._afn('moveaxis')}({x}, {at_time}, 0)"
+        return getattr(p, f"_{primitive}")(x, *rest, detrend=detrend, scaling=scaling)
 
     handler.__name__ = f"_afp_{primitive}"
     handler.__doc__ = f"``{signature}`` -> ``_{primitive}``."
@@ -655,6 +658,7 @@ _ARRAY_FUNCTION_PRINTERS = {
     "nanmean": _afp_axis("nanmean", 1, "nanmean(x[, axis])"),
     "nanmedian": _afp_axis("nanmedian", 1, "nanmedian(x[, axis])"),
     "sort": _afp_axis("sort", 1, "sort(x[, axis])"),
+    "cumsum": _afp_axis("cumsum", 1, "cumsum(x[, axis])"),
     "argmax": _afp_axis("argmax", 1, "argmax(x[, axis])"),
     "argmin": _afp_axis("argmin", 1, "argmin(x[, axis])"),
     "squeeze": _afp_axis("squeeze", 1, "squeeze(x[, axis])"),

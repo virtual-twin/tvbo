@@ -38,6 +38,7 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "nanmean": 1,
     "nanmedian": 1,
     "sort": 1,
+    "cumsum": 1,
     "argmax": 1,
     "argmin": 1,
     "squeeze": 1,
@@ -451,8 +452,17 @@ def _reversed(d, args):
 
 
 def _matmul(d, args):
+    """``matmul(a, b)`` sums over the last axis of ``a`` and the first of a matrix ``b``; two that differ in length are refused by name."""
     a, b = d(args[0]), d(args[1])
-    return None if a is None or b is None or not a or not b else a[:-1] + b[1:]
+    if not a or not b:
+        return None
+    (left, along_a), (right, along_b) = a[-1], b[-2] if len(b) > 1 else b[0]
+    n, m = _size(along_a), _size(along_b)
+    if None not in (n, m) and n != m:
+        raise ValueError(
+            f"matmul(a, b): sums over {left!r}, the last of a's axes {list(_names(a))}, and {right!r} of b's {list(_names(b))}, which hold {n} and {m} entries. Select along the axis that should not be there (`sel:`, or `squeeze(x, axis)` where it holds one entry)."
+        )
+    return a[:-1] + b[1:]
 
 
 def _outer(d, args):
@@ -470,15 +480,21 @@ def _frequencies(n, fs, d=sp.Integer(1)):
     return np.array([k * p / q for k in range(int(n) // 2 + 1)])
 
 
+def time_position(dims: Dims | None) -> int:
+    """Where the axis a spectrum is taken along stands among an operand's *dims*: the one named ``time``, or the leading one where none is or they are unknown."""
+    return dims.index("time") if dims and "time" in dims else 0
+
+
 def _spectral(*trailing: str):
-    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` along the leading axis: :data:`FREQUENCY` on its frequencies (:func:`_frequencies`), then the *trailing* axes it makes, then the operand's trailing axes."""
+    """The rule of a spectrum of ``(x, window, fs, noverlap, nfft, detrend)`` over time (:func:`time_position`): :data:`FREQUENCY` on its frequencies (:func:`_frequencies`), then the *trailing* axes it makes, then the operand's other axes."""
 
     def rule(d, args):
         x = d(args[0])
         if not x:
             return None
         frequencies = _frequencies(_value(d, args[4]), _value(d, args[2])) if len(args) > 4 else None
-        return ((FREQUENCY, frequencies),) + tuple((name, None) for name in trailing) + x[1:]
+        at = time_position(_names(x))
+        return ((FREQUENCY, frequencies),) + tuple((name, None) for name in trailing) + x[:at] + x[at + 1 :]
 
     return rule
 
@@ -510,10 +526,14 @@ def _percentile(d, args):
 
 
 def _corrcoef(d, args):
-    """One axis per row of the operand, twice, named as a network's edge matrix is (:func:`pair_dims`) and labelled by the rows."""
+    """One axis per row of the operand, twice, named as a network's edge matrix is (:func:`pair_dims`) and labelled by the rows. An operand of more than two axes has no rows to correlate and is refused by its axes' names."""
     operand = d(args[0])
-    if operand is None or len(operand) > 2:
+    if operand is None:
         return None
+    if len(operand) > 2:
+        raise ValueError(
+            f"corrcoef(M): the operand lies on {list(_names(operand))}, where a matrix of two axes is correlated row by row. Select along the axis it should not have (`sel:`, or `squeeze(x, axis)` where it holds one entry), or give the observation read its own `dims:`."
+        )
     if len(operand) < 2:
         return ()
     (row, labels), _ = operand
@@ -555,6 +575,14 @@ def _sort(d, args):
         lambda labels: None if labels is None else Unlabelled(_size(labels)),
         "sort(x[, axis])",
     )
+
+
+def _cumsum(d, args):
+    """``cumsum(x[, axis])`` keeps the axes of ``x`` and their labels, each entry the sum up to its label; without an axis numpy flattens an operand of several, onto one axis no name describes."""
+    x = d(args[0])
+    if len(args) > 1:
+        return _along(x, args[1], lambda labels: labels, "cumsum(x[, axis])")
+    return x if x and len(x) == 1 else None
 
 
 def _convolve(d, args):
@@ -614,6 +642,7 @@ _RULES: dict[str, Callable] = {
     "subsample": _subsample,
     "diff": _diff,
     "sort": _sort,
+    "cumsum": _cumsum,
     "window_mean": _relabelled(0),
     "complete_window_mean": _relabelled(0),
     "take": lambda d, args: d(args[1]),
