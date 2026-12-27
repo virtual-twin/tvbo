@@ -38,7 +38,7 @@ from tvbo.codegen.dims import (
     expression_dims,
     text_arguments,
 )
-from tvbo.codegen.templater import canonical_observation_ref, model_names
+from tvbo.codegen.templater import canonical_observation_ref, is_derived, model_names
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import mathematical_values, sympify
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
@@ -2692,9 +2692,9 @@ def _transformed_after_pipeline(obs: Any) -> bool:
 
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
-    """Whether *obs* sources model variables only: no other observation and no dotted reference."""
-    sources = _source_names(obs)
-    return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
+    """Whether *obs* sources model variables only: no other observation and no dotted reference. One named after the variable it records sources that variable, as in :func:`tvbo.codegen.templater.source_observations`."""
+    sources, others = _source_names(obs), set(obs_by_name) - {get_attr(obs, "name")}
+    return bool(sources) and not any(s in others or "." in s for s in sources)
 
 
 def _input_axes(inputs: list) -> tuple | None:
@@ -3773,7 +3773,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
         srcs = _source_names(o)
-        if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
+        if is_derived(o, experiment) or (srcs and all(s.startswith(("network.", "dataset.")) for s in srcs)):
             continue
         streaming[str(n)] = r
     if not streaming:
