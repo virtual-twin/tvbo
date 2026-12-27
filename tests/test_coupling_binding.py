@@ -142,3 +142,22 @@ def test_a_backend_that_sums_one_state_refuses_a_named_row_past_several_transmit
     named = {"c": coupling("[x_j[0], x_j[1], x_j[0]]", incoming_states=["x", "y"], outsym=["a", "b", "d"])}
     with pytest.raises(NotImplementedError, match=r"coupling input 'd' of TwoStates reads the row 'd' of the coupling 'c'"):
         accumulated_states(inputs_model("a", "b", "d"), named)
+
+
+@pytest.mark.parametrize("named", [{"iri": "tvbo:coupling_functions/SigmoidalJansenRit"}, {"name": "SigmoidalJansenRit"}])
+def test_a_curated_coupling_reads_the_states_a_record_transmits(named):
+    """Each state of the record stands where the curated coupling names its own, also when the two sets overlap."""
+    own = Coupling(**named).fill_function()
+    renamed = Coupling(**named, incoming_states=["v1", "v2"]).fill_function()
+    assert str(renamed.pre_expression.rhs) == str(own.pre_expression.rhs).replace("y1_j", "v1_j").replace("y2_j", "v2_j")
+    swapped = Coupling(**named, incoming_states=["y2", "y1"]).fill_function()
+    assert "y2_j - y1_j" in str(swapped.pre_expression.rhs)
+    assert list(own.incoming_states) == ["y1", "y2"]
+
+
+def test_a_curated_coupling_is_refused_for_states_it_cannot_read():
+    named = {"iri": "tvbo:coupling_functions/SigmoidalJansenRit"}
+    with pytest.raises(ValueError, match="name one state for each"):
+        Coupling(**named, incoming_states=["v1"])
+    with pytest.raises(ValueError, match="which the model does not declare"):
+        bind(MODEL, Coupling(**named))
