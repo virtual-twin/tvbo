@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4876,7 +4888,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    experiment<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--experiment'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'When SPEC is a Study, run only this named experiment.'</span>),</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    analysis<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--analysis'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'When SPEC is a Study, run only these named `analyses:` (comma-separated) and no experiments — for re-deriving a container after editing its callable, which no cache invalidates on its own, and the command a workflow rule runs per analysis. An input analysis is re-run only when it has no container yet; existing ones are read as they are. --pin holds an axis of the one analysis named (`--pin arguments.&lt;name&gt;=&lt;value&gt;`), --parts-from gathers the cells its pins wrote into its sweep, and --results-root is where its inputs are read. Figures are not redrawn — follow with `tvbo figure render`. Local engine only, and not combinable with any other flag that selects or reshapes simulation work.'</span>),</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    parts_from<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--parts-from'</span>, exists<span class="op">=</span><span class="va">True</span>, dir_okay<span class="op">=</span><span class="va">False</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'With --analysis naming one analysis, a file naming one container per line, each written by one cell of its sweep (`--pin`): the cells are laid out into the container a run of the whole sweep writes, placed by the pins each holds, and nothing is computed. The gather rule of a workflow kit that fans the analysis runs this.'</span>),</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    targets<span class="op">=</span>typer.Option(<span class="va">False</span>, <span class="st">'--targets'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run score them on their own.'</span>),</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    targets<span class="op">=</span>typer.Option(<span class="va">False</span>, <span class="st">'--targets'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.'</span>),</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    duration<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--duration'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'Override integration.duration (ms).'</span>),</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span>typer.Option(<span class="st">'local'</span>, <span class="st">'--engine'</span>, <span class="st">'-e'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'local | slurm | snakemake | nextflow. Non-local engines re-emit via `tvbo workflow ENGINE` and submit.'</span>),</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    container<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--container'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'OCI image (e.g. ghcr.io/the-virtual-brain/tvbo:0.7.0); re-execs the same `tvbo run` inside it.'</span>),</span>

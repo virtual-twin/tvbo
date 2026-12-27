@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4605,6 +4611,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../../api/run/lanes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Lanes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5279,7 +5291,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.adapters.bsplot.cut_to">cut_to</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>adapters.bsplot.cut_to(arr, coords)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><em>arr</em> at the plotted array’s own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it — public API, imported by the emitted plot script.</p>
-<p>A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are <em>arr</em>’s own on that axis, which are already aligned. The <code>time</code> axis takes the nearest sample within half of <em>arr</em>’s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises <code>KeyError</code> rather than pairing with a neighbour.</p>
+<p>A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are <em>arr</em>’s own on that axis, which are already aligned. The <code>time</code> axis takes the nearest sample within half of <em>arr</em>’s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises <code>KeyError</code> rather than pairing with a neighbour. Where the two were gathered from cells of different lengths and one cell is taken, the padding of <em>arr</em> is taken off as it was from the plotted array (:func:<code>~tvbo.data.dataref.trim_to_cell</code>).</p>
 </section>
 <section id="tvbo.adapters.bsplot.draw_key" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.bsplot.draw_key">draw_key</h3>

@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4853,6 +4865,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tvbo.utils.is_unset" id="toc-tvbo.utils.is_unset" class="nav-link" data-scroll-target="#tvbo.utils.is_unset">is_unset</a></li>
   <li><a href="#tvbo.utils.keyed_items" id="toc-tvbo.utils.keyed_items" class="nav-link" data-scroll-target="#tvbo.utils.keyed_items">keyed_items</a></li>
   <li><a href="#tvbo.utils.labels_offered" id="toc-tvbo.utils.labels_offered" class="nav-link" data-scroll-target="#tvbo.utils.labels_offered">labels_offered</a></li>
+  <li><a href="#tvbo.utils.mappings" id="toc-tvbo.utils.mappings" class="nav-link" data-scroll-target="#tvbo.utils.mappings">mappings</a></li>
   <li><a href="#tvbo.utils.network_couplings" id="toc-tvbo.utils.network_couplings" class="nav-link" data-scroll-target="#tvbo.utils.network_couplings">network_couplings</a></li>
   <li><a href="#tvbo.utils.noise_sigma" id="toc-tvbo.utils.noise_sigma" class="nav-link" data-scroll-target="#tvbo.utils.noise_sigma">noise_sigma</a></li>
   <li><a href="#tvbo.utils.noise_sigmas" id="toc-tvbo.utils.noise_sigmas" class="nav-link" data-scroll-target="#tvbo.utils.noise_sigmas">noise_sigmas</a></li>
@@ -5091,70 +5104,74 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>What a refusal of the labels <em>unknown</em> offers from the labels <em>carried</em>: all of them when there are at most <em>up_to</em>, else the nearest to each unknown one by spelling.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.utils.mappings">mappings</a></td>
+<td>Every <code>(path, mapping)</code> of nested data, a list entry under its index.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.utils.network_couplings">network_couplings</a></td>
 <td><em>network</em>’s couplings, keyed by the role each fills.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.noise_sigma">noise_sigma</a></td>
 <td>The noise standard deviation σ off a declared <code>Noise</code>, or <code>None</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.noise_sigmas">noise_sigmas</a></td>
 <td>Each state variable of <em>dynamics</em>’s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit <code>0</code> included), else that of <em>noise</em>, an integration-level <code>Noise</code>, where it targets the state variable (<code>noise_targets</code>: every one when it names none), else <code>0.0</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.noise_targets">noise_targets</a></td>
 <td>The state variables a declared <code>Noise</code> drives, in the order of <em>state_names</em>: those its <code>targets</code> names, or every one when it names none.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.normalize_params">normalize_params</a></td>
 <td>Normalize a <code>parameters</code> collection to a flat <code>{name: param}</code> dict.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.numbered_print">numbered_print</a></td>
 <td>Print <code>text</code> with each line prefixed by a zero-padded line number.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.parameter_number">parameter_number</a></td>
 <td>A parameter’s declared value as plain numbers, uniform sequences collapsed.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.parameters_acted_on">parameters_acted_on</a></td>
 <td>What in <em>experiment</em> acts on each parameter of <em>dynamics</em>, as <code>{name: "fitted by …; tuned by …; continued by …; held by …; swept by …"}</code> in the dynamics’ order.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.pretty_print_pytree">pretty_print_pytree</a></td>
 <td>Prints a pretty formatted representation of a JAX pytree structure.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.range_point_count">range_point_count</a></td>
 <td>How many points a swept <code>Range</code> spans: its declared <code>n</code>, else the points <code>step</code> lays from <code>lo</code> to <code>hi</code> inclusive, else 50.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.record_dict">record_dict</a></td>
 <td>A generated Pydantic model as the mapping a record states it by.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.register_recipe_code_paths">register_recipe_code_paths</a></td>
 <td>Make a recipe’s callable code importable — the <code>code/</code> convention, or a declared :class:<code>CodeSource</code> (a local directory or a git repository).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.sanitize_name">sanitize_name</a></td>
 <td>Sanitise a name into a filesystem- and rule-safe token (keep alnum, <code>_</code>, <code>-</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.to_dict">to_dict</a></td>
 <td>A datamodel object as the mapping its record states: the data <code>to_yaml</code> writes, before it is text.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.to_yaml">to_yaml</a></td>
 <td>Dump a datamodel object to canonical TVBO YAML, the record <code>to_dict</code> states.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.utils.transform_target">transform_target</a></td>
 <td>The edge attribute a <code>transforms:</code> entry rewrites, or <code>None</code>: its <code>output</code>, else its <code>name</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.utils.traverse_metadata">traverse_metadata</a></td>
 <td>Recursively traverses the attributes of a metadata object, calling a callback on each Parameter.</td>
 </tr>
@@ -5381,15 +5398,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a>utils.labels_offered(unknown, carried, <span class="op">*</span>, up_to<span class="op">=</span><span class="dv">20</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What a refusal of the labels <em>unknown</em> offers from the labels <em>carried</em>: all of them when there are at most <em>up_to</em>, else the nearest to each unknown one by spelling.</p>
 </section>
+<section id="tvbo.utils.mappings" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.utils.mappings">mappings</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>utils.mappings(node, path<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Every <code>(path, mapping)</code> of nested data, a list entry under its index.</p>
+</section>
 <section id="tvbo.utils.network_couplings" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.network_couplings">network_couplings</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>utils.network_couplings(network)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>utils.network_couplings(network)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><em>network</em>’s couplings, keyed by the role each fills.</p>
 <p>A coupling acts over a connectivity, so this slot is the only place one is declared and every backend reads it through here, in either spelling of the collection. A <code>GraphRunner</code> holds its one coupling itself.</p>
 </section>
 <section id="tvbo.utils.noise_sigma" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.noise_sigma">noise_sigma</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>utils.noise_sigma(noise)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>utils.noise_sigma(noise)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The noise standard deviation σ off a declared <code>Noise</code>, or <code>None</code>.</p>
 <p>The one reader for every spelling the schema allows, so a recipe cannot mean a different amplitude on different backends. Each spelling has exactly one meaning:</p>
 <ul>
@@ -5400,7 +5422,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.noise_sigmas" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.noise_sigmas">noise_sigmas</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>utils.noise_sigmas(dynamics, noise)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>utils.noise_sigmas(dynamics, noise)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Each state variable of <em>dynamics</em>’s noise amplitude, keyed by name in model order: its own declared amplitude (an explicit <code>0</code> included), else that of <em>noise</em>, an integration-level <code>Noise</code>, where it targets the state variable (<code>noise_targets</code>: every one when it names none), else <code>0.0</code>.</p>
 <p>The one reader of per-state amplitudes, each read by <code>noise_sigma</code>, so <code>sigma</code> and <code>nsig</code> mean here what they mean on every backend. A dynamics with no state variables drives none. A read only: nothing is written back into either record.</p>
 <section id="raises" class="level4 doc-section doc-section-raises">
@@ -5430,7 +5452,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.noise_targets" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.noise_targets">noise_targets</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>utils.noise_targets(noise, state_names)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>utils.noise_targets(noise, state_names)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The state variables a declared <code>Noise</code> drives, in the order of <em>state_names</em>: those its <code>targets</code> names, or every one when it names none.</p>
 <p>The one reader of <code>targets</code>, so a noise declared on <code>y4</code> drives <code>y4</code> alone on every backend. A noise rendered without its model passes no <em>state_names</em>, which refuses any target it declares.</p>
 <section id="raises-1" class="level4 doc-section doc-section-raises">
@@ -5455,13 +5477,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.normalize_params" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.normalize_params">normalize_params</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>utils.normalize_params(params)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>utils.normalize_params(params)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Normalize a <code>parameters</code> collection to a flat <code>{name: param}</code> dict.</p>
 <p>Accepts the keyed mapping <code>{weight: Parameter(...)}</code>, the list-of-mappings <code>[{weight: {value: 1.0}}, ...]</code> that raw YAML may produce, and a list of <code>Parameter</code> objects. Applies to edge, node and dynamics parameter collections alike.</p>
 </section>
 <section id="tvbo.utils.numbered_print" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.numbered_print">numbered_print</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>utils.numbered_print(text)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>utils.numbered_print(text)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Print <code>text</code> with each line prefixed by a zero-padded line number.</p>
 <p>Line numbers start at 1 and are padded to the width of the largest number so the printed numbers stay aligned.</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
@@ -5488,26 +5510,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.parameter_number" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.parameter_number">parameter_number</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb30"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>utils.parameter_number(value)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>utils.parameter_number(value)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A parameter’s declared value as plain numbers, uniform sequences collapsed.</p>
 <p><code>Parameter.value</code> is scalar for most models, one entry per mode for a multi-mode one, and a matrix for a mode-coupled one (<code>ReducedSetHindmarshRose</code>’s <code>A_ik</code>), so it nests to arbitrary depth. A sequence whose entries are all equal collapses to the scalar it means; anything else keeps its shape, because reducing a genuinely heterogeneous value to its first entry would silently change the model.</p>
 <p>Backends that can only emit scalars use this to decide, rather than each deciding differently — or, as the PyRates emitter did, calling <code>float()</code> and raising.</p>
 </section>
 <section id="tvbo.utils.parameters_acted_on" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.parameters_acted_on">parameters_acted_on</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>utils.parameters_acted_on(experiment, dynamics)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>utils.parameters_acted_on(experiment, dynamics)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>What in <em>experiment</em> acts on each parameter of <em>dynamics</em>, as <code>{name: "fitted by …; tuned by …; continued by …; held by …; swept by …"}</code> in the dynamics’ order.</p>
 <p>The optimizations whose stages fit a parameter, the algorithms whose update rules tune it, the continuations that vary it (<code>free_parameters</code>) or hold it (<code>held_parameters</code>) and the explorations whose <code>space</code> sweeps it are named by their keys, each kind only when one acts. A reference reaches <em>dynamics</em> when it is bare or its owner is the dynamics’ name or <code>dynamics</code>.</p>
 </section>
 <section id="tvbo.utils.pretty_print_pytree" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.pretty_print_pytree">pretty_print_pytree</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb32"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>utils.pretty_print_pytree(</span>
-<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>    pytree,</span>
-<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span><span class="st">'root'</span>,</span>
-<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    prefix<span class="op">=</span><span class="st">''</span>,</span>
-<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>    show_numerical_only<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>    hide_none<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>utils.pretty_print_pytree(</span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>    pytree,</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span><span class="st">'root'</span>,</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a>    prefix<span class="op">=</span><span class="st">''</span>,</span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a>    show_numerical_only<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb33-6"><a href="#cb33-6" aria-hidden="true" tabindex="-1"></a>    hide_none<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb33-7"><a href="#cb33-7" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Prints a pretty formatted representation of a JAX pytree structure.</p>
 <section id="parameters-2" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-2">Parameters</h4>
@@ -5582,20 +5604,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.range_point_count" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.range_point_count">range_point_count</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb33"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>utils.range_point_count(domain)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>utils.range_point_count(domain)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>How many points a swept <code>Range</code> spans: its declared <code>n</code>, else the points <code>step</code> lays from <code>lo</code> to <code>hi</code> inclusive, else 50.</p>
 <p>The one count every reader of an exploration axis uses, so the generated grid and the run options that count its cells (<code>--limit</code>, <code>--shard</code>, a workflow kit’s fan-out) never disagree on a domain that declares neither <code>n</code> nor <code>step</code>.</p>
 </section>
 <section id="tvbo.utils.record_dict" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.record_dict">record_dict</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb34"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>utils.record_dict(model, stated_only<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>utils.record_dict(model, stated_only<span class="op">=</span><span class="va">False</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A generated Pydantic model as the mapping a record states it by.</p>
 <p>The identifier first, then the schema’s own slot order, which is the order the generated class declares its fields in. A slot holding <code>None</code> or an empty collection is omitted: a record states what it says, and a slot nobody wrote is not part of it. A slot the record states as null, which its recipe wrote as null over the value the curated record its <code>iri</code> names gives it or an override set to none over a value, is written as <code>null</code> while it holds none (:func:<code>tvbo.datamodel.dialect.stated_nulls</code>), so the record read back under that <code>iri</code> does not take the value again. With <em>stated_only</em>, a default nobody wrote is omitted too, as it is for the records of <code>INHERITING_SLOTS</code>. Nested models recurse, a date becomes its ISO form, and every other value is passed through — an <code>inf</code> bound stays <code>inf</code> rather than becoming the <code>null</code> a JSON round-trip makes of it.</p>
 <p>The one place the Pydantic form of a record is turned into data, so <code>to_yaml</code> and any other consumer cannot disagree about what the record says.</p>
 </section>
 <section id="tvbo.utils.register_recipe_code_paths" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.register_recipe_code_paths">register_recipe_code_paths</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb35"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a>utils.register_recipe_code_paths(source_file, code_source<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>utils.register_recipe_code_paths(source_file, code_source<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Make a recipe’s callable code importable — the <code>code/</code> convention, or a declared :class:<code>CodeSource</code> (a local directory or a git repository).</p>
 <p>A recipe references custom builders and analysis callables by bare module name (e.g.&nbsp;<code>module: taher2019_analysis</code>); their directory must be on <code>sys.path</code> for <code>import</code> to resolve them. Resolution:</p>
 <ol type="1">
@@ -5610,18 +5632,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.sanitize_name" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.sanitize_name">sanitize_name</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb36"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>utils.sanitize_name(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>utils.sanitize_name(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Sanitise a name into a filesystem- and rule-safe token (keep alnum, <code>_</code>, <code>-</code>).</p>
 </section>
 <section id="tvbo.utils.to_dict" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.to_dict">to_dict</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb37"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>utils.to_dict(obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>utils.to_dict(obj)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A datamodel object as the mapping its record states: the data <code>to_yaml</code> writes, before it is text.</p>
 <p>One entry point, so a caller that needs the record as data — to add a file envelope, to write a companion beside it — does not serialise to YAML and parse it back.</p>
 </section>
 <section id="tvbo.utils.to_yaml" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.to_yaml">to_yaml</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb38"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>utils.to_yaml(obj, filepath<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>utils.to_yaml(obj, filepath<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Dump a datamodel object to canonical TVBO YAML, the record <code>to_dict</code> states.</p>
 <section id="parameters-3" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-3">Parameters</h4>
@@ -5677,20 +5699,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.utils.transform_target" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.transform_target">transform_target</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb39"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>utils.transform_target(func)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>utils.transform_target(func)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The edge attribute a <code>transforms:</code> entry rewrites, or <code>None</code>: its <code>output</code>, else its <code>name</code>.</p>
 <p><code>name</code> identifies the entry, so two transforms of one attribute cannot both be named after it: the first is (<code>name: weight</code>), and each later one names the attribute as its <code>output</code> (<code>name: cohortScale</code>, <code>output: weight</code>). They apply in the order declared. Reading the target through here says which of the two meanings a call site wants.</p>
 </section>
 <section id="tvbo.utils.traverse_metadata" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.traverse_metadata">traverse_metadata</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb40"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>utils.traverse_metadata(</span>
-<span id="cb40-2"><a href="#cb40-2" aria-hidden="true" tabindex="-1"></a>    metadata,</span>
-<span id="cb40-3"><a href="#cb40-3" aria-hidden="true" tabindex="-1"></a>    target_instance<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb40-4"><a href="#cb40-4" aria-hidden="true" tabindex="-1"></a>    path<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb40-5"><a href="#cb40-5" aria-hidden="true" tabindex="-1"></a>    callback<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb40-6"><a href="#cb40-6" aria-hidden="true" tabindex="-1"></a>    callback_kwargs<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb40-7"><a href="#cb40-7" aria-hidden="true" tabindex="-1"></a>    keys_to_exclude<span class="op">=</span>(),</span>
-<span id="cb40-8"><a href="#cb40-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb41"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>utils.traverse_metadata(</span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>    metadata,</span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>    target_instance<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>    path<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>    callback<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb41-6"><a href="#cb41-6" aria-hidden="true" tabindex="-1"></a>    callback_kwargs<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb41-7"><a href="#cb41-7" aria-hidden="true" tabindex="-1"></a>    keys_to_exclude<span class="op">=</span>(),</span>
+<span id="cb41-8"><a href="#cb41-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Recursively traverses the attributes of a metadata object, calling a callback on each Parameter.</p>
 
 

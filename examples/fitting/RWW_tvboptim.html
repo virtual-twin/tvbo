@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -3999,6 +3999,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4612,6 +4618,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4854,7 +4866,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <nav class="tvbo-phase tvbo-phase--examples" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-flask-vial" aria-hidden="true"></i><span class="tvbo-phase__name">Examples &amp; Use-Cases</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Worked experiments</span></nav>
 <p>Complete BOLD functional connectivity simulation &amp; optimization: simulation, exploration, global and regional parameter fitting.</p>
-<div id="447cc423" class="cell" data-execution_count="1">
+<div id="a43543a0" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>device_count <span class="op">=</span> os.environ.get(<span class="st">"TVBO_XLA_DEVICE_COUNT"</span>, <span class="st">"1"</span>)</span>
@@ -4869,8 +4881,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   http://uri.interlex.org/tgbugs/uris/readable/atlas/Space
 
 INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+2s]   Simulation period: 120000.0 ms, dt: 4.0 ms
-INFO [tvbo.run] [+2s]   Transient period: 120000.0 ms (settled on (-120000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+1s]   Simulation period: 120000.0 ms, dt: 4.0 ms
+INFO [tvbo.run] [+1s]   Transient period: 120000.0 ms (settled on (-120000.0, 0], warm-started via update_history)
 INFO [tvbo.run] [+2s]   Simulation complete.
 INFO [tvbo.run] [+2s] STEP 2: Running explorations...
 INFO [tvbo.run] [+2s]   &gt; parameter_landscape
@@ -4905,12 +4917,12 @@ INFO [tvbo.run]   grid batch 56/61 (91%)
 INFO [tvbo.run]   grid batch 58/61 (95%)
 INFO [tvbo.run]   grid batch 60/61 (98%)
 INFO [tvbo.run]   grid batch 61/61 (100%)
-INFO [tvbo.run] [+234s]   Explorations complete.
-INFO [tvbo.run] [+234s] STEP 4: Running optimization...
-INFO [tvbo.run] [+234s]   Multi-stage optimization: 2 stages
-INFO [tvbo.run] [+234s] 
+INFO [tvbo.run] [+201s]   Explorations complete.
+INFO [tvbo.run] [+201s] STEP 4: Running optimization...
+INFO [tvbo.run] [+201s]   Multi-stage optimization: 2 stages
+INFO [tvbo.run] [+201s] 
 &gt;&gt;&gt; Stage 1/2: global_optimization
-INFO [tvbo.run] [+234s]     Free parameters: w, G
+INFO [tvbo.run] [+201s]     Free parameters: w, G
 INFO [tvbo.run]   step 0/300: loss=0.291606
 INFO [tvbo.run]   step 10/300: loss=0.283962
 INFO [tvbo.run]   step 20/300: loss=0.25312
@@ -4941,10 +4953,10 @@ INFO [tvbo.run]   step 260/300: loss=0.242931
 INFO [tvbo.run]   step 270/300: loss=0.2428
 INFO [tvbo.run]   step 280/300: loss=0.242667
 INFO [tvbo.run]   step 290/300: loss=0.242532
-INFO [tvbo.run] [+613s] 
+INFO [tvbo.run] [+534s] 
 &gt;&gt;&gt; Stage 2/2: regional_optimization
-INFO [tvbo.run] [+613s]     Free parameters: w, I_o
-INFO [tvbo.run] [+613s]     Warmup from: global_optimization
+INFO [tvbo.run] [+534s]     Free parameters: w, I_o
+INFO [tvbo.run] [+534s]     Warmup from: global_optimization
 INFO [tvbo.run]   step 0/200: loss=0.242396
 INFO [tvbo.run]   step 10/200: loss=0.204258
 INFO [tvbo.run]   step 20/200: loss=0.186013
@@ -4965,8 +4977,8 @@ INFO [tvbo.run]   step 160/200: loss=0.156627
 INFO [tvbo.run]   step 170/200: loss=0.154665
 INFO [tvbo.run]   step 180/200: loss=0.154846
 INFO [tvbo.run]   step 190/200: loss=0.154361
-INFO [tvbo.run] [+870s]   Multi-stage optimization complete
-INFO [tvbo.run] [+870s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+757s]   Multi-stage optimization complete
+INFO [tvbo.run] [+757s] Experiment complete.</code></pre>
 </div>
 </div>
 <section id="results" class="level2">
@@ -5165,7 +5177,7 @@ INFO [tvbo.run] [+870s] Experiment complete.</code></pre>
 <div class="cell-output cell-output-stderr">
 <pre><code>/usr/local/lib/python3.13/site-packages/jax/_src/numpy/util.py:117: UserWarning: Explicitly requested dtype float64 requested in dtype is not available, and will be truncated to dtype float32. To enable more dtypes, set the jax_enable_x64 configuration option or the JAX_ENABLE_X64 shell environment variable. See https://github.com/jax-ml/jax#current-gotchas for more.
   to_dtype, weak_type = dtypes.lattice_result_type(*args)
-/tmp/ipykernel_20683/3570480498.py:131: DeprecationWarning: Network.weights is deprecated; use Network.matrix("weight") instead.
+/tmp/ipykernel_15595/3570480498.py:131: DeprecationWarning: Network.weights is deprecated; use Network.matrix("weight") instead.
   mean_conn = exp.network.weights.mean(axis=1)</code></pre>
 </div>
 <div class="cell-output cell-output-display">

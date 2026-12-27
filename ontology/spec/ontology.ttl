@@ -7,7 +7,7 @@
 @base <https://w3id.org/tvbo/tvbo.owl#> .
 
 <https://w3id.org/tvbo/tvbo.owl> rdf:type owl:Ontology ;
-                                  owl:versionIRI <https://w3id.org/tvbo/0.11.2/tvbo.owl> ;
+                                  owl:versionIRI <https://w3id.org/tvbo/0.11.3/tvbo.owl> ;
                                   <http://purl.org/dc/terms/bibliographicCitation> "https://doi.org/10.1101/2025.11.19.689211" ;
                                   <http://purl.org/dc/terms/creator> <https://orcid.org/0000-0001-5266-7235> ,
                                                                      <https://orcid.org/0000-0001-8227-8476> ,
@@ -17,17 +17,17 @@
                                   <http://purl.org/dc/terms/description> "TVB-O, The Virtual Brain Ontology, describes large-scale brain network models and their simulation: neural mass and neural field models with their parameters, state variables and equations, coupling functions, connectomes and brain atlases, integrators and noise, observation models, and the simulation experiments and studies that combine them. Every model, network and experiment curated in the TVB-O database is an individual of the ontology at https://w3id.org/tvbo/<collection>/<name>."@en ;
                                   <http://purl.org/dc/terms/issued> "2025-11-20"^^xsd:date ;
                                   <http://purl.org/dc/terms/license> <https://creativecommons.org/licenses/by/4.0/> ;
-                                  <http://purl.org/dc/terms/modified> "2026-12-26"^^xsd:date ;
+                                  <http://purl.org/dc/terms/modified> "2026-12-27"^^xsd:date ;
                                   <http://purl.org/dc/terms/rights> "TVB-O's original ontology content, LinkML schema and original curated records are licensed under CC BY 4.0. Third-party material is subject to its applicable licence and attribution requirements, as documented file by file in REUSE.toml of the repository https://github.com/virtual-twin/tvbo. The TVB-O software is licensed under the EUPL v1.2 or later, as described in the repository's LICENSE and README."@en ;
                                   <http://purl.org/dc/terms/title> "The Virtual Brain Ontology"@en ;
-                                  <http://purl.org/pav/version> "0.11.2" ;
+                                  <http://purl.org/pav/version> "0.11.3" ;
                                   <http://purl.org/vocab/vann/preferredNamespacePrefix> "tvbo" ;
                                   <http://purl.org/vocab/vann/preferredNamespaceUri> "https://w3id.org/tvbo/" ;
                                   <http://schema.org/maintainer> <https://orcid.org/0000-0002-2599-0165> ;
                                   rdfs:label "The Virtual Brain Ontology (TVB-O)"@en ;
                                   rdfs:seeAlso <https://w3id.org/tvbo/tvb-o-axioms.ttl> ,
                                                <https://w3id.org/tvbo/tvb-o.shacl.ttl> ;
-                                  owl:versionInfo "0.11.2" .
+                                  owl:versionInfo "0.11.3" .
 
 #################################################################
 #    Annotation properties
@@ -2820,6 +2820,15 @@ xsd:string rdfs:label "string" .
                                rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                rdfs:label "spines" ;
                                <http://www.w3.org/2004/02/skos/core#notation> "spines" .
+
+
+###  https://w3id.org/tvbo/spread
+<https://w3id.org/tvbo/spread> rdf:type owl:ObjectProperty ;
+                               rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
+                               rdfs:label "spread" ;
+                               <http://www.w3.org/2004/02/skos/core#definition> "The standard deviation of this study's number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study's own does." ;
+                               <http://www.w3.org/2004/02/skos/core#inScheme> <https://w3id.org/tvbo> ;
+                               <http://www.w3.org/2004/02/skos/core#notation> "spread" .
 
 
 ###  https://w3id.org/tvbo/spring
@@ -15056,7 +15065,7 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                                                 ] ;
                                 rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                 rdfs:label "Data ref" ;
-                                <http://www.w3.org/2004/02/skos/core#definition> "A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code." ;
+                                <http://www.w3.org/2004/02/skos/core#definition> "A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment, by id or label), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code." ;
                                 <http://www.w3.org/2004/02/skos/core#exactMatch> <http://www.w3.org/ns/prov#Entity> ;
                                 <http://www.w3.org/2004/02/skos/core#inScheme> <https://w3id.org/tvbo/common> ;
                                 <http://www.w3.org/2004/02/skos/core#notation> "DataRef" .
@@ -17026,6 +17035,10 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                                                    owl:allValuesFrom xsd:string
                                                  ] ,
                                                  [ rdf:type owl:Restriction ;
+                                                   owl:onProperty <https://w3id.org/tvbo/size> ;
+                                                   owl:allValuesFrom xsd:string
+                                                 ] ,
+                                                 [ rdf:type owl:Restriction ;
                                                    owl:onProperty <https://w3id.org/tvbo/z> ;
                                                    owl:allValuesFrom xsd:string
                                                  ] ,
@@ -17038,6 +17051,10 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                                                    owl:minCardinality "0"^^xsd:nonNegativeInteger
                                                  ] ,
                                                  [ rdf:type owl:Restriction ;
+                                                   owl:onProperty <https://w3id.org/tvbo/size> ;
+                                                   owl:minCardinality "0"^^xsd:nonNegativeInteger
+                                                 ] ,
+                                                 [ rdf:type owl:Restriction ;
                                                    owl:onProperty <https://w3id.org/tvbo/z> ;
                                                    owl:minCardinality "0"^^xsd:nonNegativeInteger
                                                  ] ,
@@ -17047,6 +17064,10 @@ A heatmap carries one unasked, since it is unreadable without one; a scatter sha
                                                  ] ,
                                                  [ rdf:type owl:Restriction ;
                                                    owl:onProperty <https://w3id.org/tvbo/detail> ;
+                                                   owl:maxCardinality "1"^^xsd:nonNegativeInteger
+                                                 ] ,
+                                                 [ rdf:type owl:Restriction ;
+                                                   owl:onProperty <https://w3id.org/tvbo/size> ;
                                                    owl:maxCardinality "1"^^xsd:nonNegativeInteger
                                                  ] ,
                                                  [ rdf:type owl:Restriction ;
@@ -22189,6 +22210,7 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
                                                                      <https://w3id.org/tvbo/MarkType#line>
                                                                      <https://w3id.org/tvbo/MarkType#rule>
                                                                      <https://w3id.org/tvbo/MarkType#scatter>
+                                                                     <https://w3id.org/tvbo/MarkType#sheet>
                                                                      <https://w3id.org/tvbo/MarkType#stream>
                                                                    )
                                                      ] ;
@@ -22206,6 +22228,7 @@ Distinct from `kind: legend`, which is a standalone legend PANEL occupying a cel
                                                                               <https://w3id.org/tvbo/MarkType#line> ,
                                                                               <https://w3id.org/tvbo/MarkType#rule> ,
                                                                               <https://w3id.org/tvbo/MarkType#scatter> ,
+                                                                              <https://w3id.org/tvbo/MarkType#sheet> ,
                                                                               <https://w3id.org/tvbo/MarkType#stream> .
 
 
@@ -31829,11 +31852,19 @@ Named for the entity rather than for the experiment because an analysis containe
                                                          owl:allValuesFrom <https://w3id.org/tvbo/TargetReading>
                                                        ] ,
                                                        [ rdf:type owl:Restriction ;
+                                                         owl:onProperty <https://w3id.org/tvbo/spread> ;
+                                                         owl:allValuesFrom <https://w3id.org/tvbo/TargetReading>
+                                                       ] ,
+                                                       [ rdf:type owl:Restriction ;
                                                          owl:onProperty <https://w3id.org/tvbo/published> ;
                                                          owl:minCardinality "0"^^xsd:nonNegativeInteger
                                                        ] ,
                                                        [ rdf:type owl:Restriction ;
                                                          owl:onProperty <https://w3id.org/tvbo/reproduced> ;
+                                                         owl:minCardinality "0"^^xsd:nonNegativeInteger
+                                                       ] ,
+                                                       [ rdf:type owl:Restriction ;
+                                                         owl:onProperty <https://w3id.org/tvbo/spread> ;
                                                          owl:minCardinality "0"^^xsd:nonNegativeInteger
                                                        ] ,
                                                        [ rdf:type owl:Restriction ;
@@ -31842,6 +31873,10 @@ Named for the entity rather than for the experiment because an analysis containe
                                                        ] ,
                                                        [ rdf:type owl:Restriction ;
                                                          owl:onProperty <https://w3id.org/tvbo/reproduced> ;
+                                                         owl:maxCardinality "1"^^xsd:nonNegativeInteger
+                                                       ] ,
+                                                       [ rdf:type owl:Restriction ;
+                                                         owl:onProperty <https://w3id.org/tvbo/spread> ;
                                                          owl:maxCardinality "1"^^xsd:nonNegativeInteger
                                                        ] ,
                                                        [ rdf:type owl:Restriction ;
@@ -33376,7 +33411,7 @@ Named for the entity rather than for the experiment because an analysis containe
                                                ] ;
                                rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                rdfs:label "Timing" ;
-                               <http://www.w3.org/2004/02/skos/core#definition> "The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run's result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell's in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell's machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record's labels alone (`coordinate`) holds to no class, and a figure layer's `transform`, which reads the whole array before the reference's `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver's process, which calls every step in order before it calls the first again, timed from the call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation's process, its start-up, imports and input reading included, as the kernel reports it for that process once it exits, and no device memory is recorded. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one records no baseline." ;
+                               <http://www.w3.org/2004/02/skos/core#definition> "The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run's result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell's in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell's machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record's labels alone (`coordinate`) holds to no class, and a figure layer's `transform`, which reads the whole array before the reference's `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver's process, which calls every step in order before it calls the first again, timed from the call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation's process, its start-up, imports and input reading included, and no device memory is recorded. On Linux it is read from the process while it runs, at its start and every 20 ms, so of a process shorter than that it may be little more than its size at its start; an evaluation that ended before any reading is left out, and the peak is not a number when all of them did. Elsewhere it is what the kernel reports once the process has exited. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak, read the same way, is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one, or one whose `null` evaluations all ended before any reading, records no baseline." ;
                                <http://www.w3.org/2004/02/skos/core#exactMatch> <https://w3id.org/tvbo/Timing> ;
                                <http://www.w3.org/2004/02/skos/core#inScheme> <https://w3id.org/tvbo> ;
                                <http://www.w3.org/2004/02/skos/core#notation> "Timing" .
@@ -36419,6 +36454,15 @@ Named for the entity rather than for the experiment because an analysis containe
                                          rdfs:label "scatter (mark type)" ;
                                          <http://www.w3.org/2004/02/skos/core#definition> "Points (fixed points, special points, per-node profiles)." ;
                                          <http://www.w3.org/2004/02/skos/core#notation> "scatter" .
+
+
+###  https://w3id.org/tvbo/MarkType#sheet
+<https://w3id.org/tvbo/MarkType#sheet> rdf:type owl:Class ;
+                                       rdfs:subClassOf <https://w3id.org/tvbo/MarkType> ;
+                                       rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
+                                       rdfs:label "sheet (mark type)" ;
+                                       <http://www.w3.org/2004/02/skos/core#definition> "A surface given by two parameters, the two dimensions of the layer's output: every channel names a quantity on them, the output itself included, and `color` shades it. A `line3d` panel draws it at `x`, `y` and `z`, a `cartesian` one from above at `x` and `y`, later entries over earlier ones where it folds. Distinct from a heatmap, whose cells stand on a regular grid." ;
+                                       <http://www.w3.org/2004/02/skos/core#notation> "sheet" .
 
 
 ###  https://w3id.org/tvbo/MarkType#stream
@@ -44841,10 +44885,10 @@ A tool's unit vocabulary is a fact about that tool, not about the unit — LEMS 
                                <http://purl.org/dc/terms/description> "Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity." ;
                                <http://purl.org/dc/terms/isPartOf> <https://w3id.org/tvbo/tvbo.owl> ;
                                <http://purl.org/dc/terms/license> <https://creativecommons.org/licenses/by/4.0/> ;
-                               <http://purl.org/dc/terms/modified> "2026-12-26"^^xsd:date ;
+                               <http://purl.org/dc/terms/modified> "2026-12-27"^^xsd:date ;
                                <http://purl.org/dc/terms/publisher> <https://www.thevirtualbrain.org/> ;
                                <http://purl.org/dc/terms/title> "The Virtual Brain Ontology" ;
-                               <http://purl.org/pav/version> "0.11.2" ;
+                               <http://purl.org/pav/version> "0.11.3" ;
                                rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                rdfs:label "tvb-datamodel" ;
                                rdfs:seeAlso <https://w3id.org/tvbo/abox> ,
@@ -47588,7 +47632,7 @@ is the dyadic map with symbolic dynamics given by binary shift.""" ;
 <https://w3id.org/tvbo/models/CakanObermayer> rdf:type owl:NamedIndividual ,
                                                        <https://w3id.org/tvbo/Dynamics> ,
                                                        <https://w3id.org/tvbo/NeuralMassModel> ;
-                                              <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6231 ;
+                                              <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6238 ;
                                               <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                      <https://w3id.org/tvbo/Oscillatory> ,
                                                                                      <https://w3id.org/tvbo/Quiescent> ;
@@ -47636,7 +47680,7 @@ Defaults are taken verbatim from ``neurolib/models/aln/loadDefaultParams.py``. N
                                               rdfs:label "CakanObermayer" ;
                                               <http://www.w3.org/2004/02/skos/core#prefLabel> "Cakan-Obermayer ALN"@en .
 
-_:genid6231 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6238 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -47747,7 +47791,7 @@ bifurcation route to chaos. [^Chua2007]""" ;
 <https://w3id.org/tvbo/models/CoombesByrne> rdf:type owl:NamedIndividual ,
                                                      <https://w3id.org/tvbo/Dynamics> ,
                                                      <https://w3id.org/tvbo/MeanFieldModel> ;
-                                            <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6232 ;
+                                            <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6239 ;
                                             <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                    <https://w3id.org/tvbo/Quiescent> ;
                                             <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -47776,7 +47820,7 @@ $Z$. Using the conformal transformation $Z=(1-W^\\star)/(1+W^\\star)$ and $W= \\
                                             rdfs:label "CoombesByrne" ;
                                             <http://www.w3.org/2004/02/skos/core#prefLabel> "Coombes-Byrne"@en .
 
-_:genid6232 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6239 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -47784,7 +47828,7 @@ _:genid6232 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/CoombesByrne2D> rdf:type owl:NamedIndividual ,
                                                        <https://w3id.org/tvbo/Dynamics> ,
                                                        <https://w3id.org/tvbo/MeanFieldModel> ;
-                                              <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6233 ;
+                                              <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6240 ;
                                               <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                      <https://w3id.org/tvbo/Quiescent> ;
                                               <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -47804,7 +47848,7 @@ _:genid6232 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                               rdfs:label "CoombesByrne2D" ;
                                               <http://www.w3.org/2004/02/skos/core#prefLabel> "Coombes-Byrne 2D"@en .
 
-_:genid6233 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6240 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -47939,7 +47983,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
 <https://w3id.org/tvbo/models/DumontGutkin> rdf:type owl:NamedIndividual ,
                                                      <https://w3id.org/tvbo/Dynamics> ,
                                                      <https://w3id.org/tvbo/MeanFieldModel> ;
-                                            <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6234 ;
+                                            <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6241 ;
                                             <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                    <https://w3id.org/tvbo/Oscillatory> ;
                                             <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -47976,7 +48020,7 @@ variables φ = θ₂ - θ₁ and Δ = (M1 + M2) - M2 cos² φ appear in the equa
                                             rdfs:label "DumontGutkin" ;
                                             <http://www.w3.org/2004/02/skos/core#prefLabel> "Dumont-Gutkin"@en .
 
-_:genid6234 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6241 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -47984,8 +48028,8 @@ _:genid6234 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/Epileptor> rdf:type owl:NamedIndividual ,
                                                   <https://w3id.org/tvbo/Dynamics> ,
                                                   <https://w3id.org/tvbo/NeuralMassModel> ;
-                                         <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6235 ,
-                                                                                     _:genid6236 ;
+                                         <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6242 ,
+                                                                                     _:genid6243 ;
                                          <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                 <https://w3id.org/tvbo/Bursting> ,
                                                                                 <https://w3id.org/tvbo/Oscillatory> ;
@@ -48032,18 +48076,18 @@ _:genid6234 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                          rdfs:label "Epileptor" ;
                                          <http://www.w3.org/2004/02/skos/core#prefLabel> "Epileptor"@en .
 
-_:genid6235 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
-             <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
-
-_:genid6236 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6242 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/HomoclinicBifurcation> .
+
+_:genid6243 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+             <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
 ###  https://w3id.org/tvbo/models/Epileptor2D
 <https://w3id.org/tvbo/models/Epileptor2D> rdf:type owl:NamedIndividual ,
                                                     <https://w3id.org/tvbo/Dynamics> ,
                                                     <https://w3id.org/tvbo/PhenomenologicalModel> ;
-                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6237 ;
+                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6244 ;
                                            <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                   <https://w3id.org/tvbo/Oscillatory> ;
                                            <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -48082,7 +48126,7 @@ Note:
                                            rdfs:label "Epileptor2D" ;
                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "Epileptor 2D"@en .
 
-_:genid6237 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6244 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
@@ -48116,7 +48160,7 @@ _:genid6237 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/Epileptor5D> rdf:type owl:NamedIndividual ,
                                                     <https://w3id.org/tvbo/Dynamics> ,
                                                     <https://w3id.org/tvbo/PhenomenologicalModel> ;
-                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6238 ;
+                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6245 ;
                                            <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                   <https://w3id.org/tvbo/Bursting> ,
                                                                                   <https://w3id.org/tvbo/Oscillatory> ;
@@ -48176,7 +48220,7 @@ Note:
                                            rdfs:label "Epileptor5D" ;
                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "Epileptor 5D"@en .
 
-_:genid6238 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6245 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
@@ -48282,7 +48326,7 @@ _:genid6238 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/EpileptorRestingState> rdf:type owl:NamedIndividual ,
                                                               <https://w3id.org/tvbo/Dynamics> ,
                                                               <https://w3id.org/tvbo/PhenomenologicalModel> ;
-                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6239 ;
+                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6246 ;
                                                      <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                             <https://w3id.org/tvbo/Bursting> ,
                                                                                             <https://w3id.org/tvbo/Oscillatory> ;
@@ -48346,7 +48390,7 @@ This model, its motivation and derivation can be found in the published article 
                                                      rdfs:label "EpileptorRestingState" ;
                                                      <http://www.w3.org/2004/02/skos/core#prefLabel> "Epileptor (resting-state)"@en .
 
-_:genid6239 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6246 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
@@ -48404,7 +48448,7 @@ intermittency) and rich phase locking structure in parameter space.""" ;
 <https://w3id.org/tvbo/models/GastSchmidtKnosche_SD> rdf:type owl:NamedIndividual ,
                                                               <https://w3id.org/tvbo/Dynamics> ,
                                                               <https://w3id.org/tvbo/NeuralMassModel> ;
-                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6240 ;
+                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6247 ;
                                                      <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                             <https://w3id.org/tvbo/Quiescent> ;
                                                      <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -48449,7 +48493,7 @@ intermittency) and rich phase locking structure in parameter space.""" ;
                                                      rdfs:label "GastSchmidtKnosche_SD" ;
                                                      <http://www.w3.org/2004/02/skos/core#prefLabel> "Gast-Schmidt-Knosche (synaptic depression)"@en .
 
-_:genid6240 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6247 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -48457,7 +48501,7 @@ _:genid6240 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/GastSchmidtKnosche_SF> rdf:type owl:NamedIndividual ,
                                                               <https://w3id.org/tvbo/Dynamics> ,
                                                               <https://w3id.org/tvbo/NeuralMassModel> ;
-                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6241 ;
+                                                     <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6248 ;
                                                      <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                             <https://w3id.org/tvbo/Quiescent> ;
                                                      <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -48485,7 +48529,7 @@ _:genid6240 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                                      rdfs:label "GastSchmidtKnosche_SF" ;
                                                      <http://www.w3.org/2004/02/skos/core#prefLabel> "Gast-Schmidt-Knosche (synaptic facilitation)"@en .
 
-_:genid6241 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6248 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -48493,8 +48537,8 @@ _:genid6241 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/Generic2dOscillator> rdf:type owl:NamedIndividual ,
                                                             <https://w3id.org/tvbo/Dynamics> ,
                                                             <https://w3id.org/tvbo/GenericDynamicalSystem> ;
-                                                   <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6242 ,
-                                                                                               _:genid6243 ;
+                                                   <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6249 ,
+                                                                                               _:genid6250 ;
                                                    <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                           <https://w3id.org/tvbo/Excitable> ,
                                                                                           <https://w3id.org/tvbo/Oscillatory> ;
@@ -48525,10 +48569,10 @@ _:genid6241 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                                    rdfs:label "Generic2dOscillator" ;
                                                    <http://www.w3.org/2004/02/skos/core#prefLabel> "Generic 2-D oscillator"@en .
 
-_:genid6242 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6249 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
-_:genid6243 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6250 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -48989,7 +49033,7 @@ rich strange attractors.""" ;
 <https://w3id.org/tvbo/models/Jansen1995> rdf:type owl:NamedIndividual ,
                                                    <https://w3id.org/tvbo/Dynamics> ,
                                                    <https://w3id.org/tvbo/NeuralMassModel> ;
-                                          <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6244 ;
+                                          <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6251 ;
                                           <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                  <https://w3id.org/tvbo/Quiescent> ;
                                           <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -49025,7 +49069,7 @@ rich strange attractors.""" ;
                                           rdfs:label "ModelJansen1995" ;
                                           <http://www.w3.org/2004/02/skos/core#prefLabel> "Jansen-Rit Neural Mass Model (single column)" .
 
-_:genid6244 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6251 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -49033,7 +49077,7 @@ _:genid6244 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/JansenRit> rdf:type owl:NamedIndividual ,
                                                   <https://w3id.org/tvbo/Dynamics> ,
                                                   <https://w3id.org/tvbo/NeuralMassModel> ;
-                                         <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6245 ;
+                                         <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6252 ;
                                          <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                 <https://w3id.org/tvbo/Quiescent> ;
                                          <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -49078,7 +49122,7 @@ _:genid6244 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                          rdfs:label "JansenRit" ;
                                          <http://www.w3.org/2004/02/skos/core#prefLabel> "Jansen-Rit"@en .
 
-_:genid6245 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6252 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -49086,7 +49130,7 @@ _:genid6245 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/JansenRit1995> rdf:type owl:NamedIndividual ,
                                                       <https://w3id.org/tvbo/Dynamics> ,
                                                       <https://w3id.org/tvbo/NeuralMassModel> ;
-                                             <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6246 ;
+                                             <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6253 ;
                                              <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                     <https://w3id.org/tvbo/Quiescent> ;
                                              <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -49118,7 +49162,7 @@ This is the single-column model of Jansen & Rit (1995), Biol. Cybern. 73, 357-36
                                              rdfs:label "JansenRit1995" ;
                                              <http://www.w3.org/2004/02/skos/core#prefLabel> "Jansen-Rit Neural Mass Model (1995)" .
 
-_:genid6246 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6253 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -49126,7 +49170,7 @@ _:genid6246 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/KIonEx> rdf:type owl:NamedIndividual ,
                                                <https://w3id.org/tvbo/Dynamics> ,
                                                <https://w3id.org/tvbo/MeanFieldModel> ;
-                                      <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6247 ;
+                                      <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6254 ;
                                       <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                              <https://w3id.org/tvbo/Bursting> ,
                                                                              <https://w3id.org/tvbo/Oscillatory> ;
@@ -49215,7 +49259,7 @@ The model is derived as the mathematical limit of an infinite number of all-to-a
                                       rdfs:label "KIonEx" ;
                                       <http://www.w3.org/2004/02/skos/core#prefLabel> "K-ion exchange"@en .
 
-_:genid6247 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6254 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
@@ -49283,7 +49327,7 @@ vector field.""" ;
 <https://w3id.org/tvbo/models/LarterBreakspear> rdf:type owl:NamedIndividual ,
                                                          <https://w3id.org/tvbo/Dynamics> ,
                                                          <https://w3id.org/tvbo/NeuralMassModel> ;
-                                                <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6248 ;
+                                                <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6255 ;
                                                 <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                        <https://w3id.org/tvbo/Chaotic> ,
                                                                                        <https://w3id.org/tvbo/Oscillatory> ;
@@ -49360,7 +49404,7 @@ Note:
                                                 rdfs:label "LarterBreakspear" ;
                                                 <http://www.w3.org/2004/02/skos/core#prefLabel> "Larter-Breakspear"@en .
 
-_:genid6248 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6255 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -49594,8 +49638,8 @@ bursts separated by quiescent phases.""" ;
 <https://w3id.org/tvbo/models/MontbrioPazoRoxin> rdf:type owl:NamedIndividual ,
                                                           <https://w3id.org/tvbo/Dynamics> ,
                                                           <https://w3id.org/tvbo/MeanFieldModel> ;
-                                                 <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6249 ,
-                                                                                             _:genid6250 ;
+                                                 <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6256 ,
+                                                                                             _:genid6257 ;
                                                  <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                         <https://w3id.org/tvbo/Oscillatory> ,
                                                                                         <https://w3id.org/tvbo/Quiescent> ;
@@ -49619,11 +49663,11 @@ bursts separated by quiescent phases.""" ;
                                                  rdfs:label "MontbrioPazoRoxin" ;
                                                  <http://www.w3.org/2004/02/skos/core#prefLabel> "Montbrio-Pazo-Roxin"@en .
 
-_:genid6249 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
-             <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
-
-_:genid6250 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6256 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
+
+_:genid6257 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+             <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
 
 ###  https://w3id.org/tvbo/models/MoreChaosExample
@@ -50298,7 +50342,7 @@ dynamics decouple giving stable limit cycle of radius sqrt(mu) for mu > 0.""" ;
 <https://w3id.org/tvbo/models/SupHopf> rdf:type owl:NamedIndividual ,
                                                 <https://w3id.org/tvbo/Dynamics> ,
                                                 <https://w3id.org/tvbo/GenericDynamicalSystem> ;
-                                       <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6251 ;
+                                       <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6258 ;
                                        <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                               <https://w3id.org/tvbo/Quiescent> ;
                                        <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -50319,7 +50363,7 @@ This normal form has a supercritical bifurcation at 'a=0' with 'a' the bifurcati
                                        rdfs:label "SupHopf" ;
                                        <http://www.w3.org/2004/02/skos/core#prefLabel> "Supercritical Hopf"@en .
 
-_:genid6251 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6258 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SupercriticalHopf> .
 
 
@@ -50522,8 +50566,8 @@ forcing it displays entrainment, quasi-periodicity or chaos depending on paramet
 <https://w3id.org/tvbo/models/WilsonCowan> rdf:type owl:NamedIndividual ,
                                                     <https://w3id.org/tvbo/Dynamics> ,
                                                     <https://w3id.org/tvbo/NeuralMassModel> ;
-                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6252 ,
-                                                                                       _:genid6253 ;
+                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6259 ,
+                                                                                       _:genid6260 ;
                                            <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Bistable> ,
                                                                                   <https://w3id.org/tvbo/Oscillatory> ,
                                                                                   <https://w3id.org/tvbo/Quiescent> ;
@@ -50590,10 +50634,10 @@ Note:
                                            rdfs:label "WilsonCowan" ;
                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "Wilson-Cowan"@en .
 
-_:genid6252 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6259 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/SaddleNode> .
 
-_:genid6253 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6260 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -50619,7 +50663,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.""" ;
 <https://w3id.org/tvbo/models/ZerlautAdaptationFirstOrder> rdf:type owl:NamedIndividual ,
                                                                     <https://w3id.org/tvbo/Dynamics> ,
                                                                     <https://w3id.org/tvbo/MeanFieldModel> ;
-                                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6254 ;
+                                                           <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6261 ;
                                                            <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ,
                                                                                                   <https://w3id.org/tvbo/Quiescent> ;
                                                            <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
@@ -50739,7 +50783,7 @@ sets; sometimes mischaracterized as the “simplest” strange attractor.""" ;
                                                            rdfs:label "ZerlautAdaptationFirstOrder" ;
                                                            <http://www.w3.org/2004/02/skos/core#prefLabel> "Zerlaut (first-order adaptation)"@en .
 
-_:genid6254 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6261 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -50836,7 +50880,7 @@ _:genid6254 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
 <https://w3id.org/tvbo/models/ZetterbergJansen> rdf:type owl:NamedIndividual ,
                                                          <https://w3id.org/tvbo/Dynamics> ,
                                                          <https://w3id.org/tvbo/NeuralMassModel> ;
-                                                <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6255 ;
+                                                <https://w3id.org/tvbo/exhibitsBifurcation> _:genid6262 ;
                                                 <https://w3id.org/tvbo/exhibitsRegime> <https://w3id.org/tvbo/Oscillatory> ;
                                                 <https://w3id.org/tvbo/hasAttractor> <https://w3id.org/tvbo/FixedPoint> ,
                                                                                      <https://w3id.org/tvbo/LimitCycle> ;
@@ -50884,7 +50928,7 @@ _:genid6254 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
                                                 rdfs:label "ZetterbergJansen" ;
                                                 <http://www.w3.org/2004/02/skos/core#prefLabel> "Zetterberg-Jansen"@en .
 
-_:genid6255 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
+_:genid6262 rdf:type <https://w3id.org/tvbo/BifurcationEvent> ;
              <https://w3id.org/tvbo/bifurcationType> <https://w3id.org/tvbo/Hopf> .
 
 
@@ -75250,308 +75294,308 @@ Use BOLD_TVB (FFT) for a byte-exact TVB reference, and this model for the batche
 
 <https://w3id.org/tvbo/UnitEnum#Hz_per_nA> <http://qudt.org/schema/qudt/conversionMultiplier> 1000000000 ;
                                            <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0> ;
-                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6256 ,
-                                                                                       _:genid6257 ;
+                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6263 ,
+                                                                                       _:genid6264 ;
                                            <http://qudt.org/schema/qudt/ucumCode> "Hz.nA-1" ;
                                            rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                            rdfs:label "Hz per nA (unit)" ;
                                            <http://www.w3.org/2004/02/skos/core#definition> "Hertz per nanoampere (neural gain)" ;
                                            <http://www.w3.org/2004/02/skos/core#notation> "Hz_per_nA" .
 
-_:genid6256 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6263 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/NanoA> .
 
-_:genid6257 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6264 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/HZ> .
 
 
 <https://w3id.org/tvbo/UnitEnum#Mohm> <http://qudt.org/schema/qudt/conversionMultiplier> 1000000 ;
                                       <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-2L2I0M1H0T-3D0> ;
-                                      <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6258 ;
+                                      <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6265 ;
                                       <http://qudt.org/schema/qudt/ucumCode> "MOhm" ;
                                       rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                       rdfs:label "Mohm (unit)" ;
                                       <http://www.w3.org/2004/02/skos/core#definition> "Megaohm (MΩ)" ;
                                       <http://www.w3.org/2004/02/skos/core#notation> "Mohm" .
 
-_:genid6258 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6265 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MegaOHM> .
 
 
 <https://w3id.org/tvbo/UnitEnum#S_per_cm2> <http://qudt.org/schema/qudt/conversionMultiplier> 10000 ;
                                            <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0> ;
-                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6259 ,
-                                                                                       _:genid6260 ;
+                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6266 ,
+                                                                                       _:genid6267 ;
                                            <http://qudt.org/schema/qudt/ucumCode> "S.cm-2" ;
                                            rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                            rdfs:label "S per cm2 (unit)" ;
                                            <http://www.w3.org/2004/02/skos/core#definition> "Siemens per square centimetre (conductance density)" ;
                                            <http://www.w3.org/2004/02/skos/core#notation> "S_per_cm2" .
 
-_:genid6259 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/S> .
-
-_:genid6260 <http://qudt.org/schema/qudt/exponent> -2 ;
+_:genid6266 <http://qudt.org/schema/qudt/exponent> -2 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
+
+_:genid6267 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/S> .
 
 
 <https://w3id.org/tvbo/UnitEnum#S_per_m2> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                           <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0> ;
-                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6261 ,
-                                                                                      _:genid6262 ;
+                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6268 ,
+                                                                                      _:genid6269 ;
                                           <http://qudt.org/schema/qudt/ucumCode> "S.m-2" ;
                                           rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                           rdfs:label "S per m2 (unit)" ;
                                           <http://www.w3.org/2004/02/skos/core#definition> "Siemens per square metre (conductance density, SI)" ;
                                           <http://www.w3.org/2004/02/skos/core#notation> "S_per_m2" .
 
-_:genid6261 <http://qudt.org/schema/qudt/exponent> -2 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/M> .
-
-_:genid6262 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6268 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/S> .
+
+_:genid6269 <http://qudt.org/schema/qudt/exponent> -2 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/M> .
 
 
 <https://w3id.org/tvbo/UnitEnum#arbitrary_unit> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                                 <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T0D1> ;
-                                                <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6263 ;
+                                                <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6270 ;
                                                 <http://qudt.org/schema/qudt/ucumCode> "[arb'U]" ;
                                                 rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                                 rdfs:label "arbitrary unit (unit)" ;
                                                 <http://www.w3.org/2004/02/skos/core#definition> "Arbitrary units (a.u.)" ;
                                                 <http://www.w3.org/2004/02/skos/core#notation> "arbitrary_unit" .
 
-_:genid6263 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6270 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/UNITLESS> .
 
 
 <https://w3id.org/tvbo/UnitEnum#kg_per_s> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                           <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E0L0I0M1H0T-1D0> ;
-                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6264 ,
-                                                                                      _:genid6265 ;
+                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6271 ,
+                                                                                      _:genid6272 ;
                                           <http://qudt.org/schema/qudt/ucumCode> "kg.s-1" ;
                                           rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                           rdfs:label "kg per s (unit)" ;
                                           <http://www.w3.org/2004/02/skos/core#definition> "Kilogram per second" ;
                                           <http://www.w3.org/2004/02/skos/core#notation> "kg_per_s" .
 
-_:genid6264 <http://qudt.org/schema/qudt/exponent> -1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/SEC> .
-
-_:genid6265 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6271 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/KiloGM> .
+
+_:genid6272 <http://qudt.org/schema/qudt/exponent> -1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/SEC> .
 
 
 <https://w3id.org/tvbo/UnitEnum#kohm_cm> <http://qudt.org/schema/qudt/conversionMultiplier> 10 ;
                                          <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-2L3I0M1H0T-3D0> ;
-                                         <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6266 ,
-                                                                                     _:genid6267 ;
+                                         <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6273 ,
+                                                                                     _:genid6274 ;
                                          <http://qudt.org/schema/qudt/ucumCode> "kOhm.cm" ;
                                          rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                          rdfs:label "kohm cm (unit)" ;
                                          <http://www.w3.org/2004/02/skos/core#definition> "Kilo-ohm centimetre (axial resistivity)" ;
                                          <http://www.w3.org/2004/02/skos/core#notation> "kohm_cm" .
 
-_:genid6266 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/KiloOHM> .
-
-_:genid6267 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6273 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
+
+_:genid6274 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/KiloOHM> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mS_per_cm2> <http://qudt.org/schema/qudt/conversionMultiplier> 10 ;
                                             <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T3D0> ;
-                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6268 ,
-                                                                                        _:genid6269 ;
+                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6275 ,
+                                                                                        _:genid6276 ;
                                             <http://qudt.org/schema/qudt/ucumCode> "mS.cm-2" ;
                                             rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                             rdfs:label "mS per cm2 (unit)" ;
                                             <http://www.w3.org/2004/02/skos/core#definition> "Millisiemens per square centimetre (conductance density)" ;
                                             <http://www.w3.org/2004/02/skos/core#notation> "mS_per_cm2" .
 
-_:genid6268 <http://qudt.org/schema/qudt/exponent> -2 ;
+_:genid6275 <http://qudt.org/schema/qudt/exponent> -2 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
 
-_:genid6269 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6276 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliS> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mV2_per_ms3> <http://qudt.org/schema/qudt/conversionMultiplier> 1000 ;
                                              <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-2L4I0M2H0T-9D0> ;
-                                             <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6270 ,
-                                                                                         _:genid6271 ;
+                                             <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6277 ,
+                                                                                         _:genid6278 ;
                                              <http://qudt.org/schema/qudt/ucumCode> "mV2.ms-3" ;
                                              rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                              rdfs:label "mV2 per ms3 (unit)" ;
                                              <http://www.w3.org/2004/02/skos/core#definition> "Square millivolt per cubic millisecond (dispersion of white noise on the rate of change of a potential)" ;
                                              <http://www.w3.org/2004/02/skos/core#notation> "mV2_per_ms3" .
 
-_:genid6270 <http://qudt.org/schema/qudt/exponent> 2 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
-
-_:genid6271 <http://qudt.org/schema/qudt/exponent> -3 ;
+_:genid6277 <http://qudt.org/schema/qudt/exponent> -3 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliSEC> .
+
+_:genid6278 <http://qudt.org/schema/qudt/exponent> 2 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mV_per_ms> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                            <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0> ;
-                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6272 ,
-                                                                                       _:genid6273 ;
+                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6279 ,
+                                                                                       _:genid6280 ;
                                            <http://qudt.org/schema/qudt/ucumCode> "mV.ms-1" ;
                                            rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                            rdfs:label "mV per ms (unit)" ;
                                            <http://www.w3.org/2004/02/skos/core#definition> "Millivolt per millisecond" ;
                                            <http://www.w3.org/2004/02/skos/core#notation> "mV_per_ms" .
 
-_:genid6272 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6279 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliSEC> .
 
-_:genid6273 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6280 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mV_per_s> <http://qudt.org/schema/qudt/conversionMultiplier> 0.001 ;
                                           <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-1L2I0M1H0T-4D0> ;
-                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6274 ,
-                                                                                      _:genid6275 ;
+                                          <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6281 ,
+                                                                                      _:genid6282 ;
                                           <http://qudt.org/schema/qudt/ucumCode> "mV.s-1" ;
                                           rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                           rdfs:label "mV per s (unit)" ;
                                           <http://www.w3.org/2004/02/skos/core#definition> "Millivolt per second" ;
                                           <http://www.w3.org/2004/02/skos/core#notation> "mV_per_s" .
 
-_:genid6274 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6281 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/SEC> .
 
-_:genid6275 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6282 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mm_per_ms> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                            <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E0L1I0M0H0T-1D0> ;
-                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6276 ,
-                                                                                       _:genid6277 ;
+                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6283 ,
+                                                                                       _:genid6284 ;
                                            <http://qudt.org/schema/qudt/ucumCode> "mm.ms-1" ;
                                            rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                            rdfs:label "mm per ms (unit)" ;
                                            <http://www.w3.org/2004/02/skos/core#definition> "Millimetre per millisecond (= m/s)" ;
                                            <http://www.w3.org/2004/02/skos/core#notation> "mm_per_ms" .
 
-_:genid6276 <http://qudt.org/schema/qudt/exponent> -1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliSEC> .
-
-_:genid6277 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6283 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliM> .
+
+_:genid6284 <http://qudt.org/schema/qudt/exponent> -1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliSEC> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mol_per_cm3> <http://qudt.org/schema/qudt/conversionMultiplier> 1000000 ;
                                              <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A1E0L-3I0M0H0T0D0> ;
-                                             <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6278 ,
-                                                                                         _:genid6279 ;
+                                             <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6285 ,
+                                                                                         _:genid6286 ;
                                              <http://qudt.org/schema/qudt/ucumCode> "mol.cm-3" ;
                                              rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                              rdfs:label "mol per cm3 (unit)" ;
                                              <http://www.w3.org/2004/02/skos/core#definition> "Mole per cubic centimetre (mol/cm³)" ;
                                              <http://www.w3.org/2004/02/skos/core#notation> "mol_per_cm3" .
 
-_:genid6278 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MOL> .
-
-_:genid6279 <http://qudt.org/schema/qudt/exponent> -3 ;
+_:genid6285 <http://qudt.org/schema/qudt/exponent> -3 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
+
+_:genid6286 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MOL> .
 
 
 <https://w3id.org/tvbo/UnitEnum#mol_per_m_per_A_per_s> <http://qudt.org/schema/qudt/conversionMultiplier> 1 ;
                                                        <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A1E-1L-1I0M0H0T-1D0> ;
-                                                       <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6280 ,
-                                                                                                   _:genid6281 ,
-                                                                                                   _:genid6282 ,
-                                                                                                   _:genid6283 ;
+                                                       <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6287 ,
+                                                                                                   _:genid6288 ,
+                                                                                                   _:genid6289 ,
+                                                                                                   _:genid6290 ;
                                                        <http://qudt.org/schema/qudt/ucumCode> "mol.m-1.A-1.s-1" ;
                                                        rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                                        rdfs:label "mol per m per A per s (unit)" ;
                                                        <http://www.w3.org/2004/02/skos/core#definition> "Mole per metre per ampere per second (concentration-current coupling)" ;
                                                        <http://www.w3.org/2004/02/skos/core#notation> "mol_per_m_per_A_per_s" .
 
-_:genid6280 <http://qudt.org/schema/qudt/exponent> -1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/M> .
+_:genid6287 <http://qudt.org/schema/qudt/exponent> -1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/SEC> .
 
-_:genid6281 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MOL> .
-
-_:genid6282 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6288 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/A> .
 
-_:genid6283 <http://qudt.org/schema/qudt/exponent> -1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/SEC> .
+_:genid6289 <http://qudt.org/schema/qudt/exponent> -1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/M> .
+
+_:genid6290 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MOL> .
 
 
 <https://w3id.org/tvbo/UnitEnum#nS_per_mV> <http://qudt.org/schema/qudt/conversionMultiplier> "1.0E-6"^^xsd:double ;
                                            <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E3L-4I0M-2H0T6D0> ;
-                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6284 ,
-                                                                                       _:genid6285 ;
+                                           <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6291 ,
+                                                                                       _:genid6292 ;
                                            <http://qudt.org/schema/qudt/ucumCode> "nS.mV-1" ;
                                            rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                            rdfs:label "nS per mV (unit)" ;
                                            <http://www.w3.org/2004/02/skos/core#definition> "Nanosiemens per millivolt" ;
                                            <http://www.w3.org/2004/02/skos/core#notation> "nS_per_mV" .
 
-_:genid6284 <http://qudt.org/schema/qudt/exponent> -1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
-
-_:genid6285 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6291 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/NanoS> .
+
+_:genid6292 <http://qudt.org/schema/qudt/exponent> -1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
 
 
 <https://w3id.org/tvbo/UnitEnum#per_mV> <http://qudt.org/schema/qudt/conversionMultiplier> 1000 ;
                                         <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E1L-2I0M-1H0T3D0> ;
-                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6286 ;
+                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6293 ;
                                         <http://qudt.org/schema/qudt/ucumCode> "mV-1" ;
                                         rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                         rdfs:label "per mV (unit)" ;
                                         <http://www.w3.org/2004/02/skos/core#definition> "Reciprocal millivolt (mV⁻¹)" ;
                                         <http://www.w3.org/2004/02/skos/core#notation> "per_mV" .
 
-_:genid6286 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6293 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliV> .
 
 
 <https://w3id.org/tvbo/UnitEnum#per_mm2> <http://qudt.org/schema/qudt/conversionMultiplier> 1000000 ;
                                          <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E0L-2I0M0H0T0D0> ;
-                                         <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6287 ;
+                                         <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6294 ;
                                          <http://qudt.org/schema/qudt/ucumCode> "mm-2" ;
                                          rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                          rdfs:label "per mm2 (unit)" ;
                                          <http://www.w3.org/2004/02/skos/core#definition> "Per square millimetre (mm⁻²). The unit of a Laplace-Beltrami eigenvalue and of Gaussian curvature." ;
                                          <http://www.w3.org/2004/02/skos/core#notation> "per_mm2" .
 
-_:genid6287 <http://qudt.org/schema/qudt/exponent> -2 ;
+_:genid6294 <http://qudt.org/schema/qudt/exponent> -2 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliM> .
 
 
 <https://w3id.org/tvbo/UnitEnum#per_nC> <http://qudt.org/schema/qudt/conversionMultiplier> 1000000000 ;
                                         <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0> ;
-                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6288 ;
+                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6295 ;
                                         <http://qudt.org/schema/qudt/ucumCode> "nC-1" ;
                                         rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                         rdfs:label "per nC (unit)" ;
                                         <http://www.w3.org/2004/02/skos/core#definition> "Reciprocal nanocoulomb (nC⁻¹)" ;
                                         <http://www.w3.org/2004/02/skos/core#notation> "per_nC" .
 
-_:genid6288 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6295 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/NanoC> .
 
 
 <https://w3id.org/tvbo/UnitEnum#per_pC> <http://qudt.org/schema/qudt/conversionMultiplier> "1.0E12"^^xsd:double ;
                                         <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E-1L0I0M0H0T-1D0> ;
-                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6289 ;
+                                        <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6296 ;
                                         <http://qudt.org/schema/qudt/ucumCode> "pC-1" ;
                                         rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                         rdfs:label "per pC (unit)" ;
                                         <http://www.w3.org/2004/02/skos/core#definition> "Reciprocal picocoulomb (pC⁻¹)" ;
                                         <http://www.w3.org/2004/02/skos/core#notation> "per_pC" .
 
-_:genid6289 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6296 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/PicoC> .
 
 
@@ -75564,52 +75608,52 @@ _:genid6289 <http://qudt.org/schema/qudt/exponent> -1 ;
 
 <https://w3id.org/tvbo/UnitEnum#rad_per_ms> <http://qudt.org/schema/qudt/conversionMultiplier> 1000 ;
                                             <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E0L0I0M0H0T-1D0> ;
-                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6290 ,
-                                                                                        _:genid6291 ;
+                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6297 ,
+                                                                                        _:genid6298 ;
                                             <http://qudt.org/schema/qudt/ucumCode> "rad.ms-1" ;
                                             rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                             rdfs:label "rad per ms (unit)" ;
                                             <http://www.w3.org/2004/02/skos/core#definition> "Radian per millisecond" ;
                                             <http://www.w3.org/2004/02/skos/core#notation> "rad_per_ms" .
 
-_:genid6290 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/RAD> .
-
-_:genid6291 <http://qudt.org/schema/qudt/exponent> -1 ;
+_:genid6297 <http://qudt.org/schema/qudt/exponent> -1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MilliSEC> .
+
+_:genid6298 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/RAD> .
 
 
 <https://w3id.org/tvbo/UnitEnum#uA_per_cm2> <http://qudt.org/schema/qudt/conversionMultiplier> 0.01 ;
                                             <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E1L-2I0M0H0T0D0> ;
-                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6292 ,
-                                                                                        _:genid6293 ;
+                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6299 ,
+                                                                                        _:genid6300 ;
                                             <http://qudt.org/schema/qudt/ucumCode> "uA.cm-2" ;
                                             rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                             rdfs:label "uA per cm2 (unit)" ;
                                             <http://www.w3.org/2004/02/skos/core#definition> "Microampere per square centimetre (current density)" ;
                                             <http://www.w3.org/2004/02/skos/core#notation> "uA_per_cm2" .
 
-_:genid6292 <http://qudt.org/schema/qudt/exponent> 1 ;
-             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MicroA> .
-
-_:genid6293 <http://qudt.org/schema/qudt/exponent> -2 ;
+_:genid6299 <http://qudt.org/schema/qudt/exponent> -2 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
+
+_:genid6300 <http://qudt.org/schema/qudt/exponent> 1 ;
+             <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MicroA> .
 
 
 <https://w3id.org/tvbo/UnitEnum#uF_per_cm2> <http://qudt.org/schema/qudt/conversionMultiplier> 0.01 ;
                                             <http://qudt.org/schema/qudt/hasDimensionVector> <http://qudt.org/vocab/dimensionvector/A0E2L-4I0M-1H0T4D0> ;
-                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6294 ,
-                                                                                        _:genid6295 ;
+                                            <http://qudt.org/schema/qudt/hasFactorUnit> _:genid6301 ,
+                                                                                        _:genid6302 ;
                                             <http://qudt.org/schema/qudt/ucumCode> "uF.cm-2" ;
                                             rdfs:isDefinedBy <https://w3id.org/tvbo/tvbo.owl> ;
                                             rdfs:label "uF per cm2 (unit)" ;
                                             <http://www.w3.org/2004/02/skos/core#definition> "Microfarad per square centimetre (specific capacitance)" ;
                                             <http://www.w3.org/2004/02/skos/core#notation> "uF_per_cm2" .
 
-_:genid6294 <http://qudt.org/schema/qudt/exponent> 1 ;
+_:genid6301 <http://qudt.org/schema/qudt/exponent> 1 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/MicroFARAD> .
 
-_:genid6295 <http://qudt.org/schema/qudt/exponent> -2 ;
+_:genid6302 <http://qudt.org/schema/qudt/exponent> -2 ;
              <http://qudt.org/schema/qudt/hasUnit> <http://qudt.org/vocab/unit/CentiM> .
 
 

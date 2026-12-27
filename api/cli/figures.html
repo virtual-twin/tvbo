@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4831,9 +4843,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tvbo.cli.figures.ab" id="toc-tvbo.cli.figures.ab" class="nav-link" data-scroll-target="#tvbo.cli.figures.ab">ab</a></li>
   <li><a href="#tvbo.cli.figures.caption" id="toc-tvbo.cli.figures.caption" class="nav-link" data-scroll-target="#tvbo.cli.figures.caption">caption</a></li>
   <li><a href="#tvbo.cli.figures.compare" id="toc-tvbo.cli.figures.compare" class="nav-link" data-scroll-target="#tvbo.cli.figures.compare">compare</a></li>
+  <li><a href="#tvbo.cli.figures.compose_comparisons" id="toc-tvbo.cli.figures.compose_comparisons" class="nav-link" data-scroll-target="#tvbo.cli.figures.compose_comparisons">compose_comparisons</a></li>
   <li><a href="#tvbo.cli.figures.figure_origins" id="toc-tvbo.cli.figures.figure_origins" class="nav-link" data-scroll-target="#tvbo.cli.figures.figure_origins">figure_origins</a></li>
   <li><a href="#tvbo.cli.figures.reference_image_for" id="toc-tvbo.cli.figures.reference_image_for" class="nav-link" data-scroll-target="#tvbo.cli.figures.reference_image_for">reference_image_for</a></li>
   <li><a href="#tvbo.cli.figures.render" id="toc-tvbo.cli.figures.render" class="nav-link" data-scroll-target="#tvbo.cli.figures.render">render</a></li>
+  <li><a href="#tvbo.cli.figures.render_with_comparisons" id="toc-tvbo.cli.figures.render_with_comparisons" class="nav-link" data-scroll-target="#tvbo.cli.figures.render_with_comparisons">render_with_comparisons</a></li>
   </ul></li>
   </ul></li>
   </ul>
@@ -4892,16 +4906,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Compare each rendered figure against its published counterpart, by panel geometry.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.cli.figures.compose_comparisons">compose_comparisons</a></td>
+<td>Set every one of <em>figures</em> that has an entry in <em>originals</em> beside it, and return the composites and a line per failure.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.cli.figures.figure_origins">figure_origins</a></td>
 <td><code>{figure name: study root}</code> for every figure the spec pulled in with <code>!include</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.cli.figures.reference_image_for">reference_image_for</a></td>
 <td>The published image <em>figure</em> reproduces, resolved against <em>root</em>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.cli.figures.render">render</a></td>
 <td>Render figures in <em>spec</em> via bsplot codegen (all of them, or the <code>--name</code> subset).</td>
+</tr>
+<tr class="even">
+<td><a href="#tvbo.cli.figures.render_with_comparisons">render_with_comparisons</a></td>
+<td>Render <em>figures</em> and compose their comparisons anew, also when some fail to draw, so none shows an earlier figure than the one on disk.</td>
 </tr>
 </tbody>
 </table>
@@ -4939,28 +4961,47 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Compare each rendered figure against its published counterpart, by panel geometry.</p>
 <p>Replication asks a figure to land on the original’s layout — same aspect, same panel grid, panels the same relative size in the same places. This decomposes both images into panel boxes and reports the offsets, so “not well aligned” becomes a number per panel rather than an impression. Writes one overlay PNG per figure plus a markdown summary; the summary is what a report reads.</p>
 </section>
+<section id="tvbo.cli.figures.compose_comparisons" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.cli.figures.compose_comparisons">compose_comparisons</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>cli.figures.compose_comparisons(</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    study,</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    figures,</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    originals,</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    base,</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    rendered,</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    stage<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Set every one of <em>figures</em> that has an entry in <em>originals</em> beside it, and return the composites and a line per failure.</p>
+<p>The one composition behind <code>tvbo figure ab</code>, <code>tvbo figure render</code> and a study run, so a composite always shows the figure on disk: each is removed before it is composed anew, and one whose figure is missing stays removed. One whose published original is not on this machine is kept, since nothing here can compose it again. A <em>stage</em> of <code>None</code> is the restricted figure directory of the study at <em>base</em>.</p>
+</section>
 <section id="tvbo.cli.figures.figure_origins" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.cli.figures.figure_origins">figure_origins</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>cli.figures.figure_origins(spec_path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>cli.figures.figure_origins(spec_path)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>{figure name: study root}</code> for every figure the spec pulled in with <code>!include</code>.</p>
 <p>A figure record included from another study names its <code>code_modules</code>, its captured <code>source</code> and the <code>path</code> it draws relative to <em>that</em> study, and including it somewhere else must not change what those mean. So an included figure renders against the study its fragment lives in, and one written inline renders against the spec, which is what each already says. A fragment that belongs to no study — a spec kept beside the manuscript that includes it — is left out, so it renders against the including spec exactly as if it had been written there.</p>
 </section>
 <section id="tvbo.cli.figures.reference_image_for" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.cli.figures.reference_image_for">reference_image_for</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>cli.figures.reference_image_for(figure, root)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>cli.figures.reference_image_for(figure, root)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The published image <em>figure</em> reproduces, resolved against <em>root</em>.</p>
 <p>Prefers the figure’s declared <code>reference_image:</code>; otherwise falls back to a file named after the figure. Returns None when neither exists.</p>
 </section>
 <section id="tvbo.cli.figures.render" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.cli.figures.render">render</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>cli.figures.render(</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    spec<span class="op">=</span>typer.Argument(..., <span class="bu">help</span><span class="op">=</span><span class="st">'Path to a Figure YAML (top-level panels:) or a SimulationStudy YAML with a figures: list.'</span>),</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    out<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'-o'</span>, <span class="st">'--out'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Directory for the rendered figures + plot scripts (default: the study's figures directory from the layout record)."</span>),</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    base_dir<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--base-dir'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Study root the result containers are resolved against. Defaults to the spec file's directory."</span>),</span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'-n'</span>, <span class="st">'--name'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'Render only the figure(s) with this name (comma-separated for several). Default: render every figure in the spec. Iterating one panel? `tvbo figure render &lt;Study&gt;.yaml -n Fig3_&lt;study&gt;` re-renders just that figure.'</span>),</span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>cli.figures.render(</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    spec<span class="op">=</span>typer.Argument(..., <span class="bu">help</span><span class="op">=</span><span class="st">'Path to a Figure YAML (top-level panels:) or a SimulationStudy YAML with a figures: list.'</span>),</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    out<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'-o'</span>, <span class="st">'--out'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Directory for the rendered figures + plot scripts (default: the study's figures directory from the layout record)."</span>),</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    base_dir<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--base-dir'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Study root the result containers are resolved against. Defaults to the spec file's directory."</span>),</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>    name<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'-n'</span>, <span class="st">'--name'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'Render only the figure(s) with this name (comma-separated for several). Default: render every figure in the spec. Iterating one panel? `tvbo figure render &lt;Study&gt;.yaml -n Fig3_&lt;study&gt;` re-renders just that figure.'</span>),</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Render figures in <em>spec</em> via bsplot codegen (all of them, or the <code>--name</code> subset).</p>
 <p>Each figure’s <code>&lt;name&gt;.&lt;format&gt;</code> image lands in <code>&lt;out-dir&gt;</code> and its self-contained, editable <code>plot_&lt;name&gt;.py</code> in <code>&lt;out-dir&gt;/scripts/</code>, so the directory the report reads holds images only. <code>&lt;base-dir&gt;</code> is the study root each layer’s <code>used</code> IRI resolves against; the containers are read from its results directory.</p>
+</section>
+<section id="tvbo.cli.figures.render_with_comparisons" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.cli.figures.render_with_comparisons">render_with_comparisons</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>cli.figures.render_with_comparisons(study, figures, base, out_dir, origins<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Render <em>figures</em> and compose their comparisons anew, also when some fail to draw, so none shows an earlier figure than the one on disk.</p>
+<p>Only a study’s own figures directory has comparisons, so a standalone figure (<em>study</em> <code>None</code>) and a render into another <em>out_dir</em> leave them alone, and so does a figure whose published original is not on this machine.</p>
 
 
 </section>

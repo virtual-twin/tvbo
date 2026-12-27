@@ -48,7 +48,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3961,6 +3961,12 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4570,6 +4576,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../api/run/lanes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Lanes</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -5369,42 +5381,46 @@ ul.task-list li input[type="checkbox"] {
 <td>Function Code Generation.</td>
 </tr>
 <tr class="even">
+<td><a href="../api/codegen/indices.html#tvbo.codegen.indices">indices</a></td>
+<td>Index notation, <code>Sum(W[i, j] * x[j], (j, 0, N - 1))</code>, as operations on whole arrays.</td>
+</tr>
+<tr class="odd">
 <td><a href="../api/codegen/inventory.html#tvbo.codegen.inventory">inventory</a></td>
 <td>What generated code takes from the frameworks it targets.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/codegen/lems.html#tvbo.codegen.lems">lems</a></td>
 <td># LEMS-Generator Create LEMS model from TVB-O.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../api/codegen/prune.html#tvbo.codegen.prune">prune</a></td>
 <td>Drop the imports and bindings a generated module does not use.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/codegen/pyrates.html#tvbo.codegen.pyrates">pyrates</a></td>
 <td>PyRates Integration Module.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../api/codegen/python_source.html#tvbo.codegen.python_source">python_source</a></td>
 <td>The Python that builds a record from its YAML document, constructor by constructor.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/codegen/reducers.html#tvbo.codegen.reducers">reducers</a></td>
 <td>General resolver: lower a declarative streaming-reducer spec to backend source.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../api/codegen/streaming_reducers.html#tvbo.codegen.streaming_reducers">streaming_reducers</a></td>
 <td>Codegen registry: pipeline reducer -&gt; backend streaming reducer.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/codegen/style.html#tvbo.codegen.style">style</a></td>
 <td>House style for generated source, one formatter per output language.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../api/codegen/templater.html#tvbo.codegen.templater">templater</a></td>
 <td>Shared codegen helpers the Mako templates and the export registry read.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/codegen/transforms.html#tvbo.codegen.transforms">transforms</a></td>
 <td>Transform vocabulary: the network’s own edge attributes, and masked reductions.</td>
 </tr>
@@ -5829,14 +5845,18 @@ ul.task-list li input[type="checkbox"] {
 <td>Run one experiment once per lane of the per-node values its event parameters source.</td>
 </tr>
 <tr class="odd">
+<td><a href="../api/run/nextflow.html#tvbo.run.nextflow">nextflow</a></td>
+<td>The processes of a Nextflow study kit.</td>
+</tr>
+<tr class="even">
 <td><a href="../api/run/study.html#tvbo.run.study">study</a></td>
 <td>Run a <code>SimulationStudy</code> end to end: its experiments, its analyses, its figures, and the provenance of every container it writes.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../api/run/timing.html#tvbo.run.timing">timing</a></td>
 <td>The timing record of a run, declared under <code>execution.timing</code> (<code>Timing</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="../api/run/workflow.html#tvbo.run.workflow">workflow</a></td>
 <td>Workflow planner.</td>
 </tr>

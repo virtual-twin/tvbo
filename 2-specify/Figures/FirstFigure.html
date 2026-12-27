@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -4029,6 +4029,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4642,6 +4648,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -5115,7 +5127,7 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="the-python-tab">The Python tab</h2>
 <p>The Python tab is generated, not written. <code>python_source</code> reads the YAML as the loader reads it, with anchors, merge keys and <code>!include</code> resolved, and writes one constructor call per mapping the schema types as a class. A keyed collection such as <code>panels</code> becomes the list of its members, each stating its key once (<code>panel_key="a"</code>). The tests build both forms of every figure on these pages and require the two records to be equal, so the tabs cannot disagree.</p>
 <p>The generator is not specific to figures. It takes any datamodel class:</p>
-<div id="136f83a2" class="cell" data-execution_count="4">
+<div id="05339449" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.codegen.python_source <span class="im">import</span> python_source</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -5140,7 +5152,7 @@ simulation_experiment = SimulationExperiment(
 <section id="the-script-it-compiles-to" class="level2">
 <h2 class="anchored" data-anchor-id="the-script-it-compiles-to">The script it compiles to</h2>
 <p><code>render</code> draws the figure into the study’s figures directory and returns it, with the path of the script that drew it in <code>script</code>. Every resolved choice is written into that script as a literal: the container’s absolute path, the output, the encoding, the axis limits. Here is the function that draws panel <code>a</code>, with the study’s directory shortened to <code>&lt;study&gt;</code>:</p>
-<div id="d24ba53d" class="cell" data-execution_count="5">
+<div id="0f20505a" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Figure</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>figure <span class="op">=</span> Figure.from_file(root <span class="op">/</span> <span class="st">"spec"</span> <span class="op">/</span> <span class="st">"fig-01_desc-activity_figure.yaml"</span>)</span>
@@ -5149,7 +5161,7 @@ simulation_experiment = SimulationExperiment(
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(script[start:script.index(<span class="st">"</span><span class="ch">\n\n\n</span><span class="st">"</span>, start)].replace(<span class="bu">str</span>(root.resolve()), <span class="st">"&lt;study&gt;"</span>))</span>
 <span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="ch">\n</span><span class="ss">… </span><span class="sc">{</span><span class="bu">len</span>(script.splitlines())<span class="sc">}</span><span class="ss"> lines in all"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>wrote /tmp/tvbo-FigureGallery-836d0031db1e86c8/study/docs/figures/activity.png
+<pre><code>wrote /tmp/tvbo-FigureGallery-2a21c1852078eceb/study/docs/figures/activity.png
 def _panel_a(fig, ax, _pos=None):
     """Panel a — cartesian."""
     _ds = _open('&lt;study&gt;/derivatives/tvbo/exp-1_model-JansenRit_result.h5')
@@ -5160,7 +5172,7 @@ def _panel_a(fig, ax, _pos=None):
     _apply_axopts(ax, {'xlabel': 'Time (ms)', 'ylabel': '$y_1 - y_2$ (mV)', 'xlim': [0.0, 2000.0]})
     return ax
 
-… 997 lines in all</code></pre>
+… 1042 lines in all</code></pre>
 </div>
 </div>
 <p>The rest of the script opens containers, applies the theme, places panel letters and writes the file. A figure without <a href="../../2-specify/Figures/custom-panels.html">custom panels</a> imports nothing from the study, so its script runs on any machine that has the result containers. It is also the file to edit when a reviewer asks for a change the format has no word for.</p>

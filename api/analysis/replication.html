@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4878,6 +4890,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="#tvbo.analysis.replication.REQUIRED_FIELDS">REQUIRED_FIELDS</a></td>
 <td>Fields a row must carry. A consumer may rely on these being present in every study.</td>
 </tr>
+<tr class="even">
+<td><a href="#tvbo.analysis.replication.VARIES_WITH">VARIES_WITH</a></td>
+<td>What a second run of the same recipe changes in a reproduced number: nothing, its random draws, or the time and memory the machine takes.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -4911,7 +4927,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.analysis.replication.pairs_payload">pairs_payload</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>analysis.replication.pairs_payload(rows)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The container payload for one study’s replication pairs.</p>
-<p>Emits one parallel array per field, ordered as <code>rows</code> is, with <code>deviation</code> and <code>abs_deviation</code> computed here so no study can compute them differently; no rows give empty arrays, as for a study none of whose reproduced containers exist yet. Raises <code>ValueError</code> on a missing required field or a term outside its vocabulary.</p>
+<p>Emits one parallel array per field, ordered as <code>rows</code> is, with <code>deviation</code> and <code>abs_deviation</code> computed here so no study can compute them differently, with <code>spread</code>, NaN where a row states none, and with <code>varies_with</code>, a term of :data:<code>VARIES_WITH</code> or empty where it is not told; no rows give empty arrays, as for a study none of whose reproduced containers exist yet. Raises <code>ValueError</code> on a missing required field or a term outside its vocabulary.</p>
 
 
 </section>

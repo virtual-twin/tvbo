@@ -72,7 +72,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../../">
 <link href="../../api/run/timing.html" rel="next">
-<link href="../../api/run/lanes.html" rel="prev">
+<link href="../../api/run/nextflow.html" rel="prev">
 <link href="../../_static/tvbo_python_square.svg" rel="icon" type="image/svg+xml">
 <script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">Study</span></a>
   </div>
@@ -5110,7 +5122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="even">
 <td><a href="#tvbo.run.study.experiment_owner">experiment_owner</a></td>
-<td>A lookup from an identifier an experiment of <em>records</em> answers to (:func:<code>experiment_ids</code>) to its position, <code>None</code> for one none of them answers to. An experiment’s own <code>id</code> wins over another’s <code>key</code>, <code>name</code> or <code>label</code> spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (<code>exp-3</code> as <code>3</code>).</td>
+<td>A lookup from an identifier an experiment of <em>records</em> answers to (:func:<code>experiment_ids</code>) to its position, <code>None</code> for one none of them answers to. An experiment’s own <code>id</code> wins over another’s <code>key</code>, <code>name</code> or <code>label</code> spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (<code>exp-3</code> as <code>3</code>). The lookup raises <code>ValueError</code> for one that several experiments answer to and that is no experiment’s <code>id</code>, since choosing one of them would be a guess.</td>
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.run.study.figure_code_modules">figure_code_modules</a></td>
@@ -5308,7 +5320,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.run.study.experiment_owner" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.experiment_owner">experiment_owner</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>run.study.experiment_owner(records)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>A lookup from an identifier an experiment of <em>records</em> answers to (:func:<code>experiment_ids</code>) to its position, <code>None</code> for one none of them answers to. An experiment’s own <code>id</code> wins over another’s <code>key</code>, <code>name</code> or <code>label</code> spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (<code>exp-3</code> as <code>3</code>).</p>
+<p>A lookup from an identifier an experiment of <em>records</em> answers to (:func:<code>experiment_ids</code>) to its position, <code>None</code> for one none of them answers to. An experiment’s own <code>id</code> wins over another’s <code>key</code>, <code>name</code> or <code>label</code> spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (<code>exp-3</code> as <code>3</code>). The lookup raises <code>ValueError</code> for one that several experiments answer to and that is no experiment’s <code>id</code>, since choosing one of them would be a guess.</p>
 </section>
 <section id="tvbo.run.study.figure_code_modules" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.figure_code_modules">figure_code_modules</h3>
@@ -5469,7 +5481,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.run.study.provenance_root">provenance_root</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>run.study.provenance_root(spec, out_dir, <span class="op">*</span>, base<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The root a recorded <code>used:</code> edge names its containers relative to.</p>
-<p>The kit a spec of a workflow kit is in (:func:<code>tvbo.data.provenance.kit_of</code>), the one its files were staged from where a job runs a copy of them (:data:<code>tvbo.data.provenance.KIT_ROOT</code>), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when <code>-o</code> sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: <em>out_dir</em> when the results were redirected, else <em>base</em>, the root the run writes into, which defaults to the spec’s own directory. <em>out_dir</em> is <code>-o</code> as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.</p>
+<p>The kit a spec of a workflow kit is in (:func:<code>tvbo.data.provenance.kit_of</code>), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when <code>-o</code> sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: <em>out_dir</em> when the results were redirected, else <em>base</em>, the root the run writes into, which defaults to the spec’s own directory. <em>out_dir</em> is <code>-o</code> as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.</p>
 </section>
 <section id="tvbo.run.study.rebuild_invalidated" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.rebuild_invalidated">rebuild_invalidated</h3>
@@ -5499,7 +5511,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.run.study.render_study_figures">render_study_figures</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb31"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a>run.study.render_study_figures(study, spec, <span class="op">*</span>, base<span class="op">=</span><span class="va">None</span>, sample<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Render a study’s declarative <code>figures:</code> after its experiments have run.</p>
-<p>Reuses the exact <code>tvbo figure render</code> path (:func:<code>render_figures</code>), so the images and render scripts a one-command run produces are byte-identical to a follow-up <code>tvbo figure render</code> — the study run just fuses the two steps. <code>base</code> is the study root each layer’s <code>used</code> IRI resolves against and whose figures directory the images land in, defaulting to the recipe’s own directory; <code>-o</code> moves the containers and not the figures. <em>sample</em> is a <code>--limit</code> run’s own directory (:func:<code>results_root</code>): its figures read the sample’s containers and land in its <code>figures/</code>, leaving the study’s untouched. A study with no <code>figures:</code> is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.</p>
+<p>Reuses the exact <code>tvbo figure render</code> path (:func:<code>tvbo.cli.figures.render_with_comparisons</code>), so the images and render scripts a one-command run produces are byte-identical to a follow-up <code>tvbo figure render</code> — the study run just fuses the two steps. <code>base</code> is the study root each layer’s <code>used</code> IRI resolves against and whose figures directory the images land in, defaulting to the recipe’s own directory; <code>-o</code> moves the containers and not the figures. <em>sample</em> is a <code>--limit</code> run’s own directory (:func:<code>results_root</code>): its figures read the sample’s containers and land in its <code>figures/</code>, leaving the study’s untouched. A study with no <code>figures:</code> is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.</p>
 </section>
 <section id="tvbo.run.study.require_declared" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.study.require_declared">require_declared</h3>
@@ -5644,7 +5656,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb35-9"><a href="#cb35-9" aria-hidden="true" tabindex="-1"></a>    parts<span class="op">=</span>(),</span>
 <span id="cb35-10"><a href="#cb35-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run only the named <code>analyses:</code> (comma-separated <em>wanted</em>), plus whatever they read, in dependency order.</p>
-<p>The counterpart to <code>--experiment</code> on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name. Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study’s <code>targets:</code> are scored again afterwards, since they read what was refreshed, except by a run that reads from a <em>reads</em> apart from where it writes or runs one pinned cell, whose directory holds neither everything the targets read nor the whole sweep.</p>
+<p>The counterpart to <code>--experiment</code> on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name. Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study’s <code>targets:</code> are scored again afterwards, since they read what was refreshed, except by a run given <em>reads</em> or <em>pins</em>, a step of a workflow, whose directory need not hold everything the targets read.</p>
 <p><em>reads</em> (<code>--results-root</code>) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. <em>pins</em> (<code>--pin</code>) hold axes of the one analysis named (:func:<code>pin_analysis_cell</code>), so a rule runs one cell of its sweep; <em>parts</em> (<code>--parts-from</code>) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:<code>tvbo.data.analysis_io.run_analysis</code>), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.</p>
 <section id="raises-5" class="level4 doc-section doc-section-raises">
 <h4 class="doc-section doc-section-raises anchored" data-anchor-id="raises-5">Raises</h4>
@@ -6323,8 +6335,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../../api/run/lanes.html" class="pagination-link" aria-label="Lanes">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Lanes</span>
+      <a href="../../api/run/nextflow.html" class="pagination-link" aria-label="Nextflow">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Nextflow</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4893,7 +4905,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#tvbo.utils.study_checks.binding_problems">binding_problems</a></td>
-<td>Every reference an analysis argument reads, located, every argument read as its run reads it, and the run’s calls prepared and none made (:func:<code>tvbo.data.analysis_io.prepare_calls</code>, which states what is not checked).</td>
+<td>Every reference an analysis argument reads, located, every argument read as its run reads it, with the transforms the figures’ <code>code_modules</code> register, and the run’s calls prepared and none made (:func:<code>tvbo.data.analysis_io.prepare_calls</code>, which states what is not checked).</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.utils.study_checks.cell_problems">cell_problems</a></td>
@@ -4968,8 +4980,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.utils.study_checks.binding_problems" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.study_checks.binding_problems">binding_problems</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>utils.study_checks.binding_problems(study, results_root)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Every reference an analysis argument reads, located, every argument read as its run reads it, and the run’s calls prepared and none made (:func:<code>tvbo.data.analysis_io.prepare_calls</code>, which states what is not checked).</p>
-<p>The references of an argument are its own (:func:<code>tvbo.data.analysis_io.argument_refs</code>), those the published side of a target quantity it reads reads (:func:<code>tvbo.analysis.targets.quantity_readings</code>) and those a <code>sel</code> takes a label from (:func:<code>tvbo.data.dataref.with_label_references</code>). One naming an experiment or an analysis the study does not declare is listed (:func:<code>undeclared_source</code>), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:<code>_not_on_disk</code>). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls <code>sys.exit</code> as it is imported included, is listed for the analysis. Returns <code>(problems, checked, waiting)</code>: <em>checked</em> counts the references to a run located on disk, and <em>waiting</em> the references whose files are not.</p>
+<p>Every reference an analysis argument reads, located, every argument read as its run reads it, with the transforms the figures’ <code>code_modules</code> register, and the run’s calls prepared and none made (:func:<code>tvbo.data.analysis_io.prepare_calls</code>, which states what is not checked).</p>
+<p>The references of an argument are its own (:func:<code>tvbo.data.analysis_io.argument_refs</code>), those the published side of a target quantity it reads reads (:func:<code>tvbo.analysis.targets.quantity_readings</code>) and those a <code>sel</code> takes a label from (:func:<code>tvbo.data.dataref.with_label_references</code>). One naming an experiment or an analysis the study does not declare is listed (:func:<code>undeclared_source</code>), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:<code>_not_on_disk</code>). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls <code>sys.exit</code> as it is imported included, is listed for the analysis, or for the module where a figure declares it. Returns <code>(problems, checked, waiting)</code>: <em>checked</em> counts the references to a run located on disk, and <em>waiting</em> the references whose files are not.</p>
 </section>
 <section id="tvbo.utils.study_checks.cell_problems" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.utils.study_checks.cell_problems">cell_problems</h3>

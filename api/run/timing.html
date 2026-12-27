@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4902,7 +4914,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.run.timing.ProcessPeak">ProcessPeak</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>run.timing.ProcessPeak(pid)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The peak resident set size of the largest process of the tree rooted at <em>pid</em>, read while it runs.</p>
-<p>On Linux the <code>ru_maxrss</code> the kernel reports for a child starts from its parent’s resident size at the fork and is kept across <code>exec</code>, so a command started from a large process reports that size whatever it used. There the high-water mark of each process’s own memory (:func:<code>high_water_bytes</code>) is read for the root and every descendant (<code>/proc/&lt;pid&gt;/task/&lt;tid&gt;/children</code>) every :data:<code>SAMPLE_SECONDS</code> until :meth:<code>stop</code>, which misses only what a process allocates within its last interval. Elsewhere the root’s <code>ru_maxrss</code> is its own and is taken as given (:meth:<code>bytes</code>).</p>
+<p>On Linux the <code>ru_maxrss</code> the kernel reports for a child starts from its parent’s resident size at the fork and is kept across <code>exec</code>, so a command started from a large process reports that size whatever it used. There the high-water mark of each process’s own memory (:func:<code>high_water_bytes</code>) is read for the root when this object is made, and for it and every descendant (<code>/proc/&lt;pid&gt;/task/&lt;tid&gt;/children</code>) every :data:<code>SAMPLE_SECONDS</code> until :meth:<code>stop</code>, which misses what a process allocates within its last interval: of one shorter than that, the reading may be little more than its size at its start. Elsewhere the root’s <code>ru_maxrss</code> is its own and is taken as given (:meth:<code>bytes</code>).</p>
 <section id="methods" class="level4">
 <h4 class="anchored" data-anchor-id="methods">Methods</h4>
 <table class="caption-top table">
@@ -4915,7 +4927,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><a href="#tvbo.run.timing.ProcessPeak.bytes">bytes</a></td>
-<td>The peak in bytes: the largest high-water mark read on Linux, else the <code>ru_maxrss</code> of <em>usage</em>, the root’s resource usage once reaped, which is also the bound given for a process that exited before its memory was first read.</td>
+<td>The peak in bytes: the largest high-water mark read on Linux, else the <code>ru_maxrss</code> of <em>usage</em>, the root’s resource usage once reaped; <code>None</code> on Linux for a process that exited before its memory was first read, whose <code>ru_maxrss</code> may be its parent’s size.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.run.timing.ProcessPeak.stop">stop</a></td>
@@ -4926,7 +4938,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.run.timing.ProcessPeak.bytes" class="level5">
 <h5 class="anchored" data-anchor-id="tvbo.run.timing.ProcessPeak.bytes">bytes</h5>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>run.timing.ProcessPeak.<span class="bu">bytes</span>(usage)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The peak in bytes: the largest high-water mark read on Linux, else the <code>ru_maxrss</code> of <em>usage</em>, the root’s resource usage once reaped, which is also the bound given for a process that exited before its memory was first read.</p>
+<p>The peak in bytes: the largest high-water mark read on Linux, else the <code>ru_maxrss</code> of <em>usage</em>, the root’s resource usage once reaped; <code>None</code> on Linux for a process that exited before its memory was first read, whose <code>ru_maxrss</code> may be its parent’s size.</p>
 </section>
 <section id="tvbo.run.timing.ProcessPeak.stop" class="level5">
 <h5 class="anchored" data-anchor-id="tvbo.run.timing.ProcessPeak.stop">stop</h5>
@@ -5027,9 +5039,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h6 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h6>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 8%">
+<col style="width: 7%">
 <col style="width: 4%">
-<col style="width: 83%">
+<col style="width: 84%">
 <col style="width: 3%">
 </colgroup>
 <thead>
@@ -5043,8 +5055,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td>child_peak_memory</td>
-<td>int | None</td>
-<td>Bytes the evaluations held at their peak when each ran as a process of its own, which only their caller measures; the record then states it in place of this process’s peak, and no device memory, which those processes never touched here.</td>
+<td>float | None</td>
+<td>Bytes the evaluations held at their peak when each ran as a process of its own, which only their caller measures, not a number where none was read; the record then states it in place of this process’s peak, and no device memory, which those processes never touched here.</td>
 <td><code>None</code></td>
 </tr>
 <tr class="even">

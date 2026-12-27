@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4946,7 +4958,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="tvbo.run.command.render_command">render_command</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>run.command.render_command(analysis, kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The arrays the analysis’s command writes, keyed by output name, and under <code>execution.timing</code> its timing record as <code>timing__&lt;name&gt;</code>.</p>
-<p>The command runs as <code>Command</code> states: placeholders filled from <em>kwargs</em>, in a working directory emptied before each evaluation, inside its <code>container</code> when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:<code>_refuse_unreadable_outputs</code>). The record’s <code>peak_memory</code> is the largest peak of one evaluation’s process, as the kernel reports it for that process once reaped (:func:<code>os.wait4</code>), start-up included. A declared <code>null_argv</code> is timed first, the same way, as the part :data:<code>~tvbo.run.timing.NULL_PART</code>, and its largest peak is the record’s <code>baseline_memory</code>; without one the record has no baseline.</p>
+<p>The command runs as <code>Command</code> states: placeholders filled from <em>kwargs</em>, in a working directory emptied before each evaluation, inside its <code>container</code> when it declares one. Its outputs are read once the last evaluation has ended, an output declared so that it cannot be read being refused before the first (:func:<code>_refuse_unreadable_outputs</code>). The record’s <code>peak_memory</code> is the largest peak read of one evaluation’s process (:class:<code>~tvbo.run.timing.ProcessPeak</code>), start-up included, and not a number when every evaluation exited before its memory was read. A declared <code>null_argv</code> is timed first, the same way, as the part :data:<code>~tvbo.run.timing.NULL_PART</code>, and its largest peak read is the record’s <code>baseline_memory</code>; without one the record has no baseline.</p>
 </section>
 <section id="tvbo.run.command.study_code" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.run.command.study_code">study_code</h3>

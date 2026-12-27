@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4876,30 +4888,34 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>The name an experiment’s own connectome is frozen under beside its spec: <code>&lt;name&gt;.yaml</code>, its arrays in <code>&lt;name&gt;.h5</code>.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.cli.workflow.CodeSourceOpt">CodeSourceOpt</a></td>
+<td></td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.cli.workflow.ExperimentOpt">ExperimentOpt</a></td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.cli.workflow.OutputOpt">OutputOpt</a></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.cli.workflow.PackOpt">PackOpt</a></td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.cli.workflow.STUDY_SPEC">STUDY_SPEC</a></td>
 <td>Where a study kit freezes the analyses it runs, the spec each analysis rule hands to <code>tvbo run --analysis</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.cli.workflow.SetOpt">SetOpt</a></td>
 <td></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.cli.workflow.StdoutOpt">StdoutOpt</a></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.cli.workflow.app">app</a></td>
 <td></td>
 </tr>
@@ -4990,8 +5006,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    override<span class="op">=</span>(),</span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    stdout<span class="op">=</span><span class="va">False</span>,</span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    pack<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    bundle_select<span class="op">=</span>(),</span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    code_source<span class="op">=</span><span class="st">'spec'</span>,</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    bundle_select<span class="op">=</span>(),</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emit a self-contained Nextflow kit (<code>main.nf</code> + scripts + frozen spec).</p>
 </section>
 <section id="tvbo.cli.workflow.plan_cmd" class="level3">
@@ -5020,7 +5037,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    array_throttle<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--array-throttle'</span>, <span class="bu">min</span><span class="op">=</span><span class="dv">1</span>, <span class="bu">help</span><span class="op">=</span><span class="st">'Limit concurrent Slurm array tasks when using --array, e.g. 1 for one GPU at a time.'</span>),</span>
 <span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    profile<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--profile'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Snakemake only: run with this profile (name or path) instead of the kit's shipped 'profile/' — e.g. a site profile carrying the cluster's executor config like BIH CUBI's 'cubi-v1'. Per-rule resources in the Snakefile apply on top of it."</span>),</span>
 <span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    cores<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--cores'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Snakemake only: run LOCALLY on this many cores (an integer, or 'all'). Overrides only the profile's executor — the kit still runs in the container its profile declares. The SAME kit submits to the scheduler on HPC when --cores is omitted; on a machine with no `sbatch` a bare run falls back to local automatically."</span>),</span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    code_source<span class="op">=</span>typer.Option(<span class="st">'spec'</span>, <span class="st">'--code-source'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Snakemake only: code source for the emitted-and-run kit — 'spec' re-renders backend code at run time (default), 'frozen' runs the pre-rendered scripts/&lt;key&gt; (no codegen). Baked in as the kit's default AND exported for this run; BOTH artefacts are emitted, so the kit stays submittable either way afterwards."</span>, callback<span class="op">=</span>_validate_code_source),</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    code_source<span class="op">=</span>typer.Option(<span class="st">'spec'</span>, <span class="st">'--code-source'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Snakemake and Nextflow only: code source for the emitted-and-run kit — 'spec' re-renders backend code at run time (default), 'frozen' runs the pre-rendered scripts/&lt;key&gt; (no codegen). Baked in as the kit's default AND exported for this run; BOTH artefacts are emitted, so the kit stays submittable either way afterwards."</span>, callback<span class="op">=</span>_validate_code_source),</span>
 <span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emit a self-contained kit then execute it (or submit for Slurm).</p>
 <p>Use <code>--array 0</code> to submit only the first array task as a quick smoke test without changing the experiment spec. Use <code>--array-throttle</code> to cap how many Slurm array tasks run at once, for example <code>--array 0-39 --array-throttle 1</code> to keep one GPU busy at a time.</p>
@@ -5052,7 +5069,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    benchmark<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--benchmark/--no-benchmark'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Attach Snakemake's native `benchmark:` directive to every rule: a per-cell TSV (wall time, max_rss/max_vms/max_uss/max_pss MB, CPU time, I/O) written next to each output — locally or as a SLURM job. ON by default (a 30 s psutil sampler, near-zero overhead); pass --no-benchmark to skip. Sugar for --set benchmark=&lt;bool&gt;."</span>),</span>
 <span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>    smoke<span class="op">=</span>typer.Option(<span class="va">False</span>, <span class="st">'--smoke'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Cap every rule's `tvbo run` to one tuning iteration (reach the post-tuning evaluation fast, e.g. to verify a fit streams within memory). --set smoke=true."</span>),</span>
 <span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>    max_iterations<span class="op">=</span>typer.Option(<span class="va">None</span>, <span class="st">'--max-iterations'</span>, <span class="bu">min</span><span class="op">=</span><span class="dv">1</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Cap every rule's `tvbo run` to N tuning iterations. --set max_iterations=N."</span>),</span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>    code_source<span class="op">=</span>typer.Option(<span class="st">'spec'</span>, <span class="st">'--code-source'</span>, <span class="bu">help</span><span class="op">=</span><span class="st">"Emit-time DEFAULT code source baked into each rule: 'spec' re-renders backend code from the frozen spec at run time (back-compat); 'frozen' runs the pre-rendered scripts/&lt;key&gt; as-is (no codegen — needs only the node's tvbo runtime). BOTH artefacts are always emitted, so the SAME kit runs either way; override per run with $TVBO_CODE_SOURCE (see `tvbo workflow submit --code-source`)."</span>, callback<span class="op">=</span>_validate_code_source),</span>
+<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>    code_source<span class="op">=</span><span class="st">'spec'</span>,</span>
 <span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>    bundle_select<span class="op">=</span>(),</span>
 <span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Emit a self-contained Snakemake kit (<code>Snakefile</code> + scripts + frozen spec).</p>

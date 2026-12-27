@@ -2284,23 +2284,29 @@ tvbo:Encoding a sh:NodeShape ;
     rdfs:comment "Map visual channels to container dims/coords/vars, by NAME (keyed, never positional). Common case: {x: time, y: rate}. A channel's numbers are shown at a factor of the stored values through `display`, which converts what is drawn and never what is stored." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
-    sh:property [ sh:class tvbo:DisplayScale ;
-            sh:description "The channels whose numbers are shown at a factor of the stored values, keyed by channel: `{y: {factor: 1000}}` prints a coupling at the 1000 times its simulated value a paper prints, `{x: {factor: 0.001}}` a time stored in ms in seconds, under a label the panel declares. A channel converts the coordinate it names, or, where the layer's array has no such coordinate, the layer's own values on the channel that draws them (y of a line, x of a vertical rule or a horizontal bar, the colour of a heatmap or a brain map), so a colour bar keying them prints the converted numbers. The conversion runs when the figure is drawn, after the layer's `sel`, which therefore selects in the stored values, as `Animation.window` does; every number the panel declares about the converted axis (`xlim`, `xticks`, `rules`, `regions`, an annotation in data coordinates, a colour bar's limits and ticks) is in the displayed values, the ones the reader reads, and the theme's tick rule places its ticks on the displayed values. Nothing is written back to the result container. Two layers drawn on one axis each declare the conversion, and a coordinate two channels of one layer name is declared on one of them." ;
-            sh:nodeKind sh:BlankNodeOrIRI ;
+    sh:property [ sh:datatype xsd:string ;
+            sh:description "A dimension the layer is split along without telling the parts apart: a `line` layer draws one line per entry along it, every one in the layer's own style, and keys them once under its `label`; the twenty repetitions of a fit drawn in the one colour of their method. Only on a `line` layer, and not beside a `color` channel, which tells the parts apart." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
             sh:order 5 ;
-            sh:path tvbo:display ],
+            sh:path tvbo:detail ],
+        [ sh:datatype xsd:string ;
+            sh:description "Coordinate or variable whose values set the diameter of each mark of a `scatter` layer, in proportion from zero; the largest value of the whole quantity is drawn at the area `style.opts.s` states, so layers of one quantity share one scale. A negative value and any other mark are refused." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 4 ;
+            sh:path tvbo:size ],
         [ sh:datatype xsd:string ;
             sh:description "Dim/coord/var whose values SEPARATE the marks by colour — a field name, never a colour. `color: node` draws one line per node from the cycler; to fix a mark's colour, use `Style.color`." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 3 ;
             sh:path tvbo:color ],
-        [ sh:datatype xsd:string ;
-            sh:description "A dimension the layer is split along without telling the parts apart: a `line` layer draws one line per entry along it, every one in the layer's own style, and keys them once under its `label`; the twenty repetitions of a fit drawn in the one colour of their method. Only on a `line` layer, and not beside a `color` channel, which tells the parts apart." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 4 ;
-            sh:path tvbo:detail ],
+        [ sh:class tvbo:DisplayScale ;
+            sh:description "The channels whose numbers are shown at a factor of the stored values, keyed by channel: `{y: {factor: 1000}}` prints a coupling at the 1000 times its simulated value a paper prints, `{x: {factor: 0.001}}` a time stored in ms in seconds, under a label the panel declares. A channel converts the coordinate it names, or, where the layer's array has no such coordinate, the layer's own values on the channel that draws them (y of a line, x of a vertical rule or a horizontal bar, the colour of a heatmap or a brain map), so a colour bar keying them prints the converted numbers. The conversion runs when the figure is drawn, after the layer's `sel`, which therefore selects in the stored values, as `Animation.window` does; every number the panel declares about the converted axis (`xlim`, `xticks`, `rules`, `regions`, an annotation in data coordinates, a colour bar's limits and ticks) is in the displayed values, the ones the reader reads, and the theme's tick rule places its ticks on the displayed values. Nothing is written back to the result container. Two layers drawn on one axis each declare the conversion, and a coordinate two channels of one layer name is declared on one of them." ;
+            sh:nodeKind sh:BlankNodeOrIRI ;
+            sh:order 6 ;
+            sh:path tvbo:display ],
         [ sh:datatype xsd:string ;
             sh:maxCount 1 ;
             sh:nodeKind sh:Literal ;
@@ -4901,6 +4907,12 @@ tvbo:TargetQuantity a sh:NodeShape ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
     sh:property [ sh:class tvbo:TargetReading ;
+            sh:description "The standard deviation of this study's number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study's own does." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:BlankNodeOrIRI ;
+            sh:order 5 ;
+            sh:path tvbo:spread ],
+        [ sh:class tvbo:TargetReading ;
             sh:description "Where this study's number is read." ;
             sh:maxCount 1 ;
             sh:nodeKind sh:BlankNodeOrIRI ;
@@ -4912,13 +4924,6 @@ tvbo:TargetQuantity a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 3 ;
             sh:path tvbo:published ],
-        [ sh:datatype xsd:boolean ;
-            sh:defaultValue true ;
-            sh:description "False where the two sides are not established to denote the same object." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:Literal ;
-            sh:order 5 ;
-            sh:path tvbo:join_sound ],
         [ sh:datatype xsd:string ;
             sh:description "The unit both sides are in." ;
             sh:maxCount 1 ;
@@ -4936,28 +4941,18 @@ tvbo:TargetQuantity a sh:NodeShape ;
             sh:minCount 1 ;
             sh:nodeKind sh:Literal ;
             sh:order 1 ;
-            sh:path tvbo:name ] ;
+            sh:path tvbo:name ],
+        [ sh:datatype xsd:boolean ;
+            sh:defaultValue true ;
+            sh:description "False where the two sides are not established to denote the same object." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:Literal ;
+            sh:order 6 ;
+            sh:path tvbo:join_sound ] ;
     sh:targetClass tvbo:TargetQuantity .
 
-tvbo:TargetReading a sh:NodeShape ;
-    rdfs:comment "One number read from a result container: the array a reference resolves to, reduced to a single value by ``reduce``, or taken as it is when it holds exactly one value." ;
-    sh:closed true ;
-    sh:ignoredProperties ( schema1:value rdf:type tvbo:locus tvbo:provenance ) ;
-    sh:property [ sh:description "How the array is reduced to one number; absent, the array must hold exactly one value." ;
-            sh:in ( "max" "min" "mean" "median" "std" "iqr" ) ;
-            sh:maxCount 1 ;
-            sh:order 1 ;
-            sh:path tvbo:reduce ],
-        [ sh:class prov:Entity ;
-            sh:description "The array the number is read from." ;
-            sh:maxCount 1 ;
-            sh:nodeKind sh:BlankNodeOrIRI ;
-            sh:order 0 ;
-            sh:path prov:used ] ;
-    sh:targetClass tvbo:TargetReading .
-
 tvbo:Timing a sh:NodeShape ;
-    rdfs:comment "The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run's result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell's in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell's machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record's labels alone (`coordinate`) holds to no class, and a figure layer's `transform`, which reads the whole array before the reference's `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver's process, which calls every step in order before it calls the first again, timed from the call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation's process, its start-up, imports and input reading included, as the kernel reports it for that process once it exits, and no device memory is recorded. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one records no baseline." ;
+    rdfs:comment "The timing record of a run. An evaluation is one execution, by the program the backend built, of a part the experiment declares: its forward run (part `integration`) and each of its explorations (a part under the exploration's name). Every part is evaluated `warmup` + `repeats` times from the same state, so every evaluation returns the same result and the run's result is that of the last; the `repeats` timed evaluations lie along the dimension `evaluation`, the `warmup` evaluations before them along none. The result holds `timing__wall_time` (seconds per timed evaluation, summed over the parts, on `evaluation`), `timing__part_wall_time` (the same per part, on `part` and `evaluation`), `timing__first_call` (seconds of the first evaluation the run made, which pays tracing and compilation, summed over the parts), `timing__finite` (1 when every floating-point value the last evaluation returned is finite, else 0), `timing__peak_memory` (the peak resident set size of the measured process in bytes, a high-water mark the kernel keeps, which only grows), `timing__device_peak_memory` (peak bytes in use per accelerator device, on `device`, where JAX reports them), `timing__baseline_memory` (that mark before the first evaluation, so that `timing__peak_memory` less it is what the evaluations, warmup included, added over a process that has imported its code, read its inputs and done nothing else; each path below states what its two include, and a path that cannot state that difference records no baseline), and `timing__load_average` (the 1-minute load average when the run ends) beside `timing__n_cpus` (the CPUs the process may run on), from which a reader judges whether the machine was quiet. Every `timing__` variable carries the machine as attributes, `host`, `cpu_model` and, where JAX sees an accelerator, `gpu_model`. Timings compare within one machine class, its `cpu_model` and `gpu_model`, the host being kept and never compared: an analysis refuses timing records of different classes across its arguments, an argument's `stack` compares them along its declared dims and labels each entry with its machine as coordinates there, and a gather of cells timed on different classes keeps every cell, its record naming no machine of its own (`machine_per_cell`) and each cell's in coordinates over the gathered axes (`cell_machine__host`, `cell_machine__cpu_model`, `cell_machine__gpu_model`), as a read of a per-subject cohort does along `subject`. A read of such a record is the record of the one class of the cells it reads, with the host where they all name the same, and a read across cells of two classes is refused, unless an analysis maps over the axes the classes differ along (`apply_on_dimension`), which reads each cell on its own machine and refuses different classes across the arguments of one cell; what it computes from each cell names that cell's machine the same way over the mapped axes, and an `aggregate` over a mapped axis refuses cells of different classes along it. A read of a record's labels alone (`coordinate`) holds to no class, and a figure layer's `transform`, which reads the whole array before the reference's `sel`, is refused over cells of two classes whatever the `sel` selects. A gather refuses shards timed on different classes, the first of whose records it would keep for all, and a cell that is itself a gather of cells timed on several. An optimization, algorithm or inference runs once and is not a timed part; its memory is in the peak. On tvboptim a part is evaluated by its compiled program and the clock stops when the device has finished. The forward run's part is the compiled solve with what it records in its loop: an observation computed from the trajectory after the solve is outside the evaluation, where an exploration's cell computes its observable inside the compiled program, so an observation's cost is timed by exploring it. An exploration is timed at its one mapped execution, so a search (`strategy: nsga2`), a warm-started sweep (`sweep_seeding: from_previous`) and a branch restart, which are host loops over many compiled calls, are refused. On tvb an evaluation is `simulator.run()`, monitors included, on a simulator built anew from the same script outside the clock. On tvboptim and tvb the measured process is tvbo's own: the baseline is its peak before the first evaluation of its first part, once it has built what it runs and loaded its inputs, and the peak is read when the run ends, so the difference also holds what the run did after its evaluations, such as an observation computed from the trajectory. The mark only grows, so only the first timed run a process records states a baseline; a later one records none, and its `timing__peak_memory` says why in the attribute `no_baseline_memory`. A workflow kit runs one experiment per process, so its records always state one. Untimed work earlier in the process that peaked above the evaluations is held in the baseline too, which the record cannot tell. A study analysis run in its `environment` has one part per library call, named by its step (or by the analysis for one `callable`), an evaluation being one call of its step inside the driver's process, which calls every step in order before it calls the first again, timed from the call's start until what it returned is ready, so the interpreter's start-up, the imports and the reading of the inputs are outside the clock; its outputs are those of the last evaluation, `timing__peak_memory` is the peak resident set size of that process across all its evaluations, its interpreter, imports and inputs included, and `timing__baseline_memory` that peak once the imports and inputs are in, before the first evaluation. A study analysis run by the `command` backend has one part, `command`, an evaluation being one run of its process (`Command`), process start included; its outputs are those of the last evaluation, `timing__peak_memory` is the largest peak resident set size of one evaluation's process, its start-up, imports and input reading included, and no device memory is recorded. On Linux it is read from the process while it runs, at its start and every 20 ms, so of a process shorter than that it may be little more than its size at its start; an evaluation that ended before any reading is left out, and the peak is not a number when all of them did. Elsewhere it is what the kernel reports once the process has exited. A command that declares `null_argv` has a second part, `null`, the same evaluations of that process, kept out of `timing__wall_time` and `timing__first_call` so that start-up is never subtracted unseen, and its largest peak, read the same way, is the `timing__baseline_memory`, which meets the rule above when `null_argv` runs the same program on the same inputs with zero work; a command without one, or one whose `null` evaluations all ended before any reading, records no baseline." ;
     sh:closed true ;
     sh:ignoredProperties ( rdf:type ) ;
     sh:property [ sh:datatype xsd:integer ;
@@ -7482,11 +7477,6 @@ tvbo:Layer a sh:NodeShape ;
             sh:nodeKind sh:BlankNodeOrIRI ;
             sh:order 12 ;
             sh:path tvbo:encoding ],
-        [ sh:description "Cartesian mark; omitted for heatmap panels (implied by the panel kind)." ;
-            sh:in ( "line" "scatter" "rule" "band" "errorbar" "area" "bar" "box" "arrow" "stream" ) ;
-            sh:maxCount 1 ;
-            sh:order 2 ;
-            sh:path tvbo:mark ],
         [ sh:description "Fill only this triangle of a square matrix, masking the other half so a sibling layer fills it. Two layers then compose one matrix image whose halves are the quantities being compared." ;
             sh:in ( "lower" "upper" ) ;
             sh:maxCount 1 ;
@@ -7509,6 +7499,11 @@ tvbo:Layer a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:order 7 ;
             sh:path tvbo:color_range ],
+        [ sh:description "Cartesian mark; omitted for heatmap panels (implied by the panel kind)." ;
+            sh:in ( "line" "scatter" "rule" "band" "errorbar" "area" "bar" "sheet" "box" "arrow" "stream" ) ;
+            sh:maxCount 1 ;
+            sh:order 2 ;
+            sh:path tvbo:mark ],
         [ sh:datatype xsd:boolean ;
             sh:description "Draw this layer against the panel's second y axis, the one its `twin_y` describes, rather than its own: a second quantity over the same x on a scale of its own. Only on a `cartesian` panel." ;
             sh:maxCount 1 ;
@@ -8210,6 +8205,23 @@ tvbo:Table a sh:NodeShape ;
             sh:order 2 ;
             sh:path tvbo:rows ] ;
     sh:targetClass tvbo:Table .
+
+tvbo:TargetReading a sh:NodeShape ;
+    rdfs:comment "One number read from a result container: the array a reference resolves to, reduced to a single value by ``reduce``, or taken as it is when it holds exactly one value." ;
+    sh:closed true ;
+    sh:ignoredProperties ( schema1:value rdf:type tvbo:locus tvbo:provenance ) ;
+    sh:property [ sh:description "How the array is reduced to one number; absent, the array must hold exactly one value." ;
+            sh:in ( "max" "min" "mean" "median" "std" "iqr" ) ;
+            sh:maxCount 1 ;
+            sh:order 1 ;
+            sh:path tvbo:reduce ],
+        [ sh:class prov:Entity ;
+            sh:description "The array the number is read from." ;
+            sh:maxCount 1 ;
+            sh:nodeKind sh:BlankNodeOrIRI ;
+            sh:order 0 ;
+            sh:path prov:used ] ;
+    sh:targetClass tvbo:TargetReading .
 
 tvbo:Theme a sh:NodeShape ;
     rdfs:comment "A project's whole look in one declarable object: its colours (inherited from `Palette`), the geometry a style sheet used to own — tick shape, axis weight, line weights, legend, grid, type — and the rule its axes follow: who places the ticks, where an axis ends, which spines are drawn and whether they meet. Declared on a study (`SimulationStudy.theme`) it is the one rule every figure of that study is drawn by; declared on a figure it states only that figure's differences. Either way it beats every layer in `Figure.style`, so a look a spec states cannot be quietly overridden by a sheet underneath it. It is the reason a study need not ship a `.mplstyle`: a sheet is a backend's vocabulary written outside the spec, where nothing validates it and no other backend can read it. TVB-O's own is curated at `tvbo:themes/default`; a project names that in `iri` and states only what it changes, exactly as an `Observation` or a `Coupling` reuses a curated one. A slot left unset is not a value — the layer underneath keeps it, so a theme states the look it means to fix and nothing else." ;
@@ -13015,7 +13027,7 @@ tvbo:Range a sh:NodeShape ;
     sh:targetClass tvbo:Range .
 
 prov:Entity a sh:NodeShape ;
-    rdfs:comment "A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.",
+    rdfs:comment "A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer ``prov:used``). WHERE is ``experiment`` (an in-study experiment, by id or label), ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study dataset, read from each member's own file chosen by ``query``), ``quantity`` (a target quantity of the study, read from its published side), or the full ``iri`` (a curated / result / external pointer); at most one. An ``iri`` that names a network, by the path of its sidecar file or by a curated network's exact id, reads ``output`` as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__<name>``, ``estimate__<param>``, an external variable, the measure a cohort member's file holds, or what an experiment's run used, ``network.<name>`` and ``dynamics.<parameter>``). SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to the consuming network's node order by label. One model reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.",
         """One persisted result container, described. The ``prov:Entity`` of BEP028's ``prov-<label>_ent`` record: what the file is, what produced it, and what it holds. Every field is either a pointer or read off the artifact when it is written — nothing here restates a value the frozen spec beside the container already carries, which is what made the earlier curated JSON sidecar drift from the YAML next to it.
 Named for the entity rather than for the experiment because an analysis container (``ana-<name>_result.h5``) gets one too, and because the in-memory ``tvbo.data.types.ExperimentResult`` is a different thing: the arrays themselves, not the description of the file holding them.""" ;
     sh:closed true ;
@@ -13066,6 +13078,13 @@ Named for the entity rather than for the experiment because an analysis containe
             sh:nodeKind sh:IRI ;
             sh:order 7 ;
             sh:path tvbo:sel ],
+        [ sh:description "WHERE (short form): an in-study experiment whose saved result holds the array. Written as the experiment's id (``34``, ``\"34\"`` or ``exp-34``) or as its ``label``, which loading the study turns into the id its result is stored under; a label no experiment of the study has, or several have, is refused then. Mutually exclusive with ``iri`` (the full cross-study / curated / external form). When both are absent the reference is local — ``output`` names this experiment's own output — otherwise falling back to ``initial_state.source_experiment`` when present." ;
+            sh:maxCount 1 ;
+            sh:or ( [ sh:datatype xsd:integer ;
+                        sh:nodeKind sh:Literal ] [ sh:datatype xsd:string ;
+                        sh:nodeKind sh:Literal ] ) ;
+            sh:order 1 ;
+            sh:path tvbo:experiment ],
         [ sh:datatype xsd:string ;
             sh:description "The data variables the container actually holds, read from it at write time rather than predicted from the spec: a run that recorded less than it declared is then visible in the record." ;
             sh:nodeKind sh:Literal ;
@@ -13100,13 +13119,6 @@ Named for the entity rather than for the experiment because an analysis containe
             sh:nodeKind sh:Literal ;
             sh:order 1 ;
             sh:path dcterms:description ],
-        [ sh:description "WHERE (short form): an in-study experiment id whose saved result holds the array, resolved within the enclosing study like ``initial_state.source_experiment``. Written as the bare integer id (``34``), or as one of the string spellings the workflow planner also accepts (``exp-34``, ``\"34\"``) — ``tvbo.data.dataref`` normalises all three to the integer it globs the container by. Mutually exclusive with ``iri`` (the full cross-study / curated / external form). When both are absent the reference is local — ``output`` names this experiment's own output — otherwise falling back to ``initial_state.source_experiment`` when present." ;
-            sh:maxCount 1 ;
-            sh:or ( [ sh:datatype xsd:integer ;
-                        sh:nodeKind sh:Literal ] [ sh:datatype xsd:string ;
-                        sh:nodeKind sh:Literal ] ) ;
-            sh:order 1 ;
-            sh:path tvbo:experiment ],
         [ sh:datatype xsd:string ;
             sh:description "WHERE (short form): an in-study analysis name whose saved result holds the array (``derivatives/tvbo/ana-<name>_result.h5``). Mutually exclusive with ``experiment`` and ``iri``, and — like ``experiment`` — it registers the run-order dependency, so the analysis runs before whatever consumes it." ;
             sh:maxCount 1 ;

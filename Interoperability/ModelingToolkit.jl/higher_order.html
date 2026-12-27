@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -4028,6 +4028,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4641,6 +4647,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4911,7 +4923,7 @@ window.Quarto = {
 </section>
 <section id="step-1-load-and-inspect-the-sympy-equations" class="level2">
 <h2 class="anchored" data-anchor-id="step-1-load-and-inspect-the-sympy-equations">Step 1: Load and Inspect the SymPy Equations</h2>
-<div id="3a6e8ca3" class="cell" data-execution_count="1">
+<div id="425a89d9" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> SimulationExperiment</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> IPython.display <span class="im">import</span> Markdown</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>exp <span class="op">=</span> SimulationExperiment.from_file(</span>
@@ -5010,7 +5022,7 @@ window.Quarto = {
 </section>
 <section id="step-2-render-mtk-code" class="level2">
 <h2 class="anchored" data-anchor-id="step-2-render-mtk-code">Step 2: Render MTK Code</h2>
-<div id="13e13b75" class="cell" data-execution_count="2">
+<div id="96713809" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>code <span class="op">=</span> exp.render_code(<span class="st">"mtk"</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(code)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
@@ -5059,7 +5071,7 @@ plot(sol; title="Lorenz63_HigherOrder")
 <section id="step-3-symbolic-round-trip-get-lowered-equations" class="level2">
 <h2 class="anchored" data-anchor-id="step-3-symbolic-round-trip-get-lowered-equations">Step 3: Symbolic Round-Trip — Get Lowered Equations</h2>
 <p>Here is the key feature: we send the higher-order system to Julia, let MTK’s <code>mtkcompile</code> do the structural transformation, and extract the lowered first-order equations back as SymPy.</p>
-<div id="ed640dfa" class="cell" data-execution_count="3">
+<div id="1e68ed0e" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.adapters.modelingtoolkit <span class="im">import</span> ModelingToolkitAdapter</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>adapter <span class="op">=</span> ModelingToolkitAdapter()</span>
@@ -5160,7 +5172,7 @@ plot(sol; title="Lorenz63_HigherOrder")
 </div>
 </div>
 <p>To run the lowered system with backends that only support first-order ODEs:</p>
-<div id="5254f2cc" class="cell" data-execution_count="4">
+<div id="db6ae04e" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>lowered_exp <span class="op">=</span> adapter.lower(exp)</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>lowered_exp.integration.method<span class="op">=</span><span class="st">'Heun'</span></span>
 <span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> lowered_exp.run(<span class="st">"tvboptim"</span>)</span>
@@ -5184,7 +5196,7 @@ INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </section>
 <section id="step-4-run-the-simulation" class="level2">
 <h2 class="anchored" data-anchor-id="step-4-run-the-simulation">Step 4: Run the Simulation</h2>
-<div id="93ea19c6" class="cell" data-execution_count="5">
+<div id="91ac5da1" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>result <span class="op">=</span> exp.run(<span class="st">"mtk"</span>)</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>result.get_state([<span class="st">"x"</span>, <span class="st">"y"</span>]).plot(<span class="bu">type</span><span class="op">=</span><span class="st">"statespace"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="5">

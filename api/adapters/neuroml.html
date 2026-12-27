@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4842,6 +4854,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tvbo.adapters.neuroml.parse_lems_output_columns" id="toc-tvbo.adapters.neuroml.parse_lems_output_columns" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.parse_lems_output_columns">parse_lems_output_columns</a></li>
   <li><a href="#tvbo.adapters.neuroml.plot_comparison" id="toc-tvbo.adapters.neuroml.plot_comparison" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.plot_comparison">plot_comparison</a></li>
   <li><a href="#tvbo.adapters.neuroml.plot_lems_comparison" id="toc-tvbo.adapters.neuroml.plot_lems_comparison" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.plot_lems_comparison">plot_lems_comparison</a></li>
+  <li><a href="#tvbo.adapters.neuroml.read_neuroml_example" id="toc-tvbo.adapters.neuroml.read_neuroml_example" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.read_neuroml_example">read_neuroml_example</a></li>
   <li><a href="#tvbo.adapters.neuroml.run_lems_example" id="toc-tvbo.adapters.neuroml.run_lems_example" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.run_lems_example">run_lems_example</a></li>
   <li><a href="#tvbo.adapters.neuroml.standard_type_dynamics" id="toc-tvbo.adapters.neuroml.standard_type_dynamics" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.standard_type_dynamics">standard_type_dynamics</a></li>
   <li><a href="#tvbo.adapters.neuroml.sympy_to_lems" id="toc-tvbo.adapters.neuroml.sympy_to_lems" class="nav-link" data-scroll-target="#tvbo.adapters.neuroml.sympy_to_lems">sympy_to_lems</a></li>
@@ -5306,22 +5319,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>Create publication-quality comparison plots mirroring LEMS Display layout.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.adapters.neuroml.read_neuroml_example">read_neuroml_example</a></td>
+<td>The text of the NeuroML example <em>name</em>, such as <code>NML2_FullCell.nml</code>, in the NeuroML2 repo.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.adapters.neuroml.run_lems_example">run_lems_example</a></td>
 <td>Run a LEMS XML file via jNeuroML and return {filename: array} for each .dat output.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.adapters.neuroml.standard_type_dynamics">standard_type_dynamics</a></td>
 <td>The canonical LEMS dynamics of a standard NeuroML type, or <code>None</code> if not indexed.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.adapters.neuroml.sympy_to_lems">sympy_to_lems</a></td>
 <td>Convert a TVBO equation RHS string (or SymPy expr) to LEMS syntax.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.adapters.neuroml.unit_to_dimension">unit_to_dimension</a></td>
 <td>Return the physical dimension name for a unit string.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.adapters.neuroml.validate_lems_xml">validate_lems_xml</a></td>
 <td>Validate a LEMS XML string using PyLEMS.</td>
 </tr>
@@ -5527,9 +5544,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>lems_file : str Reference LEMS filename (e.g.&nbsp;‘LEMS_NML2_Ex2_Izh.xml’) ref_outputs : dict {filename: array} from run_lems_example() tvbo_result : xarray.DataArray, optional <code>result.integration.data</code> from <code>exp.run("neuroml")</code>. Expects dims <code>(time, quantity)</code>. If None, only reference is plotted. title_prefix : str, optional Prefix for figure titles (e.g.&nbsp;‘Ex2’)</p>
 </section>
 </section>
+<section id="tvbo.adapters.neuroml.read_neuroml_example" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.read_neuroml_example">read_neuroml_example</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.read_neuroml_example(name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The text of the NeuroML example <em>name</em>, such as <code>NML2_FullCell.nml</code>, in the NeuroML2 repo.</p>
+</section>
 <section id="tvbo.adapters.neuroml.run_lems_example" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.run_lems_example">run_lems_example</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.run_lems_example(lems_file, cwd<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.run_lems_example(lems_file, cwd<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Run a LEMS XML file via jNeuroML and return {filename: array} for each .dat output.</p>
 <section id="parameters-12" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-12">Parameters</h4>
@@ -5542,14 +5564,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.adapters.neuroml.standard_type_dynamics" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.standard_type_dynamics">standard_type_dynamics</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.standard_type_dynamics(nml_type)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.standard_type_dynamics(nml_type)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>The canonical LEMS dynamics of a standard NeuroML type, or <code>None</code> if not indexed.</p>
 <p>Transcribed from the NeuroML2 core type definitions (<code>Synapses.xml</code>). A recipe that references such a type by <code>neuroml:</code> iri carries no equations of its own, so a consumer needing the symbolic system — the report’s model cards — resolves it here. <code>v</code> is the postsynaptic membrane potential, bound at the projection target.</p>
 <p>Returns a datamodel-shaped dict (<code>state_variables</code> / <code>derived_variables</code> / <code>events</code>) ready to merge onto such a component. It is a fresh copy, so a caller may hand it straight to a constructor that normalises its argument in place.</p>
 </section>
 <section id="tvbo.adapters.neuroml.sympy_to_lems" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.sympy_to_lems">sympy_to_lems</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.sympy_to_lems(expr_str, parameters<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.sympy_to_lems(expr_str, parameters<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Convert a TVBO equation RHS string (or SymPy expr) to LEMS syntax.</p>
 <section id="parameters-13" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-13">Parameters</h4>
@@ -5558,7 +5580,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.adapters.neuroml.unit_to_dimension" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.unit_to_dimension">unit_to_dimension</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.unit_to_dimension(unit_str)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.unit_to_dimension(unit_str)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Return the physical dimension name for a unit string.</p>
 <p>Normalizes the unit and looks it up in the <code>UNITS</code> table, returning its dimension label (for example <code>"voltage"</code>, <code>"current"</code>, <code>"conductance"</code>). Unknown or empty units map to <code>"none"</code>.</p>
 <section id="parameters-14" class="level4 doc-section doc-section-parameters">
@@ -5615,7 +5637,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="tvbo.adapters.neuroml.validate_lems_xml" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.neuroml.validate_lems_xml">validate_lems_xml</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.validate_lems_xml(xml_string)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb29"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>adapters.neuroml.validate_lems_xml(xml_string)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Validate a LEMS XML string using PyLEMS.</p>
 <p>Raises if the XML is not valid LEMS.</p>
 

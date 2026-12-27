@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4832,6 +4844,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tvbo.adapters.figure_workflow.emit_figure_rules" id="toc-tvbo.adapters.figure_workflow.emit_figure_rules" class="nav-link" data-scroll-target="#tvbo.adapters.figure_workflow.emit_figure_rules">emit_figure_rules</a></li>
   <li><a href="#tvbo.adapters.figure_workflow.figure_contexts" id="toc-tvbo.adapters.figure_workflow.figure_contexts" class="nav-link" data-scroll-target="#tvbo.adapters.figure_workflow.figure_contexts">figure_contexts</a></li>
   <li><a href="#tvbo.adapters.figure_workflow.figure_records" id="toc-tvbo.adapters.figure_workflow.figure_records" class="nav-link" data-scroll-target="#tvbo.adapters.figure_workflow.figure_records">figure_records</a></li>
+  <li><a href="#tvbo.adapters.figure_workflow.freeze_figures" id="toc-tvbo.adapters.figure_workflow.freeze_figures" class="nav-link" data-scroll-target="#tvbo.adapters.figure_workflow.freeze_figures">freeze_figures</a></li>
   <li><a href="#tvbo.adapters.figure_workflow.write_figure_kit" id="toc-tvbo.adapters.figure_workflow.write_figure_kit" class="nav-link" data-scroll-target="#tvbo.adapters.figure_workflow.write_figure_kit">write_figure_kit</a></li>
   </ul></li>
   </ul></li>
@@ -4893,15 +4906,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.adapters.figure_workflow.figure_contexts">figure_contexts</a></td>
-<td>Per-figure template contexts (fan-aware inputs). <code>exp_plans</code> are the emitter’s per-experiment dicts and <code>kit_analyses</code> the rule of each analysis it runs or stages by name (:func:<code>tvbo.cli.workflow._kit_analyses</code>); without them (author-time render) inputs fall back to the author’s own result containers. <code>records</code> (:func:<code>figure_records</code>) names the figures whose declaration the kit freezes, so their rule runs <code>tvbo figure render</code>, and <em>profile</em> is the block the kit’s profile takes its defaults from (:func:<code>_figure_block</code>). Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile.</td>
+<td>Per-figure template contexts (fan-aware inputs). <code>exp_plans</code> are the emitter’s per-experiment dicts and <code>kit_analyses</code> the rule of each analysis it runs or stages by name (:func:<code>tvbo.cli.workflow._kit_analyses</code>); without them (author-time render) inputs fall back to the author’s own result containers. <code>records</code> (:func:<code>figure_records</code>) names the figures whose declaration the kit freezes, so their rule runs <code>tvbo figure render</code>, and <em>profile</em> is the block the kit’s profile takes its defaults from and <em>engine</em> the kit’s engine (:func:<code>_figure_block</code>). <em>results_dir</em> is the directory the kit’s rules write to, the first experiment plan’s when not given. Public so the study emitter can read the figure outputs it must add to the default target before it renders the kit.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.adapters.figure_workflow.figure_records">figure_records</a></td>
 <td>Each figure of the study at <em>study_file</em> as its author declared it, includes resolved, with the study’s <code>theme</code> when the figure states none of its own: the record a kit freezes under :data:<code>FIGURE_SPECS</code>.</td>
 </tr>
 <tr class="odd">
+<td><a href="#tvbo.adapters.figure_workflow.freeze_figures">freeze_figures</a></td>
+<td>Freeze into the kit at <em>out_dir</em> what the render rules of <em>figures</em>, whose rule contexts are <em>contexts</em> (:func:<code>figure_contexts</code>), read: each figure’s declaration among <em>records</em> under :data:<code>FIGURE_SPECS</code>, and the self-contained <code>plot.py</code> of each figure whose rule runs one, reading the containers the kit’s own rules write (:func:<code>_kit_containers</code>) for <em>exp_plans</em> and <em>kit_analyses</em> in <em>results_dir</em>, the first experiment plan’s when not given.</td>
+</tr>
+<tr class="even">
 <td><a href="#tvbo.adapters.figure_workflow.write_figure_kit">write_figure_kit</a></td>
-<td>Freeze a figure workflow kit to disk: per-figure declaration, the <code>plot.py</code> of each figure whose rule runs one, and the <code>.smk</code> snippet; <em>contexts</em> are the rule contexts :func:<code>figure_contexts</code> gives for these arguments, when the caller has already built them, and <em>kit_analyses</em> the rule of each analysis the kit runs or stages by name.</td>
+<td>Freeze a figure workflow kit to disk: what the render rules read (:func:<code>freeze_figures</code>) and the <code>.smk</code> snippet of the rules; <em>contexts</em> are the rule contexts :func:<code>figure_contexts</code> gives for these arguments, when the caller has already built them, and <em>kit_analyses</em> the rule of each analysis the kit runs or stages by name, which write to <em>results_dir</em>, the first experiment plan’s when not given.</td>
 </tr>
 </tbody>
 </table>
@@ -5035,36 +5052,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    records<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    kit_analyses<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    profile<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Per-figure template contexts (fan-aware inputs). <code>exp_plans</code> are the emitter’s per-experiment dicts and <code>kit_analyses</code> the rule of each analysis it runs or stages by name (:func:<code>tvbo.cli.workflow._kit_analyses</code>); without them (author-time render) inputs fall back to the author’s own result containers. <code>records</code> (:func:<code>figure_records</code>) names the figures whose declaration the kit freezes, so their rule runs <code>tvbo figure render</code>, and <em>profile</em> is the block the kit’s profile takes its defaults from (:func:<code>_figure_block</code>). Public so the study emitter can read the figure outputs it must add to the default target before it renders the Snakefile.</p>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">'snakemake'</span>,</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    results_dir<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Per-figure template contexts (fan-aware inputs). <code>exp_plans</code> are the emitter’s per-experiment dicts and <code>kit_analyses</code> the rule of each analysis it runs or stages by name (:func:<code>tvbo.cli.workflow._kit_analyses</code>); without them (author-time render) inputs fall back to the author’s own result containers. <code>records</code> (:func:<code>figure_records</code>) names the figures whose declaration the kit freezes, so their rule runs <code>tvbo figure render</code>, and <em>profile</em> is the block the kit’s profile takes its defaults from and <em>engine</em> the kit’s engine (:func:<code>_figure_block</code>). <em>results_dir</em> is the directory the kit’s rules write to, the first experiment plan’s when not given. Public so the study emitter can read the figure outputs it must add to the default target before it renders the kit.</p>
 </section>
 <section id="tvbo.adapters.figure_workflow.figure_records" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.figure_workflow.figure_records">figure_records</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>adapters.figure_workflow.figure_records(study_file)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Each figure of the study at <em>study_file</em> as its author declared it, includes resolved, with the study’s <code>theme</code> when the figure states none of its own: the record a kit freezes under :data:<code>FIGURE_SPECS</code>.</p>
 </section>
+<section id="tvbo.adapters.figure_workflow.freeze_figures" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.adapters.figure_workflow.freeze_figures">freeze_figures</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>adapters.figure_workflow.freeze_figures(</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    figures,</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    base_dir,</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    out_dir,</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    contexts,</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    records<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    exp_plans<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    kit_analyses<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    results_dir<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Freeze into the kit at <em>out_dir</em> what the render rules of <em>figures</em>, whose rule contexts are <em>contexts</em> (:func:<code>figure_contexts</code>), read: each figure’s declaration among <em>records</em> under :data:<code>FIGURE_SPECS</code>, and the self-contained <code>plot.py</code> of each figure whose rule runs one, reading the containers the kit’s own rules write (:func:<code>_kit_containers</code>) for <em>exp_plans</em> and <em>kit_analyses</em> in <em>results_dir</em>, the first experiment plan’s when not given.</p>
+<p>A figure whose rule runs <code>tvbo figure render</code> on its declaration gets no script here: that command writes the same <code>figures/scripts/plot_&lt;name&gt;.py</code> as it renders. Each <code>plot_&lt;name&gt;.py</code> is <code>bsplot.render_code(figure, base_dir, outfile=…)</code> with <code>outfile</code> set to the rule’s declared <code>output</code> (<code>figures/&lt;name&gt;.&lt;fmt&gt;</code>), so running <code>python figures/scripts/plot_&lt;name&gt;.py</code> from the kit root produces exactly what the rule promises. The kit mirrors the local render layout — image in <code>figures/</code>, script in <code>figures/scripts/</code> — so a cluster run and a laptop run put the same artefact in the same place.</p>
+</section>
 <section id="tvbo.adapters.figure_workflow.write_figure_kit" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.adapters.figure_workflow.write_figure_kit">write_figure_kit</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>adapters.figure_workflow.write_figure_kit(</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    figures,</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    base_dir<span class="op">=</span><span class="st">'.'</span>,</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    out_dir<span class="op">=</span><span class="st">'kit'</span>,</span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    workflow<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    include_all<span class="op">=</span><span class="va">True</span>,</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    exp_plans<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    bundled_code<span class="op">=</span><span class="va">False</span>,</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    records<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    contexts<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    kit_analyses<span class="op">=</span><span class="va">None</span>,</span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Freeze a figure workflow kit to disk: per-figure declaration, the <code>plot.py</code> of each figure whose rule runs one, and the <code>.smk</code> snippet; <em>contexts</em> are the rule contexts :func:<code>figure_contexts</code> gives for these arguments, when the caller has already built them, and <em>kit_analyses</em> the rule of each analysis the kit runs or stages by name.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>adapters.figure_workflow.write_figure_kit(</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    figures,</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    base_dir<span class="op">=</span><span class="st">'.'</span>,</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    out_dir<span class="op">=</span><span class="st">'kit'</span>,</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>    workflow<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    include_all<span class="op">=</span><span class="va">True</span>,</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    exp_plans<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>    bundled_code<span class="op">=</span><span class="va">False</span>,</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a>    records<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>    contexts<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>    kit_analyses<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>    results_dir<span class="op">=</span><span class="va">None</span>,</span>
+<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Freeze a figure workflow kit to disk: what the render rules read (:func:<code>freeze_figures</code>) and the <code>.smk</code> snippet of the rules; <em>contexts</em> are the rule contexts :func:<code>figure_contexts</code> gives for these arguments, when the caller has already built them, and <em>kit_analyses</em> the rule of each analysis the kit runs or stages by name, which write to <em>results_dir</em>, the first experiment plan’s when not given.</p>
 <p>Layout::</p>
 <pre><code>out_dir/
   rules/figures.smk          # the render rules (from emit_figure_rules)
   figures/specs/&lt;name&gt;.yaml     # the figure as declared (from records), what its rule renders
   figures/&lt;name&gt;.&lt;fmt&gt;          # the rendered image (what the rule declares)
   figures/scripts/plot_&lt;name&gt;.py  # self-contained bsplot script of a figure its rule renders with it</code></pre>
-<p>A figure whose rule runs <code>tvbo figure render</code> on its declaration gets no script here: that command writes the same <code>figures/scripts/plot_&lt;name&gt;.py</code> as it renders. Each <code>plot_&lt;name&gt;.py</code> is <code>bsplot.render_code(figure, base_dir, outfile=…)</code> with <code>outfile</code> set to the rule’s declared <code>output</code> (<code>figures/&lt;name&gt;.&lt;fmt&gt;</code>), so running <code>python figures/scripts/plot_&lt;name&gt;.py</code> from the kit root produces exactly what the rule promises. The kit mirrors the local render layout — image in <code>figures/</code>, script in <code>figures/scripts/</code> — so a cluster run and a laptop run put the same artefact in the same place. Returns the kit directory.</p>
+<p>Returns the kit directory.</p>
 
 
 </section>

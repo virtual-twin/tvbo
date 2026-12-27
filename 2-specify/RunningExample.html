@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -4029,6 +4029,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4642,6 +4648,12 @@ window.Quarto = {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -5042,10 +5054,10 @@ Figure&nbsp;1: One column at its default drive. A clean limit cycle, and therefo
 <span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"rhythm at </span><span class="sc">{</span>peak_hz(eeg_driven)<span class="sc">:.2f}</span><span class="ss"> Hz, amplitude sd </span><span class="sc">{</span>eeg_driven<span class="sc">.</span>std()<span class="sc">:.2f}</span><span class="ss"> mV"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+1s]   Simulation period: 9000.0 ms, dt: 0.5 ms
-INFO [tvbo.run] [+1s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+1s]   Simulation complete.
-INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+0s]   Simulation period: 9000.0 ms, dt: 0.5 ms
+INFO [tvbo.run] [+0s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+0s]   Simulation complete.
+INFO [tvbo.run] [+0s] Experiment complete.</code></pre>
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>rhythm at 5.78 Hz, amplitude sd 3.22 mV</code></pre>
@@ -5103,14 +5115,14 @@ Figure&nbsp;2: The same column driven by noise. The line broadens into a band, a
 <span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>({mu: <span class="bu">round</span>(hz, <span class="dv">2</span>) <span class="cf">for</span> mu, hz <span class="kw">in</span> <span class="bu">zip</span>(DRIVES, column_hz)})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+1s]   Simulation period: 9000.0 ms, dt: 0.5 ms
-INFO [tvbo.run] [+1s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+1s]   Simulation complete.
-INFO [tvbo.run] [+1s] STEP 2: Running explorations...
-INFO [tvbo.run] [+1s]   &gt; drive
+INFO [tvbo.run] [+0s]   Simulation period: 9000.0 ms, dt: 0.5 ms
+INFO [tvbo.run] [+0s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+0s]   Simulation complete.
+INFO [tvbo.run] [+0s] STEP 2: Running explorations...
+INFO [tvbo.run] [+0s]   &gt; drive
 INFO [tvbo.run]   grid batch 1/1 (100%)
-INFO [tvbo.run] [+2s]   Explorations complete.
-INFO [tvbo.run] [+2s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+1s]   Explorations complete.
+INFO [tvbo.run] [+1s] Experiment complete.</code></pre>
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>{0.12: 3.11, 0.17: 4.78, 0.22: 5.78, 0.27: 8.67, 0.32: 10.44}</code></pre>
@@ -5144,17 +5156,17 @@ INFO [tvbo.run] [+2s] Experiment complete.</code></pre>
 <span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>({mu: <span class="bu">round</span>(hz, <span class="dv">2</span>) <span class="cf">for</span> mu, hz <span class="kw">in</span> <span class="bu">zip</span>(DRIVES, network_hz)})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>INFO [tvbo.run] [+0s] STEP 1: Running simulation...
-INFO [tvbo.run] [+4s]   Simulation period: 9000.0 ms, dt: 0.5 ms
-INFO [tvbo.run] [+4s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
-INFO [tvbo.run] [+4s]   Simulation complete.
-INFO [tvbo.run] [+4s] STEP 2: Running explorations...
-INFO [tvbo.run] [+4s]   &gt; drive
+INFO [tvbo.run] [+3s]   Simulation period: 9000.0 ms, dt: 0.5 ms
+INFO [tvbo.run] [+3s]   Transient period: 1000.0 ms (settled on (-1000.0, 0], warm-started via update_history)
+INFO [tvbo.run] [+3s]   Simulation complete.
+INFO [tvbo.run] [+3s] STEP 2: Running explorations...
+INFO [tvbo.run] [+3s]   &gt; drive
 INFO [tvbo.run]   grid batch 1/1 (100%)
-INFO [tvbo.run] [+12s]   Explorations complete.
-INFO [tvbo.run] [+12s] Experiment complete.</code></pre>
+INFO [tvbo.run] [+9s]   Explorations complete.
+INFO [tvbo.run] [+9s] Experiment complete.</code></pre>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>{0.12: 3.44, 0.17: 4.89, 0.22: 6.89, 0.27: 10.0, 0.32: 10.44}</code></pre>
+<pre><code>{0.12: 3.44, 0.17: 4.89, 0.22: 6.67, 0.27: 10.0, 0.32: 10.44}</code></pre>
 </div>
 </div>
 <p>The gain <code>a</code> scales what a region receives from all the others. With the weights normalized to a mean of 1, a region’s summed weights run into the hundreds, so a gain of <span class="math inline">\(0.1\)</span> keeps the coupled input on the scale of the drive itself. A gain in the tens swamps the drive: every region leaves the physiological range for a slow oscillation that no longer depends on <code>mu</code>.</p>

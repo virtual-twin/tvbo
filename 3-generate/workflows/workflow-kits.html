@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4909,10 +4921,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ul>
 <li>Sets up engine-specific job parameters (Slurm headers, Snakemake <code>rule all</code>, Nextflow channels) from the merged <code>slurm.*</code> / <code>snakemake.*</code> / <code>nextflow.*</code> workflow blocks.</li>
 <li>Iterates the workflow-fanned axes: one array task / rule instance / process invocation per cell.</li>
-<li>Runs the kit’s <strong>own frozen spec</strong>: <code>tvbo run spec/&lt;exp&gt;.yaml --backend=… --slurm-chunk=$SLURM_ARRAY_TASK_ID/N -o …</code>, so each array task simulates its <code>1/N</code> share of the sweep and the job is <strong>self-contained</strong>. Any custom callable/builder modules the recipe references (<code>callable: {module: …}</code>, <code>builder: {module: …}</code>) are bundled into <code>code/</code> and the artefact puts it on <code>PYTHONPATH</code>, so no external recipe or code is needed at run time; only <code>tvbo</code> plus the backend runtime must be provisioned (from the emitted <code>environment.yml</code>). (If the source recipe is preferred over the frozen spec, the fallback form is <code>tvbo run &lt;recipe&gt; --experiment "&lt;label&gt;" --slurm-chunk=…</code>.) A <strong>Snakemake study kit</strong> can additionally run the <em>pre-rendered</em> <code>scripts/&lt;exp&gt;</code> instead of re-generating from the spec — see <a href="#code-source-frozen-vs-spec">Code source: frozen vs spec</a> below.</li>
+<li>Runs the kit’s <strong>own frozen spec</strong>: <code>tvbo run spec/&lt;exp&gt;.yaml --backend=… --slurm-chunk=$SLURM_ARRAY_TASK_ID/N -o …</code>, so each array task simulates its <code>1/N</code> share of the sweep and the job is <strong>self-contained</strong>. Any custom callable/builder modules the recipe references (<code>callable: {module: …}</code>, <code>builder: {module: …}</code>) are bundled into <code>code/</code> and the artefact puts it on <code>PYTHONPATH</code>, so no external recipe or code is needed at run time; only <code>tvbo</code> plus the backend runtime must be provisioned (from the emitted <code>environment.yml</code>). (If the source recipe is preferred over the frozen spec, the fallback form is <code>tvbo run &lt;recipe&gt; --experiment "&lt;label&gt;" --slurm-chunk=…</code>.) A <strong>study kit</strong> (Snakemake or Nextflow) can additionally run the <em>pre-rendered</em> <code>scripts/&lt;exp&gt;</code> instead of re-generating from the spec — see <a href="#code-source-frozen-vs-spec">Code source: frozen vs spec</a> below.</li>
 <li>Optionally wraps the inner command in <code>singularity exec &lt;image&gt;</code> when <code>--set container=…</code> was passed.</li>
 </ul>
-<p>A Nextflow kit is two files: <code>main.nf</code>, the pipeline, and <code>nextflow.config</code>, which holds the container and its runtime, <code>executor</code>, <code>queue</code> and every <code>options</code> entry as a process directive. Each task runs <code>tvbo run spec/&lt;exp&gt;.yaml</code> in a work directory of its own with the kit’s <code>spec/</code>, <code>data/</code> and <code>code/</code> staged beside it, one <code>--pin=&lt;parameter&gt;=&lt;value&gt;</code> per fanned exploration axis or <code>--subject=&lt;id&gt;</code> for the dataset fan-out. Its results are published to <code>&lt;out_dir&gt;/&lt;experiment&gt;/</code>, at the paths the Snakemake kit writes. Of the <code>nextflow</code> block the emitter writes <code>executor</code>, <code>queue</code>, <code>options</code> and <code>env</code>; any other slot set there stops it, because Nextflow takes a resource as a process directive: <code>options: [{name: memory, value: '16 GB'}]</code>.</p>
+<p>Snakemake runs a job again when one of its inputs changed. A study kit’s rules take the experiment’s frozen spec and script as inputs, and one more file, <code>.kit_files</code>, for everything the kit carries under <code>code/</code>, <code>data/</code> and <code>constants/</code>: the rule <code>kit_files</code> writes it again when one of those files changed, and every experiment, analysis and figure then runs again. This holds for a file edited in the kit and for one a new emission brought from the study.</p>
+<p>A Nextflow kit is two files: <code>main.nf</code>, the pipeline, and <code>nextflow.config</code>, which holds each process’s image and the runtime that runs it, its <code>executor</code>, <code>queue</code> and every <code>options</code> entry as directives of that process under <code>process { withName: '&lt;process&gt;' { … } }</code>. It runs the study the Snakemake kit runs, one process per rule: each experiment, the gather of its cells, each analysis the kit runs, the gather of an analysis’s cells and each figure whose inputs the kit produces. A task changes into the kit’s root, runs the command the Snakemake rule runs, with one <code>--pin=&lt;parameter&gt;=&lt;value&gt;</code> per fanned exploration axis or <code>--subject=&lt;id&gt;</code> for the dataset fan-out, and writes into the kit’s results tree at the paths the Snakemake kit writes, so both kits leave the same tree. Each task leaves a <code>done</code> marker in its work directory, and a process starts once every task of the processes whose results it reads has left one; a task that runs again leaves a new marker, so <code>nextflow run main.nf -resume</code> runs again what reads its results. Of the <code>nextflow</code> block the emitter writes <code>executor</code>, <code>queue</code>, <code>options</code> and <code>env</code>; any other slot set there stops it, because Nextflow takes a resource as a process directive: <code>options: [{name: memory, value: '16 GB'}]</code>.</p>
 </section>
 <section id="scriptsexperiment.ext" class="level3">
 <h3 class="anchored" data-anchor-id="scriptsexperiment.ext"><code>scripts/&lt;experiment&gt;.&lt;ext&gt;</code></h3>
@@ -4956,7 +4969,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="code-source-frozen-vs-spec" class="level2">
 <h2 class="anchored" data-anchor-id="code-source-frozen-vs-spec">Code source: frozen vs spec</h2>
-<p>A <strong>Snakemake study kit</strong> emits <em>both</em> the frozen <code>scripts/&lt;exp&gt;</code> and the <code>spec/&lt;exp&gt;/</code> for every experiment, so the <strong>same kit runs two ways</strong> — chosen at emit or submit time:</p>
+<p>A <strong>study kit</strong> of either engine, Snakemake or Nextflow, emits <em>both</em> the frozen <code>scripts/&lt;exp&gt;</code> and the <code>spec/&lt;exp&gt;/</code> for every experiment, so the <strong>same kit runs two ways</strong> — chosen at emit or submit time:</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 14%">
@@ -4987,8 +5000,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> workflow snakemake <span class="op">&lt;</span>recipe<span class="op">&gt;</span> --code-source frozen   <span class="co"># default: spec</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Override for a single submission:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">tvbo</span> workflow submit <span class="op">&lt;</span>kit<span class="op">&gt;</span> --code-source frozen         <span class="co"># sets $TVBO_CODE_SOURCE for this run</span></span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># or drive snakemake yourself:</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="va">TVBO_CODE_SOURCE</span><span class="op">=</span>frozen <span class="ex">snakemake</span> <span class="at">--profile</span> profile</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># or drive the engine yourself:</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="va">TVBO_CODE_SOURCE</span><span class="op">=</span>frozen <span class="ex">snakemake</span> <span class="at">--profile</span> profile</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="va">TVBO_CODE_SOURCE</span><span class="op">=</span>frozen <span class="ex">nextflow</span> run main.nf</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Under the hood <code>frozen</code> uses <strong><code>tvbo run --rendered &lt;script&gt;</code></strong>: <code>tvbo run</code> keeps all orchestration (subject / shard / output / dataset resolution) but executes the given pre-rendered script instead of re-generating code. <code>frozen</code> and <code>spec</code> are <strong>byte-identical</strong> for a deterministic experiment — use <code>frozen</code> to pin the exact emitted code (immune to any later codegen drift) or when the node’s <code>tvbo</code> predates a codegen feature the recipe relies on; use <code>spec</code> to re-generate against the node’s <code>tvbo</code>.</p>
 <p><strong>Automatic fallback to spec.</strong> A rule reverts to <code>spec</code> when no <code>scripts/&lt;exp&gt;</code> exists — e.g.&nbsp;a <strong>cross-experiment analysis</strong> (an observation whose <code>source:</code> reads another experiment’s result) has no standalone simulation to render, so only its spec is emitted. <code>frozen</code> also cannot honour run-time flags that <em>change codegen</em> (<code>--set integration.*</code>, or <code>--pin</code> on a fan-out axis the backend does not vectorize); use <code>spec</code> for those.</p>
 </section>

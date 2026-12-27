@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -4000,6 +4000,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4613,6 +4619,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4909,7 +4921,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="basic-usage" class="level2">
 <h2 class="anchored" data-anchor-id="basic-usage">Basic Usage</h2>
-<div id="117df34f" class="cell" data-execution_count="1">
+<div id="54906440" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics, SimulationExperiment</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> Dynamics.from_db(<span class="st">"ReducedWongWangExcInh"</span>)</span>
@@ -4922,7 +4934,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>The <code>ExperimentResult</code> displays a tree summary:</p>
-<div id="4387e56d" class="cell" data-execution_count="2">
+<div id="75914ec0" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>result</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display cell-output-markdown" data-execution_count="2">
 <pre><code>Experiment
@@ -4936,7 +4948,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="integration-main-simulation" class="level3">
 <h3 class="anchored" data-anchor-id="integration-main-simulation">Integration (Main Simulation)</h3>
 <p>The primary simulation result is an <code>xr.DataArray</code> with named dimensions and coordinates:</p>
-<div id="f17f64a1" class="cell" data-execution_count="3">
+<div id="9a0565a3" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>result.integration.data</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="3">
 <div><svg style="position: absolute; width: 0; height: 0; overflow: hidden">
@@ -5668,25 +5680,25 @@ array([[0.09998933, 0.09988083],
        [0.16456529, 0.03920144]], shape=(81920, 2))
 Coordinates:
   * time      (time) float64 655kB 0.01221 0.02441 0.03662 ... 1e+03 1e+03 1e+03
-  * variable  (variable) &lt;U3 24B 'S_e' 'S_i'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name"></div><ul class="xr-dim-list"><li><span class="xr-has-index">time</span>: 81920</li><li><span class="xr-has-index">variable</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-5c61c6a8-444b-42f6-9158-c3b27c566644" class="xr-array-in" type="checkbox" checked=""><label for="section-5c61c6a8-444b-42f6-9158-c3b27c566644" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>0.09999 0.09988 0.09998 0.09976 ... 0.1646 0.0392 0.1646 0.0392</span></div><div class="xr-array-data"><pre>array([[0.09998933, 0.09988083],
+  * variable  (variable) &lt;U3 24B 'S_e' 'S_i'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name"></div><ul class="xr-dim-list"><li><span class="xr-has-index">time</span>: 81920</li><li><span class="xr-has-index">variable</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-d8a22834-026e-4e08-97c7-5b461189e43f" class="xr-array-in" type="checkbox" checked=""><label for="section-d8a22834-026e-4e08-97c7-5b461189e43f" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>0.09999 0.09988 0.09998 0.09976 ... 0.1646 0.0392 0.1646 0.0392</span></div><div class="xr-array-data"><pre>array([[0.09998933, 0.09988083],
        [0.09997866, 0.09976182],
        [0.099968  , 0.09964298],
        ...,
        [0.16456527, 0.03920144],
        [0.16456528, 0.03920144],
-       [0.16456529, 0.03920144]], shape=(81920, 2))</pre></div></div></li><li class="xr-section-item"><input id="section-bba2f859-de7d-4d7b-be9a-1dde7238ce5a" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-bba2f859-de7d-4d7b-be9a-1dde7238ce5a" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(2)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-bb31efe9-4a91-40ce-883f-51e2dd3e0f72" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-bb31efe9-4a91-40ce-883f-51e2dd3e0f72" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-9c6c749d-6529-4ff2-90d1-6d179665037a" class="xr-all-data-in" type="checkbox"><label for="data-all-9c6c749d-6529-4ff2-90d1-6d179665037a" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">time</span></div><div class="xr-var-dims">(time)</div><div class="xr-var-dtype">float64</div><div class="xr-var-preview xr-preview">0.01221 0.02441 ... 1e+03 1e+03</div><input id="attrs-f221d26a-e180-4495-a932-201e651a1636" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-f221d26a-e180-4495-a932-201e651a1636" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-46f73afb-d52f-4dbf-880d-0f243f7a2229" class="xr-var-data-in" type="checkbox"><label for="data-46f73afb-d52f-4dbf-880d-0f243f7a2229" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array([1.220703e-02, 2.441406e-02, 3.662109e-02, ..., 9.999756e+02,
-       9.999878e+02, 1.000000e+03], shape=(81920,))</pre></div></li><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">variable</span></div><div class="xr-var-dims">(variable)</div><div class="xr-var-dtype">&lt;U3</div><div class="xr-var-preview xr-preview">'S_e' 'S_i'</div><input id="attrs-f1d5b6bd-c6ad-4c5c-a244-ef40d9078e29" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-f1d5b6bd-c6ad-4c5c-a244-ef40d9078e29" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-ab11749a-6bc3-42da-abc7-98c619e98461" class="xr-var-data-in" type="checkbox"><label for="data-ab11749a-6bc3-42da-abc7-98c619e98461" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['S_e', 'S_i'], dtype='&lt;U3')</pre></div></li></ul></div></li></ul></div></div>
+       [0.16456529, 0.03920144]], shape=(81920, 2))</pre></div></div></li><li class="xr-section-item"><input id="section-8e0e8504-133c-4754-8af9-4a19d7d44dff" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-8e0e8504-133c-4754-8af9-4a19d7d44dff" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(2)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-2e0b1707-9b72-4bd5-9e1c-f6163f77336e" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-2e0b1707-9b72-4bd5-9e1c-f6163f77336e" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-e33a7568-f36c-4b14-abb2-3f575e6266a5" class="xr-all-data-in" type="checkbox"><label for="data-all-e33a7568-f36c-4b14-abb2-3f575e6266a5" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">time</span></div><div class="xr-var-dims">(time)</div><div class="xr-var-dtype">float64</div><div class="xr-var-preview xr-preview">0.01221 0.02441 ... 1e+03 1e+03</div><input id="attrs-118a76b1-20b6-4d92-8178-986254a22c75" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-118a76b1-20b6-4d92-8178-986254a22c75" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-cf530e86-de5d-4a93-af2d-0048d0cdd93b" class="xr-var-data-in" type="checkbox"><label for="data-cf530e86-de5d-4a93-af2d-0048d0cdd93b" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array([1.220703e-02, 2.441406e-02, 3.662109e-02, ..., 9.999756e+02,
+       9.999878e+02, 1.000000e+03], shape=(81920,))</pre></div></li><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">variable</span></div><div class="xr-var-dims">(variable)</div><div class="xr-var-dtype">&lt;U3</div><div class="xr-var-preview xr-preview">'S_e' 'S_i'</div><input id="attrs-f1be768d-6d36-450c-a96f-53da9f552954" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-f1be768d-6d36-450c-a96f-53da9f552954" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-bdc9b6a4-f8b1-4ef9-847a-7e157128b8a0" class="xr-var-data-in" type="checkbox"><label for="data-bdc9b6a4-f8b1-4ef9-847a-7e157128b8a0" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['S_e', 'S_i'], dtype='&lt;U3')</pre></div></li></ul></div></li></ul></div></div>
 </div>
 </div>
 <p>Use xarray’s label-based selection:</p>
-<div id="75be25de" class="cell" data-execution_count="4">
+<div id="616e5ed4" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Select a single state variable across all nodes</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>result.integration.sel(variable<span class="op">=</span><span class="st">'S_e'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="4">
 <pre><code>SimulationResult(81920,)</code></pre>
 </div>
 </div>
-<div id="9a930f4f" class="cell" data-execution_count="5">
+<div id="dab6e32c" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Integer indexing — first 1000 time steps</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>result.integration.isel(time<span class="op">=</span><span class="bu">slice</span>(<span class="dv">0</span>, <span class="dv">1000</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="5">
@@ -5694,7 +5706,7 @@ Coordinates:
 </div>
 </div>
 <p>Standard properties remain available:</p>
-<div id="ccc7a45b" class="cell" data-execution_count="6">
+<div id="64e4509d" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"state_names:"</span>, result.integration.state_names)</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"dims:       "</span>, result.integration.data.dims)</span>
 <span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"shape:      "</span>, result.integration.data.shape)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -5708,7 +5720,7 @@ shape:       (81920, 2)</code></pre>
 <section id="backward-compatibility" class="level3">
 <h3 class="anchored" data-anchor-id="backward-compatibility">Backward Compatibility</h3>
 <p><code>ExperimentResult</code> delegates to <code>integration</code> for backward compatibility. This means <code>result.data</code> and <code>result.time</code> work as before:</p>
-<div id="3a7c13ea" class="cell" data-execution_count="7">
+<div id="eda2e8cf" class="cell" data-execution_count="7">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># These are equivalent:</span></span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> result.data <span class="kw">is</span> result.integration.data</span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"result.data.shape:"</span>, result.data.shape)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -5720,7 +5732,7 @@ shape:       (81920, 2)</code></pre>
 <section id="source-experiment-link" class="level3">
 <h3 class="anchored" data-anchor-id="source-experiment-link">Source Experiment Link</h3>
 <p><code>ExperimentResult</code> holds a back-reference to the <code>SimulationExperiment</code> that produced it:</p>
-<div id="d553d434" class="cell" data-execution_count="8">
+<div id="7dc4b12c" class="cell" data-execution_count="8">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"source type:  "</span>, <span class="bu">type</span>(result.source).<span class="va">__name__</span>)</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"dynamics name:"</span>, result.source.dynamics.name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
@@ -5777,15 +5789,15 @@ dynamics name: ReducedWongWangExcInh</code></pre>
         ├── sub-{subject}_desc-{desc}_ts-sim_State.nc    # raw state variables
         ├── sub-{subject}_desc-{desc}_ts-sim_State.json  # sidecar metadata
         └── sub-{subject}_desc-{desc}_ts-{obs}.nc        # one per observation</code></pre>
-<div id="88ccf74f" class="cell" data-execution_count="9">
+<div id="5053b4e4" class="cell" data-execution_count="9">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile, os</span>
 <span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>outdir <span class="op">=</span> os.path.join(tempfile.mkdtemp(), <span class="st">"my_experiment"</span>)</span>
 <span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>result.export(outdir)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="9">
-<pre><code>PosixPath('/tmp/tmpzqhxplhz/my_experiment')</code></pre>
+<pre><code>PosixPath('/tmp/tmpao9_r9as/my_experiment')</code></pre>
 </div>
 </div>
-<div id="451913fa" class="cell" data-execution_count="10">
+<div id="d0b06608" class="cell" data-execution_count="10">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb23"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Show what was written</span></span>
 <span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> root, dirs, files <span class="kw">in</span> os.walk(outdir):</span>
 <span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>    level <span class="op">=</span> root.replace(outdir, <span class="st">""</span>).count(os.sep)</span>
@@ -5919,7 +5931,7 @@ Tip
 </section>
 <section id="reading-exported-data-back" class="level4">
 <h4 class="anchored" data-anchor-id="reading-exported-data-back">Reading exported data back</h4>
-<div id="624ea08c" class="cell" data-execution_count="11">
+<div id="8d120840" class="cell" data-execution_count="11">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> xarray <span class="im">as</span> xr</span>
 <span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>nc_files <span class="op">=</span> [f <span class="cf">for</span> f <span class="kw">in</span> os.listdir(os.path.join(outdir, <span class="st">"sub-01"</span>, <span class="st">"ts"</span>)) <span class="cf">if</span> f.endswith(<span class="st">".nc"</span>)]</span>
@@ -6650,11 +6662,11 @@ dl.xr-attrs {
 [163840 values with dtype=float64]
 Coordinates:
   * time      (time) float64 655kB 0.01221 0.02441 0.03662 ... 1e+03 1e+03 1e+03
-  * variable  (variable) &lt;U3 24B 'S_e' 'S_i'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name">'data'</div><ul class="xr-dim-list"><li><span class="xr-has-index">time</span>: 81920</li><li><span class="xr-has-index">variable</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-4ad95693-bbe5-476b-a9ce-92af6c0770b4" class="xr-array-in" type="checkbox" checked=""><label for="section-4ad95693-bbe5-476b-a9ce-92af6c0770b4" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>...</span></div><div class="xr-array-data"><pre>[163840 values with dtype=float64]</pre></div></div></li><li class="xr-section-item"><input id="section-bb118bb0-b985-4c56-b3c2-d4d312fa2c5f" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-bb118bb0-b985-4c56-b3c2-d4d312fa2c5f" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(2)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-2b7ed5de-f90c-461f-8e97-21fa77f5cecc" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-2b7ed5de-f90c-461f-8e97-21fa77f5cecc" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-6c858f40-42b8-41b6-8857-c1a5af4fdc51" class="xr-all-data-in" type="checkbox"><label for="data-all-6c858f40-42b8-41b6-8857-c1a5af4fdc51" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">time</span></div><div class="xr-var-dims">(time)</div><div class="xr-var-dtype">float64</div><div class="xr-var-preview xr-preview">0.01221 0.02441 ... 1e+03 1e+03</div><input id="attrs-4e24b2b7-780c-4be1-b353-0dea574a3488" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-4e24b2b7-780c-4be1-b353-0dea574a3488" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-e2da5c7b-cb15-40d3-8cf0-603bc893a566" class="xr-var-data-in" type="checkbox"><label for="data-e2da5c7b-cb15-40d3-8cf0-603bc893a566" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array([1.220703e-02, 2.441406e-02, 3.662109e-02, ..., 9.999756e+02,
-       9.999878e+02, 1.000000e+03], shape=(81920,))</pre></div></li><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">variable</span></div><div class="xr-var-dims">(variable)</div><div class="xr-var-dtype">&lt;U3</div><div class="xr-var-preview xr-preview">'S_e' 'S_i'</div><input id="attrs-b74c77f6-8249-4c39-9c95-93a434e836d1" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-b74c77f6-8249-4c39-9c95-93a434e836d1" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-693dee0c-ce58-4e92-8f45-8f52a02c4673" class="xr-var-data-in" type="checkbox"><label for="data-693dee0c-ce58-4e92-8f45-8f52a02c4673" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['S_e', 'S_i'], dtype='&lt;U3')</pre></div></li></ul></div></li></ul></div></div>
+  * variable  (variable) &lt;U3 24B 'S_e' 'S_i'</pre><div class="xr-wrap" style="display:none"><div class="xr-header"><div class="xr-obj-type">xarray.DataArray</div><div class="xr-obj-name">'data'</div><ul class="xr-dim-list"><li><span class="xr-has-index">time</span>: 81920</li><li><span class="xr-has-index">variable</span>: 2</li></ul></div><ul class="xr-sections"><li class="xr-section-item"><div class="xr-array-wrap"><input id="section-5e77975b-1ee6-45be-8468-2b9589224096" class="xr-array-in" type="checkbox" checked=""><label for="section-5e77975b-1ee6-45be-8468-2b9589224096" title="Show/hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-array-preview xr-preview"><span>...</span></div><div class="xr-array-data"><pre>[163840 values with dtype=float64]</pre></div></div></li><li class="xr-section-item"><input id="section-6677f5f7-a20e-4ecd-bf73-6e4a047ed5b6" class="xr-section-summary-in" type="checkbox" checked=""><label for="section-6677f5f7-a20e-4ecd-bf73-6e4a047ed5b6" class="xr-section-summary" title="Expand/collapse section">Coordinates: <span>(2)</span></label><div class="xr-section-inline-details xr-has-toggle-all"></div><input id="attrs-all-aaca8ea8-8333-44b4-a3c9-0a889ce1c6b0" class="xr-all-attrs-in" type="checkbox" disabled=""><label for="attrs-all-aaca8ea8-8333-44b4-a3c9-0a889ce1c6b0" title="Show/Hide all attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-all-d73c038d-aa69-42a9-b7ba-5cb28b1a1f02" class="xr-all-data-in" type="checkbox"><label for="data-all-d73c038d-aa69-42a9-b7ba-5cb28b1a1f02" title="Show/Hide all data reprs"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-section-details"><ul class="xr-var-list"><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">time</span></div><div class="xr-var-dims">(time)</div><div class="xr-var-dtype">float64</div><div class="xr-var-preview xr-preview">0.01221 0.02441 ... 1e+03 1e+03</div><input id="attrs-6029b24f-2bfd-431f-b4bf-4702bc00c89d" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-6029b24f-2bfd-431f-b4bf-4702bc00c89d" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-bed484bc-d607-4e26-b845-c5a98dc3451d" class="xr-var-data-in" type="checkbox"><label for="data-bed484bc-d607-4e26-b845-c5a98dc3451d" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array([1.220703e-02, 2.441406e-02, 3.662109e-02, ..., 9.999756e+02,
+       9.999878e+02, 1.000000e+03], shape=(81920,))</pre></div></li><li class="xr-var-item"><div class="xr-var-name"><span class="xr-has-index">variable</span></div><div class="xr-var-dims">(variable)</div><div class="xr-var-dtype">&lt;U3</div><div class="xr-var-preview xr-preview">'S_e' 'S_i'</div><input id="attrs-c6992258-2e82-4dc6-a4d8-5bdfd42aac7a" class="xr-var-attrs-in" type="checkbox" disabled=""><label for="attrs-c6992258-2e82-4dc6-a4d8-5bdfd42aac7a" title="Show/Hide attributes"><svg class="icon xr-icon-file-text2"><use href="#icon-file-text2"></use></svg></label><input id="data-57625e85-e3ca-4fc6-b22a-5367d1422303" class="xr-var-data-in" type="checkbox"><label for="data-57625e85-e3ca-4fc6-b22a-5367d1422303" title="Show/Hide data repr"><svg class="icon xr-icon-database"><use href="#icon-database"></use></svg></label><div class="xr-var-attrs"><dl class="xr-attrs"></dl></div><div class="xr-var-data"><pre>array(['S_e', 'S_i'], dtype='&lt;U3')</pre></div></li></ul></div></li></ul></div></div>
 </div>
 </div>
-<div id="b9db9f1b" class="cell" data-execution_count="12">
+<div id="d5ece0f2" class="cell" data-execution_count="12">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Clean up</span></span>
 <span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> shutil</span>
 <span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>shutil.rmtree(os.path.dirname(outdir))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>

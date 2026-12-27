@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4825,14 +4837,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul>
   <li><a href="#tvbo.codegen.transforms" id="toc-tvbo.codegen.transforms" class="nav-link active" data-scroll-target="#tvbo.codegen.transforms">transforms</a>
   <ul class="collapse">
-  <li><a href="#attributes" id="toc-attributes" class="nav-link" data-scroll-target="#attributes">Attributes</a></li>
   <li><a href="#functions" id="toc-functions" class="nav-link" data-scroll-target="#functions">Functions</a>
   <ul class="collapse">
-  <li><a href="#tvbo.codegen.transforms.canonical_reductions" id="toc-tvbo.codegen.transforms.canonical_reductions" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.canonical_reductions">canonical_reductions</a></li>
   <li><a href="#tvbo.codegen.transforms.edge_symbols" id="toc-tvbo.codegen.transforms.edge_symbols" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.edge_symbols">edge_symbols</a></li>
   <li><a href="#tvbo.codegen.transforms.emit_env" id="toc-tvbo.codegen.transforms.emit_env" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.emit_env">emit_env</a></li>
-  <li><a href="#tvbo.codegen.transforms.lower_reductions" id="toc-tvbo.codegen.transforms.lower_reductions" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.lower_reductions">lower_reductions</a></li>
-  <li><a href="#tvbo.codegen.transforms.prepare" id="toc-tvbo.codegen.transforms.prepare" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.prepare">prepare</a></li>
+  <li><a href="#tvbo.codegen.transforms.plain" id="toc-tvbo.codegen.transforms.plain" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.plain">plain</a></li>
   <li><a href="#tvbo.codegen.transforms.runtime_env" id="toc-tvbo.codegen.transforms.runtime_env" class="nav-link" data-scroll-target="#tvbo.codegen.transforms.runtime_env">runtime_env</a></li>
   </ul></li>
   </ul></li>
@@ -4851,32 +4860,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p><code>codegen.transforms</code></p>
 <p>Transform vocabulary: the network’s own edge attributes, and masked reductions.</p>
 <p>A <code>transforms:</code> entry is a <code>Function</code> whose equation is written over the network’s edge attributes — <code>weight</code>, <code>length</code>, or the canonical <code>network.edges.&lt;label&gt;</code> — resolved by the same :func:<code>tvbo.utils.edge_label</code> that observation sources and exploration axes go through. There is no second, invented vocabulary: a derived quantity is spelled as the reduction it is (<code>max(weight)</code>), so nothing has to be declared twice and no backend can be handed a name the runtime never defined.</p>
-<p>A reduction may be scoped by a boolean mask, in either of two spellings, because the notation people reach for differs and both are unambiguous:</p>
-<p>.. code-block:: yaml</p>
-<pre><code>rhs: "weight / mean(weight[weight &gt; 0])"    # the boolean subscript
-rhs: "weight / mean(weight, weight &gt; 0)"    # the predicate as an argument</code></pre>
-<p>Both normalise to one node, <code>red(expr, predicate)</code>, lowered once into <code>Piecewise</code>. Each printer already turns that into its own <code>where</code>/<code>ifelse</code>, so the mask is backend-independent for free and no two backends can disagree about what it means. A boolean subscript is only legal <em>inside</em> a reduction: on its own it has a data-dependent output shape, so it cannot be jitted and is rejected.</p>
-<section id="attributes" class="level2">
-<h2 class="anchored" data-anchor-id="attributes">Attributes</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><a href="#tvbo.codegen.transforms.MASK_PREFIX">MASK_PREFIX</a></td>
-<td></td>
-</tr>
-<tr class="even">
-<td><a href="#tvbo.codegen.transforms.REDUCTIONS">REDUCTIONS</a></td>
-<td>Reduction head to the value a masked-out entry contributes.</td>
-</tr>
-</tbody>
-</table>
-</section>
+<p>A reduction may be scoped by a mask, <code>mean(weight[weight &gt; 0])</code> or <code>mean(weight, weight &gt; 0)</code>, the notation of every tvbo equation (:data:<code>tvbo.parse.expression.SELECTING</code>).</p>
 <section id="functions" class="level2">
 <h2 class="anchored" data-anchor-id="functions">Functions</h2>
 <table class="caption-top table">
@@ -4888,24 +4872,16 @@ rhs: "weight / mean(weight, weight &gt; 0)"    # the predicate as an argument</c
 </thead>
 <tbody>
 <tr class="odd">
-<td><a href="#tvbo.codegen.transforms.canonical_reductions">canonical_reductions</a></td>
-<td>Rewrite either mask spelling into the canonical <code>red(operand, predicate)</code>.</td>
-</tr>
-<tr class="even">
 <td><a href="#tvbo.codegen.transforms.edge_symbols">edge_symbols</a></td>
 <td>Names to resolve as edge attributes, in sorted order.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.codegen.transforms.emit_env">emit_env</a></td>
 <td>Source lines binding the edge attributes <em>symbols</em> names, for an emitted script.</td>
 </tr>
-<tr class="even">
-<td><a href="#tvbo.codegen.transforms.lower_reductions">lower_reductions</a></td>
-<td>Lower canonical masked reductions to <code>Piecewise</code>, which every printer handles.</td>
-</tr>
 <tr class="odd">
-<td><a href="#tvbo.codegen.transforms.prepare">prepare</a></td>
-<td>Normalise, lower and validate a transform expression. The one entry point.</td>
+<td><a href="#tvbo.codegen.transforms.plain">plain</a></td>
+<td><em>expr</em> with every <code>IndexedBase</code> collapsed to its bare symbol.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.codegen.transforms.runtime_env">runtime_env</a></td>
@@ -4913,20 +4889,14 @@ rhs: "weight / mean(weight, weight &gt; 0)"    # the predicate as an argument</c
 </tr>
 </tbody>
 </table>
-<section id="tvbo.codegen.transforms.canonical_reductions" class="level3">
-<h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.canonical_reductions">canonical_reductions</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.canonical_reductions(expr)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Rewrite either mask spelling into the canonical <code>red(operand, predicate)</code>.</p>
-</section>
 <section id="tvbo.codegen.transforms.edge_symbols" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.edge_symbols">edge_symbols</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.edge_symbols(expr, masks<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.edge_symbols(expr)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Names to resolve as edge attributes, in sorted order.</p>
-<p>A mask symbol stands for a predicate the caller binds itself, so it is excluded while the names <em>inside</em> that predicate are included — those are edge attributes too.</p>
 </section>
 <section id="tvbo.codegen.transforms.emit_env" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.emit_env">emit_env</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.emit_env(symbols, resolve, targets<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.emit_env(symbols, resolve, targets<span class="op">=</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Source lines binding the edge attributes <em>symbols</em> names, for an emitted script.</p>
 <section id="parameters" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
@@ -4992,134 +4962,18 @@ rhs: "weight / mean(weight, weight &gt; 0)"    # the predicate as an argument</c
 </table>
 </section>
 </section>
-<section id="tvbo.codegen.transforms.lower_reductions" class="level3">
-<h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.lower_reductions">lower_reductions</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.lower_reductions(expr)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Lower canonical masked reductions to <code>Piecewise</code>, which every printer handles.</p>
-<p><code>mean</code> becomes a kept-sum over a kept-count rather than a masked <code>mean</code>, because an array library’s <code>mean</code> divides by the full size no matter what it was handed. That mentions the predicate twice, so each distinct one is replaced by a symbol the caller binds once: <code>create_network</code> runs eagerly, and XLA never gets to CSE the duplicate.</p>
-<section id="returns-1" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 8%">
-<col style="width: 8%">
-<col style="width: 83%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td></td>
-<td>A <code>(lowered, mask_bindings)</code> pair, mapping each mask symbol to its predicate.</td>
-</tr>
-</tbody>
-</table>
-</section>
-</section>
-<section id="tvbo.codegen.transforms.prepare" class="level3">
-<h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.prepare">prepare</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.prepare(expr, what<span class="op">=</span><span class="st">'transform'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Normalise, lower and validate a transform expression. The one entry point.</p>
-<p>Both the runtime and every emitter go through this, so a mask cannot mean one thing when evaluated and another when printed.</p>
-<section id="parameters-1" class="level4 doc-section doc-section-parameters">
-<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 11%">
-<col style="width: 11%">
-<col style="width: 56%">
-<col style="width: 21%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-<th>Default</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>expr</td>
-<td></td>
-<td>The parsed transform expression.</td>
-<td><em>required</em></td>
-</tr>
-<tr class="even">
-<td>what</td>
-<td>str</td>
-<td>How to name the transform in an error.</td>
-<td><code>'transform'</code></td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="returns-2" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-2">Returns</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 85%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td></td>
-<td>A <code>(lowered, mask_bindings)</code> pair, both ready for</td>
-</tr>
-<tr class="even">
-<td></td>
-<td></td>
-<td>func:<code>tvbo.codegen.code.render_expression</code>. Bind each mask before the expression that reads it.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="raises" class="level4 doc-section doc-section-raises">
-<h4 class="doc-section doc-section-raises anchored" data-anchor-id="raises">Raises</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 5%">
-<col style="width: 8%">
-<col style="width: 86%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td>ValueError</td>
-<td>A boolean subscript survived outside a reduction. Its output shape depends on the data, so there is nothing static to emit.</td>
-</tr>
-</tbody>
-</table>
-</section>
+<section id="tvbo.codegen.transforms.plain" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.plain">plain</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.plain(expr)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><em>expr</em> with every <code>IndexedBase</code> collapsed to its bare symbol.</p>
+<p><code>parse_expr</code> builds <code>IndexedBase</code> for any name it sees subscripted, including in the predicate, so the same edge attribute would otherwise reach the printer as two different objects depending on where it appeared.</p>
 </section>
 <section id="tvbo.codegen.transforms.runtime_env" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.codegen.transforms.runtime_env">runtime_env</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.runtime_env(resolve, symbols, jnp, jsp<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>codegen.transforms.runtime_env(resolve, symbols, jnp, jsp<span class="op">=</span><span class="va">None</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Bind every symbol <em>expr</em> names to a live array.</p>
-<section id="parameters-2" class="level4 doc-section doc-section-parameters">
-<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-2">Parameters</h4>
+<section id="parameters-1" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 8%">
@@ -5163,8 +5017,8 @@ rhs: "weight / mean(weight, weight &gt; 0)"    # the predicate as an argument</c
 </tbody>
 </table>
 </section>
-<section id="returns-3" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-3">Returns</h4>
+<section id="returns-1" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 8%">

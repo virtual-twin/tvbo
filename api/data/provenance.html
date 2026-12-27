@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4880,24 +4892,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>The file at the root of an AUTO-07p tree that states its commit, which an image build writes before it drops the tree’s repository.</td>
 </tr>
 <tr class="even">
-<td><a href="#tvbo.data.provenance.KIT_ROOT">KIT_ROOT</a></td>
-<td>The environment variable that names the kit a job runs, where the launcher staged the kit’s files into a work directory of the job.</td>
-</tr>
-<tr class="odd">
 <td><a href="#tvbo.data.provenance.PROV_ACTIVITY">PROV_ACTIVITY</a></td>
 <td></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="#tvbo.data.provenance.PROV_AGENT">PROV_AGENT</a></td>
 <td>The three PROV-O node types these records describe: what ran, what came out, and what it ran with.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="#tvbo.data.provenance.PROV_ENTITY">PROV_ENTITY</a></td>
 <td></td>
-</tr>
-<tr class="even">
-<td><a href="#tvbo.data.provenance.RESULT_DIR">RESULT_DIR</a></td>
-<td>The environment variable that names the directory the launcher copies what a job writes into.</td>
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.data.provenance.REVISION_FILE">REVISION_FILE</a></td>
@@ -5025,7 +5029,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    environment<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>One container’s run, as the <code>Provenance</code> its sidecar carries.</p>
-<p>Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; <em>root</em> is the directory <em>used</em> and <em>plan</em> are named relative to (:func:<code>entity_name</code>), stated from where the container ends up (:data:<code>RESULT_DIR</code>), <em>plan</em> names the document the run followed, <em>plan_revision</em> its version (:func:<code>plan_revision</code>) and <em>experiment_yaml_hash</em> digests the experiment as it ran (:func:<code>experiment_digest</code>), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container’s own.</p>
+<p>Every field is a pointer or read off the artifact: the digest and the output names come from the container itself, the versions from the interpreter, the command from the invocation; <em>root</em> is the directory <em>used</em> and <em>plan</em> are named relative to (:func:<code>entity_name</code>), stated from the container’s own directory, <em>plan</em> names the document the run followed, <em>plan_revision</em> its version (:func:<code>plan_revision</code>) and <em>experiment_yaml_hash</em> digests the experiment as it ran (:func:<code>experiment_digest</code>), so whether that document still declares it can be told later. Nothing restates a value the frozen spec around it already carries — which is why the container path is not here either, the sidecar being the container’s own.</p>
 <p>BEP028’s four records collapse into this one object: its <code>activities</code> entry is the <code>act</code> record, <code>environment</code> carries <code>env</code> and <code>soft</code> together as the machine plus one requirement per package, and <code>digest</code> with <code>outputs</code> is what <code>ent</code> said that the spec does not.</p>
 </section>
 <section id="tvbo.data.provenance.digest_of" class="level3">

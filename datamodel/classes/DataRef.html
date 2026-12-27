@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3999,6 +3999,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4612,6 +4618,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4839,7 +4851,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <nav class="tvbo-phase tvbo-phase--reference" style="--phase-color:#3f5457" aria-label="Documentation phase"><i class="fa-solid fa-book" aria-hidden="true"></i><span class="tvbo-phase__name">Reference</span><span class="tvbo-phase__sep">·</span><span class="tvbo-phase__section">Classes</span></nav>
 <section id="class-dataref" class="level1">
 <h1>Class: DataRef</h1>
-<p><em>A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer <code>prov:used</code>). WHERE is <code>experiment</code> (an in-study experiment id, resolved like <code>initial_state.source_experiment</code>), <code>analysis</code> (an in-study analysis name), <code>cohort</code> (a named subset of a study dataset, read from each member’s own file chosen by <code>query</code>), <code>quantity</code> (a target quantity of the study, read from its published side), or the full <code>iri</code> (a curated / result / external pointer); at most one. An <code>iri</code> that names a network, by the path of its sidecar file or by a curated network’s exact id, reads <code>output</code> as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is <code>output</code> (a recorded variable, <code>observation__&lt;name&gt;</code>, <code>estimate__&lt;param&gt;</code>, an external variable, the measure a cohort member’s file holds, or what an experiment’s run used, <code>network.&lt;name&gt;</code> and <code>dynamics.&lt;parameter&gt;</code>). SLICE is <code>sel</code> (label-keyed <code>.sel</code>, never positional). <code>reconcile</code> optionally aligns the sourced array to the consuming network’s node order by label. One model reused by figure layers (<code>Layer.used</code>), sourced arguments (<code>Argument.used</code>), sourced parameters (<code>Parameter.used</code>) and sourced network layers (<code>Edge.used</code>), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.</em></p>
+<p><em>A pointer to one labelled array in a result container, dataset, or curated entity — the single cross-container reference primitive (a PROV entity a consumer <code>prov:used</code>). WHERE is <code>experiment</code> (an in-study experiment, by id or label), <code>analysis</code> (an in-study analysis name), <code>cohort</code> (a named subset of a study dataset, read from each member’s own file chosen by <code>query</code>), <code>quantity</code> (a target quantity of the study, read from its published side), or the full <code>iri</code> (a curated / result / external pointer); at most one. An <code>iri</code> that names a network, by the path of its sidecar file or by a curated network’s exact id, reads <code>output</code> as a layer of that network (an edge layer or a per-node quantity) as the network delivers it, its own sources read and its transforms applied. WHICH is <code>output</code> (a recorded variable, <code>observation__&lt;name&gt;</code>, <code>estimate__&lt;param&gt;</code>, an external variable, the measure a cohort member’s file holds, or what an experiment’s run used, <code>network.&lt;name&gt;</code> and <code>dynamics.&lt;parameter&gt;</code>). SLICE is <code>sel</code> (label-keyed <code>.sel</code>, never positional). <code>reconcile</code> optionally aligns the sourced array to the consuming network’s node order by label. One model reused by figure layers (<code>Layer.used</code>), sourced arguments (<code>Argument.used</code>), sourced parameters (<code>Parameter.used</code>) and sourced network layers (<code>Edge.used</code>), so data binding, cross-experiment sourcing and PROV provenance are the same edge. A sourced array is resolved lazily and never inlined into generated code.</em></p>
 <div data-search-exclude="" data-markdown="1">
 <p>URI: <a href="http://www.w3.org/ns/prov#Entity">prov:Entity</a></p>
 <div class="cell" data-layout-align="center">
@@ -5017,7 +5029,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td><a href="../../datamodel/slots/experiment.html">experiment</a></td>
 <td>0..1 <br> <a href="../../datamodel/classes/ScalarValue.html">ScalarValue</a>&nbsp;or&nbsp;<br><a href="http://www.w3.org/2001/XMLSchema#integer">xsd:integer</a>&nbsp;or&nbsp;<br><a href="http://www.w3.org/2001/XMLSchema#string">xsd:string</a></td>
-<td>WHERE (short form): an in-study experiment id whose saved result holds the ar…</td>
+<td>WHERE (short form): an in-study experiment whose saved result holds the array</td>
 <td>direct</td>
 </tr>
 <tr class="odd">
@@ -5269,37 +5281,37 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> DataRef</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">description</span><span class="kw">:</span><span class="at"> A pointer to one labelled array in a result container, dataset, or curated</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">  entity — the single cross-container reference primitive (a PROV entity a consumer</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name),</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">  ``cohort`` (a named subset of a study dataset, read from each member's own file</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">  chosen by ``query``), ``quantity`` (a target quantity of the study, read from its</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">  published side), or the full ``iri`` (a curated / result / external pointer); at</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">  most one. An ``iri`` that names a network, by the path of its sidecar file or by</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  a curated network's exact id, reads ``output`` as a layer of that network (an edge</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  layer or a per-node quantity) as the network delivers it, its own sources read and</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__&lt;name&gt;``,</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">  ``estimate__&lt;param&gt;``, an external variable, the measure a cohort member's file</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">  holds, or what an experiment's run used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``).</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">  SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  aligns the sourced array to the consuming network's node order by label. One model</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``),</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``),</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">  so data binding, cross-experiment sourcing and PROV provenance are the same edge.</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">  A sourced array is resolved lazily and never inlined into generated code.</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  ``prov:used``). WHERE is ``experiment`` (an in-study experiment, by id or label),</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">  dataset, read from each member's own file chosen by ``query``), ``quantity`` (a</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">  target quantity of the study, read from its published side), or the full ``iri``</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">  (a curated / result / external pointer); at most one. An ``iri`` that names a network,</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">  by the path of its sidecar file or by a curated network's exact id, reads ``output``</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  as a layer of that network (an edge layer or a per-node quantity) as the network</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  delivers it, its own sources read and its transforms applied. WHICH is ``output``</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  (a recorded variable, ``observation__&lt;name&gt;``, ``estimate__&lt;param&gt;``, an external</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">  variable, the measure a cohort member's file holds, or what an experiment's run</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">  used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``). SLICE is ``sel`` (label-keyed</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">  ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  the consuming network's node order by label. One model reused by figure layers (``Layer.used``),</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">  and PROV provenance are the same edge. A sourced array is resolved lazily and never</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">  inlined into generated code.</span></span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo/common</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="fu">slots</span><span class="kw">:</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="kw">-</span><span class="at"> iri</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="fu">attributes</span><span class="kw">:</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">experiment</span><span class="kw">:</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">name</span><span class="kw">:</span><span class="at"> experiment</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">'WHERE (short form): an in-study experiment id whose saved result</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="st">      holds the array, resolved within the enclosing study like ``initial_state.source_experiment``.</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="st">      Written as the bare integer id (``34``), or as one of the string spellings the</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="st">      workflow planner also accepts (``exp-34``, ``"34"``) — ``tvbo.data.dataref``</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="st">      normalises all three to the integer it globs the container by. Mutually exclusive</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="st">      with ``iri`` (the full cross-study / curated / external form). When both are</span></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="st">      absent the reference is local — ``output`` names this experiment</span><span class="sc">''</span><span class="st">s own output</span></span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="st">      — otherwise falling back to ``initial_state.source_experiment`` when present.'</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">'WHERE (short form): an in-study experiment whose saved result holds</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="st">      the array. Written as the experiment</span><span class="sc">''</span><span class="st">s id (``34``, ``"34"`` or ``exp-34``)</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="st">      or as its ``label``, which loading the study turns into the id its result is</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="st">      stored under; a label no experiment of the study has, or several have, is refused</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="st">      then. Mutually exclusive with ``iri`` (the full cross-study / curated / external</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="st">      form). When both are absent the reference is local — ``output`` names this experiment</span><span class="sc">''</span><span class="st">s</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="st">      own output — otherwise falling back to ``initial_state.source_experiment`` when</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="st">      present.'</span></span>
 <span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo/common</span></span>
 <span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rank</span><span class="kw">:</span><span class="at"> </span><span class="dv">1000</span></span>
 <span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">domain_of</span><span class="kw">:</span></span>
@@ -5492,35 +5504,35 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> DataRef</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">description</span><span class="kw">:</span><span class="at"> A pointer to one labelled array in a result container, dataset, or curated</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">  entity — the single cross-container reference primitive (a PROV entity a consumer</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="at">  ``prov:used``). WHERE is ``experiment`` (an in-study experiment id, resolved like</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">  ``initial_state.source_experiment``), ``analysis`` (an in-study analysis name),</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">  ``cohort`` (a named subset of a study dataset, read from each member's own file</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">  chosen by ``query``), ``quantity`` (a target quantity of the study, read from its</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">  published side), or the full ``iri`` (a curated / result / external pointer); at</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">  most one. An ``iri`` that names a network, by the path of its sidecar file or by</span></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  a curated network's exact id, reads ``output`` as a layer of that network (an edge</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">  layer or a per-node quantity) as the network delivers it, its own sources read and</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  its transforms applied. WHICH is ``output`` (a recorded variable, ``observation__&lt;name&gt;``,</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">  ``estimate__&lt;param&gt;``, an external variable, the measure a cohort member's file</span></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">  holds, or what an experiment's run used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``).</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  SLICE is ``sel`` (label-keyed ``.sel``, never positional). ``reconcile`` optionally</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">  aligns the sourced array to the consuming network's node order by label. One model</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">  reused by figure layers (``Layer.used``), sourced arguments (``Argument.used``),</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced parameters (``Parameter.used``) and sourced network layers (``Edge.used``),</span></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">  so data binding, cross-experiment sourcing and PROV provenance are the same edge.</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="at">  A sourced array is resolved lazily and never inlined into generated code.</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="at">  ``prov:used``). WHERE is ``experiment`` (an in-study experiment, by id or label),</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">  ``analysis`` (an in-study analysis name), ``cohort`` (a named subset of a study</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">  dataset, read from each member's own file chosen by ``query``), ``quantity`` (a</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">  target quantity of the study, read from its published side), or the full ``iri``</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">  (a curated / result / external pointer); at most one. An ``iri`` that names a network,</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">  by the path of its sidecar file or by a curated network's exact id, reads ``output``</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  as a layer of that network (an edge layer or a per-node quantity) as the network</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">  delivers it, its own sources read and its transforms applied. WHICH is ``output``</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  (a recorded variable, ``observation__&lt;name&gt;``, ``estimate__&lt;param&gt;``, an external</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">  variable, the measure a cohort member's file holds, or what an experiment's run</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">  used, ``network.&lt;name&gt;`` and ``dynamics.&lt;parameter&gt;``). SLICE is ``sel`` (label-keyed</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  ``.sel``, never positional). ``reconcile`` optionally aligns the sourced array to</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">  the consuming network's node order by label. One model reused by figure layers (``Layer.used``),</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced arguments (``Argument.used``), sourced parameters (``Parameter.used``) and</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">  sourced network layers (``Edge.used``), so data binding, cross-experiment sourcing</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">  and PROV provenance are the same edge. A sourced array is resolved lazily and never</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="at">  inlined into generated code.</span></span>
 <span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo/common</span></span>
 <span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="fu">attributes</span><span class="kw">:</span></span>
 <span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">experiment</span><span class="kw">:</span></span>
 <span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">name</span><span class="kw">:</span><span class="at"> experiment</span></span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">'WHERE (short form): an in-study experiment id whose saved result</span></span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="st">      holds the array, resolved within the enclosing study like ``initial_state.source_experiment``.</span></span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="st">      Written as the bare integer id (``34``), or as one of the string spellings the</span></span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="st">      workflow planner also accepts (``exp-34``, ``"34"``) — ``tvbo.data.dataref``</span></span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="st">      normalises all three to the integer it globs the container by. Mutually exclusive</span></span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="st">      with ``iri`` (the full cross-study / curated / external form). When both are</span></span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="st">      absent the reference is local — ``output`` names this experiment</span><span class="sc">''</span><span class="st">s own output</span></span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="st">      — otherwise falling back to ``initial_state.source_experiment`` when present.'</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">description</span><span class="kw">:</span><span class="at"> </span><span class="st">'WHERE (short form): an in-study experiment whose saved result holds</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="st">      the array. Written as the experiment</span><span class="sc">''</span><span class="st">s id (``34``, ``"34"`` or ``exp-34``)</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="st">      or as its ``label``, which loading the study turns into the id its result is</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="st">      stored under; a label no experiment of the study has, or several have, is refused</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="st">      then. Mutually exclusive with ``iri`` (the full cross-study / curated / external</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="st">      form). When both are absent the reference is local — ``output`` names this experiment</span><span class="sc">''</span><span class="st">s</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="st">      own output — otherwise falling back to ``initial_state.source_experiment`` when</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="st">      present.'</span></span>
 <span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">from_schema</span><span class="kw">:</span><span class="at"> https://w3id.org/tvbo/common</span></span>
 <span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">rank</span><span class="kw">:</span><span class="at"> </span><span class="dv">1000</span></span>
 <span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">owner</span><span class="kw">:</span><span class="at"> DataRef</span></span>

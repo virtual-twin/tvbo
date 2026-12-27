@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4845,6 +4857,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#tvbo.analysis.targets.scored" id="toc-tvbo.analysis.targets.scored" class="nav-link" data-scroll-target="#tvbo.analysis.targets.scored">scored</a></li>
   <li><a href="#tvbo.analysis.targets.side_value" id="toc-tvbo.analysis.targets.side_value" class="nav-link" data-scroll-target="#tvbo.analysis.targets.side_value">side_value</a></li>
   <li><a href="#tvbo.analysis.targets.source_name" id="toc-tvbo.analysis.targets.source_name" class="nav-link" data-scroll-target="#tvbo.analysis.targets.source_name">source_name</a></li>
+  <li><a href="#tvbo.analysis.targets.varies_with" id="toc-tvbo.analysis.targets.varies_with" class="nav-link" data-scroll-target="#tvbo.analysis.targets.varies_with">varies_with</a></li>
   <li><a href="#tvbo.analysis.targets.write" id="toc-tvbo.analysis.targets.write" class="nav-link" data-scroll-target="#tvbo.analysis.targets.write">write</a></li>
   </ul></li>
   </ul></li>
@@ -4969,7 +4982,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><a href="#tvbo.analysis.targets.references">references</a></td>
-<td>Every DataRef the study’s scored targets read (:func:<code>scored</code>), published and reproduced sides alike, in declaration order.</td>
+<td>Every DataRef the study’s scored targets read (:func:<code>scored</code>), published and reproduced sides and spreads alike, in declaration order.</td>
 </tr>
 <tr class="even">
 <td><a href="#tvbo.analysis.targets.score">score</a></td>
@@ -4988,6 +5001,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td>How a reference names its container in a detail line: <code>ana-&lt;name&gt;</code>, <code>exp-&lt;id&gt;</code> or its <code>iri</code>.</td>
 </tr>
 <tr class="even">
+<td><a href="#tvbo.analysis.targets.varies_with">varies_with</a></td>
+<td>What a second run of the study’s recipe changes in the number <em>ref</em> reads (:data:<code>tvbo.analysis.replication.VARIES_WITH</code>), followed through the analyses and experiments it comes from, whose declared parameters (<code>dynamics.&lt;name&gt;</code>) are settings: <code>machine</code> where a recorded computing time is among them, else <code>draws</code> where one of them draws random numbers, else <code>nothing</code>; empty where that cannot be told, because a source is of another study.</td>
+</tr>
+<tr class="odd">
 <td><a href="#tvbo.analysis.targets.write">write</a></td>
 <td>Score <em>study</em>’s targets from the containers under <em>results_root</em> and write the replication pairs and the scorecard there; returns the two paths.</td>
 </tr>
@@ -5169,7 +5186,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="tvbo.analysis.targets.references" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.analysis.targets.references">references</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>analysis.targets.references(study)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Every DataRef the study’s scored targets read (:func:<code>scored</code>), published and reproduced sides alike, in declaration order.</p>
+<p>Every DataRef the study’s scored targets read (:func:<code>scored</code>), published and reproduced sides and spreads alike, in declaration order.</p>
 </section>
 <section id="tvbo.analysis.targets.score" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.analysis.targets.score">score</h3>
@@ -5193,9 +5210,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>analysis.targets.source_name(ref)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>How a reference names its container in a detail line: <code>ana-&lt;name&gt;</code>, <code>exp-&lt;id&gt;</code> or its <code>iri</code>.</p>
 </section>
+<section id="tvbo.analysis.targets.varies_with" class="level3">
+<h3 class="anchored" data-anchor-id="tvbo.analysis.targets.varies_with">varies_with</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>analysis.targets.varies_with(study, ref)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>What a second run of the study’s recipe changes in the number <em>ref</em> reads (:data:<code>tvbo.analysis.replication.VARIES_WITH</code>), followed through the analyses and experiments it comes from, whose declared parameters (<code>dynamics.&lt;name&gt;</code>) are settings: <code>machine</code> where a recorded computing time is among them, else <code>draws</code> where one of them draws random numbers, else <code>nothing</code>; empty where that cannot be told, because a source is of another study.</p>
+</section>
 <section id="tvbo.analysis.targets.write" class="level3">
 <h3 class="anchored" data-anchor-id="tvbo.analysis.targets.write">write</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>analysis.targets.write(study, results_root, source_dir<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, compress<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>analysis.targets.write(study, results_root, source_dir<span class="op">=</span><span class="va">None</span>, <span class="op">*</span>, compress<span class="op">=</span><span class="va">True</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Score <em>study</em>’s targets from the containers under <em>results_root</em> and write the replication pairs and the scorecard there; returns the two paths.</p>
 <p>Every quantity is read once for both. Each container’s sidecar records, as an analysis sidecar does, its name, its outputs, the references it read and the digest of the <code>targets:</code> declaration (:func:<code>stale</code>). The containers a previous scoring wrote are removed first, so a scoring that fails leaves none for a report to read as current, and :func:<code>stale</code> names them missing.</p>
 <section id="raises-5" class="level4 doc-section doc-section-raises">

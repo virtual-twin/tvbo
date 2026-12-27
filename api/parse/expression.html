@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -3996,6 +3996,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4609,6 +4615,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4874,6 +4886,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><a href="#tvbo.parse.expression.ARRAY_FUNCTIONS">ARRAY_FUNCTIONS</a></td>
 <td></td>
 </tr>
+<tr class="even">
+<td><a href="#tvbo.parse.expression.SELECTING">SELECTING</a></td>
+<td>The reductions that take a selection, <code>mean(x[x &gt; 0])</code>: the ones whose value over the kept entries is that over all of them with a neutral value in the others’ place, so its shape does not depend on the data.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -5034,7 +5050,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>parse.expression.parse_eq(equation, parameters<span class="op">=</span><span class="va">None</span>, <span class="op">**</span>kwargs)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Parse the right-hand side of an equation or a raw expression string.</p>
 <p>Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.</p>
-<p>A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something <code>gamma</code> or <code>beta</code> gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, <code>lambda</code> included, is refused by that name (:func:<code>_refuse_keyword_names</code>). A name given both as a parameter and as a function is the function where the expression calls it (:func:<code>called_names</code>) and the parameter where it only reads it, so a function’s argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as <code>IndexedBase</code>, which likewise overrides any <code>Symbol</code> of that name — <code>x[i]</code> cannot be parsed against a plain <code>Symbol</code>. Index variables are picked out of <code>Sum</code> and <code>Product</code> limits and bound as plain <code>Symbol</code>s where they are not already defined.</p>
+<p>A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something <code>gamma</code> or <code>beta</code> gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, <code>lambda</code> included, is refused by that name (:func:<code>_refuse_keyword_names</code>). A name given both as a parameter and as a function is the function where the expression calls it (:func:<code>called_names</code>) and the parameter where it only reads it, so a function’s argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as <code>IndexedBase</code>, which likewise overrides any <code>Symbol</code> of that name — <code>x[i]</code> cannot be parsed against a plain <code>Symbol</code>. Every other name the expression reads is a plain <code>Symbol</code>, except that <code>pi</code>, <code>E</code>, <code>I</code>, <code>oo</code> and <code>nan</code> are the numbers they name (:data:<code>_MATHEMATICAL_CONSTANTS</code>) unless the caller declares a quantity of that name or a <code>Sum</code>, <code>Product</code> or <code>Mean</code> runs over it (:func:<code>_index_names</code>).</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h4>
 <p>equation : Equation | str An Equation from tvbo’s datamodel or a raw expression string. If an <code>Equation</code> with <code>latex=True</code> is provided, LaTeX parsing is used. parameters : Iterable[str] | Mapping[str, object] | None Names or a mapping of parameter names to SymPy objects or numbers. If an iterable of strings is provided, they are created as SymPy Symbols and injected into the parsing context. If a mapping is provided, the values are injected as-is (Symbols, Functions, Expressions, numbers, etc.).</p>

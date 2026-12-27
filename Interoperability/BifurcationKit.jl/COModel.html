@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-64a204ab8560d761af7679ceaba22944.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-fd398e7e6bddc41be8191acbd02a7032.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-a7b9bb63fb895c179a401979be4c1312.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script src="../../site_libs/quarto-contrib/glightbox/glightbox.min.js"></script>
 <link href="../../site_libs/quarto-contrib/glightbox/glightbox.min.css" rel="stylesheet">
 <link href="../../site_libs/quarto-contrib/glightbox/lightbox.css" rel="stylesheet">
@@ -3999,6 +3999,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/codegen/indices.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Indices</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/codegen/inventory.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Inventory</span></a>
   </div>
@@ -4612,6 +4618,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../../api/run/nextflow.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Nextflow</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../../api/run/study.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Study</span></a>
   </div>
@@ -4864,7 +4876,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="model-definition-inline-yaml" class="level2">
 <h2 class="anchored" data-anchor-id="model-definition-inline-yaml">Model Definition (Inline YAML)</h2>
-<div id="db03c280" class="cell" data-execution_count="1">
+<div id="899e3ccc" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo <span class="im">import</span> Dynamics</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>co_model_yaml <span class="op">=</span> <span class="st">"""</span></span>
@@ -4905,7 +4917,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="bifurcation-analysis" class="level2">
 <h2 class="anchored" data-anchor-id="bifurcation-analysis">Bifurcation Analysis</h2>
-<div id="d3331dc2" class="cell" data-execution_count="2">
+<div id="f6d7ae2c" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> tvbo.classes.continuation <span class="im">import</span> Continuation</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bifurcation_yaml <span class="op">=</span> <span class="st">"""</span></span>
@@ -4949,9 +4961,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a>result.plot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Detected IPython. Loading juliacall extension. See https://juliapy.github.io/PythonCall.jl/stable/compat/#IPython
-CT: 1.681427 seconds (1.87 M allocations: 101.897 MiB, 2.82% gc time, 99.99% compilation time)
-CT: 0.428851 seconds (609.86 k allocations: 33.904 MiB, 99.20% compilation time)
-CT: 8.355965 seconds (7.04 M allocations: 6.024 GiB, 5.21% gc time, 49.12% compilation time)</code></pre>
+CT: 1.153264 seconds (1.87 M allocations: 101.907 MiB, 99.98% compilation time)
+CT: 0.316167 seconds (609.86 k allocations: 33.893 MiB, 99.26% compilation time)
+CT: 6.255173 seconds (7.04 M allocations: 6.024 GiB, 6.91% gc time, 46.72% compilation time)</code></pre>
 </div>
 <div class="cell-output cell-output-stderr">
 <pre><code>┌ Error: Failure to converge with given tolerance = 1.0e-9.
@@ -4969,7 +4981,7 @@ CT: 8.355965 seconds (7.04 M allocations: 6.024 GiB, 5.21% gc time, 49.12% compi
 </div>
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>CT: 1.725905 seconds (1.02 M allocations: 2.443 GiB, 7.11% gc time, 5.74% compilation time)</code></pre>
+<pre><code>CT: 1.415600 seconds (1.02 M allocations: 2.443 GiB, 8.17% gc time, 5.83% compilation time)</code></pre>
 </div>
 </div>
 
