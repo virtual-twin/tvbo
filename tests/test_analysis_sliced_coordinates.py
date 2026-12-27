@@ -181,9 +181,9 @@ def test_the_correlation_of_the_nodes_is_labelled_by_the_nodes_on_both_axes(bold
 
 def test_a_spectrum_is_taken_over_time_wherever_that_axis_stands(bold):
     spectrum = "welch(x, hann(8), 1.0, 4, 8, 1)"
-    first = render_tvboptim(spectrum, {"x": bold})
-    last = render_tvboptim(spectrum, {"x": bold.transpose("node", "time")})
-    beside = render_tvboptim(spectrum, {"x": bold.expand_dims(variable=["r_E"], axis=0).transpose("variable", "node", "time")})
+    first = render(spectrum, {"x": bold})
+    last = render(spectrum, {"x": bold.transpose("node", "time")})
+    beside = render(spectrum, {"x": bold.expand_dims(variable=["r_E"], axis=0).transpose("variable", "node", "time")})
     assert first.dims == last.dims == ("frequency", "node")
     assert beside.dims == ("frequency", "variable", "node")
     np.testing.assert_allclose(last.values, first.values, rtol=1e-13)
@@ -201,7 +201,7 @@ def test_a_matrix_function_names_the_axes_of_an_operand_it_cannot_take(bold, rhs
     x = bold.expand_dims(variable=["r_E"], axis=1)
     w = xr.DataArray(np.ones((3, 2)), dims=["node", "mode"])
     with pytest.raises(ValueError, match=message):
-        render_tvboptim(rhs, {"x": x, "w": w})
+        render(rhs, {"x": x, "w": w})
 
 
 @pytest.mark.parametrize(
