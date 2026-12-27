@@ -194,11 +194,11 @@ def _update_with_files(digest, root: Path, files):
 
 
 def _tree_files(folder: Path) -> list[Path]:
-    """Every file beneath *folder*, never entering a hidden folder (``.git``, ``.venv``) or an interpreter's cache (``__pycache__``)."""
+    """Every file beneath *folder*, never entering a hidden folder (``.git``, ``.venv``) or an interpreter's cache (``__pycache__``), and without the ``.DS_Store`` macOS leaves in a folder it shows."""
     files = []
     for top, folders, names in os.walk(folder):
         folders[:] = [name for name in folders if not name.startswith(".") and name != "__pycache__"]
-        files += [path for path in (Path(top, name) for name in names) if path.is_file()]
+        files += [path for path in (Path(top, name) for name in names if name != ".DS_Store") if path.is_file()]
     return files
 
 
