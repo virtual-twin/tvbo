@@ -1,0 +1,1 @@
+- `tvbo validate study` imports the figures' `code_modules` before it reads an analysis argument, as a run does, so a `used:` transform one of them registers is no longer reported as unknown. A module that calls `sys.exit` as it is imported is listed.
