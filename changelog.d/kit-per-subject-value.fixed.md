@@ -1,0 +1,1 @@
+- A kit refuses an experiment that binds a value saved per subject while it runs for no subject of its own, also where the experiment fans a sweep or whole runs out as jobs, which left each job without one value to read.

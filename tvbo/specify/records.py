@@ -41,6 +41,19 @@ def as_list(obj) -> list:
         return [obj]
 
 
+def mappings(node, path: tuple = ()):
+    """Every `(path, mapping)` of nested data, a list entry under its index."""
+    if isinstance(node, dict):
+        yield path, node
+        children = node.items()
+    elif isinstance(node, list):
+        children = enumerate(node)
+    else:
+        return
+    for key, value in children:
+        yield from mappings(value, (*path, key))
+
+
 def keyed_items(collection, kind: str = "collection") -> list:
     """A keyed collection's ``(key, member)`` pairs, whichever spelling holds it.
 

@@ -116,11 +116,15 @@ def _score(sweep: dict, known) -> dict[str, Any]:
 
 
 def _seeded(sweep: dict, known) -> dict[str, Any]:
-    """What a cell draws under the seed it sweeps (``seeds``, the swept seeds, None without a seed axis): its initial state (``seeds_opening``) and its parameters (``seeds_starts``)."""
+    """What a cell draws of its own: under the seed it sweeps (``seeds``, the swept seeds, None without a seed axis) its parameters (``seeds_starts``), and under that seed, by its number in a sweep that redraws, or by both its initial state (``draws_opening``), with the emitted arguments that key the draw of the cell (``cell_draw``) and of its trial ``i`` (``trial_draw``)."""
     seeds = next((axis["values"] for axis in sweep["axes"] if axis["scope"] == "execution"), None)
+    seeds_opening = known.seeded_initial_states and seeds is not None
+    seed = "s.dynamics._noise_seed" if seeds_opening else "kwargs.get('random_seed')"
     return {
         "seeds": seeds,
-        "seeds_opening": known.seeded_initial_states and seeds is not None,
+        "draws_opening": seeds_opening or sweep["redrawn"],
+        "cell_draw": f"{seed}, s.dynamics._cell" if sweep["redrawn"] else seed,
+        "trial_draw": f"s.dynamics._cell * _n_trials + i, {seed}" if sweep["redrawn"] else f"i, {seed}",
         "seeds_starts": known.seeded_parameter_starts and seeds is not None,
     }
 

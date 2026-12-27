@@ -47,13 +47,14 @@ def names_a_container(iri) -> bool:
 def source_id_int(value) -> int:
     """Numeric experiment id from an Experiment, an ``exp-N``/``N`` string, or an int.
 
-    Normalises the spellings the workflow planner accepts (``exp-3`` as written in a recipe, a bare ``3``, an Experiment object with an ``id``) to the integer ``locate_exp_container`` globs by, so resolve-time matches plan-time (which reads the id via ``experiment_id``/``str``) instead of raising on ``int('exp-3')``.
+    The integer is what ``locate_exp_container`` globs by. An experiment's label is turned into its id where the study is loaded (:func:`tvbo.specify.sources.yaml_loader._name_experiments_by_id`), so one that arrives here comes from a document that declares no experiments, and is refused.
     """
     eid = experiment_id(getattr(value, "id", value))
     if eid is None:
         raise ValueError(
             f"cross-experiment sourcing: cannot read an experiment id from {value!r} "
-            f"(expected an experiment, an 'exp-N'/'N' string, or an integer)."
+            f"(expected an experiment, an 'exp-N'/'N' string, or an integer; a label is read only in the "
+            f"document of the study that declares the experiment)."
         )
     return int(eid)
 

@@ -18,7 +18,7 @@ from tvbo.generate.backends.tvboptim.stream_statistics import (
     resolve_subsample_stream,
 )
 from tvbo.specify.elaboration.axis_rules import expression_dims
-from tvbo.specify.elaboration.observations import whole_ratio
+from tvbo.specify.elaboration.observations import is_derived, whole_ratio
 from tvbo.specify.elaboration.pipeline import (
     is_streaming,
     source_names,
@@ -338,7 +338,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
         srcs = source_names(o)
-        if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
+        if is_derived(o, experiment) or (srcs and all(s.startswith(("network.", "dataset.")) for s in srcs)):
             continue
         streaming[str(n)] = r
     if not streaming:

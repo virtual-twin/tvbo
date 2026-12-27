@@ -154,6 +154,9 @@ ${sweep.branch_analysis_body(expl, dt, warmstart_solver_kwargs)}\
 ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
 % else:
 % if expl['axes']:
+% if expl['redrawn']:
+    _expl_state.dynamics._cell = jnp.uint32(0)   # the cell's number in the sweep, which `numbered_cells` gives each cell below
+% endif
     grid_state = copy.deepcopy(_expl_state)
     _axis_label_by_id = {}
 
@@ -202,6 +205,10 @@ ${sweep.warmstart_sweep_body(expl, dt, warmstart_solver_kwargs)}\
     refuse_unequal_zip(${repr(expl['name'])}, grid_state, _axis_label_by_id, ${repr([ax['label'] for ax in expl['axes'] if ax['referenced']])})
     % endif
     grid = Space(grid_state, mode="${expl['mode']}")
+% if expl['redrawn']:
+    from tvbo.generate.backends.tvboptim.callbacks import numbered_cells
+    grid = numbered_cells(grid)
+% endif
     _n_cells = len(grid)
     # A shard or a `--limit` sample is a strided slice of the grid this script built, still vectorised, reassembled by parameter value downstream; a slice that keeps every cell leaves the grid as built.
     _cells = sweep_slice(_n_cells, kwargs.get('shard'), kwargs.get('limit'))
@@ -339,23 +346,23 @@ ${folded_cells(stream_plan['names'], base_block)}
         return _ic_base_fn(_refill_history(s))
 % endif
 
-% if expl['seeds_opening']:
-    def _at_cell_seed(s):
-        """*s* opened from the initial state its cell's seed draws, under the declared per-node overrides and any supplied operating point, as the experiment declared at that seed opens."""
-        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, s.dynamics._noise_seed)))
+% if expl['draws_opening']:
+    def _at_cell_draw(s):
+        """*s* opened from the initial state its cell draws, by its seed and number, under the declared per-node overrides and any supplied operating point."""
+        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${expl['cell_draw']})))
 % endif
-% if expl['seeds'] and (has_noise or expl['seeds_opening']):
+% if expl['draws_opening'] or (expl['seeds'] and has_noise):
     ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap. The seed is applied before the initial-condition axes, whose swept value is written over the state it draws.
     _seed_base_fn = observable_fn
     def observable_fn(s):
-        % if has_noise:
+        % if expl['seeds'] and has_noise:
         s.noise.key = jax.random.key(jnp.asarray(s.dynamics._noise_seed, dtype=jnp.uint32))
         % endif
-        % if expl['seeds_opening'] and expl['n_trials'] <= 1:
-        ## Each trial of an ensemble draws its own initial state under the cell's seed instead (`_sample_ics`).
-        s = _at_cell_seed(s)
+        % if expl['draws_opening'] and expl['n_trials'] <= 1:
+        ## Each trial of an ensemble draws its own initial state in the cell instead (`_cell_trial_ics`).
+        s = _at_cell_draw(s)
         % endif
-        % for _tev in trial_bank_events:
+        % for _tev in (trial_bank_events if expl['seeds'] else []):
         ## The cell's position along the seed axis is the recorded trial it plays, so seed i of the ensemble meets trial i of the recording.
         s.external.${_tev.name}.trial = jnp.argmax(jnp.asarray(${expl['seeds']}) == jnp.asarray(s.dynamics._noise_seed)).astype(float)
         % endfor
@@ -392,10 +399,10 @@ ${folded_cells(stream_plan['names'], base_block)}
     % endfor
         return ic
 
-% if expl['seeds_opening']:
+% if expl['draws_opening']:
     def _cell_trial_ics(s):
-        """The initial state of every trial of the cell *s*, drawn under the cell's seed."""
-        return jax.vmap(lambda i: _sample_ics(i, s.dynamics._noise_seed))(jnp.arange(_n_trials))
+        """The initial state of every trial of the cell *s*, drawn under the cell's seed and number."""
+        return jax.vmap(lambda i: _sample_ics(${expl['trial_draw']}))(jnp.arange(_n_trials))
 % else:
     _trial_ics = jax.vmap(_sample_ics)(jnp.arange(_n_trials))  # (n_trials, n_states, n_nodes)
 % endif
@@ -422,7 +429,7 @@ ${folded_cells(stream_plan['names'], base_block)}
 % if expl['on_host']:
     # A host pipeline callable cannot trace under jit, so trials run in a host loop with each solve still jitted.
     def observable_fn(s):
-% if expl['seeds_opening']:
+% if expl['draws_opening']:
         _trial_ics = _cell_trial_ics(s)
 % endif
         _trial_outs = [_run_trial(s, *_trial) for _trial in zip(${', '.join(array for _, array in expl['trial_inputs'])})]
@@ -430,7 +437,7 @@ ${folded_cells(stream_plan['names'], base_block)}
 % else:
     @jax.jit
     def observable_fn(s):
-% if expl['seeds_opening']:
+% if expl['draws_opening']:
         _trial_ics = _cell_trial_ics(s)
 % endif
 ${map_trials(expl['parallel_mode'], expl['parallel_batch_size'], [array for _, array in expl['trial_inputs']])}\
@@ -506,8 +513,8 @@ ${map_trials(expl['parallel_mode'], expl['parallel_batch_size'], [array for _, a
     def _algo_point_fn(_pt_state):
         # Bunch.copy() rebuilds the containers and shares the leaves, which is what a deepcopy cannot do here: the state carries a PRNG key, and deep-copying one while it is traced asserts, so a deepcopy pins the whole sweep to the sequential path.
         _ps = _pt_state.copy()
-% if expl['seeds_opening']:
-        _ps = _at_cell_seed(_ps)   # the cell's own opening, which the tuning below starts from too
+% if expl['draws_opening']:
+        _ps = _at_cell_draw(_ps)   # the cell's own opening, which the tuning below starts from too
 % endif
 % if expl['seeds_starts']:
         _ps = _apply_parameter_starts(_ps, _ps.dynamics._noise_seed, _start_n, _start_edges)   # the cell's own start, which the tuning below then updates

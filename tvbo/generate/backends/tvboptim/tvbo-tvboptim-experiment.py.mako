@@ -503,10 +503,10 @@ def create_network(
     )
 
 % if sv_distribution_info:
-def _sample_initial_conditions(state, seed=None):
+def _sample_initial_conditions(state, seed=None, draw=None):
     """Sample initial conditions from state variable distributions.
 
-    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that distribution's resolved seed (``distribution.seed`` overriding ``execution.random_seed``) with the variable's index folded in, so variables that share a seed still draw independently, which is the same key construction the trial ensemble uses. *seed* stands in for the run's seed, as a cell of a seed axis passes its own: a distribution without a seed of its own draws under it, one with its own keeps its draw.
+    Each state variable with a ``distribution`` is redrawn per-node from it, keyed by that distribution's resolved seed (``distribution.seed`` overriding ``execution.random_seed``) with the variable's index folded in, so variables that share a seed still draw independently, which is the same key construction the trial ensemble uses. *seed* stands in for the run's seed, as a cell of a seed axis passes its own: a distribution without a seed of its own draws under it, one with its own keeps its draw. *draw* numbers one of many draws under the same seed, as a cell of a sweep that redraws passes its own number: draw ``i`` is the initial state trial ``i`` of an ensemble opens from.
     """
     ic = state.initial_state.dynamics  # (n_states,) broadcast or (n_states, n_nodes)
     # Ensure per-node shape so sampling produces independent values per node
@@ -514,6 +514,8 @@ def _sample_initial_conditions(state, seed=None):
         ic = jnp.broadcast_to(ic[:, None], (ic.shape[0], n_nodes)).copy()
 % for index, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
     _k${index} = jax.random.fold_in(${initial_state_key(_sv_info)}, ${index})
+    if draw is not None:
+        _k${index} = jax.random.fold_in(_k${index}, draw)
     ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % index, '(n_nodes,)')})
 % endfor
     state.initial_state.dynamics = ic

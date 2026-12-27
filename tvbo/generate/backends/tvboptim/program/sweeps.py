@@ -7,8 +7,10 @@ from typing import Any
 
 from tvbo.generate.backends.tvboptim.analyses import analysis_settings, render_adiabatic_signal, settled_rollout_call
 from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel, parse_observable_args, refuse_untimed_parts
+from tvbo.generate.backends.tvboptim.graph import refuse_undrawn_cells
 from tvbo.generate.backends.tvboptim.program.observed import called_modules, output_key
 from tvbo.generate.backends.tvboptim.program.sweep_axes import builder_modules, sweep_axes
+from tvbo.specify.elaboration.exploration import redraws
 from tvbo.specify.elaboration.optimization import layout
 from tvbo.specify.elaboration.shapes import terms_dims
 from tvbo.specify.elaboration.trials import realised_per_trial
@@ -54,10 +56,14 @@ def _sweep(exploration, known) -> dict[str, Any]:
         "objectives": [str(name) for name in exploration.objectives or []],
         "sweep_seeding": str(exploration.sweep_seeding or "independent"),
         "sweep_direction": str(exploration.sweep_direction or "up"),
+        "redrawn": redraws(exploration),
         "adiabatic": None,
         "branch_seed": known.from_experiment_branch,
         "warmstart_analysis": [],
     }
+    if sweep["redrawn"]:
+        drawn = known.sv_distribution_info.keys() - known.node_state_overrides.keys()
+        refuse_undrawn_cells(known.experiment, exploration, drawn=bool(drawn))
     if sweep["strategy"] == "nsga2":
         sweep |= _search(exploration, sweep, known)
     elif sweep["strategy"] == "adiabatic_scan":
