@@ -26,7 +26,7 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
 
     A parameter written ``<path>[<element>]`` pins one element of a per-node parameter (:func:`_pin_element`): the element is the index its ``element:`` declares or a node label, and the other elements keep sweeping.
     """
-    from tvbo.run.cells import ELEMENT_PIN, colliding, explored_axes, pinned_value, slots_written
+    from tvbo.run.cells import ELEMENT_PIN, colliding, explored_axes, pinned_value, refuse_renumbering, slots_written
     from tvbo.specify.elaboration.exploration import pin_scope, run_explorations, runs_each_cell
     from tvbo.specify.sources.bids import declared_model, stem_model
 
@@ -55,6 +55,11 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
     slots = {parameter: set(slots_written(experiment, parameter)) for parameter in {*dict(pins), *(q for _, q, _ in axes)}}
     if why := colliding(pins, axes, slots):
         raise StudyRunError(f"--pin: {why}")
+    reached = {q for q in slots for p, _ in pins if q == p or slots[q] == slots[p] != set()}
+    try:
+        refuse_renumbering(experiment, reached)
+    except ValueError as exc:
+        raise StudyRunError(f"--pin: {exc}") from exc
     for parameter, label in pins:
         if parameter not in on_slots:
             _set_axis_parameter(experiment, parameter, value(parameter, label))

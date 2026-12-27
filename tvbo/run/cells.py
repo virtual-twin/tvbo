@@ -19,6 +19,7 @@ from tvbo.specify.elaboration.exploration import (
     keyed_collection,
     pin_scope,
     record_class,
+    redraws,
     run_explorations,
     runs_each_cell,
     slot_path,
@@ -26,7 +27,7 @@ from tvbo.specify.elaboration.exploration import (
     slot_type,
     takes_numbers,
 )
-from tvbo.specify.records import fields
+from tvbo.specify.records import fields, keyed_items
 
 _SWEEP_SLOTS = (
     "observable",
@@ -379,6 +380,16 @@ def _curated(record, iri) -> bool:
     addressed = invoked_class(record.__name__)
     key = curated_key(str(iri), addressed)
     return key is not None and curated_entry(addressed, key) is not None
+
+
+def refuse_renumbering(experiment, parameters) -> None:
+    """Refuse to hold the *parameters* at a value while the rest of their sweep runs, where one of them is an axis of an exploration of *experiment* that `redraws`: what is left counts its points from its own first one, so it would open from draws that belong to other points of the whole."""
+    declared = keyed_items(getattr(experiment, "explorations", None), "explorations")
+    held = sorted(set(explored_axes([(name, expl) for name, expl in declared if redraws(expl)])).intersection(parameters))
+    if held:
+        raise ValueError(
+            f"axis {', '.join(held)} cannot be held at one value or fanned out as jobs: its exploration draws the initial state of each point by the point's number in the sweep (`sweep_seeding: redrawn`), and each part would count its own points from the first. Split the sweep with `--shard` or `distribute.chunk`, which keep the numbers."
+        )
 
 
 def refuse_run_cell_slots(experiment) -> None:

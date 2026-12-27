@@ -20,7 +20,7 @@ import yaml
 from tvbo.explore.database import stem_entities
 from tvbo.specify.datamodel.pydantic import version as schema_version
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
-from tvbo.specify.records import deep_merge
+from tvbo.specify.records import deep_merge, mappings
 from tvbo.specify.sources.bids import bids_uri, level_path, map_scalars
 from tvbo.specify.sources.csv_arrays import file_slots
 from tvbo.specify.sources.network_io import load_network
@@ -140,19 +140,6 @@ def _copy(source: Path, target: Path) -> Path:
     return target
 
 
-def _mappings(node, path: tuple = ()):
-    """Every `(path, mapping)` of nested data, a list entry under its index."""
-    if isinstance(node, dict):
-        yield path, node
-        children = node.items()
-    elif isinstance(node, list):
-        children = enumerate(node)
-    else:
-        return
-    for key, value in children:
-        yield from _mappings(value, (*path, key))
-
-
 def _parameters(record: dict, name: str) -> dict[tuple, dict]:
     """Each place of `record` that the dotted `name` of a parameter addresses, as `{path: mapping}`, a value that is no mapping as an empty one.
 
@@ -162,7 +149,7 @@ def _parameters(record: dict, name: str) -> dict[tuple, dict]:
     owners = (
         [((owner,), record[owner])]
         if owner in record
-        else [(path, node) for path, node in _mappings(record) if path and (path[-1] == owner or node.get("name") == owner)]
+        else [(path, node) for path, node in mappings(record) if path and (path[-1] == owner or node.get("name") == owner)]
     )
     found = {}
     for path, node in owners:
@@ -313,7 +300,7 @@ def _references(written: list[Path]) -> dict[Path, list[str]]:
             description = json.loads(path.read_text(encoding="utf-8"))
             places = [
                 _json_pointer(place)
-                for place, node in _mappings(description)
+                for place, node in mappings(description)
                 if isinstance(used := node.get("used"), dict) and experiment_id(used.get("experiment")) not in held
             ]
             if places:

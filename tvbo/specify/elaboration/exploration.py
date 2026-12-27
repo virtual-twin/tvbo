@@ -51,6 +51,11 @@ def runs_each_cell(exploration) -> bool:
     return str(getattr(cell, "value", cell) or "") == RUN
 
 
+def redraws(exploration) -> bool:
+    """Whether *exploration* draws the initial state of each of its points anew, by the point's number in the sweep (`sweep_seeding: redrawn`)."""
+    return str(getattr(exploration, "sweep_seeding", None) or "") == "redrawn"
+
+
 def run_explorations(experiment) -> list[tuple[str, Any]]:
     """The explorations of *experiment* whose cells are whole runs, as ``(name, exploration)`` sorted by name."""
     from tvbo.specify.records import keyed_items

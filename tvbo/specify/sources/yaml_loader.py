@@ -43,11 +43,12 @@ import os
 import re
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import yaml
 
-from tvbo.specify.records import deep_merge
+from tvbo.specify.records import deep_merge, mappings
 
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 INCLUDE_TAG = "!include"
@@ -587,10 +588,68 @@ def _expand_pipeline_references(data: Any) -> Any:
     return _walk(data)
 
 
+REFERENCE_SLOTS = ("used", "label_used", "tail_used", "title_used", "labels", "values")
+"""The slots a document writes a ``DataRef`` under, every one the schema declares."""
+
+
+def _is_run_reference(slot: str, value: Any) -> bool:
+    """Whether *value*, written under *slot*, is a reference to an experiment's result. ``labels`` and ``values`` also hold other mappings, such as the labels of a stack's entry (``labels: {experiment: decay}``), so there the mapping has to name an ``output`` too."""
+    if slot not in REFERENCE_SLOTS or not isinstance(value, dict) or not isinstance(value.get("experiment"), (str, int)):
+        return False
+    return slot.endswith("used") or "output" in value
+
+
+def _name_experiments_by_id(data: Any) -> Any:
+    """Write each reference of a study to one of its experiments by that experiment's id, in place, so a result is found under the number its container carries whichever name the recipe uses.
+
+    ``used: {experiment: decay}`` names the experiment labelled ``decay`` as the study's plan matches it (:func:`tvbo.specify.elaboration.references.experiment_owner`), and the document is the one place that holds both the reference and the experiments: a reader of results, or an analysis in a workflow kit, has the reference alone. A reference that already spells the id (``3``, ``exp-3``) stays as written, and so does a number no experiment has, whose result may come from elsewhere, also where a label ends on that number (``fig/3``). Each study under ``studies`` names its own experiments, and is copied first, since a YAML anchor makes two studies share one reference that each reads as its own experiment. A document without ``experiments`` is left as it is.
+
+    Raises:
+        ValueError: A name matches no experiment of the study, several, or one that states no ``id``.
+    """
+    import copy
+
+    if not isinstance(data, dict):
+        return data
+    if isinstance(data.get("studies"), list):
+        data["studies"] = [_name_experiments_by_id(copy.deepcopy(nested)) for nested in data["studies"]]
+    entries = [e for e in data.get("experiments") or [] if isinstance(e, dict)]
+    if not entries:
+        return data
+
+    from tvbo.specify.sources.references import experiment_id
+
+    records = [SimpleNamespace(id=e.get("id"), label=e.get("label")) for e in entries]
+    labels = {str(r.label) for r in records if r.label is not None}
+
+    def _id_of(name):
+        if experiment_id(name) is not None and str(name) not in labels:
+            return name
+        from tvbo.specify.elaboration.references import experiment_owner
+
+        index = experiment_owner(records)(name)
+        if index is None:
+            raise ValueError(
+                f"A `used:` reference reads experiment {name!r}, which the study does not declare; it declares {[f'{r.id} ({r.label})' if r.label else str(r.id) for r in records]}."
+            )
+        own = records[index].id
+        if own is None:
+            raise ValueError(
+                f"A `used:` reference reads experiment {name!r}, which states no `id`, so its result has no fixed number to be found under; give the experiment an `id`."
+            )
+        return name if experiment_id(name) == str(own) else own
+
+    for _, node in mappings({slot: value for slot, value in data.items() if slot != "studies"}):
+        for slot, value in node.items():
+            if _is_run_reference(slot, value):
+                value["experiment"] = _id_of(value["experiment"])
+    return data
+
+
 def _normalize_loaded(data: Any) -> Any:
     """Apply the dict-level TVBO conveniences shared by every load path.
 
-    Slot aliases are folded at construction by the generated datamodel (:mod:`tvbo.specify.datamodel.dialect`), so this handles only what a class cannot: the edge-template ``source_variable``/``target_variable`` snapshot, the legacy state-variable ``boundaries``/``range`` into ``domain`` (+ ``enforce: clamp`` for boundaries), lifts the terse ``distribution: {lo, hi}`` shortcut into ``distribution: {domain: {lo, hi}}``, splits a ``value`` written as one quantity (``3.25 mV``) into the number and unit slots, loads a study's curated-experiment IRI references from the database, and splices the curated observation a pipeline step names by ``iri``. Both the string path (``load``/``loads``) and the dict path (``load_as_dict`` → ``Dynamics.from_file``/``from_db``) route through here so the two cannot diverge. Order matters: the boundaries fold can create a terse ``distribution`` that the following lift then completes, and the experiments are expanded first so the folds reach inside them.
+    Slot aliases are folded at construction by the generated datamodel (:mod:`tvbo.specify.datamodel.dialect`), so this handles only what a class cannot: the edge-template ``source_variable``/``target_variable`` snapshot, the legacy state-variable ``boundaries``/``range`` into ``domain`` (+ ``enforce: clamp`` for boundaries), lifts the terse ``distribution: {lo, hi}`` shortcut into ``distribution: {domain: {lo, hi}}``, splits a ``value`` written as one quantity (``3.25 mV``) into the number and unit slots, loads a study's curated-experiment IRI references from the database, splices the curated observation a pipeline step names by ``iri``, and writes a reference to one of a study's experiments by that experiment's id. Both the string path (``load``/``loads``) and the dict path (``load_as_dict`` → ``Dynamics.from_file``/``from_db``) route through here so the two cannot diverge. Order matters: the boundaries fold can create a terse ``distribution`` that the following lift then completes, and the experiments are expanded first so the folds reach inside them.
     """
     import copy
 
@@ -598,7 +657,7 @@ def _normalize_loaded(data: Any) -> Any:
     data = copy.deepcopy(data)
     data = _expand_curated_experiments(data)
     data = _expand_pipeline_references(data)
-    return _apply_dict_shorthands(data)
+    return _name_experiments_by_id(_apply_dict_shorthands(data))
 
 
 def strip_envelope(data: Any) -> Any:

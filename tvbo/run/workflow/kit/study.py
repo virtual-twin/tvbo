@@ -6,6 +6,7 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+from tvbo.run.analysis.digests import tree_files
 from tvbo.run.requirements import kit_requirements
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import study_id
@@ -229,7 +230,7 @@ class StudyKit:
             "spec_relpath": f"spec/{key}/experiment.yaml",
             "select": None,
             "inputs": [
-                *sorted(str(f.relative_to(out_dir)) for f in place.rglob("*") if f.is_file()),
+                *sorted(str(f.relative_to(out_dir)) for f in tree_files(place)),
                 *([script] if script else []),
             ],
             "scripts_relpath": script,
