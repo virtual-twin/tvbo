@@ -194,17 +194,27 @@ def select_experiments(study: Any, ids: str | None = None) -> list:
 
 
 def experiment_owner(records: list):
-    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``)."""
+    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``). The lookup raises `ValueError` for one that several experiments answer to and that is no experiment's ``id``, since choosing one of them would be a guess."""
     from tvbo.data.dataref import experiment_id
 
-    owners: dict[str, int] = {}
     ids = [{str(getattr(record, "id", ""))} - {""} for record in records]
     ids = [own | {experiment_id(s) for s in own} - {None} for own in ids]
+    owners: dict[str, list[int]] = {}
     for index, record in enumerate(records):
-        owners.update(dict.fromkeys(experiment_ids(record) - ids[index], index))
+        for spelling in experiment_ids(record) - ids[index]:
+            owners.setdefault(spelling, []).append(index)
     for index, own in enumerate(ids):
-        owners.update(dict.fromkeys(own, index))
-    return lambda spelling: owners.get(str(spelling), owners.get(experiment_id(spelling)))
+        owners.update(dict.fromkeys(own, [index]))
+
+    def owner(spelling) -> int | None:
+        found = owners.get(str(spelling)) or owners.get(experiment_id(spelling)) or [None]
+        if len(found) > 1:
+            raise ValueError(
+                f"{str(spelling)!r} names several experiments, {[records[i].id for i in found]}; name the one meant by its id."
+            )
+        return found[0]
+
+    return owner
 
 
 def in_dependency_order(records: list, source_file=None) -> list:
@@ -759,6 +769,7 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
         explored_axes,
         pin_scope,
         pinned_value,
+        refuse_renumbering,
         run_explorations,
         runs_each_cell,
         slots_written,
@@ -789,6 +800,11 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
     slots = {parameter: set(slots_written(experiment, parameter)) for parameter in {*dict(pins), *(q for _, q, _ in axes)}}
     if why := colliding(pins, axes, slots):
         raise StudyRunError(f"--pin: {why}")
+    reached = {q for q in slots for p, _ in pins if q == p or slots[q] == slots[p] != set()}
+    try:
+        refuse_renumbering(experiment, reached)
+    except ValueError as exc:
+        raise StudyRunError(f"--pin: {exc}") from exc
     for parameter, label in pins:
         if parameter not in on_slots:
             _set_axis_parameter(experiment, parameter, value(parameter, label))

@@ -1612,6 +1612,7 @@ def _study_kit(
 
     Fan-out note: an experiment that fans a ``parameters`` axis over the workflow (one ``--pin`` per cell, e.g. a per-cell host observation) is emitted spec-mode ONLY, with NO frozen script. A frozen script bakes the model/coupling/network parameters at a single point and hardcodes the whole grid, so the per-cell ``--pin`` can never reach them — pins collapse the exploration on the experiment OBJECT, which only a spec-mode re-render reads. Skipping the (invalid) frozen script also means a run forcing ``--code-source frozen`` still falls back to spec for these rules. Subject / seed / IC fans keep their frozen script: their per-cell value reaches the frozen run at call time (``--subject``, seed / initial-condition kwargs).
     """
+    from tvbo.data.analysis_io import _tree_files
     from tvbo.utils import deep_merge
 
     study, experiments, study_key = _study_experiments(spec, experiment)
@@ -1675,7 +1676,7 @@ def _study_kit(
             if _whole_run:
                 _refuse_kit_cells(exp, edir / "experiment.yaml", key, plan.cell_networks)
             reads_transform = _spec_reads_transform(edir)
-            inputs = sorted(str(f.relative_to(out_dir)) for f in edir.rglob("*") if f.is_file())
+            inputs = sorted(str(f.relative_to(out_dir)) for f in _tree_files(edir))
             # Freeze the backend script that spec renders ALONGSIDE it, so the SAME kit runs either way: `--code-source frozen` runs `scripts/<key>.<ext>` with no codegen on the node. A render failure is non-fatal — the spec path still works; the rule falls back to it when the script is absent.
             if not _spec_only:
                 scripts_relpath = _freeze_backend_script(
