@@ -633,6 +633,7 @@ def test_an_environment_is_digested_by_the_packages_and_modules_it_provides_alon
         project / ".git" / "HEAD",
         project / "other" / "__init__.py",
         project / "devcmd" / "__pycache__" / "m.pyc",
+        project / "devcmd" / ".DS_Store",
     ]
     for path in clutter:
         path.parent.mkdir(parents=True, exist_ok=True)

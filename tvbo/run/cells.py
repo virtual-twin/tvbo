@@ -45,6 +45,23 @@ def runs_each_cell(exploration) -> bool:
     return str(getattr(cell, "value", cell) or "") == RUN
 
 
+def redraws(exploration) -> bool:
+    """Whether *exploration* draws the initial state of each of its points anew, by the point's number in the sweep (`sweep_seeding: redrawn`)."""
+    return str(getattr(exploration, "sweep_seeding", None) or "") == "redrawn"
+
+
+def refuse_renumbering(experiment, parameters) -> None:
+    """Refuse to hold the *parameters* at a value while the rest of their sweep runs, where one of them is an axis of an exploration of *experiment* that `redraws`: what is left counts its points from its own first one, so it would open from draws that belong to other points of the whole."""
+    from tvbo.utils import keyed_items
+
+    declared = keyed_items(getattr(experiment, "explorations", None), "explorations")
+    held = sorted(set(explored_axes([(name, expl) for name, expl in declared if redraws(expl)])).intersection(parameters))
+    if held:
+        raise ValueError(
+            f"axis {', '.join(held)} cannot be held at one value or fanned out as jobs: its exploration draws the initial state of each point by the point's number in the sweep (`sweep_seeding: redrawn`), and each part would count its own points from the first. Split the sweep with `--shard` or `distribute.chunk`, which keep the numbers."
+        )
+
+
 def run_explorations(experiment) -> list[tuple[str, Any]]:
     """The explorations of *experiment* whose cells are whole runs, as ``(name, exploration)`` sorted by name."""
     from tvbo.utils import keyed_items
