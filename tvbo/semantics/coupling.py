@@ -105,7 +105,7 @@ def bind(model, coupling) -> CouplingBinding:
     """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's. A name the coupling declares as a parameter is that parameter, also where a state of *model* has the same name; the state is then read as ``<state>_j``, ``<state>_i`` or through the placeholders.
 
     Raises:
-        ValueError: A local state *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
+        ValueError: A local state *model* does not declare, an incoming state the pre-expression reads and *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included: every backend would bind it differently or not at all.
     """
     from tvbo.templates.base.utils import parse_list_elements, referenced
 
@@ -124,6 +124,11 @@ def bind(model, coupling) -> CouplingBinding:
     pre = str(coupling.pre_expression.rhs) if coupling.pre_expression else ""
     post = str(coupling.post_expression.rhs) if coupling.post_expression else ""
     parameters = {str(name): p.value for name, p in (coupling.parameters or {}).items()}
+    foreign = [s for s in incoming if s not in states and s not in parameters and referenced([s, f"{s}_j"], pre)]
+    if foreign:
+        raise ValueError(
+            f"coupling `pre_expression` reads {foreign}, which the model does not declare as state variables ({states}); name the model's states in the coupling's `incoming_states`, one for each of {incoming} in that order."
+        )
     read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS and s not in parameters]
     read_source = [s for s in states if f"{s}_j" not in PLACEHOLDERS and referenced([f"{s}_j"], pre)]
     ungathered = [s for s in dict.fromkeys(read_bare + read_source) if s not in gathered]
