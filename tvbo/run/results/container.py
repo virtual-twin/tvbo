@@ -102,8 +102,8 @@ class ResultContainer:
     @cached_property
     def _node_labels(self) -> list[str] | None:
         """The node labels of the network, ``bids:`` placeholders resolved. Resolving can read files, so an output without a node axis never asks for them."""
-        ordered = getattr(self._source, "node_order", None)
-        labels = ordered()[0] if callable(ordered) else None
+        resolved = getattr(self._source, "resolved_node_labels", None)
+        labels = resolved() if callable(resolved) else None
         if labels is None or len(labels) == 0:
             labels = getattr(getattr(self._source, "network", None), "node_labels", None)
         return [str(label) for label in labels] if labels is not None and len(labels) else None

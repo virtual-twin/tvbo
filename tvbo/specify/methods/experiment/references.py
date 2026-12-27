@@ -106,10 +106,10 @@ class References(Referencing):
         }
 
     def node_order(self) -> tuple[list, dict]:
-        """The model network's nodes as :meth:`tvbo.specify.datamodel.Network.node_order` gives them, under the labels a network loaded lazily resolves to (:meth:`_resolve_model_node_labels`), or none without a network."""
+        """The model network's nodes as :meth:`tvbo.specify.datamodel.Network.node_order` gives them, under the labels a network loaded lazily resolves to (:meth:`resolved_node_labels`), or none without a network."""
         if self.network is None:
             return [], {}
-        return self._resolve_model_node_labels(), self.network.region_alias_map()
+        return self.resolved_node_labels(), self.network.region_alias_map()
 
     def reference_datasets(self) -> list:
         """The datasets a ``cohort`` reference of this experiment is looked up in: its own, then those of the study it belongs to."""
