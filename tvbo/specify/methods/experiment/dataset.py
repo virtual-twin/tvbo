@@ -27,7 +27,7 @@ class Dataset:
         """
         net = getattr(self, "network", None)
         nodes = list(getattr(net, "nodes", None) or []) if net is not None else []
-        real_labels = self._resolve_model_node_labels()
+        real_labels = self.resolved_node_labels()
         if not real_labels or len(real_labels) != len(nodes):
             return False
         if [str(getattr(nd, "label", "")) for nd in nodes] == real_labels:
@@ -36,7 +36,7 @@ class Dataset:
             nd.label = lbl
         return True
 
-    def _resolve_model_node_labels(self) -> list:
+    def resolved_node_labels(self) -> list:
         """Real node labels of the model network, hydrated if needed.
 
         A network sourced by a ``bids:`` entity block loads its weights lazily, so at parse time its node labels can be placeholders (``region_<i>``). Label reconciliation needs the true labels, so when the current ones look like placeholders this resolves the ``bids:`` entities against the tvbo database and reads the matched connectome's labels. Returns the existing labels unchanged when they are already real.
@@ -144,7 +144,7 @@ class Dataset:
         if not targets:
             return {}
         root = self._dataset_bids_root()
-        model_labels = self._resolve_model_node_labels()
+        model_labels = self.resolved_node_labels()
         logger = logging.getLogger(__name__)
         resolved: dict = {}
         for name, measure in targets.items():
@@ -246,7 +246,7 @@ class Dataset:
 
         The simulated observation selects this sub-block so it aligns, label for label, with a ``by_label``-reconciled empirical target. Pass *model_labels* to avoid re-resolving them.
         """
-        model_labels = model_labels if model_labels is not None else self._resolve_model_node_labels()
+        model_labels = model_labels if model_labels is not None else self.resolved_node_labels()
         pos = {lbl: i for i, lbl in enumerate(model_labels)}
         return np.array([pos[lbl] for lbl in shared_labels], dtype=int)
 
@@ -260,7 +260,7 @@ class Dataset:
         if not subjects:
             return {}
         root = self._dataset_bids_root()
-        model_labels = self._resolve_model_node_labels()
+        model_labels = self.resolved_node_labels()
         session = getattr(self, "_active_session", None)
         subject = getattr(self, "_active_subject", None) or subjects[0]
         out: dict = {}

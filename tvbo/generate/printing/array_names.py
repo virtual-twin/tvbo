@@ -22,7 +22,6 @@ MODULE_ARRAY_FUNCTIONS = {
         "min",
         "abs",
         "prod",
-        "cumsum",
         # shape / construction / manipulation
         "concatenate",
         "stack",

@@ -106,10 +106,10 @@ class References(Referencing):
         }
 
     def node_order(self) -> tuple[list, dict]:
-        """The model network's nodes as :meth:`tvbo.specify.datamodel.Network.node_order` gives them, under the labels a network loaded lazily resolves to (:meth:`_resolve_model_node_labels`), or none without a network."""
+        """The model network's nodes as :meth:`tvbo.specify.datamodel.Network.node_order` gives them, under the labels a network loaded lazily resolves to (:meth:`resolved_node_labels`), or none without a network."""
         if self.network is None:
             return [], {}
-        return self._resolve_model_node_labels(), self.network.region_alias_map()
+        return self.resolved_node_labels(), self.network.region_alias_map()
 
     def reference_datasets(self) -> list:
         """The datasets a ``cohort`` reference of this experiment is looked up in: its own, then those of the study it belongs to."""
@@ -189,6 +189,16 @@ class References(Referencing):
         }
         traverse_metadata(SimpleNamespace(**own), (datamodel_module().Argument, datamodel_module().Parameter), callback=keep)
         return found
+
+    def restate_references(self, copy) -> None:
+        """Give *copy*, made of this experiment while :meth:`arguments_bound` ran, the references its bound arguments declare, so what is written of it names the source of a value and not the value."""
+        declared = dict(self.bound_arguments())
+
+        def restate(_name, argument, path):
+            if (stated := declared.get(".".join(map(str, path)))) is not None:
+                argument.value, argument.used = stated.value, stated.used
+
+        traverse_metadata(copy, (datamodel_module().Argument, datamodel_module().Parameter), callback=restate)
 
     def staged_arrays(self) -> list:
         """The arrays bound with ``used:`` that the experiment holds while :meth:`arguments_bound` runs (:class:`tvbo.specify.sources.matrix_io.StagedArray`), each once, in name order: the module constants a generated module reads them into."""

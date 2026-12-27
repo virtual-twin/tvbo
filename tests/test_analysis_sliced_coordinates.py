@@ -104,6 +104,9 @@ def test_a_difference_is_labelled_by_the_later_sample_as_xarray_labels_it(bold, 
         ("median(slice_from(bold, 0, n), 1)", ["time"], lambda b: b.isel(time=slice(5, None)).median("node")),
         ("median(slice_from(bold, 0, n), time)", ["node"], lambda b: b.isel(time=slice(5, None)).median("time")),
         ("diff(bold, 1, node)", None, lambda b: b.diff("node")),
+        ("cumsum(bold, time)", None, lambda b: b.cumsum("time").assign_coords(time=b["time"])),
+        ("cumsum(bold, node)", None, lambda b: b.cumsum("node").assign_coords(node=b["node"])),
+        ("cumsum(bold[:, 1])", None, lambda b: b[:, 1].cumsum("time").assign_coords(time=b["time"])),
     ],
 )
 def test_a_reduction_drops_its_axis_and_an_axis_may_be_named(bold, rhs, dims, reference):
@@ -174,6 +177,31 @@ def test_the_correlation_of_the_nodes_is_labelled_by_the_nodes_on_both_axes(bold
     np.testing.assert_allclose(got.values, np.corrcoef(bold.values, rowvar=False), rtol=1e-14)
     for d in ("node_i", "node_j"):
         np.testing.assert_array_equal(got[d].values, bold["node"].values)
+
+
+def test_a_spectrum_is_taken_over_time_wherever_that_axis_stands(bold):
+    spectrum = "welch(x, hann(8), 1.0, 4, 8, 1)"
+    first = render_tvboptim(spectrum, {"x": bold})
+    last = render_tvboptim(spectrum, {"x": bold.transpose("node", "time")})
+    beside = render_tvboptim(spectrum, {"x": bold.expand_dims(variable=["r_E"], axis=0).transpose("variable", "node", "time")})
+    assert first.dims == last.dims == ("frequency", "node")
+    assert beside.dims == ("frequency", "variable", "node")
+    np.testing.assert_allclose(last.values, first.values, rtol=1e-13)
+    np.testing.assert_allclose(beside.values[:, 0], first.values, rtol=1e-13)
+
+
+@pytest.mark.parametrize(
+    ("rhs", "message"),
+    [
+        ("corrcoef(transpose(x))", r"corrcoef\(M\): the operand lies on \['node', 'variable', 'time'\]"),
+        ("matmul(x, transpose(w))", r"matmul\(a, b\): sums over 'node'.*'variable', 'node'.*hold 3 and 2 entries"),
+    ],
+)
+def test_a_matrix_function_names_the_axes_of_an_operand_it_cannot_take(bold, rhs, message):
+    x = bold.expand_dims(variable=["r_E"], axis=1)
+    w = xr.DataArray(np.ones((3, 2)), dims=["node", "mode"])
+    with pytest.raises(ValueError, match=message):
+        render_tvboptim(rhs, {"x": x, "w": w})
 
 
 @pytest.mark.parametrize(
