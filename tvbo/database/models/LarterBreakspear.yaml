@@ -1,6 +1,7 @@
 name: LarterBreakspear
 iri: tvbo:models/LarterBreakspear
 model_type: neural_mass
+time_unit: ms
 parameters:
   C:
     definition: Coupling scaling factor. Strength of excitatory coupling and balance between internal and local/global coupling strength.

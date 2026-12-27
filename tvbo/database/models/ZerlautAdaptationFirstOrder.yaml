@@ -1,6 +1,7 @@
 name: ZerlautAdaptationFirstOrder
 iri: tvbo:models/ZerlautAdaptationFirstOrder
 model_type: mean_field
+time_unit: ms
 parameters:
   C_m:
     definition: membrane capacitance [pF]

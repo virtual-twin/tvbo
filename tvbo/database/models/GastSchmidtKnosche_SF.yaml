@@ -1,6 +1,7 @@
 name: GastSchmidtKnosche_SF
 iri: tvbo:models/GastSchmidtKnosche_SF
 model_type: neural_mass
+time_unit: dimensionless
 parameters:
   Delta:
     definition: Half-width of heterogeneous noise distribution

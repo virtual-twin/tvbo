@@ -1,5 +1,6 @@
 name: StandardMap
 model_type: generic
+time_unit: dimensionless
 references:
 - Chirikov1969
 - Greene1979

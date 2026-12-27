@@ -1,6 +1,7 @@
 name: TsodyksMarkram
 iri: tvbo:models/TsodyksMarkram
 model_type: neural_mass
+time_unit: s
 description: >-
   Tsodyks-Markram mean-field model of short-term synaptic plasticity.
   A three-variable neural mass model with firing rate E, synaptic

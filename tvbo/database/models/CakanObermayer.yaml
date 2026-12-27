@@ -1,6 +1,7 @@
 name: CakanObermayer
 iri: tvbo:Cortical
 model_type: neural_mass
+time_unit: ms
 description: >-
   Adaptive linear-nonlinear (aLN) mean-field model of a network of
   adaptive exponential integrate-and-fire (AdEx) neurons, comprising one

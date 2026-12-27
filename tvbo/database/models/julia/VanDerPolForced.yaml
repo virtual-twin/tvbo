@@ -1,5 +1,6 @@
 name: VanDerPolForced
 model_type: generic
+time_unit: dimensionless
 autonomous: false
 references:
 - vanderpol1926

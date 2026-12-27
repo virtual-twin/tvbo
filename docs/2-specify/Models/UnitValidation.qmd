@@ -19,7 +19,7 @@ Physical quantities appear throughout simulations:
 |-----------|----------------------|
 | **Network** | distances (`distance_unit`), delays (`time_unit`), conduction speed |
 | **Integrator** | step size, duration, transient time — all in `time_unit` |
-| **Dynamics** | time constants, frequencies (per-`Parameter` `unit`) |
+| **Dynamics** | time constants, frequencies (per-`Parameter` `unit`), the time in its equations (`time_unit`, `dimensionless` where time is a pure number) |
 | **Monitors** | sampling period, frequencies |
 
 This notebook demonstrates unit handling, starting with Networks.
