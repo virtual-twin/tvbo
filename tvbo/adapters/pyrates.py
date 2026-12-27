@@ -477,8 +477,14 @@ class PyRatesAdapter(BaseAdapter):
         explorations = getattr(exp, "explorations", None) or {}
         integration = getattr(exp, "integration", None)
 
+        from tvbo.run.cells import redraws
+
         results = {}
         for expl_name, expl in explorations.items():
+            if redraws(expl):
+                raise NotImplementedError(
+                    f"Exploration '{expl_name}' draws the initial state of every point anew (`sweep_seeding: redrawn`), and the pyrates backend opens every point from the declared initial values. Run the exploration on tvboptim."
+                )
             param_grid, param_map, axes = self._build_param_grid_and_axes(expl)
             if not param_grid:
                 continue
