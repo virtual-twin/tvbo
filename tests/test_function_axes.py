@@ -154,6 +154,18 @@ ANALYSES = """  sync:
 """
 
 
+ANALYTIC = """  covariance:
+    source: [x]
+    analysis: {type: covariance, parameters: {sigma: {value: 0.1}, return: {value: correlation}}}
+  spectrum:
+    source: [x]
+    analysis: {type: psd, parameters: {n_freq: {value: 5}}}
+  growth:
+    source: [x]
+    analysis: {type: stability}
+"""
+
+
 READINGS = """  sync_x:
     source: [x]
     pipeline:
@@ -327,6 +339,31 @@ def test_an_observation_is_followed_through_the_functions_it_calls():
     assert dims["lyap_xi"] == ("node",)
     assert dims["grad_k"] == ("node",)
     assert {"spread", "grad_g"}.isdisjoint(dims)
+
+
+@pytest.mark.backend_tvboptim
+def test_an_analysis_lies_on_the_axes_of_its_type_and_not_of_the_states_it_reads(tmp_path, caplog):
+    """A covariance pairs the nodes, a spectrum has one row per frequency and a stability value is one number, in the run and in each cell of a sweep, with the nodes labelled and no `dims:` declared."""
+    from tvbo import SimulationExperiment
+
+    xr = pytest.importorskip("xarray")
+    spec = SPEC.format(fcd_dims="", extra=ANALYTIC).replace(", heterogeneous: true", "")
+    sweep = "explorations: {couplings: {record: [covariance, spectrum, growth], space: {LinearCoupling.G: {explored_values: [0.0, 0.1]}}}}"
+    with caplog.at_level(logging.WARNING, logger="tvbo.run.results.container"):
+        paths = SimulationExperiment.from_string(spec + sweep).run("tvboptim", quiet=True).save(str(tmp_path))
+    assert "placeholder axes" not in caplog.text
+    with xr.open_dataset(next(p for p in paths if p.endswith(".h5")), engine="h5netcdf") as ds:
+        for prefix, over in (("observation__", ()), ("", ("LinearCoupling.G",))):
+            assert ds[f"{prefix}growth"].dims == over
+            assert ds[f"{prefix}covariance"].dims == (*over, *EDGE_DIMS)
+            assert ds[f"{prefix}spectrum"].dims == (*over, "frequency", "node")
+        assert list(ds["node_j"].values) == list(ds["node"].values) == ["A", "B", "C"]
+
+
+def test_an_analysis_whose_axes_nothing_states_has_none():
+    """A gradient over two parameters is not on the axes of the state it names as its source."""
+    both = "  both:\n    source: [x]\n    analysis: {type: gradient, target: spread, wrt: [k, LinearCoupling.G]}\n"
+    assert "both" not in _observation_dims(extra=ANALYSES + both)
 
 
 def test_a_pipeline_argument_carries_the_axes_of_what_it_binds():

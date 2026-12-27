@@ -593,6 +593,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
                 self._refuse_per_subject_reads_on_device(results_root)
             result = experiment.run(self, backend, rendered_code, results_root, initial_conditions, **kwargs)
             require_observations(self, result, backend)
+        self.restate_references(result.source)
         return result
 
     def _backend(self, format=None) -> str:

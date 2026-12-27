@@ -28,6 +28,7 @@ AXIS_ARGUMENTS: dict[str, int] = {
     "nanmean": 1,
     "nanmedian": 1,
     "sort": 1,
+    "cumsum": 1,
     "argmax": 1,
     "argmin": 1,
     "squeeze": 1,
@@ -107,6 +108,11 @@ def resolve_axis(axis, operand_dims: Dims | None, signature: str, name: str = "a
 def axis_named(axis, operand_dims: Dims | None) -> int | None:
     """The position among *operand_dims* of the axis the symbol *axis* names, else ``None``."""
     return operand_dims.index(str(axis)) if isinstance(axis, sp.Symbol) and str(axis) in (operand_dims or ()) else None
+
+
+def time_position(dims: Dims | None) -> int:
+    """Where the axis a spectrum is taken along stands among an operand's *dims*: the one named ``time``, or the leading one where none is or they are unknown."""
+    return dims.index("time") if dims and "time" in dims else 0
 
 
 def literal_at(node) -> int | None:
