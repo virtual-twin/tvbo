@@ -65,6 +65,9 @@ class Wendling(AbstractDynamics):
         r = params.r
         v0 = params.v0
 
+        def Sigm(v):
+            return 2 * e0 / (1 + jnp.exp(r * (v0 - v)))
+
         C1 = C
         C2 = 0.8 * C
         C3 = 0.25 * C
@@ -87,9 +90,6 @@ class Wendling(AbstractDynamics):
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
-
-        def Sigm(v):
-            return 2 * e0 / (1 + jnp.exp(r * (v0 - v)))
 
         lfp = y1 - y2 - y3
 

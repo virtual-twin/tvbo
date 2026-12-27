@@ -684,8 +684,11 @@ def _definitions(model) -> dict:
 def _stand_in(application):
     """A concrete expression for a call SymPy cannot evaluate, the same for the same call on either side.
 
-    `abs` is the one such head with a meaning of its own: the parser keeps it as an array function, and it states the absolute value.
+    `abs` and `where` have a meaning of their own: the parser keeps them as array functions, and they state the absolute value and the choice between two values.
     """
+    if application.func.__name__ == "where":
+        condition, value, other = application.args
+        return sp.Piecewise((value, condition), (other, True))
     if application.func.__name__ == "abs":
         return sp.Abs(*application.args)
     seed = sum(ord(character) for character in application.func.__name__)

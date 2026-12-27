@@ -62,6 +62,9 @@ class CanonicalMicrocircuit(AbstractDynamics):
         T4 = params.T4
         U = params.U
 
+        def Sigm(v):
+            return 1 / (1 + jnp.exp((-R) * v)) - 1 / 2
+
         x1 = state[0]
         x2 = state[1]
         x3 = state[2]
@@ -74,9 +77,6 @@ class CanonicalMicrocircuit(AbstractDynamics):
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
-
-        def Sigm(v):
-            return 1 / (1 + jnp.exp((-R) * v)) - 1 / 2
 
         dx1_dt = x2
         dx2_dt = (
