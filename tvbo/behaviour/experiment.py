@@ -1493,6 +1493,16 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         traverse_metadata(SimpleNamespace(**own), (_dm().Argument, _dm().Parameter), callback=keep)
         return found
 
+    def restate_references(self, copy) -> None:
+        """Give *copy*, made of this experiment while :meth:`arguments_bound` ran, the references its bound arguments declare, so what is written of it names the source of a value and not the value."""
+        declared = dict(self.bound_arguments())
+
+        def restate(_name, argument, path):
+            if (stated := declared.get(".".join(map(str, path)))) is not None:
+                argument.value, argument.used = stated.value, stated.used
+
+        traverse_metadata(copy, (_dm().Argument, _dm().Parameter), callback=restate)
+
     def staged_arrays(self) -> list:
         """The arrays bound with ``used:`` that the experiment holds while :meth:`arguments_bound` runs (:class:`tvbo.data.matrix_io.StagedArray`), each once, in name order: the module constants a generated module reads them into."""
         from tvbo.data.matrix_io import StagedArray
@@ -1708,6 +1718,7 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         ):
             result = self._run_backend(format, initial_conditions, results_root, rendered_code, **kwargs)
             require_observations(self, result, self._backend(format))
+        self.restate_references(result.source)
         return result
 
     def _backend(self, format=None) -> str:

@@ -1,0 +1,1 @@
+- A curated coupling that names the states it reads, `SigmoidalJansenRit` over `y1` and `y2`, reads the ones a record transmits, `incoming_states: [v1, v2]`, each in its place. A model without those states is refused by name instead of generating code that reads an undefined one.

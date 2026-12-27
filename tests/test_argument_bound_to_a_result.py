@@ -188,6 +188,17 @@ def test_a_run_reads_the_value_under_its_results_root(tmp_path, observation_valu
     np.testing.assert_array_equal(observation_values(observed.target_read), [0.0, 0.0])
 
 
+def test_a_saved_run_states_the_references_it_read_and_not_their_values(tmp_path):
+    """The re-run recipe beside a result names the source of every bound argument, a number's as an array's, and loads to the arguments declared."""
+    experiment = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND)))
+    result = experiment.run("tvboptim", quiet=True)
+    assert [path for path, _ in result.source.bound_arguments()] == [path for path, _ in experiment.bound_arguments()]
+    result.save(str(tmp_path / "saved"))
+    recipe = next(path for path in (tmp_path / "saved").glob("*_result.yaml")).read_text()
+    assert "observation__l_s" in recipe and "selected_target" in recipe and "selected_shift" in recipe
+    assert repr(L_S) not in recipe
+
+
 def test_the_source_is_a_dependency_of_the_experiment(tmp_path):
     """The experiment and the analysis an argument reads order the run and travel with a kit."""
     experiment = _experiment(_study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND)))
