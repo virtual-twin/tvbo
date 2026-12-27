@@ -284,6 +284,7 @@ parameters:
       step: 0.1
       log_scale: false
     description: Epileptogenicity parameter
+time_unit: ms
 description: "Epileptor Resting-State (ERS) is an extension of the phenomenological\
   \ neural mass model of Epileptor5D, tuned to express regionally specific physiological\
   \ oscillations in addition to the epileptiform discharges (Courtiol et al., 2020).\

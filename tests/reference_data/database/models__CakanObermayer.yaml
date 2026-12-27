@@ -262,6 +262,7 @@ parameters:
       hi: 10.0
       step: 0.01
       log_scale: false
+time_unit: ms
 description: 'Adaptive linear-nonlinear (aLN) mean-field model of a network of adaptive
   exponential integrate-and-fire (AdEx) neurons, comprising one excitatory (E) and
   one inhibitory (I) population. Originally developed by Augustin, Ladenbauer, Liebe

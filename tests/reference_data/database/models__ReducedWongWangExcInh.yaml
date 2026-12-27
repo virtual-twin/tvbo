@@ -270,6 +270,7 @@ parameters:
     description: Excitatory population recurrence weight
     grounding:
     - GO:0060079
+time_unit: ms
 description: Reduced WongWang Exc-Inh (RWW_EI) is a biologically-inspired two-dimensional
   (i.e., two state-variables ('S_E','S_I')) neural mass model describing the dynamics
   of a cortical area consisting of local networks of excitatory (AMPA) and inhibitory

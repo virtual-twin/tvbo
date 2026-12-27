@@ -427,6 +427,7 @@ parameters:
     description: Time constant for K relaxation time (ms)
     grounding:
     - GO:0005267
+time_unit: ms
 description: "The Larter-Breakspear is an extension (Breakspear et al., 2003a, 2003b)\
   \ of the biophysical-inspired neural mass model of a cortical column (or area) from\
   \ Larter et al. (1999), initially developed to simulate firing rate activity from\

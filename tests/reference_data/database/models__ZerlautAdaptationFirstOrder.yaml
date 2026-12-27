@@ -509,6 +509,7 @@ parameters:
       step: 1.0
       log_scale: false
     description: weight noise
+time_unit: ms
 description: ''
 references:
 - Zerlaut2018

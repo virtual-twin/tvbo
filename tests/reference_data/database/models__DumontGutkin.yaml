@@ -195,6 +195,7 @@ parameters:
     description: Synaptic time constant
     grounding:
     - GO:0099536
+time_unit: ms
 description: ''
 references:
 - Dumont2019

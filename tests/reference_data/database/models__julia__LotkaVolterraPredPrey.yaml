@@ -16,6 +16,7 @@ parameters:
     name: gamma
     value: 3.0
     description: Predator mortality rate γ.
+time_unit: dimensionless
 description: 'The famous Lotka-Volterra model is a simple ecological model describing
   the interaction
 

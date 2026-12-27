@@ -93,6 +93,7 @@ parameters:
       log_scale: false
     grounding:
     - GO:0060079
+time_unit: dimensionless
 description: Reduced set of FitzHugh-Nagumo oscillators (Stefanescu & Jirsa 2008).
   A low-dimensional description of globally coupled heterogeneous excitatory and inhibitory
   FitzHugh-Nagumo populations. The reduction projects an infinite population onto
