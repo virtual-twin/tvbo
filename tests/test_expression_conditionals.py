@@ -38,6 +38,8 @@ CHOICES = {
     "where(v > 0, 2v, 0)": np.where(V > 0, 2 * V, 0),
     "where(2v, 1, 0)": np.where(2 * V, 1, 0),
     "v +  # the first\n    w": V + W,
+    "v / (w * (v > 0))": np.array([-np.inf, np.inf, np.nan, np.inf, 1.0, -1.0]),
+    "v / where(w > 0, w, 0)": np.array([-2.0, -np.inf, 0.0, np.inf, 1.0, np.inf]),
 }
 
 
