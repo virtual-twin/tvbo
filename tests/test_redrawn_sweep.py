@@ -109,7 +109,7 @@ def test_a_shard_draws_what_the_whole_sweep_draws_at_its_points(shard):
 
 
 def test_jobs_fanned_over_an_axis_are_refused_where_shards_are_not():
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     def planned(**distribute):
         experiment = SimulationExperiment.from_string(_spec(REDRAWN + AXES))
@@ -127,7 +127,8 @@ def test_jobs_fanned_over_an_axis_are_refused_where_shards_are_not():
 
 
 def test_a_pin_on_an_axis_of_the_sweep_is_refused():
-    from tvbo.run.study import StudyRunError, apply_axis_pins
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.pins import apply_axis_pins
 
     with pytest.raises(StudyRunError, match="Decay.k.*redrawn"):
         apply_axis_pins(SimulationExperiment.from_string(_spec(REDRAWN + AXES)), [("Decay.k", 0.1)])
@@ -142,13 +143,13 @@ def test_a_pin_on_an_axis_of_the_sweep_is_refused():
 )
 def test_a_sweep_with_nothing_to_redraw_is_refused(sweep, x, said):
     with pytest.raises(ValueError, match=f"redrawn.*{said}"):
-        SimulationExperiment.from_string(_spec(sweep, x=x)).render_code("tvboptim")
+        SimulationExperiment.from_string(_spec(sweep, x=x)).render("tvboptim")
 
 
 def test_a_sweep_that_opens_from_another_experiments_state_is_refused():
     spec = _spec(REDRAWN + AXES) + "initial_state: {method: from_experiment, source_experiment: 2}\n"
     with pytest.raises(ValueError, match="redrawn.*from_experiment"):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_pyrates_refuses_to_redraw():

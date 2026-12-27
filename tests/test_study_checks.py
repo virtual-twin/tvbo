@@ -301,9 +301,10 @@ def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
 
 def test_a_transform_of_the_figures_modules_is_registered_before_an_argument_is_read(toy, monkeypatch):
     """An argument whose `used:` names a transform that a figure's `code_modules` module registers passes, as its run does, which imports those modules first."""
-    from tvbo.report.figures import registry
+    from tvbo.specify.sources.array_transforms import TRANSFORMS
 
-    monkeypatch.setattr(registry, "TRANSFORMS", dict(registry.TRANSFORMS))
+    monkeypatch.setitem(TRANSFORMS, "doubled", None)
+    del TRANSFORMS["doubled"]
     (toy / "code").mkdir()
     (toy / "code" / "toy2000_doubling.py").write_text(
         "from tvbo.report.figures import register_transform\n\nregister_transform('doubled')(lambda da: 2 * da)\n"
