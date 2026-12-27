@@ -40,7 +40,7 @@ from tvbo.codegen.dims import (
     expression_dims,
     text_arguments,
 )
-from tvbo.codegen.templater import canonical_observation_ref, model_names
+from tvbo.codegen.templater import canonical_observation_ref, is_derived, model_names
 from tvbo.export.registry import StartKind
 from tvbo.parse.expression import parse_eq, states_an_expression
 from tvbo.parse.text import mathematical_values, sympify
@@ -1073,6 +1073,27 @@ def bypasses_grid(experiment, exploration) -> bool:
         restarts_over_a_branch(experiment)
         or str(get_attr(exploration, "strategy", None) or "grid") != "grid"
         or str(get_attr(exploration, "sweep_seeding", None) or "") == "from_previous"
+    )
+
+
+def refuse_undrawn_cells(experiment, exploration, drawn: bool) -> None:
+    """Refuse an *exploration* of *experiment* that declares ``sweep_seeding: redrawn`` where no cell would open from a draw of its own.
+
+    That is a sweep without axes, whose trials draw their own already, one whose body never reaches the grid binding (`bypasses_grid`), an experiment whose `initial_state` starts every cell from a state reached before, and one no initial state of which is left to a draw, which *drawn* says.
+    """
+    method = str(get_attr(get_attr(experiment, "initial_state", None), "method", None) or "")
+    if not get_attr(exploration, "space", None):
+        reason = "it sweeps no axis, and the trials of an ensemble draw their own initial states already"
+    elif bypasses_grid(experiment, exploration):
+        reason = "its strategy or initial state runs a body that opens no cell from a draw"
+    elif method in ("from_working_point", "from_experiment"):
+        reason = f"`initial_state: {{method: {method}}}` starts every cell from the one state reached before the sweep"
+    elif not drawn:
+        reason = "no state variable declares a `distribution` its initial state is drawn from, or the nodes' own `state` replaces every draw"
+    else:
+        return
+    raise ValueError(
+        f"exploration {get_attr(exploration, 'name', None)!r}: `sweep_seeding: redrawn` draws the initial state of every cell anew, but {reason}."
     )
 
 
@@ -2621,9 +2642,9 @@ def _transformed_after_pipeline(obs: Any) -> bool:
 
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
-    """Whether *obs* sources model variables only: no other observation and no dotted reference."""
-    sources = _source_names(obs)
-    return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
+    """Whether *obs* sources model variables only: no other observation and no dotted reference. One named after the variable it records sources that variable, as in :func:`tvbo.codegen.templater.source_observations`."""
+    sources, others = _source_names(obs), set(obs_by_name) - {get_attr(obs, "name")}
+    return bool(sources) and not any(s in others or "." in s for s in sources)
 
 
 def _input_axes(inputs: list) -> tuple | None:
@@ -3728,7 +3749,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
         srcs = _source_names(o)
-        if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
+        if is_derived(o, experiment) or (srcs and all(s.startswith(("network.", "dataset.")) for s in srcs)):
             continue
         streaming[str(n)] = r
     if not streaming:
