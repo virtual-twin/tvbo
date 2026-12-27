@@ -24,7 +24,7 @@ import tokenize
 import types
 
 import sympy
-from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, sqrt, true
+from sympy import Function, IndexedBase, Piecewise, Product, Sum, Symbol, oo, sqrt, true, zoo
 from sympy.core.basic import Basic
 from sympy.core.function import UndefinedFunction
 from sympy.logic.boolalg import Boolean
@@ -411,6 +411,13 @@ def _is_truth(node) -> bool:
     return isinstance(node, ast.Compare) or getattr(getattr(node, "func", None), "id", None) in _TRUTHS
 
 
+def _divided_as_floats(expression):
+    """*expression* with ``oo`` for each ``zoo`` inside a ``Piecewise``: SymPy divides by a choice branch by branch, and a branch of zero gives infinity in floating point, whose sign is that of the factors outside the choice."""
+    return expression.replace(
+        lambda part: isinstance(part, Piecewise) and part.has(zoo), lambda part: part.xreplace({zoo: oo})
+    )
+
+
 def _acts_on_whole(name) -> bool:
     """Whether the function *name* reads its operand as a whole, a reduction or a matrix product, and not entry by entry."""
     from tvbo.codegen.dims import _ELEMENTWISE
@@ -612,6 +619,19 @@ def called_names(expression: str) -> set[str]:
     return {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
 
+def _index_names(expression: str) -> set[str]:
+    """The names the sums, products and means of *expression* run over, ``I`` in ``Sum(x[I], (I, 0, 2))``, each an index there and not the number it may name elsewhere; none for text that is not Python syntax."""
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return set()
+    reductions = (
+        n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) in ("Sum", "Product", "Mean")
+    )
+    limits = (limit.elts[0] for node in reductions for limit in node.args[1:] if isinstance(limit, ast.Tuple) and limit.elts)
+    return {index.id for index in limits if isinstance(index, ast.Name)}
+
+
 def parse_eq(
     equation: Equation,
     parameters=None,
@@ -621,7 +641,7 @@ def parse_eq(
 
     Extends parsing with the ability to pass parameters, functions, symbols, and arbitrary SymPy objects commonly used in nonlinear systems dynamics.
 
-    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Index variables are picked out of `Sum` and `Product` limits and bound as plain `Symbol`s where they are not already defined.
+    A user-defined parameter always overrides a SymPy built-in of the same name, so a model free to call something `gamma` or `beta` gets its own symbol rather than the special function. A Python keyword is no name, so an expression reading one as a name, `lambda` included, is refused by that name (:func:`_refuse_keyword_names`). A name given both as a parameter and as a function is the function where the expression calls it (:func:`called_names`) and the parameter where it only reads it, so a function's argument named like another function of its scope is the value it is passed. Indexed variables are detected in the source text and bound as `IndexedBase`, which likewise overrides any `Symbol` of that name — `x[i]` cannot be parsed against a plain `Symbol`. Every other name the expression reads is a plain `Symbol`, except that `pi`, `E`, `I`, `oo` and `nan` are the numbers they name (:data:`_MATHEMATICAL_CONSTANTS`) unless the caller declares a quantity of that name or a `Sum`, `Product` or `Mean` runs over it (:func:`_index_names`).
 
     Parameters
     ----------
@@ -737,7 +757,7 @@ def parse_eq(
     calls = called_names(expression)
     local_dict.update({n: v for n, v in displaced.items() if local_dict[n] is named[n] and n not in calls})
 
-    for name in _quantity_names(expression):
+    for name in _quantity_names(expression) | _index_names(expression):
         only_read = name in ARRAY_FUNCTIONS and name not in calls and isinstance(local_dict[name], type)
         if only_read or name not in local_dict:
             local_dict[name] = Symbol(name)
@@ -748,13 +768,6 @@ def parse_eq(
         # Override even if already defined - indexed access requires IndexedBase
         local_dict[var_name] = IndexedBase(var_name)
 
-    limit_pattern = re.compile(r"\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*,\s*[^,]+\s*,\s*[^)]+\)")
-    for match in limit_pattern.finditer(expression):
-        idx_name = match.group(1)
-        # Create as Symbol if not already defined
-        if idx_name not in local_dict:
-            local_dict[idx_name] = Symbol(idx_name)
-
     # Build transformations pipeline
     extra_transformations = tuple(kwargs.pop("extra_transformations", ()))
     transformations = kwargs.pop(
@@ -763,9 +776,10 @@ def parse_eq(
     )
 
     # Remaining kwargs forwarded to parse_expr (e.g., evaluate=False, global_dict=...)
-    return parse_expr(
+    parsed = parse_expr(
         expression,
         local_dict=local_dict,
         transformations=transformations,
         **kwargs,
     )
+    return _divided_as_floats(parsed) if isinstance(parsed, Basic) else parsed
