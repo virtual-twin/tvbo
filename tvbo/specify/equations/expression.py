@@ -281,13 +281,6 @@ def parse_eq(
         # Override even if already defined - indexed access requires IndexedBase
         local_dict[var_name] = IndexedBase(var_name)
 
-    limit_pattern = re.compile(r"\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*,\s*[^,]+\s*,\s*[^)]+\)")
-    for match in limit_pattern.finditer(expression):
-        idx_name = match.group(1)
-        # Create as Symbol if not already defined
-        if idx_name not in local_dict:
-            local_dict[idx_name] = Symbol(idx_name)
-
     # Build transformations pipeline
     extra_transformations = tuple(kwargs.pop("extra_transformations", ()))
     transformations = kwargs.pop(
