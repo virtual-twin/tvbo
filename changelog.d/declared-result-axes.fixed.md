@@ -7,3 +7,4 @@
 - An observation or a model variable a sweep records (`record: [name]`) has the sampling times and variable names it has in a plain run; it had neither.
 - The explorations that run beside a continuation are plain runs at each cell's values, with the experiment's network and its nodes' initial states, where they integrated one isolated node.
 - `edge_data` of a NetworkDynamics.jl run holds `(time, edge)` arrays with the sampling times of the run; it held one sample more, the state the run opens on. `vertex_data`, which was always empty, is gone.
+- A covariance, spectrum, stability or Fisher analysis (`analysis: {type: …}`) lies on the axes of its type, `(node_i, node_j)` for a covariance and `(frequency, node)` for a spectrum, with no `dims:` declared. It took the axes of the states it reads, so an experiment that names a covariance's states stopped with "declares 3 axis/axes".
