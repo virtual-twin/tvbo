@@ -4603,13 +4603,13 @@ classes:
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from connected (source) nodes. Auto-populated from state_variables with coupling_variable=true when omitted. Used by name in pre_expression.
+                    References to state variables from connected (source) nodes. When omitted, the state variables with coupling_variable=true, or the ones pre_expression names (``X_j`` or ``X``) where these are others, which gives a warning. Used by name in pre_expression.
             local_states:
                 range: StateVariable
                 inlined: false
                 multivalued: true
                 description: >-
-                    References to state variables from the local (target) node. Used by name in pre_expression.
+                    References to state variables from the local (target) node. When omitted, the ones an expression names (``X_i``), and the incoming states for the placeholder ``x_i``. Used by name in pre_expression.
             delayed:
                 range: boolean
                 ifabsent: "true"
