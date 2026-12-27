@@ -12,7 +12,6 @@ from typer.testing import CliRunner
 
 from tvbo.classes.experiment import SimulationExperiment
 from tvbo.cli import app
-from tvbo.cli.workflow import _render_template
 from tvbo.run import study as _study_run
 from tvbo.run import workflow as _workflow
 
@@ -32,6 +31,7 @@ def test_a_plan_reads_from_its_own_results_tree_unless_an_emitter_states_another
     [
         ("slurm", "run.sbatch", ['RESULTS_ROOT="${TVBO_RESULTS_ROOT:-' + KIT_ROOT + '}"', '--results-root "${RESULTS_ROOT}"']),
         ("snakemake", "Snakefile", [f'"--results-root {KIT_ROOT} "']),
+        ("nextflow", "main.nf", ['    cd "${projectDir}"\n', f"--results-root {KIT_ROOT} \\\\\n"]),
     ],
 )
 def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, artefact, passed):
@@ -42,22 +42,6 @@ def test_a_kits_launcher_passes_the_kits_results_tree(tmp_path: Path, engine, ar
     text = (out / artefact).read_text()
     for line in passed:
         assert line in text
-
-
-@pytest.mark.parametrize(
-    ("root", "passed"),
-    [
-        ("", '--results-root "${projectDir}"/' + KIT_ROOT),
-        ("/study/derivatives/tvbo", "--results-root /study/derivatives/tvbo"),
-    ],
-)
-def test_a_nextflow_task_reads_relative_to_the_pipeline_and_not_to_its_work_directory(root, passed):
-    """A task runs in a work directory of its own, so a kit-relative root is spelled from ``projectDir``; an absolute one is passed as it is."""
-    exp = SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization")
-    planned = _workflow.plan(study_key="s", experiment=exp, backend="jax", engine="nextflow")
-    planned.reference_root = root or planned.reference_root
-    nf = _render_template("nextflow/main.nf.mako", plan=planned, block={}, script_relpath=None)
-    assert passed + " \\\\\n" in nf
 
 
 @pytest.mark.parametrize(

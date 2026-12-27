@@ -1,0 +1,1 @@
+- An observation declared `reduce: streaming` that carries the name of the state variable it records is reduced while the run integrates. It was taken for an observation reading itself, so the run and every cell of a sweep kept the whole trajectory: 47.6 GB a cell for a 1900 s run at 0.1 ms.

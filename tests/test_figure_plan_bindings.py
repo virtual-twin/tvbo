@@ -32,7 +32,7 @@ def test_a_run_read_only_in_a_grid_cell_or_an_inset_is_an_input_of_the_figures_r
     """The rule's inputs were empty, so the figure did not wait for experiment 3 (G211)."""
     figure = P.Figure(name="fig", layout="a", panels={"a": P.Panel(panel_key="a", **panel)})
     (context,) = fw.figure_contexts([figure], base_dir=tmp_path, exp_plans=[PLAN])
-    assert context["inputs"] == [{"value": "rules.exp_3.output", "raw": True}]
+    assert context["inputs"] == [{"value": "rules.exp_3.output", "raw": True, "after": "exp_3"}]
 
 
 def test_the_mesh_a_grid_template_gives_every_cell_is_an_input_of_the_figures_rule(tmp_path):

@@ -10,7 +10,6 @@ from __future__ import annotations
 import difflib
 import functools
 import logging
-import os
 import re
 import shlex
 from collections.abc import Iterable, Sequence
@@ -194,17 +193,27 @@ def select_experiments(study: Any, ids: str | None = None) -> list:
 
 
 def experiment_owner(records: list):
-    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``)."""
+    """A lookup from an identifier an experiment of *records* answers to (:func:`experiment_ids`) to its position, ``None`` for one none of them answers to. An experiment's own ``id`` wins over another's ``key``, ``name`` or ``label`` spelling the same, and an identifier no experiment spells exactly is read as the bare id it spells (``exp-3`` as ``3``). The lookup raises `ValueError` for one that several experiments answer to and that is no experiment's ``id``, since choosing one of them would be a guess."""
     from tvbo.data.dataref import experiment_id
 
-    owners: dict[str, int] = {}
     ids = [{str(getattr(record, "id", ""))} - {""} for record in records]
     ids = [own | {experiment_id(s) for s in own} - {None} for own in ids]
+    owners: dict[str, list[int]] = {}
     for index, record in enumerate(records):
-        owners.update(dict.fromkeys(experiment_ids(record) - ids[index], index))
+        for spelling in experiment_ids(record) - ids[index]:
+            owners.setdefault(spelling, []).append(index)
     for index, own in enumerate(ids):
-        owners.update(dict.fromkeys(own, index))
-    return lambda spelling: owners.get(str(spelling), owners.get(experiment_id(spelling)))
+        owners.update(dict.fromkeys(own, [index]))
+
+    def owner(spelling) -> int | None:
+        found = owners.get(str(spelling)) or owners.get(experiment_id(spelling)) or [None]
+        if len(found) > 1:
+            raise ValueError(
+                f"{str(spelling)!r} names several experiments, {[records[i].id for i in found]}; name the one meant by its id."
+            )
+        return found[0]
+
+    return owner
 
 
 def in_dependency_order(records: list, source_file=None) -> list:
@@ -297,13 +306,12 @@ def _spec_kit(spec: str) -> Path | None:
 def provenance_root(spec: str, out_dir: Path | None, *, base: Path | None = None) -> Path:
     """The root a recorded ``used:`` edge names its containers relative to.
 
-    The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), the one its files were staged from where a job runs a copy of them (:data:`tvbo.data.provenance.KIT_ROOT`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
+    The kit a spec of a workflow kit is in (:func:`tvbo.data.provenance.kit_of`), so a kit moved with its results still names its files. Else the STUDY the spec belongs to, even when ``-o`` sends the data elsewhere: both ends of an edge have to spell a container identically, and the study is the frame the reader resolves them in. A spec that is in no study — a curated experiment run straight out of the installed database — has no such root, so the results themselves are the frame: *out_dir* when the results were redirected, else *base*, the root the run writes into, which defaults to the spec's own directory. *out_dir* is ``-o`` as the caller gave it, not the directory it resolves to: the question is whether the results were redirected, and a resolved default answers that yes every time.
     """
-    from tvbo.data.provenance import KIT_ROOT
     from tvbo.utils.study_layout import study_root
 
     if (kit := _spec_kit(spec)) is not None:
-        return Path(os.environ.get(KIT_ROOT) or kit).resolve()
+        return kit
     own = spec_base(spec)
     try:
         return study_root(own)
@@ -1473,7 +1481,7 @@ def run_named_analyses(
     """Run only the named ``analyses:`` (comma-separated *wanted*), plus whatever they read, in dependency order.
 
     The counterpart to ``--experiment`` on the derivation side. It exists because an analysis container is content-addressed on its INPUTS: editing the callable that produces it changes nothing a cache can see, so the only way to refresh one is to ask for it by name.
-    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run that reads from a *reads* apart from where it writes or runs one pinned cell, whose directory holds neither everything the targets read nor the whole sweep.
+    Its own upstream analyses are pulled in — a container that has never been produced cannot be read — while the experiments are left alone, which is the point. The study's ``targets:`` are scored again afterwards, since they read what was refreshed, except by a run given *reads* or *pins*, a step of a workflow, whose directory need not hold everything the targets read.
 
     *reads* (``--results-root``) is where the containers it reads are, when that is not where it writes: a workflow rule reads what the rules before it wrote. There a persisted upstream is never produced on the side, since it would land where nothing reads it; a transient one is recomputed in this process as always. *pins* (``--pin``) hold axes of the one analysis named (:func:`pin_analysis_cell`), so a rule runs one cell of its sweep; *parts* (``--parts-from``) are the containers its fanned cells wrote, which the one analysis named lays out into its sweep instead of computing it (:func:`tvbo.data.analysis_io.run_analysis`), as the gather rule of a kit does; it reads none of its inputs, so no upstream analysis is produced or recomputed for it.
 
@@ -1558,7 +1566,7 @@ def run_named_analyses(
             write_root=write,
             parts={names[0]: parts} if parts else None,
         )
-    if read == write and not pins:
+    if reads is None and not pins:
         _rescore(study, spec, out_dir)
     warn_stale_analyses(analyses, spec, write, recomputed=needed, records=select_experiments(study))
     logger.info(
@@ -1695,7 +1703,7 @@ def render_figures(figures, base_dir: Path, out_dir: Path, origins: dict[str, Pa
 def render_study_figures(study, spec: str, *, base: Path | None = None, sample: Path | None = None) -> None:
     """Render a study's declarative ``figures:`` after its experiments have run.
 
-    Reuses the exact ``tvbo figure render`` path (:func:`render_figures`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
+    Reuses the exact ``tvbo figure render`` path (:func:`tvbo.cli.figures.render_with_comparisons`), so the images and render scripts a one-command run produces are byte-identical to a follow-up ``tvbo figure render`` — the study run just fuses the two steps. ``base`` is the study root each layer's ``used`` IRI resolves against and whose figures directory the images land in, defaulting to the recipe's own directory; ``-o`` moves the containers and not the figures. *sample* is a ``--limit`` run's own directory (:func:`results_root`): its figures read the sample's containers and land in its ``figures/``, leaving the study's untouched. A study with no ``figures:`` is a silent no-op. A render failure is reported but does not fail the run — the experiments already succeeded and their results are on disk.
     """
     from tvbo.utils import as_list
 
@@ -1708,13 +1716,16 @@ def render_study_figures(study, spec: str, *, base: Path | None = None, sample: 
         hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
 
     from tvbo.adapters.bsplot import reading_results
+    from tvbo.cli.figures import figure_origins, render_with_comparisons
 
     base = Path(base).resolve() if base is not None else spec_base(spec)
     out_figs = sample / "figures" if sample is not None else study_path_for("figures", base)
+    file = spec_file(spec)
+    origins = figure_origins(file) if file else {}
     logger.info(f"rendering {len(figs)} figure(s) -> {out_figs}")
     try:
         with reading_results(sample):
-            render_figures(figs, base, out_figs)
+            render_with_comparisons(study, figs, base, out_figs, origins)
     except Exception as e:  # noqa: BLE001 - never lose a completed run over a plotting error
         # At WARNING because the default level suppresses INFO: a failure reported below the threshold is one the run never mentions, and what follows is a reader failing on a figure that was never drawn.
         logger.warning(

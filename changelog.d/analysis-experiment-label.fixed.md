@@ -1,0 +1,1 @@
+- **A reference may name its experiment by label.** `used: {experiment: decay}` reads the result of the experiment labelled `decay` in `tvbo run`, in a figure and in a workflow kit; it was planned but failed when the result was read. Loading the study turns the label into the experiment's id, and refuses a label that no experiment of the study has, or that several have (#258).

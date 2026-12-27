@@ -630,6 +630,7 @@ def test_an_environment_is_digested_by_the_packages_and_modules_it_provides_alon
         project / ".git" / "HEAD",
         project / "other" / "__init__.py",
         project / "devcmd" / "__pycache__" / "m.pyc",
+        project / "devcmd" / ".DS_Store",
     ]
     for path in clutter:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -686,6 +687,46 @@ def test_a_null_argv_is_timed_as_its_own_part_and_kept_out_of_the_wall_time(stud
     np.testing.assert_allclose(ds["observation__timing__wall_time"].values, parts.sel(part="command").values)
     assert 0 < float(ds["observation__timing__baseline_memory"]) <= float(ds["observation__timing__peak_memory"])
     assert (study / "log.txt").read_text() == "evaluation\n" * 3
+
+
+def _as_on_linux(monkeypatch, readings):
+    """Have the memory of a process read as on Linux, the first read of each process started from here taking the next of *readings*, with no read after it."""
+    from types import SimpleNamespace
+
+    from tvbo.run import timing
+
+    monkeypatch.setattr(timing, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(timing, "high_water_bytes", lambda pid="self": 2**20 if pid == "self" else next(readings))
+    monkeypatch.setattr(timing.ProcessPeak, "_sample", lambda self: None)
+
+
+def test_a_process_that_exits_before_the_sampler_runs_has_a_reading_of_its_own(monkeypatch):
+    """The first reading is taken when the process is handed over, so a short one has a reading even when the sampling thread never gets to it, and one never read has no peak rather than the resource usage that counts its parent."""
+    from types import SimpleNamespace
+
+    from tvbo.run.timing import ProcessPeak
+
+    _as_on_linux(monkeypatch, iter([2**20, None]))
+    parent = SimpleNamespace(ru_maxrss=2**22)
+    for expected in (2**20, None):
+        peak = ProcessPeak(os.getpid())
+        peak.stop()
+        assert peak.bytes(parent) == expected
+
+
+@pytest.mark.parametrize(
+    ("null", "command", "baseline", "peak"),
+    [([None, 3, 2], [5, None, 4], 3, 5), ([None] * 3, [None] * 3, None, np.nan)],
+    ids=["some-read", "none-read"],
+)
+def test_an_evaluation_whose_memory_was_not_read_counts_for_no_peak(study, monkeypatch, null, command, baseline, peak):
+    """The baseline and the peak are the largest of the readings there are: without any, the record has no baseline and its peak is not a number."""
+    _as_on_linux(monkeypatch, iter(null + command))
+    analysis = _command(timing={"warmup": 1, "repeats": 2}, null_argv=["{python}", "-c", "pass"])
+    ds, _ = _run(analysis, study)
+    recorded = ds.get("observation__timing__baseline_memory")
+    assert (None if recorded is None else float(recorded)) == baseline
+    np.testing.assert_equal(float(ds["observation__timing__peak_memory"]), peak)
 
 
 def test_a_tvbo_run_states_its_peak_before_the_first_evaluation_as_the_baseline(monkeypatch):

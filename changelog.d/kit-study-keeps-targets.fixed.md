@@ -1,0 +1,2 @@
+- A workflow kit whose analysis reads a target quantity runs that analysis: the kit's copy of the study keeps the targets its analyses read.
+- `tvbo run <study> --analysis <name> --results-root <dir>`, the command of a kit's analysis rule, no longer scores the study's targets, whatever its `-o`: one step of a workflow does not hold everything they read.

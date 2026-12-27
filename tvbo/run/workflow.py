@@ -139,8 +139,8 @@ class WorkflowPlan:
     """Result of planning. Drives all emitters."""
 
     study_key: str
-    experiment_key: str
-    backend: BackendSpec
+    experiment_key: str | None  # None in the plan of a study that declares no experiment (study_plan)
+    backend: BackendSpec | None  # None there too, since no analysis runs on a backend
     engine: str  # local | slurm | snakemake | nextflow
     out_dir: str  # template; may contain ``{wildcard}``
     container: str | None
@@ -242,6 +242,11 @@ class WorkflowPlan:
             return max(1, self.chunk)
         # Fully backend-vectorized sweep (no fanned axes): ``chunk`` is the number of SLURM array shards. Each task runs ``tvbo run --slurm-chunk=$i/N`` over 1/N of the sweep cells (the backend vmap/pmap-s its own share). Capped at the cell count so we never emit more tasks than there are cells.
         return max(1, min(self.chunk, self.n_vectorize_cells))
+
+    @property
+    def label(self) -> str:
+        """What the headers of the kit's environment files name it by: its backend, or its study in a kit without one."""
+        return self.backend.name if self.backend else self.study_key
 
     @property
     def pip_specs(self) -> list[str]:
@@ -788,6 +793,11 @@ def _accelerator(owner) -> str:
     return str(getattr(getattr(owner, "execution", None), "accelerator", "") or "").lower()
 
 
+def holds_gpu(owner, *blocks: dict[str, Any]) -> bool:
+    """Whether a job of *owner*, an experiment or an analysis, runs on a GPU: it declares the ``gpu`` accelerator, or one of its engine *blocks* asks for one (``gres``)."""
+    return _accelerator(owner) == "gpu" or any(_requests_gpu(b.get("gres")) for b in blocks)
+
+
 def host_block(block: dict[str, Any]) -> dict[str, Any]:
     """*block* without its ``gres`` allocation, for a job that computes on the host: the ``gres`` and the ``options`` declared with it are dropped, and its partition is emptied, which a Snakemake rule renders as ``slurm_partition=""`` so the job runs on the cluster's default partition and not on the profile's, which a GPU study sets to its GPU one."""
     return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
@@ -912,6 +922,12 @@ def cell_out_relpath(ep: dict, wildcard=_wildcard) -> str:
     return stem + ".h5"
 
 
+def analysis_cell_relpath(output: str, axes: list[dict], wildcard=_wildcard) -> str:
+    """The path under the kit's results where one cell of an analysis whose container is *output* writes, its sweep fanned over *axes*: beside the container, under ``<name>_cells/``, the cell's own path as an experiment's (:func:`cell_out_relpath`), each axis spelled by *wildcard*."""
+    cells = {"axes": axes, "result_stem": output.removesuffix(".h5")}
+    return f"{output.removesuffix('_result.h5')}_cells/{cell_out_relpath(cells, wildcard)}"
+
+
 SHARD_AXIS = "sweep.shard"
 """The parameter name of the axis a sharded sweep fans over: its values are the shards' labels, not values of a model parameter."""
 
@@ -990,12 +1006,45 @@ def rule_output_expr(ep: dict) -> str:
     """
     if ep.get("rule_name") is None:
         return f'f"{{OUT_DIR}}/{ep["output"]}"'
-    if gathers(ep):
-        return f"rules.{ep['rule_name']}_gather.output"
-    ref = f"rules.{ep['rule_name']}.output"
-    if cohort_out_relpaths(ep) or not ep["axes"]:
+    ref = f"rules.{producing_rule(ep)}.output"
+    if gathers(ep) or cohort_out_relpaths(ep) or not ep["axes"]:
         return ref
     return f"expand({ref}[0], {fan_expand_kwargs(ep)})"
+
+
+def producing_rule(ep: dict) -> str | None:
+    """The rule a reader of *ep*, an experiment's or an analysis's rule, waits for: its gather where its jobs are gathered (:func:`gathers`), since that writes the one container a reader opens, else the rule itself, every job of a fan-out nothing gathers; ``None`` for a container the kit stages, which no rule makes."""
+    if ep.get("rule_name") is None:
+        return None
+    return ep["rule_name"] + "_gather" if gathers(ep) else ep["rule_name"]
+
+
+BINDING_CHECK = 'if ! python -c \'from tvbo.behaviour.experiment import SimulationExperimentBehaviour as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
+"""The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
+
+
+KIT_FILES = ".kit_files"
+"""The file of a Snakemake kit that is written again whenever a file the kit carries (:func:`carried_files`) changed, which every rule reading them takes as input."""
+
+
+def carried_files(root: Path) -> list[str]:
+    """The files the kit at *root* carries under ``code/``, ``data/`` and ``constants/``, relative to it and sorted: the modules, the dataset and the arrays a frozen spec names without their content, so a rule reads them unlisted.
+
+    An array a job may itself have staged there (:data:`tvbo.data.param_io.STAGED_ARRAY`) is left out: its name holds its digest.
+    """
+    from tvbo.data.analysis_io import _tree_files
+    from tvbo.data.param_io import STAGED_ARRAY
+
+    held = (f for top in ("code", "data", "constants") for f in _tree_files(root / top) if not f.match(STAGED_ARRAY))
+    return sorted(f.relative_to(root).as_posix() for f in held)
+
+
+def code_source_lines(script: str, default: str) -> list[str]:
+    """The shell lines with which a kit job picks, when it runs, between its experiment's frozen *script* and its frozen spec: ``$TVBO_CODE_SOURCE``, else *default*, set to ``frozen`` runs the script as it is where it exists, and anything else renders the spec again; they leave the ``tvbo run`` flag in ``$RENDERED``."""
+    return [
+        f'CODE_SOURCE="${{TVBO_CODE_SOURCE:-{default}}}"',
+        f'if [ "$CODE_SOURCE" = frozen ] && [ -f {script} ]; then RENDERED="--rendered {script}"; else RENDERED=""; fi',
+    ]
 
 
 def result_dependencies(experiment, source_file=None, refs=None) -> list[str]:
@@ -1152,7 +1201,7 @@ def refuse_per_subject_reads_on_device(experiment, per_subject_experiments: Iter
 def _refuse_whole_run_placement(
     experiment, whole_run: list[SweepAxis], workflow: list[SweepAxis], engine: str, vectorize: set, backend: str | None
 ) -> None:
-    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm and Nextflow; ``tvbo run`` and a Snakemake kit gather)."""
+    """Raise where the cells of an exploration whose every cell is a whole run (*whole_run*) cannot be fanned out and gathered into the experiment's one container: an axis that sets ``execution.backend`` (:func:`tvbo.run.cells.axis_setting`) beside a *backend* asked for every cell, an axis that sets ``execution.accelerator`` in a Nextflow kit, whose process states one set of directives for every task, an axis of theirs named in ``distribute.vectorize`` (by parameter or short name), another axis fanned beside them (*workflow*: a dataset's subjects, or a plain sweep), which the gather of whole-run cells does not place, or an engine whose kit has no gather for them (Slurm; ``tvbo run`` and a Snakemake or Nextflow kit gather)."""
     from tvbo.run.cells import axis_setting
 
     eid = getattr(experiment, "id", None)
@@ -1160,6 +1209,10 @@ def _refuse_whole_run_placement(
     if backend and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "backend"))):
         raise ValueError(
             f"Experiment {eid!r} sweeps execution.backend over whole runs on its axis {setting!r} (`each_cell: run`), and --backend {backend} would run every cell on one backend. Drop --backend; each cell runs on the backend it sets."
+        )
+    if engine == "nextflow" and (setting := axis_setting([ax.parameter for ax in whole_run], ("execution", "accelerator"))):
+        raise ValueError(
+            f"Experiment {eid!r} sweeps execution.accelerator over whole runs on its axis {setting!r} (`each_cell: run`), and a Nextflow process states one set of directives for every task, so it cannot ask for a GPU for some cells and none for others. Emit it with `tvbo workflow snakemake`, whose jobs each take the resources their own cell asks for, or split the experiment by accelerator."
         )
     named = [ax.parameter for ax in whole_run if ax.parameter in vectorize or ax.name in vectorize]
     if named:
@@ -1175,9 +1228,9 @@ def _refuse_whole_run_placement(
         raise ValueError(
             f"Experiment {eid!r} fans {', '.join(beside)} out as jobs beside the whole-run cells of {axes} (`each_cell: run`), and the gather places whole-run cells only. Vectorise {', '.join(beside)} (distribute.vectorize) so that each cell sweeps it, or declare it in the exploration whose cells are whole runs."
         )
-    if engine in ("slurm", "nextflow"):
+    if engine == "slurm":
         raise ValueError(
-            f"Experiment {eid!r}: the {engine} kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake`, or run it with `tvbo run`."
+            f"Experiment {eid!r}: the slurm kit has no gather for the whole-run cells of {axes} (`each_cell: run`), so it would leave one container per cell. Emit it with `tvbo workflow snakemake` or `tvbo workflow nextflow`, or run it with `tvbo run`."
         )
 
 
@@ -1217,9 +1270,13 @@ def place_axes(axes: list[SweepAxis], distribute: dict[str, Any], backend=None) 
 
 
 def analysis_plan(
-    study, analysis, overrides: dict[str, Any] | None = None, profile: dict[str, Any] | None = None
+    study,
+    analysis,
+    overrides: dict[str, Any] | None = None,
+    profile: dict[str, Any] | None = None,
+    engine: str = "snakemake",
 ) -> tuple[dict[str, Any], dict[str, Any], list[SweepAxis]]:
-    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its Snakemake block (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.data.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
+    """The workflow of *analysis*'s kit rule, ``(spec, block, fanned)``: its spec, the study's ``workflow`` block refined by the analysis's own and then by the ``--set`` *overrides*, as an experiment's is; its block for the kit's *engine* (:func:`engine_resources`); and the axes of its sweep (:func:`tvbo.data.analysis_io.swept_axes`) the kit fans into one rule per cell (:func:`place_axes`).
 
     What the analysis's own block alone decides is decided here. Its ``distribute`` places its axes, each named by its name or its parameter as an experiment's are, while the study's places the experiments and fans no analysis; ``by: workflow`` fans every axis a ``--pin`` can hold, which the axis over curated functions and an axis of a ``zip`` exploration are not. The rule holds a GPU only where the analysis asks for one, by its own block's ``gres`` or its ``execution.accelerator``, under the kit's *profile* (:func:`gpu_where_asked`).
 
@@ -1231,9 +1288,7 @@ def analysis_plan(
 
     own = merge_workflow_spec(None, analysis)
     spec = deep_merge(merge_workflow_spec(study, analysis), overrides or {})
-    block = gpu_where_asked(
-        engine_resources(spec, "snakemake", analysis), engine_resources(own, "snakemake", analysis), profile
-    )
+    block = gpu_where_asked(engine_resources(spec, engine, analysis), engine_resources(own, engine, analysis), profile)
     distribute = own.get("distribute") or {}
     named = {str(a) for a in distribute.get("workflow") or []}
     if not named and str(distribute.get("by") or "auto").lower() != "workflow":
@@ -1278,8 +1333,6 @@ def plan(
 
     *workflow_spec* mirrors the Study-level ``workflow:`` block from ``study.yaml`` (§4.10.1). Missing keys use sensible defaults, and an unset *backend* is the experiment's own (see :func:`tvbo.run.backends.effective_backend`). *study* is the study the experiment belongs to, which tells whether an experiment it reads the result of writes one per subject (:func:`refuse_per_subject_reads_on_device`).
     """
-    from tvbo.utils import as_list
-
     spec = dict(workflow_spec or {})
     bk = resolve_backend(effective_backend(experiment, backend))
 
@@ -1345,40 +1398,74 @@ def plan(
 
     _reqs = required(study if study is not None else experiment, spec)
 
-    exp_key = experiment_key(experiment)
-    # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.
-    out_dir = str(spec.get("out_dir") or "derivatives/tvbo")
-    out_dir = out_dir.replace("{study}", study_key).replace("{experiment}", exp_key)
-
     return WorkflowPlan(
-        study_key=study_key,
-        experiment_key=exp_key,
+        **_spec_settings(spec, engine_block, study_key, experiment_key(experiment)),
         backend=bk,
         engine=engine,
-        out_dir=out_dir,
-        container=run_container(spec, engine_block),
-        container_binds=[str(b) for b in as_list(spec.get("container_binds") or [])],
-        container_args=(spec.get("container_args") or None),
-        retries=int(spec.get("retries") or 0),
-        rng=str(spec.get("rng") or "deterministic"),
         vectorize_axes=vectorize,
         workflow_axes=workflow,
         cohort_subjects=cohort_subjects,
         cohort_result_files=cohort_result_files,
         subject_selection=subject_selection,
         chunk=max(1, chunk),
-        engine_block=engine_block,
-        gpu=_accelerator(experiment) == "gpu"
-        or any(_requests_gpu(b.get("gres")) for b in [engine_block, *(cell_blocks[1].values() if cell_blocks else ())]),
+        gpu=holds_gpu(experiment, engine_block, *(cell_blocks[1].values() if cell_blocks else ())),
         cell_blocks=cell_blocks,
         cell_networks=cell_networks,
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
         experiment_selector=experiment_selector,
-        workflow_spec=spec,
         depends_on=depends_on,
     )
+
+
+def study_plan(
+    study, *, study_key: str, workflow_spec: dict[str, Any], overrides: list[dict[str, Any]], source_spec: str, engine: str
+) -> WorkflowPlan:
+    """The plan of the *engine* kit of a *study* that declares no experiment, which holds what the kit's files take from its first experiment's plan otherwise: the results directory, the container and its flags, the requirements and the cluster block of *workflow_spec*, the study's ``workflow`` block with the ``--set`` *overrides* merged in. It runs nothing itself, so it names no experiment and no backend."""
+    return WorkflowPlan(
+        **_spec_settings(workflow_spec, engine_resources(workflow_spec, engine, study), study_key, None),
+        backend=None,
+        engine=engine,
+        overrides=overrides,
+        requirements=required(study, workflow_spec),
+        source_spec=source_spec,
+    )
+
+
+def _spec_settings(spec: dict[str, Any], block: dict[str, Any], study_key: str, exp_key: str | None) -> dict[str, Any]:
+    """The fields of a :class:`WorkflowPlan` the merged workflow *spec* and its engine *block* decide, whatever the plan runs.
+
+    Results land in the kit's own results directory of the study layout unless ``out_dir`` names another, so a kit that travels comes back holding a derivative dataset; ``{study}`` and ``{experiment}`` in ``out_dir`` stand for the two keys, and without an *exp_key* the folders of ``out_dir`` named for the experiment are left out.
+    """
+    from tvbo.utils.study_layout import relpath
+
+    default = relpath("results")
+    out_dir = str(spec.get("out_dir") or default).replace("{study}", study_key)
+    if exp_key is None:
+        out_dir = "/".join(part for part in out_dir.split("/") if "{experiment}" not in part) or default
+
+    return {
+        "study_key": study_key,
+        "experiment_key": exp_key,
+        "out_dir": out_dir.replace("{experiment}", exp_key or ""),
+        **container_settings(spec, block),
+        "retries": int(spec.get("retries") or 0),
+        "rng": str(spec.get("rng") or "deterministic"),
+        "engine_block": block,
+        "workflow_spec": spec,
+    }
+
+
+def container_settings(spec: dict[str, Any], block: dict[str, Any]) -> dict[str, Any]:
+    """The image a job runs in under the workflow *spec* and its engine *block* (:func:`run_container`), and the binds and flags *spec* declares for it."""
+    from tvbo.utils import as_list
+
+    return {
+        "container": run_container(spec, block),
+        "container_binds": [str(b) for b in as_list(spec.get("container_binds") or [])],
+        "container_args": spec.get("container_args") or None,
+    }
 
 
 def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:

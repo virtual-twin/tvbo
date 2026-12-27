@@ -38,7 +38,7 @@ from tvbo.codegen.dims import (
     expression_dims,
     text_arguments,
 )
-from tvbo.codegen.templater import canonical_observation_ref, model_names
+from tvbo.codegen.templater import canonical_observation_ref, is_derived, model_names
 from tvbo.export.registry import StartKind
 from tvbo.parse.text import mathematical_values, sympify
 from tvbo.templates.base.utils import (  # noqa: F401  re-exported for the mako templates
@@ -1628,17 +1628,16 @@ def weight_transform_codegen(network) -> tuple[list[tuple[str, list[str]]], list
             transforms.append((f"{alias}(weights{args})", []))
             continue
 
-        exp, masks = network.transform_expression(t)
+        exp = network.transform_expression(t)
         if exp is None:
             continue
         expr = render_expression(exp, format="jax")
-        mask_lines = [f"{symbol} = {render_expression(mask, format='jax')}" for symbol, mask in masks.items()]
-        if any("jsp." in line for line in [expr, *mask_lines]):
+        if "jsp." in expr:
             _add_const("jsp", "import jax.scipy as jsp")
-        chained, constant = emit_env(edge_symbols(exp, masks), _resolver(t), targets=weight_names)
+        chained, constant = emit_env(edge_symbols(exp), _resolver(t), targets=weight_names)
         for line in constant:
             _add_const(line.split(" = ", 1)[0], line)
-        transforms.append((expr, chained + mask_lines))
+        transforms.append((expr, chained))
     return transforms, const_env, "length" in labels_used, needs_network
 
 
@@ -2693,9 +2692,9 @@ def _transformed_after_pipeline(obs: Any) -> bool:
 
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
-    """Whether *obs* sources model variables only: no other observation and no dotted reference."""
-    sources = _source_names(obs)
-    return bool(sources) and not any(s in obs_by_name or "." in s for s in sources)
+    """Whether *obs* sources model variables only: no other observation and no dotted reference. One named after the variable it records sources that variable, as in :func:`tvbo.codegen.templater.source_observations`."""
+    sources, others = _source_names(obs), set(obs_by_name) - {get_attr(obs, "name")}
+    return bool(sources) and not any(s in others or "." in s for s in sources)
 
 
 def _input_axes(inputs: list) -> tuple | None:
@@ -3774,7 +3773,7 @@ def streaming_post_eval_plan(experiment: Any, reductions: dict[str, Any] | None 
         if r is None or r.get("windowed") or not (is_streaming(o) or r.get("kind") == "wave"):
             continue
         srcs = _source_names(o)
-        if srcs and all(s in obs_by_name or s.startswith("network.") or s.startswith("dataset.") for s in srcs):
+        if is_derived(o, experiment) or (srcs and all(s.startswith(("network.", "dataset.")) for s in srcs)):
             continue
         streaming[str(n)] = r
     if not streaming:
@@ -4840,6 +4839,39 @@ SOURCE_ARG_NAMES = ("data", "X", "x", "input", "timeseries", "a")
 def argument_values(arguments: Any) -> dict[str, Any]:
     """Each of a pipeline stage's *arguments* by name, to its ``value``, ``None`` where it declares none."""
     return {str(name): get_attr(argument, "value") for name, argument in keyed_items(arguments, "arguments")}
+
+
+def settled_rollout_call(
+    where: str, called: str, arguments: Any, source: str, variables: list[str], observations: Iterable[str] = ()
+) -> str:
+    """The call of *called* a carried-on sweep records at each value, with the *arguments* its pipeline step declares bound as the run's monitor binds them.
+
+    The settled rollout is ``_a``, of shape (time, variable, node). An argument that names one of *variables* is that variable's (time, node) column; ``data`` or an ``integration.`` reference is the window of *source*, (time, 1, node); an argument without a value is left out; anything else is itself. Where none reads the rollout, the column of *source* is the first argument.
+
+    Raises:
+        ValueError: An argument reads something the sweep does not hold: one of the experiment's *observations*, a dotted reference such as ``network.weight``, or an array read through ``used:``.
+    """
+    column = "_a[:, {}, :]".format
+    at = variables.index(source)
+    parts, reads_rollout = [], False
+    for name, argument in keyed_items(arguments, "arguments"):
+        value, used = to_numeric(get_attr(argument, "value")), get_attr(argument, "used")
+        text = value if isinstance(value, str) else ""
+        if used is not None or text in observations or ("." in text and not text.startswith("integration.")):
+            raise ValueError(
+                f"{where}: argument {name!r} reads {text or 'another result through `used:`'}, and a carried-on sweep holds the settled rollout alone; record that observation in a sweep whose points are runs of their own."
+            )
+        if value is None:
+            continue
+        if text in variables:
+            parts.append(f"{name}={column(variables.index(text))}")
+        elif text == "data" or text.startswith("integration."):
+            parts.append(f"{name}={column(f'{at}:{at + 1}')}")
+        else:
+            parts.append(f"{name}={value!r}")
+            continue
+        reads_rollout = True
+    return f"{called}({', '.join(parts if reads_rollout else [column(at), *parts])})"
 
 
 def literal_arguments(values: Mapping) -> dict[str, Any]:

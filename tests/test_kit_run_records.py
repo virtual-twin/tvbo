@@ -5,8 +5,6 @@ Each kit is emitted by the command line and its jobs run in this process, by the
 
 from __future__ import annotations
 
-import os
-import re
 import shlex
 import shutil
 import textwrap
@@ -121,56 +119,37 @@ def test_a_kit_states_the_name_a_run_of_its_document_is_recorded_under(tmp_path,
     assert study_id(frozen, str(spec)) == spec.stem
 
 
-@pytest.mark.parametrize("stage", ["symlink", "copy"])
-def test_a_nextflow_task_records_the_kit_from_where_its_result_is_published(tmp_path, monkeypatch, stage):
-    """The task runs on the kit's files staged into its work directory, linked or copied, and its result is copied into the kit when it ends."""
-    kit = _emitted(tmp_path, "nextflow")
-    pipeline = (kit / "main.nf").read_text()
-    script = pipeline.split('script:\n    """\n', 1)[1].split('"""', 1)[0]
+def test_a_nextflow_task_records_the_kit_it_runs_in(tmp_path, monkeypatch):
+    """The task starts in a work directory of its own, enters the kit and writes its result there, so the record holds once the kit is moved."""
+    kit = _emitted(tmp_path / "cluster", "nextflow")
+    script = (kit / "main.nf").read_text().split('script:\n    """\n', 1)[1].split('"""', 1)[0]
     for name, value in (("projectDir", kit), ("omega", OMEGAS[0])):
         script = script.replace(f"${{{name}}}", str(value))
-    script = script.replace("\\\\", "\\").replace("\\\n", " ")
-    task = tmp_path / "work" / "ab" / "cdef"
-    (task / "kit").mkdir(parents=True)
-    for name in re.search(r"channel\.value\(\[(.*?)\]", pipeline).group(1).replace("'", "").split(", "):
-        source = kit / name
-        if source.exists() and stage == "symlink":
-            (task / "kit" / name).symlink_to(source)
-        elif source.is_dir():
-            shutil.copytree(source, task / "kit" / name)
-        elif source.exists():
-            shutil.copy(source, task / "kit" / name)
-    monkeypatch.chdir(task / "kit")
-    lines = [shlex.split(line.strip(), comments=True) for line in script.splitlines()]
-    for words in lines:
-        if words[:1] == ["export"]:
-            variable, _, value = words[1].partition("=")
-            monkeypatch.setenv(variable, os.path.expandvars(value))
-    _tvbo(*next(words for words in lines if words[:1] == ["tvbo"])[1:])
-    shutil.copytree(task / "out", kit / RESULTS, dirs_exist_ok=True)
-    sidecar = kit / RESULTS / f"omega={OMEGAS[0]}" / f"{STEM}.yaml"
+    lines = [shlex.split(line) for line in script.replace("\\\\\n", " ").splitlines()]
+    (entered,) = [words[1] for words in lines if words[:1] == ["cd"]]
+    (command,) = [words[1:] for words in lines if words[:1] == ["tvbo"]]
+    monkeypatch.chdir(entered)
+    _tvbo(*command)
+    home = tmp_path / "home"
+    monkeypatch.chdir(tmp_path)
+    shutil.move(kit, home)
+    sidecar = home / RESULTS / f"omega={OMEGAS[0]}" / f"{STEM}.yaml"
     held, activity = _record(sidecar)
-    assert (sidecar.parent / held["root"]).resolve() == kit.resolve()
-    assert activity["plan"] == "spec/200.yaml"
+    assert (sidecar.parent / held["root"]).resolve() == home.resolve()
+    assert activity["plan"] == "spec/200/experiment.yaml"
     assert activity["iri"] == "tvbo:exp/Sweep2026/exp-200"
 
 
-@pytest.mark.parametrize("staged", [False, True], ids=["in-place", "staged-copy"])
-def test_a_kit_run_names_the_results_it_read_from_the_kit(tmp_path, monkeypatch, staged):
+def test_a_kit_run_names_the_results_it_read_from_the_kit(tmp_path):
     from tvbo.data.provenance import input_containers
     from tvbo.datamodel import DataRef
     from tvbo.run.study import provenance_root
 
     kit = _emitted(tmp_path, "nextflow")
     read = kit / "derivatives" / "tvbo" / "exp-7_result.h5"
-    read.parent.mkdir(parents=True)
+    read.parent.mkdir(parents=True, exist_ok=True)
     read.touch()
-    spec = kit / "spec" / "200.yaml"
-    if staged:
-        shutil.copytree(kit, tmp_path / "work" / "kit")
-        spec = tmp_path / "work" / "kit" / "spec" / "200.yaml"
-        monkeypatch.setenv("TVBO_KIT_ROOT", str(kit))
-    root = provenance_root(str(spec), tmp_path / "work" / "out")
+    root = provenance_root(str(kit / "spec" / "200" / "experiment.yaml"), tmp_path / "work" / "out")
     assert input_containers([DataRef(experiment=7)], results_root=read.parent, study_root=root) == [
         "derivatives/tvbo/exp-7_result.h5"
     ]
