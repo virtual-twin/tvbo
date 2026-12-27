@@ -5,10 +5,14 @@
 
 from __future__ import annotations
 
+import warnings
+
+import numpy as np
 import pytest
 
+from tvbo import SimulationExperiment
 from tvbo.datamodel import Coupling, Dynamics
-from tvbo.semantics.coupling import Feed, accumulated_states, bind, gathers_nothing, wiring
+from tvbo.semantics.coupling import Feed, accumulated_states, bind, gathers_nothing, overridden_flags, wiring
 
 MODEL = Dynamics(
     name="TwoStates",
@@ -161,3 +165,76 @@ def test_a_curated_coupling_is_refused_for_states_it_cannot_read():
         Coupling(**named, incoming_states=["v1"])
     with pytest.raises(ValueError, match="which the model does not declare"):
         bind(MODEL, Coupling(**named))
+
+
+def flagged_model(*flagged):
+    """`MODEL` with other state names, those *flagged* its coupling variables."""
+    states = {name: {"equation": {"rhs": f"-{name}"}, "coupling_variable": name in flagged} for name in ("V", "W")}
+    return Dynamics(name="Pair", state_variables=states)
+
+
+@pytest.mark.parametrize(
+    ("flagged", "pre", "post", "gathered", "local"),
+    [
+        ((), "V_j - V_i", "gx", ("V",), ()),
+        ((), "W_j - V_i", "gx", ("W",), ("V",)),
+        ((), "V_j", "gx * W_i", ("V",), ("W",)),
+        ((), "W", "gx", ("W",), ()),
+        ((), "W_j * V_j", "gx", ("V", "W"), ()),
+        (("V",), "V_j - V_i", "gx", ("V",), ()),
+        (("V",), "x_j - x_i", "gx", ("V",), ()),
+        (("V", "W"), "V_j", "gx", ("V", "W"), ()),
+        (("W",), "V_j - V_i", "gx", ("V",), ()),
+    ],
+)
+def test_the_states_an_expression_names_are_read_without_a_list(flagged, pre, post, gathered, local):
+    """An undeclared coupling transmits the flagged states where they hold those its pre-expression names, else the named ones, in the model's order; a named target state that is not transmitted is local."""
+    binding = bind(flagged_model(*flagged), coupling(pre, post))
+    assert (binding.gathered, binding.local) == (gathered, local)
+
+
+def test_a_declared_list_stands_whatever_the_expression_names():
+    binding = bind(flagged_model("V"), coupling("W_j - x_i", incoming_states=["W"], local_states=["V"]))
+    assert (binding.gathered, binding.local) == (("W",), ("V",))
+    assert not overridden_flags(flagged_model("V"), coupling("W_j", incoming_states=["W"]))
+
+
+@pytest.mark.parametrize(("declared", "said"), [({}, "beside `x_i`"), ({"local_states": ["V"]}, r"names only \['V'\]")])
+def test_a_target_state_that_no_list_holds_is_refused(declared, said):
+    with pytest.raises(ValueError, match=rf"reads \['W_i'\] at the target.*{said}"):
+        bind(flagged_model("V"), coupling("x_j - x_i", "gx * W_i", **declared))
+
+
+def test_a_name_that_is_a_parameter_names_no_state():
+    named = coupling("W * V_j", parameters={"W": {"value": 2.0}})
+    assert bind(flagged_model(), named).gathered == ("V",)
+
+
+PAIR = """
+dynamics:
+  name: Pair
+  coupling_inputs: [c]
+  state_variables:
+    V: {equation: {rhs: "-V + 0.1*W + c"}, initial_value: 1.0}
+    W: {equation: {rhs: "-0.5*W"}, initial_value: 2.0, coupling_variable: true}
+network:
+  nodes: [{id: 0, state: {V: 1.0}}, {id: 1, state: {V: 3.0}}]
+  edges: [{source: 0, target: 1}, {source: 1, target: 0}]
+  coupling: {c: {delayed: false, pre_expression: V_j - V_i, post_expression: 0.6*gx}}
+integration: {method: heun, step_size: 0.1, duration: 1.0}
+"""
+
+
+@pytest.mark.backend_jax
+@pytest.mark.parametrize("backend", ["tvboptim", "jax"])
+def test_an_expression_that_disagrees_with_the_model_is_run_as_written_with_a_warning(backend):
+    """The model flags `W` and the coupling reads `V`: the run is the one with both lists declared, which gives no warning."""
+    said = r"`V_j - V_i` of the coupling 'c' reads \['V'\] at the source, but 'Pair' flags \['W'\]"
+    with pytest.warns(UserWarning, match=said):
+        named = SimulationExperiment.from_string(PAIR).run(backend)
+    declared = SimulationExperiment.from_string(PAIR.replace("{delayed", "{incoming_states: [V], local_states: [V], delayed"))
+    with warnings.catch_warnings(record=True) as given:
+        warnings.simplefilter("always")
+        stated = declared.run(backend)
+    assert not [w for w in given if "coupling_variable" in str(w.message)]
+    np.testing.assert_array_equal(np.asarray(named.integration.data), np.asarray(stated.integration.data))

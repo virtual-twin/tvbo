@@ -1,6 +1,6 @@
 # Parameter sweeps: branch tracking, per-value analysis, IC ensembles
 
-Read this only when the paper's sweep is more than a **grid of independent points** — a hysteresis / partial-synchronization branch, a continuation, a bifurcation diagram you must *track*, or a per-value analysis like λ₁(K). A plain product grid over independent cells needs none of this: an `Exploration` with `explored_values` / a `GridAxis` and the vmapped grid path (see **running-simulations**) is enough.
+Read this only when the paper's sweep is more than a **grid of independent points** — a hysteresis / partial-synchronization branch, a continuation, a bifurcation diagram you must *track*, or a per-value analysis like λ₁(K). A plain product grid over independent cells needs none of this: an `Exploration` with `explored_values` / a `GridAxis` and the vmapped grid path (see **running-simulations**) is enough. One slot is worth checking on it: a study that started every simulation from a fresh random state declares `sweep_seeding: redrawn`, since a plain grid opens all its points from one draw.
 
 ## Track a multistable branch — don't cold-start each value
 
