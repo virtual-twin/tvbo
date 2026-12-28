@@ -6,12 +6,13 @@ Only a declaration counts. A quantity nobody gave a unit has none here, the cloc
 from __future__ import annotations
 
 from tvbo.specify.elaboration.integration import integration_window
+from tvbo.specify.elaboration.pipeline import declared_aggregation
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.units import DECLARING_SLOTS, time_unit_of
 from tvbo.specify.units.names import normalize_unit
 
-_KEEPS_UNIT = frozenset({"none", "mean", "median", "std", "first", "last", "window"})
-"""The aggregations whose result is in the unit of what they aggregate; a variance is in its square and a first passage is a time."""
+_KEEPS_UNIT = frozenset({"", "mean", "median", "std", "first", "last", "window"})
+"""The aggregations whose result is in the unit of what they aggregate, the empty one for none declared; a variance is in its square and a first passage is a time."""
 
 _RECOMPUTES = ("iri", "pipeline", "equation", "functions", "class_reference", "dynamics", "analysis", "environment")
 """What makes an observation another quantity than its source, so its unit is the one it declares or none."""
@@ -43,9 +44,8 @@ def _observed(observations: dict, quantities: dict) -> dict:
         declared = observations[name]
         own = stated_unit(declared)
         sources = [str(s) for s in as_list(slot_of(declared, "source"))]
-        how = slot_of(declared, "aggregation")
-        how = str(getattr(how, "value", how) or "none")
-        if own or len(sources) != 1 or how not in _KEEPS_UNIT or any(slot_of(declared, slot) for slot in _RECOMPUTES):
+        kept = declared_aggregation(declared) in _KEEPS_UNIT
+        if own or len(sources) != 1 or not kept or any(slot_of(declared, slot) for slot in _RECOMPUTES):
             return own
         source = sources[0]
         if source in quantities:

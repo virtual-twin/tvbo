@@ -169,6 +169,13 @@ def is_streaming(obs: Any) -> bool:
     return rm is not None and str(getattr(rm, "value", rm)) == "streaming"
 
 
+def declared_aggregation(obs: Any) -> str:
+    """The ``aggregation`` over time *obs* declares, in lower case; empty where it declares none, or ``none``."""
+    declared = slot_of(obs, "aggregation")
+    text = str(getattr(declared, "value", declared) or "").lower()
+    return "" if text == "none" else text
+
+
 def pipeline_step_name(func_call: Any, index: int) -> str:
     """The name the pipeline step at position *index* goes by: the function it references, else its inline callable's output or name, else its own name, else ``step<index>``, its place in the pipeline."""
     func_ref = slot_of(func_call, "function")
