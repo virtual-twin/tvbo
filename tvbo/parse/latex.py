@@ -13,7 +13,7 @@ from collections.abc import Collection
 
 from sympy.printing.latex import greek_letters_set, tex_greek_dictionary
 
-_TOKEN = re.compile(r"\\\\|\\[A-Za-z]+|\\.|\d+(?:\.\d*)?|\.\d+|[A-Za-z][A-Za-z0-9]*|\S")
+_TOKEN = re.compile(r"\\\\|\\[A-Za-z]+|\\.|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9]*|\S")
 _SPACING = {"\\,", "\\;", "\\:", "\\!", "\\ ", "~", "\\quad", "\\qquad", "\\left", "\\right", "\\displaystyle", "\\limits"}
 _GREEK = greek_letters_set | {name for name, tex in tex_greek_dictionary.items() if tex == f"\\{name}"}
 _FUNCTIONS = {
@@ -110,7 +110,7 @@ class _Reader:
 
     def split(self, token: str) -> None:
         """Put the first character of *token*, the one that stands next, apart from the rest."""
-        self.tokens[self.at : self.at + 1] = [token[0], token[1:]]
+        self.tokens[self.at : self.at + 1] = [token[0], *_TOKEN.findall(token[1:])]
 
     def braced(self) -> str:
         r"""What stands between braces, or the one symbol that stands without them, as in ``x^2`` and ``\frac12``."""
@@ -118,7 +118,7 @@ class _Reader:
             text = self.sum()
             self.take("}")
             return text
-        if len(self.peek()) > 1 and self.peek().isalnum():
+        if re.fullmatch(r"[A-Za-z0-9]{2,}|\d+[eE][+-]\d+", self.peek()):
             self.split(self.peek())
         return self.atom()
 
