@@ -731,6 +731,12 @@ def name_items(collection):
     return [(f"item_{i}" if key is None else key, obj) for i, (key, obj) in enumerate(keyed_items(collection))]
 
 
+def listed(items) -> str:
+    """*items* as an English list: ``a``, ``a and b``, ``a, b and c``."""
+    items = [str(i) for i in items]
+    return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
+
+
 def unit_text(unit):
     """Render a unit as inline LaTeX, or the empty marker when absent."""
     from tvbo.utils.units import unit_to_latex
@@ -740,21 +746,24 @@ def unit_text(unit):
 
 
 def range_text(range_obj):
-    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n)."""
+    """One-line summary of an explored range / domain (the labels of its values, ``[lo, hi]``, step, n), its numbers as declared, to eight decimals, since values close to a bifurcation differ in the fifth."""
     from tvbo.run.cells import axis_labels
+
+    def number(value):
+        return format_number(value, decimals=8)
 
     if not range_obj:
         return ""
-    values = [str(format_number(v)) for v in axis_labels(range_obj)]
+    values = [str(number(v)) for v in axis_labels(range_obj)]
     if values:
         return "{" + ", ".join(values[:_LISTED]) + ("..." if len(values) > _LISTED else "") + "}"
     lo, hi = slot(range_obj, "lo"), slot(range_obj, "hi")
     step, n_points = slot(range_obj, "step"), slot(range_obj, "n")
     parts = []
     if lo is not None or hi is not None:
-        parts.append(f"[{format_number(lo) if lo is not None else '-inf'}, {format_number(hi) if hi is not None else 'inf'}]")
+        parts.append(f"[{number(lo) if lo is not None else '-inf'}, {number(hi) if hi is not None else 'inf'}]")
     if step is not None:
-        parts.append(f"step={format_number(step)}")
+        parts.append(f"step={number(step)}")
     if n_points is not None:
         parts.append(f"n={n_points}")
     if slot(range_obj, "log_scale", False):
@@ -1142,6 +1151,8 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
 
     A continuous event may declare ``affect_negative``, a separate effect for the downcrossing; it gets its own column, which drops out for the usual case where one effect serves both crossings.
 
+    An effect of several statements (``u = ...; v = ...``) is printed statement by statement, each with what it sets, and an event at set times names them in place of a condition.
+
     An event named in *shown_above* has its effect left out of its row, for a report that writes it as a display equation above the table (`event_equations`). Each expression is printed as written unless *reorder* (:func:`equation_latex`).
     """
 
@@ -1153,11 +1164,16 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
             rhs = slot(e, "rhs", e)
             if rhs in (None, ""):
                 continue
-            try:
-                return f"${equation_latex(_parse(rhs, scope, reorder), derivative_notation, reorder=reorder)}$"
-            except Exception:
-                return f"`{rhs}`"
+            return ", ".join(_statement(part.strip()) for part in str(rhs).split(";") if part.strip())
         return ""
+
+    def _statement(text):
+        assigned, value = re.fullmatch(r"(?:(\w+)\s*=(?!=)\s*)?(.+)", text, re.S).groups()
+        try:
+            latex = equation_latex(_parse(value, scope, reorder), derivative_notation, reorder=reorder)
+            return rf"${_symbol_latex(assigned)} \leftarrow {latex}$" if assigned else f"${latex}$"
+        except Exception:
+            return f"`{text}`"
 
     rows = []
     for name, ev in name_items(events):
@@ -1168,7 +1184,7 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
             [
                 f"`{name}`",
                 str(slot(ev, "event_type", "") or ""),
-                _expr(ev, "condition"),
+                _expr(ev, "condition") or _preset_times(ev),
                 "" if name in shown_above else _expr(ev, "equation", "effect", "affect"),
                 _expr(ev, "affect_negative"),
                 ", ".join(
@@ -1186,14 +1202,22 @@ def event_table(events, derivative_notation="dot", scope=None, shown_above=(), r
     )
 
 
+def _preset_times(event) -> str:
+    """The times at which an event with ``trigger_times`` happens, the first ones and their number where they are many."""
+    times = [format_number(t) for t in as_list(slot(event, "trigger_times", None))]
+    if len(times) > 2 * _LISTED:
+        return f"at {', '.join(times[:_LISTED])}, ... ({len(times)} times)"
+    return f"at {', '.join(times)}" if times else ""
+
+
 def _targets(event) -> str:
     """Where an event lands: the nodes it names, with the weight each receives when it states weights."""
     nodes = slot(event, "nodes", None)
     if not nodes:
         return ""
     weights = slot(event, "weights", None)
-    listed = ", ".join(str(n) for n in nodes)
-    return f"nodes {listed} with weights {', '.join(format_number(w) for w in weights)}" if weights else f"nodes {listed}"
+    named = f"nodes {', '.join(map(str, nodes))}"
+    return f"{named} with weights {', '.join(format_number(w) for w in weights)}" if weights else named
 
 
 def event_equations(events, stimuli, derivative_notation="dot", scope=None, reorder=False) -> str:
@@ -1426,7 +1450,7 @@ def experiment_models(experiment):
     """Every distinct model an experiment integrates — one, or one per component.
 
     ``SimulationExperiment.dynamics`` carries the single model of a homogeneous network.
-    A heterogeneous one leaves it unset and declares a model per node (Deco2014's spiking populations, Mongillo2008's pre/post pair) **and per edge** — the synapses a projection attaches — either inline or by name into the network's own catalogue. Both are the system the experiment integrates: a report reading only the nodes renders a spiking model without a single synaptic equation, which for Deco2014 dropped the NMDA saturating-gate system (Eqs. 3-4) its Methods prose promises. A component can also be referenced by name from another component's parameters (a ``poissonFiringSynapse`` names the synapse it drives in ``synapse``/``spikeTarget``), so string parameter values that resolve in the catalogue are followed transitively, each name visited once so a reference cycle terminates.
+    A heterogeneous one leaves it unset and declares a model per node (Deco2014's spiking populations, Mongillo2008's pre/post pair) **and per edge** — the synapses a projection attaches as its ``dynamics`` or names as its ``coupling`` — either inline or by name into the network's own catalogue. Both are the system the experiment integrates: a report reading only the nodes renders a spiking model without a single synaptic equation, which for Deco2014 dropped the NMDA saturating-gate system (Eqs. 3-4) its Methods prose promises. A component can also be referenced by name from another component's parameters (a ``poissonFiringSynapse`` names the synapse it drives in ``synapse``/``spikeTarget``), and a component is made of others (``components``), so both are followed: the parts, and string parameter values that resolve in the catalogue, transitively, each name visited once so a reference cycle terminates.
     """
     single = slot(experiment, "dynamics")
     if single is not None:
@@ -1470,6 +1494,8 @@ def experiment_models(experiment):
             return
         seen.add(key)
         out.append(_resolve_standard_type(model))
+        for _, part in name_items(slot(model, "components", None)):
+            _add(part)
         for _, p in name_items(slot(model, "parameters", {}) or {}):
             ref = slot(p, "value", None)
             if isinstance(ref, str) and catalogue:
@@ -1479,6 +1505,8 @@ def experiment_models(experiment):
         _add(slot(node, "dynamics", None))
     for edge in slot(net, "edges", None) or []:
         _add(slot(edge, "dynamics", None))
+        if (coupling := slot(edge, "coupling", None)) in catalogue:
+            _add(coupling)
     return out or list(catalogue.values())
 
 
@@ -1584,7 +1612,9 @@ def _initial_text(sv):
 def _source_name(used):
     """What a reader knows the source of a stored value by: its experiment's number, its cohort's or analysis' name, or its IRI."""
     source, name = reference_source(used) or ("", "another run")
-    return {"experiment": f"exp {name}", "cohort": f"cohort {name}"}.get(source, str(name))
+    return {"experiment": f"Experiment {name}", "analysis": f"the analysis `{name}`", "cohort": f"the cohort {name}"}.get(
+        source, str(name)
+    )
 
 
 def _sourced_text(p):
@@ -1725,6 +1755,18 @@ def _axis_range(axis):
     return ""
 
 
+def _axis_name(experiment, name, axis) -> str:
+    """What the *axis* that an exploration of *experiment* keys *name* is called: the bare name of a parameter of the model, however its path spells it, else its path."""
+    from tvbo.run.cells import slots_written
+
+    path = str(slot(axis, "parameter", None) or name)
+    match slots_written(experiment, path):
+        case [("dynamics", "parameters", parameter, "value")]:
+            return parameter
+        case _:
+            return path
+
+
 def sweep_axes(experiment):
     """``{axis name: range text}`` for every parameter an experiment explores.
 
@@ -1734,31 +1776,62 @@ def sweep_axes(experiment):
 
     ``explorations`` is keyed by name, so iterate the values: iterating the mapping walks the keys, and a string has no slots, which is the other half of why this was empty.
     """
-    from tvbo.run.cells import slots_written
-
-    def swept(path):
-        match slots_written(experiment, path):
-            case [("dynamics", "parameters", name, "value")]:
-                return name
-            case _:
-                return path
-
     return {
-        swept(str(slot(axis, "parameter", None) or name)): _axis_range(axis)
+        _axis_name(experiment, name, axis): _axis_range(axis)
         for exploration in as_list(slot(experiment, "explorations", None))
         for name, axis in name_items(slot(exploration, "space", None))
     }
 
 
 def _swept_text(experiment, path):
-    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, a parameter of an external input by its description, which no table of the model holds, any other parameter by its symbol."""
-    name = path.split(".")[-1]
-    if path.startswith("execution."):
-        return f"the {name.replace('_', ' ')}"
-    events = dict(name_items(slot(experiment, "events", None)))
-    parameter = dict(name_items(slot(events.get(path.split(".")[0]), "parameters", None))).get(name) if "." in path else None
-    meaning = _meaning(parameter) if parameter is not None else ""
-    return f"the {meaning[:1].lower()}{meaning[1:]}" if meaning else f"${_symbol_latex(name)}$"
+    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, a parameter of an external input by its description, which no table of the model holds, or by its name and the input's, any other parameter by its symbol, and another slot of a record with what it belongs to."""
+    from tvbo.run.cells import slots_written
+
+    match next(iter(slots_written(experiment, path)), (path,)):
+        case ("execution", *_, name):
+            return f"the {name.replace('_', ' ')}"
+        case ("events", event, "parameters", name, "value"):
+            events = dict(name_items(slot(experiment, "events", None)))
+            meaning = _meaning(dict(name_items(slot(events[event], "parameters", None)))[name])
+            called = slot(events[event], "label", None) or event
+            return (
+                f"the {meaning[:1].lower()}{meaning[1:]}"
+                if meaning
+                else f'the {name.replace("_", " ")} of the input "{called}"'
+            )
+        case ("dynamics", "parameters", name, "value"):
+            parameters = dict(name_items(slot(slot(experiment, "dynamics"), "parameters", None)))
+            return f"${display_symbol(parameters.get(name), name)}$"
+        case (*_, "state_variables", name, leaf):
+            return f"the {leaf.replace('_', ' ')} of ${_symbol_latex(name)}$"
+        case (*_, "parameters", name, "value"):
+            return f"${_symbol_latex(name)}$"
+        case (_, _, *_, owner, leaf):
+            return f"the {leaf.replace('_', ' ')} of `{owner}`"
+        case (*_, name):
+            return f"${_symbol_latex(name)}$"
+
+
+def _sweep_clause(experiment) -> str:
+    """What the explorations of *experiment* sweep and over which values; axes that move together (``mode: zip``) are told as one, with their source once where they read the same."""
+    ranges = sweep_axes(experiment)
+
+    def over(names, extent):
+        return names + (f" over {extent}" if extent else "")
+
+    told = []
+    for exploration in as_list(slot(experiment, "explorations", None)):
+        axes = [(_axis_name(experiment, name, axis), axis) for name, axis in name_items(slot(exploration, "space", None))]
+        named = list(dict.fromkeys((_swept_text(experiment, name), ranges[name]) for name, _ in axes))
+        if str(slot(exploration, "mode", None)) != "zip" or len(named) < 2:
+            told += [over(*axis) for axis in named]
+            continue
+        sources = {_source_name(values) if present(values := slot(axis, "values", None)) else None for _, axis in axes}
+        if len(sources) == 1 and None not in sources:
+            told.append(over(f"{listed([name for name, _ in named])} together", f"the values of {sources.pop()}"))
+        else:
+            told.append(f"{listed([over(*axis) for axis in named])} together")
+    return "sweeping " + ", ".join(dict.fromkeys(told)) if told else ""
 
 
 def _integration_unit(integ):
@@ -1937,7 +2010,9 @@ def _noise_clause(experiment, noise) -> str:
 
 
 def _setting_text(p, name) -> str:
-    """A parameter as a sentence sets it: its symbol, its value and its unit."""
+    """A parameter as a sentence sets it: its symbol, its value and its unit, or where another run gives it."""
+    if source := _sourced_text(p):
+        return f"${display_symbol(p, name)}$ {source}"
     return " ".join(filter(None, [f"${display_symbol(p, name)}$ = {_value_text(p)}", unit_text(slot(p, "unit"))]))
 
 
@@ -1996,10 +2071,8 @@ def _setting_clauses(experiment) -> dict[str, str]:
         clauses["duration"] = f"measured for {time_text(slot(integ, 'duration'), unit)}"
     if slot(integ, "transient_time", None):
         clauses["transient"] = f"after {time_text(slot(integ, 'transient_time'), unit)} that are left out"
-    if swept:
-        clauses["sweep"] = "sweeping " + ", ".join(
-            dict.fromkeys(_swept_text(experiment, a) + (f" over {r}" if r else "") for a, r in swept.items())
-        )
+    if sweep := _sweep_clause(experiment):
+        clauses["sweep"] = sweep
     return clauses
 
 
@@ -2046,6 +2119,88 @@ def _model_reference(entry, earlier):
 def model_changes(experiment, families) -> list:
     """What the models of *experiment* are, for each that is not the main one of its family (:func:`model_families`): one ``(family, variant, first)`` per variant it uses, with *first* the experiment that states the variant, the first in declaration order to use it."""
     return [(f, v, v.experiments[0]) for f in families for v in f.variants if experiment in v.experiments]
+
+
+def model_name(model) -> str:
+    """What a report calls *model*: its label, else its name."""
+    return str(slot(model, "label", None) or slot(model, "name", None) or "Model")
+
+
+def models_reused(experiment, families) -> str:
+    """The models of *experiment* that an earlier experiment states, as one sentence per such experiment: ``The models A and B of Experiment 7.``, or ``That of Experiment 7.`` where *experiment* has one model; empty where it states all its own."""
+    by_source = {}
+    for _, variant, first in model_changes(experiment, families):
+        if first is not experiment:
+            by_source.setdefault(slot(first, "id", ""), []).append(model_name(variant.model))
+    if len(experiment_models(experiment)) == 1:
+        return "".join(f"That of Experiment {first}." for first in by_source)
+    return " ".join(
+        f"The model{'s' if len(names) > 1 else ''} {listed(names)} of Experiment {first}."
+        for first, names in by_source.items()
+    )
+
+
+def model_source(experiment, family, variant, where="") -> str:
+    """The model a *variant* that *experiment* states is described from: the main one of its *family*, followed by *where* it is described, or the closest one of an earlier experiment; with the variant's own name first where the experiment has several models."""
+    several = len(experiment_models(experiment)) > 1
+    if variant.reference is family.base:
+        source = f"{family.label}{where}"
+    else:
+        name = model_name(variant.reference.model) if several else "that"
+        source = f"{name} of Experiment {slot(variant.reference.experiments[0], 'id', '')}"
+    own = model_name(variant.model)
+    text = f"{own}: {source}" if several and own != model_name(variant.reference.model) else source
+    return text[:1].upper() + text[1:]
+
+
+def population_table(network) -> str:
+    """The nodes of *network*, a network of populations of cells, with their model and number of cells."""
+
+    def called(node):
+        label, ident = slot(node, "label", None), slot(node, "id")
+        return f"{label} ({ident})" if label else str(ident)
+
+    rows = [
+        [called(node), _record_name(slot(node, "dynamics", None)), slot(node, "size", None) or 1]
+        for node in as_list(slot(network, "nodes", None))
+    ]
+    return md_table(["Population", "Model", "Cells"], rows, aligns=["l", "l", "r"])
+
+
+def connection_table(network) -> str:
+    """The connections between the populations of *network*, those of one synapse and the same settings in one row."""
+    rows, columns = {}, {}
+    for edge in as_list(slot(network, "edges", None)):
+        parameters = name_items(slot(edge, "parameters", None))
+        settings = {name: " ".join(filter(None, [_value_text(p), unit_text(slot(p, "unit"))])) for name, p in parameters}
+        columns |= dict.fromkeys(settings)
+        synapse = _record_name(slot(edge, "dynamics", None) or slot(edge, "coupling", None))
+        rule = str(slot(edge, "connectivity", None) or "").replace("_", " ")
+        pairs = rows.setdefault((synapse, rule, *settings.items()), [])
+        pairs.append(f"{slot(edge, 'source')} to {slot(edge, 'target')}")
+    return md_table(
+        ["From and to", "Synapse", "Rule", *(name.replace("_", " ").capitalize() for name in columns)],
+        [
+            [", ".join(pairs), synapse, rule, *(dict(settings).get(name, "") for name in columns)]
+            for (synapse, rule, *settings), pairs in rows.items()
+        ],
+    )
+
+
+def _record_name(record) -> str:
+    """The name of a model a node or an edge names or holds."""
+    return record if isinstance(record, str) else model_name(record) if present(record) else ""
+
+
+def cell_networks(experiments) -> list[tuple[str, str, str]]:
+    """The distinct networks of *experiments* whose nodes are populations of cells, each as the ids of its experiments, its :func:`population_table` and its :func:`connection_table`."""
+    networks = {}
+    for experiment in experiments:
+        network = slot(experiment, "network")
+        if any((slot(node, "size", None) or 1) > 1 for node in as_list(slot(network, "nodes", None))):
+            tables = population_table(network), connection_table(network)
+            networks.setdefault(tables, []).append(slot(experiment, "id", ""))
+    return [(listed(ids), *tables) for tables, ids in networks.items()]
 
 
 def changed_parameters(variant) -> str:

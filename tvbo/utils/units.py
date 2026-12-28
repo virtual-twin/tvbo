@@ -279,94 +279,17 @@ def unit_multiplier(unit):
 # ── UnitEnum → LaTeX display symbol ──────────────────────────────────
 
 _UNIT_TO_LATEX = {
-    # Time
-    "s": r"\mathrm{s}",
-    "ms": r"\mathrm{ms}",
-    "us": r"\mathrm{\mu s}",
-    # Rates / inverse time (pure inverse → negative exponent)
-    "per_s": r"\mathrm{s}^{-1}",
-    "per_ms": r"\mathrm{ms}^{-1}",
-    "Hz": r"\mathrm{Hz}",
-    "kHz": r"\mathrm{kHz}",
-    # Voltage
-    "V": r"\mathrm{V}",
-    "mV": r"\mathrm{mV}",
-    # Inverse voltage
-    "per_mV": r"\mathrm{mV}^{-1}",
-    # Voltage rates (fraction)
-    "mV_per_ms": r"\frac{\mathrm{mV}}{\mathrm{ms}}",
-    "mV_per_s": r"\frac{\mathrm{mV}}{\mathrm{s}}",
-    "mV2_per_ms3": r"\frac{\mathrm{mV}^2}{\mathrm{ms}^3}",
-    # Current
-    "A": r"\mathrm{A}",
-    "nA": r"\mathrm{nA}",
-    "pA": r"\mathrm{pA}",
-    "uA_per_cm2": r"\frac{\mathrm{\mu A}}{\mathrm{cm}^2}",
-    "uA": r"\mathrm{\mu A}",
-    # Capacitance
-    "pF": r"\mathrm{pF}",
-    "nF": r"\mathrm{nF}",
-    "uF_per_cm2": r"\frac{\mathrm{\mu F}}{\mathrm{cm}^2}",
-    "uF": r"\mathrm{\mu F}",
-    # Conductance
-    "nS": r"\mathrm{nS}",
-    "uS": r"\mathrm{\mu S}",
-    "mS": r"\mathrm{mS}",
-    "pS": r"\mathrm{pS}",
-    "S_per_cm2": r"\frac{\mathrm{S}}{\mathrm{cm}^2}",
-    "mS_per_cm2": r"\frac{\mathrm{mS}}{\mathrm{cm}^2}",
-    "S_per_m2": r"\frac{\mathrm{S}}{\mathrm{m}^2}",
-    "nS_per_mV": r"\frac{\mathrm{nS}}{\mathrm{mV}}",
-    # Resistance
-    "ohm": r"\mathrm{\Omega}",
-    "kohm": r"\mathrm{k\Omega}",
-    "Mohm": r"\mathrm{M\Omega}",
-    "kohm_cm": r"\mathrm{k\Omega\,cm}",
-    # Charge (inverse)
-    "per_nC": r"\mathrm{nC}^{-1}",
-    "per_pC": r"\mathrm{pC}^{-1}",
-    # Concentration
-    "mol_per_m3": r"\frac{\mathrm{mol}}{\mathrm{m}^3}",
-    "mol_per_cm3": r"\frac{\mathrm{mol}}{\mathrm{cm}^3}",
-    "mmol_per_m3": r"\frac{\mathrm{mmol}}{\mathrm{m}^3}",
-    "mol_per_m_per_A_per_s": r"\frac{\mathrm{mol}}{\mathrm{m}\,\mathrm{A}\,\mathrm{s}}",
-    "mM": r"\mathrm{mM}",
-    "M": r"\mathrm{M}",
-    # Volume
-    "um3": r"\mathrm{\mu m}^{3}",
-    # Length
-    "m": r"\mathrm{m}",
-    "mm": r"\mathrm{mm}",
-    "cm": r"\mathrm{cm}",
-    # Velocity (fraction)
-    "m_per_s": r"\frac{\mathrm{m}}{\mathrm{s}}",
-    "mm_per_ms": r"\frac{\mathrm{mm}}{\mathrm{ms}}",
-    # Gain / compound (fraction)
-    "Hz_per_nA": r"\frac{\mathrm{Hz}}{\mathrm{nA}}",
-    # Conductivity / permeability (fraction)
-    "S_per_m": r"\frac{\mathrm{S}}{\mathrm{m}}",
-    "H_per_m": r"\frac{\mathrm{H}}{\mathrm{m}}",
-    # Angular rate (fraction)
-    "rad_per_ms": r"\frac{\mathrm{rad}}{\mathrm{ms}}",
-    "rad_per_s": r"\frac{\mathrm{rad}}{\mathrm{s}}",
-    # Angle
-    "rad": r"\mathrm{rad}",
-    # Temperature
+    "us": r"\mu\mathrm{s}",
+    "uA": r"\mu\mathrm{A}",
+    "uF": r"\mu\mathrm{F}",
+    "uS": r"\mu\mathrm{S}",
+    "ohm": r"\Omega",
+    "kohm": r"\mathrm{k}\Omega",
+    "Mohm": r"\mathrm{M}\Omega",
+    "um": r"\mu\mathrm{m}",
     "degC": r"^{\circ}\mathrm{C}",
-    "K": r"\mathrm{K}",
-    # Mass
-    "kg": r"\mathrm{kg}",
-    "kg_per_s": r"\frac{\mathrm{kg}}{\mathrm{s}}",
-    # Acceleration (fraction)
-    "m_per_s2": r"\frac{\mathrm{m}}{\mathrm{s}^2}",
-    # Force / stiffness (fraction)
-    "N_per_m": r"\frac{\mathrm{N}}{\mathrm{m}}",
-    # Time squared
-    "s2": r"\mathrm{s}^{2}",
-    # Per-unit
     "per_unit": r"\mathrm{p.u.}",
-    # Dimensionless
-    "dimensionless": "",
+    "dimensionless": r"",
     "percent": r"\%",
     "arbitrary_unit": r"\mathrm{a.u.}",
 }
@@ -375,13 +298,32 @@ _UNIT_TO_LATEX = {
 def unit_to_latex(unit):
     r"""Return a LaTeX string for the unit, suitable for wrapping in ``$...$``.
 
-    Converts enum values like ``per_ms`` → ``\\mathrm{ms}^{-1}``, ``rad_per_ms`` → ``\\mathrm{rad}\\,\\mathrm{ms}^{-1}``.
+    A name put together from others is a fraction of them: ``mV_per_ms`` → ``\\frac{\\mathrm{mV}}{\\mathrm{ms}}``, ``per_mm2`` → ``\\mathrm{mm}^{-2}``.
     Returns an empty string for dimensionless / unknown units.
     """
     if unit is None:
         return ""
     key = unit.value if hasattr(unit, "value") else str(unit).strip()
-    return _UNIT_TO_LATEX.get(key, r"\mathrm{" + key + r"}")
+    if key in _UNIT_TO_LATEX or not re.fullmatch(r"[A-Za-z]+\d*(_[A-Za-z]+\d*)*", key):
+        return _UNIT_TO_LATEX.get(key, r"\mathrm{" + key + r"}")
+    numerator, *denominators = re.split(r"_?per_", key)
+    if not numerator:
+        return _unit_product(denominators, inverse=True)
+    above = _unit_product(numerator.split("_"))
+    return rf"\frac{{{above}}}{{{_unit_product(denominators)}}}" if denominators else above
+
+
+def _unit_product(names, inverse=False) -> str:
+    r"""Unit *names*, each with its power (``cm2``), as a LaTeX product, ``inverse`` with every power negated."""
+
+    def factor(name):
+        base, power = re.fullmatch(r"(\D+)(\d*)", name).groups()
+        symbol = _UNIT_TO_LATEX.get(base, r"\mathrm{" + base + "}")
+        if inverse:
+            return f"{symbol}^{{-{power or 1}}}"
+        return f"{symbol}^{power}" if power else symbol
+
+    return r"\,".join(map(factor, names))
 
 
 # ── Legacy string → UnitEnum normalisation ───────────────────────────

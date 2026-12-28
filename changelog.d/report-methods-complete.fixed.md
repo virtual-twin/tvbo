@@ -1,0 +1,4 @@
+- The Methods of a study report say more of what a run holds: the populations of a network of cells with their sizes, and its connections with their synapse, rule, weight and probability; every effect of an event with the variable it sets, and the times of an event at set times; the synapse an edge names as its `coupling` and the parts a component is made of.
+- A sweep is described in words: what is swept where it is no parameter of the model, axes that move together as such, and the experiment or analysis whose values are read. A model taken from another experiment is named, and stated once where an experiment takes several.
+- A compound unit such as `s_per_ms` or `per_mm2` is typeset as a fraction of its units, and micro and ohm appear in a PDF.
+- The table of verdicts shows the failing test of a claim that a divergence leaves inconclusive, and the Limits say which claims depend on random numbers without calling them averages over runs.

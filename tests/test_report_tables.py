@@ -464,3 +464,64 @@ def test_a_link_takes_the_width_of_its_text():
 def test_a_cell_of_several_paragraphs_stays_one_row():
     table = md_table(["Quantity", "Text"], [["Mean", "First line.\n\n  Second paragraph."], ["Rate", "Other."]])
     assert "| Mean | First line. Second paragraph. |" in table and len(table.splitlines()) == 4
+
+
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("unit", "latex"),
+    [
+        ("s_per_ms", r"\frac{\mathrm{s}}{\mathrm{ms}}"),
+        ("per_mm2", r"\mathrm{mm}^{-2}"),
+        ("uF_per_cm2", r"\frac{\mu\mathrm{F}}{\mathrm{cm}^2}"),
+        ("kohm_cm", r"\mathrm{k}\Omega\,\mathrm{cm}"),
+        ("percent", r"\%"),
+        ("dimensionless", ""),
+        ("mV/ms", r"\mathrm{mV/ms}"),
+    ],
+)
+def test_a_unit_put_together_from_others_is_their_fraction(unit, latex):
+    from tvbo.utils.units import unit_to_latex
+
+    assert unit_to_latex(unit) == latex
+
+
+@pytest.mark.backend_core
+def test_an_event_states_every_effect_and_what_it_sets():
+    from tvbo.datamodel import Event
+    from tvbo.utils import report
+
+    events = {
+        "spike_in": Event(name="spike_in", affect={"rhs": "u = u + U; v = v + u*x"}),
+        "train": Event(name="train", event_type="preset_time", trigger_times=[40, 80]),
+    }
+    text = report.event_table(events)
+    assert r"$u \leftarrow u + U$, $v \leftarrow v + u x$" in text or r"$u \leftarrow U + u$, $v \leftarrow v + u x$" in text
+    assert "at 40, 80" in text
+
+
+@pytest.mark.backend_core
+def test_networks_of_cells_state_their_populations_and_connections():
+    from types import SimpleNamespace as Record
+
+    from tvbo.datamodel import Edge, Node
+    from tvbo.utils import report
+
+    def network(weight):
+        edge = {"dynamics": "Syn", "connectivity": "all_to_all", "parameters": {"weight": {"value": weight}}}
+        nodes = [Node(id=1, label="E", dynamics="Cell", size=80), Node(id=2, dynamics="Cell", size=20)]
+        return Record(nodes=nodes, edges=[Edge(source=1, target=2, **edge), Edge(source=2, target=1, **edge)])
+
+    experiments = [Record(id=i, network=network(w)) for i, w in ((1, 0.5), (2, 0.5), (3, 0.7))]
+    (first, populations, connections), (second, *_) = report.cell_networks(experiments)
+    assert (first, second) == ("1 and 2", "3")
+    assert "| E (1) | Cell | 80 |" in populations and "| 1 to 2, 2 to 1 | Syn | all to all | 0.5 |" in connections
+    assert report.cell_networks([Record(id=4, network=Record(nodes=[Node(id=1), Node(id=2)], edges=[]))]) == []
+
+
+@pytest.mark.backend_core
+def test_swept_values_keep_the_decimals_that_tell_them_apart():
+    from types import SimpleNamespace
+
+    from tvbo.utils import report
+
+    assert report.range_text(SimpleNamespace(explored_values=[-1.76128, -1.76131])) == "{-1.76128, -1.76131}"

@@ -9,8 +9,8 @@ from tvbo.analysis.targets import CONFIDENCE, INCONCLUSIVE, NOT_REPLICATED, NOT_
 from tvbo.plot.divergences import EFFECTS, RINGS, SECTORS
 from tvbo.plot.replication import panels
 from tvbo.utils import as_list
-from tvbo.utils.replication_report import _listed as listed, definitions, number
-from tvbo.utils.report import _plural as plural, crossref_div, greek_latex, md_table, spelled, unit_text
+from tvbo.utils.replication_report import definitions, number
+from tvbo.utils.report import _plural as plural, crossref_div, greek_latex, listed, md_table, spelled, unit_text
 
 LEVEL, BETWEEN = (f"{share:.0%}".replace("%", " %") for share in (CONFIDENCE, 2 * CONFIDENCE - 1))
 DECISIVE = ("number", "verdict")
@@ -281,7 +281,7 @@ Every experiment is read by a deciding test.
 <%def name="assessment(r)">
 <% untestable = [t for t in r.targets if t.status is None and not as_list(t.tests)] %>\
 % if untestable:
-No deciding test could be made from the runs of this study for ${listed(r.named(t) for t in untestable)}. Their chapters say what is missing.
+No deciding test could be made from the runs of this study for these claims, whose chapters say what is missing: ${"; ".join(r.named(t) for t in untestable)}.
 % endif
 % for t in r.targets:
 % if t.status is None and as_list(t.tests):
@@ -456,7 +456,7 @@ ${capital(verdict)}, for the reasons in @tbl-verdicts: ${"; ".join(r.named(t) fo
 % endfor
 % if drawn:
 
-At least one test of these claims compares an average over random runs without bounds, because the spread between the runs was not computed: ${"; ".join(r.named(t) for t in drawn)}.
+At least one test of these claims reads a value that depends on random numbers, in the runs it is computed from or in runs before them, and states no bounds for it, because how far it varies between repetitions was not computed: ${"; ".join(r.named(t) for t in drawn)}.
 % endif
 % if r.averages:
 

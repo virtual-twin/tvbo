@@ -74,12 +74,6 @@ def report_path(root) -> Path:
     return Path(root) / file_relpath("report", parent=relpath("docs"))
 
 
-def _listed(items) -> str:
-    """*items* as an English list: ``a``, ``a and b``, ``a, b and c``."""
-    items = [str(i) for i in items]
-    return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
-
-
 def definitions() -> list[str]:
     """What each term of the framework means, as one sentence that links the term to its class in the ontology: the first sentence of the class's description, from which the ontology's definition is generated as well."""
     from tvbo.data.registry import NAMESPACE
@@ -327,10 +321,10 @@ class ReplicationReport:
         return embed_path(draw(self, self.figures_dir / "fig-R1_desc-replication.png"))
 
     def deciding(self, target) -> tuple[Any, dict]:
-        """The test that shows why *target* has its verdict, as declared and as scored: the first that fails where the claim is not replicated, the first that decides nothing where it is inconclusive, else the first."""
+        """The test that shows why *target* has its verdict, as declared and as scored: the first that fails where the claim is not replicated, the first that decides nothing, or else fails, where it is inconclusive, else the first."""
         scored = self.scores[str(target.id)]["tests"]
-        wanted = {T.NOT_REPLICATED: T.FAILS, T.INCONCLUSIVE: T.OPEN}.get(self.verdict(target))
-        n = next((n for n, x in enumerate(scored) if x["outcome"] == wanted), 0)
+        wanted = {T.NOT_REPLICATED: (T.FAILS,), T.INCONCLUSIVE: (T.OPEN, T.FAILS)}.get(self.verdict(target), ())
+        n = next((n for outcome in wanted for n, x in enumerate(scored) if x["outcome"] == outcome), 0)
         return as_list(target.tests)[n], scored[n]
 
     @cached_property

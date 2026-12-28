@@ -101,6 +101,12 @@ ${report.coupling_prose(family.experiments, eqs, reorder)}
 % endif
 % endfor
 % if 'experiments' in shows:
+% for ids, populations, connections in report.cell_networks(part_experiments):
+
+${report.captioned(populations, f"Populations of the network of Experiment{'s' if ' ' in ids else ''} {ids}.", f"populations-{ids}", fmt, eqs)}
+
+${report.captioned(connections, f"Connections of the network of Experiment{'s' if ' ' in ids else ''} {ids}.", f"connections-{ids}", fmt, eqs)}
+% endfor
 % for exp in part_experiments:
 
 ${heading} Experiment ${ident(exp)}: ${report.experiment_title(exp)}${eqs.heading_anchor('sec-experiment-' + report.section_slug(ident(exp)))}
@@ -123,14 +129,16 @@ ${report.slot(exp, 'description').strip()}
 *Model.* ${family.label}${where(family)}.
 % endif
 % endfor
-% for family, variant, first in report.model_changes(exp, families):
-% if first is not exp:
+<% reused = report.models_reused(exp, families) %>\
+% if reused:
 
-*Model.* The one of Experiment ${ident(first)}.
-% else:
+*Model.* ${reused}
+% endif
+% for family, variant, first in report.model_changes(exp, families):
+% if first is exp:
 <%
 changed = variant.change.eq_svars | variant.change.dvars
-source = f"{family.label}{where(family)}" if variant.reference is family.base else f"The one of Experiment {ident(variant.reference.experiments[0])}"
+source = report.model_source(exp, family, variant, where(family))
 settings = report.changed_parameters(variant)
 %>\
 
