@@ -72,7 +72,7 @@ def test_claims_stand_by_theme_with_those_that_elaborate_them_below(report):
     claims = again.part("claims")
     assert claims.index("**Rates**") < claims.index("[T1]") < claims.index("[T3]") < claims.index("**Speed**")
     assert [line[:5] for line in claims.splitlines() if "[T3]" in line] == ["    -"]
-    assert claims.count(f"{first.claim.statement}.\\\n  *Derived from: {first.claim.locus}.*") == 1
+    assert claims.count(f"{first.claim.statement} [@{report.study.study_label()}, {first.claim.locus}].") == 1
     chapters = again.part("chapters")
     lines = chapters.splitlines()
     headings = [n for n, line in enumerate(lines) if line.startswith("#")]
@@ -161,7 +161,7 @@ def test_an_open_divergence_that_changes_nothing_leaves_the_verdict(report):
 
 def test_greek_letters_of_a_claim_are_printed_as_formulas(report):
     report.study.targets[1].claim.statement = "fast for ρ > 2 and $\\alpha$ = 1"
-    assert r"Fast for $\rho$ > 2 and $\alpha$ = 1. *Derived from: Results.*" in report.part("chapters")
+    assert r"Fast for $\rho$ > 2 and $\alpha$ = 1 [@toy, Results]." in report.part("chapters")
 
 
 def test_a_printed_number_without_a_result_of_ours_is_named(report):
@@ -203,7 +203,7 @@ def test_a_failed_claim_is_named_in_the_summary(report):
 
 def test_a_chapter_gives_one_verdict_and_lists_the_printed_values_apart(report):
     chapter = report.part("chapters").split("### Faster than the reference (T2)")[1].split("\n### ")[0]
-    assert "**Replicated.**" in chapter and "Simulations run faster than the reference." in chapter
+    assert "**Replicated.**" in chapter and "Simulations run faster than the reference [@toy, Results]." in chapter
     assert "The values of the original differ from ours by more than rounding explains" in chapter
     assert "| Smallest ratio" in chapter and "passes" in chapter
 
@@ -280,16 +280,15 @@ def test_an_input_without_a_label_is_still_named_with_its_origin(tmp_path):
     assert "a table" in report.part("data")
 
 
-@pytest.mark.parametrize("theme", ["", "Rates of the slow waves"])
-def test_many_claims_of_one_theme_continue_on_further_lines(theme):
-    """Every claim stands once, in order, no line is longer than the figure, and the theme is named on the first line alone."""
-    from tvbo.plot.replication import _GAP, _STEP, _THEME, _lines
+def test_many_claims_of_one_theme_continue_on_further_lines():
+    """Every claim stands once, in order, and no line is longer than its panel."""
+    from tvbo.plot.replication import _GAP, _STEP, _lines
 
-    lines = _lines([(theme, [(n, [f"{n}a"]) for n in range(20)])], 435)
-    assert [target for _, line in lines for target, _ in line] == [t for n in range(20) for t in (n, f"{n}a")]
-    room = 435 - (_THEME if theme else 0)
-    assert all(sum(_STEP + (0 if detail else _GAP) for _, detail in line) <= room for _, line in lines)
-    assert len(lines) > 1 and [name for name, _ in lines] == [theme] + [""] * (len(lines) - 1)
+    lines = _lines([(n, [f"{n}a"]) for n in range(20)], 126)
+    assert [target for line in lines for target, _ in line] == [t for n in range(20) for t in (n, f"{n}a")]
+    assert len(lines) > 1 and all(
+        _STEP + sum(_STEP + (0 if detail else _GAP) for _, detail in line[1:]) <= 126 for line in lines
+    )
 
 
 def test_the_figure_of_a_study_with_many_claims_is_drawn(report, tmp_path):

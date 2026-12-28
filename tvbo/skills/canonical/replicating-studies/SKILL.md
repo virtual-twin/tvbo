@@ -149,7 +149,7 @@ For each claim of the paper the report concludes that it is **replicated**, **no
 
 | Premise | What it says | Where it stands | An objection to it |
 |---|---|---|---|
-| Reading | The claim is what the paper asserts. | `claim`: our `statement`, its exact place as `locus` (section, sentence or paragraph, page, figure), and the paper's sentence as `quote`, which is kept in the recipe and not printed | "The paper does not claim that." |
+| Reading | The claim is what the paper asserts. | `claim`: our `statement`, its place as `locus`, written as the pages and figures of a citation (`pp. 280-281, Figs. 7 and 8`) and printed as one, and the paper's sentence as `quote`, which is kept in the recipe and not printed | "The paper does not claim that." |
 | Test | If the claim holds in our setup, every test passes; if it does not, at least one fails. | `tests`, each with a `rationale` and criteria whose `basis` says where the bound comes from | "This would also pass if the claim were false." |
 | Setup | Our setup is the one the paper describes, or the difference does not matter. | `divergences`, each with its `effect`, `evidence` and `outcome` | "You ran something else." |
 

@@ -49,6 +49,11 @@ def texts() -> dict[str, Any]:
     return {str(b.anchor): b for s in as_list(outline().sections) for b in as_list(s.blocks) if b.anchor}
 
 
+def source_key(study, entry) -> str:
+    """The citekey of the publication *entry*, a claim or a finding of *study*, is read from: the one it names, else the one the study replicates."""
+    return str(getattr(entry, "source", None) or study.study_label())
+
+
 def written_texts(study) -> dict[str, str]:
     """The author's texts that *study* holds under ``report_texts``, by name, without the empty ones."""
     return {str(t.name): t.text for t in as_list(study.report_texts) if str(t.text or "").strip()}
@@ -150,6 +155,10 @@ class ReplicationReport:
         self.findings = as_list(study.original_findings)
         self.shown: set[str] = set()
         self.unwritten: list[str] = []
+
+    def cited_as(self, entry) -> str:
+        """The citekey of the publication *entry* is read from (:func:`source_key`)."""
+        return source_key(self.study, entry)
 
     @cached_property
     def themes(self) -> list[tuple[str, list[tuple[Any, list]]]]:

@@ -279,6 +279,27 @@ def test_a_binding_inside_a_stacked_argument_is_checked(toy):
     assert "'stacked_absent'" in problems[2]
 
 
+def test_a_transform_of_the_studys_own_code_is_known_to_the_check(toy, monkeypatch):
+    """The check imports the `code_modules` of the figures before it reads an argument, as a run does, so a transform one of them registers is no problem."""
+    (toy / "code").mkdir()
+    (toy / "code" / "toy_transforms.py").write_text(
+        "from tvbo.adapters.bsplot import register_transform\n\n\n@register_transform('toy_doubled')\ndef doubled(da):\n    return 2 * da\n"
+    )
+    monkeypatch.syspath_prepend(str(toy / "code"))
+    recipe = toy / f"{toy.name}.yaml"
+    recipe.write_text(recipe.read_text().replace("    layout: a\n", "    layout: a\n    code_modules: [toy_transforms]\n"))
+    study = _with_analyses(
+        toy,
+        """\
+          - name: reads_transformed
+            callable: {module: numpy, name: mean}
+            arguments: {a: {used: {analysis: source, output: present, transform: toy_doubled}}}
+        """,
+    )
+    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert not [p for p in problems if "reads_transformed" in p]
+
+
 def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
     """A `sel` label read from a reference must name what the study declares, and waits for a container not on disk, as the reference it labels does; a label that cannot be read is one listed problem, not a crash."""
     results = toy / "derivatives" / "tvbo"
@@ -756,6 +777,18 @@ def _faulty(old: str, new: str) -> str:
 def test_a_replications_argument_is_complete(toy, block, problem):
     (toy / "Toy2000.yaml").write_text(UNPAIRED + block)
     assert checks.claim_problems(_load(toy)) == ([problem] if problem else [])
+
+
+def test_a_paper_missing_from_the_bibliography_is_named(toy):
+    """The claims are cited by the study's label, so its paper stands under that key in `docs/references.bib`."""
+    (toy / "Toy2000.yaml").write_text(UNPAIRED + CLAIM)
+    study = _load(toy)
+    key = study.study_label()
+    (problem,) = checks.citation_problems(study, toy)
+    assert problem.startswith(f"docs/references.bib: no entry {key!r}")
+    (toy / "docs").mkdir()
+    (toy / "docs" / "references.bib").write_text(f"@article{{{key},\n  title = {{Toy}}\n}}\n")
+    assert checks.citation_problems(study, toy) == []
 
 
 def test_a_text_the_report_has_no_place_for_is_named(toy):

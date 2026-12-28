@@ -188,7 +188,9 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
         study_analyses,
     )
     from tvbo.data.dataref import with_label_references
+    from tvbo.run.study import import_figure_code_modules
 
+    import_figure_code_modules(study)
     source = getattr(study, "_source_file", None)
     context = reference_context(
         results_root,
@@ -274,8 +276,32 @@ def published_item_problems(study) -> list[str]:
     ]
 
 
+def locus_problems(locus) -> list[str]:
+    """What keeps *locus* from standing in a citation, ``[@key, locus]``: a semicolon starts another citation there, and a bracket ends it."""
+    return [
+        f"the locus {locus!r} holds a {c!r}; a citation takes pages and figures separated by commas"
+        for c in ";[]"
+        if c in str(locus or "")
+    ]
+
+
+def citation_problems(study, root: Path) -> list[str]:
+    """Each publication a claim or a finding of *study* is cited from without an entry in the bibliography of the study at *root*, where the report would print a question mark."""
+    from tvbo.utils.replication_report import source_key
+
+    bibliography = study_path("docs", root) / "references.bib"
+    entries = re.findall(r"@\w+\s*\{\s*([^,\s]+)", bibliography.read_text(encoding="utf-8")) if bibliography.is_file() else []
+    cited = {
+        source_key(study, entry) for entry in (*(t.claim for t in as_list(study.targets)), *as_list(study.original_findings))
+    }
+    return [
+        f"{bibliography.relative_to(root)}: no entry {key!r}, which claims or findings are cited from"
+        for key in sorted(cited - {*entries})
+    ]
+
+
 def claim_problems(study) -> list[str]:
-    """What the argument of a replication lacks: a claim without the quote or its place, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded. Empty for a study that declares no targets."""
+    """What the argument of a replication lacks: a claim without the quote or its place, a place a citation cannot hold, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded. Empty for a study that declares no targets."""
     from tvbo.analysis.targets import problems as malformed
     from tvbo.utils.replication_report import inputs, texts
 
@@ -286,6 +312,7 @@ def claim_problems(study) -> list[str]:
     for t in targets:
         where = f"target {t.id}"
         problems += [f"{where}: its claim has no {slot}" for slot in ("quote", "locus") if not getattr(t.claim, slot)]
+        problems += [f"{where}: {p}" for p in locus_problems(t.claim.locus)]
         if not as_list(t.tests) and not t.reason:
             problems.append(f"{where}: it is not tested and gives no reason")
         for n, test in enumerate(as_list(t.tests), start=1):
@@ -294,6 +321,7 @@ def claim_problems(study) -> list[str]:
             problems += [
                 f"{where}, test {n}: the criterion {c.bound} has no basis" for c in as_list(test.criteria) if not c.basis
             ]
+    problems += [f"finding {f.id}: {p}" for f in as_list(study.original_findings) for p in locus_problems(f.locus)]
     problems += [
         f"divergence {d.id}: no {slot}"
         for d in as_list(study.divergences)

@@ -15,7 +15,7 @@ import shlex
 from collections.abc import Iterable, Sequence
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -1160,7 +1160,7 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
 def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None, shared) -> None:
     """Run each cell of *experiment*'s explorations whose every cell is a whole run as its own run of the experiment pinned at the cell and at the *shared* pins every cell takes (:func:`tvbo.run.cells.built_cells`, :func:`pin_run`), one after another, every cell built once before the first runs and again as it runs, so no two are held at once, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.data.types.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
 
-    The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
+    The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads. What a cell reads of other experiments it reads from the results directory of the study.
 
     Each cell runs on the backend it resolves once pinned (:func:`tvbo.run.backends.effective_backend`), so an ``execution.backend`` axis runs each of its cells on its own backend.
 
@@ -1193,6 +1193,7 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
             f"experiment {getattr(experiment, 'id', None)!r} sweeps `execution.accelerator` over whole runs on its axis {accelerator!r}, and `tvbo run` runs every cell in one process on the accelerator it started with; fan the cells out with `tvbo workflow snakemake`, whose jobs each start on their own."
         )
     points = [pins for pins, _ in built_cells(experiment, lambda run: None, shared)]
+    options = replace(options, results_root=_source_root(options, out_dir))
     stem = experiment.get_result_stem()
     with tempfile.TemporaryDirectory(prefix="tvbo-cells-") as tmp:
         parts = []
@@ -1307,7 +1308,7 @@ def import_code_modules(names: Iterable[str]) -> None:
             )
 
 
-def _import_figure_code_modules(study) -> None:
+def import_figure_code_modules(study) -> None:
     """Import a study's figure ``code_modules`` (:func:`import_code_modules`) so their registered transforms/panels are available before its experiments run.
 
     A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide.
@@ -1490,7 +1491,7 @@ def run_named_analyses(
     """
     from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
 
-    _import_figure_code_modules(study)
+    import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, spec_base(spec))
     analyses = before + after
     names = [s.strip() for s in str(wanted).split(",") if s.strip()]
@@ -1776,7 +1777,7 @@ def run_study(
     options = options or RunOptions()
     base = Path(base).resolve() if base is not None else spec_base(spec)
     root = results_root(spec, out_dir, base=base, sample=options.sample)
-    _import_figure_code_modules(study)
+    import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, base)
     whole = experiment is None and options.shard is None and analyses
     if whole and as_list(getattr(study, "targets", None)):

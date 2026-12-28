@@ -118,7 +118,7 @@ classes:
       quote:
         description: "The publication's own words, verbatim."
       locus:
-        description: "Where the quote stands: the section and the page."
+        description: "Where the claim is read, as a citation gives it: the pages, then the figures or tables, separated by commas (`pp. 280-281, Figs. 7 and 8`)."
       source:
         description: "Citekey of the publication that makes the claim; unset, the publication the study replicates."
       central:
@@ -346,7 +346,7 @@ classes:
         key: true
         description: "The finding's identifier within the study (`F2`), which prose never uses without its label."
       locus:
-        description: "Where the flaw stands in the publication."
+        description: "Where the flaw stands in the publication, written as the `locus` of a claim is."
       targets:
         multivalued: true
         description: "Identifiers of the study's targets whose claim it concerns."

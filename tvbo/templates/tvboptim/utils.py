@@ -4177,8 +4177,9 @@ def render_analysis_observations(
     lines: list[str] = ["_observed_value = lambda _v: jnp.squeeze(getattr(_v, 'data', _v))"]
 
     # Linear-response analysis (covariance / psd / fisher): all share ONE deterministic operating point, so the whole block — vector field, Jacobian, operating point (a noise-off settle, or a constraint solve for a Deco-FIC-style tuned parameter), and each observable's linear algebra — is emitted by ONE Mako orchestrator (``lr_analysis_block``): the template owns the structure AND its orchestration (partial choice, ordering, per-observable loop). Python only RESOLVES the spec (``_lr_analysis_spec``) — no Python string-emit of code bodies.
-    _LR_TYPES = {"covariance", "psd", "fisher", "stability"}
-    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in _LR_TYPES}
+    from tvbo.analysis.linear_response import LINEAR_RESPONSE
+
+    _lr_obs = {n: a for n, a in analysis_obs.items() if str(getattr(a.analysis, "type", "") or "") in LINEAR_RESPONSE}
     if _lr_obs and model is None:
         lines += [f"# {n}: {str(a.analysis.type)} analysis needs the model threaded — skipped." for n, a in _lr_obs.items()]
     elif _lr_obs:
@@ -4210,7 +4211,7 @@ def render_analysis_observations(
     for name, aobs in analysis_obs.items():
         an = aobs.analysis
         atype = str(getattr(an, "type", "") or "")
-        if atype in _LR_TYPES:
+        if atype in LINEAR_RESPONSE:
             continue  # linear-response types are emitted together by lr_analysis_block (above)
         params = analysis_settings(an, name)
         target = str(getattr(an, "target", None) or "loss")

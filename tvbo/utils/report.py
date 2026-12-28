@@ -646,15 +646,17 @@ def present(value):
 
 @cache
 def _symbol_latex(text):
-    r"""Render ``text`` as an inline-LaTeX symbol via sympy, memoised per name.
+    r"""Render ``text`` as an inline-LaTeX symbol via the reports' printer, memoised per name.
 
     sympy is a heavy import deliberately kept out of this module's import path (as are the other local imports here), so it is imported on first use; a report renders the same few names in every table, so each is rendered once.
 
     sympy renders a symbol *name* verbatim, so a LaTeX-active character in the source notation (``% # & $``) survives unescaped and would corrupt the enclosing ``$...$`` cell — ``%`` silently comments out the rest of the line, ``$`` closes math mode. sympy never emits these for a symbol, so they are escaped after rendering: a no-op for ordinary notation (Greek, sub/superscripts, ``\\`` commands), whose ``\\ { } _ ^`` sympy emits legitimately and must keep.
     """
-    from sympy import Symbol, latex
+    from sympy import Symbol
 
-    return re.sub(r"(?<!\\)([%#&$])", r"\\\1", latex(Symbol(text)))
+    from tvbo.utils.equation_printer import EquationPrinter
+
+    return re.sub(r"(?<!\\)([%#&$])", r"\\\1", EquationPrinter().doprint(Symbol(text)))
 
 
 _GREEK = {
@@ -828,11 +830,13 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         eq: A SymPy ``Eq`` or expression, parsed unevaluated unless *reorder*; a derivative left-hand side gets dot notation, over the state alone where the state is written as a function of time.
         derivative_notation: ``"dot"`` for ``\\dot{x}``, anything else for ``dx/dt``.
         symbol_names: ``{Symbol: latex}`` display overrides (``Dynamics.symbol_map()``).
-        mul_symbol: Passed through to ``sympy.latex``.
+        mul_symbol: Passed through to SymPy's LaTeX printer.
         reorder: Print the terms in SymPy's canonical order rather than as written.
     """
-    from sympy import Derivative, Eq, Float, Integer, Symbol, evaluate, latex
+    from sympy import Derivative, Eq, Float, Integer, Mul, Symbol, evaluate, latex
     from sympy.core.function import AppliedUndef
+
+    from tvbo.utils.equation_printer import EquationPrinter, is_word
 
     settings = {**PRINTING, "order": None if reorder else "none", "mul_symbol": mul_symbol, "symbol_names": symbol_names or {}}
     with evaluate(reorder):
@@ -840,12 +844,16 @@ def equation_latex(eq, derivative_notation="dot", symbol_names=None, mul_symbol=
         eq = eq.xreplace({number: Integer(int(number)) for number in eq.atoms(Float) if float(number).is_integer()})
     if not reorder:
         eq = as_written(eq)
+    factors = {factor for product in eq.atoms(Mul) for factor in product.args if factor.is_Symbol} - set(symbol_names or {})
+    if mul_symbol is None and any(is_word(latex(factor)) for factor in factors):
+        settings["mul_symbol"] = "dot"
+    printed = EquationPrinter(settings).doprint
     if derivative_notation == "dot" and isinstance(eq, Eq) and isinstance(eq.lhs, Derivative):
         deriv = eq.lhs
         state = Symbol(deriv.expr.func.__name__) if isinstance(deriv.expr, AppliedUndef) else deriv.expr
-        lhs = derivative_latex(latex(state, **settings), time_order(deriv))
-        return f"{lhs} = {latex(eq.rhs, **settings)}"
-    return latex(eq, **settings)
+        lhs = derivative_latex(printed(state), time_order(deriv))
+        return f"{lhs} = {printed(eq.rhs)}"
+    return printed(eq)
 
 
 PRINTING = {"long_frac_ratio": 2}
@@ -893,7 +901,7 @@ def derivative_latex(base, order):
     dots = {1: "dot", 2: "ddot", 3: "dddot"}.get(order)
     if not dots:
         return f"\\frac{{d^{order}}}{{d t^{order}}} {base}"
-    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+)\}?(_\{.*\}|_\w)?", base)
+    symbol = re.fullmatch(r"\{?(\\?[A-Za-z]+|\\mathrm\{[A-Za-z]+\})\}?(_\{.*\}|_\w)?", base)
     return f"\\{dots}{{{symbol[1]}}}{symbol[2] or ''}" if symbol else f"\\{dots}{{{base}}}"
 
 

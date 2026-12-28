@@ -215,6 +215,21 @@ def test_each_cell_runs_at_the_value_its_referenced_axis_reads_and_records_it(tm
         assert ds[_SEED].values.tolist() == [0, 3] and ds[_W].ndim == 0 and float(ds[_W]) == 0.42
 
 
+@pytest.mark.parametrize("asked", [None, "elsewhere"])
+def test_each_cell_reads_other_experiments_from_the_results_of_the_study(asked, tmp_path, monkeypatch):
+    """A cell writes into a directory of its own, and what it reads by reference stands in the results directory, or in the one asked for."""
+    read_from = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        read_from.append(Path(study_run._source_root(options, out_dir)))
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed)
+
+    monkeypatch.setattr(study_run, "_exec_one", _cell)
+    options = study_run.RunOptions(results_root=asked and tmp_path / asked)
+    study_run.run_experiment(_rww(0, 3), "x.yaml", tmp_path, options=options)
+    assert read_from == [tmp_path / asked if asked else tmp_path] * 2
+
+
 def test_an_axis_whose_reference_holds_several_values_is_refused_when_its_cells_run(tmp_path):
     with pytest.raises(
         ValueError, match=r"axis 'ReducedWongWang.w': its `values` reference holds 2 point\(s\).*reads one value"

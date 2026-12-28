@@ -1,0 +1,1 @@
+- **A sweep of whole runs reads the results of other experiments.** With `each_cell: run`, a cell that reads a parameter from another experiment (`used: {experiment: 3, ...}`) looked for it in its own temporary directory and stopped with FileNotFoundError unless `--results-root` was given; it now looks in the results directory of the study.

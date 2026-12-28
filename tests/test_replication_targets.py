@@ -788,6 +788,13 @@ experiments:
     dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
   - id: 5
     dynamics: {name: M, state_variables: {x: {equation: {rhs: "-x + sample_normal(key, 0, 1)"}}}}
+  - id: 6
+    dynamics: {name: M, state_variables: {x: {equation: {rhs: -x}, noise: {parameters: {sigma: {value: 0.1}}}}}}
+    observations:
+      solved: {source: [x], analysis: {type: covariance}}
+      fit: {source: [solved, network.observations.fc], pipeline: [{equation: {rhs: "pearson(solved, fc)"}}]}
+      mixed: {source: [solved, x], pipeline: [{equation: {rhs: "pearson(solved, x)"}}]}
+      x: {source: [x]}
 analyses:
   - name: pick
     equation: {rhs: "argmax(noisy, node)"}
@@ -813,6 +820,10 @@ analyses:
         ({"analysis": "tested", "output": "level"}, "nothing"),
         ({"analysis": "tested", "output": "chance"}, "draws"),
         ({"experiment": 5, "output": "x"}, "draws"),
+        ({"experiment": 6, "output": "solved"}, "nothing"),
+        ({"experiment": 6, "output": "observation__fit"}, "nothing"),
+        ({"experiment": 6, "output": "mixed"}, "draws"),
+        ({"experiment": 6, "output": "x"}, "draws"),
         ({"iri": "tvbo:exp/Draws2026/exp-4", "output": "x"}, "draws"),
         ({"iri": "tvbo:ana/Draws2026/pick"}, "draws"),
         ({"iri": "tvbo:exp/Other2020/exp-4", "output": "x"}, ""),
@@ -826,6 +837,10 @@ analyses:
         "fixed output",
         "seeded output",
         "sampler in an equation",
+        "solved from the linearised model",
+        "computed from what is solved",
+        "computed from what is solved and simulated",
+        "simulated beside what is solved",
         "own experiment by iri",
         "own analysis by iri",
         "experiment of another study",

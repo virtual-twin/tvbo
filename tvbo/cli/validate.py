@@ -383,6 +383,7 @@ def study(
             *checks.missing_reference_images(loaded, recipe),
             *checks.published_item_problems(loaded),
             *checks.claim_problems(loaded),
+            *checks.citation_problems(loaded, root),
             *checks.typed_equations(documents, root),
             *checks.self_history(documents, root),
             *checks.pairs_problems(loaded, results_dir),

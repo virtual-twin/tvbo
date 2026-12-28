@@ -844,8 +844,29 @@ def _draws(node) -> bool:
     return isinstance(node, list) and any(map(_draws, node))
 
 
+def _solved(experiment, output: str) -> bool:
+    """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.analysis.linear_response.LINEAR_RESPONSE`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
+    from tvbo.analysis.linear_response import LINEAR_RESPONSE
+
+    observations = {str(o.name): o for o in as_list(experiment.observations)}
+
+    def solved(name: str, above: tuple = ()) -> bool:
+        observation = observations.get(name)
+        if observation is None or name in above:
+            return name.startswith("network.")
+        if observation.analysis is not None:
+            return str(observation.analysis.type) in LINEAR_RESPONSE
+        sources = as_list(observation.source)
+        return bool(sources) and not _draws(observation) and all(solved(str(s), (*above, name)) for s in sources)
+
+    model = experiment.dynamics
+    return solved(output.removeprefix("observation__")) and not _draws(
+        [experiment.network, experiment.coupling, getattr(model, "parameters", None)]
+    )
+
+
 def _traced(study, refs):
-    """What the numbers *refs* read are computed from, followed through the study's analyses and experiments: ``(kind, name, parts)`` for each source once, with *kind* ``time`` for a recorded computing time, ``foreign`` for a reference to another study, which is not followed, and ``analysis`` or ``experiment`` with the parts of the recipe that compute it."""
+    """What the numbers *refs* read are computed from, followed through the study's analyses and experiments: ``(kind, name, parts)`` for each source once, with *kind* ``time`` for a recorded computing time, ``foreign`` for a reference to another study, which is not followed, ``solved`` for an experiment whose output is no simulation (:func:`_solved`), and ``analysis`` or ``experiment`` with the parts of the recipe that compute it."""
     from tvbo.data.analysis_io import analysis_name, output_sources, study_analyses
     from tvbo.data.dataref import iri_scope, with_label_references
     from tvbo.run.workflow import of_another_study, reference_experiment
@@ -873,7 +894,8 @@ def _traced(study, refs):
         elif experiment in experiments:
             parts = [experiments[experiment]]
             followed = parts[0].declared_references()
-            yield ("setting" if output.startswith("dynamics.") else "experiment"), experiment, parts
+            kind = "setting" if output.startswith("dynamics.") else "solved" if _solved(parts[0], output) else "experiment"
+            yield kind, experiment, parts
             if output.startswith("dynamics."):
                 continue
         else:
@@ -899,7 +921,7 @@ def tested_experiments(study) -> dict[str, list[str]]:
     for target in as_list(study.targets):
         names = set().union(*(_reads(t, declared)[0] for t in as_list(target.tests))) if target.status is None else set()
         refs = [declared[n][1].reproduced.used for n in names if n in declared and declared[n][1].reproduced is not None]
-        read = {name for kind, name, _ in _traced(study, refs) if kind == "experiment"}
+        read = {name for kind, name, _ in _traced(study, refs) if kind in ("experiment", "solved")}
         found[str(target.id)] = [i for i in order if i in read]
     return found
 

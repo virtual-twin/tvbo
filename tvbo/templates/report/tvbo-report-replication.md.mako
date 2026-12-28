@@ -36,9 +36,14 @@ def rests_on(r, d):
     return f"the result depends on an open question, {r.named(d)}"
 
 
-def place(claim):
-    """Where in the paper *claim* is read."""
-    return f"*Derived from: {claim.locus or 'no place recorded'}.*"
+def cited(r, entry):
+    """The citation of the paper with the pages and the figures *entry*, a claim or a finding, is read from."""
+    return f"[@{r.cited_as(entry)}, {entry.locus}]" if entry.locus else "(no place recorded)"
+
+
+def sourced(r, claim):
+    """The statement of *claim* as a sentence that ends in its citation."""
+    return f"{sentence(claim.statement).rstrip('.')} {cited(r, claim)}."
 
 
 def clause(title):
@@ -68,10 +73,10 @@ def tally(r, central, kind, origin):
     return " ".join([f"{lead}{named}.", *(f"The claim{'s' if len(group) > 1 else ''} {told(group, r, 'that ')} {'are' if len(group) > 1 else 'is'} {outcome}." for outcome, group in others)])
 
 
-def claim_line(t, indent=""):
-    """The list item of the claim of *t* at *indent*: its number, in bold for a claim of the title or the abstract, linked to its chapter, our wording, and below it the place in the paper."""
+def claim_line(r, t, indent=""):
+    """The list item of the claim of *t* at *indent*: its number, in bold for a claim of the title or the abstract, linked to its chapter, and our wording with the place in the paper."""
     link = f"[{t.id}](#sec-{str(t.id).lower()})"
-    return f"{indent}- {f'**{link}**' if t.claim.central else link}: {sentence(t.claim.statement)}\\\n{indent}  {place(t.claim)}"
+    return f"{indent}- {f'**{link}**' if t.claim.central else link}: {sourced(r, t.claim)}"
 
 
 def origin(p):
@@ -196,7 +201,7 @@ The target ${example.id}, for example, holds the claim "${example.claim.statemen
 </%def>\
 <%def name="claims(r)">
 <% nested = any(details for _, claims in r.themes for _, details in claims) %>\
-We read the claims of the paper as the following sentences${", grouped by theme" if any(theme for theme, _ in r.themes) else ""}. Below each stands the place in the paper it is derived from; the specification records the paper's own words.${" A claim that details or supports another stands below it." if nested else ""} A number in bold marks a claim of the title or the abstract; the others are results of the text that a figure or a number shows.
+We read the claims of the paper as the following sentences${", grouped by theme" if any(theme for theme, _ in r.themes) else ""}. Each ends with the place in the paper it is read from; the specification records the paper's own words.${" A claim that details or supports another stands below it." if nested else ""} A number in bold marks a claim of the title or the abstract; the others are results of the text that a figure or a number shows.
 % for theme, claims in r.themes:
 
 % if theme:
@@ -204,9 +209,9 @@ We read the claims of the paper as the following sentences${", grouped by theme"
 
 % endif
 % for claim, details in claims:
-${claim_line(claim)}
+${claim_line(r, claim)}
 % for detail in details:
-${claim_line(detail, " " * 4)}
+${claim_line(r, detail, " " * 4)}
 % endfor
 % endfor
 % endfor
@@ -308,8 +313,8 @@ def verdict_row(t):
 
 rows = [row for theme, claims in r.themes for row in [*([["", f"**{theme}**", "", "", "", ""]] if theme else []), *(verdict_row(t) for claim, details in claims for t in (claim, *details))]]
 captions = {
-    "claims": "The claims by theme, with the number of each in the colour of its verdict, bold for a claim of the title or the abstract. A claim that details another is joined to it. The small marks are the tests, in the colour of their outcome",
-    "values": "The numbers of the original beside ours, by claim. A line is the range we expect the number of the original in",
+    "claims": "The claims by theme, with the number of each in the colour of its verdict, bold for a claim of the title or the abstract. A claim that details another is joined to it",
+    "values": "How far our numbers lie from those of the original, by claim, where we can state the range in which we expect the number of the original (line): blue where it lies in the range, orange where it does not",
     "divergences": "The divergences by place (sector), by the two sides that differ (ring) and by what they change (colour), with their numbers in the register of the Supplement",
 }
 %>\
@@ -369,7 +374,7 @@ tests, printed, uncompared, concerned = r.scores[key]["tests"], r.printed.get(ke
 %>
 ${"###"} ${r.named(t)} {#sec-${key.lower()}}
 
-${sentence(t.claim.statement)} ${place(t.claim)}
+${sourced(r, t.claim)}
 
 **${capital(r.verdict(t))}.** ${why(r, t)}
 % if tests:
@@ -466,7 +471,7 @@ No divergence restricts a verdict, and every claim is decided.
 These concern the original itself. They do not enter a verdict.
 
 % for f in r.findings:
-**${r.named(f)}.** ${sentence(f.description)} (${f.locus})
+**${r.named(f)}.** ${sentence(f.description)} ${cited(r, f)}
 
 % endfor
 % else:
