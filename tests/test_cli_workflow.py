@@ -1754,6 +1754,17 @@ def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
     assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", study) == 0
 
 
+def test_the_kit_reads_no_path_in_the_mosaic_of_a_figure(tmp_path: Path):
+    """The rows of a figure's mosaic look like a path whose name no file system holds, which is no file to list."""
+    from tvbo.cli import workflow as workflow_cli
+
+    (tmp_path / "kit").mkdir()
+    mosaic = "/".join(["a" * 90 + ".." + "b" * 90] * 20)
+    (tmp_path / "kit" / "study.yaml").write_text(f"layout: {mosaic}\n", encoding="utf-8")
+
+    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", tmp_path) == 0
+
+
 def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study_names_is_not(tmp_path: Path):
     """A CSV or TSV is read by tvbo itself too, such as a network's delimited matrix or a cohort's members, so one an experiment's spec names outside the kit is listed. The foreign files the frozen study's analyses name are not: no rule opens a table the kit converted when it was built, nor the file of an analysis it leaves out."""
     from tvbo.cli import workflow as workflow_cli
