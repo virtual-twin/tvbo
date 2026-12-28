@@ -33,6 +33,7 @@ from tvbo.specify.elaboration.connections import edge_label
 from tvbo.specify.elaboration.observation_axes import called_name
 from tvbo.specify.elaboration.observations import canonical_observation_ref, last_sampling_kind, tvb_iround
 from tvbo.specify.elaboration.pipeline import (
+    declared_aggregation,
     equation_constants,
     functions_by_name,
     literal_arguments,
@@ -456,8 +457,8 @@ def _aggregated(held: _Declared, variable: str) -> str | None:
     Raises:
         ValueError: The aggregation is none a monitor computes, or a first passage names no threshold.
     """
-    aggregation = str(slot_of(held.record, "aggregation") or "none")
-    if aggregation == "none":
+    aggregation = declared_aggregation(held.record)
+    if not aggregation:
         return None
     if aggregation in _AGGREGATIONS:
         return _AGGREGATIONS[aggregation](variable)

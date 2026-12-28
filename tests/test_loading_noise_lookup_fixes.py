@@ -153,7 +153,7 @@ def test_the_tvb_noise_template_reads_an_nsig_recipe():
     exp = _noisy("{additive: true, parameters: {nsig: {value: 0.5}}}")
     code = lookup.get_template("tvbo-tvb-noise.py.mako").render(experiment=exp)
 
-    assert "noise = Additive(nsig=np.array([0.5" in code
+    assert "return Additive(nsig=np.array([0.5" in code
 
 
 @pytest.mark.backend_tvboptim

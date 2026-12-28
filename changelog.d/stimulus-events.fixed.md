@@ -8,3 +8,4 @@
 - The weights of an event that names no nodes apply to all nodes, and an event with another number of weights than nodes is refused.
 - A stimulus equation with `conditionals` runs on tvboptim, which ignored them.
 - PyRates refuses a sweep over a parameter no model has. It returned the same run at every point.
+- A `stimulation` whose equation does not read the time runs on TVB. It stopped with an `IndexError`.

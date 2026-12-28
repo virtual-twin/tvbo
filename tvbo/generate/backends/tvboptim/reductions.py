@@ -20,6 +20,7 @@ from tvbo.generate.backends.tvboptim.stream_statistics import (
 from tvbo.specify.elaboration.axis_rules import expression_dims
 from tvbo.specify.elaboration.observations import is_derived, whole_ratio
 from tvbo.specify.elaboration.pipeline import (
+    declared_aggregation,
     is_streaming,
     source_names,
 )
@@ -95,19 +96,13 @@ def _resolve_propagation_gate(
     return {"direction": direction, "mask": mask, "min_dispersion": float(to_numeric(slot_of(gate, "min_dispersion")))}
 
 
-def _aggregation(obs: Any) -> str:
-    """The ``aggregation`` *obs* declares, in lower case, or an empty string."""
-    declared = slot_of(obs, "aggregation")
-    return str(getattr(declared, "value", declared) or "").lower()
-
-
 def _streamed_pipeline(obs: Any, experiment: Any) -> dict[str, Any] | None:
     """The reduction of an observation marked ``reduce: streaming`` that declares no observer.
 
     Without a pipeline it is a running moment of its source. A pipeline step streams through the recipe registered for its callable, a subsampling step as a stride, and any other pipeline as the HRF/BOLD convolution.
     """
     pipeline = as_list(slot_of(obs, "pipeline"))
-    if not pipeline and _aggregation(obs) in {"mean", "std", "variance", "last", "first_passage"}:
+    if not pipeline and declared_aggregation(obs) in {"mean", "std", "variance", "last", "first_passage"}:
         return resolve_stat_stream(obs)
     lifted = pipeline and (resolve_fc_stream(obs) or resolve_run_stream(obs) or resolve_subsample_stream(obs, experiment))
     return lifted or resolve_bold_stream(obs, experiment)
@@ -122,7 +117,7 @@ def _histogram(obs: Any, named: str) -> dict[str, Any] | None:
             "hi": float(slot_of(bins, "hi", 55.0)),
             "bins": int(slot_of(bins, "n", 512)),
         }
-    if _aggregation(obs) == "median":
+    if declared_aggregation(obs) == "median":
         raise ValueError(
             f"{named} sets aggregation: median but declares no "
             "`histogram` slot; a streaming median needs explicit bins (lo/hi/n) spanning the "
@@ -238,7 +233,7 @@ def resolve_reduction(obs: Any, experiment: Any = None) -> dict[str, Any] | None
     observer = Observer(obs, experiment)
     states, preamble, chain = observer.updates, observer.preamble, observer.chain
     output, output_text = observer.readout()
-    aggregation, histogram = _aggregation(obs), _histogram(obs, named)
+    aggregation, histogram = declared_aggregation(obs), _histogram(obs, named)
     statistic = "median" if aggregation == "median" else "mean"
     period = slot_of(obs, "period")
     period = None if period is None else float(to_numeric(period))

@@ -408,6 +408,28 @@ def test_a_timed_tvb_run_integrates_a_fresh_simulator_per_evaluation_and_returns
 
 
 @pytest.mark.backend_tvb
+@pytest.mark.parametrize(
+    "noise",
+    [
+        {"parameters": {"sigma": {"value": 0.1}}},
+        {"noise_type": "ou", "parameters": {"sigma": {"value": 0.1}, "ntau": {"value": 5.0}}},
+    ],
+    ids=["white", "coloured"],
+)
+def test_a_timed_tvb_run_with_noise_returns_the_untimed_result(noise, caplog):
+    """Each evaluation draws its noise from the start of the declared seed's stream, not from where the one before it stopped, and TVB finds the amplitudes as declared."""
+    pytest.importorskip("tvb")
+    sections = {"integration": PROBE["integration"] | {"noise": noise}}
+    plain = _probe(**sections).run("tvb")
+    timed = _probe(timing={"warmup": 1, "repeats": 2}, **sections).run("tvb")
+    assert not np.array_equal(np.asarray(plain.integration.data), np.asarray(_probe().run("tvb").integration.data)), (
+        "the noise acts"
+    )
+    np.testing.assert_array_equal(np.asarray(timed.integration.data), np.asarray(plain.integration.data))
+    assert "Bad Simulator.integrator.noise.nsig" not in caplog.text
+
+
+@pytest.mark.backend_tvb
 def test_the_tvb_script_times_itself_where_the_experiment_declares_it():
     pytest.importorskip("tvb")
     assert "RunTiming(warmup=1, repeats=2)" in _probe(timing={"warmup": 1, "repeats": 2}).render("tvb")

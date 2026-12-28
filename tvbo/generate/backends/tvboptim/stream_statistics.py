@@ -3,7 +3,7 @@
 from typing import Any
 
 from tvbo.generate.backends.tvboptim.stream_periods import integration_dt
-from tvbo.specify.elaboration.pipeline import obs_source, step_identity, step_reducer_name
+from tvbo.specify.elaboration.pipeline import declared_aggregation, obs_source, step_identity, step_reducer_name
 from tvbo.specify.elaboration.values import iter_parameter_values, to_numeric
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.records import as_list, keyed_items, slot_of, value_of
@@ -46,8 +46,7 @@ def resolve_stat_stream(obs: Any) -> dict[str, Any]:
     source = obs_source(obs)
     if source is None:
         raise ValueError(f"Observation {name!r} declares aggregation + reduce: streaming but has no source to reduce over.")
-    agg = slot_of(obs, "aggregation", None)
-    agg = str(getattr(agg, "value", agg) or "mean").lower()
+    agg = declared_aggregation(obs) or "mean"
 
     allowed = {source, "_s_sum", "_s_sq", "_s_last", "_fp_hit", "_fp_idx", "count", "dt"}
     loc = {n: sp.Symbol(n) for n in allowed}
