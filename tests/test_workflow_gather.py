@@ -479,20 +479,20 @@ def _with_second_exploration(recipe_text: str, kind: str) -> str:
 
 
 @pytest.mark.parametrize("kind", list(_SECOND_EXPLORATION))
-def test_a_partial_fan_of_several_explorations_is_refused(tmp_path, kind):
+@pytest.mark.parametrize("recipe_text", [FANNED, FANNED_EVERYWHERE], ids=["one-axis", "every-axis"])
+def test_a_fan_of_several_explorations_is_refused(tmp_path, recipe_text, kind):
     """Each job would run every exploration at its pinned values, which no gather turns into what a run of the whole sweep writes."""
     recipe = tmp_path / "two.yaml"
-    recipe.write_text(_with_second_exploration(FANNED, kind))
+    recipe.write_text(_with_second_exploration(recipe_text, kind))
     result = runner.invoke(app, ["workflow", "snakemake", str(recipe), "-o", str(tmp_path / "kit")])
     assert result.exit_code != 0 and "several explorations" in _said(result)
     _tvbo("workflow", "plan", recipe)
 
 
-@pytest.mark.parametrize("recipe_text", [CHUNKED, FANNED_EVERYWHERE], ids=["chunked", "fanned-everywhere"])
-def test_several_explorations_run_ungathered(tmp_path, recipe_text):
-    """A chunked sweep of several explorations runs as one job, since its shards are counted over all of them, and a fan of every axis gathers nothing."""
+def test_a_chunked_sweep_of_several_explorations_runs_as_one_job(tmp_path):
+    """A chunked sweep of several explorations is not sharded, since the shards would be counted over all of them."""
     recipe = tmp_path / "two.yaml"
-    recipe.write_text(_with_second_exploration(recipe_text, "ensemble"))
+    recipe.write_text(_with_second_exploration(CHUNKED, "ensemble"))
     _tvbo("workflow", "snakemake", recipe, "-o", tmp_path / "kit")
     assert "_gather:" not in (tmp_path / "kit" / "Snakefile").read_text()
 

@@ -261,7 +261,7 @@ _jax_${func.callable.name} = ${func.callable.name}  # Store reference to avoid r
 % endfor
 
 % for func in resolved_pipeline:
-${jaxfunc.generate_function(func, step_function(func), supplied=params_map[id(func)], tvb_stock=reads_tvb_stock(observation))}
+${jaxfunc.generate_function(func, step_function(func), get_func_name(func), supplied=params_map[id(func)], tvb_stock=reads_tvb_stock(observation))}
 
 % endfor
 

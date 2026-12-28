@@ -15,7 +15,7 @@ For standalone mathematical functions, use base/function-def.mako directly.
 from tvbo.codegen import render_expression
 from tvbo.templates.base.utils import argument_literal, docstring_text, get_source_code, retime, time_series_inputs
 %>
-<%def name="generate_function(func, func_name, supplied=(), tvb_stock=False)" filter="trim">
+<%def name="generate_function(func, func_name, step, supplied=(), tvb_stock=False)" filter="trim">
 <%
     # Collect parameters - split into required (no default) and optional (with default)
     params_required = []  # argument names with no default value
@@ -138,7 +138,7 @@ def ${func_name}(ts, ${signature_args}):
     apply_on_dim = str(func.apply_on_dimension) if func.apply_on_dimension else None
     has_apply_on_time = apply_on_dim in ['time', 'DimensionType.time']
     # `X` or the spec's own unsupplied argument, whichever the body actually reads.
-    inputs = time_series_inputs(['X'] + _bound_in_body, jax_code, where=f"jax: the pipeline step {func_name!r}")
+    inputs = time_series_inputs(['X'] + _bound_in_body, jax_code, where=f"jax: the pipeline step {step!r}")
     time_code = retime(jax_code, inputs)
 %>
 def ${func_name}(ts, ${param_args}):

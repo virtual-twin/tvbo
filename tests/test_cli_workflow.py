@@ -1987,7 +1987,7 @@ def test_python_experiment_script_has_main_block(fmt):
     if fmt == "jax":
         with pytest.raises(
             ValueError,
-            match=r"jax: the pipeline step 'target_psd_cauchy_pdf': \['x', 'x0'\] would all be bound to the incoming samples",
+            match=r"jax: the pipeline step 'cauchy_pdf': \['x', 'x0'\] would all be bound to the incoming samples",
         ):
             SimulationExperiment.from_db("JR_MEG_FrequencyGradient_Optimization").render("jax")
     if fmt == "tvb":
