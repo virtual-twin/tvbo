@@ -35,11 +35,13 @@ _FORMATS = {
     ".h5": "application_x_netcdf",
     ".nc": "application_x_netcdf",
     ".json": "application_json",
+    ".tsv": "text_tab_separated_values",
+    ".csv": "text_csv",
 }
 """The openMINDS content type of a file a run reads or writes, by suffix; a result container is netCDF-4 in HDF5."""
 
 _NETWORK_FORMATS = _FORMATS | {".h5": "application_x_hdf"}
-"""The same for the files of a subject's network, whose arrays are plain HDF5."""
+"""The same for the files of a dataset, whose arrays are plain HDF5."""
 
 
 def _openminds():
@@ -390,6 +392,12 @@ class _Read:
         sidecar = cohorts.subject_file(root, self.subject, *cohorts.query_entities(self.query), session=self.session)
         return [sidecar, *cohorts.sidecar_companions(sidecar)]
 
+    def tables(self) -> list[Path]:
+        """The phenotype tables a cohort admitted by a rule takes its members from (:func:`tvbo.data.cohort.phenotype_tables`)."""
+        from tvbo.data.cohort import phenotype_tables
+
+        return [] if self.cohort is None else phenotype_tables(self.dataset, self.cohort, self.source_dir)
+
 
 def _reads(run: _Run, declared: _Declared) -> list[_Read]:
     """What *run* read of the datasets *declared* names, by the rules it read them with: the subject and session its container is named for, a session the query fixes in place of the run's, and for a reference to a cohort the members it pins or follows (:func:`tvbo.data.cohort.members_read`)."""
@@ -720,7 +728,7 @@ def _computations(
 def _subject_inputs(
     runs: list[_Run], declared: dict[Path, _Declared], file, what: str, subject_details: bool
 ) -> dict[Path, list]:
-    """The inputs each of *runs* has from the datasets it read, by the container it wrote: the files of the subjects it read, made by *file*, and the ``FileBundle`` that says whose they are (:class:`_Participants`).
+    """The inputs each of *runs* has from the datasets it read, by the container it wrote: the files of the subjects it read and the phenotype tables that admitted them, made by *file*, by name and place alone, and the ``FileBundle`` that says whose they are (:class:`_Participants`).
 
     What cannot be told is left out of the graph of *what*, with one warning that says why: a dataset that does not state what openMINDS requires, and files or member lists that are not here, as when the results alone were copied from a cluster.
     """
@@ -737,7 +745,8 @@ def _subject_inputs(
     participants = _Participants([read for found in reads.values() for read in found], subject_details)
     inputs: dict[Path, list] = {}
     for container, found in reads.items():
-        nodes = [file(path, _NETWORK_FORMATS) for read in found for path in told(read.files, [])]
+        paths = [path for read in found for find in (read.files, read.tables) for path in told(find, [])]
+        nodes = [file(path, _NETWORK_FORMATS) for path in paths]
         for read in found:
             if bundle := told(lambda read=read: participants.bundle(read), None):
                 nodes.append(bundle)

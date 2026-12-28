@@ -386,6 +386,22 @@ def test_a_document_that_states_details_of_a_person_is_told_apart(stated):
     assert not states_subject_details({"cohorts": [{"cohort_id": "low", "rule": {"measure": "score", "group": 1}}]})
 
 
+def test_a_run_reads_the_table_that_admits_its_cohort_and_the_graph_names_it_alone(edited):
+    """The rule admits the members the run read, so the run is still current."""
+    rule = {"measure": "score", "grouping": "equal_width", "n_groups": 2, "group": 1}
+    spec = edited(lambda dataset: dataset.update(phenotype_file="scores.tsv", cohorts=[{"cohort_id": "pair", "rule": rule}]))
+    table = "participant_id\tscore\n01\t17.125\n02\t18.125\n03\t99.125\n"
+    (spec.parent / "scores.tsv").write_text(table, encoding="utf-8")
+    study = tvbo.SimulationStudy.from_file(str(spec))
+    graph = study.to_openminds(spec.with_suffix(".jsonld"))
+    (scores,) = [node for node in _inputs(graph, "pair_mean") if node.get("path") == "scores.tsv"]
+    assert scores["format"] == _term("contentTypes/text_tab-separated-values")
+    assert not scores.get("hash"), "one of few people would let their scores be found by trying values"
+    assert ".125" not in spec.with_suffix(".jsonld").read_text(encoding="utf-8")
+    assert not [node for node in _inputs(graph, "sub-01") if node.get("path") == "scores.tsv"]
+    _round_trips(study, spec.with_suffix(".jsonld"))
+
+
 def test_a_result_is_told_by_its_digest_whatever_that_covers_of_a_person(tmp_path):
     """A detail corrected after the run makes it no run of another experiment, and a record whose digest covers the details, as an earlier release wrote it, is recognised by the document that states them as they were."""
     _needs_runs()

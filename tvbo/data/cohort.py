@@ -14,6 +14,7 @@ from pathlib import Path
 from tvbo.data.analysis_io import _slot
 from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.data.participants_table import MISSING_CELLS, TABLE_SUFFIXES, read_table, table_column
+from tvbo.data.provenance import placed
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, mappings, normalize_params
 
@@ -276,7 +277,7 @@ _FILE_READS: dict = {}
 def declared_file(path, source_dir=None, *, what: str) -> Path:
     """The file a dataset record names by *path*, found as every such path is: ``members_file``, ``subjects_file`` and ``phenotype_file``.
 
-    An absolute path is taken as written. A relative one is read from *source_dir*, the directory of the experiment or network file the dataset is part of (also for a dataset that file brings in by ``!include`` from elsewhere), and when the file is not there from the root of the study that directory belongs to (:func:`tvbo.utils.study_layout.study_root`), so a study names the lists it keeps by their place in the study and a kit names its own copies by their place beside its frozen spec. With no *source_dir* a relative path is read from the working directory. *what* names the declaring slot in the error a missing file raises, which lists the places tried.
+    An absolute path is taken as written. A relative one is read from *source_dir*, the directory of the experiment or network file the dataset is part of (also for a dataset that file brings in by ``!include`` from elsewhere), and when the file is not there from the root of the study that directory belongs to (:func:`tvbo.utils.study_layout.study_root`), so a study names the lists it keeps by their place in the study and a kit names its own copies by their place beside its frozen spec. With no *source_dir* a relative path is read from the working directory. A file git-annex holds as a link keeps its name in the dataset (:func:`tvbo.data.provenance.placed`), since that of the file in its store is a checksum. *what* names the declaring slot in the error a missing file raises, which lists the places tried.
     """
     given = Path(str(path))
     places = [given]
@@ -288,7 +289,7 @@ def declared_file(path, source_dir=None, *, what: str) -> Path:
             places.append(Path(study_root(source_dir)) / given)
         except (StopIteration, LookupError, OSError):
             pass
-    places = list(dict.fromkeys(place.resolve() for place in places))
+    places = list(dict.fromkeys(placed(place) for place in places))
     for place in places:
         if place.is_file():
             return place
@@ -419,6 +420,32 @@ def phenotype_measure(path, measure: str) -> tuple[list[str], list[float]]:
     return list(subjects), list(values)
 
 
+def _rule_table(dataset, cohort, source_dir) -> Path:
+    """The phenotype table the ``rule`` of *cohort* reads its measure from: its own, or that of *dataset*."""
+    rule, cid = _slot(cohort, "rule"), str(_slot(cohort, "cohort_id"))
+    table = _slot(rule, "phenotype_file") or _slot(dataset, "phenotype_file")
+    if not table:
+        raise ValueError(
+            f"cohort {cid!r} is admitted by a rule on {str(_slot(rule, 'measure'))!r}, and neither the rule nor the dataset {_slot(dataset, 'dataset_id')!r} names a `phenotype_file` to read it from."
+        )
+    return declared_file(table, source_dir, what=f"cohort {cid!r}: `phenotype_file`")
+
+
+def phenotype_tables(dataset, cohort, source_dir=None) -> list[Path]:
+    """The files a ``rule`` admits the members of *cohort* from: the phenotype table it reads, with the companion that holds a sidecar's values, and those of the cohort it splits (``of``) in turn. None for a cohort whose members are listed.
+
+    Raises:
+        FileNotFoundError: A table is not here.
+    """
+    unread = {str(_slot(c, "cohort_id", key)): c for key, c in keyed_items(_slot(dataset, "cohorts"), "cohorts")}
+    files: dict[Path, None] = {}
+    while cohort is not None and (rule := _slot(cohort, "rule")) is not None:
+        table = _rule_table(dataset, cohort, source_dir)
+        files |= dict.fromkeys([table, *(sidecar_companions(table) if table.suffix.lower() in RECORD_SUFFIXES else ())])
+        cohort = unread.pop(str(_slot(rule, "of")), None)
+    return list(files)
+
+
 def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
     """The members a cohort's ``rule`` admits (``CohortRule``): the candidates whose value of the rule's measure falls in the group it names.
 
@@ -437,12 +464,7 @@ def _rule_members(dataset, cohort, source_dir, chain: tuple) -> list[str]:
         raise ValueError(
             f"cohort {cid!r}: its rule asks for group {group} of {n_groups}; groups are counted from 1 to `n_groups`."
         )
-    table = _slot(rule, "phenotype_file") or _slot(dataset, "phenotype_file")
-    if not table:
-        raise ValueError(
-            f"cohort {cid!r} is admitted by a rule on {measure!r}, and neither the rule nor the dataset {owner!r} names a `phenotype_file` to read it from."
-        )
-    path = declared_file(table, source_dir, what=f"cohort {cid!r}: `phenotype_file`")
+    path = _rule_table(dataset, cohort, source_dir)
     try:
         subjects, values = phenotype_measure(path, measure)
     except ValueError as exc:

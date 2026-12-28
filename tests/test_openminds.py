@@ -589,6 +589,19 @@ def test_a_run_of_part_of_an_experiment_is_not_a_run_of_it(tmp_path):
         experiment.to_openminds()
 
 
+def test_an_experiment_in_no_study_and_the_results_below_it_are_exported_where_they_were_moved(tmp_path):
+    _needs_runs()
+    spec = tmp_path / "here" / "Lone.yaml"
+    spec.parent.mkdir()
+    spec.write_text(LONE, encoding="utf-8")
+    _cli("run", spec, "-o", spec.parent / "runs")
+    moved = spec.parent.rename(tmp_path / "there")
+    experiment = tvbo.SimulationExperiment.from_file(str(moved / "Lone.yaml"))
+    graph = experiment.to_openminds(moved / "runs" / "Lone.jsonld", results=moved / "runs")
+    assert "../Lone.yaml" in {node["path"] for node in _nodes(graph, "LocalFile")}
+    _round_trips(experiment, moved / "runs" / "Lone.jsonld", results=moved / "runs")
+
+
 _CELLS = LONE + (
     "explorations:\n  steps:\n    each_cell: run\n    space:\n"
     "      integration.step_size: {parameter: integration.step_size, explored_values: [0.1, 0.2]}\n"

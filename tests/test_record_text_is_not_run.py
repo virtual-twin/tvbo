@@ -647,6 +647,13 @@ def test_an_atlas_and_a_dataset_describe_and_are_not_checked():
     registry.refuse_code_in_record(SimulationExperiment.from_dict({"label": "p", **declared}), "tvb")
 
 
+def test_a_session_names_its_condition_in_words():
+    """The `condition` of a session is no equation, unlike that of an event or a case."""
+    subjects = {"01": {"sessions": {"pre": {"condition": "rest, eyes closed (10 min)"}, "post": {"condition": "rest"}}}}
+    declared = {"dataset": {"dataset_id": "D", "subjects": subjects}}
+    registry.refuse_code_in_record(SimulationExperiment.from_dict({"label": "p", **declared}), "tvboptim")
+
+
 def test_a_function_calls_its_arguments_what_its_caller_defines_and_a_field_equations_operators():
     shaped = Function.from_string("name: shaped\nequation: {rhs: 'kernel(x) + laplacian(x)'}\narguments: {kernel: {}, x: {}}")
     registry.refuse_code_in_record(shaped, "tvboptim")

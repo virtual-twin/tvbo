@@ -133,7 +133,7 @@ datasets:
 
 - **A record openMINDS already holds is referred to.** A subject or cohort with an `iri` is named by it and not described again, as subject 02 here, and `repository` names the openMINDS `FileRepository` in the same way.
 - **Any other subject is described from the study document**: its identifier and species, and a `SubjectState` with its age category, one per session. A run of one session has its files grouped by that session's state too.
-- **A cohort is described by its size** and the species and age categories among its members. It goes by its identifier, and the group lists none of its members, nor does a subject name the cohort it is part of, since even an identifier such as `patients` can say what its members have.
+- **A cohort is described by its size** and the species and age categories among its members. It goes by its identifier, and the group lists none of its members, nor does a subject name the cohort it is part of, since even an identifier such as `patients` can say what its members have. The phenotype table a cohort's `rule` reads is an input of the run by its name alone: the graph holds no value and no checksum of it.
 - **`species` is a name from the NCBI Taxonomy**, on the dataset or on a subject. Where neither states one it is `homo sapiens`, as BIDS reads a participant without a species. A `subjects_file` that is a participants table states it in its `species` column.
 - **`age_category` is never derived from `age`**, since the stages have no agreed limits in years.
 
@@ -213,7 +213,7 @@ The LinkML schema states these correspondences as mappings (`exact_mappings`, `c
 | `Cohort` | `SubjectGroup` with its `SubjectGroupState` | yes |
 | `Dataset`: the files of a subject or cohort a run read | `FileBundle`, grouped by the subject or cohort, part of the `repository` | yes |
 | `diagnosis` | `Disease`: the openMINDS term with that ontology identifier, else one named by the code | with `subject_details` |
-| `Phenotype` table | `LocalFile` | no |
+| `Phenotype` table that admits a cohort's members by a `rule` | `LocalFile`, by name and place, without a checksum or any value | yes |
 | `SimulationExperiment` as a YAML document | `WorkflowRecipeVersion` | no |
 | `SimulationStudy` and its published results | `DatasetVersion` | no |
 | `Dynamics` | `Model` | no |
