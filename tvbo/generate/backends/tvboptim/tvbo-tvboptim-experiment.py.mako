@@ -4094,6 +4094,9 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
     _ensemble = expl['n_trials'] if expl.get('n_trials', 1) > 1 and expl.get('average') != 'trials' and (
         stochastic_param_info or sv_distribution_info or has_noise or subset_mask_events or trial_bank_events or _trial_cell_starts or _trial_cell_network
     ) else 1
+    # An algorithm tunes a cell once, for all its trials, so what it tuned has no trial axis.
+    _tuned = [f"algorithm_{_a['name']}_{_tn}" for _a in expl.get('algorithms') or [] for _tn, _ in _a['targets']]
+    _trials_of = f"1 if _obs_key in {_tuned} else {_ensemble}" if _tuned and _ensemble > 1 else _ensemble
 %>\
     _node_labels = getattr(getattr(_network, 'graph', None), 'region_labels', None)
     _observations_xr = {}
@@ -4104,7 +4107,7 @@ ${map_trials(_pmode, _pbatch, _trial_arrays)}\
             continue
         _observations_xr[_obs_key] = cells_to_grid(label_cells(
             _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
-            dims=_dims_of.get(str(_obs_key)) or (), nodes=_node_labels, n_trials=${_ensemble},
+            dims=_dims_of.get(str(_obs_key)) or (), nodes=_node_labels, n_trials=${_trials_of},
         ), _axes_info)
 % if trial_reduced_dict:
 <%

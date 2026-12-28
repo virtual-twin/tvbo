@@ -124,3 +124,14 @@ def test_each_cell_tunes_from_the_initial_state_its_seed_draws():
     )
     first, second = tuned.values.ravel()
     assert not np.isclose(first, second)
+
+
+@pytest.mark.parametrize("space", ["", "    space:\n      drive.A: {explored_values: [0.0, 1.0]}\n"], ids=["trials", "swept"])
+def test_the_trials_of_a_tuned_cell_share_what_it_tuned(space):
+    """An algorithm tunes a cell once, so the tuned value has the cell's axes and no `trial`, while each observation has one value per trial."""
+    head, _ = _SPEC.split("explorations:\n")
+    spec = f"{head}explorations:\n  sweep:\n    algorithms: [tune]\n    n_trials: 3\n    record: [mean_x]\n{space}execution: {{random_seed: 0, precision: float64}}\n"
+    outputs = SimulationExperiment.from_string(spec).run("tvboptim").explorations.sweep.observations
+    swept = ("drive.A",) if space else ()
+    assert outputs["algorithm_tune_g"].dims == (*swept, "node")
+    assert outputs["mean_x"].dims[: len(swept) + 1] == (*swept, "trial")
