@@ -1372,45 +1372,23 @@ def coupling_input_channels(model, all_couplings) -> dict[str, int]:
     return channels
 
 
-def get_node_state_overrides(
-    network: Any, n_nodes: int, state_names: list[str], default_initial_state: list[float]
-) -> dict[str, list[float]]:
-    """Scan network.nodes for per-node initial state overrides.
+def get_node_state_overrides(network: Any, n_nodes: int, state_names: list[str]) -> dict[str, dict[int, float]]:
+    """The initial values the nodes of *network* state for themselves (``nodes: [{state: {theta: 0.8}}]``), as ``{state: {row: value}}``.
 
-    When nodes define ``state: {theta: {value: 0.8}}`` in the YAML, build per-node arrays for state variables that differ across nodes. Entry ``k`` is the ``k``-th declared node's, the connectome matrices' row order (`Network.node_index_map`), whatever ``id`` the node carries.
-
-    Args:
-        network: Network object with .nodes list
-        n_nodes: number of nodes
-        state_names: ordered list of state variable names
-        default_initial_state: default initial value per state variable
-
-    Returns:
-        dict of sv_name -> list of per-node values (length n_nodes)
+    A node's row is its place among the declared nodes, the row order of the connectome matrices (`Network.node_index_map`), whatever ``id`` it carries. A node that states nothing is absent, so it keeps the value it is opened from otherwise, a drawn one included. Empty where the network does not list each of its *n_nodes* nodes.
     """
-    if not network or not getattr(network, "nodes", None):
-        return {}
-
-    nodes = list(network.nodes) if not isinstance(network.nodes, list) else network.nodes
+    nodes = list(getattr(network, "nodes", None) or [])
     if len(nodes) != n_nodes:
         return {}
-
-    overrides = {}
-    for i, sv_name in enumerate(state_names):
-        default = default_initial_state[i]
-        arr = [default] * n_nodes
-        has_override = False
-        for row, node in enumerate(nodes):
-            node_state = getattr(node, "state", None)
-            if node_state and sv_name in node_state:
-                sv_obj = node_state[sv_name]
-                val = float(sv_obj.value) if hasattr(sv_obj, "value") else float(sv_obj)
-                arr[row] = val
-                has_override = True
-        if has_override:
-            overrides[sv_name] = arr
-
-    return overrides
+    stated = {
+        name: {
+            row: float(getattr(node.state[name], "value", node.state[name]))
+            for row, node in enumerate(nodes)
+            if name in (getattr(node, "state", None) or {})
+        }
+        for name in state_names
+    }
+    return {name: values for name, values in stated.items() if values}
 
 
 def get_node_param_overrides(network: Any, n_nodes: int, dyn_param_defaults: dict[str, float]) -> dict[str, list[float]]:
