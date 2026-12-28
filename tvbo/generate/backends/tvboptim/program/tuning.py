@@ -19,7 +19,7 @@ from tvbo.generate.backends.tvboptim.stages import (
 )
 from tvbo.generate.printing.code import render_expression
 from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.elaboration.pipeline import is_external_observation, monitor_computed, obs_source
+from tvbo.specify.elaboration.pipeline import declared_aggregation, is_external_observation, monitor_computed, obs_source
 from tvbo.specify.equations.inlining import referenced
 from tvbo.specify.records import safe_name
 
@@ -227,7 +227,7 @@ def _measure(name: str, algorithm, window, period: float, known) -> SimpleNamesp
         return SimpleNamespace(name=name, how="reduced" if name in window.reducers else "windowed")
     observation, sampled = known.observations.get(name), bool(window) and name in window.sources
     column = obs_source(observation) if observation is not None else None
-    averaged = observation is not None and str(observation.aggregation or "") == "mean"
+    averaged = observation is not None and declared_aggregation(observation) == "mean"
     periods = _tail_periods(name, observation, algorithm, period, known.dt) if averaged else None
     if periods and monitor_computed(observation):
         raise ValueError(
