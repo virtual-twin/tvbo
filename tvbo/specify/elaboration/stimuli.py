@@ -156,7 +156,7 @@ def _weigh_nodes(network, name: str, weights: list[float], driven: set[str], def
 
 
 def _equations(model) -> list[tuple]:
-    """The texts of *model*'s functions, derived variables and state equations, as `tvbo.specify.elaboration.elaborate.texts` gives them."""
+    """The texts of *model*'s functions, derived variables and state equations, as `equation_texts` gives those of one equation."""
     from tvbo.specify.elaboration.elaborate import texts
 
     stated = [*model.functions.values(), *model.derived_variables.values(), *model.state_variables.values()]
