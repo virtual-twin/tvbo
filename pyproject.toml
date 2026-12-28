@@ -106,10 +106,10 @@ knowledge = [
     "wget>=3.2",
 ]
 
-# Audio/signal processing. The floors stop the resolver backtracking to numba 0.53.1 (no py3.12+ wheels); Intel Mac is capped because llvmlite>=0.44 ships none either — issue #7.
+# Audio/signal processing. Numba's floor is the first final release after 0.63.0b1, which states no NumPy bound, so that the resolver would pair it with a NumPy numba does not support; Intel Mac is capped because llvmlite>=0.44 ships none either — issue #7.
 audio = [
     "librosa>=0.10.2",
-    "numba>=0.59;    sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "numba>=0.63.1;  sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "numba<0.60;     sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "llvmlite>=0.42; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "llvmlite<0.44;  sys_platform == 'darwin' and platform_machine == 'x86_64'",
@@ -153,7 +153,7 @@ tvb = [
     "tvb-library",
     "tvb-framework",
     "tvb-data",
-    "numba>=0.59;    sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "numba>=0.63.1;  sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "numba<0.60;     sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "llvmlite>=0.42; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "llvmlite<0.44;  sys_platform == 'darwin' and platform_machine == 'x86_64'",
