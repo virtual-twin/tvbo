@@ -13,7 +13,7 @@ def _sourced():
 
 
 def test_a_sourced_parameter_is_reported_by_its_source():
-    assert _value_text(_sourced()) == "from exp 6"
+    assert _value_text(_sourced()) == "from Experiment 6"
 
 
 def test_a_sweep_still_replaces_the_source():
