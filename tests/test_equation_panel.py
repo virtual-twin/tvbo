@@ -11,8 +11,11 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.blocks import _mathtext
+from tvbo.report.figures.captions import _panel_descriptor
+from tvbo.report.figures.drawers import CUSTOM_PANELS
+from tvbo.report.figures.script import build_context, render, render_code
 
 OSCILLATORS = {
     "id": 1,
@@ -51,8 +54,8 @@ PIECEWISE = {
 def _study(root, experiment):
     """A study holding the result container of *experiment* and the recipe its run writes beside it."""
     from tvbo import SimulationExperiment
-    from tvbo.data.dataref import sidecar_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)
     results.mkdir(parents=True)
@@ -83,7 +86,7 @@ def _drawn(fig) -> str:
 
 def test_the_network_equation_is_typeset_from_the_run_in_one_line(study):
     """The state equation is drawn at a receiving node with the delayed coupling sum that drives it filled in, one line as a paper prints its network model, its terms in the order the recipe writes them."""
-    drawn = _drawn(bsplot.render(_figure(), str(study), str(study / "out.png")))
+    drawn = _drawn(render(_figure(), str(study), str(study / "out.png")))
     sum_ = r"a \sum_{j=0}^{n_{nodes} - 1} {w}_{i,j} \sin{\left(\theta_{j}{\left(t - {\tau}_{i,j} \right)} - \theta_{i}{\left(t \right)} \right)}"
     assert rf"$\dot{{\theta}}_{{i}} = \omega + {sum_}$" in drawn.splitlines()
 
@@ -98,9 +101,9 @@ def _network(omega=None, coupling=None):
 def _network_equation(experiment, reorder=False) -> str:
     """The one state equation of *experiment* as a network's."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.equations import network_equations_latex
 
-    (equation,) = report.network_equations_latex(SimulationExperiment.from_dict(experiment), reorder=reorder)
+    (equation,) = network_equations_latex(SimulationExperiment.from_dict(experiment), reorder=reorder)
     return equation
 
 
@@ -114,17 +117,15 @@ def test_as_written_folds_the_numbers_of_a_product_and_keeps_every_other_node():
     """A product's numbers lead as one coefficient, a sum gets no factor of one before its summand, and a sine keeps the sign its argument was written with."""
     from sympy import Eq, IndexedBase, Sum, Symbol, evaluate, parse_expr, sin
 
-    from tvbo.utils import report
+    from tvbo.report.document.equations import equation_latex
 
     j, theta = Symbol("j"), Symbol("theta")
     with evaluate(False):
         product = parse_expr("(x - 1) * 2 * pi / 1000", evaluate=False)
         edges = Sum(Symbol("a") * IndexedBase("w")[j] * sin(IndexedBase("theta")[j] - theta), (j, 0, Symbol("n") - 1))
     y = Symbol("y")
-    assert report.equation_latex(Eq(y, product)) == r"y = \frac{2 \pi}{1000} \left(x - 1\right)"
-    assert report.equation_latex(Eq(y, edges)) == (
-        r"y = \sum_{j=0}^{n - 1} a {w}_{j} \sin{\left({\theta}_{j} - \theta \right)}"
-    )
+    assert equation_latex(Eq(y, product)) == r"y = \frac{2 \pi}{1000} \left(x - 1\right)"
+    assert equation_latex(Eq(y, edges)) == (r"y = \sum_{j=0}^{n - 1} a {w}_{j} \sin{\left({\theta}_{j} - \theta \right)}")
 
 
 def test_a_parameter_that_takes_a_value_per_node_is_indexed_by_node():
@@ -136,13 +137,13 @@ def test_a_parameter_that_takes_a_value_per_node_is_indexed_by_node():
 def test_a_parameter_the_nodes_set_is_indexed_by_node_in_the_panel_too(tmp_path):
     """A node of the network setting a parameter makes it one value per node, and the panel, rebuilt from the run's recipe, prints the equation the report does."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.equations import network_equations_latex
 
     nodes = [{"id": n, "label": label, "parameters": {"omega": {"value": 0.1 * n}}} for n, label in ((1, "A"), (2, "B"))]
     experiment = {**OSCILLATORS, "network": {**OSCILLATORS["network"], "nodes": nodes}}
     study = _study(tmp_path, experiment)
-    drawn = _drawn(bsplot.render(_figure(), str(study), str(study / "out.png")))
-    (equation,) = report.network_equations_latex(SimulationExperiment.from_dict(experiment))
+    drawn = _drawn(render(_figure(), str(study), str(study / "out.png")))
+    (equation,) = network_equations_latex(SimulationExperiment.from_dict(experiment))
     assert r"= {\omega}_{i} + a \sum" in drawn and f"${equation}$" in drawn.splitlines()
 
 
@@ -157,23 +158,26 @@ def test_a_coupling_parameter_named_n_is_not_the_node_count():
 def test_the_report_names_the_coupling_by_its_input_and_prints_its_terms_as_written():
     """The coupling equation and the state equation that reads it use one symbol, and the terms keep the order the recipe writes, not SymPy's canonical `-sin(theta_i - theta_j)` and `b + a gx`."""
     from tvbo import SimulationExperiment
-    from tvbo.utils import report
+    from tvbo.report.document.models import coupling_prose
 
     offset = _network(
         coupling={"parameters": {"a": {"value": 0.5}, "b": {"value": 0.1}}, "post_expression": {"rhs": "a * gx + b"}}
     )
-    prose = report.coupling_prose([SimulationExperiment.from_dict(offset)])
+    prose = coupling_prose([SimulationExperiment.from_dict(offset)])
     assert r"$$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1}" in prose and r"\right)} + b$$" in prose
     assert r"c_{\text{pre}} = \sin{\left(\theta_{j} - \theta_{i} \right)}" in prose
     assert r"c_{\text{post}} = a gx + b" in prose
 
 
 def test_the_experiment_report_prints_the_coupling_as_the_study_report_does():
-    """One experiment's report and a study's name the coupling by its input, read its states at their times and keep the recipe's order; `reorder` asks both for SymPy's."""
+    """One experiment's report and a study's name the coupling by its input, read its states at their times over a network with delays and keep the recipe's order; `reorder` asks both for SymPy's."""
     from tvbo import SimulationExperiment
 
     coupling = {"parameters": {"a": {"value": 0.5}, "b": {"value": 0.1}}, "post_expression": {"rhs": "a * gx + b"}}
-    experiment = SimulationExperiment.from_dict(_network(coupling=coupling))
+    spec = _network(coupling=coupling)
+    nodes = [{"id": n, "label": label} for n, label in ((1, "A"), (2, "B"))]
+    edges = [{"source": 1, "target": 2, "parameters": {"weight": {"value": 1.0}, "delay": {"value": 5.0, "unit": "ms"}}}]
+    experiment = SimulationExperiment.from_dict({**spec, "network": {**spec["network"], "nodes": nodes, "edges": edges}})
     text = experiment.report()
     assert r"$$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1}" in text and r"\theta_{j}{\left(t - {\tau}_{i,j} \right)}" in text
     assert r"c_{\text{pre}} = \sin{\left(\theta_{j} - \theta_{i} \right)}" in text
@@ -189,7 +193,7 @@ def test_a_declared_display_symbol_prints_in_the_network_equation():
     named["dynamics"]["state_variables"] = {"theta": {**named["dynamics"]["state_variables"]["theta"], "symbol": "phi"}}
     equation = _network_equation(named)
     assert r"{\phi}_{j}{\left(t - {\tau}_{i,j} \right)} - {\phi}_{i}{\left(t \right)}" in equation and "theta" not in equation
-    assert bsplot._mathtext(equation)
+    assert _mathtext(equation)
 
 
 def test_the_post_expression_reads_the_receiving_node():
@@ -230,59 +234,59 @@ def test_a_local_input_is_fed_by_no_coupling():
 def test_an_equation_panel_is_a_built_in_drawer(study):
     """`kind: equation` needs no code_modules, the emitted script reads the container when it is drawn, as a layer does, and the caption names the experiment."""
     figure = _figure()
-    panel = next(p for p in bsplot.build_context(figure, study, "out.png")["panels"] if p["key"] == "a")
-    assert panel["render"] == "equation" and "equation" in bsplot.CUSTOM_PANELS
+    panel = next(p for p in build_context(figure, study, "out.png")["panels"] if p["key"] == "a")
+    assert panel["render"] == "equation" and "equation" in CUSTOM_PANELS
     assert panel["ctx"]["opts"]["container"].endswith("exp-1_result.h5")
-    assert bsplot._panel_descriptor(figure.panels["a"]) == "equations from experiment 1"
+    assert _panel_descriptor(figure.panels["a"]) == "equations from experiment 1"
 
 
 def test_a_missing_result_falls_back_to_the_placeholder(tmp_path):
     """An experiment not run yet draws the declared placeholder, and without one the render names the missing container."""
-    fig = bsplot.render(_figure(placeholder="model equation"), str(tmp_path), str(tmp_path / "o.png"))
+    fig = render(_figure(placeholder="model equation"), str(tmp_path), str(tmp_path / "o.png"))
     assert "model equation" in _drawn(fig)
     with pytest.raises(FileNotFoundError, match="not found when the figure was generated"):
-        bsplot.render(_figure(), str(tmp_path), str(tmp_path / "o.png"))
+        render(_figure(), str(tmp_path), str(tmp_path / "o.png"))
 
 
 def test_a_fraction_standing_in_the_equation_is_set_at_display_size():
     """The report's display sets a fraction in the equation itself at full size and one in an exponent smaller, where mathtext's text style would shrink both."""
-    assert bsplot._mathtext(r"c = \frac{a}{N} + e^{- \frac{t}{\tau}}") == r"$c = \dfrac{a}{N} + e^{- \frac{t}{\tau}}$"
+    assert _mathtext(r"c = \frac{a}{N} + e^{- \frac{t}{\tau}}") == r"$c = \dfrac{a}{N} + e^{- \frac{t}{\tau}}$"
 
 
 def test_an_equation_mathtext_cannot_set_is_refused_with_its_parse_error(tmp_path):
     """A branched equation is typeset by the report as cases, which matplotlib's mathtext has no command for."""
     study = _study(tmp_path, PIECEWISE)
     with pytest.raises(ValueError, match=r"\\begin"):
-        bsplot.render(_figure(), str(study), str(study / "o.png"))
+        render(_figure(), str(study), str(study / "o.png"))
 
 
 def test_an_equation_object_on_another_kind_is_refused(study):
     """`equation` names what a `kind: equation` panel typesets; on a cartesian panel it would be accepted and ignored."""
     with pytest.raises(ValueError, match="panel a: `equation`"):
-        bsplot.render_code(_figure(kind="cartesian"), str(study))
+        render_code(_figure(kind="cartesian"), str(study))
 
 
 def test_an_equation_panel_names_its_experiment_and_nothing_else(study):
     """Without `equation` there is nothing to typeset, a layer would be ignored, and so would an output or a selection on the binding."""
     with pytest.raises(ValueError, match="panel a: .*names none"):
-        bsplot.render_code(_figure(equation={}), str(study))
+        render_code(_figure(equation={}), str(study))
     with pytest.raises(ValueError, match="panel a: .*draws no layer"):
         layers = [P.Layer(used=P.DataRef(experiment=1, output="integration"))]
-        bsplot.render_code(_figure(layers=layers), str(study))
+        render_code(_figure(layers=layers), str(study))
     with pytest.raises(ValueError, match="panel a: the experiment.*output"):
-        bsplot.render_code(_figure(equation={"used": {"experiment": 1, "output": "integration"}}), str(study))
+        render_code(_figure(equation={"used": {"experiment": 1, "output": "integration"}}), str(study))
 
 
 def test_a_kit_render_rule_waits_for_the_experiment_an_equation_panel_names():
     """The panel's binding is one of the figure's, so a workflow kit's render rule takes the run's container as an input and binds the script to it."""
-    from tvbo.adapters import figure_workflow
+    from tvbo.run.workflow.kit import figures as figure_workflow
 
     assert [str(ref.experiment) for ref in figure_workflow._figure_bindings(_figure())] == ["1"]
 
 
 def test_a_coupling_neither_form_can_build_prints_no_equation():
     """A coupling whose symbolic form and whose equation both fail leaves its line out rather than failing the report."""
-    from tvbo.utils import report
+    from tvbo.report.document.equations import coupling_latex
 
     class Unbuildable:
         delayed = False
@@ -294,4 +298,4 @@ def test_a_coupling_neither_form_can_build_prints_no_equation():
         def equation(self):
             raise ValueError("no equation")
 
-    assert report.coupling_latex(Unbuildable()) == ""
+    assert coupling_latex(Unbuildable()) == ""

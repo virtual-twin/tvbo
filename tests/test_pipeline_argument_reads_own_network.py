@@ -61,14 +61,14 @@ def _rows(exp, labels):
 
 def test_the_rows_the_labels_name_are_embedded():
     exp = SimulationExperiment.from_string(_spec(f"{{node_i: {_SEEDS}}}"))
-    embedded = _embedded(exp.render_code("tvboptim"))
+    embedded = _embedded(exp.render("tvboptim"))
     assert len(embedded) == 1
     np.testing.assert_array_equal(next(iter(embedded.values())), _rows(exp, _SEEDS))
 
 
 def test_the_rows_follow_the_labels_not_the_order_of_the_network():
     exp = SimulationExperiment.from_string(_spec(f"{{node_i: {_SEEDS[::-1]}}}"))
-    np.testing.assert_array_equal(next(iter(_embedded(exp.render_code("tvboptim")).values())), _rows(exp, _SEEDS[::-1]))
+    np.testing.assert_array_equal(next(iter(_embedded(exp.render("tvboptim")).values())), _rows(exp, _SEEDS[::-1]))
 
 
 def test_the_mean_of_the_rows_is_the_seed_distance(observation_values):
@@ -81,16 +81,16 @@ def test_the_mean_of_the_rows_is_the_seed_distance(observation_values):
 def test_a_label_the_network_does_not_hold_is_refused_naming_those_it_holds():
     exp = SimulationExperiment.from_string(_spec("{node_i: [L.LOG, L.NOWHERE]}"))
     with pytest.raises(ValueError, match=r"'L\.NOWHERE'.*node_i.*holds \['L\.BSTS', 'L\.CACG'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_a_layer_the_network_does_not_hold_is_refused():
     exp = SimulationExperiment.from_string(_spec(f"{{node_i: {_SEEDS}}}", output="network.myelin"))
     with pytest.raises(KeyError, match=r"no edge matrix, per-node quantity or network array named 'myelin'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_a_selection_on_a_dimension_the_network_labels_nothing_on_is_refused_naming_it():
     exp = SimulationExperiment.from_string(_spec(f"{{region: {_SEEDS}}}"))
     with pytest.raises(ValueError, match=r"`sel` selects on `region`, on which the network's `tractLength` has no labels"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")

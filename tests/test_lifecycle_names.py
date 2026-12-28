@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from tvbo.plot import lifecycle
+from tvbo.report.plot import lifecycle
 
 
 def view(svg: str) -> tuple[float, ...]:

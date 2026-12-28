@@ -1,7 +1,7 @@
 # Copyright © Charité Universitätsmedizin Berlin. This software is licensed under the terms of the European Union Public Licence (EUPL) version 1.2 or later.
 [build-system]
 # Build-time only: hatchling 1.27 writes the PEP 639 licence fields, and `hatch_build.py` regenerates the datamodel with the newest LinkML; importing the generated classes needs only `pydantic`.
-requires = ["hatchling>=1.27", "linkml>=1.12.1"]
+requires = ["hatchling>=1.27", "linkml>=1.12.1", "rdflib>=7.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -9,8 +9,8 @@ name = "tvbo"
 dynamic = ["version"]
 description = "The Virtual Brain Ontology"
 readme = "README.md"
-license = "BSD-3-Clause AND CC-BY-4.0 AND CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0 AND CC0-1.0 AND EUPL-1.2 AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-FreeSurfer AND LicenseRef-HCP-MGH-USC-DUA AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-MNI-ICBM152 AND LicenseRef-PPMI-DUA AND LicenseRef-TVBO-Unresolved AND MIT AND MPL-2.0"
-license-files = ["LICENSES/BSD-3-Clause.txt", "LICENSES/CC-BY-4.0.txt", "LICENSES/CC-BY-NC-SA-4.0.txt", "LICENSES/CC-BY-SA-4.0.txt", "LICENSES/CC0-1.0.txt", "LICENSES/EUPL-1.2.txt", "LICENSES/GPL-3.0-only.txt", "LICENSES/GPL-3.0-or-later.txt", "LICENSES/LicenseRef-FreeSurfer.txt", "LICENSES/LicenseRef-HCP-MGH-USC-DUA.txt", "LICENSES/LicenseRef-HCP-WU-Minn-Open-Access.txt", "LICENSES/LicenseRef-MNI-ICBM152.txt", "LICENSES/LicenseRef-PPMI-DUA.txt", "LICENSES/LicenseRef-TVBO-Unresolved.txt", "LICENSES/MIT.txt", "LICENSES/MPL-2.0.txt"]
+license = "BSD-3-Clause AND CC-BY-4.0 AND CC-BY-NC-SA-4.0 AND CC-BY-SA-4.0 AND CC0-1.0 AND EUPL-1.2 AND GPL-3.0-only AND GPL-3.0-or-later AND LicenseRef-FreeSurfer AND LicenseRef-HCP-MGH-USC-DUA AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-MNI-ICBM152 AND LicenseRef-PPMI-DUA AND LicenseRef-TVBO-Unresolved AND MIT"
+license-files = ["LICENSES/BSD-3-Clause.txt", "LICENSES/CC-BY-4.0.txt", "LICENSES/CC-BY-NC-SA-4.0.txt", "LICENSES/CC-BY-SA-4.0.txt", "LICENSES/CC0-1.0.txt", "LICENSES/EUPL-1.2.txt", "LICENSES/GPL-3.0-only.txt", "LICENSES/GPL-3.0-or-later.txt", "LICENSES/LicenseRef-FreeSurfer.txt", "LICENSES/LicenseRef-HCP-MGH-USC-DUA.txt", "LICENSES/LicenseRef-HCP-WU-Minn-Open-Access.txt", "LICENSES/LicenseRef-MNI-ICBM152.txt", "LICENSES/LicenseRef-PPMI-DUA.txt", "LICENSES/LicenseRef-TVBO-Unresolved.txt", "LICENSES/MIT.txt"]
 authors = [{ name = "Leon Martin", email = "leon.martin@bih-charite.de" }]
 requires-python = ">=3.11"
 dependencies = [
@@ -18,14 +18,14 @@ dependencies = [
     "scipy>=1.15.0",
     "numpy>=2.0.0",
     "pandas>=2.2.3",
-    # Reads the `.xlsx` workbook an analysis's `table` converts, through pandas (`tvbo.data.array_formats.SpreadsheetStore`).
+    # Reads the `.xlsx` workbook an analysis's `table` converts, through pandas (`tvbo.specify.sources.table_files.SpreadsheetStore`).
     "openpyxl>=3.1.0",
     "xarray>=2025.0",
     # The generated datamodel sets `serialize_by_alias` and `validate_by_name`, which older Pydantic releases silently ignore.
     "pydantic>=2.11",
     # Backs `tvbo validate schema` against the shipped JSON Schema; declared explicitly because we import it directly.
     "jsonschema>=4.0.0",
-    # Reads the bifurcation taxonomy out of tvbo.owl (`tvbo.analysis.bifurcation`); declared because we import it directly.
+    # Writes the provenance of a run as RDF (`tvbo.run.provenance`); declared because we import it directly.
     "rdflib>=7.0",
     # 6.0.4 lets the later mapping of a `<<: [*a, *b]` merge win for every key Python has not interned (yaml/pyyaml#1013).
     "pyyaml>=6.0,!=6.0.4",
@@ -92,19 +92,8 @@ data = ["dipy>=1.10.0", "nilearn>=0.13", "templateflow>=25.1"]
 # Surface/volume PDE backend: skfem is the FEM engine, meshio the mesh IO, nibabel the GIFTI/FreeSurfer loader — all three imported unconditionally by tvbo-pde-fem.py.mako.
 pde = ["scikit-fem>=8.0.0", "meshio>=5.3.0", "nibabel>=5.0.0"]
 
-# The wave-detection operators of a triangulated mesh (tvbo.analysis.mesh); the floors are the versions whose API it is written against.
+# The wave-detection operators of a triangulated mesh (tvbo.run.analysis.mesh); the floors are the versions whose API it is written against.
 mesh = ["libigl>=2.6.2", "potpourri3d>=1.4.0"]
-
-# Knowledge base features
-knowledge = [
-    "goatools>=1.4.12",
-    "pybel>=0.14.10",
-    "setuptools<81",  # pybel imports pkg_resources, which setuptools 81 removed
-    "fuzzywuzzy>=0.18.0",
-    "python-Levenshtein>=0.26.1",
-    "simple_colors>=0.1",
-    "wget>=3.2",
-]
 
 # Audio/signal processing. The floors stop the resolver backtracking to numba 0.53.1 (no py3.12+ wheels); Intel Mac is capped because llvmlite>=0.44 ships none either — issue #7.
 audio = [
@@ -187,7 +176,7 @@ lint = ["ruff>=0.16.1,<0.17"]
 ontology = ["linkml>=1.12.1", "pybtex>=0.24.0"]
 
 # Full install (all features)
-all = ["tvbo[neuroml,neuron,data,pde,mesh,knowledge,audio,api,mcp,tvb,tvboptim,docs,pyrates,julia,auto7p,brian2,workflow,zarr,openminds,lint,ontology]"]
+all = ["tvbo[neuroml,neuron,data,pde,mesh,audio,api,mcp,tvb,tvboptim,docs,pyrates,julia,auto7p,brian2,workflow,zarr,openminds,lint,ontology]"]
 
 [project.urls]
 homepage = "https://tvbo.charite.de"
@@ -202,43 +191,39 @@ allow-direct-references = true
 packages = ["tvbo"]
 
 [tool.hatch.build.targets.sdist]
-# schema/** and hatch_build.py ship so a wheel built *from the sdist* can regenerate the untracked datamodel.
-include = ["tvbo/**", "schema/**", "hatch_build.py", "README.md", "pyproject.toml", "LICENSE", "LICENSES/**", "REUSE.toml"]
+# schema/**, the bifurcation taxonomy and hatch_build.py ship so a wheel built *from the sdist* can regenerate the untracked datamodel.
+include = ["tvbo/**", "schema/**", "ontology/tvb-o-bifurcation.ttl", "hatch_build.py", "README.md", "pyproject.toml", "LICENSE", "LICENSES/**", "REUSE.toml"]
 
-# Generates tvbo/datamodel/pydantic.py from the LinkML schema before every build. See hatch_build.py.
+# Generates tvbo/specify/datamodel/pydantic.py from the LinkML schema before every build. See hatch_build.py.
 [tool.hatch.build.hooks.custom]
 
 [tool.hatch.build]
 include = ["tvbo/**"]
 # The generated datamodel is gitignored, so VCS-based file selection would drop it; `artifacts` force-includes the hook's output.
 artifacts = [
-    "tvbo/datamodel/pydantic.py",
-    "tvbo/datamodel/dialect_tables.py",
-    "tvbo/datamodel/_stamp.py",
-    "tvbo/datamodel/tvbo_datamodel.schema.json",
-    "tvbo/rules/study_layout.yaml",
+    "tvbo/specify/datamodel/pydantic.py",
+    "tvbo/specify/datamodel/dialect_tables.py",
+    "tvbo/specify/datamodel/_stamp.py",
+    "tvbo/specify/datamodel/tvbo_datamodel.schema.json",
 ]
 exclude = [
-    "tvbo/database/networks/*.h5",
+    "tvbo/explore/database/networks/*.h5",
     # Volumes only: the parcellation yamls beside them ship, carrying the terminology every node-label crosswalk resolves against.
-    "tvbo/database/atlases/**/*.nii.gz",
-    "tvbo/data/go-basic.obo",
-    "tvbo/data/NeuroMMSig_abeta_subgraph.dill",
-    "tvbo/data/tvb-go/**/*.png",
+    "tvbo/explore/database/atlases/**/*.nii.gz",
     "tvbo/**/__pycache__",
 ]
 
 [tool.hatch.build.force-include]
-"tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat.h5"
-"tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar8_desc-SCFC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar8_desc-SCFC_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_desc-SC_relmat.h5"
-"tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/database/networks/tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_desc-SC_relmat.h5"
-"tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
-"tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat.h5"
+"tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar8_desc-SCFC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar8_desc-SCFC_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_desc-SC_relmat.h5"
+"tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_desc-SC_relmat.h5" = "tvbo/explore/database/networks/tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_desc-SC_relmat.h5"
+"tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
+"tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat.h5" = "tvbo/explore/database/networks/tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat.h5"
 
 [tool.hatch.version]
 path = "tvbo/__init__.py"
@@ -271,8 +256,8 @@ extend-exclude = [
     "docs/.quarto",
     "docs/_site",
     "docs/**/.vdoc.*.py",
-    "tvbo/datamodel/pydantic.py",
-    "tvbo/datamodel/dialect_tables.py",
+    "tvbo/specify/datamodel/pydantic.py",
+    "tvbo/specify/datamodel/dialect_tables.py",
     # Generated by `make readme`; its code blocks are tvbo's own black-formatted codegen.
     "README.md",
 ]
@@ -282,8 +267,8 @@ extend-exclude = [
 select = ["E", "F", "W", "I", "UP", "B", "D"]
 # Only the build-time artefacts are generated; the rest of the dir is hand-written.
 exclude = [
-    "tvbo/datamodel/pydantic.py",
-    "tvbo/datamodel/dialect_tables.py",
+    "tvbo/specify/datamodel/pydantic.py",
+    "tvbo/specify/datamodel/dialect_tables.py",
 ]
 # Idiomatic patterns that we accept across the codebase.
 ignore = [
@@ -296,7 +281,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 # Star imports are the documented owlready2 usage pattern.
-"tvbo/ontology/owl.py" = ["F403", "F405"]
+"tvbo/explore/ontology/owl.py" = ["F403", "F405"]
 # Package re-exports via `from . import x` are intentional.
 "**/__init__.py" = ["F401", "F405"]
 # A test's name is its documentation; the same goes for build and dev scripts.
@@ -307,7 +292,7 @@ ignore = [
 "schema/**" = ["D1"]
 
 [tool.ruff.lint.isort]
-# Declared, not inferred: ruff resolves first-party by path, and `tvbo/datamodel/` is generated, so on a checkout that has not been built `tvbo.datamodel.*` sorts as third-party while the rest of tvbo does not.
+# Declared, not inferred: ruff resolves first-party by path, and `tvbo/specify/datamodel/` is generated, so on a checkout that has not been built `tvbo.specify.datamodel.*` sorts as third-party while the rest of tvbo does not.
 known-first-party = ["tvbo"]
 
 [tool.ruff.lint.pydocstyle]
@@ -328,8 +313,8 @@ python_version = "3.12"
 ignore_missing_imports = true
 follow_imports = "silent"
 exclude = [
-    "tvbo/datamodel/pydantic.py",
-    "tvbo/datamodel/dialect_tables.py",
+    "tvbo/specify/datamodel/pydantic.py",
+    "tvbo/specify/datamodel/dialect_tables.py",
     "tests/",
     ".venv/",
     "build/",

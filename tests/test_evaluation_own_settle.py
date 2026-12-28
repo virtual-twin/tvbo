@@ -15,7 +15,7 @@ import xarray as xr
 pytest.importorskip("tvboptim")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.data.types import _one_clock  # noqa: E402
+from tvbo.run.results.container import _one_clock  # noqa: E402
 
 SPEC = """
 id: 1

@@ -11,7 +11,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tvbo.data.types import ExperimentResult, OptimizationResult
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.optimization import OptimizationResult
 
 
 def _history(losses, states=None):

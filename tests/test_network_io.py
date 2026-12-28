@@ -16,20 +16,20 @@ from scipy import sparse
 
 class TestAutoFormat:
     def test_small_dense(self):
-        from tvbo.data.matrix_io import auto_format
+        from tvbo.specify.sources.matrix_io import auto_format
 
         m = np.random.rand(87, 87)
         assert auto_format(m) == "dense"
 
     def test_large_sparse(self):
-        from tvbo.data.matrix_io import auto_format
+        from tvbo.specify.sources.matrix_io import auto_format
 
         m = np.zeros((600, 600))
         m[0, 1] = 1.0  # fill < 30%
         assert auto_format(m) == "csr"
 
     def test_large_dense(self):
-        from tvbo.data.matrix_io import auto_format
+        from tvbo.specify.sources.matrix_io import auto_format
 
         m = np.random.rand(600, 600)
         assert auto_format(m) == "dense"  # fill ~100% > 30%
@@ -47,7 +47,7 @@ class TestMatrixRoundTrip:
     def test_dense_roundtrip(self, h5_file):
         import h5py
 
-        from tvbo.data.matrix_io import read_matrix, write_matrix
+        from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
         hf, path = h5_file
         m = np.random.rand(10, 10).astype("float32")
@@ -63,7 +63,7 @@ class TestMatrixRoundTrip:
     def test_csr_roundtrip(self, h5_file):
         import h5py
 
-        from tvbo.data.matrix_io import read_matrix, write_matrix
+        from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
         hf, path = h5_file
         m = np.eye(20, dtype="float32") * 5.0
@@ -79,7 +79,7 @@ class TestMatrixRoundTrip:
     def test_coo_roundtrip(self, h5_file):
         import h5py
 
-        from tvbo.data.matrix_io import read_matrix, write_matrix
+        from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
         hf, path = h5_file
         m = np.zeros((15, 15), dtype="float32")
@@ -99,7 +99,7 @@ class TestMatrixRoundTrip:
         import h5py
         import scipy.sparse as sp
 
-        from tvbo.data.matrix_io import read_matrix, write_matrix
+        from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
         hf, path = h5_file
         m = sp.random(400, 400, density=0.01, format="csr", random_state=0)
@@ -125,7 +125,7 @@ class TestTemplateEdgeOnlyNetwork:
 
     def _network(self, n=4000):
         from tvbo import Network
-        from tvbo.datamodel import Edge
+        from tvbo.specify.datamodel import Edge
 
         return Network(number_of_nodes=n, edges=[Edge(label="weight", format="csr")])
 
@@ -138,7 +138,7 @@ class TestTemplateEdgeOnlyNetwork:
         import scipy.sparse as sp
         import yaml as _yaml
 
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         net = self._network(n=600)
         net.set_matrix("weight", sp.eye(600, format="csr") * 2.0)
@@ -154,7 +154,7 @@ class TestTemplateEdgeOnlyNetwork:
 
     def test_authored_nodes_survive_the_round_trip(self, tmp_path):
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         net = Network.from_matrix(np.eye(3), labels=["L_V1", "R_V1", "thal"])
         save_network(net, tmp_path / "net.yaml")
@@ -223,7 +223,7 @@ edges:
     def test_load_new_format_roundtrip(self):
         """Create a new-format sidecar+HDF5, then load it back."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         weights = np.array([[0, 1, 2], [1, 0, 3], [2, 3, 0]], dtype="float32")
         lengths = np.array([[0, 10, 20], [10, 0, 30], [20, 30, 0]], dtype="float32")
@@ -249,7 +249,7 @@ edges:
     @pytest.mark.parametrize("listing", [list, lambda paths: list(reversed(paths))], ids=["as-listed", "reversed"])
     def test_an_atlas_name_resolves_to_its_connectome_in_any_directory_order(self, monkeypatch, listing):
         """Several database networks share the DesikanKilliany atlas; the name must resolve to the structural connectome however the filesystem orders them, not to the 61-sensor EEG projection an ext4 runner listed first."""
-        from tvbo.data import registry
+        from tvbo.explore import database as registry
 
         rglob = Path.rglob
         monkeypatch.setattr(Path, "rglob", lambda self, pattern: iter(listing(sorted(rglob(self, pattern)))))
@@ -260,7 +260,7 @@ edges:
     def test_save_load_roundtrip_h5(self):
         """Save a Network as YAML+HDF5, reload, and compare."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         # Build a small test network
         weights = np.random.rand(5, 5).astype("float32")
@@ -280,7 +280,7 @@ edges:
     def test_save_load_roundtrip_csv(self):
         """Save a Network as YAML+CSV, reload, and compare."""
         from tvbo import Network
-        from tvbo.data.network_io import save_network
+        from tvbo.specify.sources.network_io import save_network
 
         weights = np.random.rand(4, 4).astype("float32")
         lengths = np.random.rand(4, 4).astype("float32") * 50
@@ -300,7 +300,7 @@ edges:
 
 class TestRelmatEntities:
     def test_entities_from_dict(self):
-        from tvbo.data.converters import relmat_entities
+        from tvbo.specify.sources.converters import relmat_entities
 
         meta = {
             "parcellation": {"atlas": {"name": "DesikanKilliany"}},
@@ -314,7 +314,7 @@ class TestRelmatEntities:
 
     def test_entities_from_network(self):
         from tvbo import Network
-        from tvbo.data.converters import relmat_entities
+        from tvbo.specify.sources.converters import relmat_entities
 
         net = Network.from_matrix(
             np.eye(3, dtype="float32"),
@@ -327,7 +327,7 @@ class TestRelmatEntities:
 
 class TestFromTvbZip:
     def test_from_tvb_zip_missing_file(self):
-        from tvbo.data.converters import from_tvb_zip
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
         with pytest.raises(FileNotFoundError):
             from_tvb_zip("/nonexistent/path.zip")
@@ -338,7 +338,7 @@ class TestFromTvbZip:
 
 class TestLazyArrayStore:
     def test_lazy_no_load_on_init(self):
-        from tvbo.data.matrix_io import LazyArrayStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
 
         # Should not crash even with nonexistent path — no I/O on init
         store = LazyArrayStore(Path("/fake/path.h5"), {"edges": []})
@@ -348,7 +348,8 @@ class TestLazyArrayStore:
         """Build an HDF5, wrap in LazyArrayStore, verify lazy load."""
         import h5py
 
-        from tvbo.data.matrix_io import LazyArrayStore, write_matrix
+        from tvbo.specify.sources.companion_store import LazyArrayStore
+        from tvbo.specify.sources.matrix_io import write_matrix
 
         with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:
             path = Path(f.name)
@@ -370,10 +371,10 @@ class TestLazyArrayStore:
     def test_a_zarr_companion_is_read_one_array_at_a_time(self, tmp_path, monkeypatch):
         """A ``.zarr`` directory answers what an HDF5 companion does: names and headers with no value read, one edge and its parameters on access in their stored format, per-node datasets by path, and one handle held across a ``with`` block."""
         zarr = pytest.importorskip("zarr")
-        from tvbo.data import matrix_io
-        from tvbo.data.array_formats import ZarrStore
-        from tvbo.data.matrix_io import LazyArrayStore
-        from tvbo.data.network_io import _write_edges
+        from tvbo.specify.sources import matrix_io
+        from tvbo.specify.sources.array_stores import ZarrStore
+        from tvbo.specify.sources.companion_store import LazyArrayStore
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = sparse.random(4, 4, density=0.5, format="csr", random_state=0)
         lengths = np.arange(16.0).reshape(4, 4)
@@ -385,8 +386,8 @@ class TestLazyArrayStore:
         root.create_group("nodes").create_array("coordinates", data=coordinates)
 
         reads, opens = [], []
-        read_values, open_handle = matrix_io._read_values, ZarrStore._open_handle
-        monkeypatch.setattr(matrix_io, "_read_values", lambda dataset: reads.append(dataset) or read_values(dataset))
+        read_values, open_handle = matrix_io.read_dataset_values, ZarrStore._open_handle
+        monkeypatch.setattr(matrix_io, "read_dataset_values", lambda dataset: reads.append(dataset) or read_values(dataset))
         monkeypatch.setattr(ZarrStore, "_open_handle", lambda self: opens.append(1) or open_handle(self))
 
         store = LazyArrayStore(path, meta)
@@ -426,7 +427,7 @@ class TestZarrRoundTrip:
         """Save a Network as YAML+Zarr, reload, and compare arrays."""
         pytest.importorskip("zarr")
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         weights = np.random.rand(5, 5).astype("float32")
         lengths = np.random.rand(5, 5).astype("float32") * 100
@@ -446,7 +447,7 @@ class TestZarrRoundTrip:
     def test_zarr_matrix_roundtrip(self):
         """Write/read a matrix via Zarr group."""
         zarr = pytest.importorskip("zarr")
-        from tvbo.data.matrix_io import read_matrix, write_matrix
+        from tvbo.specify.sources.matrix_io import read_matrix, write_matrix
 
         with tempfile.TemporaryDirectory() as tmpdir:
             z = zarr.open(str(Path(tmpdir) / "test.zarr"), mode="w")
@@ -468,8 +469,8 @@ class TestEdgeParametersRoundTrip:
         """Edge parameters survive HDF5 write → read through the store the loader uses."""
         import h5py
 
-        from tvbo.data.matrix_io import LazyArrayStore
-        from tvbo.data.network_io import _write_edges
+        from tvbo.specify.sources.companion_store import LazyArrayStore
+        from tvbo.specify.sources.network_arrays import _write_edges
 
         weights = np.random.rand(4, 4).astype("float32")
         lengths = np.random.rand(4, 4).astype("float32") * 50
@@ -491,7 +492,7 @@ class TestEdgeParametersRoundTrip:
     def test_edge_params_network_roundtrip(self):
         """Edge params persist through Network save/load cycle."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         weights = np.random.rand(3, 3).astype("float32")
         lengths = np.random.rand(3, 3).astype("float32") * 20
@@ -522,7 +523,7 @@ class TestHierarchicalNetwork:
     def test_node_mapping_roundtrip(self):
         """Parent index array survives save/load cycle."""
         from tvbo import Network
-        from tvbo.data.network_io import load_network, save_network
+        from tvbo.specify.sources.network_io import load_network, save_network
 
         weights = np.random.rand(6, 6).astype("float32")
         net = Network.from_matrix(weights)
@@ -552,8 +553,8 @@ class TestNodeCoordinates:
         import h5py
 
         from tvbo import Network
-        from tvbo.data.network_io import save_network
-        from tvbo.datamodel import tvbo_datamodel
+        from tvbo.specify import datamodel as tvbo_datamodel
+        from tvbo.specify.sources.network_io import save_network
 
         nodes = [
             tvbo_datamodel.Node(
@@ -588,8 +589,8 @@ class TestBEP017Export:
     def test_to_bep017_creates_files(self):
         """BEP017 export writes TSV + JSON for each template edge."""
         from tvbo import Network
-        from tvbo.data.converters import to_bep017
-        from tvbo.datamodel import tvbo_datamodel
+        from tvbo.specify import datamodel as tvbo_datamodel
+        from tvbo.specify.sources.converters import to_bep017
 
         weights = np.random.rand(3, 3).astype("float32")
         net = Network.from_matrix(weights)
@@ -639,7 +640,7 @@ class TestBEP017Export:
     def test_to_bep017_names_each_file_by_the_networks_bids_name(self, tmp_path, spec, stem):
         """A template's or a subject's connectome keeps its ``tpl-`` or ``sub-`` and every entity in the order of ``RELMAT_PATTERNS``, ``meas-`` standing before the suffix."""
         from tvbo import Network
-        from tvbo.data.converters import to_bep017
+        from tvbo.specify.sources.converters import to_bep017
 
         if "iri" in spec:
             net = Network(**spec)
@@ -662,8 +663,8 @@ class TestBEP017Export:
     def test_to_bep017_node_indices(self):
         """BEP017 export writes nodeindices TSV."""
         from tvbo import Network
-        from tvbo.data.converters import to_bep017
-        from tvbo.datamodel import tvbo_datamodel
+        from tvbo.specify import datamodel as tvbo_datamodel
+        from tvbo.specify.sources.converters import to_bep017
 
         nodes = [tvbo_datamodel.Node(id=i, label=f"region_{i}") for i in range(3)]
         net = Network(nodes=nodes, edges=[], number_of_nodes=3)
@@ -733,7 +734,7 @@ class TestFromTvbZipRoundTrip:
         """Create a fake TVB ZIP, import it, verify node positions + arrays."""
         import zipfile
 
-        from tvbo.data.converters import from_tvb_zip
+        from tvbo.generate.backends.tvb.connectivity import from_tvb_zip
 
         n = 4
         weights = np.random.rand(n, n).astype("float64")
@@ -793,7 +794,7 @@ class TestMultiEdgeFreezeRoundtrip:
         """
         import h5py
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = next(iter(edges.values())).shape[0]
         net = Network(number_of_nodes=n)
@@ -847,7 +848,7 @@ class TestRegionAliasMap:
     """
 
     def _net(self, labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -947,7 +948,7 @@ class TestAtlasAliases:
         ],
     )
     def test_atlas_aliases_present_and_hemisphere_consistent(self, atlas, checks):
-        from tvbo.classes.atlas import Atlas
+        from tvbo.specify.datamodel import BrainAtlas as Atlas
 
         ents = getattr(getattr(Atlas.of(atlas), "terminology", None), "entities", None) or {}
         if not ents:
@@ -972,7 +973,7 @@ class TestAtlasAliasJoinIsNameBased:
 
     @staticmethod
     def _net(labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -1021,7 +1022,7 @@ class TestDataFileReference:
 
     @staticmethod
     def _net():
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         w = np.array([[0.0, 0.4], [0.4, 0.0]])
         net = Network.from_matrix(w, w, labels=["L_Thalamus", "R_Thalamus"])
@@ -1061,7 +1062,7 @@ class TestDataFileReference:
 
 def _experiment_with_network(net):
     """A minimal SimulationExperiment carrying *net*, or None when construction needs more."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     try:
         return SimulationExperiment(network=net)
@@ -1073,8 +1074,8 @@ def _network_with_observational_measure(where):
     """A companion-backed network whose ``observations`` view is populated, not empty."""
     import h5py
 
-    from tvbo.classes.network import Network
-    from tvbo.data.matrix_io import write_matrix
+    from tvbo.specify.datamodel import Network
+    from tvbo.specify.sources.matrix_io import write_matrix
 
     n = 4
     w = np.round(np.ones((n, n)) - np.eye(n), 6)
@@ -1112,7 +1113,7 @@ class TestMaterialisedSaveKeepsCrosswalk:
 
     @staticmethod
     def _save_and_reload(tmp_path, labels):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         n = len(labels)
         w = np.ones((n, n)) - np.eye(n)
@@ -1144,14 +1145,14 @@ class TestMaterialisedSaveKeepsCrosswalk:
 class TestCompanionWinsOverParcellation:
     """A sidecar's own matrices must beat the atlas's normative connectome.
 
-    ``load_network`` must strip ``data_file`` before construction, because ``_resolve_from_data_file`` treats it as an indirect reference to another network's sidecar and would recurse into the load in progress. That used to leave the eager ``_resolve`` in ``Network.__init__`` seeing no explicit source, so a sidecar declaring BOTH ``data_file:`` and ``parcellation:`` fell through to the parcellation branch, cached a normative database connectome, and served that forever — silently, because a resident matrix is consulted ahead of the companion. The loader now defers connectivity resolution until it has attached the store.
+    ``load_network`` must strip ``data_file`` before construction, because ``_resolve_from_data_file`` treats it as an indirect reference to another network's sidecar and would recurse into the load in progress. That used to leave the eager ``resolve`` in ``Network.__init__`` seeing no explicit source, so a sidecar declaring BOTH ``data_file:`` and ``parcellation:`` fell through to the parcellation branch, cached a normative database connectome, and served that forever — silently, because a resident matrix is consulted ahead of the companion. The loader now defers connectivity resolution until it has attached the store.
     """
 
     @staticmethod
     def _write(tmp_path, weights, *, parcellation):
         import h5py
 
-        from tvbo.data.matrix_io import write_matrix
+        from tvbo.specify.sources.matrix_io import write_matrix
 
         n = weights.shape[0]
         h5_path = tmp_path / "net.h5"
@@ -1174,7 +1175,7 @@ class TestCompanionWinsOverParcellation:
 
     @pytest.mark.parametrize("parcellation", [False, True])
     def test_declared_companion_weights_are_served(self, tmp_path, parcellation):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         rng = np.random.default_rng(0)
         w = np.round(rng.random((87, 87)) * 0.01, 6)
@@ -1186,8 +1187,8 @@ class TestCompanionWinsOverParcellation:
         np.testing.assert_allclose(loaded, w)
 
     def test_deferred_resolve_still_materialises(self, tmp_path):
-        """Deferring connectivity must not skip the rest of `_resolve`."""
-        from tvbo.classes.network import Network
+        """Deferring connectivity must not skip the rest of `resolve`."""
+        from tvbo.specify.datamodel import Network
 
         yaml_path, _ = self._write(tmp_path, np.eye(4), parcellation=True)
         net = Network.from_file(str(yaml_path))
@@ -1201,8 +1202,8 @@ class TestSelfDescribingCompanion:
     def _write_single_file(self, tmp_path, weights):
         import h5py
 
-        from tvbo.data.matrix_io import write_matrix
-        from tvbo.data.network_io import write_embedded_metadata
+        from tvbo.specify.sources.matrix_io import write_matrix
+        from tvbo.specify.sources.network_sidecar import write_embedded_metadata
 
         n = weights.shape[0]
         h5_path = tmp_path / "tpl-X_atlas-DesikanKilliany_desc-SC_relmat.h5"
@@ -1222,7 +1223,7 @@ class TestSelfDescribingCompanion:
         return h5_path
 
     def test_loads_without_a_sidecar(self, tmp_path):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         rng = np.random.default_rng(1)
         w = np.round(rng.random((87, 87)) * 0.01, 6)
@@ -1238,7 +1239,7 @@ class TestSelfDescribingCompanion:
     def test_probe_returns_none_for_plain_companions(self, tmp_path):
         import h5py
 
-        from tvbo.data.network_io import read_embedded_metadata
+        from tvbo.specify.sources.network_sidecar import read_embedded_metadata
 
         plain = tmp_path / "plain.h5"
         with h5py.File(plain, "w") as f:

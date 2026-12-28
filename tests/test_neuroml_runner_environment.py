@@ -1,6 +1,6 @@
 """A NeuroML run leaves the process environment as it found it.
 
-pyNeuroML's NEURON runner prepends every `sys.path` entry to `os.environ["PYTHONPATH"]` before it starts jNeuroML, and never undoes it, so every later subprocess of the session (a figure's `plot.py`, a kit's `tvbo run`) imported packages from the order that rewrite left: on a venv with an editable install, a different tvbo than the session's (G297). The adapter restores every variable it or the runner rewrites.
+pyNeuroML's NEURON runner prepends every `sys.path` entry to `os.environ["PYTHONPATH"]` before it starts jNeuroML, and never undoes it, so every later subprocess of the session (a figure's `plot.py`, a kit's `tvbo run`) imported packages from the order that rewrite left: on a venv with an editable install, a different tvbo than the session's (G297). The runtime restores every variable it or the runner rewrites.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("pyneuroml")
 
-from tvbo.adapters.neuroml import NeuroMLAdapter
+from tvbo.run.runtimes import lems
 
 
 @pytest.mark.backend_neuroml
@@ -28,6 +28,6 @@ def test_a_runner_s_rewrite_of_pythonpath_does_not_outlive_the_run(backend, monk
         os.environ["PYTHONPATH"] = os.pathsep.join([*sys.path, os.environ["PYTHONPATH"]])
         return True
 
-    monkeypatch.setattr(pynml, NeuroMLAdapter._BACKENDS[backend], runner)
-    NeuroMLAdapter._invoke_runner(backend, tmp_path / "LEMS_sim.xml", tmp_path)
+    monkeypatch.setattr(pynml, lems.SIMULATORS[backend], runner)
+    lems._simulate(backend, tmp_path / "LEMS_sim.xml")
     assert os.environ["PYTHONPATH"] == "/the/session/path"

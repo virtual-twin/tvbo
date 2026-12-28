@@ -74,4 +74,4 @@ def test_a_draw_without_its_own_seed_follows_the_run_seed():
 def test_a_draw_the_shared_reading_refuses_is_refused_by_name(distribution, message):
     """A family no draw takes, and a uniform without the bounds it draws between, are refused naming the parameter and its event, as a parameter start's are."""
     with pytest.raises(ValueError, match=message):
-        SimulationExperiment(**_stimulated(distribution)).render_code("tvboptim")
+        SimulationExperiment(**_stimulated(distribution)).render("tvboptim")

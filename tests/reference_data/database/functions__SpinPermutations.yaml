@@ -38,4 +38,4 @@ arguments:
       the same seed, positions and groups give the same table.
 callable:
   name: spin_permutations
-  module: tvbo.analysis.mesh
+  module: tvbo.run.analysis.mesh

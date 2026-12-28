@@ -17,7 +17,8 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.datamodel import (
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
     Equation,
@@ -26,9 +27,8 @@ from tvbo.datamodel import (
     StateVariable,
     Surrogate,
 )
-from tvbo.templates.tvboptim.utils import resolve_reduction
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_source
 
 
 def _surrogate_observer(perms, w, *, family_wise=False, direction="greater_equal"):
@@ -65,13 +65,11 @@ def _surrogate_observer(perms, w, *, family_wise=False, direction="greater_equal
 
 
 def _render(red, name="obs"):
-    return OBS_TEMPLATE.get_def("render_reduction").render(red=red, name=name, s_idx=0, dt=1.0)
+    return reducer_source(red, name)
 
 
 def _factory(red, name="obs"):
-    ns = reducer_namespace()
-    exec(compile(_render(red, name), "<surrogate-reducer>", "exec"), ns)
-    return ns[f"_reduction_{name}"]
+    return reducer_factory(red, name)
 
 
 # ── numpy reference (the SAME permutation table drives both paths) ──────────────────────────

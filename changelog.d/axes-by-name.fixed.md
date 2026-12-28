@@ -1,0 +1,3 @@
+- **A spectrum is taken over time wherever that axis stands.** `welch` and `spectrogram` take the axis named `time` of an operand whose axes are known, where they took the leading one, so an operand with one more axis no longer gives a spectrum over its nodes.
+- `cumsum(x, axis)` takes its axis by name, as the reductions do.
+- `corrcoef` of an operand with more than two axes and `matmul` over two axes of different length are refused by the names of the axes, where numpy or JAX failed on the shape.

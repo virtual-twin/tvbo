@@ -1,0 +1,41 @@
+label: three nodes, linear coupling delayed by two, three and four steps
+dynamics:
+  name: CoupledDecay
+  parameters:
+    a: {value: 1.0}
+  coupling_inputs:
+    c: {}
+  state_variables:
+    x:
+      initial_value: 1.0
+      coupling_variable: true
+      equation: {rhs: "-a * x + c"}
+network:
+  number_of_nodes: 3
+  nodes:
+    - {id: 0, label: n0, state: {x: {value: 1.0}}}
+    - {id: 1, label: n1, state: {x: {value: 2.0}}}
+    - {id: 2, label: n2, state: {x: {value: -1.0}}}
+  edges:
+    - {source: 0, target: 1, directed: true, parameters: {weight: {name: weight, value: 0.5}, length: {name: length, value: 2.0}}}
+    - {source: 1, target: 0, directed: true, parameters: {weight: {name: weight, value: 0.25}, length: {name: length, value: 3.0}}}
+    - {source: 1, target: 2, directed: true, parameters: {weight: {name: weight, value: 0.75}, length: {name: length, value: 4.0}}}
+    - {source: 2, target: 0, directed: true, parameters: {weight: {name: weight, value: 0.125}, length: {name: length, value: 2.0}}}
+  parameters:
+    conduction_speed: {name: conduction_speed, value: 8.0}
+  coupling:
+    c:
+      delayed: true
+      incoming_states: [x]
+      pre_expression: {rhs: "x_j"}
+      post_expression: {rhs: "G * gx"}
+      parameters:
+        G: {value: 0.5}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.0
+execution:
+  random_seed: 0
+  precision: float64

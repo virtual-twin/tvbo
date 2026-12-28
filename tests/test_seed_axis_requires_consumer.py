@@ -72,13 +72,13 @@ def _with_noise(spec, sigma=0.01):
 def test_seed_axis_without_noise_is_rejected():
     """No noise => nothing reads the seed => codegen error, not identical cells."""
     with pytest.raises(ValueError, match="has no consumer"):
-        SimulationExperiment(**copy.deepcopy(MINI_EXP)).render_code("tvboptim")
+        SimulationExperiment(**copy.deepcopy(MINI_EXP)).render("tvboptim")
 
 
 def test_seed_axis_error_names_the_axis_and_a_way_forward():
     """The message must identify the axis and point at a mechanism that does apply."""
     with pytest.raises(ValueError) as excinfo:
-        SimulationExperiment(**copy.deepcopy(MINI_EXP)).render_code("tvboptim")
+        SimulationExperiment(**copy.deepcopy(MINI_EXP)).render("tvboptim")
     message = str(excinfo.value)
     assert "execution.random_seed" in message
     assert "n_trials" in message
@@ -86,7 +86,7 @@ def test_seed_axis_error_names_the_axis_and_a_way_forward():
 
 def test_seed_axis_with_noise_still_renders():
     """The positive control: with noise the axis has a consumer and codegen proceeds."""
-    code = SimulationExperiment(**_with_noise(MINI_EXP)).render_code("tvboptim")
+    code = SimulationExperiment(**_with_noise(MINI_EXP)).render("tvboptim")
     assert "_noise_seed" in code
     assert "noise.key" in code
 
@@ -95,7 +95,7 @@ def test_no_seed_axis_is_unaffected_without_noise():
     """A deterministic experiment with no seed axis must still render."""
     spec = copy.deepcopy(MINI_EXP)
     spec["explorations"]["seed_sweep"]["space"] = [{"parameter": "MiniOsc.a", "domain": {"lo": 0.5, "hi": 1.5, "n": 3}}]
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     assert "grid_state.dynamics.a" in code
 
 
@@ -107,7 +107,7 @@ def test_seed_axis_is_rejected_under_a_strategy_that_bypasses_the_grid():
     spec = _with_noise(copy.deepcopy(MINI_EXP))
     spec["explorations"]["seed_sweep"]["strategy"] = "nsga2"
     with pytest.raises(ValueError, match="has no consumer"):
-        SimulationExperiment(**spec).render_code("tvboptim")
+        SimulationExperiment(**spec).render("tvboptim")
 
 
 def test_a_builder_supplied_seed_axis_still_reseeds(tmp_path, monkeypatch):
@@ -128,7 +128,7 @@ def test_a_builder_supplied_seed_axis_still_reseeds(tmp_path, monkeypatch):
             "builder": {"callable": {"name": "paired_seeds", "module": "seed_builder"}, "arguments": {"n": {"value": 3}}},
         }
     ]
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     assert "_noise_seed" in code and "noise.key" in code, "the seed must reach the PRNG key"
     assert "random_seed[6]" in code, "the builder's six seeds must be resolved at codegen"
     assert "seed_builder" not in code, "a resolved seed axis carries values, not a call"
@@ -147,14 +147,14 @@ def test_a_seed_builder_needing_runtime_data_is_refused(tmp_path, monkeypatch):
         }
     ]
     with pytest.raises(ValueError, match="resolve at run time"):
-        SimulationExperiment(**spec).render_code("tvboptim")
+        SimulationExperiment(**spec).render("tvboptim")
 
 
 def test_two_axis_seed_sweep_binds_the_noise_seed_leaf_under_its_label():
     """A (parameter x seed) product keys results by value, and the seed axis's grid column is the ``dynamics._noise_seed`` state leaf — the binding must carry the declared ``execution.random_seed`` label, or cell placement cannot find the axis and the container assembly refuses rather than scrambling."""
     spec = _with_noise(copy.deepcopy(MINI_EXP))
     spec["explorations"]["seed_sweep"]["space"].insert(0, {"parameter": "MiniOsc.a", "domain": {"lo": 0.5, "hi": 1.5, "n": 3}})
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     squeezed = "".join(code.split()).replace('"', "'")
     assert "grid_state.dynamics._noise_seed=_ax('execution.random_seed'," in squeezed
 
@@ -229,7 +229,7 @@ def _streamed_cells(tmp_path, mode, seeds, tag):
     path = tmp_path / f"{tag}.yaml"
     path.write_text(spec)
     exp = SimulationExperiment.from_file(str(path))
-    exp.configure()
+    exp = exp.elaborate()
     obs = exp.run("tvboptim", mode="exploration").explorations.seed_sweep.observations
     return np.asarray(obs["m" if "m" in obs else next(iter(obs))])
 

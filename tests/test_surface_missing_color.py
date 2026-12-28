@@ -19,8 +19,9 @@ from matplotlib.colors import to_rgba
 
 bsplot = pytest.importorskip("bsplot")
 
-from tvbo.adapters import bsplot as adapter
-from tvbo.plot import palette
+from tvbo.report.figures import surfaces
+from tvbo.report.figures.surfaces import _surface_atlas, _surface_parcellation, surface_panel
+from tvbo.report.plot import palette
 
 PARCELS = np.array([-1, -1, 0, 0, 1, 1, 2, 2])
 """The region each vertex belongs to, -1 where none does."""
@@ -29,12 +30,12 @@ PARCELS = np.array([-1, -1, 0, 0, 1, 1, 2, 2])
 def _drawn(monkeypatch, opts):
     captured = {}
     monkeypatch.setattr(bsplot, "plot_surf", lambda **kwargs: captured.update(kwargs))
-    monkeypatch.setattr(adapter, "_surface_mesh", lambda ctx: (np.zeros((PARCELS.size, 3)), np.array([[0, 1, 2]])))
-    monkeypatch.setattr(adapter, "_surface_parcellation", lambda *args: (PARCELS, {"A": 0, "B": 1, "C": 2}))
+    monkeypatch.setattr(surfaces, "_surface_mesh", lambda ctx: (np.zeros((PARCELS.size, 3)), np.array([[0, 1, 2]])))
+    monkeypatch.setattr(surfaces, "_surface_parcellation", lambda *args: (PARCELS, {"A": 0, "B": 1, "C": 2}))
     layer = xr.DataArray([1.0, 2.0], dims="region", coords={"region": ["A", "B"]})
-    monkeypatch.setattr(adapter, "load_layer", lambda _layer: layer)
+    monkeypatch.setattr(surfaces, "load_layer", lambda _layer: layer)
     fig, ax = plt.subplots()
-    adapter.surface_panel(
+    surface_panel(
         fig, ax, {"opts": {"atlas": "tvbo:atlases/Test", "symmetric": False, **opts}, "layers": [{}], "base_dir": "."}
     )
     plt.close(fig)
@@ -58,9 +59,9 @@ def test_each_sided_spelling_places_its_own_hemisphere_across_both(monkeypatch):
     monkeypatch.setattr(
         bsplot, "load_atlas_labels", lambda **kwargs: (np.array([0, 1]), ["bankssts", "cuneus"]), raising=False
     )
-    monkeypatch.setattr(adapter, "_surface_atlas", inspect.unwrap(adapter._surface_atlas))
+    monkeypatch.setattr(surfaces, "_surface_atlas", inspect.unwrap(_surface_atlas))
     names = {"lh_bankssts": "ctx-lh-bankssts", "rh_bankssts": "ctx-rh-bankssts"}
-    monkeypatch.setattr(adapter, "_atlas_crosswalk", lambda atlas, base_dir: (names, {}))
-    labels, table = adapter._surface_parcellation.__wrapped__("dk", None, "aparc", "fsaverage", "164k", "both")
+    monkeypatch.setattr(surfaces, "_atlas_crosswalk", lambda atlas, base_dir: (names, {}))
+    labels, table = _surface_parcellation.__wrapped__("dk", None, "aparc", "fsaverage", "164k", "both")
     assert table == {"lh_bankssts": 0, "rh_bankssts": 1000}
     assert labels.tolist() == [0, 1, 1000, 1001]

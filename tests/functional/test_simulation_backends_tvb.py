@@ -7,8 +7,7 @@ from tests.functional.simulation_backends_shared import (
     TVB_MODEL_FILES,
     TVB_MODEL_IDS,
 )
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
 
 # Models whose numba compilation on TVB is legitimately slow (huge erfc / quadrature expressions) and exceed the CI-wide per-test timeout. They are skipped on the non-TVB backends (see simulation_backends_shared._SKIP_NON_TVB) and kept here with a longer per-test budget.
 _TVB_SLOW = {"ZerlautAdaptationSecondOrder"}

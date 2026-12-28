@@ -340,11 +340,9 @@ derived_variables:
 coupling_inputs:
   c_glob:
     name: c_glob
-    dimension: 1
     local: false
   local_coupling:
     name: local_coupling
-    dimension: 1
     local: true
 state_variables:
   S_e:

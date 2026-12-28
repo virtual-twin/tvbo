@@ -12,10 +12,11 @@ from typer.testing import CliRunner
 
 from tvbo.cli import app
 from tvbo.cli.skills import _find_dead_asset_refs
-from tvbo.skills import CANONICAL_PACKAGE_DIR, load_canonical
-from tvbo.skills._render import (
+from tvbo.skills import (
+    CANONICAL_PACKAGE_DIR,
     asset_refs,
     flat_body,
+    load_canonical,
     parse_skill,
     render_claude_code,
     render_copilot,

@@ -8,10 +8,9 @@ read this whole file.
 **TVBO (The Virtual Brain Ontology)** is a knowledge-representation and simulation toolkit for large-scale brain network models — three pillars plus a platform:
 
 1. **LinkML datamodel** — `schema/*.yaml`, generated into Python types under
-   `tvbo/datamodel/`.
+   `tvbo/specify/datamodel/`.
 2. **Ontology** — `ontology/*.{owl,ttl,shacl}`, loaded via `owlready2`.
-3. **Python package** — specifies models, loads ontology-backed classes (`tvbo/classes/`), generates backend code (`tvbo/codegen/` +
-   `tvbo/templates/` + `tvbo/adapters/`), and executes it (`tvbo/run/`).
+3. **Python package** — one folder per stage of a study: `tvbo/explore/` (curated database and ontology), `tvbo/specify/` (datamodel, methods, equations), `tvbo/generate/` (code of each tool), `tvbo/run/` (runtimes, analyses, results), `tvbo/report/` and `tvbo/share/`. A stage imports only from earlier ones (`tests/test_stage_order.py`).
 
 The **platform** at [tvbo.charite.de](https://tvbo.charite.de) is an Odoo layer
 that shares curated knowledge and experiments; a FastAPI surface (`tvbo/api/`) mirrors it locally.
@@ -22,10 +21,9 @@ See the `overview` skill for the full picture — pillars, supported backends, a
 
 - **Tests:** `pytest`. Backend tests carry markers (`backend_jax`,
   `backend_tvb`, `backend_julia`, …); slow tests are excluded by default (`--run-slow` to include). See the `tests-and-backends` skill.
-- **Code generation:** Mako templates in `tvbo/templates/`, dispatched from
-  `tvbo/codegen/`. See the `codegen-templates` skill.
+- **Code generation:** one folder per tool in `tvbo/generate/backends/`, holding its adapter and Mako templates; the printers are in `tvbo/generate/printing/`. See the `codegen-templates` skill.
 - **LinkML schema:** edit `schema/*.yaml`; the regeneration pipeline produces
-  `tvbo/datamodel/**`, which is excluded from `ruff` and `mypy`. **Never** hand-edit the generated dir. See the `linkml-schema` skill.
+  `tvbo/specify/datamodel/**`, which is excluded from `ruff` and `mypy`. **Never** hand-edit the generated dir. See the `linkml-schema` skill.
 - **Comments:** a comment states the code's *current* contract, addressed to a reader who has never seen your diff. Changing a commented line means rewriting that comment, never appending a second one beside it. Document a function in its docstring, not a stack of leading `#` lines — `scripts/check_prose.py` gates this. See the `writing-code` and `writing-docstrings` skills.
 - **Changelog:** never edit `CHANGELOG.md`; describe a change in a fragment of its own, `changelog.d/<topic>.<section>.md` (`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`), one entry per line starting `- `. `make release` assembles them, so no two pull requests conflict there. See `changelog.d/README.md`.
 - **Git:** the user owns all version control — agents must never run
@@ -48,10 +46,10 @@ tvbo skills uninstall          # remove previously installed user skills
 
 | Skill | Description | Location |
 |-------|-------------|----------|
-| `codegen-templates` | How TVBO's code generation works — template engines, backend dispatch in tvbo/codegen/, and the contract for adding a new backend. | `.claude/skills/codegen-templates/SKILL.md` |
+| `codegen-templates` | How TVBO's code generation works — template engines, the backends in tvbo/generate/backends/, and the contract for adding a new backend. | `.claude/skills/codegen-templates/SKILL.md` |
 | `fitting-and-sweeps` | Hygiene for parameter fits, working-point tuning and sweeps: gate on convergence, never argmax onto a grid edge or into a degenerate regime, and make the selection criterion match the claim. Use when tuning a model to a working point, sweeping a coupling, or fitting parameters against data. | `.claude/skills/fitting-and-sweeps/SKILL.md` |
 | `git` | Rules for git operations in TVBO. The user manages all version control. Use when clarifying what git actions are allowed or when a task involves version control. | `.claude/skills/git/SKILL.md` |
-| `linkml-schema` | How to edit the LinkML schema in schema/*.yaml and why tvbo/datamodel/** is generated and must never be hand-edited. | `.claude/skills/linkml-schema/SKILL.md` |
+| `linkml-schema` | How to edit the LinkML schema in schema/*.yaml and why tvbo/specify/datamodel/** is generated and must never be hand-edited. | `.claude/skills/linkml-schema/SKILL.md` |
 | `mermaid` | Create, validate and preview Mermaid diagrams through the Mermaid Chart VS Code extension: the LM tools to call, the real command IDs, and the @mermaid-chart slash commands. Use when asked to draw, edit or visualize any diagram. | `.claude/skills/mermaid/SKILL.md` |
 | `tests-and-backends` | pytest marker conventions for backend-tagged tests in TVBO, the slow/julia markers, and how to run the test suite locally. | `.claude/skills/tests-and-backends/SKILL.md` |
 | `writing-code` | Behavioral guidelines to reduce common LLM coding mistakes: think before coding, simplicity first, surgical changes, goal-driven execution. Use when the user wants to enforce strict coding discipline or review coding approach. | `.claude/skills/writing-code/SKILL.md` |

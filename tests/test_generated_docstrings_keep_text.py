@@ -90,5 +90,5 @@ def test_the_spec_carries_the_prose_unchanged():
 @pytest.mark.parametrize("backend", ["tvboptim", "tvb"])
 def test_generated_docstrings_hold_the_prose_as_written(backend):
     pytest.importorskip(backend)
-    carrying = [text for text in _strings(_experiment().render_code(backend)) if "carrier" in text]
+    carrying = [text for text in _strings(_experiment().render(backend)) if "carrier" in text]
     assert carrying and all(PROSE in text for text in carrying)

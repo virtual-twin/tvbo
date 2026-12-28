@@ -1,10 +1,10 @@
 """The backend check: generated code, read back into SymPy, states the specification's equations.
 
-The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend emits and so reports that an output changed. This module asks whether the frozen output is right: every reference is read back by `tvbo.analysis.backend_check` and each state variable's derivative is compared with the model's own.
+The golden corpus (`test_codegen_golden_corpus.py`) freezes what each backend emits and so reports that an output changed. This module asks whether the frozen output is right: every reference is read back by `tvbo.generate.backend_check` and each state variable's derivative is compared with the model's own.
 
 The references are read from disk rather than rendered again, because the corpus test already holds a fresh render byte-identical to them; reading them keeps this module to parsing and comparing.
 
-A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
+A check that cannot fail proves nothing, so the controls below alter a reference and assert the alteration is reported: a changed coefficient as `differs` on the one state variable it touches, two swapped state indices as `differs` on both, a coupling input bound to another input's row as `differs`, a narrower domain as `differs`, a call the reader does not know or cannot follow as `unread`, and a coupling input the code fixes by name.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from tvbo.analysis.backend_check import DIFFERS, EQUAL, UNREAD, check_backend
-from tvbo.classes.dynamics import Dynamics
+from tvbo.generate.backend_check import DIFFERS, EQUAL, UNREAD, check_backend
+from tvbo.specify.datamodel import Dynamics
 
 from .test_codegen_golden_corpus import CASES, CORPUS, MODEL_ROOT, _case_id
 
@@ -107,6 +107,21 @@ def test_swapped_state_indices_are_reported():
 
 
 @pytest.mark.backend_core
+def test_a_coupling_input_bound_to_another_inputs_row_is_reported():
+    """MontbrioPazoRoxin's TVB class reads `c_r` from the row of `r` and `c_V` from the row of `V`, the rows its inputs name; with the two rows swapped `dV/dt`, which reads both, differs."""
+    model = MODEL_ROOT / "MontbrioPazoRoxin.yaml"
+    reference = _reference(_case_id(model, "tvb"))
+    assert "c_r = coupling[1, :]" in reference and "c_V = coupling[0, :]" in reference
+    swapped = reference.replace("c_r = coupling[1, :]", "c_r = coupling[0, :]").replace(
+        "c_V = coupling[0, :]", "c_V = coupling[1, :]"
+    )
+
+    verdicts = check_backend(_model(model), "tvb", code=swapped)
+
+    assert {verdict.name: verdict.status for verdict in verdicts} == {"V": DIFFERS, "r": EQUAL}
+
+
+@pytest.mark.backend_core
 def test_an_unknown_call_is_refused_rather_than_skipped():
     """A call the reader has no meaning for makes the whole output `unread`, and the verdict names it."""
     unknown = _altered("jax", "Delta / jnp.pi", "jnp.unknown(Delta)")
@@ -132,7 +147,7 @@ def test_an_input_the_code_fixes_is_fixed_in_the_specification_too():
 @pytest.mark.backend_core
 def test_a_coupling_input_the_code_drops_is_named_in_the_verdict():
     """An emitter that writes `c_glob = 0.0` instead of reading the coupling array says so in `dV/dt`'s verdict."""
-    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[0]", "c_glob = 0.0"))
+    (v_verdict, _) = check_backend(_model(CONTROL), "jax", code=_altered("jax", "c_glob = cX[1]", "c_glob = 0.0"))
 
     assert "the code fixes c_glob = 0" in v_verdict.detail
 
@@ -164,7 +179,7 @@ def _one_state(name: str, rhs: str) -> Dynamics:
 def test_a_narrower_domain_is_a_difference():
     """An emitted `sqrt(x)` for a specified `sqrt(Abs(x))` agrees wherever `x` is positive and has no real value elsewhere, which is a difference."""
     model = _one_state("Root", "sqrt(Abs(x))")
-    code = model.render_code("jax")
+    code = model.render("jax")
     assert code.count("jnp.sqrt(abs(x))") == 1
 
     (verdict,) = check_backend(model, "jax", code=code.replace("jnp.sqrt(abs(x))", "jnp.sqrt(x)"))
@@ -178,7 +193,7 @@ def test_julia_spells_eulers_number_with_its_own_constant():
     """Julia defines `ℯ` and no `e`, so code reading a bare `e` would throw where it runs, and is unread here."""
     _needs_reader("julia")
     model = _one_state("Euler", "E * x")
-    code = re.sub(r"\b(e|ℯ) \* x", "{} * x", model.render_code("julia"))
+    code = re.sub(r"\b(e|ℯ) \* x", "{} * x", model.render("julia"))
     assert code.count("{} * x") == 1
 
     assert [verdict.status for verdict in check_backend(model, "julia", code=code.replace("{}", "ℯ"))] == [EQUAL]

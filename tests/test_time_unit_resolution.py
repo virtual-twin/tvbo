@@ -11,7 +11,7 @@ from fractions import Fraction
 
 import pytest
 
-from tvbo.utils.units import DEFAULT_TIME_UNIT, time_unit_factor, time_unit_of
+from tvbo.specify.units import DEFAULT_TIME_UNIT, time_unit_factor, time_unit_of
 
 
 class _Scope:

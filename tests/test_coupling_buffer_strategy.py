@@ -74,7 +74,7 @@ def test_an_undeclared_strategy_leaves_the_choice_to_tvboptim():
     pytest.importorskip("tvboptim")
     from tvboptim.experimental.network_dynamics.coupling import DelayedLinearCoupling
 
-    assert "buffer_strategy" not in _experiment().render_code("tvboptim").split("class Linear(")[1].split("def pre(")[0]
+    assert "buffer_strategy" not in _experiment().render("tvboptim").split("class Linear(")[1].split("def pre(")[0]
     assert (
         _experiment().execute("tvboptim").Linear().buffer_strategy
         == DelayedLinearCoupling(incoming_states=["V"]).buffer_strategy
@@ -93,11 +93,11 @@ def test_every_strategy_integrates_the_same_run(strategy):
 
 def test_a_coupling_without_delays_refuses_a_strategy():
     with pytest.raises(ValueError, match="declares buffer_strategy: roll and is not delayed"):
-        _experiment("roll", delayed=False).render_code("tvboptim")
+        _experiment("roll", delayed=False).render("tvboptim")
 
 
 def test_a_delayed_coupling_on_a_network_without_delays_keeps_no_history_to_declare():
-    code = _experiment("roll", length=0.0).render_code("tvboptim")
+    code = _experiment("roll", length=0.0).render("tvboptim")
 
     assert "class Linear(InstantaneousCoupling)" in code
     assert "buffer_strategy" not in code.split("class Linear(")[1].split("def pre(")[0]

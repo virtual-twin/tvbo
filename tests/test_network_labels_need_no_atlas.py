@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tvbo import Network
-from tvbo.classes.atlas import Atlas
+from tvbo.specify.datamodel import BrainAtlas as Atlas
 
 NUMBERED_BY_LOOKUP_LABEL = {
     "DesikanKilliany": "tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat",

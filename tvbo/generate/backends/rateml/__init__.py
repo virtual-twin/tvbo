@@ -1,0 +1,1 @@
+"""The RateML backend: TVB-compatible Numba models and CUDA kernels, following [TVB's RateML](https://github.com/the-virtual-brain/tvb-root/tree/master/tvb_contrib/tvb/contrib/rateML), written from a tvbo record instead of LEMS XML."""

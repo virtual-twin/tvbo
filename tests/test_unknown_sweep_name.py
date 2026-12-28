@@ -23,7 +23,7 @@ explorations:
 
 
 def _render(axis):
-    return SimulationExperiment.from_string(SPEC.format(axis=axis)).render_code("tvboptim")
+    return SimulationExperiment.from_string(SPEC.format(axis=axis)).render("tvboptim")
 
 
 @pytest.mark.parametrize("axis", ["rate", "Decay.rate", "Linear.a", "pulse.onset", "pulse.amplitude"])

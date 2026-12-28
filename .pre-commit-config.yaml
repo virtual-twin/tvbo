@@ -32,11 +32,11 @@ repos:
         files: \.(py|mako|ya?ml|toml|jl|sh)$
 
       - id: database-validation
-        name: Validate tvbo/database/*.yaml against LinkML schema
+        name: Validate tvbo/explore/database/*.yaml against LinkML schema
         entry: pytest tests/test_database_validation.py -q --no-header
         language: system
         pass_filenames: false
-        files: '^(tvbo/database/.*\.ya?ml|schema/tvbo_datamodel\.yaml|tests/test_database_validation\.py)$'
+        files: '^(tvbo/explore/database/.*\.ya?ml|schema/tvbo_datamodel\.yaml|tests/test_database_validation\.py)$'
         stages: [pre-commit]
 
       - id: style-contracts

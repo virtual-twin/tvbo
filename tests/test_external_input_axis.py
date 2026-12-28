@@ -74,7 +74,7 @@ def _experiment(tmp_path):
     spec = tmp_path / "t0_sweep.yaml"
     spec.write_text(_T0_SWEEP)
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -89,7 +89,7 @@ BINDING = "grid_state.external.stimulus.t0=_ax('stimulus.t0',DataAxis("
 
 def test_the_axis_writes_the_external_input_slot(tmp_path):
     """A swept event parameter reaches `state.external`, not `state.dynamics`."""
-    code = _experiment(tmp_path).render_code("tvboptim")
+    code = _experiment(tmp_path).render("tvboptim")
     assert BINDING in _squeeze(code)
 
 
@@ -98,9 +98,9 @@ def test_a_swept_onset_is_written_as_declared(tmp_path):
 
     The scan opens at ``-transient_time``, so the solver's own clock IS the measurement clock and an onset means what it says. A shift here would fire every cell one settle late.
     """
-    squeezed = _squeeze(_experiment(tmp_path).render_code("tvboptim"))
+    squeezed = _squeeze(_experiment(tmp_path).render("tvboptim"))
     axis = squeezed.split(BINDING)[1].split("grid=Space(")[0]
-    assert "jnp.asarray([10.0,60.0]" in axis, axis
+    assert "[10.0,60.0]" in axis, axis
     assert "+50.0" not in axis, axis
 
 

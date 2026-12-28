@@ -196,7 +196,7 @@ A mark that names no scale is not left to matplotlib's default: it takes `sequen
 #| fig-cap: "The shipped theme: the five roles, then the categorical hues in the order the cycler hands them out."
 #| fig-alt: "Two rows of colour swatches. The top row shows ink, base, muted, highlight and background; the bottom row shows the five categorical hues."
 import matplotlib.pyplot as plt
-from tvbo.plot import palette
+from tvbo.report.plot import palette
 
 rows = [("roles", [palette.color(r) for r in palette.ROLES], palette.ROLES),
         ("palette", palette.palette(), [f"palette.{i}" for i in range(len(palette.palette()))])]
@@ -230,7 +230,7 @@ How an axis is drawn is four statements, and a theme that makes none of them lea
 
 What a panel declares always stands. Its `xticks`, `yticks`, `nbins`, limits, a logarithmic scale, the extent of an image and the ticks a custom drawer fixed are never re-placed, whatever the rule says. Panels on a shared scale (`share_x`, `share_y`) are placed from their common extent, so they stay on one scale. A boxed frame ignores `spine_offset` and `spine_trim`, since moving two sides of a closed box opens it.
 
-The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. The same theme states the type, lines and ticks of bsplot's `tvbo` style sheet, so a study that names it needs no sheet. A theme that states `spine_offset` or `spine_trim` and no `spines` draws an open frame. `tvbo.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
+The rule TVB-O's own figures use is curated as `tvbo:themes/bsplot`: round ticks, `near` ends, spines stood off by 0.02 and trimmed, labels aligned, colour bars ticked at their ends. The same theme states the type, lines and ticks of bsplot's `tvbo` style sheet, so a study that names it needs no sheet. A theme that states `spine_offset` or `spine_trim` and no `spines` draws an open frame. `tvbo.report.plot.axis_rule.place(fig, rule)` and `frame(fig, rule)` apply a rule to any matplotlib figure, for plotting code outside a spec.
 
 ### The geometry a sheet used to own
 
@@ -371,7 +371,7 @@ A [custom panel](custom-panels.qmd) draws with matplotlib directly, so it reads 
 ```{python}
 #| label: palette-api
 #| code-fold: false
-from tvbo.plot import palette
+from tvbo.report.plot import palette
 
 print("roles     ", palette.ink(), palette.base(), palette.muted(), palette.highlight())
 print("one hue   ", palette.color("palette.1"))     # counting from zero

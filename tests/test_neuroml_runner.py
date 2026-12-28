@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from tvbo.adapters import neuroml
+from tvbo.run.runtimes import lems_examples
 
 
 class _Captured(Exception):
@@ -25,10 +25,10 @@ def test_jneuroml_is_launched_headless(monkeypatch: pytest.MonkeyPatch) -> None:
             raise _Captured(list(argv))
         return subprocess.CompletedProcess(args=argv, returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr(neuroml._subprocess, "run", _capture)
+    monkeypatch.setattr(lems_examples.subprocess, "run", _capture)
 
     with pytest.raises(_Captured) as caught:
-        neuroml.run_lems_example("LEMS_NML2_Ex21_CurrentBasedSynapses.xml")
+        lems_examples.run_lems_example("LEMS_NML2_Ex21_CurrentBasedSynapses.xml")
 
     argv = caught.value.argv
     assert "-Djava.awt.headless=true" in argv

@@ -10,8 +10,8 @@ import pytest
 import yaml
 
 from tvbo import Network, SimulationExperiment
-from tvbo.data.dataref import network_companion_path
-from tvbo.data.network_io import load_network
+from tvbo.specify.sources.network_io import load_network
+from tvbo.specify.sources.result_records import network_companion_path
 
 PLANAR = [[0.0, 0.0], [4.5, 0.0], [0.0, 7.25]]
 SPATIAL = [[0.0, 0.0, 1.0], [4.5, 0.0, 2.0], [0.0, 7.25, 3.0]]

@@ -35,4 +35,4 @@ arguments:
     description: The scanned parameter at each point of `ref_y`; by default its coordinate.
 callable:
   name: scan_agreement
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

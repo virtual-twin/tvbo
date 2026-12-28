@@ -12,10 +12,10 @@ import pytest
 import yaml
 from bids.layout.writing import build_path
 
-from tvbo.data.cohort import BIDS_ENTITY_SHORT_KEYS
-from tvbo.data.converters import relmat_entities
-from tvbo.data.network_io import RELMAT_PATTERNS
-from tvbo.data.registry import DATABASE_ROOT
+from tvbo.explore.database import DATABASE_ROOT
+from tvbo.specify.sources.cohort import BIDS_ENTITY_SHORT_KEYS
+from tvbo.specify.sources.converters import relmat_entities
+from tvbo.specify.sources.network_io import RELMAT_PATTERNS
 
 pytestmark = pytest.mark.backend_core
 

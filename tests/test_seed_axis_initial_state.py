@@ -102,7 +102,7 @@ def test_a_distribution_with_its_own_seed_keeps_its_draw_in_every_cell():
 
 def test_a_seed_axis_with_only_self_seeded_initial_states_has_no_consumer():
     with pytest.raises(ValueError, match="has no consumer"):
-        SimulationExperiment.from_string(_decay(x=OWN, y=OWN) + SEED_AXIS).render_code("tvboptim")
+        SimulationExperiment.from_string(_decay(x=OWN, y=OWN) + SEED_AXIS).render("tvboptim")
 
 
 def test_a_seed_passed_at_run_time_keys_the_initial_state_as_the_declared_one_does():

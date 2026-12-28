@@ -1,4 +1,4 @@
-"""The curated functions over curves and scans in ``tvbo/analysis/curves.py``, each reached through its record as a study reaches it.
+"""The curated functions over curves and scans in ``tvbo/run/analysis/curves.py``, each reached through its record as a study reaches it.
 
 ``CurveDistance``, ``HysteresisScan``, ``ScanAgreement``, ``SpecialPoints``, ``BranchByStability`` and ``ZeroCrossing`` are each checked on the inputs of the study tests they were taken from (the Pille2026 replication's ``code/tests``) and against a case worked by hand.
 """

@@ -26,10 +26,7 @@ class ReducedWongWangTvboptim(AbstractDynamics):
         w=0.5,
     )
 
-    COUPLING_INPUTS = {
-        "instant": 1,
-        "delayed": 1,
-    }
+    COUPLING_INPUTS = {"instant": 1, "delayed": 1}
 
     def dynamics(
         self,
@@ -52,7 +49,6 @@ class ReducedWongWangTvboptim(AbstractDynamics):
             return (a * x - b) / (1 - jnp.exp((-d) * (a * x - b)))
 
         S = state[0]
-
         instant = (
             jnp.atleast_1d(coupling.instant)[0] if hasattr(coupling, "instant") else 0.0
         )
@@ -65,9 +61,7 @@ class ReducedWongWangTvboptim(AbstractDynamics):
 
         dS_dt = (-S) / tau_s + (1 - S) * H(x) * gamma
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dS_dt).shape
 
         derivatives = jnp.stack(

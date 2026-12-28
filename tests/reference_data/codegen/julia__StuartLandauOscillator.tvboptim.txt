@@ -40,9 +40,7 @@ class StuartLandauOscillator(AbstractDynamics):
         dx_dt = x * (mu - x**2 - y**2) - omega * y - b * (x**2 + y**2) * y
         dy_dt = y * (mu - x**2 - y**2) + omega * x + b * (x**2 + y**2) * x
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dx_dt).shape
 
         derivatives = jnp.stack(

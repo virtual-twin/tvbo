@@ -5,7 +5,7 @@ subtitle: "Symbolic round-trip with Julia's acausal modeling framework"
 
 ## Overview
 
-The **ModelingToolkit.jl** backend generates Julia code for simulating dynamical systems using [ModelingToolkit.jl](https://docs.sciml.ai/ModelingToolkit/stable/) (MTK). From a single YAML experiment specification, `render_code("mtk")` produces a self-contained Julia script that:
+The **ModelingToolkit.jl** backend generates Julia code for simulating dynamical systems using [ModelingToolkit.jl](https://docs.sciml.ai/ModelingToolkit/stable/) (MTK). From a single YAML experiment specification, `render("mtk")` produces a self-contained Julia script that:
 
 - Defines a `@component` with symbolic parameters, variables, and equations
 - Compiles the system via `mtkcompile` (structural simplification)
@@ -21,7 +21,7 @@ The MTK backend supports a **symbolic round-trip** between SymPy and ModelingToo
 1. tvbo stores equations as SymPy expressions (parsed from YAML)
 2. The MTK template renders them to Julia's symbolic DSL (`Dt(x) ~ ...`)
 3. MTK's `mtkcompile` performs structural transformations (e.g., higher-order ODE lowering)
-4. The transformed equations are extracted back into SymPy via `get_lowered_equations()`
+4. The transformed equations are read back into a model by `tvbo.run.analysis.first_order.first_order`
 
 This means tvbo can leverage MTK's symbolic engine for transformations that would be complex to implement in pure Python.
 
@@ -40,7 +40,7 @@ from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/lorenz_higher_order.yaml")
 
 # Generate ModelingToolkit.jl code
-julia_code = exp.render_code("mtk")
+julia_code = exp.render("mtk")
 print(julia_code)
 
 # Run the simulation (requires Julia + MTK)
@@ -50,14 +50,11 @@ result = exp.run("mtk")
 ## Symbolic Round-Trip
 
 ```python
-from tvbo.adapters.modelingtoolkit import ModelingToolkitAdapter
+from tvbo.run.analysis.first_order import first_order
 
-adapter = ModelingToolkitAdapter(exp)
-
-# Get lowered first-order equations from MTK as SymPy
-lowered = adapter.get_lowered_equations()
-for name, eq in lowered["equations"].items():
-    print(eq)
+# The same experiment, its model lowered to first order by MTK
+for name, state in first_order(exp).dynamics.state_variables.items():
+    print(name, state.equation.rhs)
 ```
 
 ## How it Works

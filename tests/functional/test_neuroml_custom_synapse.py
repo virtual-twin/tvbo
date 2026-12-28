@@ -14,7 +14,7 @@ import zipfile
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 NMDA_COLUMN_YAML = """
 label: "Custom saturating-NMDA column"
@@ -256,7 +256,7 @@ class TestSynapticTransmissionWiring:
 
         Without it the synapse's parameters (the Deco gate constants, and the gbase/erev inherited from the base type) were emitted nowhere at all.
         """
-        m = re.search(r"<Component id=\"NMDA_inst\" type=\"NMDA\"[^>]*/>", rendered_lems)
+        m = re.search(r"<Component type=\"NMDA\" id=\"NMDA_inst\"[^>]*/>", rendered_lems)
         assert m, "custom synapse ComponentType was never instantiated"
         inst = m.group(0)
         for attr, value in (
@@ -287,11 +287,11 @@ class TestUnknownBaseTypeWarns:
 
     @staticmethod
     def _resolve(ref):
-        from tvbo.adapters.neuroml import _base_type_meta
+        from tvbo.generate.backends.neuroml.contracts import base_type_meta
 
         # The contract lookup is cached per name, so a warning fires only once per process for a given type.
-        _base_type_meta.cache_clear()
-        return _base_type_meta(ref)
+        base_type_meta.cache_clear()
+        return base_type_meta(ref)
 
     def test_typo_warns_and_suggests_the_intended_type(self):
         with pytest.warns(UserWarning, match="Unknown NeuroML base type") as rec:
@@ -353,7 +353,7 @@ class TestCurrentBasedSynapseUnchanged:
 
 
 @pytest.mark.backend_neuroml
-class TestDrivenColumnBehaviour:
+class TestDrivenColumnMethods:
     """Run the emitted model and check the gate behaves like Deco Eqs 3-4.
 
     Everything above asserts on the XML.  A model can be perfectly valid XML, resolve against the core types, and still integrate to nothing — which is exactly what happened before: the synapse ComponentType was never instantiated and the connection pointed at a type, so jNeuroML refused to build the network at all.  This class is the guard against that class of failure: it drives the presynaptic cell and reads the trajectory back.
@@ -443,9 +443,9 @@ class TestComponentReferences:
 
     def test_contract_exposes_the_reference(self):
         """Ingested from <ComponentReference>, not hardcoded per type."""
-        from tvbo.adapters.neuroml import _base_type_meta
+        from tvbo.generate.backends.neuroml.contracts import base_type_meta
 
-        refs = _base_type_meta("poissonFiringSynapse").get("component_references")
+        refs = base_type_meta("poissonFiringSynapse").get("component_references")
         assert refs == {"synapse": "baseSynapse"}
 
     def test_referenced_component_is_emitted(self, rendered):
@@ -563,7 +563,7 @@ class TestDeclaredRefractoryPeriod:
         assert rendered.count('<Parameter name="refract"') == 1
 
     def test_declared_value_survives(self, rendered):
-        m = re.search(r'<Component id="LIFCell_inst"[^>]*/>', rendered)
+        m = re.search(r'<Component type="LIFCell" id="LIFCell_inst"[^>]*/>', rendered)
         assert m, rendered
         assert m.group(0).count("refract=") == 1, m.group(0)
         assert 'refract="2.0 ms"' in m.group(0), m.group(0)

@@ -1,6 +1,6 @@
 """Every reader of a ``DataRef`` lays the array out on its own nodes by name unless the reference asks for the stored order.
 
-One rule serves them all (:func:`tvbo.data.dataref.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
+One rule serves them all (:func:`tvbo.specify.sources.node_order.on_node_order`). Its cases are held here on an array alone, then each reader that has nodes, a network's layers and transform arguments and what an experiment reads, is held to it on an array whose nodes come in another order than its own. A study analysis's arguments, matched to each other, are in ``test_study_analyses.py``.
 """
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ import xarray as xr
 import yaml
 
 from tvbo import Network, SimulationExperiment
-from tvbo.data import dataref
-from tvbo.data.analysis_io import container_path
-from tvbo.data.matrix_io import read_staged
-from tvbo.run import lanes
+from tvbo.run import inputs, lanes
+from tvbo.run.analysis.container import container_path
+from tvbo.specify.sources.matrix_io import read_staged
+from tvbo.specify.sources.node_order import on_node_order, reconcile_mode
 
 pytestmark = pytest.mark.backend_core
 
@@ -51,7 +51,7 @@ def _matrix(values):
 
 
 def _read(da, mode=None, aliases=None, nodes=NODES):
-    return dataref.on_node_order(da, mode, lambda: (nodes, aliases or {}), "the array")
+    return on_node_order(da, mode, lambda: (nodes, aliases or {}), "the array")
 
 
 @pytest.mark.parametrize(("stated", "values"), STATED)
@@ -124,10 +124,10 @@ def test_a_matrix_labelled_on_one_node_axis_is_refused_only_where_it_would_move(
 
 def test_a_reader_without_nodes_reads_as_stored_and_refuses_only_by_label():
     for mode in (None, "none"):
-        xr.testing.assert_identical(dataref.on_node_order(_vector(), mode, None, "the array"), _vector())
+        xr.testing.assert_identical(on_node_order(_vector(), mode, None, "the array"), _vector())
         xr.testing.assert_identical(_read(_vector(), mode, nodes=[]), _vector())
     with pytest.raises(ValueError, match="`reconcile: by_label` on the array .* nothing gave it one"):
-        dataref.on_node_order(_vector(), "by_label", None, "the array")
+        on_node_order(_vector(), "by_label", None, "the array")
     with pytest.raises(ValueError, match="`reconcile: by_label` on the array .* the network has no nodes"):
         _read(_vector(), "by_label", nodes=[])
 
@@ -138,10 +138,10 @@ def test_the_readers_aliases_are_built_only_for_an_array_that_carries_names():
     def ambiguous():
         raise ValueError("ambiguous alias")
 
-    assert dataref.on_node_order(_vector(None), None, ambiguous, "the array").shape == (3,)
-    assert dataref.on_node_order(_vector(), "none", ambiguous, "the array").shape == (3,)
+    assert on_node_order(_vector(None), None, ambiguous, "the array").shape == (3,)
+    assert on_node_order(_vector(), "none", ambiguous, "the array").shape == (3,)
     with pytest.raises(ValueError, match="ambiguous alias"):
-        dataref.on_node_order(_vector(), None, ambiguous, "the array")
+        on_node_order(_vector(), None, ambiguous, "the array")
 
 
 # ----------------------------------------------------------------- a network
@@ -244,14 +244,14 @@ def _with_parameter(tmp_path, **parameter):
 @pytest.mark.parametrize(("stated", "values"), STATED)
 def test_a_parameter_read_from_another_run_is_laid_out_by_name(results, stated, values):
     experiment = _with_parameter(results, used={"experiment": 7, "output": "estimate__g", **stated})
-    np.testing.assert_array_equal(experiment._resolve_from_experiment_params(results)["g"], values)
+    np.testing.assert_array_equal(inputs.sourced_parameters(experiment, results)["g"], values)
 
 
 @pytest.mark.parametrize(("stated", "values"), STATED)
 def test_a_builder_argument_is_laid_out_by_name(results, stated, values):
     builder = {"callable": {"name": "scaled", "module": "toy"}, "arguments": {"base": {"used": _ref("vector", **stated)}}}
     experiment = _experiment(results, explorations=[{"name": "scan", "space": [{"parameter": "g", "builder": builder}]}])
-    (value,) = experiment._resolve_builder_datarefs(results).values()
+    (value,) = inputs.sourced_axes(experiment, results).values()
     np.testing.assert_array_equal(value, values)
 
 
@@ -260,7 +260,7 @@ def test_the_points_of_an_exploration_axis_keep_their_order_and_their_nodes_are_
 
     def points(output, **stated):
         axis = {"parameter": "g", "values": _ref(output, **stated)}
-        return _experiment(results, explorations=[{"name": "scan", "space": [axis]}])._resolve_builder_datarefs(results)["g"]
+        return inputs.sourced_axes(_experiment(results, explorations=[{"name": "scan", "space": [axis]}]), results)["g"]
 
     np.testing.assert_array_equal(points("vector"), AS_STORED)
     np.testing.assert_array_equal(points("vector", sel={"node": {"value": ["C", "A"]}}), AS_STORED[:2])
@@ -288,9 +288,9 @@ def test_a_warm_start_takes_its_state_by_name(results, point):
     start = {"method": "from_experiment", "source_experiment": 7, "source_point": point}
     experiment = _experiment(results, initial_state=start)
     if point == "endpoint":
-        np.testing.assert_array_equal(experiment._resolve_from_experiment_seed(results)["x"], BY_NAME)
+        np.testing.assert_array_equal(inputs.source_endpoint(experiment, results)["x"], BY_NAME)
     else:
-        np.testing.assert_array_equal(experiment._resolve_from_experiment_branch(results)["seeds"]["x"][1], BY_NAME)
+        np.testing.assert_array_equal(inputs.source_branch(experiment, results)["seeds"]["x"][1], BY_NAME)
 
 
 @pytest.mark.parametrize(("stated", "values"), STATED)
@@ -300,7 +300,7 @@ def test_a_stimulus_recording_is_played_by_name_unless_channel_picks_its_columns
     def recording(**parameters):
         data = {"data": {"used": _ref("recording", **stated)}, **parameters}
         experiment = _experiment(results, events={"drive": {"event_type": "stimulus", "parameters": data}})
-        return experiment._resolve_stimulus_datarefs(results)["drive"]
+        return inputs.sourced_stimuli(experiment, results)["drive"]
 
     np.testing.assert_array_equal(recording()[1, 0], 2 * np.asarray(values))
     if stated.get("reconcile") == "by_label":
@@ -327,9 +327,9 @@ def test_the_label_a_selection_reads_from_a_result_is_not_laid_out(results):
     chosen = {"node": {"used": {"analysis": "chosen", "output": "hub"}}}
     used = {"experiment": 7, "output": "estimate__g", "sel": chosen}
     experiment = _with_parameter(results, used={**used, "reconcile": "none"}, shape=None)
-    assert np.asarray(experiment._resolve_from_experiment_params(results)["g"]).item() == VALUE["B"]
+    assert np.asarray(inputs.sourced_parameters(experiment, results)["g"]).item() == VALUE["B"]
     with pytest.raises(ValueError, match="no entry along 'node' is labelled"):
-        _with_parameter(results, used=used, shape=None)._resolve_from_experiment_params(results)
+        inputs.sourced_parameters(_with_parameter(results, used=used, shape=None), results)
 
 
 # ----------------------------------------------------------------- a fit target
@@ -363,7 +363,7 @@ def test_a_dumped_reference_states_only_what_was_declared(tmp_path, stated):
     declared = _ref("matrix", **stated)
     net = _network(edges=[{"label": "weight", "used": declared}])
     assert yaml.safe_load(net.to_yaml())["edges"][0]["used"] == declared
-    assert dataref.reconcile_mode(Network.from_string(net.to_yaml()).edges[0].used) == stated.get("reconcile")
+    assert reconcile_mode(Network.from_string(net.to_yaml()).edges[0].used) == stated.get("reconcile")
 
     experiment = _with_parameter(tmp_path, used={"experiment": 7, "output": "estimate__g", **stated})
     used = yaml.safe_load(experiment.to_yaml())["dynamics"]["parameters"]["g"]["used"]

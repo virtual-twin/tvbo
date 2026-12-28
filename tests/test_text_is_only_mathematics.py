@@ -1,4 +1,4 @@
-"""An expression is mathematics or it is refused: nothing a record's author writes in one is run as Python (`tvbo.parse.text`)."""
+"""An expression is mathematics or it is refused: nothing a record's author writes in one is run as Python (`tvbo.specify.equations.text`)."""
 
 import ast
 import copy
@@ -10,10 +10,12 @@ import sympy
 import yaml
 
 import tvbo
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.export import registry
-from tvbo.parse.expression import ARRAY_FUNCTIONS, parse_eq
-from tvbo.parse.text import NotMathematicsError, parse_expr, require_mathematics, sympify
+from tvbo.explore.database import DATABASE_ROOT
+from tvbo.generate import formats as registry
+from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.text import NotMathematicsError, parse_expr, require_mathematics, sympify
 
 PACKAGE = Path(tvbo.__file__).parent
 
@@ -144,7 +146,7 @@ def _strings(record, key=None):
 def test_every_curated_equation_is_mathematics():
     equations = {
         text
-        for path in (PACKAGE / "database").rglob("*.yaml")
+        for path in DATABASE_ROOT.rglob("*.yaml")
         if path.stat().st_size < 400_000
         for text in _strings(yaml.load(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)))
     }
@@ -210,7 +212,7 @@ def test_no_format_runs_what_is_planted_in_a_record(format, tmp_path, monkeypatc
 def test_no_module_hands_text_to_sympys_own_parsers():
     direct = []
     for path in PACKAGE.rglob("*.py"):
-        if path == PACKAGE / "parse" / "text.py" or "modules" in path.parts:
+        if path == PACKAGE / "specify" / "equations" / "text.py" or "modules" in path.parts:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (

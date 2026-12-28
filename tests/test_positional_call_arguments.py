@@ -61,16 +61,16 @@ SIGNATURE = r"offset_loss\(pred, target, bias, weight\)"
 
 PRED, TARGET = "pred: {value: mean_x.data}", "target: {value: last_x.data}"
 
-DECLARED = '  offset_loss: {source_code: "jnp.mean((pred - target) ** 2) + weight * bias", arguments: {pred: {}, target: {}, bias: {value: 0.0}, weight: {value: 1.0}}}'
+DECLARED = '  offset_loss: {source_code: "jnp.mean((pred - target) ** 2) + weight * bias", arguments: {pred: {}, target: {}, bias: {value: 0.0}, weight: {value: 1.0}}, output_dims: {}}'
 """The loss declared under ``functions:``, whose generated definition takes the arguments without a value first."""
 
-LISTED = f"  listed_loss: {{callable: {{module: {MODULE}, name: offset_loss}}}}"
+LISTED = f"  listed_loss: {{callable: {{module: {MODULE}, name: offset_loss}}, output_dims: {{}}}}"
 """The module's loss under another name, listed under ``functions:``."""
 
 
 def _render(block: str, arguments: str, loss: str = "function: offset_loss", functions: str = DECLARED) -> str:
     spec = SPEC.replace("BLOCK", block).replace("ARGUMENTS", arguments).replace("LOSS", loss).replace("FUNCTIONS", functions)
-    return SimulationExperiment.from_string(spec).render_code("tvboptim")
+    return SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def _passed(code: str) -> list[str]:
@@ -132,7 +132,7 @@ optimizations:
         ValueError,
         match=r"optimization 'gradient_eib': its loss passes 'mean_activity' to loss_ei_fcd\(fc_pred, fc_target, mean_rate, l_fcd, target_rate, lam1, lam2\), which takes no parameter of that name by position",
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 @pytest.mark.parametrize(

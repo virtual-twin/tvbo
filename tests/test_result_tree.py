@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data.experiment_result_io import result_tree
+from tvbo.run.results.io import result_tree
 
 
 @pytest.fixture
@@ -112,7 +112,8 @@ def test_a_name_cannot_sanitise_into_the_path_separator(tmp_path):
 
     import numpy as np
 
-    from tvbo.data.types import ExperimentResult, SimulationResult
+    from tvbo.run.results.experiment import ExperimentResult
+    from tvbo.run.results.simulation import SimulationResult
 
     labels = ["L.LOG", "L.SFG"]
     source = SimpleNamespace(network=SimpleNamespace(node_labels=labels), dynamics=None, coupling=None)
@@ -132,9 +133,9 @@ def test_every_section_restores_to_a_slot_the_recipe_declares():
 
     The tree re-spells the writer's singular segments into the recipe's plurals from this table rather than from the schema, so a slot renamed in the schema would otherwise leave every container reading back under a path no recipe declares.
     """
-    from tvbo import datamodel as dm
-    from tvbo.data.experiment_result_io import _SEGMENT_SLOTS, RESULT_SECTIONS
+    from tvbo.specify import datamodel as dm
+    from tvbo.specify.elaboration.outputs import RESULT_SECTIONS, SEGMENT_SLOTS
 
     slots = set(dm.SimulationExperiment.model_fields)
     assert set(RESULT_SECTIONS.values()) <= slots, set(RESULT_SECTIONS.values()) - slots
-    assert set(_SEGMENT_SLOTS.values()) <= slots, set(_SEGMENT_SLOTS.values()) - slots
+    assert set(SEGMENT_SLOTS.values()) <= slots, set(SEGMENT_SLOTS.values()) - slots

@@ -118,11 +118,9 @@ tvbo:Backend a owl:Class ;
     rdfs:comment "A code-generation or simulation backend (JAX, TVB, PyRates, tvboptim, NetworkDynamics.jl, BifurcationKit.jl)."@en .
 
 tvbo:SimulationTask a owl:Class ;
-    rdfs:label "Simulation task"@en ;
     rdfs:comment "A computational task: forward integration in some formalism, parameter exploration, gradient-based optimisation, numerical continuation, or bifurcation analysis."@en .
 
 tvbo:BackendCapability a owl:Class ;
-    rdfs:label "Backend capability"@en ;
     rdfs:comment "A feature a backend either provides or lacks (autodiff, JIT, GPU, vectorised RNG, delay buffer, stochastic solver, stiff solver, continuation solver, code generation, etc.). Used to gate task support."@en .
 
 tvbo:supportsTask a owl:ObjectProperty ;
@@ -226,7 +224,8 @@ tvbo:PyRates a tvbo:Backend ;
     tvbo:providesCapability tvbo:CodeGeneration, tvbo:NetworkXTopology,
                             tvbo:DelayHistoryBuffer ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
-                            <https://w3id.org/tvbo/integrators/Heun> .
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
 
 tvbo:tvboptim a tvbo:Backend ;
     rdfs:label "tvboptim"@en ;
@@ -792,8 +791,7 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasAttractor                  tvbo:FixedPoint, tvbo:LimitCycle ;
     tvbo:hasStochasticityCharacter     tvbo:Deterministic ;
     tvbo:hasTimescaleSeparation        false ;
-    tvbo:hasModelFeature               tvbo:SigmoidActivation ;
-    tvbo:requiresCoupling              <https://w3id.org/tvbo/coupling_functions/SigmoidalJansenRit> .
+    tvbo:hasModelFeature               tvbo:SigmoidActivation .
 
 <https://w3id.org/tvbo/models/Epileptor>
     skos:prefLabel "Epileptor"@en ;

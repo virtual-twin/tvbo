@@ -464,7 +464,7 @@ classes:
 enums:
   CohortGrouping:
     description: >-
-      How a cohort rule cuts its candidates into groups along a measure. The values and their meaning are those of ``tvbo.analysis.statistics.group_index``, which a grouped statistic uses too.
+      How a cohort rule cuts its candidates into groups along a measure. The values and their meaning are those of ``tvbo.specify.sources.cohort.group_index``, which a grouped statistic uses too.
     permissible_values:
       equal_width:
         description: >-

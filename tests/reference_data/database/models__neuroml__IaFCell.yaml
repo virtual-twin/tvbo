@@ -4,18 +4,19 @@ parameters:
     name: tau
     value: 20.0
     description: C/gL = 1nF/50nS = 0.02s = 20ms
+    unit: ms
   leakReversal:
     name: leakReversal
     value: -60.0
-    description: mV
+    unit: mV
   thresh:
     name: thresh
     value: -55.0
-    description: mV
+    unit: mV
   reset:
     name: reset
     value: -62.0
-    description: mV
+    unit: mV
 source: 'NeuroML2 example: Ex13_Instances'
 derived_variables:
   I_ext:
@@ -31,6 +32,7 @@ state_variables:
     equation:
       rhs: (leakReversal - v) / tau + I_ext
       latex: false
+    unit: mV
     record: true
     variable_of_interest: true
     coupling_variable: false

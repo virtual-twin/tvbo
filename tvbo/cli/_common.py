@@ -48,8 +48,8 @@ def fetched(ctx: typer.Context, spec: str) -> str:
         return spec
     import requests
 
-    from tvbo.data.provenance import without_credentials
-    from tvbo.utils import written_whole
+    from tvbo.common.files import written_whole
+    from tvbo.run.provenance import without_credentials
 
     address = without_credentials(spec)
     try:
@@ -124,7 +124,7 @@ def resolve_spec(spec: str) -> tuple[str, Any]:
 
 def followed_document(spec: str, obj: Any = None) -> str:
     """The recipe a run or a kit of *spec* follows: for a file that only names a TVB-O document, as an openMINDS graph does, that document, so paths and records are those of the document; else *spec*. *obj* is what *spec* resolves to, resolved here when it is not given."""
-    from tvbo.run.study import spec_file
+    from tvbo.specify.sources.study_layout import spec_file
 
     path = spec_file(spec)
     if path is None or path.suffix.lower() in {".yaml", ".yml"}:
@@ -165,8 +165,8 @@ def _load_from_file(path: Path) -> tuple[str, Any]:
     suffix = path.suffix.lower()
     if suffix not in {".yaml", ".yml"}:
         # Try the registry's importer (e.g. *.bidsdir, *.sedml, *.omex)
-        from tvbo.export import load as _load
-        from tvbo.export import resolve_by_extension
+        from tvbo.generate.formats import load as _load
+        from tvbo.generate.formats import resolve_by_extension
 
         try:
             fmt = resolve_by_extension(suffix)
@@ -178,7 +178,7 @@ def _load_from_file(path: Path) -> tuple[str, Any]:
         return _classify(obj), obj
 
     # YAML — try Study (it can contain Experiments, and a study-of-studies is just one with `studies:`), falling back to Experiment. `declares_study` takes a file that names its own class in the `tvbo_class:` envelope at its word and reads the shape of one that does not.
-    from tvbo.utils.yaml_loader import declares_study
+    from tvbo.specify.sources.yaml_loader import declares_study
 
     looks_like_study = declares_study(path.read_text(encoding="utf-8"))
     # Each fallback's error is kept: when they all fail, the last one (Dynamics) is about the least likely interpretation, so reporting only that sends the reader chasing a "bad Dynamics" that was never what the file is. A spec the running tvbo is too old to parse looked exactly like a malformed Dynamics until the earlier errors were surfaced.
@@ -268,11 +268,11 @@ def die(msg: str, code: int = 1) -> None:
 
 @contextmanager
 def fatal():
-    """Report a :class:`tvbo.run.study.StudyRunError` raised inside the block through :func:`die`.
+    """Report a :class:`tvbo.run.study.errors.StudyRunError` raised inside the block through :func:`die`.
 
     The library never exits the process, so the Python API sees an exception rather than ``typer.Exit``; this is where the command line turns that refusal into its error line and exit code 1. Every other exception propagates untouched.
     """
-    from tvbo.run.study import StudyRunError
+    from tvbo.run.study.errors import StudyRunError
 
     try:
         yield

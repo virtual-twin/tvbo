@@ -57,7 +57,7 @@ Panel a is `kind: image`. `path` is where the image lives in the study, and `sou
 
 ### A custom panel
 
-Panel b is `kind: custom` with `render: ridgeline`. The adapter calls the registered function with the figure, the panel's axes and a context `ctx`: `ctx["layers"]` holds the panel's layers, resolved, and `ctx["opts"]` its `opts:`, here `offset: 3`. `bsplot.load_layer(ctx["layers"][0])` opens the first layer as a labelled `DataArray` with its transform and `sel` applied, so the function selects nothing and opens no file by itself. Axis slots the panel declares, such as `xlim: [0, 1000]`, are applied after the function returns.
+Panel b is `kind: custom` with `render: ridgeline`. The adapter calls the registered function with the figure, the panel's axes and a context `ctx`: `ctx["layers"]` holds the panel's layers, resolved, and `ctx["opts"]` its `opts:`, here `offset: 3`. `tvbo.report.figures.load_layer(ctx["layers"][0])` opens the first layer as a labelled `DataArray` with its transform and `sel` applied, so the function selects nothing and opens no file by itself. Axis slots the panel declares, such as `xlim: [0, 1000]`, are applied after the function returns.
 
 ### A transform
 

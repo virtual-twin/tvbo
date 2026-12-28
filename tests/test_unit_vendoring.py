@@ -2,7 +2,7 @@
 
 The failure this guards is silent. TVBO's unit map used to be a 37-entry display table in which 25 entries did not resolve: `mV`, `nS`, `pA`, `pF`, `per_ms`, `mm_per_ms`, `kHz`, `degC` and `dimensionless` all became *free symbols named after themselves*, which compare equal to nothing, raise nothing, and quietly make every dimensional statement about them vacuous. A separate 19-entry SI-factor table had the same shape: `.get(unit, 1.0)`, so `mm` converted as though it were metres.
 
-Both are now read from `tvbo/data/ontology/unit_facts.json`, vendored from QUDT by `scripts/ontology/gen_units.py`. These tests assert the property that made the old tables wrong — that a unit TVBO claims to know is one it can actually compute with.
+Both are now read from `tvbo/explore/ontology/data/unit_facts.json`, vendored from QUDT by `scripts/ontology/gen_units.py`. These tests assert the property that made the old tables wrong — that a unit TVBO claims to know is one it can actually compute with.
 """
 
 from __future__ import annotations
@@ -16,20 +16,13 @@ import yaml
 from sympy import Integer, Rational, simplify
 from sympy.physics import units as sympy_units
 
-from tvbo.utils.units import (
-    unit_dimensions,
-    unit_expression,
-    unit_facts,
-    unit_from_ucum,
-    unit_multiplier,
-    unit_to_si_factor,
-    unit_to_ucum,
-)
+from tvbo.specify.units import unit_dimensions, unit_expression, unit_facts, unit_multiplier, unit_to_si_factor
+from tvbo.specify.units.spellings import unit_from_ucum, unit_to_ucum
 
 REPO = Path(__file__).resolve().parents[1]
 
 ENUM = list(yaml.safe_load((REPO / "schema" / "units.yaml").read_text())["enums"]["UnitEnum"]["permissible_values"])
-VENDORED = json.loads((REPO / "tvbo" / "data" / "ontology" / "unit_facts.json").read_text())["units"]
+VENDORED = json.loads((REPO / "tvbo" / "explore" / "ontology" / "data" / "unit_facts.json").read_text())["units"]
 CURATED = [name for name in ENUM if VENDORED.get(name, {}).get("curated")]
 UNCURATED = [name for name in ENUM if not VENDORED.get(name, {}).get("curated")]
 
@@ -156,7 +149,7 @@ def test_lems_time_normalisation_is_not_the_base_dimension_vector():
 
     It drives NeuroML's `/ SEC` normalisation: does this quantity already express a rate. That is not "does the SI decomposition contain a second" — under the base vector `mV` is `kg·m²·s⁻³·A⁻¹` and would qualify, as would `V`, `nS`, `ohm` and `W`; 24 of the 62 units differ between the two readings. Deriving this predicate from the vendored vector would therefore silently change emitted LEMS, so it stays its own vocabulary, and this test records why.
     """
-    from tvbo.utils.units import unit_has_time_dimension
+    from tvbo.specify.units import unit_has_time_dimension
 
     assert unit_has_time_dimension("ms") and unit_has_time_dimension("per_ms")
     assert not unit_has_time_dimension("mV")
@@ -168,7 +161,7 @@ def test_an_uncurated_unit_is_recorded_rather_than_rejected():
 
     `nM` used to raise `ValueError: Unknown UnitEnum enumeration code`, which left an author two options — misdeclare the quantity as something in the enum, or declare nothing. Both lose more than an unrecognised string does. It is recorded verbatim and carries no dimensional claim, so anything reasoning about it reports underdetermined instead of guessing.
     """
-    from tvbo.datamodel import Parameter
+    from tvbo.specify.datamodel import Parameter
 
     parameter = Parameter(name="concentration", value=1.0, unit="nM")
 
@@ -179,7 +172,7 @@ def test_an_uncurated_unit_is_recorded_rather_than_rejected():
 
 def test_opening_the_range_leaves_a_curated_unit_untouched():
     """`unit: mV` means what it meant, which is why the dump corpus does not move."""
-    from tvbo.datamodel import Parameter
+    from tvbo.specify.datamodel import Parameter
 
     assert str(Parameter(name="v", value=1.0, unit="mV").unit) == "mV"
     assert unit_dimensions("mV") is not None
