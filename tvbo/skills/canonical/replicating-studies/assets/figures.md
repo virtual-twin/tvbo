@@ -24,7 +24,7 @@ print(w, h, h / w)  # 1611 889 0.5518  -> a single landscape row, not a portrait
 
 Stage the composites with `tvbo figure ab <Study>.yaml` (one figure: `--figure <name>`), not only from the report's internal build. It composes every figure that declares a `reference_image:`, the original left and ours right, with the credit taken from the figure's `provenance.how_to_acknowledge` or else the study's `authors` and `year`.
 
-Composites land in the layout's `figures_restricted` role — `sourcedata/original_study/fig_comparisons/` — which the `sourcedata/*` ignore rule already covers, so the publisher's material never enters the repository. Run it after every `tvbo figure render` and look at the result.
+Composites land in the layout's `figures_restricted` role — `sourcedata/original_study/fig_comparisons/` — which the `sourcedata/*` ignore rule already covers, so the publisher's material never enters the repository. Run it after every `tvbo figure render` and look at the result, unless it shows one person's data (`verification.md`, "Never open a panel that shows one person's data").
 
 **Guard the binding, because its failure is silent.** `reference_image_for` falls back to a file named after our figure at the study root; no replication has one, so an undeclared binding returns `None` and every consumer reads that as "no original to show" rather than "the binding is missing". `tvbo validate study` fails on a declared reference image that is not on disk, and `tvbo figure ab` lists every figure that declares none, so read that list against the paper's figures.
 
