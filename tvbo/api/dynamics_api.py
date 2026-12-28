@@ -14,10 +14,14 @@ router = APIRouter(prefix="/api/v1/dynamics", tags=["dynamics"])
 MODEL_DIR = database_dir("Dynamics")
 
 
+def _name(model, path) -> str:
+    return model.name
+
+
 def _models() -> dict:
     from tvbo.specify.datamodel import Dynamics
 
-    return curated(MODEL_DIR, Dynamics.from_file, lambda model, path: model.name)
+    return curated(MODEL_DIR, Dynamics.from_file, _name)
 
 
 @router.get("")

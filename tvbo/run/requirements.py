@@ -165,7 +165,7 @@ def kit_requirements(plans, extra: Iterable[dict[str, Any]] = ()) -> list[dict[s
 
 
 def require_declared(*owners) -> None:
-    """Refuse, before anything runs, a run of *owners* whose environments declare a ``pypi`` package this interpreter lacks or holds at a version they exclude, naming each and the command that installs them. Each owner is an experiment run on its own or a study holding only what the run runs (:func:`_running`), so a package of an experiment, analysis or sub-study the run leaves out is not asked for.
+    """Refuse, before anything runs, a run of *owners* whose environments declare a ``pypi`` package this interpreter lacks or holds at a version they exclude, naming each and the command that installs them. Each owner is an experiment run on its own or a study holding only what the run runs (:func:`tvbo.run.study.analyses.run_scope`), so a package of an experiment, analysis or sub-study the run leaves out is not asked for.
 
     Raises:
         StudyRunError: A declared package is missing or at an excluded version.

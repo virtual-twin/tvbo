@@ -1,7 +1,7 @@
 # Copyright © Charité Universitätsmedizin Berlin. This software is licensed under the terms of the European Union Public Licence (EUPL) version 1.2 or later.
 [build-system]
 # Build-time only: hatchling 1.27 writes the PEP 639 licence fields, and `hatch_build.py` regenerates the datamodel with the newest LinkML; importing the generated classes needs only `pydantic`.
-requires = ["hatchling>=1.27", "linkml>=1.12.1"]
+requires = ["hatchling>=1.27", "linkml>=1.12.1", "rdflib>=7.0"]
 build-backend = "hatchling.build"
 
 [project]
