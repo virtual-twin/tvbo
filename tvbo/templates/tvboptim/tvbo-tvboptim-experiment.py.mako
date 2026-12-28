@@ -277,8 +277,6 @@ network_observation_names, observation_names = get_observation_refs(observations
 from tvbo.codegen.templater import entry_point_name
 dynamics_class = entry_point_name(model, 'tvboptim')
 
-from tvbo.utils import initial_value as _initial_value
-
 # Dynamics parameter info (shared utility)
 dyn_param_names, dyn_param_defaults, dyn_param_shapes = get_param_info(model.parameters)
 dyn_sizes = _dynamics_sizes(model, experiment)
@@ -295,14 +293,7 @@ for _np_name in node_param_overrides:
     if _np_name not in dyn_param_shapes:
         dyn_param_shapes[_np_name] = '(n_nodes,)'
 
-# Per-node initial state overrides from node ``state:`` entries
-# e.g. nodes[0].state = {theta: 0.8} → overrides default initial_value per node
-_default_init = [
-    _initial_value(sv)
-    for sv in model.state_variables.values()
-    for _ in range(n_modes)  # one entry per (variable, mode) solver slot
-]
-node_state_overrides = get_node_state_overrides(network, n_nodes, state_names, _default_init)
+node_state_overrides = get_node_state_overrides(network, n_nodes, state_names)
 
 # A warm-start ramp that seeds this run's IC from its settled endpoint, each step settling for the experiment's own transient.
 from_working_point = None
@@ -1058,7 +1049,7 @@ for expl in exploration_list:
     exp_info['sweep_direction'] = str(getattr(expl, 'sweep_direction', None) or 'up')
     exp_info['redrawn'] = redraws(expl)
     if exp_info['redrawn']:
-        refuse_undrawn_cells(experiment, expl, drawn=bool(sv_distribution_info.keys() - node_state_overrides.keys()))
+        refuse_undrawn_cells(experiment, expl, drawn=any(len(node_state_overrides.get(_sv, ())) < n_nodes for _sv in sv_distribution_info))
     if exp_info['strategy'] == 'nsga2':
         assert exp_info['objectives'], f"nsga2 exploration '{exp_info['name']}' requires objectives"
         # Resolve each decision axis to a tvboptim state path (+ optional log10 decode).
@@ -1922,15 +1913,21 @@ def _set_rows(state, name_to_vals):
 % if node_state_overrides:
 _NODE_STATE_OVERRIDES = {
 % for sv_name, sv_vals in node_state_overrides.items():
-    '${sv_name}': jnp.array([${', '.join(str(v) for v in sv_vals)}]),
+    '${sv_name}': (jnp.array(${list(sv_vals)}), jnp.array(${list(sv_vals.values())})),
 % endfor
 }
+
+def _apply_node_overrides(state):
+    """Each value a node states for itself in that node's column, so every other node keeps the value it opened from, a drawn one included."""
+    for _name, (_nodes, _vals) in _NODE_STATE_OVERRIDES.items():
+        state.initial_state.dynamics = state.initial_state.dynamics.at[_STATE_INDEX[_name], _nodes].set(_vals)
+    return _refill_history(state)
 % else:
 _NODE_STATE_OVERRIDES = {}
-% endif
 
 def _apply_node_overrides(state):
     return _set_rows(state, _NODE_STATE_OVERRIDES)
+% endif
 
 # The settled operating point another experiment reached, keyed by state-variable name; None is a no-op.
 _SEED_DYNAMICS = None
@@ -3677,12 +3674,13 @@ ${folded_cells(_base_stream_names, _base_bs)}
     _seed_opens = seeded_initial_states and _on_seed_axis
     _cell_opens = _seed_opens or expl['redrawn']
     _keys_noise = _on_seed_axis and has_noise
+    _cell_number = f", s.dynamics._cell{' * %d' % expl['n_trials'] if expl.get('n_trials', 1) > 1 else ''}" if expl['redrawn'] else ''
     _cell_seed = 's.dynamics._noise_seed' if _seed_opens else "kwargs.get('random_seed')"
 %>
 % if _cell_opens:
     def _at_cell_draw(s):
         """*s* opened from the initial state its cell draws, by its seed and number, under the declared per-node overrides and any supplied operating point."""
-        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${_cell_seed}${', s.dynamics._cell' if expl['redrawn'] else ''})))
+        return _apply_seed_dynamics(_apply_node_overrides(_sample_initial_conditions(s, ${_cell_seed}${_cell_number})))
 % endif
 % if _keys_noise or _cell_opens:
     ## config.noise.key is a live runtime leaf read per solve, so varying it per cell needs no re-prepare and composes with the vmap. The seed is applied before the initial-condition axes, whose swept value is written over the state it draws.
@@ -3757,14 +3755,9 @@ ${folded_cells(_base_stream_names, _base_bs)}
     % endfor
 % endif
 % if sv_distribution_info:
-    # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
     def _sample_ics(i, seed=None):
-        ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
-    % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
-        _k${_si} = jax.random.fold_in(jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si}), i)
-        ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, 'ic[%s].shape' % _sv_info['idx'])})
-    % endfor
-        return ic
+        """The initial state trial *i* opens from: its own draw, under the declared per-node overrides."""
+        return _apply_node_overrides(_sample_initial_conditions(_expl_state.copy(), seed, draw=i)).initial_state.dynamics
 
 % if _cell_opens:
     def _cell_trial_ics(s):
