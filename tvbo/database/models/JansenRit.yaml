@@ -33,7 +33,7 @@ parameters:
       step: 1.0
     description: Average number of synapses between three neuronal populations of the model
     grounding:
-    - GO:0051124
+    - GO:0007416
     - GO:0150092
   a_1:
     definition: Average probability constant of the number of synapses made by the pyramidal cells to the dendrites of the excitatory interneurons  (feedback excitatory loop). It characterizes the connectivity between the PCs and EINs.
