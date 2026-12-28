@@ -157,3 +157,37 @@ def test_pyrates_refuses_to_redraw():
     pytest.importorskip("pyrates")
     with pytest.raises(NotImplementedError, match="redrawn.*tvboptim"):
         PyRatesAdapter(SimulationExperiment.from_string(_spec(REDRAWN + AXES)))._run_explorations(None, {}, "euler", "p")
+
+
+@pytest.mark.parametrize("sweep", ["    n_trials: 3\n", REDRAWN + "    n_trials: 3\n" + AXES], ids=["ensemble", "redrawn"])
+def test_the_nodes_own_states_stand_in_every_trial(sweep):
+    """A node that states its opening value opens there in every trial, and every other node from the draw it has without it."""
+
+    def ends(spec):
+        outputs = SimulationExperiment.from_string(spec).run("tvboptim", quiet=True).explorations["sweep"].observations
+        return outputs["x_last"].drop_vars("node").squeeze("variable")
+
+    drawn = _spec(sweep)
+    stated = drawn.replace("nodes: 5\n", "nodes: 5\n  nodes: [{id: 0, state: {x: 5.0}}, {id: 1}, {id: 2}, {id: 3}, {id: 4}]\n")
+    fixed = ends(_spec(sweep, x="distribution: {name: Uniform, domain: {lo: 5.0, hi: 5.0}}"))
+    np.testing.assert_allclose(ends(stated).isel(node=0), fixed.isel(node=0))
+    np.testing.assert_array_equal(ends(stated).isel(node=slice(1, None)), ends(drawn).isel(node=slice(1, None)))
+
+
+def test_an_algorithm_tunes_a_point_from_the_start_of_its_first_trial():
+    """The trials of point ``p`` are the draws ``p * n_trials + i``, so its tuning opens from the draw ``p * n_trials``, never from a trial of another point."""
+    tuned = """  x_mean: {label: Mean x, source: [x], aggregation: mean}
+algorithms:
+  tune:
+    observations: [x_mean]
+    update_rules: [{name: hold, target_parameter: {name: k}, equation: {rhs: "k + 0*x_mean"}}]
+    n_iterations: 1
+    simulation_period: 1.0
+explorations:
+  sweep:
+    algorithms: [tune]
+"""
+    spec = _spec(REDRAWN + "    n_trials: 3\n    space: {Decay.c: {explored_values: [0.0, 0.5]}}\n")
+    spec = spec.replace("explorations:\n  sweep:\n", tuned)
+    code = "".join(SimulationExperiment.from_string(spec).render_code("tvboptim").split()).replace('"', "'")
+    assert "_sample_initial_conditions(s,kwargs.get('random_seed'),s.dynamics._cell*3)" in code
