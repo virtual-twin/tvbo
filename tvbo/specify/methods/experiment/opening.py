@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tvbo.specify.elaboration.connections import network_couplings
-from tvbo.specify.elaboration.values import initial_value
 from tvbo.specify.methods.experiment.written import hoist_coupling_parameters, stated_seed
 from tvbo.specify.methods.network.delays import NoDelays
 from tvbo.specify.methods.network.trials import drawing_from, realised_per_trial
@@ -209,12 +208,9 @@ class Opening:
 
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
         n_nodes = getattr(self.network, "number_of_nodes", None) or 1
-        variables = self.dynamics.state_variables.values()
-        if any(getattr(sv, "distribution", None) for sv in variables):
-            state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self))
-        else:
-            state = np.vstack([np.repeat(initial_value(sv), n_nodes).astype(float) for sv in variables])
-        state = node_initial_states(self.network, self.dynamics, state)
+        n_variables = len(self.dynamics.state_variables)
+        state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self)).reshape(n_variables, -1)
+        state = node_initial_states(self.network, self.dynamics, np.broadcast_to(state, (n_variables, n_nodes)))
         return np.repeat(state[:, :, None], repeats=n_modes, axis=2)
 
     def collect_initial_conditions(self):

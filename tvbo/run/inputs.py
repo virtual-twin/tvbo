@@ -17,9 +17,9 @@ from tvbo.specify.elaboration.exploration import axis_points, axis_references
 from tvbo.specify.records import as_list, keyed_items
 
 
-def handed(run_experiment, experiment, results_root=None, initial_conditions=None, **given) -> dict[str, Any]:
-    """The arguments *run_experiment* names and *given* does not, each resolved from *experiment* (`INPUTS`), and those its losses read under names of their own; one that resolves to nothing is left to the program's default."""
-    parameters = inspect.signature(run_experiment).parameters
+def handed(program, experiment, results_root=None, initial_conditions=None, **given) -> dict[str, Any]:
+    """The arguments the function *program* names and *given* does not, each resolved from *experiment* (`INPUTS`), and those its losses read under names of their own; one that resolves to nothing is left to the program's default."""
+    parameters = inspect.signature(program).parameters
     arguments = {}
     for name, resolve in INPUTS.items():
         if name in parameters and name not in given:
@@ -102,6 +102,8 @@ INPUTS = {
     "region_labels": lambda experiment, *_: experiment.network.node_labels or None,
     "transform_network": lambda experiment, *_: experiment.network,
     "connectivity": lambda experiment, *_: experiment.network.execute("tvb", time_unit=experiment._clock()),
+    "opening_state": lambda experiment, *_: experiment.opening_state(),
+    "node_parameters": lambda experiment, *_: experiment._node_parameter_arrays(),
     "simulation_state": _simulation_state,
     "u0": _opening_field,
     "network_observations": _network_observations,
@@ -113,7 +115,7 @@ INPUTS = {
     "builder_data": lambda experiment, results_root, _: sourced_axes(experiment, results_root),
     "stimulus_data": lambda experiment, results_root, _: sourced_stimuli(experiment, results_root),
 }
-"""Parameter of a program's `run_experiment` → how a run resolves it from the experiment, its results root and the initial conditions it was given."""
+"""Parameter of a program's `run_experiment`, or of the factory of its simulator, → how a run resolves it from the experiment, its results root and the initial conditions it was given."""
 
 
 SOURCED = ("seed_dynamics", "seed_params", "branch_seed", "builder_data", "stimulus_data")

@@ -115,6 +115,13 @@ def test_the_recorded_command_carries_no_machine_path(study, monkeypatch):
     assert document["provenance"]["activities"][0]["command"] == "tvbo run Demo.yaml"
 
 
+def test_the_recorded_command_carries_no_credentials(study, monkeypatch):
+    """A record is published with its results, and a private study's address holds the token that opens it."""
+    monkeypatch.setattr(sys, "argv", ["tvbo", "run", "https://me:pw@host/a@b/Demo.yaml?token=SECRET#x", "--no-figures"])
+    _root, document = _record(study)
+    assert document["provenance"]["activities"][0]["command"] == "tvbo run https://host/a@b/Demo.yaml --no-figures"
+
+
 def test_the_activity_records_the_clock_and_what_produced_the_container(study):
     _root, document = _record(study, started_at="2026-01-01T00:00:00+00:00")
     activity = document["provenance"]["activities"][0]

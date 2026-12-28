@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -169,17 +170,17 @@ def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> i
             candidate = Path(raw)
             if not candidate.is_absolute():
                 inside = out_dir / candidate
-                if inside.exists() or inside.parent.is_dir():
+                if os.path.exists(inside) or os.path.isdir(inside.parent):
                     continue  # the kit's own layout, produced or carried here
                 beside = (path.parent / candidate).resolve()
-                if beside.is_relative_to(kit_root) and beside.exists():
+                if beside.is_relative_to(kit_root) and os.path.exists(beside):
                     continue  # carried beside the file naming it
                 if source_dir is None:
                     continue
                 candidate = (source_dir / candidate).resolve()
             else:
                 candidate = candidate.resolve()
-            if candidate.is_relative_to(kit_root) or not candidate.exists():
+            if candidate.is_relative_to(kit_root) or not os.path.exists(candidate):
                 continue
             if (out_dir / "constants" / candidate.name).is_file():
                 continue  # staged by basename, so the kit does carry it

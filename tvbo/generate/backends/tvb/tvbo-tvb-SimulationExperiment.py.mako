@@ -30,7 +30,8 @@ _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.netw
 _undelayed = not _connections_delayed(experiment.network) and has_tract(experiment.network.lengths_matrix)
 _length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
-_opening_state = experiment.opening_state().tolist()
+_opening = experiment.opening_state()
+_opening_state = (_opening[:, :1] if (_opening == _opening[:, :1]).all() else _opening).tolist()
 timing = getattr(experiment.execution, 'timing', None)
 _node_parameters = {name: values.tolist() for name, values in experiment._node_parameter_arrays().items()}
 %>
@@ -83,26 +84,34 @@ class ClockedSimulator(${_simulator}):
 %endif
 ######### Simulation #########
 OPENING_STATE = np.array(${repr(_opening_state)})
-"""The declared state the simulation opens on, by state variable, node and mode."""
+"""The declared state the simulation opens on, by state variable, node and mode, with a single node standing for all where every node opens alike."""
 
 NODE_PARAMETERS = {
 %for _name, _values in _node_parameters.items():
     ${repr(_name)}: np.array(${repr(_values)}),
 %endfor
 }
-"""The model parameters the network's nodes set for themselves, one value per node."""
+"""The model parameters the network's nodes set for themselves, one value per node, which the model takes wherever `model_kwargs` name no other value."""
 
 
 class OpenedSimulator(${'ClockedSimulator' if _clocked else _simulator}):
-    """TVB's `Simulator`, opening on `OPENING_STATE` held over the longest delay where it is given no initial conditions, for which TVB would draw a state."""
+    """TVB's `Simulator`, opening on its `opening_state` held over the longest delay where it is given no initial conditions, for which TVB would draw a state."""
+
+    opening_state = OPENING_STATE
 
     def _configure_history(self, initial_conditions=None):
-        if self.initial_conditions is None:
-            self.initial_conditions = np.repeat(OPENING_STATE[None], self.connectivity.horizon, axis=0)
-        super()._configure_history(initial_conditions)
+        """Fill the history, leaving `initial_conditions` unset where none were given, so that every configure fills it over the delays it finds."""
+        if self.initial_conditions is not None:
+            super()._configure_history(initial_conditions)
+            return
+        self.initial_conditions = np.broadcast_to(self.opening_state, self.good_history_shape)
+        try:
+            super()._configure_history(initial_conditions)
+        finally:
+            self.initial_conditions = None
 
 
-def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, model_kwargs=NODE_PARAMETERS, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
+def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, opening_state=OPENING_STATE, node_parameters=NODE_PARAMETERS, model_kwargs={}, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
 %if experiment.stimulation:
     from tvb.datatypes.patterns import StimuliRegion
     %if experiment.stimulation.weighting:
@@ -114,7 +123,7 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
     %endif
 %endif
     simulator = OpenedSimulator(
-        model=_TVBO_MODEL_CLS(**model_kwargs),
+        model=_TVBO_MODEL_CLS(**{**node_parameters, **model_kwargs}),
         connectivity=connectivity,
         coupling=${'%s(**coupling_kwargs)' % _tvb_coupling.name if _tvb_coupling else 'Linear(**coupling_kwargs)'},
         conduction_speed=${experiment.network.conduction_speed.value},
@@ -131,15 +140,16 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
                 ),
         %endif
     )
+    simulator.opening_state = opening_state
     return simulator
 
 
-def run_experiment(connectivity, simulation_length=None, **run_options):
-    """Integrate a simulator opened on *connectivity* over the settle and the measured window, or over *simulation_length*, and report what its monitors recorded. *run_options* go to TVB's `Simulator.run`."""
+def run_experiment(connectivity, opening_state=OPENING_STATE, node_parameters=NODE_PARAMETERS, simulation_length=None, **run_options):
+    """Integrate a simulator of *connectivity*, opened on *opening_state* with the nodes' *node_parameters*, over the settle and the measured window, or over *simulation_length*, and report what its monitors recorded. *run_options* go to TVB's `Simulator.run`."""
     from tvbo.run.results.tvb import tvb_recording
 
     def opened():
-        simulator = define_simulation(connectivity)
+        simulator = define_simulation(connectivity, opening_state=opening_state, node_parameters=node_parameters)
         simulator.configure()
         return simulator
 

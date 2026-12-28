@@ -13,6 +13,7 @@ from typing import Annotated
 import typer
 
 from tvbo.cli import _common
+from tvbo.common.template_home import use_writable_template_home
 from tvbo.report.figures.comparisons import compose_comparisons, published_originals, render_with_comparisons
 from tvbo.report.figures.origins import figure_origins, reference_image_for
 from tvbo.report.figures.render import figure_outputs
@@ -98,6 +99,7 @@ def render(
 
     from tvbo.specify.sources.study_layout import study_path
 
+    use_writable_template_home()
     base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
     out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)

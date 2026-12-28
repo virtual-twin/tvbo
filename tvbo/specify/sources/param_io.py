@@ -619,22 +619,14 @@ def _write_bundle(path: Path, produced: Any) -> None:
 
     The whole bundle is written, not just one entry: a precompute typically emits every operator at once, so writing them together makes the next parameter naming a sibling output a cache hit rather than a re-run.
     """
-    import uuid
-
     import h5py
 
+    from tvbo.common.files import written_whole
+
     arrays = produced if isinstance(produced, dict) else {"value": produced}
-    # A temp path unique to this writer, on whichever node it runs: several cluster shards materialise the same artifact concurrently in a store they may share, and a shared temp would let one truncate another's file mid-write and then both rename, publishing a corrupt artifact that every later shard reads as a valid cache hit. The rename itself is atomic, so readers only ever see a complete file.
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        with h5py.File(tmp, "w") as f:
-            for k, v in arrays.items():
-                f.create_dataset(str(k), data=np.asarray(v))
-        tmp.replace(path)
-    finally:
-        # A failed write must not strand a temp file in the cache dir.
-        if tmp.exists():
-            tmp.unlink()
+    with written_whole(path) as part, h5py.File(part, "w") as f:
+        for k, v in arrays.items():
+            f.create_dataset(str(k), data=np.asarray(v))
 
 
 def _declared_producers(root: Any, _seen: set | None = None):
