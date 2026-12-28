@@ -118,6 +118,8 @@ FORMULAS = {
     r"a \cdot y1 - y2_{j} + undeclared": "a*y1 - y2_j + undeclared",
     r"\exp\left(-\frac{v}{\tau_m}\right)": "exp(-v/tau_m)",
     r"-\frac12 x + \sqrt[3]{x} + \pi": "-x/2 + x**(1/3) + pi",
+    r"\tau_m \cdot 2e-3 + 1.5E4 x - 2e v": "0.002*tau_m + 15000.0*x - 2*E*v",
+    r"\pi x^2e-3": "pi*x**2*E - 3",
     r"\left| v \right| + \max(v, 0)": "Abs(v) + Max(v, 0)",
     r"\sum_{j=1}^{n} w_{ij} x_j + v": "Sum(w[i, j]*x[j], (j, 1, n)) + v",
     r"\sum_{j=1}^{n} g_{ion} x_{j+1}": "Sum(g_ion*x[j + 1], (j, 1, n))",
