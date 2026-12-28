@@ -422,7 +422,8 @@ def test_an_output_that_reads_a_sent_value_a_signal_drives_is_computed_with_the_
 def test_a_caller_chooses_which_states_are_recorded(outputs):
     """The declared outputs of a node whose states the caller left out are NaN, and those of a recorded one are computed."""
     pytest.importorskip("pyrates")
-    own = {"derived_variables": {"seen": {"equation": {"rhs": "2 * x"}}}, "output": ["x", "seen"]}
+    derived = {"seen": {"equation": {"rhs": "2 * x"}}, "side": {"equation": {"rhs": "where(x > 0, 1, -1)"}}}
+    own = {"derived_variables": derived, "output": ["x", *derived]}
     with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads x"):
         data = _experiment(model=_leaky(**own)).run("pyrates", outputs=outputs).integration.data
     full = _experiment(model=_leaky(**own)).run("pyrates").integration.data

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from tvbo.specify.datamodel import OutputDims
-from tvbo.specify.elaboration.axis_rules import expression_dims
+from tvbo.specify.elaboration.axis_rules import ELEMENTWISE, expression_dims
 from tvbo.specify.elaboration.optimization import fitted_dims
 from tvbo.specify.elaboration.shapes import EDGE_DIMS, declared_output_dims, shape_dims
 from tvbo.specify.equations.expression import parse_eq
@@ -508,3 +508,19 @@ def test_a_tvboptim_run_names_every_axis_it_stores(tmp_path, caplog):
         assert ds["observation__soft_peak"]["node"].values.tolist() == ["A", "B", "C"]
         assert ds["observation__bold"].dims == ("observation__bold__time", "observation__bold__variable", "node")
         assert ds["observation__bold__variable"].values.tolist() == ["BOLD(x)"]
+
+
+ELEMENTWISE_CALLS = {
+    name: function.nin
+    for name, function in vars(np).items()
+    if isinstance(function, np.ufunc) and name in ELEMENTWISE and name not in ("invert", "trunc", "gcd")
+}
+"""NumPy's elementwise functions with their number of arguments, those aside whose names SymPy reads as its own."""
+
+
+@pytest.mark.parametrize("name", ELEMENTWISE_CALLS)
+def test_an_elementwise_function_keeps_the_axes_of_its_argument(name):
+    call = f"{name}({', '.join('cd'[: ELEMENTWISE_CALLS[name]])})"
+    axes = {"c": ("row", "column"), "d": ("row", "column")}
+    assert expression_dims(parse_eq(call), axes) == ("row", "column")
+    assert expression_dims(parse_eq(f"sum_axis({call}, 0)"), axes) == ("column",)
