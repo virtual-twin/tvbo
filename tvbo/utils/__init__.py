@@ -12,7 +12,10 @@ Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have move
 
 import json
 import numbers
+from contextlib import contextmanager
 from os.path import abspath, dirname, join
+from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 
@@ -20,6 +23,20 @@ from tvbo.utils.pytree import Pytree
 
 cm = 1 / 2.54
 ROOT_DIR = abspath(dirname(__file__))
+
+
+@contextmanager
+def written_whole(target: Path):
+    """Yield the path of a partial file beside *target*, which takes *target*'s place once the block has written it and is removed when the block fails.
+
+    A reader of *target* so never meets a part of it. The partial name is random because the writers of one file, such as the shards of a cluster job on a shared store or runs in separate containers, can have the same process id.
+    """
+    part = target.with_name(f".{target.name}.{uuid4().hex}.part")
+    try:
+        yield part
+        part.replace(target)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def domain_enforcement(domain) -> str:
@@ -212,6 +229,19 @@ def as_list(obj) -> list:
 def environment_requirements(node) -> list:
     """The packages *node*'s own ``environment`` lists, none where it has no environment."""
     return as_list(getattr(getattr(node, "environment", None), "requirements", None))
+
+
+def mappings(node, path: tuple = ()):
+    """Every `(path, mapping)` of nested data, a list entry under its index."""
+    if isinstance(node, dict):
+        yield path, node
+        children = node.items()
+    elif isinstance(node, list):
+        children = enumerate(node)
+    else:
+        return
+    for key, value in children:
+        yield from mappings(value, (*path, key))
 
 
 def keyed_items(collection, kind: str = "collection") -> list:

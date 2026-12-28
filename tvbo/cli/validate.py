@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -41,7 +42,10 @@ def schema(
             "Run `make gen-linkml` (or reinstall) to regenerate the datamodel."
         )
     full = json.loads(schema_json.read_text(encoding="utf-8"))
-    data = yaml_loader.load_as_dict(str(path))
+    try:
+        data = yaml_loader.load_as_dict(str(path))
+    except ValueError as exc:
+        _common.die(f"{path}: {exc}")
 
     if target_class is None:
         target_class = yaml_loader.declared_class(data) or "SimulationExperiment"
@@ -74,7 +78,9 @@ def schema(
 
 @app.command("backend", help="Check that the code generated for a model states the model's equations.")
 def backend(
-    model: str = typer.Argument(..., help="A Dynamics: path, `model:<name>` or a database name."),
+    model: Annotated[
+        str, typer.Argument(help="A Dynamics: path, web address, `model:<name>` or a database name.", callback=_common.fetched)
+    ],
     formats: list[str] = typer.Option(
         None, "--format", "-f", help="Code format to check; repeat for several. Every format a reader covers by default."
     ),

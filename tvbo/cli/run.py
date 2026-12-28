@@ -21,27 +21,33 @@ import typer
 
 from tvbo.run import study as _study_run
 from tvbo.utils import coerce_value
+from tvbo.utils.template_home import use_writable_template_home
 
 from . import _common
 
 
-def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None:
-    """Re-run the ``tvbo`` command line *argv* (``run SPEC …``), less ``--datalad``, under ``datalad run`` in the dataset holding *spec*: one commit records the command and the results under *out_dir*, else the study's ``derivatives/tvbo``, and ``datalad rerun`` repeats it. ``datalad run -d`` runs the command in the dataset root, so a spec file is named relative to that root. Exits with the run's code."""
+def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str], address: str | None = None) -> None:
+    """Re-run the ``tvbo`` command line *argv* (``run SPEC …``), less ``--datalad``, under ``datalad run`` in the dataset holding *spec*: one commit records the command and the results under *out_dir*, else the study's ``derivatives/tvbo``, and ``datalad rerun`` repeats it. ``datalad run -d`` runs the command in the dataset root, so a spec file is named relative to that root, and so is the output, which DataLad would leave locked under the resolved path of a linked directory. A spec fetched from the web *address* is saved first, by itself and into git, since ``datalad run`` starts only in a dataset without unsaved files. Exits with the run's code."""
     from tvbo.cli.workflow import datalad_launcher
+    from tvbo.data.provenance import without_credentials
 
     datalad = datalad_launcher()
     root = _study_run.spec_base(spec)
-    outputs = _study_run.results_root(spec, out_dir)
+    outputs = os.path.relpath(_study_run.results_root(spec, out_dir), root)
     in_root = os.path.relpath(Path(spec).resolve(), root) if Path(spec).is_file() else spec
+    if address:
+        fetch = f"Fetch {in_root} from {without_credentials(address)}"
+        saved = subprocess.run([datalad, "save", "-d", str(root), "--to-git", "-m", fetch, "--", in_root], cwd=root)
+        if saved.returncode:
+            raise typer.Exit(saved.returncode)
     command = ["tvbo", *(in_root if a == spec else a for a in argv if a != "--datalad")]
     message = shlex.join(["tvbo", "run", in_root])
-    raise typer.Exit(
-        subprocess.run([datalad, "run", "-d", str(root), "-m", message, "-o", str(outputs), "--", *command]).returncode
-    )
+    recorded = subprocess.run([datalad, "run", "-d", str(root), "-m", message, "-o", outputs, "--", *command], cwd=root)
+    raise typer.Exit(recorded.returncode)
 
 
 def run(
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name."),
+    spec: _common.SpecArg,
     backend: str = typer.Option(
         None,
         "--backend",
@@ -76,7 +82,7 @@ def run(
     targets: bool = typer.Option(
         False,
         "--targets",
-        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run score them on their own.",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
     ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(
@@ -237,13 +243,18 @@ def run(
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
+    # The command run anew reads the file fetched here, not the address again; an image can have a web address too, and keeps it.
+    address = next((arg for arg in sys.argv[1:] if _common.is_web_address(arg) and arg != container), None)
+    argv = [spec if arg == address else arg for arg in sys.argv[1:]]
     if datalad:
-        _reexec_in_datalad(spec, out_dir, sys.argv[1:])
+        _reexec_in_datalad(spec, out_dir, argv, address)
         return
 
     if container and os.environ.get("TVBO_IN_CONTAINER") != "1":
-        _reexec_in_container(container, sys.argv[1:])
+        _reexec_in_container(container, argv)
         return
+
+    use_writable_template_home()
 
     kind, obj = _common.resolve_spec(spec)
     spec = _common.followed_document(spec, obj)

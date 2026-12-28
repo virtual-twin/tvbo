@@ -2,9 +2,11 @@
 ##
 <%namespace name="fn" file="/base/function-def.mako"/>
 <%
+import textwrap
+
 import numpy as np
 from tvbo.codegen.templater import time_dependent_equations
-from tvbo.templates.base.utils import docstring_text, gathered_state_indices, get_func_name, is_local_coupling, referenced_parameters
+from tvbo.templates.base.utils import called_functions, docstring_text, gathered_state_indices, get_func_name, is_local_coupling, referenced_parameters
 from tvbo.templates.tvboptim.utils import get_mode_layout, get_recorded_variable_names, state_only_dependencies, state_only_derived_var_names
 if 'experiment' in context.keys():
     model = context['experiment'].dynamics
@@ -165,6 +167,10 @@ sv_boundaries = tvb_state_variable_boundaries(model)
         ${p} = self.${p}
     % endfor
 
+    % for f in called_functions(model, model.derived_parameters):
+${textwrap.indent(capture(fn.function_def, f, format='numpy', render_func=render, render_func_cse=render_cse).strip(), '        ')}
+
+    % endfor
     % for dp in model.in_dependency_order('derived_parameters').values():
         self.${dp.name} = ${dp.name} = ${render(dp)}
     % endfor

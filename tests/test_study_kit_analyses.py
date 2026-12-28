@@ -5,8 +5,12 @@ The rule runs ``tvbo run spec/study.yaml --analysis <name>`` from the kit's froz
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,11 +20,13 @@ import yaml
 from typer.testing import CliRunner
 
 import tvbo.datamodel.pydantic as P
+from tvbo import SimulationStudy
 from tvbo.adapters import figure_workflow as fw
 from tvbo.cli import app
-from tvbo.cli.workflow import STUDY_SPEC, _render_template, _stage_reference_containers
+from tvbo.cli.workflow import STUDY_SPEC, _render_template, _resolve_kit_dir, _stage_reference_containers
 from tvbo.data.analysis_io import container_path
 from tvbo.run.study import results_root
+from tvbo.run.workflow import KIT_FILES
 
 pytestmark = pytest.mark.backend_jax
 
@@ -88,16 +94,14 @@ def _emit(recipe: Path, out: Path, engine: str = "snakemake"):
     return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "tvboptim", "-o", str(out)])
 
 
-def _run_on_node(kit: Path, node: Path, monkeypatch, analysis: str) -> Path:
-    """*kit* copied to *node*, a host that holds only the kit, and the rule of *analysis* run there as the kit runs it; the node's results directory."""
+def _run_on_node(kit: Path, node: Path, monkeypatch, analysis: str, results: str = "derivatives/tvbo") -> Path:
+    """*kit*, whose rules write to *results*, copied to *node*, a host that holds only the kit, and the rule of *analysis* run there as the kit runs it; the node's results directory."""
     shutil.copytree(kit, node)
     monkeypatch.chdir(node)
     monkeypatch.syspath_prepend(str(node / "code"))
-    ran = CliRunner().invoke(
-        app, ["run", "spec/study.yaml", "--analysis", analysis, "--results-root", "derivatives/tvbo", "-o", "derivatives/tvbo"]
-    )
+    ran = CliRunner().invoke(app, ["run", "spec/study.yaml", "--analysis", analysis, "--results-root", results, "-o", results])
     assert ran.exit_code == 0, ran.output
-    return node / "derivatives" / "tvbo"
+    return node / results
 
 
 def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
@@ -111,6 +115,19 @@ def _emit_kit(root: Path, key: str, study: str, stats: str) -> Path:
 def kit(tmp_path_factory) -> Path:
     """The Snakemake kit of the study, emitted once."""
     return _emit_kit(tmp_path_factory.mktemp("study"), "KitLines", STUDY, STATS)
+
+
+def _planned(kit: Path) -> set[str]:
+    """The rules Snakemake would run in *kit*, by its own dry run, the default target aside."""
+    command = [sys.executable, "-m", "snakemake", "--cores", "1", "--dry-run"]
+    said = subprocess.run(command, cwd=kit, capture_output=True, text=True, timeout=120)
+    assert said.returncode == 0, said.stderr
+    return set(re.findall(r"^(\w+) +\d+$", said.stdout + said.stderr, re.M)) - {"all", "total"}
+
+
+def _profile(kit: Path) -> dict:
+    """The Snakemake profile *kit* ships."""
+    return yaml.safe_load((kit / "profile" / "config.yaml").read_text())
 
 
 def _rule(snakefile: str, name: str) -> str:
@@ -159,6 +176,12 @@ targets:
 def test_an_analysis_reading_a_quantity_waits_for_what_its_published_side_reads(tmp_path):
     snakefile = (_emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER, STATS) / "Snakefile").read_text()
     assert "rules.KitLines_exp_1.output" in _rule(snakefile, "KitLines_ana_scored")
+
+
+def test_the_frozen_study_holds_the_targets_its_analyses_read_and_no_other(tmp_path):
+    unread = "  - {id: U, tier: core, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
+    frozen = _emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER + unread, STATS) / STUDY_SPEC
+    assert [t.id for t in SimulationStudy.from_file(str(frozen)).targets] == ["T"]
 
 
 def test_the_frozen_study_holds_the_declared_analyses_and_their_code(kit):
@@ -306,6 +329,37 @@ def test_an_analysis_of_a_fanned_experiment_waits_for_its_gathered_result(fanned
     mean = _rule(fanned_snakefile, "KitFan_ana_mean")
     assert "rules.KitFan_exp_1_gather.output" in mean
     assert "rules.KitFan_exp_1.output" not in mean
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_analyses_of_a_sweep_no_job_gathers_are_left_out_with_a_warning_naming_why(tmp_path, engine):
+    """The reader of the sweep and what reads that reader are named together, once, with the sweep that keeps them out."""
+    every_axis = FANNED_STUDY.replace("{workflow: [Decay.k]}", "{by: workflow}")
+    assert every_axis != FANNED_STUDY
+    made = _emit(_write_study(tmp_path, "KitFan", every_axis, STATS + SCALE), tmp_path / "kit", engine)
+    assert made.exit_code == 0, made.output
+    warned = [line for line in made.output.splitlines() if "leaves out" in line]
+    assert len(warned) == 1, made.output
+    assert "'mean', 'report', 'scaled': experiment 1 runs Decay.k, Decay.c as separate jobs" in warned[0]
+
+
+SECOND = (
+    STUDY[STUDY.index("  - id: 1") : STUDY.index("analyses:")]
+    .replace("id: 1", "id: 2")
+    .replace("label: decay", "label: again")
+)
+"""The study's experiment once more, under another id and label."""
+
+
+def test_a_kit_whose_experiments_write_apart_says_it_leaves_out_every_analysis(tmp_path):
+    apart = STUDY.replace("analyses:\n", SECOND + "analyses:\n", 1) + "workflow: {out_dir: 'runs/{experiment}'}\n"
+    made = _emit(_write_study(tmp_path, "KitLines", apart, STATS), tmp_path / "kit")
+    assert "leaves out every analysis" in made.output, made.output
+
+
+def test_an_analysis_reading_outside_its_study_is_left_out_with_a_warning(tmp_path):
+    made = _emit(_write_study(tmp_path, "KitLines", STUDY, STATS), tmp_path / "kit")
+    assert "leaves out 'external': analysis 'external' reads" in made.output
 
 
 def test_an_analysis_sweep_is_one_rule_writing_one_container_its_readers_wait_for(fanned_snakefile):
@@ -650,6 +704,170 @@ def test_a_kit_converts_the_transient_table_a_rule_reads_and_no_other(tmp_path, 
     assert (_run_on_node(kit, tmp_path / "node", monkeypatch, "best") / "ana-best_result.h5").is_file()
 
 
+def test_a_study_of_analyses_alone_is_written_as_a_kit_that_runs(tmp_path, monkeypatch):
+    """A study that declares no experiment gives a kit too: it states the study's name, stages the table its rule reads where that rule reads it, and runs on a host that holds only the kit."""
+    root = tmp_path / "study"
+    (root / "sourcedata").mkdir(parents=True)
+    (root / "sourcedata" / "grid.csv").write_text(GRID_CSV, encoding="utf-8")
+    analyses = _table_analysis("grid", "sourcedata/grid.csv") + _table_reader("grid")
+    study = f"tvbo_class: tvbo:SimulationStudy\nkey: KitAlone\ntitle: Analyses alone\nanalyses:\n{analyses}"
+    kit = _emit_kit(root, "KitAlone", study, STATS)
+    snakefile = (kit / "Snakefile").read_text()
+    results = re.search(r'^OUT_DIR = "(.+)"$', snakefile, re.M).group(1)
+    assert (kit / "plan_study.txt").read_text() == "KitAlone\n"
+    assert (kit / results / "ana-grid_result.h5").is_file()
+    assert 'f"{OUT_DIR}/ana-grid_result.h5",' in _rule(snakefile, "KitAlone_ana_best")
+    ran = _run_on_node(kit, tmp_path / "node", monkeypatch, "best", results)
+    with xr.open_dataset(ran / "ana-best_result.h5", engine="h5netcdf") as best:
+        assert best["observation__t"].values.tolist() == [[20.0, 40.0], [60.0, 80.0]]
+
+
+ALONE_ON_A_CLUSTER = """tvbo_class: tvbo:SimulationStudy
+key: KitAlone
+title: Analyses alone, on a cluster
+workflow:
+  container: docker://example.org/image:1
+  container_binds: [/data/shared]
+  out_dir: out/{study}
+  slurm: {partition: short, account: lab}
+  requirements:
+    - {name: lapy, version_spec: ">=1.6"}
+analyses:
+  - name: made
+    callable: {module: stats, name: make}
+  - name: report
+    callable: {module: stats, name: twice}
+    arguments:
+      m: {used: {analysis: made, output: m}}
+"""
+
+
+MAKE = '\n\ndef make():\n    return {"m": np.arange(3.0)}\n'
+
+
+def test_the_kit_of_a_study_of_analyses_alone_carries_the_settings_the_study_declares(tmp_path):
+    """The container and its binds, the cluster identity, the requirements and the results directory come from the study's own workflow block where no experiment states them, and the README names the analyses the kit runs."""
+    kit = _emit_kit(tmp_path, "KitAlone", ALONE_ON_A_CLUSTER, STATS + MAKE)
+    profile = _profile(kit)
+    assert profile["software-deployment-method"] == ["apptainer"]
+    assert profile["apptainer-args"] == "--bind /data/shared"
+    assert profile["default-resources"] == {"slurm_partition": "short", "slurm_account": "lab"}
+    assert "lapy>=1.6" in (kit / "requirements.txt").read_text()
+    assert yaml.safe_load((kit / "environment.yml").read_text())["name"] == "KitAlone"
+    assert "singularity exec --bind /data/shared docker://example.org/image:1" in (kit / "setup.sh").read_text()
+    snakefile = (kit / "Snakefile").read_text()
+    assert 'OUT_DIR = "out/KitAlone"' in snakefile
+    assert ".tvbo-extras-venv" in _rule(snakefile, "KitAlone_ana_made")
+    readme = (kit / "README.md").read_text()
+    assert readme.startswith("# KitAlone\n") and "`spec/study.yaml`" in readme
+    assert "analyses      : 2 (`made`, `report`)" in readme and "backend" not in readme
+
+
+def test_the_nextflow_kit_of_a_study_of_analyses_alone_carries_the_settings_the_study_declares(tmp_path):
+    study = ALONE_ON_A_CLUSTER.replace("slurm: {partition: short, account: lab}", "nextflow: {executor: slurm, queue: short}")
+    made = _emit(_write_study(tmp_path, "KitAlone", study, STATS + MAKE), tmp_path / "kit", "nextflow")
+    assert made.exit_code == 0, made.output
+    kit = tmp_path / "kit"
+    pipeline, config = (kit / "main.nf").read_text(), (kit / "nextflow.config").read_text()
+    assert "--results-root out/KitAlone" in pipeline and "derivatives/tvbo" not in pipeline
+    assert "--bind /data/shared" in config and "example.org/image:1" in config and "short" in config
+    assert "lapy>=1.6" in (kit / "requirements.txt").read_text()
+    assert "analyses      : 2 (`made`, `report`)" in (kit / "README.md").read_text()
+
+
+def test_a_gpu_one_analysis_alone_asks_for_reaches_the_image_it_runs_in(tmp_path):
+    study = ALONE_ON_A_CLUSTER.replace("name: make}\n", 'name: make}\n    workflow:\n      slurm: {gres: "gpu:1"}\n')
+    assert _profile(_emit_kit(tmp_path, "KitAlone", study, STATS))["apptainer-args"] == "--bind /data/shared --nv"
+
+
+OWN_IMAGE = """tvbo_class: tvbo:SimulationStudy
+key: KitAlone
+title: One analysis in an image of its own
+workflow:
+  out_dir: "out/{study}/{experiment}"
+  requirements: [{name: lapy}]
+analyses:
+  - name: made
+    callable: {module: stats, name: mean}
+    workflow: {container: "docker://example.org/own:1", container_binds: [/data/own]}
+"""
+
+
+def test_an_image_one_analysis_declares_brings_its_binds_and_its_requirements_venv(tmp_path):
+    """The venv `setup.sh` builds is imported inside the analysis's image, so it is built there, under the binds the analysis declares, which the profile passes too."""
+    kit = _emit_kit(tmp_path, "KitAlone", OWN_IMAGE, STATS)
+    profile = _profile(kit)
+    assert profile["software-deployment-method"] == ["apptainer"]
+    assert profile["apptainer-args"] == "--bind /data/own"
+    assert "singularity exec --bind /data/own docker://example.org/own:1 python -m venv" in (kit / "setup.sh").read_text()
+
+
+@pytest.mark.parametrize(
+    ("declared", "written"),
+    [("out/{study}/{experiment}", "out/KitAlone"), ("{experiment}", "derivatives/tvbo")],
+    ids=["nested", "only"],
+)
+def test_a_results_directory_named_for_an_experiment_leaves_it_out_where_there_is_none(tmp_path, declared, written):
+    """Without an experiment, `{experiment}` names no folder, and the kit writes to the rest of the path or to the default."""
+    kit = _emit_kit(tmp_path, "KitAlone", OWN_IMAGE.replace("out/{study}/{experiment}", declared), STATS)
+    assert f'OUT_DIR = "{written}"' in (kit / "Snakefile").read_text()
+
+
+def test_a_study_that_gives_a_kit_nothing_to_run_is_refused(tmp_path):
+    """An analysis that reads another study's container has no rule, so with no experiment and no figure the kit would report success and run nothing; `--stdout` freezes no analysis and says so."""
+    reader = "analyses:\n  - name: far\n    callable: {module: stats, name: twice}\n    arguments:\n      m: {used: {iri: elsewhere/ana-x_result.h5}}\n"
+    recipe = _write_study(
+        tmp_path, "KitAlone", f"tvbo_class: tvbo:SimulationStudy\nkey: KitAlone\ntitle: Far\n{reader}", STATS
+    )
+    refused = _emit(recipe, tmp_path / "kit")
+    assert refused.exit_code != 0 and not (tmp_path / "kit" / "Snakefile").exists()
+    recipe.write_text(OWN_IMAGE, encoding="utf-8")
+    assert CliRunner().invoke(app, ["workflow", "snakemake", str(recipe), "--stdout"]).exit_code != 0
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_a_figure_the_kit_cannot_feed_gives_it_nothing_to_run(tmp_path, engine):
+    """A figure over an analysis the kit leaves out has no input there, and neither has one over an analysis `--stdout` freezes nowhere, so either kit would report success and run nothing."""
+    figure = "figures:\n  - {name: f1, layout: a, panels: {a: {kind: cartesian, layers: [{used: {analysis: NAME, output: m}, encoding: {x: t, y: m}}]}}}\n"
+    far = "analyses:\n  - name: far\n    callable: {module: stats, name: twice}\n    arguments:\n      m: {used: {iri: elsewhere/ana-x_result.h5}}\n"
+    head = "tvbo_class: tvbo:SimulationStudy\nkey: KitAlone\ntitle: Far\n"
+    recipe = _write_study(tmp_path, "KitAlone", head + far + figure.replace("NAME", "far"), STATS)
+    refused = _emit(recipe, tmp_path / "kit", engine)
+    assert refused.exit_code != 0 and "nothing to run" in refused.output, refused.output
+    recipe.write_text(ALONE_ON_A_CLUSTER + figure.replace("NAME", "made"), encoding="utf-8")
+    printed = CliRunner().invoke(app, ["workflow", engine, str(recipe), "--stdout"])
+    assert printed.exit_code != 0 and "leave out --stdout" in " ".join(printed.output.lower().split()), printed.output
+
+
+@pytest.mark.parametrize("engine", ["snakemake", "nextflow"])
+def test_an_analysis_that_declares_a_gpu_reaches_the_image_it_runs_in(tmp_path, engine):
+    study = ALONE_ON_A_CLUSTER.replace("name: make}\n", "name: make}\n    execution: {accelerator: gpu}\n")
+    made = _emit(_write_study(tmp_path, "KitAlone", study, STATS + MAKE), tmp_path / "kit", engine)
+    assert made.exit_code == 0, made.output
+    flags = (tmp_path / "kit" / {"snakemake": "profile/config.yaml", "nextflow": "nextflow.config"}[engine]).read_text()
+    assert "--nv" in flags
+
+
+def test_a_figure_that_renders_in_a_venv_opts_out_of_the_study_image(tmp_path):
+    rules = fw.emit_figure_rules(
+        [_figure_over(analysis="mean")], base_dir=tmp_path, workflow={"container": "tvbo", "slurm": {"venv": "/opt/v"}}
+    )
+    assert "    container:\n        None\n" in rules and "source /opt/v/bin/activate" in rules
+
+
+def test_the_kit_of_a_study_of_figures_alone_describes_what_it_holds(tmp_path):
+    """Its README names no frozen analyses, and an image only a figure declares turns Apptainer on."""
+    figure = "figures:\n  - name: f1\n    workflow_overrides: {container: example.org/fig:1}\n    panels: []\n"
+    kit = _emit_kit(
+        tmp_path, "KitAlone", f"tvbo_class: tvbo:SimulationStudy\nkey: KitAlone\ntitle: Figures alone\n{figure}", STATS
+    )
+    readme = (kit / "README.md").read_text()
+    assert "spec/study.yaml" not in readme and "analyses" not in readme
+    assert (kit / "figures" / "specs" / "f1.yaml").is_file()
+    assert "'docker://example.org/fig:1'" in (kit / "rules" / "figures.smk").read_text()
+    assert _profile(kit)["software-deployment-method"] == ["apptainer"]
+
+
 def test_a_table_outside_the_study_folder_is_converted_like_any_other(tmp_path):
     """The kit carries the container, not the file, so where the file lies on this machine is no concern of the kit's."""
     root = tmp_path / "a" / "b" / "study"
@@ -694,3 +912,66 @@ def test_a_table_whose_axis_a_result_of_the_kit_labels_is_refused(tmp_path):
     made = _emit(recipe, root / "kit")
     assert made.exit_code != 0
     assert "'grid'" in made.output and "labeller" in made.output and "labels" in made.output
+
+
+def test_snakemake_runs_a_kit_again_once_a_file_the_kit_carries_changed(tmp_path: Path, monkeypatch):
+    """The frozen spec names the study's module and not its content, so an edit of the module reaches the rules through the kit's file of what it carries: the experiment and the analyses run again once the module changed, however old the edited file is, and none does once the kit is emitted again unchanged, though macOS left a `.DS_Store` in it."""
+    pytest.importorskip("snakemake")
+    monkeypatch.delitem(sys.modules, "stats", raising=False)  # another study's, which the emission would carry instead
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    recipe, module = tmp_path / "KitLines.yaml", tmp_path / "code" / "stats.py"
+    every = {"KitLines_exp_1", "KitLines_ana_mean", "KitLines_ana_report", "KitLines_ana_by_label"}
+    assert _planned(kit) == {"kit_files", *every}
+
+    results = kit / "derivatives" / "tvbo"
+    (results / "1").mkdir(parents=True)
+    written = set(re.findall(r'^        f"\{OUT_DIR\}/(\S+\.h5)",$', (kit / "Snakefile").read_text(), re.M))
+    now = time.time()
+    for made in (kit / KIT_FILES, *(results / name for name in written)):
+        made.write_text("made")
+        os.utime(made, (now, now))
+    for folder in (kit / "code", next(kit.glob("spec/*/experiment.yaml")).parent):
+        (folder / ".DS_Store").write_text("left by macOS")
+    assert _emit(recipe, kit).exit_code == 0
+    assert _planned(kit) == set()
+
+    module.write_text(STATS.replace("* 2", "* 20"), encoding="utf-8")
+    os.utime(module, (1, 1))
+    assert _emit(recipe, kit).exit_code == 0
+    assert _planned(kit) == {"kit_files", *every}
+
+
+def test_a_carried_file_whose_name_holds_a_brace_leaves_the_kit_runnable(tmp_path: Path):
+    """Snakemake reads a brace in an input's name as a wildcard and would refuse the whole Snakefile, so such a file is named in a warning and left out of the inputs."""
+    pytest.importorskip("snakemake")
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    (kit / "constants").mkdir(exist_ok=True)
+    (kit / "constants" / "w{1}.txt").write_text("1")
+    made = _emit(tmp_path / "KitLines.yaml", kit)
+    assert made.exit_code == 0 and "constants/w{1}.txt" in made.output
+    assert "kit_files" in _planned(kit)
+
+
+def test_an_archive_extracted_over_a_kit_makes_only_its_changed_files_newer(tmp_path: Path):
+    """An archive holds every file with the time of its emission, by which Snakemake would rerun a kit whose files are unchanged and miss a change emitted before the last results: over a kit already there, an unchanged file keeps its time and a changed one gets the current one."""
+    kit = _emit_kit(tmp_path, "KitLines", STUDY, STATS)
+    kept, changed = kit / "derivatives" / "tvbo" / "ana-staged_result.h5", kit / "code" / "stats.py"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("staged")
+    changed.write_text(STATS.replace("* 2", "* 20"), encoding="utf-8")
+    for f in (kept, changed):
+        os.utime(f, (1000, 1000))
+    archive = Path(shutil.make_archive(str(tmp_path / "sent"), "gztar", root_dir=kit.parent, base_dir=kit.name))
+    changed.write_text(STATS, encoding="utf-8")
+    for f in (kept, changed):
+        os.utime(f, (2000, 2000))
+    started = time.time()
+    assert _resolve_kit_dir(archive, force=True, dest_override=kit.parent) == kit
+    assert kept.stat().st_mtime == 2000
+    assert "* 20" in changed.read_text() and changed.stat().st_mtime >= started - 1
+
+
+def test_a_kit_that_carries_no_file_has_no_rule_for_them(tmp_path: Path):
+    """A study without a module, a dataset or an array of its own has nothing beside its frozen specs that a change of could make a result stale."""
+    kit = _emit_kit(tmp_path, "KitBare", STUDY.partition("analyses:")[0].replace("KitLines", "KitBare"), STATS)
+    assert "kit_files" not in (kit / "Snakefile").read_text()

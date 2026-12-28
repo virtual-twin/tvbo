@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -12,8 +13,8 @@ from . import _common
 
 
 def export(
-    format: str = typer.Argument(..., help="Format key or alias (see `tvbo formats`)."),
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name."),
+    format: Annotated[str, typer.Argument(help="Format key or alias (see `tvbo formats`).")],
+    spec: _common.SpecArg,
     output: Path = typer.Option(
         None,
         "-o",

@@ -809,6 +809,11 @@ _STRIP_MARKS = ("heatmap", "scatter")
 """The marks whose drawing places both axes' positions, so an ``atlas_strip`` beside either one lines up with the nodes."""
 
 
+def _is_shaded(layer) -> bool:
+    """Whether the resolved *layer* paints a quantity on a colour scale, which a colour bar can then key."""
+    return layer["mark"] in ("heatmap", "sheet") or (layer["mark"] == "scatter" and bool(layer["color"]))
+
+
 def atlas_strip(ax, da, positions, strip: dict) -> None:
     """Draw a panel's ``atlas_strip``: each node of *da*, at the *positions* its rows are drawn at, in the colour its region wears in the surface atlas, placed by label through the curated atlas (see the ``AtlasStrip`` class)."""
     import bsplot
@@ -2677,6 +2682,12 @@ THEME_CONSUMERS = frozenset(
 
 _GENERIC_FONT_FAMILIES = ("sans-serif", "serif", "monospace", "cursive", "fantasy")
 
+_FREE_FONTS = {"Arial": "Liberation Sans", "Helvetica": "TeX Gyre Heros"}
+"""The free font of the same letter widths for each proprietary one, which a machine without the original, such as tvbo's image, draws in its place, so text stays as wide."""
+
+_FREE_TRUETYPE_FONTS = {**_FREE_FONTS, "Helvetica": "Liberation Sans"}
+"""The free fonts of a figure with `editable_text`, which embeds its fonts as TrueType: TeX Gyre Heros holds PostScript outlines, and an EPS that embeds those as TrueType cannot be opened. Liberation Sans has Helvetica's letter widths too."""
+
 
 def theme_rcparams(theme: dict) -> dict:
     """The Theme's geometry as rcParams, applied after every style layer so a declared look always wins.
@@ -2705,7 +2716,9 @@ def theme_rcparams(theme: dict) -> dict:
     if theme.get("panel_pad"):
         width, height = theme["panel_pad"]
         out.update({"figure.constrained_layout.w_pad": width, "figure.constrained_layout.h_pad": height})
-    faces = [str(f) for f in (theme.get("font_family") or [])]
+    stated = [str(f) for f in (theme.get("font_family") or [])]
+    free_fonts = _FREE_TRUETYPE_FONTS if theme.get("editable_text") else _FREE_FONTS
+    faces = list(dict.fromkeys(name for f in stated for name in (f, free_fonts.get(f)) if name))
     if faces:
         if faces[0] in _GENERIC_FONT_FAMILIES:
             out["font.family"] = faces[0]
@@ -3699,9 +3712,11 @@ def load_layer(layer: dict):
 def cut_to(arr, coords):
     """*arr* at the plotted array's own place on every axis the two share, so a quantity read beside the plotted one is the one recorded with it — public API, imported by the emitted plot script.
 
-    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour.
+    A scalar coord (its node, its trial, the frame an animation shows) picks its entry, and a 1-D coord picks the entries it holds (the trail of an animation, the same nodes in another order) unless its values are *arr*'s own on that axis, which are already aligned. The ``time`` axis takes the nearest sample within half of *arr*'s widest sampling step, so a frame lands on the sample recorded at it; every other axis takes the exact entry, so a sibling recorded on a subset of nodes, trials or sweep values raises ``KeyError`` rather than pairing with a neighbour. Where the two were gathered from cells of different lengths and one cell is taken, the padding of *arr* is taken off as it was from the plotted array (:func:`~tvbo.data.dataref.trim_to_cell`).
     """
     import numpy as np
+
+    from tvbo.data.dataref import trim_to_cell
 
     for k, v in coords.items():
         if k not in arr.dims or v.dims not in ((), (k,)) or (v.dims and np.array_equal(v.values, arr[k].values)):
@@ -3709,7 +3724,7 @@ def cut_to(arr, coords):
         steps = np.abs(np.diff(arr[k].values)) if k == "time" else []
         near = {"method": "nearest", "tolerance": steps.max() / 2} if len(steps) else {}
         arr = arr.sel({k: v.values}, **near)
-    return arr
+    return trim_to_cell(arr, cells=arr.dims)
 
 
 def _with_sibling(da, ds, channel, name):
@@ -3883,7 +3898,17 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     label = getattr(layer, "label", None)
     # A `color` ENCODING means one of two things, and the mark decides which. On a `scatter` it is a THIRD QUANTITY per point — the paper's convention of shading a cloud by the variable it is not plotted against — drawn as one artist with `c=`. On a line it fans one artist per entry along the named dim, each labelled with its own coordinate value. Every other mark draws a single artist that keeps its own colour and label.
     _shades_points = bool(color) and mark == "scatter"
-    _fans_by_color = bool(color) and mark not in ("scatter", "bar", "area", "heatmap", "band", "errorbar", "rule", "box")
+    _fans_by_color = bool(color) and mark not in (
+        "scatter",
+        "bar",
+        "area",
+        "heatmap",
+        "band",
+        "errorbar",
+        "rule",
+        "box",
+        "sheet",
+    )
     if mark == "box" and not getattr(enc, "x", None):
         raise ValueError(
             f"box layer reading {used.output!r}: a box is drawn per category along the dimension `x` names, and this layer names none."
@@ -3919,6 +3944,16 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
     if detail and color:
         raise ValueError(
             f"line layer reading {used.output!r}: `detail` draws its parts alike and `color` tells them apart; declare one of the two."
+        )
+    size = getattr(enc, "size", None)
+    if size and mark != "scatter":
+        raise ValueError(
+            f"{mark} layer reading {used.output!r}: `size` scales the marks of a `scatter` layer, and a {mark} draws none."
+        )
+    needed = ("x", "y", *(("z",) if panel_kind == "line3d" else ()), "color")
+    if mark == "sheet" and (missing := [channel for channel in needed if not getattr(enc, channel, None)]):
+        raise ValueError(
+            f"sheet layer reading {used.output!r}: a sheet names a quantity for each of {', '.join(f'`{c}`' for c in needed)}, and this layer names none for {', '.join(f'`{c}`' for c in missing)}."
         )
     shading = _enum_value(getattr(layer, "shading", None))
     if shading and mark != "heatmap":
@@ -3966,7 +4001,7 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         raise ValueError(
             f"line layer reading {used.output!r}: `legend_marker` keys the layer by its marker alone, and its style declares no `marker`."
         )
-    if _fans_by_color or _shades_points or (mark == "box" and color):
+    if _fans_by_color or _shades_points or (mark in ("box", "sheet") and color):
         kwargs.pop("color", None)  # a per-entry/per-point colour and a layer-wide one collide
     values = _value_channel(mark, panel_kind, enc)
     return {
@@ -3999,6 +4034,8 @@ def _resolve_layer(layer, panel_kind, base_dir, animation=None, *, planned=False
         **({"shading": shading} if shading else {}),
         **({"color_range": color_range} if color_range not in (None, "drawn") else {}),
         **({"detail": str(detail)} if detail else {}),
+        **({"size": str(size)} if size else {}),
+        **({"channels": [str(getattr(enc, channel)) for channel in needed]} if mark == "sheet" else {}),
         **({"legend_marker": True} if legend_marker else {}),
         "style": kwargs,
         "frame": _frame_role(layer, animation),
@@ -4085,16 +4122,23 @@ def _value_channel(mark, panel_kind, enc) -> str | None:
     x, y = getattr(enc, "x", None), getattr(enc, "y", None)
     if mark == "heatmap" or panel_kind in ("surface", "volume", "network", "colorbar"):
         return "color"
-    if panel_kind == "line3d":
+    if panel_kind == "line3d" or mark == "sheet":
         return None
     if (mark == "rule" and x) or (mark in ("bar", "errorbar") and y and not x):
         return "x"
     return "y"
 
 
+def _shown_as(layer, channel) -> dict:
+    """The conversion the numbers on *channel* of the resolved *layer* went through, empty where none did: the channel's own ``display``, or that of another channel naming the same coordinate, which :func:`to_display` converts once for both."""
+    display, name = layer["display"], layer[channel]
+    shared = (shown for shown in display.values() if name is not None and shown["name"] == name and not shown["values"])
+    return display.get(channel) or next(shared, {})
+
+
 def _default_label(layer, channel, fallback="") -> str:
     """The label a panel that declares none prints on *channel*: the name the resolved *layer* encodes there, or *fallback*, with the factor it is displayed at before it (`1000 × K`) where no unit says what it is displayed in."""
-    text, shown = layer[channel] or fallback, layer["display"].get(channel)
+    text, shown = layer[channel] or fallback, _shown_as(layer, channel)
     return f"{shown['factor']:g} × {text}" if text and shown and "unit" not in shown and shown["factor"] != 1 else text
 
 
@@ -4102,7 +4146,7 @@ def _shown_unit(layer, channel, values: bool, base_dir) -> str | None:
     """The unit *channel* of a resolved *layer* is read in: the one its ``display`` converts to, else the one declared for the quantity it draws (:func:`tvbo.data.result_units.unit_of`), which is the coordinate the channel names or, where *values*, the layer's output. ``None`` where the figure rescales or transforms the quantity, since what it draws is then in no declared unit."""
     from tvbo.data.result_units import declaring_container, unit_of
 
-    shown = layer["display"].get(channel) or {}
+    shown = _shown_as(layer, channel)
     if "unit" in shown:
         return shown["unit"]
     name = layer[channel] or (layer["output"] if values else None)
@@ -4134,9 +4178,7 @@ def _label_units(drawables, unit_format: str | None, base_dir) -> None:
             values = kind == "cartesian" and channel == first["value_channel"]
             for labels in (drawable["axopts"], drawable["post_axopts"]):
                 write(labels, f"{channel}label", first, channel, values)
-        painted = next(
-            (layer for layer in layers if layer["mark"] == "heatmap" or (layer["mark"] == "scatter" and layer["color"])), None
-        )
+        painted = next((layer for layer in layers if _is_shaded(layer)), None)
         if painted:
             write(drawable, "colorbar_label", painted, "color", painted["value_channel"] == "color")
         if kind == "colorbar" and drawable["ctx"] and drawable["ctx"]["layers"]:
@@ -4513,7 +4555,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
         else None
     )
     # One colourbar per panel (not per layer — a split matrix is two layers, one scale), suppressed with `colorbar: false` where the paper prints none. It is slim by default: matplotlib's own default steals ~20% of a small panel's width. A heatmap is unreadable without its scale, so it carries one by default; a scatter shaded by a third quantity still reads as a scatter, and a row of them conventionally shares ONE bar, so that case opts in with `colorbar: true`.
-    _mappable = any(layer["mark"] == "heatmap" or (layer["mark"] == "scatter" and layer["color"]) for layer in layers)
+    _mappable = any(_is_shaded(layer) for layer in layers)
     _default_on = any(layer["mark"] == "heatmap" for layer in layers)
     colorbar = _mappable and bool(opts.get("colorbar", _default_on))
     colorbar_kwargs = {"fraction": opts.get("colorbar_fraction", 0.046), "pad": opts.get("colorbar_pad", 0.04)}

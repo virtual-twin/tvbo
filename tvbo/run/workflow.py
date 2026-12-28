@@ -146,8 +146,8 @@ class WorkflowPlan:
     """Result of planning. Drives all emitters."""
 
     study_key: str
-    experiment_key: str
-    backend: BackendSpec
+    experiment_key: str | None  # None in the plan of a study that declares no experiment (study_plan)
+    backend: BackendSpec | None  # None there too, since no analysis runs on a backend
     engine: str  # local | slurm | snakemake | nextflow
     out_dir: str  # template; may contain ``{wildcard}``
     container: str | None
@@ -249,6 +249,11 @@ class WorkflowPlan:
             return max(1, self.chunk)
         # Fully backend-vectorized sweep (no fanned axes): ``chunk`` is the number of SLURM array shards. Each task runs ``tvbo run --slurm-chunk=$i/N`` over 1/N of the sweep cells (the backend vmap/pmap-s its own share). Capped at the cell count so we never emit more tasks than there are cells.
         return max(1, min(self.chunk, self.n_vectorize_cells))
+
+    @property
+    def label(self) -> str:
+        """What the headers of the kit's environment files name it by: its backend, or its study in a kit without one."""
+        return self.backend.name if self.backend else self.study_key
 
     @property
     def pip_specs(self) -> list[str]:
@@ -795,6 +800,11 @@ def _accelerator(owner) -> str:
     return str(getattr(getattr(owner, "execution", None), "accelerator", "") or "").lower()
 
 
+def holds_gpu(owner, *blocks: dict[str, Any]) -> bool:
+    """Whether a job of *owner*, an experiment or an analysis, runs on a GPU: it declares the ``gpu`` accelerator, or one of its engine *blocks* asks for one (``gres``)."""
+    return _accelerator(owner) == "gpu" or any(_requests_gpu(b.get("gres")) for b in blocks)
+
+
 def host_block(block: dict[str, Any]) -> dict[str, Any]:
     """*block* without its ``gres`` allocation, for a job that computes on the host: the ``gres`` and the ``options`` declared with it are dropped, and its partition is emptied, which a Snakemake rule renders as ``slurm_partition=""`` so the job runs on the cluster's default partition and not on the profile's, which a GPU study sets to its GPU one."""
     return {**{k: v for k, v in block.items() if k not in ("gres", "options")}, "partition": ""}
@@ -1018,6 +1028,22 @@ def producing_rule(ep: dict) -> str | None:
 
 BINDING_CHECK = 'if ! python -c \'from tvbo.behaviour.experiment import SimulationExperimentBehaviour as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
 """The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
+
+
+KIT_FILES = ".kit_files"
+"""The file of a Snakemake kit that is written again whenever a file the kit carries (:func:`carried_files`) changed, which every rule reading them takes as input."""
+
+
+def carried_files(root: Path) -> list[str]:
+    """The files the kit at *root* carries under ``code/``, ``data/`` and ``constants/``, relative to it and sorted: the modules, the dataset and the arrays a frozen spec names without their content, so a rule reads them unlisted.
+
+    An array a job may itself have staged there (:data:`tvbo.data.param_io.STAGED_ARRAY`) is left out: its name holds its digest.
+    """
+    from tvbo.data.analysis_io import _tree_files
+    from tvbo.data.param_io import STAGED_ARRAY
+
+    held = (f for top in ("code", "data", "constants") for f in _tree_files(root / top) if not f.match(STAGED_ARRAY))
+    return sorted(f.relative_to(root).as_posix() for f in held)
 
 
 def code_source_lines(script: str, default: str) -> list[str]:
@@ -1314,8 +1340,6 @@ def plan(
 
     *workflow_spec* mirrors the Study-level ``workflow:`` block from ``study.yaml`` (§4.10.1). Missing keys use sensible defaults, and an unset *backend* is the experiment's own (see :func:`tvbo.run.backends.effective_backend`). *study* is the study the experiment belongs to, which tells whether an experiment it reads the result of writes one per subject (:func:`refuse_per_subject_reads_on_device`).
     """
-    from tvbo.utils import as_list
-
     spec = dict(workflow_spec or {})
     bk = resolve_backend(effective_backend(experiment, backend))
 
@@ -1349,7 +1373,7 @@ def plan(
 
     vectorize, workflow = place_axes(axes, distribute, bk)
 
-    from tvbo.run.cells import refuse_run_cell_slots
+    from tvbo.run.cells import refuse_renumbering, refuse_run_cell_slots
 
     refuse_run_cell_slots(experiment)
     whole_run = [ax for ax in axes if ax.whole_run]
@@ -1364,6 +1388,8 @@ def plan(
         raise ValueError(
             f"Axis {', '.join(unsized)} has cells that exist only at run time (a branch restart, a per-node parameter, `element_domains` or a `builder`), so the workflow engine has no values to fan it over. Vectorise it (`distribute.vectorize`) on a backend that can, such as tvboptim, which splits it into `chunk` array shards."
         )
+
+    refuse_renumbering(experiment, [ax.parameter for ax in workflow])
 
     if on_device and workflow:
         _fanned = ", ".join(sorted(ax.parameter for ax in workflow))
@@ -1382,40 +1408,74 @@ def plan(
 
     _reqs = required(study if study is not None else experiment, spec)
 
-    exp_key = experiment_key(experiment)
-    # Results land in the kit's own ``derivatives/tvbo/`` by default — the same role the study's layout gives them, so a kit that travels comes back holding a derivative dataset rather than a bare ``results/``. An explicit out_dir (relative or absolute) overrides it; the {study}/{experiment} placeholders still resolve for custom templates.
-    out_dir = str(spec.get("out_dir") or "derivatives/tvbo")
-    out_dir = out_dir.replace("{study}", study_key).replace("{experiment}", exp_key)
-
     return WorkflowPlan(
-        study_key=study_key,
-        experiment_key=exp_key,
+        **_spec_settings(spec, engine_block, study_key, experiment_key(experiment)),
         backend=bk,
         engine=engine,
-        out_dir=out_dir,
-        container=run_container(spec, engine_block),
-        container_binds=[str(b) for b in as_list(spec.get("container_binds") or [])],
-        container_args=(spec.get("container_args") or None),
-        retries=int(spec.get("retries") or 0),
-        rng=str(spec.get("rng") or "deterministic"),
         vectorize_axes=vectorize,
         workflow_axes=workflow,
         cohort_subjects=cohort_subjects,
         cohort_result_files=cohort_result_files,
         subject_selection=subject_selection,
         chunk=max(1, chunk),
-        engine_block=engine_block,
-        gpu=_accelerator(experiment) == "gpu"
-        or any(_requests_gpu(b.get("gres")) for b in [engine_block, *(cell_blocks[1].values() if cell_blocks else ())]),
+        gpu=holds_gpu(experiment, engine_block, *(cell_blocks[1].values() if cell_blocks else ())),
         cell_blocks=cell_blocks,
         cell_networks=cell_networks,
         overrides=list(overrides or []),
         requirements=_reqs,
         source_spec=source_spec or "",
         experiment_selector=experiment_selector,
-        workflow_spec=spec,
         depends_on=depends_on,
     )
+
+
+def study_plan(
+    study, *, study_key: str, workflow_spec: dict[str, Any], overrides: list[dict[str, Any]], source_spec: str, engine: str
+) -> WorkflowPlan:
+    """The plan of the *engine* kit of a *study* that declares no experiment, which holds what the kit's files take from its first experiment's plan otherwise: the results directory, the container and its flags, the requirements and the cluster block of *workflow_spec*, the study's ``workflow`` block with the ``--set`` *overrides* merged in. It runs nothing itself, so it names no experiment and no backend."""
+    return WorkflowPlan(
+        **_spec_settings(workflow_spec, engine_resources(workflow_spec, engine, study), study_key, None),
+        backend=None,
+        engine=engine,
+        overrides=overrides,
+        requirements=required(study, workflow_spec),
+        source_spec=source_spec,
+    )
+
+
+def _spec_settings(spec: dict[str, Any], block: dict[str, Any], study_key: str, exp_key: str | None) -> dict[str, Any]:
+    """The fields of a :class:`WorkflowPlan` the merged workflow *spec* and its engine *block* decide, whatever the plan runs.
+
+    Results land in the kit's own results directory of the study layout unless ``out_dir`` names another, so a kit that travels comes back holding a derivative dataset; ``{study}`` and ``{experiment}`` in ``out_dir`` stand for the two keys, and without an *exp_key* the folders of ``out_dir`` named for the experiment are left out.
+    """
+    from tvbo.utils.study_layout import relpath
+
+    default = relpath("results")
+    out_dir = str(spec.get("out_dir") or default).replace("{study}", study_key)
+    if exp_key is None:
+        out_dir = "/".join(part for part in out_dir.split("/") if "{experiment}" not in part) or default
+
+    return {
+        "study_key": study_key,
+        "experiment_key": exp_key,
+        "out_dir": out_dir.replace("{experiment}", exp_key or ""),
+        **container_settings(spec, block),
+        "retries": int(spec.get("retries") or 0),
+        "rng": str(spec.get("rng") or "deterministic"),
+        "engine_block": block,
+        "workflow_spec": spec,
+    }
+
+
+def container_settings(spec: dict[str, Any], block: dict[str, Any]) -> dict[str, Any]:
+    """The image a job runs in under the workflow *spec* and its engine *block* (:func:`run_container`), and the binds and flags *spec* declares for it."""
+    from tvbo.utils import as_list
+
+    return {
+        "container": run_container(spec, block),
+        "container_binds": [str(b) for b in as_list(spec.get("container_binds") or [])],
+        "container_args": spec.get("container_args") or None,
+    }
 
 
 def run_container(spec: dict[str, Any], block: dict[str, Any]) -> str | None:

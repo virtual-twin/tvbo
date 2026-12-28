@@ -5,9 +5,10 @@ Signatures:
 - 'standard': dfun(current_state, t, cX, _p) - for network simulation
 - 'scipy': ModelName(current_state, t, param=val, ...) - for scipy.odeint
 </%doc>
+<%namespace name="fn" file="/base/function-def.mako"/>
 <%!
 import textwrap
-from tvbo.templates.base.utils import get_coupling_terms, get_func_name, get_func_args, gathered_state_indices, np_module, needs_scipy_special, referenced_parameters
+from tvbo.templates.base.utils import get_coupling_terms, get_func_name, gathered_state_indices, np_module, needs_scipy_special, referenced_parameters
 %>
 
 ## The special-function import is gated on the equations actually using it, since emitting it unconditionally is what left `jsp` unused in every JAX module; `model=None` cannot be checked, so it keeps the unconditional form.
@@ -28,7 +29,6 @@ import scipy.special
 
 <%def name="params(model, fmt, source='_p')">
 <%
-render = lambda obj: model.render_equation(obj, format=fmt)
 pnames = referenced_parameters(model, [p.name for p in model.parameters.values()])
 %>\
 % if source == '_p' and pnames:
@@ -37,8 +37,14 @@ pnames = referenced_parameters(model, [p.name for p in model.parameters.values()
 ${p} = ${source}.${p}
 % endfor
 % endif
+</%def>
+
+<%def name="derived_params(model, fmt)">\
+% if model.functions and model.derived_parameters:
+
+% endif
 % for dp in model.in_dependency_order('derived_parameters').values():
-${dp.name} = ${render(dp)}
+${dp.name} = ${model.render_equation(dp, format=fmt)}
 % endfor
 </%def>
 
@@ -72,8 +78,7 @@ render = lambda obj: model.render_equation(obj, format=fmt)
 
 # Functions
 % for f in (model.functions or {}).values():
-def ${f.name}(${', '.join(get_func_args(f))}):
-    return ${render(f)}
+${capture(fn.function_def, f, format=fmt, render_func=render).strip()}
 % endfor
 % endif
 </%def>
@@ -119,12 +124,13 @@ return derivatives
 
 <%def name="body(model, fmt, source='_p', with_coupling=True, stim=None, return_aux=False)">
 ${params(model, fmt, source)}\
+${funcs(model, fmt)}\
+${derived_params(model, fmt)}\
 % if with_coupling:
 ${coupling(model)}\
 % endif
 
 ${state(model)}\
-${funcs(model, fmt)}\
 ${derived(model, fmt)}
 ${derivs(model, fmt, stim, return_aux)}\
 </%def>

@@ -8,10 +8,11 @@ LABEL maintainer="Leon Martin <leon.martin@bih-charite.de>"
 # Bring in uv (single static binary, no Python bootstrap needed).
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
-# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots)
+# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots), and the free fonts figures are set in, which fontconfig lists for matplotlib: fonts-liberation for Arial, fonts-texgyre for Helvetica, and fonts-cmu, the LaTeX typeface
 RUN apt-get update && apt-get install -y --no-install-recommends \
         gcc g++ gfortran make git perl libcairo2-dev curl wget \
         default-jre-headless ninja-build graphviz \
+        fontconfig fonts-liberation fonts-texgyre fonts-cmu \
     && rm -rf /var/lib/apt/lists/* \
     # NEURON PyPI wheels are built on RHEL and hardcode the GCC toolset path.
     # Create symlinks so nrnmech_makefile finds its compiler on Debian.
@@ -47,8 +48,7 @@ ENV UV_SYSTEM_PYTHON=1 \
 COPY pyproject.toml /app/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install -r pyproject.toml --extra julia --extra pyrates --extra neuroml --extra neuron --extra tvb --extra docs --extra tvboptim --extra mesh --extra openminds --extra cuda \
-        jupyterlab uvicorn fastapi \
-        "tvboptim @ git+https://github.com/virtual-twin/tvboptim.git@main"
+        jupyterlab uvicorn fastapi
 
 # 2. Pre-warm the surface templates a `template:` figure panel draws, which bsplot fetches from templateflow as it renders — a docs run has no network to fetch them over, and a render failure does not fail the run, so the page fails later reading back a figure that was never drawn.
 ENV TEMPLATEFLOW_HOME="/opt/templateflow"
@@ -71,5 +71,6 @@ RUN mkdir -p /opt/julia-depot \
 ENV AUTO_DIR=/auto-07p
 EXPOSE 8000 8888
 
-RUN cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
+RUN cp docker/sitecustomize.py "$(python3 -c 'import site; print(site.getsitepackages()[0])')" \
+    && cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
