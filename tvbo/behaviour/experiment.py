@@ -30,7 +30,7 @@ from tvbo.behaviour.network import NoDelays, drawing_from, realised_per_trial
 from tvbo.data import cohort as _cohort
 from tvbo.data.matrix_io import _slot
 from tvbo.log import ensure_configured
-from tvbo.utils import Bunch, as_list, edge_label, initial_value, keyed_items, network_couplings, traverse_metadata
+from tvbo.utils import Bunch, as_list, edge_label, keyed_items, network_couplings, traverse_metadata
 from tvbo.utils.source import constructing_as_written, current_source_file
 from tvbo.utils.units import DEFAULT_TIME_UNIT, time_unit_of
 
@@ -1221,7 +1221,8 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             code = rendered_code if rendered_code is not None else self.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
-            kwargs.setdefault("model_kwargs", self._node_parameter_arrays())
+            namespace["NODE_PARAMETERS"] = self._node_parameter_arrays()  # this record's, not those a frozen script states
+            kwargs.setdefault("model_kwargs", namespace["NODE_PARAMETERS"])
             sim = namespace["define_simulation"](connectivity=self.network.execute("tvb", time_unit=self._clock()), **kwargs)
             sim.initial_conditions = self.collect_initial_conditions().data
             sim.configure()
@@ -3448,12 +3449,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
 
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
         n_nodes = getattr(self.network, "number_of_nodes", None) or 1
-        variables = self.dynamics.state_variables.values()
-        if any(getattr(sv, "distribution", None) for sv in variables):
-            state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self))
-        else:
-            state = np.vstack([np.repeat(initial_value(sv), n_nodes).astype(float) for sv in variables])
-        state = node_initial_states(self.network, self.dynamics, state)
+        n_variables = len(self.dynamics.state_variables)
+        state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self)).reshape(n_variables, -1)
+        state = node_initial_states(self.network, self.dynamics, np.broadcast_to(state, (n_variables, n_nodes)))
         return np.repeat(state[:, :, None], repeats=n_modes, axis=2)
 
     def collect_initial_conditions(self):

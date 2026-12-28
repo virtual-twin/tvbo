@@ -63,14 +63,59 @@ def test_the_script_alone_gives_the_run(spec, tmp_path, monkeypatch):
         np.testing.assert_array_equal(alone_data, run_data)
 
 
-def test_the_opening_follows_a_delay_changed_after_the_simulator_is_built():
-    """The history is filled when the simulator is configured, over the delays it has then."""
-    experiment = SimulationExperiment(**_probe())
+def _exported(spec):
+    """The namespace of the script exported for *spec*."""
     script = {"__name__": "exported"}
-    exec(experiment.render_code("tvb"), script)
-    connectivity = experiment.network.execute("tvb")
+    exec(SimulationExperiment(**copy.deepcopy(spec)).render_code("tvb"), script)
+    return script
+
+
+@pytest.mark.parametrize("configured_before", [False, True], ids=["first-configure", "second-configure"])
+def test_the_opening_follows_a_delay_changed_after_the_simulator_is_built(configured_before):
+    """Every configure fills the whole history with the opening, over the delays the simulator has then."""
+    script = _exported(_probe())
+    connectivity = SimulationExperiment(**_probe()).network.execute("tvb")
     simulator = script["define_simulation"](connectivity)
+    if configured_before:
+        simulator.configure()
     connectivity.speed = connectivity.speed / 2
     simulator.configure()
-    assert simulator.initial_conditions.shape[0] == connectivity.horizon
     np.testing.assert_array_equal(simulator.current_state, script["OPENING_STATE"])
+    history = simulator.history.buffer
+    assert history.shape[0] == connectivity.horizon
+    np.testing.assert_array_equal(history, np.broadcast_to(script["OPENING_STATE"][simulator.model.cvar], history.shape))
+
+
+def test_model_kwargs_keep_the_node_parameters_they_do_not_name():
+    """A caller's `model_kwargs` replace the node parameters they name and no other."""
+    script = _exported(_probe(node_parameter=True))
+    connectivity = SimulationExperiment(**_probe()).network.execute("tvb")
+    kept = script["define_simulation"](connectivity, model_kwargs={"variables_of_interest": ("x",)}).model.k
+    np.testing.assert_array_equal(kept, script["NODE_PARAMETERS"]["k"])
+    replaced = script["define_simulation"](connectivity, model_kwargs={"k": np.array([0.5])}).model.k
+    np.testing.assert_array_equal(replaced, [0.5])
+
+
+@pytest.mark.parametrize("value", [-0.3, 0.0], ids=["other-value", "model-value"])
+def test_a_frozen_script_runs_the_record_s_node_parameters(value):
+    """A frozen script handed to `execute` builds the model with the node parameters of the record that runs it, a node set back to the model's value included."""
+    spec = _probe(node_parameter=True)
+    frozen = SimulationExperiment(**copy.deepcopy(spec)).render_code("tvb")
+    spec["network"]["nodes"][1]["parameters"]["k"]["value"] = value
+    k = SimulationExperiment(**spec).execute("tvb", rendered_code=frozen).model.k
+    np.testing.assert_array_equal(np.broadcast_to(k.ravel(), 2), [0.0, value])
+
+
+def test_an_opening_every_node_shares_fits_a_connectome_of_another_size():
+    """The script takes the caller's weights and lengths, so an opening the nodes share holds on however many regions they have."""
+    spec = copy.deepcopy(DRAWN)
+    for variable in spec["dynamics"]["state_variables"].values():
+        del variable["distribution"]
+        variable["initial_value"] = 0.5
+    script = _exported(spec)
+    larger = copy.deepcopy(spec)
+    larger["network"]["nodes"].append({"id": 4, "label": "r4"})
+    larger["network"]["number_of_nodes"] = 5
+    simulator = script["define_simulation"](SimulationExperiment(**larger).network.execute("tvb"))
+    simulator.configure()
+    np.testing.assert_array_equal(simulator.current_state, np.full((2, 5, 1), 0.5))

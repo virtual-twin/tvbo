@@ -26,7 +26,8 @@ _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.netw
 _undelayed = not _connections_delayed(experiment.network) and _holds_tract(experiment.network.lengths_matrix)
 _length_factor = 0.0 if _undelayed else experiment.derived_delay_clock_factor()
 _node_fields = {field: values.tolist() for field, values in _tvb_node_fields(experiment.network, _n_reg).items()}
-_opening_state = experiment.opening_state().tolist()
+_opening = experiment.opening_state()
+_opening_state = (_opening[:, :1] if (_opening == _opening[:, :1]).all() else _opening).tolist()
 _node_parameters = {name: values.tolist() for name, values in experiment._node_parameter_arrays().items()}
 %>
 ######### Stimulus #########
@@ -68,26 +69,32 @@ class Float64Simulator(Simulator):
 %endif
 ######### Simulation #########
 OPENING_STATE = np.array(${repr(_opening_state)})
-"""The declared state the simulation opens on, by state variable, node and mode."""
+"""The declared state the simulation opens on, by state variable, node and mode, with a single node standing for all where every node opens alike."""
 
 NODE_PARAMETERS = {
 %for _name, _values in _node_parameters.items():
     ${repr(_name)}: np.array(${repr(_values)}),
 %endfor
 }
-"""The model parameters the network's nodes set for themselves, one value per node."""
+"""The model parameters the network's nodes set for themselves, one value per node, which `define_simulation` gives the model wherever its `model_kwargs` name no other value."""
 
 
 class OpenedSimulator(${'Float64Simulator' if _float64 else 'Simulator'}):
     """TVB's `Simulator`, opening on `OPENING_STATE` held over the longest delay where it is given no initial conditions, for which TVB would draw a state."""
 
     def _configure_history(self, initial_conditions=None):
-        if self.initial_conditions is None:
-            self.initial_conditions = np.repeat(OPENING_STATE[None], self.connectivity.horizon, axis=0)
-        super()._configure_history(initial_conditions)
+        """Fill the history, leaving `initial_conditions` unset where none were given, so that every configure fills it over the delays it finds."""
+        if self.initial_conditions is not None:
+            super()._configure_history(initial_conditions)
+            return
+        self.initial_conditions = np.broadcast_to(OPENING_STATE, self.good_history_shape)
+        try:
+            super()._configure_history(initial_conditions)
+        finally:
+            self.initial_conditions = None
 
 
-def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, model_kwargs=NODE_PARAMETERS, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
+def define_simulation(connectivity, simulation_length=${settle['total_duration']}, initial_conditions=None, model_kwargs={}, coupling_kwargs={}, integration_kwargs={'dt':${settle['dt']}}, stimulus_kwargs={}):
 %if experiment.stimulation:
     from tvb.datatypes.patterns import StimuliRegion
     %if experiment.stimulation.weighting:
@@ -99,7 +106,7 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
     %endif
 %endif
     simulator = OpenedSimulator(
-        model=_TVBO_MODEL_CLS(**model_kwargs),
+        model=_TVBO_MODEL_CLS(**{**NODE_PARAMETERS, **model_kwargs}),
         connectivity=connectivity,
         coupling=${'%s(**coupling_kwargs)' % _tvb_coupling.name if _tvb_coupling else 'Linear(**coupling_kwargs)'},
         conduction_speed=${experiment.network.conduction_speed.value},
