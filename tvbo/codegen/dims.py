@@ -681,8 +681,12 @@ _RULES: dict[str, Callable] = {
 }
 """How each array primitive's axes, and the labels along them, follow from its operands'. A reduction drops its axis (``argmax``, ``median``, ``sum``, ``mean`` and the rest with no axis reduce every axis, as numpy's do); ``ravel(x, name)`` lays every entry along one axis of that name; a slice keeps the labels it takes (:func:`_sliced`); ``diff`` keeps the later sample of each difference and ``sort`` leaves its axis :class:`Unlabelled`; a gather, window or contraction keeps its axis with labels unknown (:func:`_relabelled`); ``take(x, idx)``, which the printers emit without an axis, lies on ``idx``'s axes and labels; a window function (``hann``, ``tukey``, ``get_window``) lies on one :data:`SAMPLE` axis. A primitive of the vocabulary with no rule (``upper_triangle``, ``off_diagonal``, ``diag``, ``eigvals``, ``scatter_sum``, the samplers, the graph constructors) has axes no name describes, so its value is unknown here and an observation built on it declares its ``dims:``. ``squeeze`` without an axis is unknown too, since which axes have length 1 is not in their names."""
 
-_ELEMENTWISE = frozenset({"abs", "clip", "round", "isclose", "isfinite", "log10", "where", "take_where"})
-"""The array primitives that act entry by entry, so their axes are those of an elementwise combination of their operands."""
+_ELEMENTWISE = frozenset({"clip", "round", "isclose", "where", "take_where"}) | {
+    name
+    for name, function in vars(np).items()
+    if isinstance(function, np.ufunc) and function.signature is None and function.nout == 1
+}
+"""The functions that act entry by entry, NumPy's own of one result among them, so their axes are those of an elementwise combination of their operands."""
 
 MOVING = frozenset(
     {

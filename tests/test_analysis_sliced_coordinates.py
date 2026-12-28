@@ -106,6 +106,8 @@ def test_a_difference_is_labelled_by_the_later_sample_as_xarray_labels_it(bold, 
         ("cumsum(bold, time)", None, lambda b: b.cumsum("time").assign_coords(time=b["time"])),
         ("cumsum(bold, node)", None, lambda b: b.cumsum("node").assign_coords(node=b["node"])),
         ("cumsum(bold[:, 1])", None, lambda b: b[:, 1].cumsum("time").assign_coords(time=b["time"])),
+        ("sum_axis(expm1(bold), 0)", None, lambda b: np.expm1(b).sum("time")),
+        ("sum_axis(where(isnan(bold), 0, bold), 0)", None, lambda b: b.fillna(0).sum("time")),
     ],
 )
 def test_a_reduction_drops_its_axis_and_an_axis_may_be_named(bold, rhs, dims, reference):
