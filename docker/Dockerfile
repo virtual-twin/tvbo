@@ -8,10 +8,11 @@ LABEL maintainer="Leon Martin <leon.martin@bih-charite.de>"
 # Bring in uv (single static binary, no Python bootstrap needed).
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
-# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots), the fonts of figure themes (Liberation Sans has the widths of Helvetica and Arial, CMU is the LaTeX typeface)
+# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots), and the free fonts figures are set in, which fontconfig lists for matplotlib: fonts-liberation for Arial, fonts-texgyre for Helvetica, and fonts-cmu, the LaTeX typeface
 RUN apt-get update && apt-get install -y --no-install-recommends \
         gcc g++ gfortran make git perl libcairo2-dev curl wget \
-        default-jre-headless ninja-build graphviz fonts-liberation fonts-cmu \
+        default-jre-headless ninja-build graphviz \
+        fontconfig fonts-liberation fonts-texgyre fonts-cmu \
     && rm -rf /var/lib/apt/lists/* \
     # NEURON PyPI wheels are built on RHEL and hardcode the GCC toolset path.
     # Create symlinks so nrnmech_makefile finds its compiler on Debian.
@@ -70,5 +71,6 @@ RUN mkdir -p /opt/julia-depot \
 ENV AUTO_DIR=/auto-07p
 EXPOSE 8000 8888
 
-RUN cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
+RUN cp docker/sitecustomize.py "$(python3 -c 'import site; print(site.getsitepackages()[0])')" \
+    && cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
