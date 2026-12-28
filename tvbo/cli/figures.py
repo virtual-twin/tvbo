@@ -12,6 +12,7 @@ from pathlib import Path
 import typer
 
 from tvbo.run import study as _study_run
+from tvbo.utils.template_home import use_writable_template_home
 
 from . import _common
 
@@ -103,6 +104,7 @@ def render(
 
     from tvbo.utils.study_layout import study_path
 
+    use_writable_template_home()
     base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
     out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)

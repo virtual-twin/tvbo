@@ -21,6 +21,7 @@ import typer
 
 from tvbo.run import study as _study_run
 from tvbo.utils import coerce_value
+from tvbo.utils.template_home import use_writable_template_home
 
 from . import _common
 
@@ -41,7 +42,7 @@ def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str]) -> None
 
 
 def run(
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name."),
+    spec: _common.SpecArg,
     backend: str = typer.Option(
         None,
         "--backend",
@@ -237,13 +238,17 @@ def run(
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
+    # The command run anew reads the file fetched here, not the address again; an image can have a web address too, and keeps it.
+    argv = [spec if _common.is_web_address(arg) and arg != container else arg for arg in sys.argv[1:]]
     if datalad:
-        _reexec_in_datalad(spec, out_dir, sys.argv[1:])
+        _reexec_in_datalad(spec, out_dir, argv)
         return
 
     if container and os.environ.get("TVBO_IN_CONTAINER") != "1":
-        _reexec_in_container(container, sys.argv[1:])
+        _reexec_in_container(container, argv)
         return
+
+    use_writable_template_home()
 
     kind, obj = _common.resolve_spec(spec)
     spec = _common.followed_document(spec, obj)

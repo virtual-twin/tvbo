@@ -1339,7 +1339,7 @@ def _write_readme(
 
 @app.command("plan", help="Show the resolved workflow plan (no artefact emitted).")
 def plan_cmd(
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name (Study or Experiment)."),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     engine: str = typer.Option("local", "--engine", "-e"),
     experiment: ExperimentOpt = None,
@@ -2481,7 +2481,7 @@ def _detect_engine_from_kit(kit_dir: Path) -> str | None:
 
 @app.command("slurm", help="Emit a self-contained sbatch kit (artefact + scripts + spec).")
 def slurm(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2527,7 +2527,7 @@ CodeSourceOpt = Annotated[
 
 @app.command("snakemake", help="Emit a self-contained Snakemake kit (Snakefile + scripts + spec).")
 def snakemake(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2581,7 +2581,7 @@ def snakemake(
 
 @app.command("nextflow", help="Emit a self-contained Nextflow kit (main.nf + scripts + spec).")
 def nextflow(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2728,8 +2728,8 @@ def finalize(
 
 @app.command("run", help="Emit a workflow kit and execute it with the selected engine.")
 def run_workflow(
-    engine: str = typer.Argument(..., help="Execution engine: slurm | snakemake | nextflow."),
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name (Study or Experiment)."),
+    engine: Annotated[str, typer.Argument(help="Execution engine: slurm | snakemake | nextflow.")],
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
