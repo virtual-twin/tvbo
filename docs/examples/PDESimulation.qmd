@@ -532,4 +532,4 @@ The generated module contains:
 ## See Also
 
 - [Simulation Experiments](../2-specify/SimulationExperiments.qmd): the `'pde'` backend
-- [Code Generation & Export](../3-generate/CodeGeneration.qmd) — `render_code('pde')`
+- [Code Generation & Export](../3-generate/CodeGeneration.qmd) — `render('pde')`
