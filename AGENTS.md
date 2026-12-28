@@ -82,7 +82,7 @@ Install with: `tvbo skills install --target claude-code` (or `--target cursor` /
 ## Documentation pointers
 
 - Library docs: <https://virtual-twin.github.io/tvbo/>
-- Model browser: <https://virtual-twin.github.io/tvbo/browser>
+- Model browser: <https://tvbo.charite.de/tvbo/kg>
 - Metadata schema: <https://virtual-twin.github.io/tvbo/datamodel>
 - Platform: <https://tvbo.charite.de>
 - Issues: <https://github.com/virtual-twin/tvbo/issues>

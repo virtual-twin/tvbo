@@ -7,16 +7,19 @@ from __future__ import annotations
 
 import json as _json
 import logging
+import os
 from contextlib import contextmanager
+from email.message import Message
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+from urllib.parse import unquote, urlsplit
 
 import typer
 
 logger = logging.getLogger("tvbo.cli")
 
 
-# A SPEC is a path, a CURIE (`dynamics:JansenRit`), or a bare DB name; local cases only for now.
+# A SPEC is a path, a CURIE (`dynamics:JansenRit`), or a bare DB name.
 _CURIE_TO_CLASS = {
     "study": "SimulationStudy",
     "experiment": "SimulationExperiment",
@@ -32,9 +35,55 @@ _CURIE_TO_CLASS = {
 }
 
 
+def is_web_address(spec: str) -> bool:
+    return spec.startswith(("http://", "https://"))
+
+
+def fetched(ctx: typer.Context, spec: str) -> str:
+    """*spec*, or the file in the current directory that holds its content when *spec* is a web address.
+
+    The file has the name the server gives it (``Content-Disposition``), else the last part of the address. A file of that name with other content is never overwritten: it may be a recipe somebody edited. A link of that name is read through and keeps its name, which a kit is called by. Shell completion parses the arguments too and fetches nothing.
+    """
+    if ctx.resilient_parsing or not is_web_address(spec):
+        return spec
+    import requests
+
+    from tvbo.common.files import written_whole
+    from tvbo.run.provenance import without_credentials
+
+    address = without_credentials(spec)
+    try:
+        response = requests.get(spec, timeout=60)
+        response.raise_for_status()
+    except requests.RequestException as error:
+        raise typer.BadParameter(f"Could not fetch {address}: {without_credentials(str(error))}") from error
+    if response.headers.get("Content-Type", "").startswith("text/html"):
+        raise typer.BadParameter(
+            f"{address} is a web page. Give the address of the file itself, on GitHub the one behind 'Raw'."
+        )
+    header = Message()
+    header["Content-Disposition"] = response.headers.get("Content-Disposition", "")
+    name = Path(header.get_filename() or unquote(urlsplit(spec).path)).name
+    if not Path(name).suffix:
+        raise typer.BadParameter(f"{address} names no file.")
+    target = Path.cwd() / name
+    try:
+        if not os.path.lexists(target):
+            with written_whole(target) as part:
+                part.write_bytes(response.content)
+        elif target.read_bytes() != response.content:
+            raise typer.BadParameter(f"{target} exists and differs from {address}. Run it by its path, or move it away.")
+    except OSError as error:
+        raise typer.BadParameter(f"Could not save {address}: {error}") from error
+    logger.info("fetched %s to %s", address, target)
+    return str(target)
+
+
+SpecArg = Annotated[str, typer.Argument(help="Path, web address, CURIE, or DB name.", callback=fetched)]
+"""The study, experiment or model a command works on. A web address is fetched into the current directory, where the run writes its results."""
+
+
 def _is_pathlike(spec: str) -> bool:
-    if spec.startswith(("http://", "https://", "file://")):
-        return spec.startswith("file://")
     return ("/" in spec) or spec.startswith(".") or Path(spec).suffix != ""
 
 
@@ -44,11 +93,8 @@ def resolve_spec(spec: str) -> tuple[str, Any]:
     *kind* is one of ``'study'``, ``'experiment'``, ``'dynamics'``,
     ``'network'``, … and *obj* is the loaded class instance.
 
-    HTTP and platform transports are not yet implemented (raise a helpful message).
+    A web address is no spec here: :data:`SpecArg` has fetched the file by the time a command runs.
     """
-    if spec.startswith(("http://", "https://")):
-        raise typer.BadParameter(f"HTTP transport not yet implemented (C2). Pull the file locally first: {spec}")
-
     if spec.startswith("file://"):
         spec = spec[len("file://") :]
 
