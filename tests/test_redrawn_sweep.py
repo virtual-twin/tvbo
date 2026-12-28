@@ -191,5 +191,5 @@ explorations:
 """
     spec = _spec(REDRAWN + "    n_trials: 3\n    space: {Decay.c: {explored_values: [0.0, 0.5]}}\n")
     spec = spec.replace("explorations:\n  sweep:\n", tuned)
-    code = "".join(SimulationExperiment.from_string(spec).render_code("tvboptim").split()).replace('"', "'")
+    code = "".join(SimulationExperiment.from_string(spec).render("tvboptim").split()).replace('"', "'")
     assert "_sample_initial_conditions(s,kwargs.get('random_seed'),s.dynamics._cell*3)" in code
