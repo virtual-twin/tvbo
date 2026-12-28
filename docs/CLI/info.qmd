@@ -14,7 +14,7 @@ tvbo info SPEC [--json]
 
 | Flag | Default | Purpose |
 |------|---------|---------|
-| `SPEC` | _(required)_ | Path, CURIE, or bare DB name. |
+| `SPEC` | _(required)_ | Path, web address, CURIE, or bare DB name. |
 | `--json` | _(off)_ | Emit machine-readable JSON instead of the human table. |
 
 ## Output (human format)
