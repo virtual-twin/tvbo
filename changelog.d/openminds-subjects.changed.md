@@ -1,1 +1,2 @@
 - **A workflow kit carries of each subject only what its runs compute from.** The frozen dataset, and the subject list written beside it, keep each subject's identifier, networks, recordings and sessions. The sidecars of results the kit stages from the study are reduced in the same way. Sex, age, diagnosis and other details, and the label, description and diagnosis of a cohort, stay in the study unless `tvbo workflow slurm|snakemake|nextflow --subject-details` asks for them.
+- The `openminds` extra needs openMINDS 0.7.0 or newer, whose terms the age categories follow.

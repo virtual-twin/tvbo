@@ -526,9 +526,9 @@ enums:
       embryo:
         description: "From fertilization to the end of embryonic development."
         exact_mappings: [omi:ageCategory/embryo]
-      perinatal:
+      perinate:
         description: "The time right before, during and right after birth."
-        exact_mappings: [omi:ageCategory/perinatal]
+        exact_mappings: [omi:ageCategory/perinate]
       neonate:
         description: "Immediately after birth."
         exact_mappings: [omi:ageCategory/neonate]
