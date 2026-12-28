@@ -1,0 +1,1 @@
+- A script exported for TVB (`tvbo export`, `render_code("tvb")`) states the declared initial conditions, held over the longest delay, and the parameters single nodes set, and gives the numbers of `run("tvb")` when it is started on its own. It stated neither, so TVB opened it on a random state and every node took the model's parameters.
