@@ -41,6 +41,9 @@ CHOICES = {
     "v +  # the first\n    w": V + W,
     "v / (w * (v > 0))": np.array([-np.inf, np.inf, np.nan, np.inf, 1.0, -1.0]),
     "v / where(w > 0, w, 0)": np.array([-2.0, -np.inf, 0.0, np.inf, 1.0, np.inf]),
+    "where(w * isclose(v, 1) > 0.5, v, w)": np.where(W * np.isclose(V, 1) > 0.5, V, W),
+    "where(w * isfinite(1 / v) > 0.5, v, w)": np.where(W * (V != 0) > 0.5, V, W),
+    "min(Piecewise((v, w * isfinite(v) > 0.5), (oo, True)))": np.min(V[W > 0.5]),
 }
 
 
