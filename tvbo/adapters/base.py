@@ -77,17 +77,13 @@ def node_parameter_arrays(network, dynamics) -> dict[str, np.ndarray]:
 
 
 def node_initial_states(network, dynamics, states) -> np.ndarray:
-    """*states*, an ``(n_state_variables, n_nodes)`` initial state of *dynamics* with one column per node of *network* in declaration order (`Network.node_index_map`), with each state a declared node sets for itself (``nodes: [{state: {x: {value: 2.0}}}]``) in that node's column. The values are the tvboptim backend's reader's (`get_node_state_overrides`), one per row; every entry no node declares is kept, so a sampled initial state survives."""
+    """*states*, an ``(n_state_variables, n_nodes)`` initial state of *dynamics* with one column per node of *network* in declaration order (`Network.node_index_map`), with each state a declared node sets for itself (`get_node_state_overrides`) in that node's column. Every entry no node declares is kept, so a sampled initial state survives."""
     from tvbo.templates.tvboptim.utils import get_node_state_overrides
 
     states = np.array(states, dtype=float)
     names = list(dynamics.state_variables)
-    defaults = [initial_value(sv) for sv in dynamics.state_variables.values()]
-    nodes = list(getattr(network, "nodes", None) or [])
-    for name, values in get_node_state_overrides(network, states.shape[1], names, defaults).items():
-        declared = [name in (getattr(node, "state", None) or {}) for node in nodes]
-        row = names.index(name)
-        states[row] = np.where(declared, np.asarray(values, dtype=float), states[row])
+    for name, values in get_node_state_overrides(network, states.shape[1], names).items():
+        states[names.index(name), list(values)] = list(values.values())
     return states
 
 
@@ -1299,8 +1295,6 @@ class ContinuationAdapter(BaseAdapter):
     def declared_state(model):
         """*model*'s declared initial state, each state variable's `tvbo.utils.initial_value`, as every continuation backend reads it."""
         import numpy as np
-
-        from tvbo.utils import initial_value
 
         return np.array([initial_value(variable) for variable in model.state_variables.values()], dtype=float)
 
