@@ -59,6 +59,10 @@ def _artifact_producer(path: Path) -> str:
     return Path(path).name.rsplit(".", 2)[0]
 
 
+STAGED_ARRAY = "bound.*.h5"
+"""The pattern of the names :func:`stage_array` gives its files, the ``*`` the digest of the array each holds."""
+
+
 def stage_array(values, directory=None) -> Path:
     """The file that holds *values* as its one array ``value``, written when absent and named by a digest of the array, so the same values always land in one file whose name no other array shares: where a generated module reads an array bound with ``used:`` from (:class:`tvbo.data.matrix_io.StagedArray`). It is staged under ``$TVBO_CONSTANTS_DIR`` when that is set, else under *directory*, else in the produced-constant store."""
     import hashlib
@@ -66,7 +70,9 @@ def stage_array(values, directory=None) -> Path:
 
     values = np.ascontiguousarray(values)
     digest = hashlib.sha256(f"{values.dtype.str}{values.shape}".encode() + values.tobytes()).hexdigest()[:16]
-    path = Path(os.environ.get("TVBO_CONSTANTS_DIR") or directory or _cache_root(None)).resolve() / f"bound.{digest}.h5"
+    path = Path(os.environ.get("TVBO_CONSTANTS_DIR") or directory or _cache_root(None)).resolve() / STAGED_ARRAY.replace(
+        "*", digest
+    )
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         _write_bundle(path, {"value": values})

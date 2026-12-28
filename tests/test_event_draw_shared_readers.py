@@ -1,6 +1,6 @@
 """tvboptim draws a stimulus parameter declared with `axis: time` by the reading every drawn parameter shares.
 
-The per-step draw resolves its family, bounds, moments and seed through `start_draw` on the run's seed, as a parameter start does: a normal is drawn as a normal, a distribution without a seed follows the run's, and a family, bound or moment no draw takes is refused by name. The runs integrate ``dx/dt = u(t)`` under Euler (`STIMULATED`), so each step's increment over the step size is the sample that step read.
+The per-step draw resolves its family, bounds, moments and seed through `start_draw` on the run's seed, as a parameter start does: a normal is drawn as a normal, a distribution without a seed follows the run's, and a family, bound or moment no draw takes is refused by name. The runs integrate ``dx/dt = u(t)`` under Euler (`STIMULATED`), so each step's increment over the step size is the sample that step read. A run computes in float64, the precision the schema defaults to, so each sequence it is compared with is drawn in float64 too, whatever 64-bit setting the process had before.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ import pytest
 from tvbo import SimulationExperiment
 
 from .test_sweep_cell_settle import STIMULATED, _integration, _values
+
+pytestmark = pytest.mark.usefixtures("jax_float64")
 
 
 def _stimulated(distribution, seed=None):

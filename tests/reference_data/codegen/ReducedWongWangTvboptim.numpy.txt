@@ -12,16 +12,16 @@ def dfun(current_state, t, cX, _p):
     J_N = _p.J_N
     I_o = _p.I_o
 
+    # Functions
+    def H(x):
+        return (-b + a * x) / (1 - np.exp(-d * (-b + a * x)))
+
     # Coupling
     instant = cX[0]
     delayed = cX[1]
 
     # State variables
     S = current_state[0]
-
-    # Functions
-    def H(x):
-        return (-b + a * x) / (1 - np.exp(-d * (-b + a * x)))
 
     # Derived variables
     x = I_o + J_N * delayed + J_N * instant + J_N * S * w

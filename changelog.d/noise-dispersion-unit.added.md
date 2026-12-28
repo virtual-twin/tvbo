@@ -1,1 +1,0 @@
-- `mV2_per_ms3` is a unit (also written `mV^2/ms^3`): the dispersion of white noise that enters the rate of change of a potential, as in the second-order Jansen-Rit equations.
