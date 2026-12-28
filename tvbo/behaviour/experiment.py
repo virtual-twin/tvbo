@@ -3634,17 +3634,19 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
         )
 
     # ---- OpenMINDS JSON-LD conversion ----
-    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+    def to_openminds(
+        self, filepath: str | Path | None = None, results: str | Path | None = None, subject_details: bool = False
+    ) -> dict:
         """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
+        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.adapters.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. The sex, age and diagnosis of subjects are left out unless *subject_details* asks for them. Needs the ``openminds`` extra.
 
         Raises:
             ValueError: The experiment was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
         from tvbo.adapters.openminds import to_openminds
 
-        return to_openminds(self, filepath, results)
+        return to_openminds(self, filepath, results, subject_details)
 
     @classmethod
     def from_openminds(

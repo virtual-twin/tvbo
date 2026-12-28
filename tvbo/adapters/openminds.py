@@ -52,10 +52,17 @@ def _openminds():
     return openminds
 
 
-def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str | os.PathLike | None = None) -> dict:
+def to_openminds(
+    owner,
+    filepath: str | os.PathLike | None = None,
+    results: str | os.PathLike | None = None,
+    subject_details: bool = False,
+) -> dict:
     """The openMINDS graph of the runs *owner* recorded, as JSON-LD, also written to *filepath* when given.
 
     *owner* is a ``SimulationStudy``, whose graph holds the runs of every study of its tree and one ``WorkflowExecution`` with them all as stages, configured by the study document, or a ``SimulationExperiment``, whose graph holds its own runs: of the experiment as its file declares it, or, for one loaded from the sidecar of a container, of the run that wrote it. Each study's runs are read where ``tvbo run`` puts them (:func:`tvbo.run.study.run_tree`); *results* is the directory the runs wrote into when they were redirected, as ``tvbo run -o`` or the results directory of ``SimulationStudy.run(root=...)``. Paths in the graph are relative to the directory of *filepath*, or of the document the runs followed when the graph is not written, so a graph file is read back from wherever it was written.
+
+    A graph is made to be published, so it holds no sex, age or diagnosis of a subject, nor of a cohort, unless *subject_details* asks for them.
 
     Raises:
         ValueError: *owner* was not loaded from a file, has no recorded run, its document no longer declares what a run ran, or its graph does not validate against openMINDS.
@@ -80,10 +87,10 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         runs = [run for run in runs if run.sidecar.resolve() == spec]
     declared = _verify(runs, spec)
     frame = placed(filepath).parent if filepath is not None else sources[0][1].parent
-    computations = _computations(runs, declared, frame, what)
+    computations = _computations(runs, declared, frame, what, subject_details)
     if study:
         configuration = om.v5.core.Configuration(
-            configuration=spec.read_text(encoding="utf-8"),
+            configuration=_configuration(spec, subject_details),
             format=om.v5.core.ContentType.application_yaml,
             lookup_label=_relative(spec, frame),
         )
@@ -101,6 +108,27 @@ def to_openminds(owner, filepath: str | os.PathLike | None = None, results: str 
         path = Path(filepath) if filepath is not None else Path(tmp) / "graph.jsonld"
         collection.save(str(path))
         return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _configuration(spec: Path, subject_details: bool) -> str:
+    """What the ``Configuration`` of a study's graph holds of the document *spec*: its text, or, where that states details of its subjects the graph is not to hold, its checksum as YAML, with a warning that says so."""
+    from tvbo.data.cohort import states_subject_details
+    from tvbo.utils.yaml_loader import load_as_dict
+
+    if subject_details or not states_subject_details(load_as_dict(str(spec))):
+        return spec.read_text(encoding="utf-8")
+    logger.warning(
+        f"the openMINDS graph names {spec.name} by its checksum and does not quote it, since it states details of its subjects, which a graph holds only with `subject_details`."
+    )
+    return _checksum(spec)
+
+
+def _checksum(document: Path) -> str:
+    """The checksum of *document* as a YAML mapping."""
+    from tvbo.data.provenance import digest_of
+
+    digest = digest_of(document)
+    return f"{digest.algorithm}: {digest.value}\n"
 
 
 @dataclass(frozen=True)
@@ -398,10 +426,11 @@ class _Undescribed(ValueError):
 class _Participants:
     """The openMINDS records of the subjects and cohorts of *reads*, what a graph's runs read, each made once.
 
-    ``Simulation`` and ``DataAnalysis`` take files as input and no subjects, so a run is linked to its subjects through a ``FileBundle`` grouped by them, part of the repository their dataset names. A record that states an ``iri`` is openMINDS' own and is referred to by it, never described a second time. Any other subject is described from its ``Subject`` entry, by its identifier alone where the dataset lists none, with one ``SubjectState`` per session, and a cohort from its members' entries and its ``diagnosis``.
+    ``Simulation`` and ``DataAnalysis`` take files as input and no subjects, so a run is linked to its subjects through a ``FileBundle`` grouped by them, part of the repository their dataset names. A record that states an ``iri`` is openMINDS' own and is referred to by it, never described a second time. Any other subject is described from its ``Subject`` entry, by its identifier alone where the dataset lists none, with one ``SubjectState`` per session, and a cohort from its members' entries and its ``diagnosis``. Sex, age and diagnosis are taken only with *subject_details*.
     """
 
-    def __init__(self, reads: list[_Read]):
+    def __init__(self, reads: list[_Read], subject_details: bool = False):
+        self.subject_details = subject_details
         self.sessions: dict[tuple, dict[str, None]] = {}
         for read in reads:
             if read.session is not None:
@@ -411,11 +440,21 @@ class _Participants:
         self.groups: dict[int, Any] = {}
 
     def entries(self, read: _Read) -> dict:
-        """The subjects the dataset of *read* lists, read once."""
-        from tvbo.data.cohort import dataset_subjects
+        """The subjects the dataset of *read* lists, read once: whole with ``subject_details``, else by what a graph may always say of them, and of a subject kept in a ``subjects_file`` only its identifier and ``species``, since the record an ``iri`` leads to may state the rest."""
+        from tvbo.data.cohort import PUBLISHABLE, dataset_subjects
+        from tvbo.datamodel import Subject
 
         if id(read.dataset) not in self.listed:
-            self.listed[id(read.dataset)] = dataset_subjects(read.dataset, read.source_dir)
+            listed = dataset_subjects(read.dataset, read.source_dir)
+            if not self.subject_details:
+                slots = ("species",) if read.dataset.subjects_file else PUBLISHABLE
+                listed = {
+                    subject: Subject(
+                        subject_id=subject, **{slot: held for slot in slots if (held := getattr(entry, slot, None))}
+                    )
+                    for subject, entry in listed.items()
+                }
+            self.listed[id(read.dataset)] = listed
         return self.listed[id(read.dataset)]
 
     def bundle(self, read: _Read):
@@ -446,7 +485,7 @@ class _Participants:
         return self.made[key]
 
     def join(self, read: _Read) -> None:
-        """State on the subject of *read* that it is part of the cohort it was read as a member of; one referred to by ``iri`` states that in its own record. A cohort whose members the study keeps in a file or admits by a rule (:func:`tvbo.data.cohort.lists_from_file`) is not named, since the subjects naming it would spell out that list.
+        """State on the subject of *read* that it is part of the cohort it was read as a member of; one referred to by ``iri`` states that in its own record. A cohort whose members the study keeps in a file or admits by a rule (:func:`tvbo.data.cohort.lists_from_file`) is not named, since the subjects naming it would spell out that list, and neither is one that states a ``diagnosis`` without ``subject_details``, since naming it would state the subject's.
 
         Raises:
             _Undescribed: The cohort cannot be described (:meth:`group`).
@@ -454,6 +493,8 @@ class _Participants:
         from tvbo.data.cohort import lists_from_file
 
         if read.subject is None or read.cohort is None or lists_from_file(read.cohort):
+            return
+        if read.cohort.diagnosis and not self.subject_details:
             return
         subject = self.subject(read)
         if not isinstance(subject, _openminds().v5.core.Subject):
@@ -512,14 +553,15 @@ class _Participants:
         return self.groups[id(read.cohort)]
 
     def _group(self, read: _Read):
-        """The ``SubjectGroup`` of the cohort of *read*, one for every copy of a cohort with the same members, or a reference to the record it names by ``iri``: how many members it has, the species, sexes and age categories among them, and the ``diagnosis`` it states of every one. No member is named.
+        """The ``SubjectGroup`` of the cohort of *read*, one for every copy of a cohort with the same members, or a reference to the record it names by ``iri``: how many members it has, the species and age categories among them, and, with ``subject_details``, their sexes and the ``diagnosis`` it states of every one. Without them a cohort that states a ``diagnosis`` goes by its identifier alone, since its label and description name the condition in words. No member is named.
 
         Raises:
             _Undescribed: Neither a member's entry nor the dataset states an ``age_category``.
         """
-        from tvbo.data.cohort import cohort_members
+        from tvbo.data.cohort import cohort_members, without_diagnosis
 
-        core, dataset, cohort = _openminds().v5.core, read.dataset, read.cohort
+        core, dataset = _openminds().v5.core, read.dataset
+        cohort = read.cohort if self.subject_details else without_diagnosis(read.cohort)
         if cohort.iri:
             return self.made.setdefault(("cohort", cohort.iri), _record(cohort.iri, core.SubjectGroup))
         admitted = cohort_members(dataset, cohort, read.source_dir)
@@ -588,6 +630,7 @@ def _age_category(dataset, entry):
     if not stated:
         raise _Undescribed(
             f"dataset {str(dataset.dataset_id)!r} states no `age_category`, for all its subjects or on each, which openMINDS requires"
+            + (", and one in its `subjects_file` is taken only with `subject_details`" if dataset.subjects_file else "")
         )
     return _openminds().v5.controlled_terms.AgeCategory.by_name(str(stated).replace("_", " "))
 
@@ -620,7 +663,9 @@ def _relative(path: Path, frame: Path) -> str:
     return Path(os.path.relpath(path, frame)).as_posix()
 
 
-def _computations(runs: list[_Run], declared: dict[Path, _Declared], frame: Path, what: str) -> list:
+def _computations(
+    runs: list[_Run], declared: dict[Path, _Declared], frame: Path, what: str, subject_details: bool = False
+) -> list:
     """One ``Simulation`` or ``DataAnalysis`` per run of *runs*, its inputs the TVB-O document it followed, always the first (:func:`_followed`), the containers it read, and what it read of the datasets its declaration in *declared* names (:func:`_subject_inputs`), every file named relative to *frame*.
 
     Each is identified by the IRI of its run, the run's container stem appended where one run wrote several. A file several runs read or write is one ``LocalFile``, so the container one run wrote is the very node the next run read, and a document carries its checksum, so an importer can tell it is still the file the graph describes. openMINDS lets a computation be ``wasInformedBy`` one other, so a run that read the container of exactly one other run names it there; a run that read several is linked to them through those shared input files alone.
@@ -640,7 +685,7 @@ def _computations(runs: list[_Run], declared: dict[Path, _Declared], frame: Path
             files[path] = _file(_relative(path, frame), formats)
         return files[path]
 
-    subject_inputs = _subject_inputs(runs, declared, file, what)
+    subject_inputs = _subject_inputs(runs, declared, file, what, subject_details)
     made: dict[Path, Any] = {}
     for run in sorted(runs, key=lambda run: (run.label, str(run.container))):
         act, ent = run.record["act"], run.record["ent"]
@@ -674,7 +719,9 @@ def _computations(runs: list[_Run], declared: dict[Path, _Declared], frame: Path
     return list(made.values())
 
 
-def _subject_inputs(runs: list[_Run], declared: dict[Path, _Declared], file, what: str) -> dict[Path, list]:
+def _subject_inputs(
+    runs: list[_Run], declared: dict[Path, _Declared], file, what: str, subject_details: bool
+) -> dict[Path, list]:
     """The inputs each of *runs* has from the datasets it read, by the container it wrote: the files of the subjects it read, made by *file*, and the ``FileBundle`` that says whose they are (:class:`_Participants`).
 
     What cannot be told is left out of the graph of *what*, with one warning that says why: a dataset that does not state what openMINDS requires, and files or member lists that are not here, as when the results alone were copied from a cluster.
@@ -689,7 +736,7 @@ def _subject_inputs(runs: list[_Run], declared: dict[Path, _Declared], file, wha
             return otherwise
 
     reads = {run.container: told(lambda run=run: _reads(run, declared[run.container]), []) for run in runs}
-    participants = _Participants([read for found in reads.values() for read in found])
+    participants = _Participants([read for found in reads.values() for read in found], subject_details)
     inputs: dict[Path, list] = {}
     for container, found in reads.items():
         nodes = [file(path, _NETWORK_FORMATS) for read in found for path in told(read.files, [])]
@@ -837,7 +884,7 @@ def _study(nodes: list, root):
         _document(file, root)
     configuration = executions[0].configuration
     found = _found(configuration.lookup_label, root)
-    if found.read_text(encoding="utf-8") != configuration.configuration:
+    if configuration.configuration not in (found.read_text(encoding="utf-8"), _checksum(found)):
         raise _changed(found)
     return SimulationStudy.from_file(str(found))
 

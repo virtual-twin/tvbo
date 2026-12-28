@@ -15,7 +15,7 @@ from tvbo.data.analysis_io import _slot
 from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.data.participants_table import MISSING_CELLS, TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
-from tvbo.utils import as_list, keyed_items, normalize_params
+from tvbo.utils import as_list, keyed_items, mappings, normalize_params
 
 BIDS_ENTITY_SHORT_KEYS = {
     "template": "tpl",
@@ -93,6 +93,58 @@ def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, sessi
             f"Query {ents} suffix={suffix!r} is ambiguous for sub-{sub}: {[m.name for m in matches]}.{by_session}"
         )
     return matches[0]
+
+
+PUBLISHABLE = ("iri", "species", "age_category", "sessions", "network")
+"""The slots of a ``Subject`` that may leave the study beside its identifier. Any other, such as its sex, age, diagnosis, group, label or metadata, is held only when asked for (``--subject-details``)."""
+
+
+def states_subject_details(document) -> bool:
+    """Whether a study or experiment *document*, as plain data, states more of a subject than :data:`PUBLISHABLE`, or the ``diagnosis`` of a cohort, in each spelling a dataset takes them in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``)."""
+
+    def entries(held) -> list[dict]:
+        if isinstance(held, list):
+            records = [entry for entry in held if isinstance(entry, dict)]
+            members = [member for record in records for member in (record.values() if len(record) == 1 else [record])]
+        else:
+            members = held.values() if isinstance(held, dict) else ()
+        return [member for member in members if isinstance(member, dict)]
+
+    return any(
+        any(entry.keys() - {"subject_id", *PUBLISHABLE} for entry in entries(node.get("subjects")))
+        or any(entry.get("diagnosis") for entry in entries(node.get("cohorts")))
+        for _, node in mappings(document)
+    )
+
+
+def without_diagnosis(cohort):
+    """The ``Cohort`` record *cohort*, or, where it states a ``diagnosis``, a copy without that and without its label and description, which name the condition in words."""
+    return cohort.model_copy(update=dict.fromkeys(("diagnosis", "label", "description"))) if cohort.diagnosis else cohort
+
+
+def undescribed(dataset):
+    """A copy of the ``Dataset`` record *dataset* with what a run can compute from and nothing else it states of its subjects: each by its identifier, its networks and recordings and those of its sessions, and each cohort :func:`without_diagnosis`, and neither where they are described nor their species or age category."""
+    from tvbo.datamodel import Session, Subject
+
+    def computed_from(subject_id: str, entry) -> Subject:
+        sessions = {
+            str(key): Session(
+                session_id=str(key), **{s: _slot(session, s) for s in ("network", "empirical_data", "condition")}
+            )
+            for key, session in keyed_items(_slot(entry, "sessions"), "sessions")
+        }
+        return Subject(subject_id=subject_id, network=_slot(entry, "network"), sessions=sessions)
+
+    return dataset.model_copy(
+        update={
+            **dict.fromkeys(("repository", "species", "age_category")),
+            "subjects": {sid: computed_from(sid, entry) for sid, entry in subject_entries(dataset.subjects).items()},
+            "cohorts": {
+                str(cohort.cohort_id): without_diagnosis(cohort).model_copy(update={"iri": None})
+                for _, cohort in keyed_items(dataset.cohorts, "cohorts")
+            },
+        }
+    )
 
 
 def sidecar_companions(sidecar: Path) -> list[Path]:

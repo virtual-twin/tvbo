@@ -15,14 +15,13 @@ import yaml
 import tvbo
 from tests.test_cohort_references import LABELS, MEMBERS, _member, _network_spec, _raw, _study_file, _write_subject
 from tests.test_openminds import OM, _cli, _needs_runs, _nodes, _paths, _round_trips
-from tvbo.cli import workflow as kit
 from tvbo.datamodel import AgeCategory, DataRef, Dataset, SexEnum
 
 REPOSITORY = "https://example.org/repository"
 RECORD = "https://example.org/subject-02"
 PARKINSON = "sct:49049000"
 SUBJECTS = {
-    "01": {"sex": "female", "age": 61.0, "diagnosis": [PARKINSON, "http://purl.obolibrary.org/obo/DOID_14330"]},
+    "01": {"sex": "female", "age": 83.25, "diagnosis": [PARKINSON, "http://purl.obolibrary.org/obo/DOID_14330"]},
     "02": {"iri": RECORD},
     "03": {"sex": "other", "age_category": "late_adult", "sessions": {"pre": {}, "post": {}}},
 }
@@ -79,8 +78,8 @@ def ran(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="module")
 def graph(ran) -> dict:
-    """The study's graph, written beside it."""
-    return tvbo.SimulationStudy.from_file(str(ran)).to_openminds(ran.parent / "Toy.jsonld")
+    """The study's graph with the details of its subjects, written beside it."""
+    return tvbo.SimulationStudy.from_file(str(ran)).to_openminds(ran.parent / "Toy.jsonld", subject_details=True)
 
 
 @pytest.fixture
@@ -138,7 +137,7 @@ def test_a_subject_is_described_as_its_entry_states_it(graph):
     assert "biologicalSex" not in third
     (state,) = (_by_id(graph, ref) for ref in first["studiedState"])
     assert state["ageCategory"] == _term("ageCategory/adult")
-    assert state["age"]["age"]["value"] == 61.0 and state["age"]["reference"] == _term("ageReference/birth")
+    assert state["age"]["age"]["value"] == 83.25 and state["age"]["reference"] == _term("ageReference/birth")
     coded, known = state["pathology"]
     assert known == _term("disease/parkinsonsDisease")
     assert _by_id(graph, coded)["name"] == PARKINSON
@@ -176,7 +175,7 @@ def test_a_cohort_is_a_group_of_its_members_and_names_none_of_them(graph):
 
 def test_the_graph_goes_back_to_the_study_and_its_experiment(ran, graph):
     study = tvbo.SimulationStudy.from_file(str(ran))
-    _round_trips(study, ran.parent / "Toy.jsonld")
+    _round_trips(study, ran.parent / "Toy.jsonld", subject_details=True)
     study.get_experiment(1).to_openminds(ran.parent / "exp-1.jsonld")
     _round_trips(study.get_experiment(1), ran.parent / "exp-1.jsonld")
 
@@ -187,7 +186,7 @@ def test_a_dataset_that_does_not_state_what_openminds_requires_is_named_in_a_war
     spec = edited(lambda dataset: dataset.pop(missing))
     with caplog.at_level(logging.WARNING, logger="tvbo.adapters.openminds"):
         graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
-    (message,) = [record.getMessage() for record in caplog.records]
+    (message,) = [text for record in caplog.records if "states no" in (text := record.getMessage())]
     assert "dataset 'toy_sc'" in message and f"`{missing}`" in message and "sub-" not in message
     assert set(_bundles(graph)) == told and not _nodes(graph, "SubjectGroup")
     (first,) = (node for node in _nodes(graph, "Simulation") if "sub-01" in node["@id"])
@@ -206,7 +205,7 @@ def test_results_without_the_data_still_say_whose_they_are(edited, caplog):
 
 def test_a_cohort_with_an_openminds_record_is_referred_to(edited):
     spec = edited(lambda dataset: dataset["cohorts"][0].update(iri="https://example.org/group"))
-    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld", subject_details=True)
     assert [node["internalIdentifier"] for node in _nodes(graph, "SubjectGroup")] == ["pair"]
     assert all(subject["isPartOf"] == [{"@id": "https://example.org/group"}] for subject in _nodes(graph, "Subject"))
 
@@ -230,26 +229,6 @@ def test_every_age_category_and_sex_names_its_openminds_term():
         mapped = schema["SexEnum"]["permissible_values"][value.value].get("exact_mappings")
         term = _sex(Dataset(dataset_id="d", subjects={"01": {"sex": value}}).subjects["01"])
         assert (term and [term.id]) == (mapped and [f"{OM}instances/{mapped[0][4:]}"])
-
-
-def test_a_kit_keeps_what_the_study_states_of_its_subjects(ran):
-    """The dataset a kit makes for an experiment without one, and the cohorts it carries, state what the study's do."""
-    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
-    dataset = kit._kit_dataset(experiment)
-    assert (dataset.dataset_id, dataset.repository, dataset.age_category) == ("toy_sc", REPOSITORY, "adult")
-    (cohort,) = experiment.bundled_cohorts()
-    assert cohort.diagnosis == [PARKINSON]
-
-
-@pytest.mark.parametrize("own", [{}, {"species": "mus musculus"}, {"iri": RECORD}])
-def test_a_kit_that_drops_what_a_subject_states_of_its_own_names_no_repository(ran, tmp_path, own):
-    """A subject's entry does not move into the kit, so its graph would call a mouse human or describe a subject that has a record again."""
-    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
-    experiment._study_datasets[0].subjects = Dataset(
-        dataset_id="d", subjects={"01": own, "02": {}, "03": {"age_category": "adult"}}
-    ).subjects
-    frozen = yaml.safe_load(kit._freeze_spec_yaml(experiment, tmp_path, dataset_bids_root="../data"))["dataset"]
-    assert frozen.get("repository") == (None if own else REPOSITORY)
 
 
 def test_a_run_reads_the_cohort_a_network_it_names_reads(tmp_path):
@@ -279,7 +258,7 @@ def test_datasets_of_one_name_in_two_studies_are_not_mixed_up(tmp_path):
         return _Read(dataset, dataset.cohorts["all"], None, tmp_path / folder, "01")
 
     reads = [read("a", "female", ["01"]), read("b", "male", ["01", "02"])]
-    participants = _Participants(reads)
+    participants = _Participants(reads, subject_details=True)
     assert [participants.subject(each).biological_sex.name for each in reads] == ["female", "male"]
     assert [participants.group(each).number_of_subjects for each in reads] == [1, 2]
     assert participants.bundle(reads[0]) is not participants.bundle(reads[1])
@@ -318,22 +297,99 @@ def test_the_species_a_participants_table_states_is_that_of_its_subjects(tmp_pat
     assert {name: getattr(entry, "species", None) for name, entry in listed.items()} == {"01": "mus musculus", "02": None}
 
 
-@pytest.mark.parametrize("species, stated", [("homo sapiens", REPOSITORY), ("mus musculus", None)])
-def test_a_kit_of_cohorts_of_two_datasets_states_only_what_holds_for_both(ran, tmp_path, species, stated):
-    """One frozen dataset holds the cohorts of both, so it names no repository or species that is true of one alone."""
-    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
-    first = experiment._study_datasets[0]
-    other = Dataset(
-        dataset_id="other",
-        bids_root=first.bids_root,
-        repository=REPOSITORY,
-        species=species,
-        age_category="adult",
-        cohorts=[{"cohort_id": "others", "members": ["02"]}],
+DETAILS = (
+    "female",
+    "biologicalSex",
+    "83.25",
+    "specimenAge",
+    "SpecimenAge",
+    "49049000",
+    "parkinson",
+    "DOID_14330",
+    "Disease",
+    "pathology",
+)
+"""Every spelling of the sex, age and diagnosis the study states, and of the openMINDS terms for them."""
+
+
+def _says_none_of(text: str, details=DETAILS) -> None:
+    assert not [detail for detail in details if detail.casefold() in text.casefold()]
+
+
+def test_a_graph_says_nothing_of_a_persons_sex_age_or_diagnosis_unless_asked(ran, caplog):
+    """The written graph is read as text, the study document it is configured by included, and still goes back to the study and its experiment."""
+    study = tvbo.SimulationStudy.from_file(str(ran))
+    path = ran.parent / "Default.jsonld"
+    with caplog.at_level(logging.DEBUG, logger="tvbo"):
+        graph = study.to_openminds(path)
+    _says_none_of(path.read_text(encoding="utf-8") + caplog.text, [*DETAILS, "Patients"])
+    assert f"names {ran.name} by its checksum and does not quote it" in caplog.text
+    _round_trips(study, path)
+    assert {node["internalIdentifier"] for node in _nodes(graph, "Subject")} == {"01", "03"}
+    assert not any("isPartOf" in node for node in _nodes(graph, "Subject")), (
+        "the cohort they were read from states a diagnosis"
     )
-    first.species, first.subjects = "homo sapiens", {}
-    experiment._study_datasets = [first, other]
-    experiment.network.edges[0].used.cohort = "others"
-    frozen = yaml.safe_load(kit._freeze_spec_yaml(experiment, tmp_path, dataset_bids_root="../data"))["dataset"]
-    assert set(frozen["cohorts"]) == {"four", "others"}
-    assert frozen.get("repository") == stated and frozen.get("species") == (stated and species)
+    study.get_experiment(1).to_openminds(ran.parent / "Default-1.jsonld")
+    _says_none_of((ran.parent / "Default-1.jsonld").read_text(encoding="utf-8"))
+    _round_trips(study.get_experiment(1), ran.parent / "Default-1.jsonld")
+
+
+def test_a_graph_of_a_document_changed_since_is_refused_where_it_holds_a_checksum_only(edited):
+    spec = edited(lambda dataset: None)
+    tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    spec.write_text(spec.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="has changed since"):
+        tvbo.SimulationStudy.from_openminds(spec.parent / "Toy.jsonld")
+
+
+@pytest.mark.parametrize("stated", [{"sex": "female"}, {"group": "patient"}, {"metadata": "UPDRS 31"}, {"label": "Ada"}])
+def test_a_document_that_states_details_of_a_person_is_told_apart(stated):
+    from tvbo.data.cohort import states_subject_details
+
+    def told(entry):
+        spellings = ({"01": entry}, [{"01": entry}], [{"subject_id": "01", **(entry or {})}])
+        return {
+            states_subject_details({"studies": [{"datasets": [{"dataset_id": "toy", "subjects": subjects}]}]})
+            for subjects in spellings
+        }
+
+    assert told(stated) == {True}
+    assert told({"species": "mus musculus", "sessions": {"pre": {}}}) == told(None) == {False}
+    assert states_subject_details({"cohorts": {"all": {"members": ["01"], "diagnosis": [PARKINSON]}}})
+    assert not states_subject_details({"cohorts": [{"cohort_id": "low", "rule": {"measure": "score", "group": 1}}]})
+
+
+def test_the_command_line_leaves_the_details_out_unless_asked(ran):
+    _cli("export", "openminds", ran, "-o", ran.parent / "cli.jsonld")
+    _says_none_of((ran.parent / "cli.jsonld").read_text(encoding="utf-8"))
+    _cli("export", "openminds", ran, "-o", ran.parent / "cli.jsonld", "--subject-details")
+    assert "83.25" in (ran.parent / "cli.jsonld").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("age_category", ["adult", None])
+def test_details_a_subjects_file_states_are_left_out_unless_asked(edited, caplog, age_category):
+    """A file beside the study states them, with an age category of each person, which is left out too: of no subject and no cohort does the graph, or a message, say any of it."""
+
+    def keep_in_a_file(dataset):
+        person = {"sex": "female", "age": 83.25, "diagnosis": [PARKINSON], "age_category": "late_adult"}
+        listed = {"01": {**person, "species": "mus musculus"}, "02": {"iri": RECORD, **person}, "03": person}
+        people.append(yaml.safe_dump(listed))
+        dataset.pop("subjects")
+        dataset["cohorts"][0].pop("diagnosis")
+        dataset.update(subjects_file="people.yaml", age_category=age_category)
+
+    people: list[str] = []
+    spec = edited(keep_in_a_file)
+    (spec.parent / "people.yaml").write_text(people[0], encoding="utf-8")
+    study, path = tvbo.SimulationStudy.from_file(str(spec)), spec.parent / "Toy.jsonld"
+    with caplog.at_level(logging.DEBUG, logger="tvbo"):
+        graph = study.to_openminds(path)
+    _says_none_of(path.read_text(encoding="utf-8") + caplog.text, [*DETAILS, "lateAdult", "late_adult", RECORD])
+    species = {node["internalIdentifier"]: node["species"] for node in _nodes(graph, "Subject")}
+    human = _term("species/homoSapiens")
+    described = {"01": _term("species/musMusculus"), "02": human, "03": human}
+    assert species == (described if age_category else {})
+    assert ("states no `age_category`" in caplog.text) == (age_category is None)
+    asked = study.to_openminds(path, subject_details=True)
+    assert _bundles(asked)["sub-02"]["groupedBy"] == [{"@id": RECORD}]
+    assert {node["biologicalSex"]["@id"] for node in _nodes(asked, "Subject")} == {_term("biologicalSex/female")["@id"]}

@@ -46,6 +46,13 @@ BundleSelectOpt = Annotated[
         help="Add a BIDS entity to pick the file the kit carries when a subject directory holds several matching the observation's query (not needed when the query already names one file). Repeatable.",
     ),
 ]
+SubjectDetailsOpt = Annotated[
+    bool,
+    typer.Option(
+        "--subject-details",
+        help="Let the kit carry all that is stated of the subjects in an experiment's own `dataset` and of the cohorts it reads, such as sex, age and diagnosis. By default it carries only what its runs compute from.",
+    ),
+]
 
 
 _TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "workflow"
@@ -340,7 +347,12 @@ def _stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> 
 
 
 def _freeze_spec_yaml(
-    experiment, spec_dir: Path, *, workflow_spec: dict | None = None, dataset_bids_root: str | None = None
+    experiment,
+    spec_dir: Path,
+    *,
+    workflow_spec: dict | None = None,
+    dataset_bids_root: str | None = None,
+    subject_details: bool = False,
 ) -> str:
     """Render the experiment as a self-contained YAML spec next to *spec_dir*.
 
@@ -350,11 +362,14 @@ def _freeze_spec_yaml(
 
     *workflow_spec* is the effective merged workflow config (study < experiment < ``--set``). When given, the frozen spec's ``workflow`` block is rewritten to it, so the spec records exactly what ran and re-emits identically without the flags.
 
-    *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`_bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`_kit_dataset_id`). Where its repository, species or age category would not be true of every member moved into it, the frozen dataset states none of these (:func:`_holds_for_all`), so an openMINDS graph of the kit's runs names no subjects rather than wrong ones.
+    *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`_bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`_kit_dataset_id`).
 
     A list the study keeps out of its recipe stays out of the frozen one. Subjects read from ``dataset.subjects_file``, whether or not the kit bundles the dataset's files, and the members of a bundled cohort read from ``members_file`` or admitted by a ``rule`` are written to files beside the frozen spec (:func:`_write_listing`) and the frozen dataset names those files, so the kit carries each list as data and its specification states no identifier the study's does not.
+
+    A kit is copied to other machines, so of its dataset and subjects it carries what its runs compute from and not what the study states about them (:func:`tvbo.data.cohort.undescribed`), unless *subject_details* asks for that too.
     """
-    from tvbo.data.cohort import dataset_subjects, find_cohort, lists_from_file
+    from tvbo.data.cohort import dataset_subjects, find_cohort, lists_from_file, subject_entries, undescribed
+    from tvbo.datamodel import Dataset
     from tvbo.utils import keyed_items
 
     net = getattr(experiment, "network", None)
@@ -363,17 +378,18 @@ def _freeze_spec_yaml(
     own_ds = getattr(experiment, "dataset", None)
     ds = own_ds
     if own_ds is None and dataset_bids_root is not None:
-        ds = _kit_dataset(experiment)
+        ds = Dataset(dataset_id=_kit_dataset_id(experiment))
     subjects_file = getattr(ds, "subjects_file", None) if ds is not None else None
     rebundle = dataset_bids_root is not None and ds is not None
     # Read while the dataset still names its own root and files, and before anything below needs restoring.
     bundled = experiment.bundled_cohorts() if rebundle and hasattr(experiment, "bundled_cohorts") else []
-    holds_for_all = not bundled or _holds_for_all(experiment, ds)
     fan_out = [str(s) for s in experiment.dataset_subject_ids()] if rebundle else []
-    listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if rebundle or subjects_file else {}
-    in_files = {
-        str(c.cohort_id) for c in bundled if lists_from_file(find_cohort(experiment._reference_datasets(), c.cohort_id)[1])
-    }
+    lists = rebundle or subjects_file
+    listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if lists else {}
+    declaring = {str(c.cohort_id): find_cohort(experiment._reference_datasets(), c.cohort_id) for c in bundled}
+    in_files = {cohort_id for cohort_id, (_, cohort) in declaring.items() if lists_from_file(cohort)}
+    # A dataset that takes in the cohorts of another names no repository, which would then be stated of the other's files.
+    elsewhere = any(str(dataset.dataset_id) != str(ds.dataset_id) for dataset, _ in declaring.values())
     restore: list[tuple[object, str, object]] = []
     written: dict = {}
     subjects = listed
@@ -381,12 +397,8 @@ def _freeze_spec_yaml(
         if rebundle:
             if own_ds is None:
                 _rewrite(restore, experiment, "dataset", ds)
-            if not holds_for_all:
-                for slot in _STATED_OF_ALL:
-                    _rewrite(restore, ds, slot, None)
             _rewrite(restore, ds, "bids_root", dataset_bids_root)
             subjects = _fan_out_subjects(listed, fan_out)
-            _rewrite(restore, ds, "subjects", subjects)
             for cohort in bundled:
                 if str(cohort.cohort_id) in in_files:
                     cohort.members_file = _write_listing(
@@ -397,8 +409,15 @@ def _freeze_spec_yaml(
                 ids = {str(c.cohort_id) for c in bundled}
                 kept = [c for _, c in keyed_items(ds.cohorts, "cohorts") if str(c.cohort_id) not in ids]
                 _rewrite(restore, ds, "cohorts", {str(c.cohort_id): c for c in kept + bundled})
+        if lists:
+            _rewrite(restore, ds, "subjects", subjects)
+        if elsewhere:
+            _rewrite(restore, ds, "repository", None)
+        if ds is not None and not subject_details:
+            ds = undescribed(ds)
+            _rewrite(restore, experiment, "dataset", ds)
         if subjects_file:
-            entries = [{"subject_id": sid, **_to_plain(entry)} for sid, entry in subjects.items()]
+            entries = [{"subject_id": sid, **_to_plain(entry)} for sid, entry in subject_entries(ds.subjects).items()]
             _rewrite(restore, ds, "subjects", {})
             _rewrite(restore, ds, "subjects_file", _write_listing(spec_dir, "dataset", ds.dataset_id, entries, written))
         if workflow_spec:
@@ -423,52 +442,43 @@ def _freeze_spec_yaml(
             setattr(obj, slot, original)
 
 
+def _undescribed_sidecar(sidecar: Path, folder: Path) -> Path:
+    """The *sidecar* of an experiment's result as a kit carries it: itself, or, where the dataset of the experiment it records says more of its subjects than a run computes from (:func:`tvbo.data.cohort.undescribed`), a copy in *folder* without that."""
+    import yaml
+
+    from tvbo.data.cohort import undescribed
+    from tvbo.datamodel import Dataset
+    from tvbo.utils import to_dict
+    from tvbo.utils.yaml_loader import read_recorded
+
+    record = read_recorded(sidecar)
+    declared = record.get("dataset") if isinstance(record, dict) else None
+    if not isinstance(declared, dict):
+        return sidecar
+    recorded = Dataset(**declared)
+    carried = to_dict(undescribed(recorded))
+    if carried == to_dict(recorded):
+        return sidecar
+    copy = folder / sidecar.name
+    copy.write_text(yaml.safe_dump({**record, "dataset": carried}, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return copy
+
+
 def _rewrite(restore: list[tuple[object, str, object]], obj, slot: str, value) -> None:
     """Set *slot* of *obj* to *value* for a freeze, appending what it held to *restore*, which the freeze sets back in reverse order when it ends."""
     restore.append((obj, slot, getattr(obj, slot, None)))
     setattr(obj, slot, value)
 
 
-_STATED_OF_ALL = ("repository", "species", "age_category")
-"""The ``Dataset`` slots that hold of all its files or of every subject that states none of its own."""
-
-
-def _declaring_datasets(experiment) -> list:
-    """The dataset that declares each cohort *experiment* reads, in the order it reads them."""
-    from tvbo.data.cohort import find_cohort
-
-    cohorts = getattr(experiment, "referenced_cohorts", list)()
-    return [find_cohort(experiment._reference_datasets(), cohort)[0] for cohort in cohorts]
-
-
-def _kit_dataset(experiment):
-    """The dataset a kit gives *experiment* where it has none of its own: that of the first cohort it reads, by its identifier and by what it states of all its subjects and files (:data:`_STATED_OF_ALL`), without the lists it holds."""
-    from tvbo.datamodel import Dataset
-
-    declaring = _declaring_datasets(experiment)[0]
-    return Dataset(dataset_id=declaring.dataset_id, **{slot: getattr(declaring, slot) for slot in _STATED_OF_ALL})
-
-
-def _holds_for_all(experiment, dataset) -> bool:
-    """Whether what *dataset*, the one a kit gives *experiment*, states of all its subjects and files (:data:`_STATED_OF_ALL`) is true of every member the kit moves into it: the dataset each comes from states the same, and none of its subjects states another ``species`` or ``age_category`` or an ``iri``, since their entries do not move with them."""
-    from tvbo.data.cohort import dataset_subjects
-
-    own = getattr(experiment, "dataset", None)
-    source_dir = experiment._reference_context()["source_dir"]
-    moved = [d for d in _declaring_datasets(experiment) if own is None or str(d.dataset_id) != str(own.dataset_id)]
-    return all(getattr(source, slot) == getattr(dataset, slot) for source in moved for slot in _STATED_OF_ALL) and not any(
-        getattr(entry, slot, None) not in (None, getattr(dataset, slot, None))
-        for source in moved
-        for entry in dataset_subjects(source, source_dir).values()
-        for slot in ("species", "age_category", "iri")
-    )
-
-
 def _kit_dataset_id(experiment) -> str:
     """The identifier a kit files *experiment*'s bundle under, ``data/<id>/``: its own dataset's, else that of the dataset declaring the first cohort it reads, since an experiment may read a cohort of its study's datasets and have none of its own."""
-    own = getattr(experiment, "dataset", None)
-    dataset = own if getattr(own, "dataset_id", None) else next(iter(_declaring_datasets(experiment)), None)
-    return "dataset" if dataset is None else str(dataset.dataset_id)
+    from tvbo.data.cohort import find_cohort
+
+    own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)
+    cohorts = [] if own else getattr(experiment, "referenced_cohorts", list)()
+    if cohorts:
+        own = find_cohort(experiment._reference_datasets(), cohorts[0])[0].dataset_id
+    return str(own or "dataset")
 
 
 def _file_safe(name) -> str:
@@ -988,13 +998,16 @@ def _stage_reference_containers(
     written: set[Path] | None = None,
     made=(),
     placed: list | None = None,
+    subject_details: bool = False,
 ) -> list[str]:
     """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged, and add the files it placed there to *placed*, which a rule takes as inputs so that a re-emission refreshing one reruns it.
 
     *written* is the emission's record of the files it has placed (:func:`_copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules or stages as the container of a conversion it ran when it was built (:func:`_kit_analyses`), which are not staged here.
 
-    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.data.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
+    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.data.dataref.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions, its sidecar without what the study states about its subjects (:func:`_undescribed_sidecar`) unless *subject_details* asks for it. A missing one is fatal, as an unresolvable bundle is.
     """
+    import tempfile
+
     from tvbo.data.dataref import (
         AmbiguousContainerError,
         analysis_container_path,
@@ -1020,6 +1033,7 @@ def _stage_reference_containers(
             f"experiment {exp_id!r} reads {', '.join([*names, *(f'experiment {s}' for s in sources)])}, and it was not loaded from a study, so their containers cannot be found."
         )
     files: list[tuple[Path, Path]] = []
+    sidecars: set[Path] = set()
     for name in names:
         try:
             container = locate_analysis_container(source_root, name)
@@ -1045,9 +1059,17 @@ def _stage_reference_containers(
         for container in containers:
             stem = container.name.rsplit("_result", 1)[0] if "_result" in container.name else container.stem
             files += [(f, results_dir / f.name) for f in sorted(container.parent.glob(f"{stem}_*"))]
+            sidecars.add(sidecar_path(container))
     results_dir.mkdir(parents=True, exist_ok=True)
     written = set() if written is None else written
-    copied = [_copy_into_bundle(src, dst, written) for src, dst in files]
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def carried(src: Path, dst: Path) -> Path:
+            """*src* as the kit carries it; the study's own file where the kit writes into the study's results."""
+            in_study = dst.exists() and dst.samefile(src)
+            return src if subject_details or in_study or src not in sidecars else _undescribed_sidecar(src, Path(tmp))
+
+        copied = [_copy_into_bundle(carried(src, dst), dst, written) for src, dst in files]
     n_files, n_bytes, n_refreshed = (sum(c[i] for c in copied) for i in range(3))
     staged = [*names, *(f"exp-{s}" for s in sources)]
     _common.info(
@@ -1063,7 +1085,9 @@ def _read_from_the_study(plan) -> None:
     plan.reference_root = str(_study_run.results_root(plan.source_spec, None))
 
 
-def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
+def _emit_slurm_kit(
+    *, plan, experiment, out_dir: Path, bundle_select: dict | None = None, subject_details: bool = False
+) -> Path:
     """Write a self-contained Slurm reproducibility kit under *out_dir*.
 
     Layout::
@@ -1110,7 +1134,13 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
     bundled_code = False
     try:
         bundled_code = _freeze_experiment_spec(
-            experiment, spec_path, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root, written=written
+            experiment,
+            spec_path,
+            out_dir,
+            workflow_spec=plan.workflow_spec,
+            bundle_root=bundle_root,
+            written=written,
+            subject_details=subject_details,
         )
         spec_relpath = str(spec_path.relative_to(out_dir))
     except typer.Exit:
@@ -1121,7 +1151,9 @@ def _emit_slurm_kit(*, plan, experiment, out_dir: Path, bundle_select: dict | No
                 f"experiment {plan.experiment_key!r}: its spec did not freeze ({exc}), and a parameter of it reads a network that only the frozen spec carries, so the authoring spec the kit would run in its place fails on every node."
             )
         _common.info(f"(could not snapshot YAML spec: {exc}, so the kit runs the authoring spec and freezes no script)")
-    _stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
+    _stage_reference_containers(
+        experiment, out_dir / plan.out_dir, plan.depends_on, written=written, subject_details=subject_details
+    )
 
     script_relpath = (
         _freeze_backend_script(
@@ -1285,13 +1317,26 @@ def _unsplittable(experiment) -> str | None:
 
 
 def _freeze_experiment_spec(
-    experiment, spec_path: Path, out_dir: Path, *, workflow_spec: dict, bundle_root: str | None, written: set[Path]
+    experiment,
+    spec_path: Path,
+    out_dir: Path,
+    *,
+    workflow_spec: dict,
+    bundle_root: str | None,
+    written: set[Path],
+    subject_details: bool = False,
 ) -> bool:
     """Freeze *experiment* to *spec_path*, copy the custom modules it names into the kit's ``code/`` and the files its parameters read through a relative ``source`` into its ``constants/``; True when any module was copied.
 
     Its connectome and every network its observations and parameters read are saved beside *spec_path* (see :func:`_freeze_spec_yaml`), which also records *workflow_spec* as the effective ``workflow`` block and *bundle_root* — the relative root of a dataset already bundled there — as ``dataset.bids_root``. The sourced files are staged by :func:`_stage_sourced_parameters`, with *written* the emission's record of the files it has placed.
     """
-    yaml_text = _freeze_spec_yaml(experiment, spec_path.parent, workflow_spec=workflow_spec, dataset_bids_root=bundle_root)
+    yaml_text = _freeze_spec_yaml(
+        experiment,
+        spec_path.parent,
+        workflow_spec=workflow_spec,
+        dataset_bids_root=bundle_root,
+        subject_details=subject_details,
+    )
     spec_path.write_text(yaml_text, encoding="utf-8")
     _stage_sourced_parameters(experiment, out_dir, written)
     return _bundle_callable_modules(yaml_text, out_dir)
@@ -1639,6 +1684,7 @@ def _study_kit(
     stdout: bool = False,
     bundle_select: dict | None = None,
     code_source: str = "spec",
+    subject_details: bool = False,
 ) -> _StudyKit:
     """The study kit of *spec* for *engine*, every file the engines share written: each experiment fanned (and, per experiment, over every subject / sweep cell) into jobs of its own, and, in kit mode, each analysis it can run (:func:`_kit_analyses`) as a rule of its own from the frozen :data:`STUDY_SPEC`, after the rules whose containers it reads and before the experiments and figures that read it, with the container of each ``table:`` conversion the kit reads staged, converted when the kit is built (:func:`_stage_table_conversions`). In kit mode each experiment is frozen BOTH as a self-contained ``spec/<key>/experiment.yaml`` (re-rendered at run time) AND as ``scripts/<key>.<ext>``, the code that spec renders, pre-rendered (run as-is, no codegen). Each rule picks between them at run time from ``$TVBO_CODE_SOURCE`` (default *code_source*, ``'spec'``), so ONE kit runs either way; with *stdout* nothing is written and the rules run ``tvbo run <source-spec> --experiment <id>``.
 
@@ -1700,6 +1746,7 @@ def _study_kit(
                     workflow_spec=plan.workflow_spec,
                     bundle_root=bundle_root,
                     written=written,
+                    subject_details=subject_details,
                 )
                 or bundled_code
             )
@@ -1828,7 +1875,14 @@ def _study_kit(
         for ep, exp, plan in zip(exp_plans, experiments, plans, strict=True):
             staged: list[Path] = []
             _stage_reference_containers(
-                exp, out_dir / plan.out_dir, plan.depends_on, in_kit=_key_of, written=written, made=made, placed=staged
+                exp,
+                out_dir / plan.out_dir,
+                plan.depends_on,
+                in_kit=_key_of,
+                written=written,
+                made=made,
+                placed=staged,
+                subject_details=subject_details,
             )
             ep["inputs"] = sorted({*ep["inputs"], *(str(f.relative_to(out_dir)) for f in staged)})
     if kit_analyses:
@@ -2298,6 +2352,7 @@ def _emit(
     pack: bool = False,
     bundle_select: dict | None = None,
     code_source: str = "spec",
+    subject_details: bool = False,
 ) -> None:
     if engine in ("snakemake", "nextflow"):
         emit_study = _emit_snakemake_study if engine == "snakemake" else _emit_nextflow_study
@@ -2310,6 +2365,7 @@ def _emit(
             stdout=stdout,
             bundle_select=bundle_select,
             code_source=code_source,
+            subject_details=subject_details,
         )
         if out_dir is None:
             return None
@@ -2326,7 +2382,7 @@ def _emit(
         # A standalone experiment has study_key == experiment_key (same fallback), so collapse the redundant level: <kits>/<experiment>/<engine> not …/x/x/….
         parts = [plan.experiment_key] if plan.study_key == plan.experiment_key else [plan.study_key, plan.experiment_key]
         out_dir = _kits_root(plan.source_spec).joinpath(*parts, engine)
-    _emit_slurm_kit(plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select)
+    _emit_slurm_kit(plan=plan, experiment=exp, out_dir=out_dir, bundle_select=bundle_select, subject_details=subject_details)
     return _finalize_kit(out_dir, pack=pack, source=_study_run.spec_file(plan.source_spec))
 
 
@@ -2521,6 +2577,7 @@ def slurm(
     stdout: StdoutOpt = False,
     pack: PackOpt = False,
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained sbatch kit (`run.sbatch` + scripts + frozen spec)."""
     _emit(
@@ -2533,6 +2590,7 @@ def slurm(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
     )
 
 
@@ -2588,6 +2646,7 @@ def snakemake(
     ),
     code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained Snakemake kit (`Snakefile` + scripts + frozen spec)."""
     # Run-modifier flags are sugar for the equivalent `--set` overrides (threaded into the rule at emit): keep the kit the single source of truth, no separate config.
@@ -2607,6 +2666,7 @@ def snakemake(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
         code_source=code_source,
     )
 
@@ -2622,6 +2682,7 @@ def nextflow(
     pack: PackOpt = False,
     code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained Nextflow kit (`main.nf` + scripts + frozen spec)."""
     _emit(
@@ -2634,6 +2695,7 @@ def nextflow(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
         code_source=code_source,
     )
 

@@ -11,6 +11,7 @@ import typer
 
 from tvbo.classes.experiment import SimulationExperiment as _SE
 from tvbo.cli import workflow as _wf
+from tvbo.datamodel import Dataset
 
 
 def _write_subject(root: Path, subject: str, atlas: str) -> Path:
@@ -62,7 +63,7 @@ def _stub(dataset, observations, source_file=None):
 def _fc_experiment(bids_root, *, subjects=None, source_file=None):
     query = SimpleNamespace(atlas="HCPMMP1", desc="FCavg", suffix="relmat")
     obs = SimpleNamespace(source=["dataset.subject.fc"], query=query)
-    dataset = SimpleNamespace(bids_root=str(bids_root), subjects=subjects)
+    dataset = Dataset(dataset_id="dataset", bids_root=str(bids_root), subjects=subjects or {})
     return _stub(dataset, {"empirical_fc": obs}, source_file=source_file)
 
 
@@ -217,7 +218,7 @@ def test_a_file_an_earlier_emission_left_is_refreshed(cohort: Path, tmp_path: Pa
 def test_a_freeze_that_fails_leaves_the_experiments_dataset_as_it_was(cohort: Path, tmp_path: Path, monkeypatch):
     """The freeze points the dataset at the kit's tree and narrows its subjects while it renders; a failure on the way must not leave that in the experiment the caller still holds."""
     experiment = _fc_experiment(cohort, subjects=["100206", "100307"])
-    listed = experiment.dataset.subjects
+    dataset, declared = experiment.dataset, experiment.dataset.model_dump()
 
     def refuse(_spec):
         raise RuntimeError("no such workflow slot")
@@ -225,8 +226,7 @@ def test_a_freeze_that_fails_leaves_the_experiments_dataset_as_it_was(cohort: Pa
     monkeypatch.setattr(_wf._wf, "workflow_config_from_spec", refuse)
     with pytest.raises(RuntimeError, match="no such workflow slot"):
         _wf._freeze_spec_yaml(experiment, tmp_path / "spec", workflow_spec={"chunk": 2}, dataset_bids_root="../data/dataset")
-    assert experiment.dataset.bids_root == str(cohort)
-    assert experiment.dataset.subjects is listed
+    assert experiment.dataset is dataset and dataset.model_dump() == declared
 
 
 def test_the_frozen_dataset_lists_exactly_the_fan_out():
