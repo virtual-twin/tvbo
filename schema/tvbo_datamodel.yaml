@@ -1,12 +1,12 @@
 ---
 id: https://w3id.org/tvbo
 name: tvb-datamodel
-version: "0.11.2"
+version: "0.11.3"
 description: Metadata schema for simulation studies using The Virtual Brain neuroinformatics platform or other dynamic network models of large-scale brain activity.
 title: The Virtual Brain Ontology
 license: https://creativecommons.org/licenses/by/4.0/
 created_on: '2024-01-01T00:00:00Z'
-last_updated_on: '2026-12-26T00:00:00Z'
+last_updated_on: '2026-12-27T00:00:00Z'
 prefixes:
     tvbo: https://w3id.org/tvbo/
     rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
@@ -751,6 +751,9 @@ enums:
             independent:
                 description: >-
                     Points are order-independent and may be evaluated in parallel (see parallel_mode). Default. Independent of each OTHER, which is not the same as each cold-starting: where the experiment declares a transient, the settle is integrated once and every point opens from the state it reached, so what is shared between points is a settled state rather than a running trajectory. That is sound while the swept parameter does not change the approach, and unsound wherever the sweep crosses a bifurcation, since a point then inherits an attractor it would not have reached on its own. The emitter integrates one settle, not one per point, so the name promises independence between points, not a cold start at each.
+            redrawn:
+                description: >-
+                    Points are as independent as under `independent`, and each opens from an initial state of its own, drawn anew from every state variable's `distribution`, where `independent` opens all of them from the run's one draw. The draws follow the run's seed (a distribution's own `seed` before it) and the point's number in the sweep, so a run repeats them, and a sweep cut into shards gives the draws of the whole. For a study that started every simulation from a fresh random state.
             from_previous:
                 description: >-
                     Each point is seeded from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically. Forces sequential, order-dependent execution (emitted as a scan, not a vmap). Used to reach a working point by slowly ramping a parameter (e.g. global coupling) and, with sweep_direction, to expose hysteresis / multistability. The sweep-granularity form of InitialStateMethod.from_working_point, which ramps a parameter to one working point.
@@ -3656,7 +3659,7 @@ classes:
                 range: SweepSeeding
                 ifabsent: string(independent)
                 description: >-
-                    How each sweep point's initial state is obtained. 'independent' (default) cold-starts every point from the model's initial values, so points are order-independent and may run in parallel (see parallel_mode). 'from_previous' seeds each point from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically; this forces sequential execution (a scan, not a vmap) and, with sweep_direction, exposes hysteresis / multistability. It is forward-integration branch following, not numerical continuation (cf. the Continuation class).
+                    How each sweep point's initial state is obtained. 'independent' (default) cold-starts every point from the model's initial values, so points are order-independent and may run in parallel (see parallel_mode). 'redrawn' is as independent and draws the initial state of every point anew. 'from_previous' seeds each point from the final state of the preceding point, so the trajectory follows the solution branch as the swept parameter changes quasi-statically; this forces sequential execution (a scan, not a vmap) and, with sweep_direction, exposes hysteresis / multistability. It is forward-integration branch following, not numerical continuation (cf. the Continuation class).
             sweep_direction:
                 range: SweepDirection
                 ifabsent: string(up)

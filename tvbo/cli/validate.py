@@ -41,7 +41,10 @@ def schema(
             "Run `make gen-linkml` (or reinstall) to regenerate the datamodel."
         )
     full = json.loads(schema_json.read_text(encoding="utf-8"))
-    data = yaml_loader.load_as_dict(str(path))
+    try:
+        data = yaml_loader.load_as_dict(str(path))
+    except ValueError as exc:
+        _common.die(f"{path}: {exc}")
 
     if target_class is None:
         target_class = yaml_loader.declared_class(data) or "SimulationExperiment"
