@@ -2,7 +2,7 @@ tvbo_class: tvbo:Network
 schema_version: tvb-datamodel/0.7.0
 label: "Desikan-Killiany 68 cortical parcels with MEG alpha amplitudes per region"
 description: |
-  Per-region MEG alpha-band amplitude values aligned with the 68 cortical parcels of the Desikan-Killiany atlas. Sourced from tvb-ontology-optim-workshop/notebooks/data/{lh,rh}_megalpha_parc.csv, where per-region amplitudes are averaged across vertices within each DK parcel; the LH source file's 'unknown' row (medial wall, value 0.0) is excluded, so the 68 cortical parcels of DK68 are retained.
+  Per-region MEG alpha-band amplitude values aligned with the 68 cortical parcels of the Desikan-Killiany atlas. The values are the group map of MEG alpha power (8-12 Hz) of 33 participants of the Human Connectome Project that neuromaps distributes (`hcps1200`, `megalpha`, `fsLR`, `4k`), taken to fsaverage and averaged over the vertices of each parcel. The medial wall is left out, so the 68 cortical parcels remain.
 
   The measure exhibits the canonical cortical-hierarchy gradient:
     - unimodal sensory regions (pericalcarine, cuneus, lateraloccipital, transversetemporal) score high (~0.40)
@@ -21,6 +21,12 @@ bids:
   atlas: DesikanKilliany
   desc: MEGAlpha
   suffix: dscalar
+provenance:
+  derived_from: https://github.com/netneurolab/neuromaps
+  references:
+    - 'Markello RD, Hansen JY, Liu ZQ, Bazinet V, Shafiei G, Suárez LE, Blostein N, Seidlitz J, Baillet S, Satterthwaite TD, Chakravarty MM, Raznahan A, Misic B. (2022). neuromaps: structural and functional interpretation of brain maps. Nature Methods, 19, 1472-1479. https://doi.org/10.1038/s41592-022-01625-w'
+    - Shafiei G, Baillet S, Misic B. (2022). Human electromagnetic and haemodynamic networks systematically converge in unimodal cortex and diverge in transmodal cortex. PLOS Biology, 20(8), e3001735. https://doi.org/10.1371/journal.pbio.3001735
+    - 'Van Essen DC, Smith SM, Barch DM, Behrens TEJ, Yacoub E, Ugurbil K; WU-Minn HCP Consortium. (2013). The WU-Minn Human Connectome Project: an overview. NeuroImage, 80, 62-79. https://doi.org/10.1016/j.neuroimage.2013.05.041'
 
 # The parcellation, `{atlas: {name: DesikanKilliany, coordinateSpace: fsaverage}}`, is not inlined because the atlas would generate its 87 nodes where this dscalar holds the 68 cortical ones, which align to it by node label (`ctx-{lh,rh}-<region>`) as the consumer verifies.
 
