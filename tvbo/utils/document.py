@@ -115,6 +115,8 @@ def render(
 def _block(ctx: _Context, block, level: int) -> str:
     """The block rendered, or nothing when it names its formats and this render's is not among them."""
     kind = str(block.kind)
+    if kind not in _RENDERERS:
+        raise ValueError(f"a {kind} block belongs to the outline of a report; a document has {sorted(_RENDERERS)}")
     stray = sorted(
         k
         for k, v in vars(block).items()

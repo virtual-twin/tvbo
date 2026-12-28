@@ -147,16 +147,32 @@ def study(tmp_path_factory):
 def test_a_shared_model_is_written_once(study):
     """Experiments 1 and 2 declare the same model, so it appears once, not twice."""
     report = study.report("qmd", part="all")
-    assert report.count("Linear decay with drive") >= 1
     assert report.count(r"\dot{x}") == 2, "one base equation plus the variant's redefinition"
-    assert report.count("| $k$ |") == 1, "the symbol table is not repeated per experiment"
+    assert report.count("| $k$ |") == 1, "the parameter table is not repeated per experiment"
 
 
 def test_a_variant_contributes_only_its_delta(study):
     """The driven model redefines one equation; nothing else of it is reprinted."""
     report = study.report("qmd", part="all")
-    assert "use**" not in report and "uses **Linear decay with drive**" in report
-    assert "drive" in report.split("uses **Linear decay with drive**")[1]
+    changes = report.split("*Model.* Linear decay (@sec-model-decay) with ")
+    assert "drive" in changes[1].split("## ")[0]
+
+
+def test_a_variant_is_described_from_the_model_it_differs_from_least():
+    """The third model repeats the second one's equation with another rate, so only the rate is stated, and against the second."""
+    from tvbo import Dynamics
+    from tvbo.utils import report
+
+    def model(rhs, rate):
+        return Dynamics(name="M", state_variables={"x": {"equation": {"rhs": rhs}}}, parameters={"k": {"value": rate}})
+
+    models = [model("-k*x", 1.0), model("-k*x**3", 1.0), model("-k*x**3", 2.0)]
+    exps = [SimpleNamespace(id=i, dynamics=m) for i, m in enumerate(models, 1)]
+    (family,) = report.model_families(exps)
+    second, third = family.variants
+    assert second.reference is family.base and second.change.eq_svars == {"x"}
+    assert third.reference is second and not third.change.eq_svars
+    assert report.changed_parameters(third) == "$k$ = 2"
 
 
 def test_sharing_an_auxiliary_variable_does_not_merge_two_systems(study):
@@ -251,7 +267,7 @@ def test_the_two_parts_of_one_document_carry_each_model_and_anchor_once(tmp_path
         i for i in identifiers if identifiers.count(i) > 1
     )
     assert "{#sec-model-decay}" in main and "{#sec-model-decay}" not in supplementary
-    assert "described with the main experiments, in @sec-model-decay" in supplementary
+    assert "*Model.* Linear decay (@sec-model-decay)" in supplementary
     assert "{#sec-model-logistic}" in supplementary and "{#eq-logistic-y}" in supplementary
     assert "Logistic growth" not in main
 
@@ -259,7 +275,7 @@ def test_the_two_parts_of_one_document_carry_each_model_and_anchor_once(tmp_path
 def test_the_comparison_table_carries_only_what_varies(study):
     """Duration differs across the three; the solver and step size do not."""
     report = study.report("qmd", part="all")
-    table = report.split("Experiments using")[0].rsplit("| Exp |", 1)[-1]
+    table = report.split("The experiments compared")[0].rsplit("| Exp |", 1)[-1]
     assert "Duration" in table
     assert "Method" not in table and "Delta t" not in table
 
@@ -350,10 +366,17 @@ def test_an_identity_half_of_the_coupling_is_a_clause_not_an_equation(study):
     """`c_pre = local_states` and `c_post = gx` state nothing, and `local_states` is an alias token `symbolic()` substitutes — printed raw it typesets as a variable."""
     from tvbo.utils import report
 
-    exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    prose = report.coupling_prose(exps, report.Equations("semantic", "qmd"))
+    coupling = report.coupling_of([study.get_experiment(i) for i in study.experiment_ids()])[0]
+    prose = coupling.report(equations=report.Equations("semantic", "qmd"))
     assert "no post-synaptic transformation" in prose
     assert "local_states" not in prose and "c_{\\text{post}}" not in prose
+
+
+def test_a_study_prints_the_coupling_equation_without_its_two_halves(study):
+    from tvbo.utils import report
+
+    prose = report.coupling_prose([study.get_experiment(i) for i in study.experiment_ids()])
+    assert "$$" in prose and "synaptic transformation" not in prose and "Incoming states" not in prose
 
 
 # ── An equation reaches the report by being rendered, never by being typed ──────────────
@@ -485,28 +508,75 @@ def test_a_setting_every_observation_shares_is_stated_once(study):
     exps = [study.get_experiment(i) for i in study.experiment_ids()]
     obs = report.observation_table(exps)
     assert "scale = s" in obs.shared
-    assert "scale=s" not in obs.table
+    assert "scale = s" not in obs.table
 
 
-def test_an_observation_description_becomes_prose_not_a_column(study):
-    """Descriptions are paragraphs; as a cell they widen the table for every row to serve a few."""
-    from tvbo.utils import report
-
-    exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    obs = report.observation_table(exps)
-    assert "Averaged over the post-transient window." in obs.notes
-    assert "Averaged over the post-transient window." not in obs.table
-    assert "Description" not in obs.table.splitlines()[0]
+def _recording(ident, **observations):
+    return SimpleNamespace(id=ident, network=None, integration=SimpleNamespace(unit="ms"), observations=observations)
 
 
-def test_sampling_and_pipeline_are_one_column(study):
-    """Each was under half full and both answer *how the raw state becomes the quantity*."""
-    from tvbo.utils import report
+def test_a_recorded_quantity_is_told_in_the_words_of_the_recipe():
+    """A described observation reads as described, with the expression it reads and its sampling; the name of the function that computes it is no part of the text."""
+    from tvbo.utils.report import observation_table
 
-    exps = [study.get_experiment(i) for i in study.experiment_ids()]
-    header = report.observation_table(exps).table.splitlines()[0]
-    assert "Reduction" in header
-    assert "Pipeline" not in header and "Sampling" not in header
+    described = SimpleNamespace(
+        label="Rate", source=["r"], period=10.0, pipeline=[SimpleNamespace(name="subsample")], description="Every tenth step."
+    )
+    bare = SimpleNamespace(label="Input", source=["x"], pipeline=[SimpleNamespace(name="subsample")])
+    header, _, *rows = observation_table([_recording(1, rate=described, bare=bare)]).table.splitlines()
+    assert [cell.strip() for cell in header.strip("|").split("|")] == ["Quantity", "Experiments", "How it is obtained"]
+    assert "Every tenth step. (From $r$; one sample per 10 ms.)" in rows[0] and "subsample" not in rows[0]
+    assert "$x$; subsample" in rows[1]
+
+
+def test_quantities_obtained_alike_share_one_row():
+    from tvbo.utils.report import observation_table
+
+    bands = {
+        band: SimpleNamespace(label=f"Similarity, {band} band", description="Of the two matrices.")
+        for band in ("delta", "theta")
+    }
+    rate = SimpleNamespace(label="Rate", description="Mean over time.")
+    _, _, *rows = observation_table([_recording(1, **bands), _recording(2, **bands, rate=rate)]).table.splitlines()
+    assert len(rows) == 2 and "Similarity: delta band, theta band" in rows[0] and "1, 2" in rows[0]
+    beyond = observation_table([_recording(2, **bands, rate=rate)], known=[_recording(1, **bands)]).table
+    assert "Rate" in beyond and "Similarity" not in beyond
+
+
+def test_an_experiment_names_its_noise_and_the_time_before_its_measurement():
+    """The time left out precedes the measured one, so the two are not to be subtracted; times of a second or more read in seconds."""
+    from tvbo.utils.report import settings_sentence, shared_settings
+
+    def experiment(ident, sigma):
+        return SimpleNamespace(
+            id=ident,
+            dynamics=SimpleNamespace(
+                state_variables={"x": SimpleNamespace(name="x"), "y": SimpleNamespace(name="y")}, parameters={}
+            ),
+            integration=SimpleNamespace(
+                unit="ms",
+                method="Euler",
+                step_size=1.0,
+                duration=600000.0,
+                transient_time=80000.0,
+                noise=SimpleNamespace(parameters={"sigma": SimpleNamespace(value=sigma)}, targets=["x"]),
+            ),
+        )
+
+    noisy, quiet = [experiment(i, 0.05) for i in (1, 2)], experiment(3, 0.0)
+    sentence = settings_sentence(noisy[0])
+    assert "independent Gaussian noise of amplitude 0.05 in $x$" in sentence
+    assert "measured for 600 s, after 80 s that are left out" in sentence
+    assert "no noise" in settings_sentence(quiet, shared_settings([*noisy, quiet])).lower()
+
+
+@pytest.mark.parametrize(
+    "value, text", [(0.00256, "0.00256"), (0.0316227, "0.0316"), (0.8333333, "0.8333"), (40000.0, "40000"), (1e-6, "1e-6")]
+)
+def test_a_small_number_keeps_three_significant_digits(value, text):
+    from tvbo.utils.report import format_number
+
+    assert format_number(value) == text
 
 
 # ── The coupling's symbols live in the model's glossary ─────────────────────────────────
@@ -567,3 +637,68 @@ def test_a_delay_stated_on_an_edge_is_reported_beside_a_distance():
         SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0, distance=30.0)], conduction_speed=speed)
     )
     assert experiment_facts(on_edges)["Delays"] == experiment_facts(beside)["Delays"] == "2 ms"
+
+
+def _paired(ident, delay, strength):
+    """Two nodes joined by one edge with *delay*, under a linear coupling whose ``a`` shares its name with the model's."""
+    from tvbo import SimulationExperiment
+
+    return SimulationExperiment.from_dict(
+        {
+            "id": ident,
+            "dynamics": {
+                "name": "A",
+                "parameters": {"a": {"value": 2.0}},
+                "coupling_inputs": {"c_glob": {}},
+                "state_variables": {"V": {"equation": {"rhs": "-a*V + c_glob"}}},
+            },
+            "network": {
+                "nodes": [{"id": 0}, {"id": 1}],
+                "edges": [{"source": 0, "target": 1, "weight": 1.0, "delay": delay}],
+                "coupling": {
+                    "c_glob": {
+                        "iri": "tvbo:coupling_functions/Linear",
+                        "delayed": delay > 0,
+                        "incoming_states": ["V"],
+                        "parameters": {"a": strength},
+                    }
+                },
+            },
+            "integration": {"method": "Euler", "step_size": 0.1, "duration": 10.0},
+        }
+    )
+
+
+def test_experiments_that_differ_in_their_connections_alone_say_so():
+    """The coupling strength is named as the coupling's where the model has a parameter of that name, and a network without delays states none."""
+    from tvbo.utils.report import settings_sentence, shared_settings
+
+    pair = [_paired(1, 1.0, 0.05), _paired(2, 5.0, 0.5)]
+    first, second = (settings_sentence(exp, shared_settings(pair)) for exp in pair)
+    assert "coupling $a$ = 0.05" in first and "delays of 1 ms" in first
+    assert "coupling $a$ = 0.5" in second and "delays of 5 ms" in second
+    undelayed = settings_sentence(_paired(3, 0.0, 0.05)).lower()
+    assert "delay" not in undelayed and "speed" not in undelayed
+
+
+def test_the_noise_of_a_network_with_a_model_per_node_is_stated():
+    from tvbo import SimulationExperiment
+    from tvbo.utils.report import settings_sentence
+
+    model = {
+        name: {"name": name, "state_variables": {state: {"equation": {"rhs": f"-{state}"}}}}
+        for name, state in (("A", "x"), ("B", "y"))
+    }
+    exp = SimulationExperiment.from_dict(
+        {
+            "id": 1,
+            "network": {"nodes": [{"id": 0, "dynamics": "A"}, {"id": 1, "dynamics": "B"}], "dynamics": model},
+            "integration": {
+                "method": "Heun",
+                "step_size": 0.1,
+                "duration": 10.0,
+                "noise": {"parameters": {"sigma": {"value": 0.1}}},
+            },
+        }
+    )
+    assert "independent Gaussian noise of amplitude 0.1 in $x$ and $y$" in settings_sentence(exp)

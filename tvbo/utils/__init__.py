@@ -13,6 +13,7 @@ Analysis functions (``per_window_fc``, ``ttest_correlation_strength``) have move
 import json
 import numbers
 from os.path import abspath, dirname, join
+from typing import Any
 
 import numpy as np
 
@@ -466,6 +467,30 @@ def noise_sigmas(dynamics, noise) -> dict[str, float]:
     targeted = noise_targets(noise, states)
     own = ((name, noise_sigma(getattr(sv, "noise", None))) for name, sv in states.items())
     return {name: (shared if name in targeted else 0.0) if sigma is None else sigma for name, sigma in own}
+
+
+def noise_covariances(dynamics, noise) -> dict[str, tuple[Any, str]]:
+    """The covariance and its axis that the noise on each state variable of *dynamics* declares, by name, without the state variables whose noise declares none: that of its own ``noise``, else that of *noise*, the integration-level ``Noise``, where it targets the state variable (`noise_targets`).
+
+    The one reader of ``covariance`` and ``correlated_over``, so correlated noise means the same wherever a recipe declares it.
+
+    Raises:
+        ValueError: A noise declares a covariance without naming the axis it stands over.
+    """
+    states = getattr(dynamics, "state_variables", None) or {}
+    targeted = noise_targets(noise, states) if noise else []
+    found = {}
+    for name, sv in states.items():
+        declared = getattr(sv, "noise", None) or (noise if name in targeted else None)
+        covariance = getattr(declared, "covariance", None)
+        if covariance is None:
+            continue
+        if (axis := getattr(declared, "correlated_over", None)) is None:
+            raise ValueError(
+                f"state variable {name!r}: `noise.covariance` is set but `noise.correlated_over` is not. A covariance without a named axis does not identify a process; set it to `node` (or `state`)."
+            )
+        found[name] = (covariance, str(axis))
+    return found
 
 
 INTEGRATION_METHODS = {

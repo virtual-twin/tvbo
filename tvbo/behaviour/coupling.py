@@ -176,6 +176,7 @@ class CouplingBehaviour(Catalogued):
         format: str = "markdown",
         outputfile: str | None = None,
         parameters: bool = True,
+        decomposition: bool = True,
         equations=None,
         inputs=(),
         reorder: bool = False,
@@ -188,6 +189,7 @@ class CouplingBehaviour(Catalogued):
             format: ``markdown``/``md`` or ``pdf``.
             outputfile: Where to write the rendering, if anywhere.
             parameters: Emit the parameter table. A host report that already glossaries these symbols passes ``False`` — a study's Methods lists them beside the model's, so the table here would repeat rows the reader has just read, uncaptioned and unnumbered.
+            decomposition: Print the pre- and the post-synaptic term apart, with the states they read. Where the whole equation is known, a host report that needs no more passes ``False``.
             inputs: The model inputs the coupling feeds, which name its equation (:func:`tvbo.utils.report.coupling_latex`); without them it prints its right-hand side alone.
             equations: A ``tvbo.utils.report.Equations`` to number and anchor the coupling equation with. Without one it renders bare, and in a study report that is the only unnumbered equation on the page — the reader can cite every state equation and not the coupling that joins them.
             reorder: Print the terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`).
@@ -199,7 +201,14 @@ class CouplingBehaviour(Catalogued):
             raise ValueError("format must be one of: markdown, md, pdf")
 
         template = templates.lookup.get_template("report/tvbo-report-coupling.md.mako")
-        md = template.render(coupling=self, parameters=parameters, equations=equations, inputs=inputs, reorder=reorder)
+        md = template.render(
+            coupling=self,
+            parameters=parameters,
+            decomposition=decomposition,
+            equations=equations,
+            inputs=inputs,
+            reorder=reorder,
+        )
 
         if outputfile:
             if fmt == "pdf":

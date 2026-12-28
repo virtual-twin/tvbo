@@ -4481,8 +4481,8 @@ def materialise_lazy_params(parameters: Any, experiment: Any = None) -> dict[str
     return out
 
 
-def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] | None:
-    """The noise covariance a model declares, ready for the solver template to emit.
+def get_noise_covariance(model: Any, noise: Any = None, experiment: Any = None) -> dict[str, Any] | None:
+    """The noise covariance a model or the integration declares (:func:`tvbo.utils.noise_covariances`), ready for the solver template to emit.
 
     Mirrors the provenance rule every other array-valued quantity follows: a literal binds inline, while a sourced or produced matrix (the usual case — a projection operator, a connectome-derived structure) is materialised codegen-time to a content-addressed artifact and emitted as a lazy ``(file, key)`` the generated module reads at run time, so a large operator never enters the generated source.
 
@@ -4490,6 +4490,7 @@ def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] |
 
     Args:
         model: Dynamics instance with ``.state_variables``.
+        noise: The integration-level noise.
         experiment: The declaring experiment, used to ground a relative source path and to resolve a producer's arguments. Without it a lazy covariance stays deferred, so calling this as a cheap predicate has no side effects.
 
     Returns:
@@ -4500,28 +4501,14 @@ def get_noise_covariance(model: Any, experiment: Any = None) -> dict[str, Any] |
     import numpy as np
 
     from tvbo.data import param_io
-
-    svs = getattr(model, "state_variables", None) if model else None
-    if not svs:
-        return None
+    from tvbo.utils import noise_covariances
 
     src_file = getattr(experiment, "_source_file", None) if experiment is not None else None
     src_dir = Path(src_file).parent if src_file else None
 
     found = None
-    for sv_name, sv in svs.items():
-        noise = getattr(sv, "noise", None)
-        cov = getattr(noise, "covariance", None) if noise is not None else None
-        if cov is None:
-            continue
-        axis = getattr(noise, "correlated_over", None)
-        if axis is None:
-            raise ValueError(
-                f"state variable {sv_name!r}: `noise.covariance` is set but "
-                f"`noise.correlated_over` is not. A covariance without a named axis "
-                f"does not identify a process; set it to `node` (or `state`)."
-            )
-        entry = {"axis": str(axis), "value": None, "lazy": None}
+    for sv_name, (cov, axis) in noise_covariances(model, noise).items():
+        entry = {"axis": axis, "value": None, "lazy": None}
         if param_io.is_lazy(cov):
             if experiment is not None:
                 path, key = param_io.materialise(cov, source_dir=src_dir, context=experiment)

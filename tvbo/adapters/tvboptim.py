@@ -26,7 +26,7 @@ from tvbo.adapters.base import (
     run_seed,
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
-from tvbo.utils import keyed_items, network_couplings, noise_sigmas, normalize_params
+from tvbo.utils import keyed_items, network_couplings, noise_covariances, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
     from tvbo.classes.network import Network
@@ -607,27 +607,15 @@ def _heterogeneous_solution_to_dataarray(sol, het, network):
     )
 
 
-def _declared_covariance(dyn_obj, context=None):
-    """The one ``(covariance, axis)`` a dynamics declares, or ``(None, None)``.
+def _declared_covariance(dyn_obj, noise, context=None):
+    """The one ``(covariance, axis)`` the noise of a dynamics declares (:func:`tvbo.utils.noise_covariances`, with *noise* the integration-level one), or ``(None, None)``.
 
     Resolved through ``param_io`` so the matrix carries the same provenance a parameter does — a literal, a file, or (the usual case) a ``producer:``. Every noisy state variable must agree on the structure: tvboptim draws one Wiener block per step for all of them, so two different covariances cannot both be imposed on it, and silently honouring one would change the science on the other.
     """
     from tvbo.data import param_io
 
     found = None
-    for sv_name, sv in (dyn_obj.state_variables).items():
-        noise = getattr(sv, "noise", None)
-        cov = getattr(noise, "covariance", None) if noise is not None else None
-        if cov is None:
-            continue
-        axis = getattr(noise, "correlated_over", None)
-        if axis is None:
-            raise ValueError(
-                f"state variable {sv_name!r}: `noise.covariance` is set but "
-                f"`noise.correlated_over` is not. A covariance without a named axis "
-                f"does not identify a process; set it to `node` (or `state`/`mode`)."
-            )
-        axis = str(axis)
+    for sv_name, (cov, axis) in noise_covariances(dyn_obj, noise).items():
         matrix = np.asarray(param_io.resolve(cov, context=context), dtype=float)
         if found is None:
             found = (matrix, axis, sv_name)
@@ -640,10 +628,10 @@ def _declared_covariance(dyn_obj, context=None):
     return (found[0], found[1]) if found else (None, None)
 
 
-def _correlated_noise_factors(lib, het, context=None):
+def _correlated_noise_factors(lib, het, noise, context=None):
     """Per-group covariance factors for every group whose dynamics declares one.
 
-    Groups are named after their dynamics, so the library key *is* the group key. Each group keeps its own factor rather than one winning globally: a heterogeneous network may legitimately drive its groups with different processes, and a group that declares no covariance must keep its independent increment.
+    *noise* is the integration-level noise. Groups are named after their dynamics, so the library key *is* the group key. Each group keeps its own factor rather than one winning globally: a heterogeneous network may legitimately drive its groups with different processes, and a group that declares no covariance must keep its independent increment.
 
     Returns ``(factors_by_group, axis)``, or ``(None, None)`` when nothing is declared.
     """
@@ -654,7 +642,7 @@ def _correlated_noise_factors(lib, het, context=None):
         dyn = (lib or {}).get(name)
         if dyn is None:
             continue
-        cov, axis = _declared_covariance(dyn, context=context)
+        cov, axis = _declared_covariance(dyn, noise, context=context)
         if cov is None:
             continue
         n_group_nodes = len(het.group_nodes[name])
@@ -730,7 +718,7 @@ def run_heterogeneous_tvboptim(experiment, *, dynamics_lib=None, seed=None, **kw
     solver = solver_type(method, experiment.integration)(
         block_size=min(100, n_steps), recompute_coupling_per_stage=evaluation == "per_stage"
     )
-    _factors, _axis = _correlated_noise_factors(lib, het, context=experiment)
+    _factors, _axis = _correlated_noise_factors(lib, het, getattr(experiment.integration, "noise", None), context=experiment)
     if _factors is not None:
         from tvbo.classes.correlated_noise import CorrelatedNoiseSolver
 

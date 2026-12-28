@@ -46,6 +46,7 @@ imports:
     - units
     - SANDS
     - tvbo_study
+    - tvbo_replication
     - tvb_dbs
     - software
     - figure
@@ -486,65 +487,13 @@ enums:
 
     ComparisonOperator:
         description: >-
-            A named comparison, used by a `stochastic_mask` step and by a replication target's criterion. Named rather than written as an operator so the declaration stays metadata: `!=` in particular cannot survive expression parsing (it evaluates to a plain boolean). A `stochastic_mask` step takes the four inequalities and refuses `eq`.
+            A named comparison, used by a `stochastic_mask` step and by the criterion of a replication's test. Named rather than written as an operator so the declaration stays metadata: `!=` in particular cannot survive expression parsing (it evaluates to a plain boolean). A `stochastic_mask` step takes the four inequalities and refuses `eq`.
         permissible_values:
             le: { description: "less than or equal (<=)" }
             lt: { description: "strictly less than (<)" }
             ge: { description: "greater than or equal (>=)" }
             gt: { description: "strictly greater than (>)" }
             eq: { description: "equal (==), for a count or a 0/1 flag" }
-
-    ReplicationKind:
-        description: >-
-            What the reproduced side of a replication target is. It decides how a deviation between the published and the reproduced number is read.
-        permissible_values:
-            measured: { description: "A pipeline output: a simulation result, a fitted parameter or a statistic computed from data. Only these test the replication." }
-            closed_form: { description: "The paper's own analytic expression evaluated, running no pipeline." }
-            configured: { description: "An input this study set rather than derived, such as a setting a twin set chose among the readings of a source conflict. A deviation is a register entry, not a disagreement." }
-            degenerate: { description: "A pair that cannot carry a relative deviation, because the paper published zero or the two sides measure different things." }
-
-    PublishedProvenance:
-        description: >-
-            Where the published side of a replication target comes from, which bounds how far a deviation may be read.
-        permissible_values:
-            printed: { description: "Printed in the paper's text, a table or a caption, exact to its printed digits." }
-            axis_read: { description: "Read off a plotted axis, to no better than the axis allows." }
-            rederived: { description: "Recomputed by this study from what the paper states." }
-            bound: { description: "A bound the paper states (\"up to\", \"approximately\"), not a claimed result." }
-            released_array: { description: "Computed from the authors' released arrays, such as a Source Data workbook converted into a result container." }
-            not_in_paper: { description: "A constant that lives only in the released code; the locus names its file and line." }
-
-    ReadingReduction:
-        description: >-
-            How a replication target reduces the array a reference resolves to into one number. Every reduction ignores NaN.
-        permissible_values:
-            max: { description: "Largest value." }
-            min: { description: "Smallest value." }
-            mean: { description: "Arithmetic mean." }
-            median: { description: "Median." }
-            std: { description: "Sample standard deviation (ddof 1)." }
-            iqr: { description: "Interquartile range: the 75th minus the 25th percentile, linearly interpolated." }
-
-    TargetTier:
-        description: >-
-            How central a replication target is to the paper's claims, independent of whether it was met.
-        permissible_values:
-            core: { description: "A result the paper reports in a main figure or table." }
-            extended: { description: "A supporting result, such as one of the supplement." }
-
-    TargetFidelity:
-        description: >-
-            What agreement a replication target can expect.
-        permissible_values:
-            mechanism: { description: "A sign, an ordering, a location or a shape that any faithful run reproduces." }
-            decimal: { description: "A number that needs the authors' exact inputs and protocol." }
-
-    DeclaredTargetStatus:
-        description: >-
-            An outcome declared for a replication target instead of scoring it. A declared outcome replaces the scored one, and its reason is stated. A target that is in scope and has no run yet declares nothing: it scores as not attempted until its containers exist.
-        permissible_values:
-            out: { description: "Out of scope: excluded by a decision the reason states, such as a target that tests nothing another target does not." }
-            blocked: { description: "In scope, and waits for something outside the study that the reason names: access to data, an answer from the authors, a framework capability another party owns." }
 
     EventType:
         description: "Type of event triggering mechanism."
@@ -1137,6 +1086,12 @@ classes:
                 close_mappings:
                     - prov:wasAttributedTo
                 description: "Software/agent identifier: the prov:Agent this artifact is attributed to."
+            participants:
+                range: integer
+                description: "How many people the data of this artifact come from. Unset for data of no person."
+            averaged:
+                range: boolean
+                description: "True where the artifact holds means over its `participants`, false where it holds each participant's own data."
             root:
                 range: string
                 description: >-
@@ -5069,6 +5024,7 @@ classes:
             - model
             - references
             - environment
+            - provenance
         attributes:
             key:
                 range: string
@@ -5127,7 +5083,26 @@ classes:
                 inlined: true
                 inlined_as_list: true
                 description: >-
-                    The paper's claims this study replicates, each with the numbers it publishes beside the readings that reproduce them and the pass criteria written before anything ran. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.analysis.replication`) and the scorecard (``ana-targetscores_result.h5``), and a report renders its target tables from them (:meth:`tvbo.utils.report.Scorecard.from_study`). Quantity names are unique within the study, so a criterion may name a quantity of any target.
+                    What this study replicates: the claims of the published study, each with the tests that decide it and the numbers the paper publishes beside the readings that reproduce them. tvbo reads them after the analyses, writes the replication pairs (``ana-replicationpairs_result.h5``, the contract of :mod:`tvbo.analysis.replication`) and the verdicts (``ana-targetscores_result.h5``), and the report of a replication is written from them (:mod:`tvbo.utils.replication_report`). Quantity names are unique within the study, so a test may name a quantity of any target.
+            divergences:
+                range: Divergence
+                multivalued: true
+                inlined: true
+                inlined_as_list: true
+                description: >-
+                    Where the setup this study runs and the one the published study describes differ, or where the described one cannot be settled.
+            original_findings:
+                range: OriginalFinding
+                multivalued: true
+                inlined: true
+                inlined_as_list: true
+                description: >-
+                    Flaws found in the published study that are no divergences, reported apart from the verdicts.
+            report_texts:
+                multivalued: true
+                range: ReportText
+                inlined: true
+                description: "The texts of the study's report that are written by its author, by the name of the outline's `prose` block each one fills. A text written into the report's source instead has no entry here."
             results:
                 range: ResultBinding
                 multivalued: true
@@ -5204,174 +5179,6 @@ classes:
                 range: string
                 description: >-
                     Citation key attributing an authored ``value`` to its origin, so the manifest records which numbers are external constants and which the run computed.
-
-    ReplicationTarget:
-        class_uri: tvbo:ReplicationTarget
-        description: >-
-            One claim of a published study and how its replication is scored: the claim as the paper states it, the numbers it publishes beside the readings that reproduce them (``quantities``), and the pass criteria (``criteria``). A target is met when every criterion holds on the reproduced side, short when one fails or cannot be evaluated (a reading that is not one number, the reason stated in its detail, every other target scored as usual), and not run while a container a criterion reads is missing or when it declares no criterion; a declared ``status`` replaces the scored outcome. A source conflict settled by a twin set is a target too, of kind ``configured``, which a report keeps out of the tally of the paper's claims.
-        slots:
-            - label
-            - description
-        attributes:
-            id:
-                key: true
-                range: string
-                description: >-
-                    The target's identifier within the study (``T7``), which the scorecard, the report and prose cite.
-            locus:
-                range: string
-                description: >-
-                    Where in the paper the claim stands, such as a Results section or a supplementary section.
-            figures:
-                range: string
-                multivalued: true
-                description: >-
-                    The published figure panels or tables the target supports (``2a``, ``S1c``, ``Table S5``), which a report joins a figure's status on.
-            tier:
-                range: TargetTier
-                required: true
-                description: >-
-                    How central the claim is to the paper. A report tallies the paper's claims by tier and the targets of kind ``configured`` in a row of their own.
-            fidelity:
-                range: TargetFidelity
-                description: >-
-                    What agreement the target can expect.
-            key_parameters:
-                range: string
-                description: >-
-                    The settings the paper states for this result, copied verbatim.
-            pass_criterion:
-                range: string
-                description: >-
-                    The pass criterion in words, as written before anything ran; ``criteria`` is its machine form.
-            divergences:
-                range: string
-                multivalued: true
-                description: >-
-                    Identifiers of the divergence-register entries this target settles or depends on.
-            kind:
-                range: ReplicationKind
-                ifabsent: string(measured)
-                description: >-
-                    What the reproduced side of every quantity of the target is.
-            status:
-                range: DeclaredTargetStatus
-                description: >-
-                    An outcome declared instead of scoring the target; needs a ``reason``.
-            reason:
-                range: string
-                description: >-
-                    Why the target carries its declared ``status``.
-            quantities:
-                range: TargetQuantity
-                multivalued: true
-                inlined: true
-                inlined_as_list: true
-                description: >-
-                    The named numbers of the target. One with both a ``published`` and a ``reproduced`` side is a replication pair.
-            criteria:
-                range: TargetCriterion
-                multivalued: true
-                inlined: true
-                inlined_as_list: true
-                description: >-
-                    The checks that decide the target, every one of which must hold for it to be met.
-
-    TargetQuantity:
-        class_uri: tvbo:TargetQuantity
-        description: >-
-            One named number of a replication target: what the paper publishes for it, what this study reproduces it from, or both. With both it is a row of the replication pairs; with a reproduced side alone it is a reading a criterion tests.
-        slots:
-            - description
-        attributes:
-            name:
-                key: true
-                range: string
-                description: >-
-                    The quantity's name, unique within the study: the ``quantity`` of its replication pair and the symbol a criterion names it by.
-            unit:
-                range: string
-                description: >-
-                    The unit both sides are in.
-            published:
-                range: PublishedValue
-                inlined: true
-                description: >-
-                    The number the paper publishes.
-            reproduced:
-                range: TargetReading
-                inlined: true
-                description: >-
-                    Where this study's number is read.
-            spread:
-                range: TargetReading
-                inlined: true
-                description: >-
-                    The standard deviation of this study's number over repeated runs that differ in their random draws alone, read as the number is (``reduce: std`` over an axis of seeds). A published value within two of them of a random result agrees with it as well as another run of the study's own does.
-            join_sound:
-                range: boolean
-                ifabsent: "true"
-                description: >-
-                    False where the two sides are not established to denote the same object.
-
-    TargetReading:
-        class_uri: tvbo:TargetReading
-        description: >-
-            One number read from a result container: the array a reference resolves to, reduced to a single value by ``reduce``, or taken as it is when it holds exactly one value.
-        attributes:
-            used:
-                range: DataRef
-                inlined: true
-                slot_uri: prov:used
-                description: >-
-                    The array the number is read from.
-            reduce:
-                range: ReadingReduction
-                description: >-
-                    How the array is reduced to one number; absent, the array must hold exactly one value.
-
-    PublishedValue:
-        class_uri: tvbo:PublishedValue
-        is_a: TargetReading
-        description: >-
-            The published side of a replication target: either a literal ``value`` printed in the paper, or a reading (``used`` and ``reduce``) of a container holding the authors' released data, never a spreadsheet read. Either way it states its ``provenance`` and its ``locus``.
-        attributes:
-            value:
-                range: float
-                description: >-
-                    The number as the paper prints it. Mutually exclusive with ``used``.
-            provenance:
-                range: PublishedProvenance
-                required: true
-                description: >-
-                    Where the number comes from.
-            locus:
-                range: string
-                description: >-
-                    Where it is printed or released (``Fig. 6 caption``, ``Source Data 4n``, a file and line of the released code).
-
-    TargetCriterion:
-        class_uri: tvbo:TargetCriterion
-        description: >-
-            One pass check of a replication target: ``value`` compared with ``bound`` by ``op``. Both are a number or an expression over the study's quantity names in a fixed grammar: numbers, names, ``+ - * / ** %``, unary minus, ``abs``, ``min``, ``max``, ``sqrt``, ``log``, ``log10``, ``exp``, and ``published(<name>)``, in at most 2000 characters; anything else is refused before a run. A bare name stands for the quantity's reproduced side, and a criterion that names no ``published(<name>)`` is evaluated a second time with every name on its published side, wherever all of them have one, so a criterion the paper's own numbers fail shows as mis-stated. A reading that is NaN or infinite fails its criterion, and ``eq`` compares counts and flags only. The ``label`` may name a quantity's value with a format field, ``{name}`` or ``{name:.0f}``, whose spec must format a number; braces around anything that is not a quantity name stay as written, so a LaTeX label passes.
-        slots:
-            - label
-        attributes:
-            value:
-                range: string
-                required: true
-                description: >-
-                    The tested number: a quantity name or an expression over quantity names (``abs(rho - published(rho))``).
-            op:
-                range: ComparisonOperator
-                required: true
-                description: >-
-                    How ``value`` is compared with ``bound``.
-            bound:
-                range: ScalarValue
-                required: true
-                description: >-
-                    A number, or an expression over quantity names evaluated on the same side as ``value``.
 
     ArchiveConfig:
         class_uri: tvbo:ArchiveConfig

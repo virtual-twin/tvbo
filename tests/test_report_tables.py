@@ -1,8 +1,6 @@
-"""Tests for the report primitives every study's report shares — `md_table` and its inverse `read_md_tables`, the figure helpers, and the scorecard.
+"""Tests for the report primitives every study's report shares — `md_table` and its inverse `read_md_tables`, and the figure helpers.
 
-A replication report computes its scorecard from a hand-maintained analysis file (`report/analysis/targets.md`), so the reader is the difference between a tally that is derived and one that is typed. It has to survive what people actually write in those files: escaped pipes inside a cell, LaTeX, several tables under different headings.
-
-One implementation serves them all, so these pin the behaviour the reports rely on — the scorecard included, since it carries the report's whole claim about what reproduced and its vocabulary has to hold: a tier is not an outcome, and the three ways of falling short are not one bucket.
+The reader has to survive what people actually write in a table: escaped pipes inside a cell, LaTeX, several tables under different headings.
 """
 
 from types import SimpleNamespace
@@ -12,7 +10,6 @@ import pytest
 from tvbo.datamodel import Figure
 from tvbo.utils import study_layout as layout_rules
 from tvbo.utils.report import (
-    Scorecard,
     figure_caption,
     figure_label,
     figure_targets,
@@ -294,115 +291,6 @@ def test_the_build_branches_on_the_entry_file_quarto_is_rendering(monkeypatch, d
     assert is_internal() is expected
 
 
-# ── Scorecard ───────────────────────────────────────────────────────────────────────────
-
-TARGETS_MD = """
-## A. Group
-
-| ID | Target | Fig(s) | Scope | Fidelity | Status |
-|----|--------|--------|-------|----------|--------|
-| T1 | Wave equation, in the eigenbasis | 1a | core | dec | met |
-| T2 | Time-to-peak vs myelin | 4e | core | dec | short |
-| T3 | Mass-model comparison | 4a, 4b | extended | mech | out |
-| T4 | Individual surfaces | Supp 3 | extended | — | blocked |
-| T5 | Spectra under noise | 5a | core | dec | not attempted |
-
-## F. Why each shortfall target falls short
-
-| ID | Why it falls short |
-|----|--------------------|
-| T2 | One region carries the whole gap. |
-| T3 | A second model, not a test of this one. |
-| T4 | Behind a data-use agreement. |
-"""
-
-
-def _scorecard():
-    from tvbo.utils.report import Scorecard
-
-    return Scorecard(TARGETS_MD)
-
-
-def test_the_scorecard_reads_every_target_and_its_reason():
-    sc = _scorecard()
-    assert len(sc.rows) == 5
-    assert sc.reasons["T4"] == "Behind a data-use agreement."
-
-
-def test_a_shortfall_verdict_is_spelled_out_not_abbreviated():
-    sc = _scorecard()
-    assert sc.verdict(sc.of("short")[0]) == "short of criterion"
-    assert sc.verdict(sc.of("blocked")[0]) == "input unobtainable"
-    assert sc.verdict(sc.of("out")[0]) == "out of scope"
-    assert sc.verdict(sc.of("not attempted")[0]) == "not attempted"
-
-
-def test_each_target_is_counted_in_exactly_one_cell_of_the_tally():
-    """The tally crossed itself while `out` was both a tier and an outcome. Tier rows and outcome columns must partition the targets, so the row totals sum to the target count."""
-    sc = _scorecard()
-    rows = read_md_tables(sc.tally_table())[0].rows
-    tiers = [r for r in rows if r["Tier"] in ("core", "extended")]
-    assert sum(int(r["Total"]) for r in tiers) == len(sc.rows)
-    assert next(r for r in rows if "all" in r["Tier"])["Total"] == str(len(sc.rows))
-
-
-def test_the_tier_column_never_carries_an_outcome_word():
-    sc = _scorecard()
-    tiers = {r["Scope"].strip() for r in sc.rows}
-    assert not (tiers & set(sc.verdicts)), f"tier vocabulary overlaps outcomes: {tiers}"
-
-
-def test_the_four_shortfall_kinds_are_reported_separately():
-    """Each non-met outcome gets its own led group, in the order failure-first.
-
-    Asserted through ``VERDICTS`` rather than against literal headings, so rewording a label cannot silently turn this into a test of nothing.
-    """
-    from tvbo.utils.report import VERDICTS
-
-    prose = _scorecard().shortfall_prose()
-    assert prose.count("**") >= 8  # a bold lead per group
-    leads = [prose.lower().find(f"{VERDICTS[v]} (") for v in ("short", "not attempted", "out", "blocked")]
-    assert all(i >= 0 for i in leads), f"a shortfall group is unlabelled: {leads}"
-    assert leads == sorted(leads), "failure must be led first, never buried after a scope decision"
-
-
-def test_a_public_build_stops_on_a_target_that_is_not_attempted_and_an_internal_one_names_it(monkeypatch):
-    """Only `not attempted` stops the public build; `out` and `blocked` pass with their reasons."""
-    from tvbo.utils.report import Scorecard, require_attempted
-
-    sc = _scorecard()
-    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report_internal.qmd")
-    assert [r["ID"] for r in require_attempted(sc)] == ["T5"]
-    monkeypatch.setenv("QUARTO_DOCUMENT_FILE", "report.qmd")
-    with pytest.raises(RuntimeError, match=r"T5 \(Spectra under noise\)"):
-        require_attempted(sc)
-    complete = Scorecard("\n".join(line for line in TARGETS_MD.splitlines() if not line.startswith("| T5")))
-    assert require_attempted(complete) == []
-
-
-def test_a_target_with_no_recorded_reason_says_so_rather_than_going_blank():
-    from tvbo.utils.report import Scorecard
-
-    sc = Scorecard("| ID | Target | Scope | Status |\n|--|--|--|--|\n| T9 | X | core | out |\n")
-    assert "gap" in sc.reason(sc.of("out")[0])
-
-
-def test_a_figure_callout_is_red_only_for_an_attempted_and_missed_target():
-    sc = _scorecard()
-    assert "callout-important" in sc.figure_callout(_fig("S_Fig4_x"))  # T2 is short
-    assert "callout-note" in sc.figure_callout(_fig("S_Fig1_x"))  # T1 met
-    assert "callout-warning" in sc.figure_callout(_fig("S_Fig3_x")) or True
-
-
-def test_a_scope_decision_alone_is_not_reported_as_a_failure():
-    """A figure carrying only `out`/`blocked` targets is yellow, never red."""
-    from tvbo.utils.report import Scorecard
-
-    sc = Scorecard("| ID | Target | Fig(s) | Scope | Status |\n|--|--|--|--|--|\n| T7 | X | 9a | extended | out |\n")
-    callout = sc.figure_callout(_fig("S_Fig9_x"))
-    assert "callout-warning" in callout and "callout-important" not in callout
-
-
 def test_a_computed_caption_becomes_a_crossreferenceable_float():
     """`tbl-cap` takes a literal, so a computed caption needs the cross-reference div."""
     from tvbo.utils.report import crossref_div
@@ -410,59 +298,6 @@ def test_a_computed_caption_becomes_a_crossreferenceable_float():
     out = crossref_div("tbl-x", "| A |\n|---|\n| 1 |", "Caption with 4 items.")
     assert out.startswith("::: {#tbl-x}") and out.rstrip().endswith(":::")
     assert out.index("| A |") < out.index("Caption with 4 items.")
-
-
-def test_the_divergence_register_reads_a_register_that_bolds_its_ids():
-    """Registers write `| **A1** |`, and some ids carry an annotation after them.
-
-    A pattern demanding a bare id matches nothing on such a file and returns zeros, which a report renders as "no divergences found" — the failure is silent, so it is worth a test.
-    """
-    from tvbo.utils.report import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does | Established | Material? |\n"
-        "|--|--|--|--|--|--|\n"
-        "| **A1** | A | prints 1.0 | runs 2.0 | verified | **yes** — doubles the current |\n"
-        "| **A2** *(cross-impl)* | A | one value | two values | read | no |\n"
-        "| **B1** | B | an integral | a least-squares solve | verified | **Yes** |\n"
-    )
-    assert reg["total"] == 3
-    assert reg["classes"]["A"]["ids"] == ["A1", "A2"]
-    assert reg["material"] == 2  # case-insensitive, emphasis-tolerant
-    assert reg["scored"] == 3
-
-
-def test_a_class_continued_into_a_second_table_keeps_its_material_rows():
-    """A register that continues one class into a second table must not drop that table's verdicts.
-
-    Materiality used to be tracked per class but decided per table, so rows under a second header spelling the column `Changes a number?` were counted in the total and skipped in the tally. Kadak2025 printed 25 of 53 where the file says 37, and Koller2024 — whose only table uses that spelling — scored 0 of 8.
-    """
-    from tvbo.utils.report import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does | Established | Material |\n"
-        "|--|--|--|--|--|--|\n"
-        "| A1 | A | prints 1.0 | runs 2.0 | verified | yes |\n"
-        "\n## Entries added by the published-data audit\n\n"
-        "| id | class | Methods says | Code does | Established | Changes a number? |\n"
-        "|--|--|--|--|--|--|\n"
-        "| A2 | A | one value | two values | verified | yes |\n"
-        "| B1 | B | an integral | a least-squares solve | verified | no |\n"
-    )
-    assert reg["total"] == 3 and reg["scored"] == 3
-    assert reg["material"] == 2
-    assert reg["classes"]["A"]["material"] == 2
-
-
-def test_a_register_without_a_materiality_column_reports_none_not_zero():
-    """`material=None` lets a caption say it counted nothing, rather than counting zero."""
-    from tvbo.utils.report import divergence_register
-
-    reg = divergence_register(
-        "| id | class | Methods says | Code does |\n|--|--|--|--|\n| **C1** | C | silent | picks a basis |\n"
-    )
-    assert reg["total"] == 1 and reg["scored"] == 0
-    assert reg["classes"]["C"]["material"] is None
 
 
 def test_the_integration_time_unit_comes_from_whichever_slot_declared_it():
@@ -540,6 +375,41 @@ def test_a_sweep_over_whole_records_reports_their_labels():
     assert "{coarse, fine} | 2 |" in rendered and "explored_values" not in rendered and "'step_size'" not in rendered
 
 
+def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():
+    """Two inputs swept side by side over one delay give one clause, which names the delay by its description, since no table of the model holds it."""
+    from tvbo import SimulationExperiment
+    from tvbo.utils import report
+
+    delay = {"onset": {"value": 0.0, "description": "Onset of the pulse"}}
+    pulse = {
+        "event_type": "continuous",
+        "condition": {"rhs": "V"},
+        "condition_states": ["V"],
+        "affect": {"rhs": "tau - onset"},
+        "parameters": delay,
+    }
+    exp = SimulationExperiment(
+        id=9,
+        label="any",
+        dynamics={"iri": "tvbo:models/Generic2dOscillator"},
+        events={"s1": pulse, "s2": pulse},
+        integration={"method": "Heun", "step_size": 0.5, "duration": 5.0},
+        explorations={
+            "onsets": {"mode": "zip", "space": {f"{s}.onset": {"explored_values": [1.0, 2.0]} for s in ("s1", "s2")}}
+        },
+    )
+    assert report._setting_clauses(exp)["sweep"] == "sweeping the onset of the pulse over {1, 2}"
+
+
+def test_a_distribution_is_told_with_its_parameters():
+    """A normal distribution without its mean and spread would not say what was drawn."""
+    from tvbo.datamodel import Distribution
+    from tvbo.utils import report
+
+    drawn = Distribution(name="Gaussian", axis="time", parameters={"mean": {"value": 0.0}, "std": {"value": 2.0}})
+    assert report.distribution_text(drawn) == "Gaussian mean=0 std=2 along time"
+
+
 @pytest.mark.parametrize(
     "name,expected",
     [
@@ -584,52 +454,13 @@ def test_a_main_text_figure_does_not_collect_the_supplementary_row_of_the_same_n
     assert [r["#"] for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
 
 
-_HEADLINE_DOC = """
-## Targets
-
-| ID | Target | Scope | Status |
-|----|--------|-------|--------|
-| T8 | Codim-1 diagrams in `m_3T0` at `tau_i` = 14, 22, 50 ms | core | met |
-| T11 | Group frequency spectra, heterogeneous Abeta | core | met |
-| T12 | Group frequency spectra, homogeneous mean Abeta | core | short |
-| T20 | The (G, tau_i) parameter space | core | short |
-| T29 | A reference integration, run under tvb-library | core | met |
-"""
+def test_a_link_takes_the_width_of_its_text():
+    linked, plain = (
+        md_table(["", "Claim"], [[cell, "a claim of several words"]]) for cell in ("[T1](#sec-t1-of-the-report)", "T1")
+    )
+    assert linked.splitlines()[1] == plain.splitlines()[1]
 
 
-def test_a_list_of_values_is_not_cut_at_its_first_comma():
-    # "at tau_i = 14" names a different claim than "at tau_i = 14, 22, 50 ms" does.
-    sc = Scorecard(_HEADLINE_DOC)
-    assert sc.headline(sc.of("met")[0]) == "Codim-1 diagrams in `m_3T0` at `tau_i` = 14, 22, 50 ms"
-
-
-def test_two_targets_that_differ_only_after_the_comma_keep_their_full_names():
-    # The two halves of a controlled comparison must not both be called "Group frequency spectra".
-    sc = Scorecard(_HEADLINE_DOC)
-    by_id = {r["ID"]: sc.headline(r) for r in sc.rows}
-    assert by_id["T11"] == "Group frequency spectra, heterogeneous Abeta"
-    assert by_id["T12"] == "Group frequency spectra, homogeneous mean Abeta"
-    assert by_id["T20"] == "The (G, tau_i) parameter space"
-    assert by_id["T29"] == "A reference integration"
-
-
-_OURS_REGISTER = """
-| # | Class | Methods says | The code does | How established | Changes a number? |
-|---|---|---|---|---|---|
-| A1 | A | one value | another | verified | yes |
-| B2 | B | an integral | a solve | read | no |
-| B3 (ours) | B | our own contract | our own bug | verified. Fixed | yes |
-| C4 (ours) | C | a declared limit | silently dropped | verified. Fixed | no |
-"""
-
-
-def test_our_own_faults_are_counted_apart_from_the_published_studys_divergences():
-    """A portfolio headline about published work must not be inflated by the replicators' own bugs."""
-    from tvbo.utils.report import divergence_register
-
-    reg = divergence_register(_OURS_REGISTER)
-    assert (reg["total"], reg["material"]) == (4, 2)
-    assert (reg["ours"], reg["ours_material"]) == (2, 1)
-    assert (reg["paper"], reg["paper_material"]) == (2, 1)
-    assert reg["classes"]["B"]["count"] == 2 and reg["classes"]["B"]["ours"] == 1
-    assert reg["classes"]["A"]["ours"] == 0
+def test_a_cell_of_several_paragraphs_stays_one_row():
+    table = md_table(["Quantity", "Text"], [["Mean", "First line.\n\n  Second paragraph."], ["Rate", "Other."]])
+    assert "| Mean | First line. Second paragraph. |" in table and len(table.splitlines()) == 4

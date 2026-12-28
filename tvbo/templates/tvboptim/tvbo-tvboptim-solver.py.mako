@@ -45,7 +45,7 @@ from tvbo.templates.tvboptim.utils import (
 state_bounds_lo, state_bounds_hi, has_state_bounds = get_state_bounds(model)
 
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, so every scan shape reaches it through `solver.step`.
-noise_cov = get_noise_covariance(model, context.get('experiment'))
+noise_cov = get_noise_covariance(model, getattr(integration, 'noise', None), context.get('experiment'))
 state_bounds_lo_str = format_bounds_array(state_bounds_lo, 'jax')
 state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 

@@ -303,6 +303,10 @@ class SimulationStudyBehaviour(Catalogued):
         derivative_notation: str = "dot",
         mul_symbol: str | None = None,
         reorder: bool = False,
+        shows: tuple[str, ...] = ("models", "experiments", "comparison"),
+        known=(),
+        tests: dict[str, str] | None = None,
+        prefix: str = "",
     ) -> str:
         r"""Render one Methods section for the whole study.
 
@@ -314,11 +318,15 @@ class SimulationStudyBehaviour(Catalogued):
             level: Heading depth of the model sections, so the block nests under the section that hosts it; experiments sit one level deeper.
             equations: ``semantic`` anchors on model and variable (stable when an experiment is inserted), ``sequential`` anchors on the number, ``none`` leaves equations unnumbered.
             orient: ``auto`` keeps the experiment table narrow, or pin it with ``rows`` / ``columns`` (where the *experiments* go) so the Methods keeps its shape.
-            experiments: Optional explicit ids to describe; defaults to all of them.
+            experiments: The experiments to describe, by id or already built; defaults to all of them.
             outputfile: Write the render here; the extension (``.md`` / ``.qmd`` / ``.pdf``) overrides ``format``.
             derivative_notation: ``dot`` for :math:`\\dot x`, anything else for ``dx/dt``.
             mul_symbol: Passed to ``sympy.latex``.
             reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.utils.report.equation_latex`).
+            shows: The blocks printed, of ``models``, ``experiments`` and ``comparison``, so a document can place each under a heading of its own.
+            known: The experiments, by id or already built, whose models and shared settings the document describes elsewhere: they are not described here, and an experiment states only where it differs from them.
+            tests: What each experiment tests, as text, by its id.
+            prefix: Put before the anchor of every equation, for a document that prints the section more than once.
         """
         ext_format = {".md": "markdown", ".markdown": "markdown", ".qmd": "qmd", ".pdf": "pdf"}
         if outputfile:
@@ -331,16 +339,19 @@ class SimulationStudyBehaviour(Catalogued):
         if part not in ("main", "supplementary", "all"):
             raise ValueError("part must be one of: main, supplementary, all")
 
-        ids = self.experiment_ids() if experiments is None else list(experiments)
+        ids = self.experiment_ids() if experiments is None else [*known, *experiments]
         from tvbo import templates
         from tvbo.utils import report
 
         render = templates.lookup.get_template("report/tvbo-report-study.md.mako").render(
-            experiments=[self.get_experiment(i) for i in ids],
+            experiments=[self.get_experiment(e) if isinstance(e, (str, int)) else e for e in ids],
             part=part,
             level=level,
             fmt="qmd" if format == "qmd" else "markdown",
-            eqs=report.Equations(equations, "qmd" if format == "qmd" else "markdown"),
+            eqs=report.Equations(equations, "qmd" if format == "qmd" else "markdown", prefix),
+            shows=shows,
+            known={str(getattr(e, "id", e)) for e in known},
+            tests=tests or {},
             orient=orient,
             derivative_notation=derivative_notation,
             mul_symbol=mul_symbol,

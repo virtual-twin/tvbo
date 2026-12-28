@@ -131,7 +131,7 @@ state_bounds_lo_str = format_bounds_array(state_bounds_lo, 'jax')
 state_bounds_hi_str = format_bounds_array(state_bounds_hi, 'jax')
 
 # A declared covariance wraps the solver in CorrelatedNoiseSolver, as finite clamped bounds wrap it in BoundedSolver.
-noise_cov = get_noise_covariance(model, experiment)
+noise_cov = get_noise_covariance(model, getattr(experiment.integration, 'noise', None), experiment)
 
 # Build coupling_inputs dict from model.coupling_inputs
 coupling_inputs_dict = {}

@@ -74,7 +74,7 @@ Composes `writing-models` and `running-simulations`, then adds the replication-s
 - One `<Study>.yaml` for every targeted experiment — no Python drivers
 - Every reported number computed from a result container, never typed by hand
 - Backend chosen by feature-fit, not defaulted; framework gaps surfaced early
-- Replication (independent code + data) stated honestly, with a scorecard
+- Replication (independent code + data) stated honestly, with a verdict on every claim of the paper
 - Ships an `assets/` dir — report/plot templates and a FAIR skeleton — installed alongside the skill
 
 ### `tvbo-platform`

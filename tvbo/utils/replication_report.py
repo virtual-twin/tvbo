@@ -1,0 +1,429 @@
+# Copyright © 2024 Charité Universitätsmedizin Berlin.
+# SPDX-License-Identifier: EUPL-1.2
+
+"""The parts of a replication's report that are written from the study itself.
+
+The outline of the report is one record, ``schema/replication_report.yaml``, a :class:`~tvbo.datamodel.StudyDocument`: its ``replication`` blocks name a part of :class:`ReplicationReport`, its ``prose`` blocks a question the author answers. :func:`source` renders the record as the ``report.qmd`` a study starts from, which its author then edits; a text can also stand in the recipe, under ``report_texts``. What a report has to hold is checked while it renders: the report notes each part it shows, and :meth:`ReplicationReport.close` names what a finished one lacks. Headings, sentences and symbols stand in one Mako template (:data:`TEMPLATE`); this module resolves the values they are filled with.
+"""
+
+from __future__ import annotations
+
+from functools import cached_property, lru_cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from tvbo.analysis import targets as T
+from tvbo.analysis.targets import _text
+from tvbo.utils import as_list
+
+RECORD_PATH = Path(__file__).resolve().parent.parent / "rules" / "replication_report.yaml"
+"""The materialized outline. Authored at ``schema/replication_report.yaml``."""
+
+TEMPLATE = "report/tvbo-report-replication.md.mako"
+"""The template with one def per part of the outline."""
+
+TALLEST = 1.2
+"""The height of a figure on the page, in widths of the text, that leaves room for its caption."""
+
+
+@lru_cache(maxsize=1)
+def outline():
+    """The outline record, parsed and cached."""
+    from tvbo.datamodel import StudyDocument
+    from tvbo.utils import yaml_loader
+
+    return yaml_loader.load(str(RECORD_PATH), StudyDocument)
+
+
+def source() -> str:
+    """The report's Quarto source as a new study starts from it: the outline's headings, and a cell for each generated part and each text the author writes. From then on the file is the author's: a cell may be moved, or replaced by text."""
+    from tvbo import templates
+
+    return templates.lookup.get_template(TEMPLATE).get_def("source").render(outline=outline())
+
+
+def texts() -> dict[str, Any]:
+    """The outline's ``prose`` blocks by name."""
+    return {str(b.anchor): b for s in as_list(outline().sections) for b in as_list(s.blocks) if b.anchor}
+
+
+def written_texts(study) -> dict[str, str]:
+    """The author's texts that *study* holds under ``report_texts``, by name, without the empty ones."""
+    return {str(t.name): t.text for t in as_list(study.report_texts) if str(t.text or "").strip()}
+
+
+def recipe_path(root) -> Path:
+    """Where the recipe of the study at *root* stands."""
+    from tvbo.utils.study_layout import file_relpath
+
+    root = Path(root)
+    return root / file_relpath("recipe", root.name)
+
+
+def report_path(root) -> Path:
+    """Where the report source of the study at *root* stands."""
+    from tvbo.utils.study_layout import file_relpath, relpath
+
+    return Path(root) / file_relpath("report", parent=relpath("docs"))
+
+
+def _listed(items) -> str:
+    """*items* as an English list: ``a``, ``a and b``, ``a, b and c``."""
+    items = [str(i) for i in items]
+    return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
+
+
+def definitions() -> list[str]:
+    """What each term of the framework means, as one sentence that links the term to its class in the ontology: the first sentence of the class's description, from which the ontology's definition is generated as well."""
+    from tvbo.data.registry import NAMESPACE
+    from tvbo.datamodel import Claim, ClaimTest, Criterion, Divergence, ReplicationTarget
+    from tvbo.utils.study_layout import _sentence
+
+    terms = {"target": ReplicationTarget, "claim": Claim, "test": ClaimTest, "criterion": Criterion, "divergence": Divergence}
+    meanings = {term: _sentence(cls.__doc__) for term, cls in terms.items()}
+    return [
+        f"A [{term}]({NAMESPACE}{terms[term].__name__}) is {meaning[0].lower()}{meaning[1:]}."
+        for term, meaning in meanings.items()
+    ]
+
+
+def number(value, digits: int = 4) -> str:
+    """A measured *value* as a report prints it, to *digits* significant digits, in LaTeX where it needs a power of ten."""
+    if value is None or not np.isfinite(value):
+        return "not a number" if value is not None else ""
+    mantissa, _, exponent = f"{value:.{digits}g}".partition("e")
+    return rf"${mantissa} \times 10^{{{int(exponent)}}}$" if exponent else mantissa.replace("-", "−")
+
+
+def shown_width(image) -> int:
+    """The width of *image* on the page in percent of the text: all of it, less for a tall image, so that its caption stays on the page. A vector image takes all of it."""
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(image) as opened:
+            width, height = opened.size
+    except UnidentifiedImageError:
+        return 100
+    return min(100, round(100 * TALLEST * width / height))
+
+
+def inputs(study, experiments=None) -> list[tuple[str, Any]]:
+    """Every input of *study* that can carry a provenance, as ``(what it is, its provenance or None)``: the networks of its *experiments* (all of them, built, unless given) and the datasets, each once, without a single region nothing was read for. A network without a label is named by the first experiment that reads it, and left out where it states no provenance either."""
+    if experiments is None:
+        experiments = map(study.get_experiment, study.experiment_ids())
+    found: dict[str, Any] = {}
+    for experiment in experiments:
+        network = getattr(experiment, "network", None)
+        if network is None or (network.provenance is None and network.number_of_nodes == 1):
+            continue
+        if network.label:
+            found.setdefault(str(network.label), network.provenance)
+        elif network.provenance is not None and network.provenance not in found.values():
+            found[f"Network of Experiment {experiment.id}"] = network.provenance
+    for dataset in as_list(study.datasets):
+        found.setdefault(str(dataset.label or dataset.dataset_id), dataset.provenance)
+    return list(found.items())
+
+
+class ReplicationReport:
+    """The generated parts of one study's replication report, each a method named as the outline names it.
+
+    Args:
+        study: The loaded study.
+        results: Where the run's containers stand; the study's own results directory unless given.
+        original: Called with a figure of the study, gives the published figure and its credit line, or ``(None, "")`` where it may not be shown.
+        cleared: Whether the study holds documented clearance to show published figures.
+    """
+
+    def __init__(self, study, results=None, *, original=None, cleared: bool = False):
+        from tvbo.run.study import results_root
+        from tvbo.utils.study_layout import study_path
+
+        self.study, self.original, self.cleared = study, original or (lambda figure: (None, "")), cleared
+        self.root = Path(study._source_file).resolve().parent
+        self.results = results_root(study._source_file, results)
+        self.figures_dir = study_path("figures", root=self.root)
+        self.targets = [t for _, claims in self.themes for claim, details in claims for t in (claim, *details)]
+        self.divergences = as_list(study.divergences)
+        self.findings = as_list(study.original_findings)
+        self.shown: set[str] = set()
+        self.unwritten: list[str] = []
+
+    @cached_property
+    def themes(self) -> list[tuple[str, list[tuple[Any, list]]]]:
+        """The targets by theme, as ``(theme, [(target, the targets that elaborate it), …])``, themes and targets in declared order."""
+        details: dict[str, list] = {}
+        for target in as_list(self.study.targets):
+            details.setdefault(str(target.elaborates or ""), []).append(target)
+        themes: dict[str, list] = {}
+        for target in details.get("", []):
+            themes.setdefault(target.theme or "", []).append((target, details.get(str(target.id), [])))
+        return list(themes.items())
+
+    @cached_property
+    def evaluated(self) -> tuple[list[dict], tuple, list[dict]]:
+        """The verdicts, the pairs and the printed numbers beside ours (:func:`tvbo.analysis.targets.evaluate`)."""
+        return T.evaluate(self.study, self.results, self.root)
+
+    @cached_property
+    def built(self) -> dict[str, Any]:
+        """Every experiment of the study, built once, by its id."""
+        return {str(i): self.study.get_experiment(i) for i in self.study.experiment_ids()}
+
+    def methods(self, ids, *, known=(), **options) -> str:
+        """The Methods text of the experiments *ids* (:meth:`~tvbo.classes.study.SimulationStudy.methods`), those *known* being described elsewhere."""
+        chosen, described = ([self.built[str(i)] for i in group] for group in (ids, known))
+        return self.study.methods("qmd", part="all", level=3, experiments=chosen, known=described, **options)
+
+    @cached_property
+    def scores(self) -> dict[str, dict]:
+        """What each target scored, by target id."""
+        return {row["target"]: row for row in self.evaluated[0]}
+
+    @cached_property
+    def printed(self) -> dict[str, list[dict]]:
+        """The printed numbers beside ours, by target id."""
+        rows: dict[str, list[dict]] = {}
+        for row in self.evaluated[2]:
+            rows.setdefault(row["target"], []).append(row)
+        return rows
+
+    @cached_property
+    def uncompared(self) -> dict[str, list[str]]:
+        """The printed numbers that stand beside none of ours, because a result is missing or cannot be read, by target id."""
+        _, pending, _, unreadable = self.evaluated[1]
+        waiting = {*pending, *unreadable}
+        rows: dict[str, list[str]] = {}
+        for name, (target, _) in T.quantities(self.study.targets).items():
+            if name in waiting:
+                rows.setdefault(str(target.id), []).append(name)
+        return rows
+
+    @cached_property
+    def tested(self) -> dict[str, list[str]]:
+        """The experiments behind each target's tests (:func:`tvbo.analysis.targets.tested_experiments`)."""
+        return T.tested_experiments(self.study)
+
+    @cached_property
+    def quantities(self) -> dict[str, Any]:
+        """Every declared quantity by name."""
+        return {name: q for name, (_, q) in T.quantities(self.study.targets).items()}
+
+    @cached_property
+    def carried(self) -> list[tuple[Any, list[str]]]:
+        """Each figure of the study, in the order of the paper, with the ids of the targets that name a panel of it."""
+        from tvbo.utils.report import figure_targets, figures_in_paper_order
+
+        rows = [{"ID": str(t.id), "Fig(s)": ", ".join(as_list(t.figures))} for t in self.targets]
+        return [(f, [row["ID"] for row in figure_targets(f, rows)]) for f in figures_in_paper_order(self.study.figures)]
+
+    @cached_property
+    def placed_figures(self) -> dict[str, list]:
+        """Each figure of the study once, by the id of the first target that names a panel of it, and under ``""`` the figures no target names."""
+        placed: dict[str, list] = {}
+        for figure, ids in self.carried:
+            placed.setdefault(ids[0] if ids else "", []).append(figure)
+        return placed
+
+    def drawn(self, figure) -> Path:
+        """Where the drawn *figure* stands, for an animation its still."""
+        from tvbo.run.study import figure_outputs, figure_still
+
+        _, image, _ = figure_outputs(figure, self.figures_dir)
+        return figure_still(figure, image) or image
+
+    @property
+    def redrawn(self) -> list[str]:
+        """The figures of the paper this replication has drawn, by number, those outside the main text by their full title."""
+        from tvbo.utils.report import figure_label, figure_title
+
+        labels = [(figure_label(f), f) for f, _ in self.carried if self.drawn(f).exists()]
+        return list(dict.fromkeys(str(n) if kind == "Fig" else figure_title(f) for (kind, n), f in labels if kind != "New"))
+
+    def shown_elsewhere(self, target) -> list:
+        """The figures *target* names that stand with an earlier target."""
+        return [figure for figure, ids in self.carried if str(target.id) in ids[1:]]
+
+    def experiments_of(self, tested: bool) -> list:
+        """The experiments a deciding test reads, or with *tested* False the others, in declaration order."""
+        read = {i for ids in self.tested.values() for i in ids}
+        return [i for i in self.study.experiment_ids() if (str(i) in read) == tested]
+
+    @cached_property
+    def tests_of(self) -> dict[str, str]:
+        """The claims each experiment serves to test, as text, by its id."""
+        served: dict[str, list] = {}
+        for target in self.targets:
+            for i in self.tested[str(target.id)]:
+                served.setdefault(i, []).append(self.named(target))
+        return {i: "; ".join(names) for i, names in served.items()}
+
+    def verdict(self, target) -> str:
+        """The verdict on *target*'s claim."""
+        return self.scores[str(target.id)]["status"]
+
+    def of(self, verdict: str, central: bool | None = None) -> list:
+        """The targets with *verdict*, with *central* only those whose claim stands, or does not stand, in the title or the abstract."""
+        return [t for t in self.targets if self.verdict(t) == verdict and central in (None, bool(t.claim.central))]
+
+    def titled(self, entry) -> str:
+        """The title of a target, divergence or finding, as the Summary names it, which carries no ids."""
+        return str(entry.label or getattr(getattr(entry, "claim", None), "statement", ""))
+
+    def ids(self, entries) -> str:
+        """The ids of *entries* from the first to the last, ``T1 to T34``, or the one id."""
+        ids = [str(e.id) for e in entries]
+        return " to ".join(dict.fromkeys([*ids[:1], *ids[-1:]]))
+
+    def named(self, entry) -> str:
+        """A target, divergence or finding as the text refers to it: its title with its id behind it, which never stands alone."""
+        return f"{self.titled(entry)} ({entry.id})"
+
+    def divergences_of(self, target) -> list:
+        """The declared divergences *target* names, in the order of the register."""
+        wanted = {str(i) for i in as_list(target.divergences)}
+        return [d for d in self.divergences if str(d.id) in wanted]
+
+    def unsettling(self, target) -> list:
+        """The open divergences that leave the claim of *target* inconclusive (:func:`tvbo.analysis.targets.unsettling`)."""
+        return T.unsettling(self.study, target)
+
+    def quantity_name(self, name: str) -> str:
+        """What a table calls a quantity: its ``description``, else its identifier in words."""
+        return str(self.quantities[name].description or name.replace("_", " "))
+
+    def figure_block(self, figure) -> str:
+        """The figure as an embedded, captioned and numbered image, beside the original where that may be shown."""
+        from tvbo.utils.report import embed_path, figure_caption, report_figure
+
+        theirs, credit = self.original(figure)
+        shown = report_figure(self.drawn(figure), theirs, credit=credit, cleared=self.cleared)
+        if shown is None:
+            return f"The figure `{figure.name}` has not been drawn yet."
+        return f"![{figure_caption(figure, self.study)}]({embed_path(shown)}){{#{self.figure_anchor(figure)} width={shown_width(shown)}%}}"
+
+    def figure_anchor(self, figure) -> str:
+        """The cross-reference target of *figure*."""
+        from tvbo.utils.report import section_slug
+
+        return f"fig-{section_slug(figure.name)}"
+
+    def outcome_figure(self) -> str:
+        """The figure of how the replication turned out (:mod:`tvbo.plot.replication`) as an embedded image, drawn into the study's figure directory."""
+        from tvbo.plot.replication import draw
+        from tvbo.utils.report import embed_path
+
+        return embed_path(draw(self, self.figures_dir / "fig-R1_desc-replication.png"))
+
+    def deciding(self, target) -> tuple[Any, dict]:
+        """The test that shows why *target* has its verdict, as declared and as scored: the first that fails where the claim is not replicated, the first that decides nothing where it is inconclusive, else the first."""
+        scored = self.scores[str(target.id)]["tests"]
+        wanted = {T.NOT_REPLICATED: T.FAILS, T.INCONCLUSIVE: T.OPEN}.get(self.verdict(target))
+        n = next((n for n, x in enumerate(scored) if x["outcome"] == wanted), 0)
+        return as_list(target.tests)[n], scored[n]
+
+    @cached_property
+    def software(self) -> dict[str, list[tuple[str, str]]]:
+        """What the study was made with, as ``(tool, version)`` by the step it served: the activities its ``provenance`` records, then what its runs were made with, from their own records (:func:`tvbo.data.provenance.read_records`)."""
+        from tvbo.data.provenance import package_versions, read_records
+
+        activities = as_list(self.study.provenance.activities) if self.study.provenance else []
+        packages = {str(p.name): p for p in as_list(getattr(self.study.environment, "requirements", None))}
+        steps: dict[str, list[tuple[str, str]]] = {}
+        for activity in activities:
+            for tool in as_list(activity.associated_with):
+                name = str(getattr(tool, "name", tool))
+                version = str(getattr(packages.get(name, tool), "version", None) or "version not recorded")
+                steps.setdefault(str(activity.description or activity.name), []).append((name, version))
+        ran: dict[str, set[str]] = {}
+        for record in read_records(self.root, self.results).values():
+            for name, version in package_versions(record["soft"]).items():
+                ran.setdefault(name, set()).add(str(version or "version not recorded"))
+        if ran:
+            steps["runs and analyses"] = [(name, ", ".join(sorted(found))) for name, found in ran.items()]
+        return steps
+
+    @cached_property
+    def inputs(self) -> list[tuple[str, Any]]:
+        """The inputs of the study with their provenance (:func:`inputs`)."""
+        return inputs(self.study, self.built.values())
+
+    @property
+    def averages(self) -> list[str]:
+        """The inputs that hold averages over participants, by label."""
+        return [name for name, provenance in self.inputs if provenance and provenance.averaged]
+
+    def part(self, name: str) -> str:
+        """The part *name* of the outline as Quarto Markdown.
+
+        Raises:
+            ValueError: The outline has no such part.
+        """
+        from tvbo import templates
+        from tvbo.datamodel import ReplicationPart
+
+        if name not in {_text(p) for p in ReplicationPart}:
+            raise ValueError(f"the outline of a replication report has no part {name!r}")
+        text = templates.lookup.get_template(TEMPLATE).get_def(name).render(r=self)
+        return text.strip() + "\n"
+
+    def show(self, name: str) -> None:
+        """Print the part *name*, for a cell with ``output: asis``."""
+        print(self.part(name))
+        self.shown.add(name)
+
+    def text(self, name: str) -> None:
+        """Print the author's text *name* from the recipe's ``report_texts``, for a cell with ``output: asis``; while it is not written, the question it answers.
+
+        Raises:
+            ValueError: The outline has no such text.
+        """
+        if name not in texts():
+            raise ValueError(f"the outline of a replication report has no text {name!r}; it has {', '.join(texts())}")
+        written = written_texts(self.study).get(name, "")
+        if written:
+            print(written)
+            return
+        block = texts()[name]
+        self.unwritten.append(name)
+        print(f"*To be written, {block.length}: {block.prompt}*")
+
+    def close(self) -> None:
+        """Check, in the last cell of a report, that it is complete: a claim declared, every part of the outline shown, every text written, every test with its runs, every claim that is not tested with its reason. The internal build prints what is missing.
+
+        Raises:
+            RuntimeError: Something is missing in the public build.
+        """
+        from tvbo.utils.report import is_internal
+
+        parts = [_text(b.shows) for s in as_list(outline().sections) for b in as_list(s.blocks) if b.shows]
+        missing = [f"the part {p!r} is not shown" for p in parts if p not in self.shown]
+        missing += [f"the text {name!r} is not written: {texts()[name].prompt}" for name in self.unwritten]
+        missing += [] if self.targets else ["the recipe declares no target"]
+        missing += [
+            f"{self.named(t)} waits for a run"
+            for t in self.targets
+            if any(x.get("missing") for x in self.scores[str(t.id)]["tests"])
+        ]
+        missing += [f"{self.named(t)} is not tested and gives no reason" for t in self.targets if not (t.tests or t.reason)]
+        if missing and not is_internal():
+            raise RuntimeError("the public report is not complete:\n- " + "\n- ".join(missing))
+        if missing:
+            print("**Not complete yet.**\n\n- " + "\n- ".join(missing))
+
+
+def open_report(root, *, cleared: bool = False) -> ReplicationReport:
+    """The report of the study at *root*, with the published figures beside ours where they may be shown (:func:`tvbo.utils.report.may_show_original`)."""
+    from tvbo.classes.study import SimulationStudy
+    from tvbo.cli.figures import _credit, _published_originals, figure_origins
+    from tvbo.utils.report import may_show_original
+
+    root = Path(root)
+    recipe = recipe_path(root)
+    study = SimulationStudy.from_file(str(recipe))
+    if not may_show_original(cleared):
+        return ReplicationReport(study)
+    originals = _published_originals(as_list(study.figures), root, figure_origins(recipe))
+    return ReplicationReport(study, original=lambda f: (originals.get(f.name), _credit(f, study)), cleared=cleared)

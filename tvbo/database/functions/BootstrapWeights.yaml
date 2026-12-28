@@ -1,0 +1,9 @@
+name: BootstrapWeights
+label: Bootstrap weights of a set of runs
+description: The weight of every run in each bootstrap sample, how often it is drawn when as many runs as there are get drawn with replacement, over their number. A mean over the runs, written as the sum of the values times these weights along the runs, becomes its bootstrap distribution, and so does every number computed from such a mean; percentiles over `resample` are its confidence bounds, 5 and 95 for one-sided bounds at 95 %. The same seed resamples every quantity of one set of runs alike.
+arguments:
+  n_runs: {description: 'Number of runs.'}
+  dim: {description: 'Name of the dimension the runs lie along, such as `random_seed`.'}
+  resamples: {value: 2000, description: Number of bootstrap samples.}
+  seed: {value: 0, description: Seed of the draws.}
+callable: {name: bootstrap_weights, module: tvbo.analysis.statistics}

@@ -236,6 +236,12 @@ def test_a_rescaled_quantity_prints_no_unit(study):
     assert ax.get_xlabel() == "Time"
 
 
+def test_a_blank_label_prints_no_unit(study):
+    used = {"experiment": 1, "output": "trace", "sel": {"p": P.Argument(name="p", value=0.0)}}
+    ax = _render(study, used, {"x": "time"}, xlabel="Time", ylabel=" ").axes[0]
+    assert not ax.get_ylabel().strip()
+
+
 def _time_panel(experiment, **display):
     layer = P.Layer(
         used=P.DataRef(experiment=experiment, output="trace"), encoding=P.Encoding(x="time", display={"x": display})

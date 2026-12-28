@@ -451,8 +451,15 @@ def _reversed(d, args):
 
 
 def _matmul(d, args):
+    """``matmul(a, b)`` lies on the rows of ``a`` and the columns of ``b``, behind the axes a stack of matrices is stacked along. Two stacks along one axis are labelled as an elementwise combination labels it (:func:`_merge`); two along different axes are unknown: they pair by position."""
     a, b = d(args[0]), d(args[1])
-    return None if a is None or b is None or not a or not b else a[:-1] + b[1:]
+    if not a or not b:
+        return None
+    stacks = [x[:-2] for x in (a, b) if len(x) > 2]
+    if len({_names(stack) for stack in stacks}) > 1:
+        return None
+    stack = _merge(stacks) if stacks else ()
+    return None if stack is None else stack + a[-2:-1] + (b[-1:] if len(b) > 1 else b[:0])
 
 
 def _outer(d, args):

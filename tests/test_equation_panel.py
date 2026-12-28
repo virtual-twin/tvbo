@@ -164,8 +164,7 @@ def test_the_report_names_the_coupling_by_its_input_and_prints_its_terms_as_writ
     )
     prose = report.coupling_prose([SimulationExperiment.from_dict(offset)])
     assert r"$$c_{glob} = a \sum_{j=0}^{n_{nodes} - 1}" in prose and r"\right)} + b$$" in prose
-    assert r"c_{\text{pre}} = \sin{\left(\theta_{j} - \theta_{i} \right)}" in prose
-    assert r"c_{\text{post}} = a gx + b" in prose
+    assert "synaptic" not in prose, "the equation holds both halves"
 
 
 def test_the_experiment_report_prints_the_coupling_as_the_study_report_does():

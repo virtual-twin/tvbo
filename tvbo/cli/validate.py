@@ -293,7 +293,7 @@ def study(
 
     The layout: the entry recipe loads, the tree matches the record (:mod:`tvbo.utils.study_layout`), each spec fragment's BIDS suffix agrees with the class its envelope declares, and its entity values are legal BIDS. Every rule the record generates must still be present in the ignore files; a study may add its own rules and order them as git requires, but silently dropping one of the record's is reported. A DataLad dataset (a ``.datalad/`` directory at the root) is held to the ignore rules of an annexed study.
 
-    The content (:mod:`tvbo.utils.study_checks`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every whole-run cell an experiment declares can be built as `tvbo run` and a kit's plan build it, every declared reference image exists, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.utils.study_checks.non_native`.
+    The content (:mod:`tvbo.utils.study_checks`), once the recipe loads: every spec fragment is referenced, every container an analysis binds is declared and, where it has run, gives the output it names, no analysis container was written from an older declaration, every whole-run cell an experiment declares can be built as `tvbo run` and a kit's plan build it, every declared reference image exists, every claim of a replication carries its quote, its place and the reasons of its tests, no report source types a display equation or narrates its own history, and a replication-pairs container keeps the contract. A container that has not been produced yet is waited for, not failed. ``--native`` adds :func:`tvbo.utils.study_checks.non_native`.
     """
     import json
 
@@ -382,6 +382,7 @@ def study(
             *checks.cell_problems(loaded),
             *checks.missing_reference_images(loaded, recipe),
             *checks.published_item_problems(loaded),
+            *checks.claim_problems(loaded),
             *checks.typed_equations(documents, root),
             *checks.self_history(documents, root),
             *checks.pairs_problems(loaded, results_dir),

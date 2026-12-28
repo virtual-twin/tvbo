@@ -1,0 +1,2 @@
+- **The Methods of a study report say more in less space.** All experiments share one table of what they record, a variant of a model names the parameters it changes with their values, coupling and numerical continuation are stated, and a description several observations share is printed once.
+- **A replication target no longer takes `locus`, `criteria`, `pass_criterion`, `tier` and `fidelity`.** Its place in the paper is the `locus` of its `claim`, and its criteria stand in its `tests`.

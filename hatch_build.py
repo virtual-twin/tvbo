@@ -410,7 +410,7 @@ def _drop_redundant_anyof_type(node) -> None:
 
 
 # Instance documents authored beside the schema that types them, materialized under `tvbo/` so a wheel and an editable install both find them at one import-relative path.
-_RECORDS = {"study_layout.yaml": Path("tvbo") / "rules" / "study_layout.yaml"}
+_RECORDS = {name: Path("tvbo") / "rules" / name for name in ("study_layout.yaml", "replication_report.yaml")}
 
 
 def _copy_records(root: Path) -> None:

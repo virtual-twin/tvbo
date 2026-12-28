@@ -27,7 +27,15 @@ from typing import Any, NamedTuple
 from tvbo.codegen.dims import shape_terms
 from tvbo.data import db
 from tvbo.data.dataref import reference_source
-from tvbo.utils import as_list, delay_declaration, keyed_items, normalize_params
+from tvbo.utils import (
+    as_list,
+    connections_delayed,
+    delay_declaration,
+    keyed_items,
+    noise_covariances,
+    noise_sigmas,
+    normalize_params,
+)
 from tvbo.utils.yaml_loader import looks_like_path
 
 _EMPTY_MARKERS = {"", "—", "-", "None", "nan"}
@@ -42,6 +50,8 @@ _MARKUP_RE = re.compile(r"[{}\\_^$]")
 _WORD_RE = re.compile(r"\$[^$]*\$|[_-]*[^\s_-]+[_-]*|[_-]+")
 _BAR_RE = re.compile(r"(\$[^$]*\$|`[^`]*`)|(?<!\\)\|")
 _WIDE_RE = re.compile(r"[A-Zmw]")
+_BREAK_RE = re.compile(r"\s*\n\s*")
+_LINK_RE = re.compile(r"(?<!!)\[([^\[\]]*)\]\([^()\s]*\)")
 _LINE, _GAP = 96, 2.4
 """The digits one line of a table and the gap between two of its columns hold, at the size and margins the study templates set."""
 _RULE = 3
@@ -78,8 +88,9 @@ def _longest_word(cell: Any, cap: int) -> int:
 def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> list[int]:
     """The characters of each column's rule, from which pandoc takes its share of the PDF's line, less the gaps between the columns.
 
-    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for.
+    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for. A link is as wide as its text.
     """
+    columns = [[_LINK_RE.sub(r"\1", str(cell)) for cell in column] for column in columns]
     line = _LINE - math.ceil(_GAP * (len(columns) - 1))
     kept = [max(_RULE, *(_longest_word(cell, cap) for cell in column)) for column in columns]
     asked = [max(floor, keep, min(max(map(_visual_width, column)), cap)) for column, keep in zip(columns, kept, strict=True)]
@@ -135,7 +146,7 @@ def md_table(
         The markdown table — header, rule, and body rows — or the surviving column's values as a list when fewer than two columns carry data.
     """
     n = len(headers)
-    norm = [[_bars_kept("" if c is None else str(c)).strip() for c in row] for row in rows]
+    norm = [[_bars_kept(_BREAK_RE.sub(" ", "" if c is None else str(c))).strip() for c in row] for row in rows]
 
     def _blank(cell: str) -> bool:
         return cell in _EMPTY_MARKERS
@@ -518,10 +529,7 @@ figures_in_paper_order = figures_ordered
 
 
 def figure_targets(figure, rows: Sequence[dict], column: str = "Fig(s)") -> list[dict]:
-    """The declared targets a figure carries, joined on the targets table's own figure column.
-
-    Lets a per-figure status callout be *derived* from the scorecard rather than asserted beside it, so the two cannot disagree.
-    """
+    """Those of *rows*, one per declared target, whose *column* names *figure*."""
     kind, number = figure_label(figure)
     if kind == "New":
         return []  # a figure the paper never printed carries none of its targets
@@ -532,74 +540,6 @@ def figure_targets(figure, rows: Sequence[dict], column: str = "Fig(s)") -> list
         if any(m and _canonical_figure(*m.groups()) == want for m in tokens):
             hits.append(row)
     return hits
-
-
-DIVERGENCE_CLASSES = {
-    "A": "Value drift: same symbol, different number",
-    "B": "Algorithm substitution: code computes a different operation",
-    "C": "Undocumented configuration: never stated at all",
-    "D": "Underdetermined prose: several readings, one correct",
-    "E": "Convention traps: same name, different meaning",
-    "F": "Unreleased: no code to compare against",
-}
-
-
-_OURS_RE = re.compile(r"\(\s*ours\s*\)", re.IGNORECASE)  # a fault of the replication, not of the published study
-
-_MATERIALITY_RE = re.compile(r"[*_]*(material|changes a number)", re.IGNORECASE)
-
-
-def divergence_register(source) -> dict:
-    """Parse a study's ``methods-vs-code.md`` into per-class counts and rows.
-
-    The register is a skill-mandated artifact of any replication whose study ships code, and its counts are quoted in the report's prose. Parsing it here means the report can never disagree with the register it cites — the drift the register itself documents.
-
-    Rows are recognised by an id cell that STARTS with ``<class><n>``, ignoring emphasis markers and any annotation after it — ``| **A4** *(cross-impl)* |`` is one row of class A. A row is *scored* when the table it sits in ends in a materiality column — headed ``Material`` or ``Changes a number?``, the two spellings the corpus uses — and it counts as material when that final cell opens with "yes" in any case or emphasis. Scoring is tracked per ROW rather than per class, because a register that continues one class into a second table would otherwise count those rows in the total and drop them from the material tally, understating its own headline; ``scored`` says how many rows were eligible, so a caption can state what it actually counted. A class with no scored row at all reports ``material`` as ``None`` rather than zero.
-
-    An id annotated ``(ours)`` marks a fault or standing gap in the *replication* rather than a divergence in the published study, and the two are counted apart: ``paper`` and ``paper_material`` are what a claim about the published work may quote, ``ours`` and ``ours_material`` what the replication owes its reader, and ``total`` remains every row. Summing them into one number is the specific mistake this split exists to prevent -- a portfolio headline that reads "divergences found in published studies" must not be inflated by the replicators' own bugs.
-
-    The tolerance is load-bearing. A pattern that demands a bare id matches nothing on a register that bolds its ids, and the zeros it returns read as "no divergences found".
-    """
-    text = Path(source).read_text() if looks_like_path(source) else str(source)
-    classes: dict[str, dict] = {}
-    scores = False
-    for line in text.splitlines():
-        cells = _cells(line) if line.startswith("|") else []
-        if cells and cells[0].lower() in ("#", "id"):
-            scores = bool(cells) and _MATERIALITY_RE.match(cells[-1]) is not None
-            continue
-        m = re.match(r"^\|\s*[*_`]*([A-Z])(\d+)[*_`]*[^|]*\|", line)
-        if not m:
-            continue
-        entry = classes.setdefault(
-            m.group(1), {"ids": [], "material": None, "scored": 0, "rows": [], "ours": 0, "ours_material": 0}
-        )
-        entry["ids"].append(f"{m.group(1)}{m.group(2)}")
-        entry["rows"].append(cells)
-        ours = _OURS_RE.search(cells[0]) is not None
-        entry["ours"] += ours
-        if scores:
-            entry["scored"] += 1
-            material = bool(re.match(r"[*_]*yes", cells[-1], re.IGNORECASE))
-            entry["material"] = (entry["material"] or 0) + material
-            entry["ours_material"] += ours and material
-    for key, entry in classes.items():
-        entry["count"] = len(entry["ids"])
-        entry["title"] = DIVERGENCE_CLASSES.get(key, "")
-    total = sum(e["count"] for e in classes.values())
-    material = sum(e["material"] or 0 for e in classes.values())
-    ours = sum(e["ours"] for e in classes.values())
-    ours_material = sum(e["ours_material"] for e in classes.values())
-    return {
-        "classes": dict(sorted(classes.items())),
-        "total": total,
-        "material": material,
-        "scored": sum(e["scored"] for e in classes.values()),
-        "ours": ours,
-        "ours_material": ours_material,
-        "paper": total - ours,
-        "paper_material": material - ours_material,
-    }
 
 
 def composite_path(ours, stage=None) -> Path:
@@ -667,325 +607,6 @@ def report_figure(
     )
 
 
-VERDICTS = {
-    "met": "met",
-    "short": "short of criterion",
-    "not attempted": "not attempted",
-    "out": "out of scope",
-    "blocked": "input unobtainable",
-}
-"""The five outcomes a replication target can have, each under the label a reader sees.
-
-`short` is the only one that is a failure of the replication: it was run and missed. The other three have no run and differ in what would change them. `not attempted` is in scope and waits only for the study's own work, which is why it alone stops a public build (:func:`require_attempted`). `out` is excluded by a scope decision whose reason is stated, and `blocked` waits for something outside the study that its reason names. Collapsing them lets a scope decision read as a failure, an open commitment read as a closed decision, and a failure hide inside either.
-"""
-
-TIERS = ("core", "extended")
-"""How central a target is to the paper's claims — independent of whether it was met.
-
-A tier is not an outcome. Reusing an outcome word (`out`) as a tier makes the tally cross itself:
-the same targets appear in a scope row and a status column, and the reader cannot tell whether
-the table is counting two things or one.
-"""
-
-
-SCORED_VERDICTS = {"met": "met", "short": "short", "not run": "not attempted", "out": "out", "blocked": "blocked"}
-"""The outcome of :data:`VERDICTS` each status of a scorecard container (:mod:`tvbo.analysis.targets`) reads as: a target not run yet is not attempted."""
-
-
-def _target_order(target_id: str) -> tuple[str, int]:
-    """A target id's sort key: its letters, then its number (``T2`` before ``T12`` before ``V1``)."""
-    digits = "".join(c for c in target_id if c.isdigit())
-    return "".join(c for c in target_id if not c.isdigit()), int(digits) if digits else 0
-
-
-class Scorecard:
-    """A replication's targets: declared in the study's ``targets:`` and scored from its containers (:meth:`from_study`), or read from a `targets.md`, the legacy form.
-
-    Owns the vocabulary, the tally, the reason register and the figure join, so a report can state a verdict only where the targets support one — the tally, the per-target table, the per-figure callout and the shortfall prose all come from this single reading.
-
-    A `targets.md` has the shape the replicating-studies skill fixes: one or more tables carrying a `Status` column, plus a register table carrying a `Why it falls short` column keyed by `ID`. :meth:`from_study` builds the same rows from the declaration, so every method reads both alike.
-    """
-
-    def __init__(self, source, verdicts: dict | None = None, tiers: Sequence[str] = TIERS):
-        tables = read_md_tables(source)
-        self._adopt(
-            [r for t in tables if "Status" in t.headers for r in t.rows],
-            {r["ID"]: r[self.WHY] for t in tables if self.WHY in t.headers for r in t.rows},
-            verdicts,
-            tiers,
-        )
-
-    def _adopt(self, rows, reasons, verdicts, tiers) -> None:
-        self.verdicts = dict(verdicts or VERDICTS)
-        self.tiers = list(tiers)
-        self.rows = rows
-        self.reasons = reasons
-        # Whether a short form names its row alone is a question about the whole table, so the table answers it once.
-        self._short_forms = [self._shorten(r["Target"].strip()) for r in self.rows if "Target" in r]
-
-    WHY = "Why it falls short"
-
-    COLUMNS = (
-        "ID",
-        "Target",
-        "Result",
-        "Fig(s)",
-        "Key params (verbatim)",
-        "Validation criterion (pass/fail)",
-        "Scope",
-        "Fidelity",
-        "Kind",
-        "Status",
-    )
-    """Every column :meth:`from_study` fills, the full criteria table a report embeds with ``target_table(Scorecard.COLUMNS)``."""
-
-    @classmethod
-    def from_study(
-        cls, study, results_root, source_dir=None, verdicts: dict | None = None, tiers: Sequence[str] = TIERS
-    ) -> "Scorecard":
-        """The scorecard of *study*'s declared ``targets:``, each scored now from the containers under *results_root* (:func:`tvbo.analysis.targets.score`), so neither an edited declaration nor a refreshed container leaves an outcome behind.
-
-        A row's `Status` is the scored status as :data:`SCORED_VERDICTS` reads it, its `Kind` the target's kind, and its reason the scored detail, followed by the target's own ``description`` where it states one.
-        """
-        from tvbo.analysis.targets import _text, score
-
-        scored = {r["target"]: r for r in score(study, results_root, source_dir)}
-        rows, reasons = [], {}
-        for target in as_list(study.targets):
-            status, detail = scored[str(target.id)]["status"], scored[str(target.id)]["detail"]
-            rows.append(
-                {
-                    "ID": str(target.id),
-                    "Target": str(target.label or ""),
-                    "Result": str(target.locus or ""),
-                    "Fig(s)": ", ".join(as_list(target.figures)),
-                    "Key params (verbatim)": str(target.key_parameters or ""),
-                    "Validation criterion (pass/fail)": str(target.pass_criterion or ""),
-                    "Scope": _text(target.tier) or "",
-                    "Fidelity": _text(target.fidelity) or "",
-                    "Kind": _text(target.kind) or "measured",
-                    "Status": SCORED_VERDICTS[status],
-                }
-            )
-            reasons[str(target.id)] = " ".join(p for p in (f"{status.capitalize()}: {detail}.", target.description) if p)
-        card = cls.__new__(cls)
-        card._adopt(rows, reasons, verdicts, tiers)
-        return card
-
-    def _key(self, row) -> tuple[str, int]:
-        """A target's place in order: the letters of its id, then its number, so T12 and V12 are two places."""
-        return _target_order(row["ID"])
-
-    def of(self, *verdicts) -> list[dict]:
-        """Every target with one of *verdicts*, in target-number order."""
-        return sorted((r for r in self.rows if r["Status"].strip() in verdicts), key=self._key)
-
-    def count(self, *verdicts) -> int:
-        """How many targets carry any of *verdicts*."""
-        return len(self.of(*verdicts))
-
-    def verdict(self, row) -> str:
-        """A row's outcome, spelled the way the reader sees it."""
-        status = row["Status"].strip()
-        return self.verdicts.get(status, status)
-
-    def _shorten(self, text: str) -> str:
-        """*text* up to its first top-level comma, less a trailing parenthetical.
-
-        Brackets are tracked rather than split on, so a target named after an expression keeps the name it was given: splitting at the first comma or bracket of any kind reduced ``Equilibrium manifold `v_30(m_3T0, c_31)` at the AD median Abeta`` to ``Equilibrium manifold `v_30`` and ``The (G, tau_i) parameter space`` to ``The``. A comma followed by a digit continues a list of values rather than opening a clause, so ``Codim-1 diagrams in `m_3T0` at `tau_i` = 14, 22, 50 ms`` keeps all three.
-        """
-        depth = 0
-        for i, ch in enumerate(text):
-            if ch in "([":
-                depth += 1
-            elif ch in ")]":
-                depth = max(0, depth - 1)
-            elif ch == "," and depth == 0 and not text[i + 1 :].lstrip()[:1].isdigit():
-                text = text[:i]
-                break
-        return re.sub(r"\s*\([^()]*\)$", "", text.strip()).strip()
-
-    def headline(self, row) -> str:
-        """The target's headline: its name, shortened only where the short form still names it alone.
-
-        A headline is how a target is referred to in prose, so two targets may not share one. `Group frequency spectra, heterogeneous Abeta` and `Group frequency spectra, homogeneous mean Abeta` differ only after the comma, and shortening both to `Group frequency spectra` would put the same name on the two halves of a controlled comparison.
-        """
-        full = row["Target"].strip()
-        short = self._shorten(full)
-        return full if self._short_forms.count(short) > 1 else short
-
-    def reason(self, row) -> str:
-        """The recorded reason for a row's outcome, or a note that none was given."""
-        return self.reasons.get(row["ID"], "No reason is recorded in `targets.md` — that is a gap.")
-
-    def tally_table(self, tier_column: str = "Scope") -> str:
-        """Targets counted by tier against outcome, each target in exactly one cell; the targets of kind ``configured`` (a register of source conflicts settled by twin sets, not a claim of the paper) are counted in a ``register`` row of their own, below the paper's total.
-
-        A target whose tier is none of :attr:`tiers`, which only a ``targets.md`` table can hold since a recipe's ``targets:`` load with a declared tier, is counted in a ``no tier`` row that names it, within the paper's total.
-        """
-        register, untiered = "register", "no tier"
-        counts = {tier: {v: 0 for v in self.verdicts} for tier in (*self.tiers, untiered, register)}
-        unknown = []
-        for row in self.rows:
-            tier = row[tier_column].strip()
-            if row.get("Kind") == "configured":
-                tier = register
-            elif tier not in self.tiers:
-                tier = untiered
-                unknown.append(row["ID"])
-            status = row["Status"].strip()
-            if status in counts[tier]:
-                counts[tier][status] += 1
-
-        def line(label, cells):
-            return [label, *cells, sum(cells)]
-
-        body = [line(t, [counts[t][v] for v in self.verdicts]) for t in self.tiers if sum(counts[t].values())]
-        if unknown:
-            names = ", ".join(sorted(unknown, key=_target_order))
-            body.append(line(f"{untiered} ({names})", [counts[untiered][v] for v in self.verdicts]))
-        totals = [sum(counts[t][v] for t in (*self.tiers, untiered)) for v in self.verdicts]
-        # Total is the sum of the cells, not the row count: a target whose Status is still blank belongs to no outcome, and a row reading 4 + 1 + 0 + 0 = 37 contradicts itself while a study is part-way scored.
-        body.append(line("**all**", totals))
-        if sum(counts[register].values()):
-            body.append(line(register, [counts[register][v] for v in self.verdicts]))
-        return md_table(["Tier", *self.verdicts.values(), "Total"], body, aligns=["l"] + ["r"] * (len(self.verdicts) + 1))
-
-    def target_table(self, columns: Sequence[str] = ("ID", "Target", "Fig(s)", "Scope", "Fidelity", "Status")) -> str:
-        """One row per target, with its outcome spelled out."""
-        headers = ["Tier" if c == "Scope" else c for c in columns]
-        cell = {"Target": self.headline, "Status": self.verdict}
-        return md_table(
-            headers, [[cell[c](r) if c in cell else r[c] for c in columns] for r in self.rows], aligns=["l"] * len(headers)
-        )
-
-    def for_figure(self, figure, column: str = "Fig(s)") -> list[dict]:
-        """Every target a figure carries, joined on the targets table's own figure column."""
-        return figure_targets(figure, self.rows, column)
-
-    def figure_callout(self, figure, scored_in: str = "@sec-scorecard") -> str:
-        """A figure's verdict, assembled from the outcome of every target it carries.
-
-        Red is reserved for a target that was attempted and missed. A target without a run is not a failure of the figure, whichever of the three reasons it has: a figure none of whose targets met is yellow, and a figure whose targets all met is green.
-        """
-
-        def names(rows):
-            ids = sorted((r["ID"] for r in rows), key=_target_order)
-            return ids[0] if len(ids) == 1 else ", ".join(ids[:-1]) + f" and {ids[-1]}"
-
-        by = {}
-        for row in self.for_figure(figure):
-            by.setdefault(row["Status"].strip(), []).append(row)
-        if not by:
-            return ""
-        wording = {
-            "met": "met",
-            "short": "attempted and short of its criterion",
-            "not attempted": "not attempted",
-            "out": "declared out of scope",
-            "blocked": "blocked on an unobtainable input",
-        }
-        said = [f"{names(by[status])} {words}" for status, words in wording.items() if status in by]
-        kind = "important" if "short" in by else "note" if "met" in by else "warning"
-        tail = f" Each is scored in {scored_in}." if set(by) - {"met"} else ""
-        return f"::: {{.callout-{kind}}}\n{'; '.join(said)}.{tail}\n:::\n"
-
-    def shortfall_prose(self) -> str:
-        """The shortfall, as one paragraph per outcome — never one undifferentiated list.
-
-        Separate paragraphs are what stop a scope decision reading as a failure. The default wording states what each outcome means before naming its targets; reword it in the report if a study needs to, but keep the four groups apart.
-        """
-
-        def sentences(rows):
-            return " ".join(f"**{r['ID']}**, {self.headline(r)}. {self.reason(r)}" for r in rows)
-
-        blocks, groups = (
-            [],
-            [
-                (
-                    "short",
-                    "Attempted and {}",
-                    "These were run and did not meet the "
-                    "criterion written for them, so they are the replication's own shortfall.",
-                ),
-                (
-                    "not attempted",
-                    "In scope and {}",
-                    "Nothing was run here and nothing failed. Only this study's own remaining work stands between each of these targets and a run.",
-                ),
-                (
-                    "out",
-                    "Declared {}",
-                    "Nothing was run here and nothing failed. Each was excluded by a decision made before anything was run, and its row states the reason.",
-                ),
-                (
-                    "blocked",
-                    "Blocked: {}",
-                    "These are in scope and wait for something outside the study, which each row names.",
-                ),
-            ],
-        )
-        groups = [(s, t.format(self.verdicts.get(s, s)), lead) for s, t, lead in groups]
-        for status, title, lead in groups:
-            rows = self.of(status)
-            if rows:
-                blocks.append(f"**{title} ({len(rows)}).** {lead} {sentences(rows)}\n")
-        return "\n".join(blocks)
-
-
-def require_attempted(scorecard: Scorecard) -> list[dict]:
-    """The targets of *scorecard* that are ``not attempted``; in a public build they stop the render.
-
-    The internal build (:func:`is_internal`) renders at any time and gets the rows back, to name them and hold their panels with placeholders. A public build with one such target raises, naming each, because what reaches a reader is complete. ``out`` and ``blocked`` rows pass, each with its stated reason.
-    """
-    rows = scorecard.of("not attempted")
-    if rows and not is_internal():
-        names = ", ".join(f"{r['ID']} ({scorecard.headline(r)})" for r in rows)
-        raise RuntimeError(f"the public report is not rendered while a target is not attempted: {names}")
-    return rows
-
-
-def published_values_table(study, results_root, source_dir=None, digits: int = 4) -> str:
-    """Every published number the scored targets of *study*'s ``targets:`` declare (:func:`tvbo.analysis.targets.scored`), beside the reproduced one, both read now from the containers under *results_root* (:func:`tvbo.analysis.targets.pairs`).
-
-    One row per quantity with a published side, in declaration order: its target, the published value (a literal as printed, a reading as read, ``pending`` while its container is missing), the unit, where it is published, its provenance, and the reproduced value with its relative deviation (:func:`tvbo.analysis.replication.pairs_payload`), or ``pending`` while a container either side reads is missing, ``unsourced`` where no reproduced side is declared and ``unreadable`` where a side cannot be read as one number. Numbers keep *digits* significant digits.
-    """
-    from tvbo.analysis.replication import pairs_payload
-    from tvbo.analysis.targets import _text, pairs, quantities
-
-    rows, pending, unsourced, unreadable = pairs(study, results_root, source_dir)
-    deviations = pairs_payload(rows)["deviation"] if rows else []
-    joined = {r["quantity"]: (r, d) for r, d in zip(rows, deviations, strict=True)}
-    listed = {*joined, *pending, *unsourced, *unreadable}
-    body = []
-    for name, (target, q) in quantities(study.targets).items():
-        if name not in listed:
-            continue
-        published = q.published
-        row, deviation = joined.get(name, (None, None))
-        number = row["published"] if row is not None else published.value
-        state = "unsourced" if name in unsourced else "unreadable" if name in unreadable else "pending"
-        if row is not None:
-            state = f"{row['reproduced']:.{digits}g}"
-        body.append(
-            [
-                name,
-                str(target.id),
-                f"{number:.{digits}g}" if number is not None else "pending",
-                q.unit or "",
-                published.locus or "",
-                _text(published.provenance),
-                state,
-                f"{deviation:.{digits}g}" if deviation is not None else "",
-            ]
-        )
-    return md_table(
-        ["Quantity", "Target", "Published", "Units", "Where published", "Provenance", "Reproduced", "Deviation"],
-        body,
-        aligns=["l", "l", "r", "l", "l", "l", "r", "r"],
-    )
-
-
 def embed_path(path) -> str:
     """``path`` as a markdown image target, relative to where the render is running.
 
@@ -1036,6 +657,22 @@ def _symbol_latex(text):
     return re.sub(r"(?<!\\)([%#&$])", r"\\\1", latex(Symbol(text)))
 
 
+_GREEK = {
+    ord(letter): rf"$\{name}$"
+    for names, letters in (
+        ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau", "αβγδεζηθικλμνξπρστ"),
+        ("upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega", "υφχψωΓΔΘΛΞΠΣΦΨΩ"),
+    )
+    for name, letter in zip(names.split(), letters, strict=True)
+}
+
+
+def greek_latex(text: str) -> str:
+    """*text* with every Greek letter outside a formula as LaTeX, for text quoted from a source: the typefaces of a printed report have no Greek."""
+    parts = str(text).split("$")
+    return "$".join(part if i % 2 else part.translate(_GREEK) for i, part in enumerate(parts))
+
+
 def display_symbol(obj, name):
     """Inline-LaTeX symbol for a report row, preferring an explicit ``symbol`` override.
 
@@ -1061,7 +698,7 @@ def _told_by_span(value) -> bool:
 def format_number(value, decimals=4):
     """APA-style numeric formatting for report-table cells.
 
-    Rounds to at most ``decimals`` decimal places and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``_LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
+    Rounds to ``decimals`` decimal places, or to as many as a small number needs for three significant digits, and strips trailing zeros, so raw floats render publication-clean — ``0.8333333333`` → ``0.8333``, ``314.1592653589793`` → ``314.1593``, ``0.00256`` → ``0.00256``, ``40000.0`` → ``40000``, ``0.0`` → ``0`` — while very large or very small magnitudes fall back to scientific notation (``1e-06``). A list of more than ``_LISTED`` numbers is told by their count and span, since a cell holding all of them runs over pages. Other values (strings, symbolic expressions, shorter lists) and booleans pass through unchanged.
     """
     if isinstance(value, bool):
         return value
@@ -1081,7 +718,8 @@ def format_number(value, decimals=4):
     if abs(x) >= 1e6 or abs(x) < 10.0 ** (-decimals):
         mant, _, exp = f"{x:.{decimals}e}".partition("e")
         return f"{mant.rstrip('0').rstrip('.')}e{int(exp):+d}"
-    return f"{x:.{decimals}f}".rstrip("0").rstrip(".")
+    places = max(decimals, 2 - math.floor(math.log10(abs(x))))
+    return f"{x:.{places}f}".rstrip("0").rstrip(".")
 
 
 def name_items(collection):
@@ -1123,16 +761,17 @@ def range_text(range_obj):
 
 
 def distribution_text(distribution):
-    """One-line summary of a sampling distribution (name, domain, axis, seed)."""
+    """One-line summary of a sampling distribution (name, domain, parameters, axis, seed)."""
     if not distribution:
         return ""
     parts = [str(slot(distribution, "name", "Distribution"))]
     domain = range_text(slot(distribution, "domain"))
     if domain:
         parts.append(domain)
+    parts += [f"{name}={format_number(slot(p, 'value'))}" for name, p in name_items(slot(distribution, "parameters", None))]
     axis, seed = slot(distribution, "axis"), slot(distribution, "seed")
     if axis:
-        parts.append(f"axis={axis}")
+        parts.append(f"along {axis}")
     if seed is not None:
         parts.append(f"seed={seed}")
     return " ".join(parts)
@@ -1330,48 +969,17 @@ def model_equations_latex(model, kind="state", derivative_notation="dot", mul_sy
 
 
 def study_sweeps(experiments):
-    """Every parameter any of these experiments sweeps, mapped to its range.
+    """The parameters that every one of *experiments* sweeps, mapped to the range the last gives them.
 
-    A parameter one experiment sweeps is not well described by the single value another happens to hold it at, so the symbol table shows the range instead.
+    Such a parameter never holds the model's value, so the symbol table shows the range. One that only some of them sweep keeps its value there, and the settings of those experiments give the range.
     """
-    merged = {}
-    for exp in experiments:
-        merged.update({k: v for k, v in sweep_axes(exp).items() if v})
-    return merged
+    ranges = [{k: v for k, v in sweep_axes(exp).items() if v} for exp in experiments]
+    return {k: v for k, v in ranges[-1].items() if all(k in r for r in ranges)} if ranges else {}
 
 
-def _plural(n, noun):
-    """``1 state variable`` / ``2 state variables`` — a count with its noun agreed."""
-    return f"{n} {noun}" + ("" if n == 1 else "s")
-
-
-def variant_sentence(variant, equations, baseline):
-    """The lead-in to a variant's delta: who uses it, and what it changes.
-
-    Replaces reprinting a near-identical system. Where the equations it redefines were themselves numbered, they are named by cross-reference, so the reader is pointed at the equation above rather than asked to diff two blocks by eye.
-    """
-    ids = _id_text(slot(e, "id", "") for e in variant.experiments)
-    label = slot(variant.model, "label", None) or slot(variant.model, "name", None) or ""
-    redefined = sorted(variant.delta.eq_svars - variant.delta.new_svars)
-    clauses = []
-    if redefined:
-        refs = [equations.ref(baseline, key) or f"the equation for ${_symbol_latex(key)}$" for key in redefined]
-        clauses.append("redefines " + ", ".join(refs))
-    if variant.delta.new_svars:
-        clauses.append("adds " + _plural(len(variant.delta.new_svars), "state variable"))
-    if variant.delta.coupling_inputs:
-        clauses.append("adds " + _plural(len(variant.delta.coupling_inputs), "coupling input"))
-    if variant.delta.params:
-        clauses.append("re-tunes " + _plural(len(variant.delta.params), "parameter"))
-    many = len(variant.experiments) != 1
-    named = label and label != str(variant.delta.base_label)
-    subject = f"**{label}**, which" if named else "a variant of it, which"
-    if clauses:
-        changes = ", ".join(clauses[:-1]) + (" and " if len(clauses) > 1 else "") + clauses[-1]
-        against = f" relative to {variant.delta.base_label}" if named else ""
-    else:
-        changes, against = "is identical", (f" to {variant.delta.base_label}" if named else "")
-    return f"Experiment{'s' if many else ''} {ids} use{'' if many else 's'} {subject} {changes}{against}."
+def _plural(n, noun, words=False):
+    """``1 state variable`` / ``2 state variables`` — a count with its noun agreed, with *words* a small count as a word."""
+    return f"{spelled(n) if words else n} {noun}" + ("" if n == 1 else "s")
 
 
 def _coupling_key(cpl) -> str:
@@ -1473,7 +1081,7 @@ def node_parameters(experiments):
 def coupling_prose(experiments, equations=None, reorder=False):
     """Each distinct coupling a family uses, rendered by the coupling's own report.
 
-    ``Coupling.report`` already writes this block — equation, pre/post decomposition and incoming states — so the study report calls it rather than carrying a second rendering of the same object that could drift from it. Its parameter table is suppressed: :func:`symbol_table` lists those symbols with the model's, where they are captioned and numbered, and most of them are the model's own.
+    ``Coupling.report`` already writes this block, so the study report calls it rather than carrying a second rendering of the same object that could drift from it. Its parameter table is suppressed: :func:`symbol_table` lists those symbols with the model's, where they are captioned and numbered, and most of them are the model's own. Its split into a pre- and a post-synaptic term is suppressed too, since the equation above holds both.
 
     Each coupling is named by the model inputs it feeds in these experiments, so its equation and the state equations that read it use one symbol, and printed as written unless *reorder* (:func:`equation_latex`). Pass the report's *equations* so the coupling equation is numbered into the same sequence as the state equations. Without it the coupling is the one display equation on the page a reader cannot cite — eleven of them across ten studies, and in every case the equation that joins the nodes into a network.
     """
@@ -1488,6 +1096,7 @@ def coupling_prose(experiments, equations=None, reorder=False):
                 cpl.report(
                     "markdown",
                     parameters=False,
+                    decomposition=False,
                     equations=equations,
                     inputs=tuple(fed.get(_coupling_key(cpl), ())),
                     reorder=reorder,
@@ -1900,7 +1509,7 @@ def model_families(experiments):
 
     Membership is tested by **subset-or-superset** of the family's first model, not by equality and not by mere overlap. Equality splits Jansen1995's delayed column off from the column it extends (it only adds ``z0``/``z1``); bare overlap goes wrong the other way and merges genuinely unrelated systems that happen to share auxiliary state — Pang2023's wave field and its BEI mass model both carry the four Balloon–Windkessel haemodynamic variables, and overlap presented the mass model, which the paper never even published, as a *variant* of the wave field.
 
-    Returns one namespace per family, in the order the experiments declare them, with ``label``, ``base`` and ``variants`` (each a namespace of ``model``, ``experiments`` and, for a variant, its ``delta`` against the base), plus the family's own ``experiments`` and ``shared_parameters`` — the parameter names every member defines, which are the only ones an experiment table can compare without leaving holes.
+    Returns one namespace per family, in the order the experiments declare them, with ``label``, ``base`` and ``variants`` (each a namespace of ``model``, ``experiments`` and, for a variant, its ``delta`` against the base, and the ``reference``, the earlier model of the family it differs from least, with that difference as ``change``), plus the family's own ``experiments`` and ``shared_parameters`` — the parameter names every member defines, which are the only ones an experiment table can compare without leaving holes.
     """
     from types import SimpleNamespace
 
@@ -1941,6 +1550,7 @@ def model_families(experiments):
         family.variants = family.models[1:]
         for entry in family.variants:
             entry.delta = model_delta(entry.model, family.base.model)
+            entry.reference, entry.change = _model_reference(entry, family.models[: family.models.index(entry)])
         family.label = slot(family.base.model, "label", None) or slot(family.base.model, "name", None) or "Model"
         shared = None
         for entry in family.models:
@@ -1999,10 +1609,29 @@ def _meaning(obj, name=""):
     return str(slot(obj, "description", "") or slot(obj, "definition", "") or slot(obj, "label", "") or "")
 
 
-def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None):
-    """One dense glossary of every symbol in a model: state, parameters, derived, coupling.
+def state_table(model):
+    """A model's state variables with the value each starts at: ``Symbol | Meaning | Initial value | Unit``, empty for a model without any."""
+    rows = [
+        [
+            f"${display_symbol(sv, name)}$",
+            _meaning(sv, name),
+            _initial_text(sv),
+            unit_text(slot(sv, "unit")),
+            flag_text(sv, _STATE_VAR_FLAGS),
+        ]
+        for name, sv in name_items(slot(model, "state_variables", {}))
+    ]
+    return (
+        table_or_prose(["State", "Meaning", "Initial value", "Unit", ""], rows, aligns=["l", "l", "r", "l", "l"])
+        if rows
+        else ""
+    )
 
-    ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a state variable contributes the value it starts at, a parameter its value (or the range a sweep gives it), a derived parameter the reference to the equation that defines it. A derived parameter is an equation, so it is displayed as one, numbered, beside the model's other equations; set inside a cell its fractions shrink to script size and nothing can refer to it. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
+
+def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None):
+    """One dense glossary of what a model is set by: its parameters, derived parameters and its coupling's parameters. The states stand in :func:`state_table`.
+
+    ``Symbol | Kind | Meaning | Value | Unit``, where every row fills every cell — a parameter contributes its value (or the range a sweep gives it), a derived parameter the reference to the equation that defines it. A derived parameter is an equation, so it is displayed as one, numbered, beside the model's other equations; set inside a cell its fractions shrink to script size and nothing can refer to it. Replaces the three separate tables (state variables, parameters, derived parameters), whose column sets do not overlap and which therefore cannot be merged without leaving most of the grid empty. Derived *variables* are deliberately absent: they are equations and appear as equations, so listing them here would print each one twice.
 
     A coupling's parameters land here too, rather than in a table of their own after the coupling block: they are symbols of the same system, and a coupling usually restates the model's. Jansen1995's sigmoid coupling declares $e_0$, $r$ and $v_0$ at exactly the model's values — a separate table repeated three rows the reader had already read. A coupling parameter that genuinely differs, or that the model does not declare, keeps its row and is marked as the coupling's.
 
@@ -2016,17 +1645,6 @@ def symbol_table(model, swept=None, couplings=(), per_node=None, equations=None)
     swept = swept or {}
     per_node = per_node or {}
     rows = []
-    for name, sv in name_items(slot(model, "state_variables", {})):
-        flags = flag_text(sv, _STATE_VAR_FLAGS)
-        rows.append(
-            [
-                f"${display_symbol(sv, name)}$",
-                f"state ({flags})" if flags else "state",
-                _meaning(sv, name),
-                _initial_text(sv),
-                unit_text(slot(sv, "unit")),
-            ]
-        )
     for name, p in name_items(slot(model, "parameters", {})):
         flags = flag_text(p, _PARAM_FLAGS)
         regional = name not in swept and not _sourced_text(p) and name in per_node
@@ -2124,6 +1742,17 @@ def sweep_axes(experiment):
     }
 
 
+def _swept_text(experiment, path):
+    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, a parameter of an external input by its description, which no table of the model holds, any other parameter by its symbol."""
+    name = path.split(".")[-1]
+    if path.startswith("execution."):
+        return f"the {name.replace('_', ' ')}"
+    events = dict(name_items(slot(experiment, "events", None)))
+    parameter = dict(name_items(slot(events.get(path.split(".")[0]), "parameters", None))).get(name) if "." in path else None
+    meaning = _meaning(parameter) if parameter is not None else ""
+    return f"the {meaning[:1].lower()}{meaning[1:]}" if meaning else f"${_symbol_latex(name)}$"
+
+
 def _integration_unit(integ):
     """The integrator's time unit, from whichever slot the recipe declared.
 
@@ -2137,10 +1766,12 @@ def _integration_unit(integ):
 def time_text(value, unit=None, decimals=4):
     """A time with the integrator's own unit, never an assumed one.
 
-    The integration block used to print a hardcoded ``ms``, so Jansen1995 — whose rate constants are per second and whose recipe declares 2.0 — reported a 2 ms run of a model that integrates for 2 s, with a 0.5 ms transient in place of 0.5 s.
+    A time of a second or more declared in milliseconds is given in seconds.
     """
     if value in (None, ""):
         return ""
+    if unit == "ms" and isinstance(value, (int, float)) and abs(value) >= 1000:
+        value, unit = value / 1000, "s"
     return f"{format_number(value, decimals)} {unit or 's'}".strip()
 
 
@@ -2222,10 +1853,10 @@ def experiment_facts(experiment, shared_parameters=(), told=None):
     facts = {"Exp": str(slot(experiment, "id", "")), "Fig": _reference_text(experiment)}
     facts["Nodes"] = "" if nodes is None else str(nodes)
     facts["Delays"] = _delay_text(net, unit)
-    facts["Method"] = str(slot(integ, "method", "") or "")
-    facts["$\\Delta t$"] = time_text(slot(integ, "step_size", None), unit)
-    facts["Duration"] = time_text(slot(integ, "duration", None), unit)
-    facts["Transient"] = time_text(slot(integ, "transient_time", None), unit)
+    continued = bool(as_list(slot(experiment, "continuations", None)))
+    facts["Method"] = "continuation" if continued else str(slot(integ, "method", "") or "")
+    for column, name in (("$\\Delta t$", "step_size"), ("Duration", "duration"), ("Transient", "transient_time")):
+        facts[column] = "" if continued else time_text(slot(integ, name, None), unit)
 
     params = dict(name_items(slot(slot(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
@@ -2277,32 +1908,150 @@ def experiment_title(experiment):
     return stripped or label or "simulation"
 
 
-def settings_sentence(experiment):
-    """The factual half of an experiment's paragraph, composed from what it declares.
+def _noise_clause(experiment, noise) -> str:
+    """The Gaussian noise the models at the nodes of *experiment* are driven by, its own or the integration-level *noise*, empty where none is."""
+    nodes = as_list(slot(slot(experiment, "network"), "nodes", None))
+    placed = {str(slot(slot(node, "dynamics"), "name", None) or slot(node, "dynamics")) for node in nodes}
+    single = slot(experiment, "dynamics") is not None
+    symbols, amplitudes, correlated = [], [], False
+    for model in experiment_models(experiment):
+        if not single and str(slot(model, "name", "")) not in placed:
+            continue
+        states = dict(name_items(slot(model, "state_variables", None)))
+        sigmas = {name: sigma for name, sigma in noise_sigmas(model, noise).items() if sigma}
+        symbols += [f"${display_symbol(states[name], name)}$" for name in sigmas]
+        amplitudes += [format_number(sigma) for sigma in sigmas.values()]
+        correlated = correlated or bool(noise_covariances(model, noise))
+    if not symbols:
+        return ""
+    amplitude, driven = (" and ".join(dict.fromkeys(entries)) for entries in (amplitudes, symbols))
+    return f"{'correlated' if correlated else 'independent'} Gaussian noise of amplitude {amplitude} in {driven}"
+
+
+def _setting_text(p, name) -> str:
+    """A parameter as a sentence sets it: its symbol, its value and its unit."""
+    return " ".join(filter(None, [f"${display_symbol(p, name)}$ = {_value_text(p)}", unit_text(slot(p, "unit"))]))
+
+
+def _coupling_clause(experiment, swept) -> str:
+    """The parameters of the couplings of *experiment* that no sweep moves, less those that repeat one of the model; one that shares only its name with the model's is told as the coupling's."""
+    own = dict(name_items(slot(slot(experiment, "dynamics"), "parameters", None)))
+    moved = {axis.split(".")[-1] for axis in swept}
+    stated = {}
+    for coupling in coupling_of([experiment]):
+        for name, p in name_items(slot(coupling, "parameters", None)):
+            if name in moved or (name in own and _value_text(own[name]) == _value_text(p)):
+                continue
+            setting = _setting_text(p, name)
+            stated[name] = f"coupling {setting}" if name in own else setting
+    return ", ".join(stated.values())
+
+
+def _delay_clause(network, unit) -> str:
+    """The delays of the connections of *network*, or the conduction speed that gives them; empty where its coupling is not delayed or it carries none (`Network.delay_source`)."""
+    source = getattr(network, "delay_source", None)
+    if not callable(source) or source() is None or not connections_delayed(network):
+        return ""
+    delays = _delay_text(network, unit)
+    if delay_declaration(network) is not None:
+        return f"delays from {delays}"
+    return f"delays of {delays}" if source() == "edges" else f"conduction speed {delays}" if delays not in ("", "none") else ""
+
+
+def _setting_clauses(experiment) -> dict[str, str]:
+    """The clauses that say how an experiment is run, by what each states."""
+    net, integ, unit, nodes = _run_frame(experiment)
+    swept = sweep_axes(experiment)
+    clauses = {}
+    if nodes:
+        clauses["nodes"] = _plural(int(nodes), "node")
+    if nodes != 1:
+        connections = {"coupling": _coupling_clause(experiment, swept), "delays": _delay_clause(net, unit)}
+        clauses.update({key: clause for key, clause in connections.items() if clause})
+    continued = [
+        f"${_symbol_latex(str(name))}$"
+        for continuation in as_list(slot(experiment, "continuations", None))
+        for name, _ in name_items(slot(continuation, "free_parameters", None))
+    ]
+    if continued:
+        program = slot(slot(experiment, "execution"), "backend", None)
+        clauses["solver"] = f"numerical continuation in {', '.join(dict.fromkeys(continued))}" + (
+            f" with {program}" if program else ""
+        )
+        return clauses
+    if slot(integ, "method", None):
+        step = time_text(slot(integ, "step_size", None), unit)
+        clauses["solver"] = f"{slot(integ, 'method')} at $\\Delta t$ = {step}" if step else str(slot(integ, "method"))
+    if noise := _noise_clause(experiment, slot(integ, "noise", None)):
+        clauses["noise"] = noise
+    if slot(integ, "duration", None) is not None:
+        clauses["duration"] = f"measured for {time_text(slot(integ, 'duration'), unit)}"
+    if slot(integ, "transient_time", None):
+        clauses["transient"] = f"after {time_text(slot(integ, 'transient_time'), unit)} that are left out"
+    if swept:
+        clauses["sweep"] = "sweeping " + ", ".join(
+            dict.fromkeys(_swept_text(experiment, a) + (f" over {r}" if r else "") for a, r in swept.items())
+        )
+    return clauses
+
+
+def shared_settings(experiments) -> dict[str, str]:
+    """The clause most of *experiments* are run by, for each setting more than half of them state alike: what a report states once, so an experiment names only where it differs (:func:`settings_sentence`)."""
+    from collections import Counter
+
+    clauses = [_setting_clauses(exp) for exp in experiments]
+    shared = {}
+    for key in dict.fromkeys(k for c in clauses for k in c if k != "sweep"):
+        clause, count = Counter(c.get(key) for c in clauses).most_common(1)[0]
+        if clause is not None and len(clauses) > 1 and 2 * count > len(clauses):
+            shared[key] = clause
+    return shared
+
+
+def _as_sentence(clauses) -> str:
+    sentence = ", ".join(clauses)
+    return f"{sentence[:1].upper()}{sentence[1:]}." if sentence else ""
+
+
+def settings_sentence(experiment, shared=None):
+    """The factual half of an experiment's paragraph, composed from what it declares, less what *shared* (:func:`shared_settings`) already states for it.
 
     Solver, step, duration, transient, network size and swept range are stated here so a recipe's authored ``description:`` never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about *why* an experiment exists is left untouched.
     """
-    _, integ, unit, nodes = _run_frame(experiment)
-    clauses = []
-    if nodes:
-        clauses.append(f"{nodes} node" + ("s" if int(nodes) != 1 else ""))
-    if slot(integ, "method", None):
-        step = time_text(slot(integ, "step_size", None), unit)
-        clauses.append(f"{slot(integ, 'method')} at $\\Delta t$ = {step}" if step else str(slot(integ, "method")))
-    if slot(integ, "duration", None) is not None:
-        clauses.append(f"run for {time_text(slot(integ, 'duration'), unit)}")
-    if slot(integ, "transient_time", None):
-        clauses.append(f"the first {time_text(slot(integ, 'transient_time'), unit)} discarded")
-    swept = sweep_axes(experiment)
-    if swept:
-        clauses.append(
-            "sweeping "
-            + ", ".join(f"${_symbol_latex(a.split('.')[-1])}$" + (f" over {r}" if r else "") for a, r in swept.items())
-        )
-    if not clauses:
-        return ""
-    sentence = ", ".join(clauses) + "."
-    return sentence[:1].upper() + sentence[1:]
+    shared = shared or {}
+    own = _setting_clauses(experiment)
+    missing = [f"no {key}" for key in shared if key not in own]
+    return _as_sentence([clause for key, clause in own.items() if shared.get(key) != clause] + missing)
+
+
+def shared_settings_sentence(shared) -> str:
+    """The sentence that states *shared* (:func:`shared_settings`) once for every experiment, empty where nothing is shared."""
+    return f"Unless an experiment says otherwise: {', '.join(shared.values())}." if shared else ""
+
+
+def _model_reference(entry, earlier):
+    """The one of the models *earlier* that the model *entry* differs from least, by its equations and then by its parameters, with that difference (:func:`model_delta`); the first of equals."""
+    deltas = [(other, model_delta(entry.model, other.model)) for other in earlier]
+    return min(deltas, key=lambda pair: (len(pair[1].eq_svars) + len(pair[1].dvars), len(pair[1].params)))
+
+
+def model_changes(experiment, families) -> list:
+    """What the models of *experiment* are, for each that is not the main one of its family (:func:`model_families`): one ``(family, variant, first)`` per variant it uses, with *first* the experiment that states the variant, the first in declaration order to use it."""
+    return [(f, v, v.experiments[0]) for f in families for v in f.variants if experiment in v.experiments]
+
+
+def changed_parameters(variant) -> str:
+    """The parameters *variant*, an entry of a family's ``variants``, sets otherwise than the model it is described from (its ``reference``), as text; one that model lacks is explained."""
+    params = dict(name_items(slot(variant.model, "parameters", {})))
+    known = dict(name_items(slot(variant.reference.model, "parameters", {})))
+
+    def stated(name):
+        p = params[name]
+        meaning = "" if name in known else _meaning(p, name).strip().rstrip(".")
+        setting = _setting_text(p, name)
+        return setting + (f" ({meaning[:1].lower()}{meaning[1:]})" if meaning else "")
+
+    return ", ".join(stated(name) for name in sorted(variant.change.params))
 
 
 _SAMPLING_SLOTS = (
@@ -2316,6 +2065,13 @@ _SAMPLING_SLOTS = (
     ("tail_samples", "tail"),
     ("window_size", "window"),
 )
+
+_SAMPLING_PHRASES = {
+    "period": lambda value, unit: f"one sample per {time_text(float(value), unit)}",
+    "downsample": lambda value, unit: f"downsampled to one sample per {time_text(float(value), unit)}",
+    "aggregation": lambda value, unit: f"{value} over time",
+    "modality": lambda value, unit: f"as a {value} signal",
+}
 
 
 def step_name(call):
@@ -2356,20 +2112,29 @@ def _id_text(ids):
     return ", ".join(sorted((str(i) for i in ids), key=key))
 
 
-def _observation_row(name, obs, observed_names):
-    """One observation's cells, primary or derived — the two differ only in *Source*.
+class _ObservationRow(NamedTuple):
+    """What the recipe says about one observation, as text; `read` is the model expression a primary one reads, and `sampling` stays ``(label, value)`` pairs so that the table can drop those every observation shares."""
 
-    Sampling arrives as ``(label, value)`` pairs rather than joined text so the table can drop the ones every observation shares.
-    """
+    label: str
+    source: str
+    read: str
+    sampling: tuple[tuple[str, str], ...]
+    steps: str
+    description: str
+
+
+def _observation_row(name, obs, observed_names):
+    """The row of one observation, primary or derived from those in *observed_names*."""
     names = [str(slot(s, "name", None) or s) for s in as_list(slot(obs, "source", None) or None)]
     derived = any(n in observed_names for n in names)
-    sampling = tuple((label, str(slot(obs, attr))) for attr, label in _SAMPLING_SLOTS if slot(obs, attr, None) is not None)
-    return (
-        str(slot(obs, "label", None) or name),
-        ", ".join(names) if derived else _source_text(names),
-        sampling,
-        pipeline_text(slot(obs, "pipeline", [])),
-        str(slot(obs, "description", "") or ""),
+    source = ", ".join(names) if derived else _source_text(names)
+    return _ObservationRow(
+        label=str(slot(obs, "label", None) or name),
+        source=source,
+        read="" if derived or "`" in source else source,
+        sampling=tuple((label, str(slot(obs, attr))) for attr, label in _SAMPLING_SLOTS if slot(obs, attr, None) is not None),
+        steps=pipeline_text(slot(obs, "pipeline", [])),
+        description=str(slot(obs, "description", "") or "").strip(),
     )
 
 
@@ -2387,47 +2152,68 @@ def _source_text(names):
 
 
 class Observations(NamedTuple):
-    """What a study records: the grid, the settings it shares, and its long-form notes."""
+    """What a study records: the table and the settings all its rows share."""
 
     table: str
     shared: str
-    notes: str
 
 
-def observation_table(experiments):
-    """Everything the study records, as one table plus the prose the table cannot hold.
-
-    Primary and derived observations share a column set — a derived one names source observations where a primary one names a state expression — so they merge into one table rather than two half-empty ones. Identical observations collapse onto a single row listing the experiments that declare them, which is where the real duplication sits: a ten-experiment study usually records the same two things ten times.
-
-    Three things keep the grid dense, measured across the studies that have the widest ones (Deco2014's 29 observations, Schirner2023's 34):
-
-    - **Shared settings are lifted out.** A sampling setting every observation agrees on is stated once instead of per row. The one that matters is ``time_unit``: a study declares its clock once, so the same value repeated on every one of those 63 rows said nothing that the line above the table could not.
-    - **Sampling and pipeline are one column.** Each was under half full and they are complementary: both answer *how the raw state becomes the reported quantity*.
-      Apart they left a 34 %-empty grid; merged, ``Reduction`` fills 66–91 %.
-    - **Descriptions become prose.** They are paragraphs — the Balloon–Windkessel note runs to four lines — in a column filled by 12 % of Schirner2023's rows. As a cell they widen the table for everyone; below it they read as text.
-    """
-    rows = {}
-    for exp in experiments:
-        observations = slot(exp, "observations", None) or {}
-        observed = set(dict(name_items(observations)))
-        for name, obs in name_items(observations):
-            cells = _observation_row(name, obs, observed)
-            rows.setdefault(cells, []).append(str(slot(exp, "id", "")))
-    if not rows:
-        return Observations("", "", "")
-
-    per_row = [dict(cells[2]) for cells in rows]
-    shared = {k: v for k, v in per_row[0].items() if all(r.get(k) == v for r in per_row)}
-
-    def _reduction(cells):
-        return "; ".join(part for part in (", ".join(f"{k}={v}" for k, v in cells[2] if k not in shared), cells[3]) if part)
-
-    table = table_or_prose(
-        ["Observation", "Experiments", "Source", "Reduction"],
-        [[cells[0], _id_text(ids), cells[1], _reduction(cells)] for cells, ids in rows.items()],
+def _joined_labels(labels):
+    """*labels* as one text, those that differ only after their last comma told once: ``Similarity, delta band`` and ``Similarity, theta band`` as ``Similarity: delta band, theta band``."""
+    heads: dict[str, list[str]] = {}
+    for label in dict.fromkeys(labels):
+        head, _, tail = label.rpartition(", ")
+        heads.setdefault(head, []).append(tail)
+    return "; ".join(
+        f"{head}: {', '.join(tails)}"
+        if head and len(tails) > 1
+        else "; ".join(f"{head}, {tail}" if head else tail for tail in tails)
+        for head, tails in heads.items()
     )
-    notes = "\n\n".join(f"**{cells[0]}.** {cells[4]}" for cells in rows if cells[4])
-    return Observations(table, ", ".join(f"{k} = {v}" for k, v in shared.items()), notes)
+
+
+def observation_table(experiments, known=()):
+    """Everything the study records, one row per way of obtaining it: ``Quantity | Experiments | How it is obtained``.
+
+    Primary and derived observations share the table. Observations obtained the same way in the same experiments share a row, so a quantity recorded in four frequency bands is described once. A row reads as the recipe describes it, with the expression a primary observation reads and its sampling; one without a description names its source and the steps of its pipeline. A sampling setting every observation agrees on is told once, in `shared`. What the experiments *known*, described elsewhere, record as well is left out.
+    """
+    declared: dict[tuple, list[str]] = {}
+    told = set()
+    for exp in [*known, *experiments]:
+        observations = slot(exp, "observations", None) or {}
+        observed, unit = set(dict(name_items(observations))), _run_frame(exp)[2]
+        for name, obs in name_items(observations):
+            recorded = (_observation_row(name, obs, observed), unit)
+            if any(exp is other for other in known):
+                told.add(recorded)
+            elif recorded not in told:
+                declared.setdefault(recorded, []).append(str(slot(exp, "id", "")))
+    if not declared:
+        return Observations("", "")
+
+    samplings = [dict(row.sampling) for row, _ in declared]
+    shared = {k: v for k, v in samplings[0].items() if all(sampling.get(k) == v for sampling in samplings)}
+
+    def obtained(row, unit):
+        sampling = [
+            _SAMPLING_PHRASES[k](v, unit) if k in _SAMPLING_PHRASES else f"{k} = {v}"
+            for k, v in row.sampling
+            if k not in shared
+        ]
+        if not row.description:
+            return "; ".join(filter(None, [row.source, *sampling, row.steps]))
+        facts = "; ".join([*([f"from {row.read}"] if row.read else []), *sampling])
+        return f"{row.description} ({facts[:1].upper()}{facts[1:]}.)" if facts else row.description
+
+    rows: dict[tuple[str, str], list[str]] = {}
+    for (row, unit), ids in declared.items():
+        rows.setdefault((_id_text(ids), obtained(row, unit)), []).append(row.label)
+    table = table_or_prose(
+        ["Quantity", "Experiments", "How it is obtained"],
+        [[_joined_labels(labels), ids, text] for (ids, text), labels in rows.items()],
+        col_cap=110,
+    )
+    return Observations(table, ", ".join(f"{k} = {v}" for k, v in shared.items()))
 
 
 def _slug(text):
@@ -2549,28 +2335,6 @@ def captioned(table, caption, anchor, format="markdown", anchors=None):
     label = f"tbl-{_slug(anchor)}"
     label = anchors.unique_anchor(label) if anchors is not None else label
     return f"{table}\n\n: {caption} {{#{label}}}\n"
-
-
-def variant_parameter_table(family):
-    """One table of every parameter the family's variants change, not one table each.
-
-    A study that varies a model across many experiments produces many two-row deltas — Mongillo2008 emitted twenty-one of them — and a page of two-row tables is not a readable Methods section. Collapsing them keeps the same information in one grid, and the *Variant* column carries what the separate captions used to.
-
-    With only one variant that column has one value, repeated down the page to say what the sentence introducing the variant said a line earlier. It is left blank so :func:`md_table` drops it, which is also what stops a long model label from taking a third of the table's width.
-    """
-    contributors = [e for e in family.variants if e.delta.params]
-    rows = []
-    for entry in contributors:
-        label = slot(entry.model, "label", None) or slot(entry.model, "name", None) or "variant"
-        ids = _id_text(slot(e, "id", "") for e in entry.experiments)
-        cell = "" if len(contributors) == 1 else f"{label} (exp {ids})"
-        params = dict(name_items(slot(entry.model, "parameters", {})))
-        for name in sorted(entry.delta.params):
-            p = params.get(name)
-            rows.append([cell, f"${display_symbol(p, name)}$", _value_text(p), unit_text(slot(p, "unit")), _meaning(p, name)])
-    if not rows:
-        return ""
-    return table_or_prose(["Variant", "Parameter", "Value", "Unit", "Description"], rows, aligns=["l", "l", "r", "l", "l"])
 
 
 def parameter_report(param_setting, decimals=3, format="latex", **kwargs):

@@ -274,6 +274,47 @@ def published_item_problems(study) -> list[str]:
     ]
 
 
+def claim_problems(study) -> list[str]:
+    """What the argument of a replication lacks: a claim without the quote or its place, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded. Empty for a study that declares no targets."""
+    from tvbo.analysis.targets import problems as malformed
+    from tvbo.utils.replication_report import inputs, texts
+
+    targets = as_list(study.targets)
+    if not targets:
+        return []
+    problems = malformed(study)
+    for t in targets:
+        where = f"target {t.id}"
+        problems += [f"{where}: its claim has no {slot}" for slot in ("quote", "locus") if not getattr(t.claim, slot)]
+        if not as_list(t.tests) and not t.reason:
+            problems.append(f"{where}: it is not tested and gives no reason")
+        for n, test in enumerate(as_list(t.tests), start=1):
+            if not test.rationale:
+                problems.append(f"{where}, test {n}: no rationale says why it decides the claim")
+            problems += [
+                f"{where}, test {n}: the criterion {c.bound} has no basis" for c in as_list(test.criteria) if not c.basis
+            ]
+    problems += [
+        f"divergence {d.id}: no {slot}"
+        for d in as_list(study.divergences)
+        for slot in ("evidence", "outcome")
+        if not getattr(d, slot)
+    ]
+    problems += [
+        f"report_texts: the report has no text {t.name!r}; it has {', '.join(texts())}"
+        for t in as_list(study.report_texts)
+        if str(t.name) not in texts()
+    ]
+    if not (study.provenance and study.provenance.derived_from):
+        problems.append("the study's provenance does not say what the specification is derived from")
+    problems += [
+        f"input {name!r}: no provenance says where it comes from"
+        for name, provenance in inputs(study)
+        if not (provenance and provenance.derived_from)
+    ]
+    return problems
+
+
 def reader_documents(root: Path, recipe: Path) -> list[Path]:
     """The documents a reader of the study is handed: the recipe, its fragments, the READMEs, and the report sources under ``docs/``, except the study's own notes and the generated figures and captions."""
     skipped = [study_path(role, root) for role in ("notes", "figures")]
