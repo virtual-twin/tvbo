@@ -223,7 +223,6 @@ dynamics:
       initial_value: 0.1
   number_of_modes: 1
   model_type: generic
-  system_type: continuous
   autonomous: true
   cse: false
   compile: false
@@ -312,12 +311,11 @@ provenance:
     name: exp1-env
     version: 3.12.14
     platform: macOS-26.6.2-arm64-arm-64bit
-    cpu_model: Apple M2 Max
     environment_type: venv
     requirements:
     - name: tvbo
       role: runtime
-      version: 0.11.2
+      version: 0.5.3
     - name: tvboptim
       role: runtime
       version: 0.4.0
@@ -330,16 +328,14 @@ provenance:
     - name: xarray
       role: runtime
       version: 2026.4.0
-  date_created: '2026-12-28T13:06:20+00:00'
+  date_created: '2026-11-18T18:22:30+00:00'
   outputs:
-  - integration__trajectory
+  - integration
   generated_by: tvbo
-  root: ../..
-  experiment_yaml_hash: ab4704d72c0590a64c398e4a1bb976e7192f1623e9b6448b2aa7ebe5d3e5282b
   digest:
     sha256:
       algorithm: sha256
-      value: 66c46626f3ffe4b50f916fd91a0a182c8ef8793d3f03f9caf164547751ba5747
+      value: e22522424e25d70f92bf530b05f9aa2cf487f985f46c028e52bf74a9c18ed869
   activities:
   - name: exp1
     iri: tvbo:exp/FirstSimulation/exp-1
@@ -350,7 +346,5 @@ provenance:
     - jax
     - numpy
     - xarray
-    plan: study.yaml
-    plan_revision: 935d7176664b394e9bae8cff2167de6b7bfb9690
-    started_at: '2026-12-28T13:06:11+00:00'
-    ended_at: '2026-12-28T13:06:20+00:00'
+    started_at: '2026-11-18T18:22:27+00:00'
+    ended_at: '2026-11-18T18:22:30+00:00'
