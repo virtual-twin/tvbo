@@ -14,7 +14,6 @@ from pathlib import Path
 from tvbo.data.analysis_io import _slot
 from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
 from tvbo.data.participants_table import MISSING_CELLS, TABLE_SUFFIXES, read_table, table_column
-from tvbo.data.provenance import placed
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, mappings, normalize_params
 
@@ -279,6 +278,8 @@ def declared_file(path, source_dir=None, *, what: str) -> Path:
 
     An absolute path is taken as written. A relative one is read from *source_dir*, the directory of the experiment or network file the dataset is part of (also for a dataset that file brings in by ``!include`` from elsewhere), and when the file is not there from the root of the study that directory belongs to (:func:`tvbo.utils.study_layout.study_root`), so a study names the lists it keeps by their place in the study and a kit names its own copies by their place beside its frozen spec. With no *source_dir* a relative path is read from the working directory. A file git-annex holds as a link keeps its name in the dataset (:func:`tvbo.data.provenance.placed`), since that of the file in its store is a checksum. *what* names the declaring slot in the error a missing file raises, which lists the places tried.
     """
+    from tvbo.data.provenance import placed
+
     given = Path(str(path))
     places = [given]
     if source_dir is not None and not given.is_absolute():
