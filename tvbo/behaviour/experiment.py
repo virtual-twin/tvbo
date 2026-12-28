@@ -1102,8 +1102,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             code = rendered_code if rendered_code is not None else experiment.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
-            namespace["NODE_PARAMETERS"] = experiment._node_parameter_arrays()  # this record's, not those a frozen script states
-            kwargs.setdefault("model_kwargs", namespace["NODE_PARAMETERS"])
+            node_parameters = experiment._node_parameter_arrays()
+            namespace["NODE_PARAMETERS"] = node_parameters  # this record's, not those a frozen script states
+            kwargs.setdefault("model_kwargs", node_parameters)
             sim = namespace["define_simulation"](
                 connectivity=experiment.network.execute("tvb", time_unit=experiment._clock()), **kwargs
             )
