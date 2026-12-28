@@ -244,7 +244,7 @@ def test_auto_format_true_asks_for_the_curated_house_rule_and_false_switches_eve
 
 
 def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
-    """A themed figure loads no style sheet, so the curated theme states the type, lines, ticks and spines of bsplot's `tvbo` sheet itself; `auto_format: true` takes its axis rule alone. The one face it adds is Liberation Sans, for a machine without the two the sheet names."""
+    """A themed figure loads no style sheet, so the curated theme states the type, lines, ticks and spines of bsplot's `tvbo` sheet itself; `auto_format: true` takes its axis rule alone."""
     import bsplot as house
     import matplotlib as mpl
 
@@ -254,9 +254,10 @@ def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
         mpl.rcParams.update(bsplot.theme_rcparams(look))
         mpl.rcParams.update({param: scale * look["font_size"] for param, scale in bsplot.type_scales(look).items()})
         themed = dict(mpl.rcParams)
-        themed["font.sans-serif"] = [face for face in themed["font.sans-serif"] if face != "Liberation Sans"]
         house.style.use("tvbo")
         sheet = dict(mpl.rcParams)
+    faces = bsplot.theme_rcparams({"font_family": sheet["font.sans-serif"]})
+    sheet["font.sans-serif"] = faces["font.sans-serif"]  # with the free fonts a theme tries besides
     look_groups = ("axes", "xtick", "ytick", "font", "lines", "grid", "legend")
     default_theme_states = ("axes.prop_cycle", "legend.frameon")
     drawn = [k for k in sheet if k.split(".")[0] in look_groups and k not in default_theme_states]
@@ -605,3 +606,22 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
 def test_the_decimals_of_a_theme_are_the_most_a_colour_bar_writes(ticks, written):
     text = axis_rule.at_most(2, ticks)
     assert [text(t, None) for t in ticks] == written
+
+
+@pytest.mark.parametrize(
+    "stated, tried",
+    [
+        (["Arial", "Helvetica"], ["Arial", "Liberation Sans", "Helvetica", "TeX Gyre Heros"]),
+        (["Helvetica", "Liberation Sans"], ["Helvetica", "TeX Gyre Heros", "Liberation Sans"]),
+        (["sans-serif", "Arial"], ["Arial", "Liberation Sans"]),
+        (["Futura"], ["Futura"]),
+    ],
+)
+def test_a_proprietary_font_is_followed_by_the_free_one_of_its_widths(stated, tried):
+    rc = bsplot.theme_rcparams({"font_family": stated})
+    assert (rc["font.family"], rc["font.sans-serif"]) == ("sans-serif", tried)
+
+
+def test_editable_text_replaces_helvetica_by_a_truetype_font():
+    rc = bsplot.theme_rcparams({"font_family": ["Helvetica"], "editable_text": True})
+    assert rc["font.sans-serif"] == ["Helvetica", "Liberation Sans"]

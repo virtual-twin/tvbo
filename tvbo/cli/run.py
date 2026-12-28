@@ -21,6 +21,7 @@ import typer
 
 from tvbo.run import study as _study_run
 from tvbo.utils import coerce_value
+from tvbo.utils.template_home import use_writable_template_home
 
 from . import _common
 
@@ -246,6 +247,8 @@ def run(
     if container and os.environ.get("TVBO_IN_CONTAINER") != "1":
         _reexec_in_container(container, argv)
         return
+
+    use_writable_template_home()
 
     kind, obj = _common.resolve_spec(spec)
     spec = _common.followed_document(spec, obj)

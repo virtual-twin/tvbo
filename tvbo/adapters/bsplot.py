@@ -2682,6 +2682,12 @@ THEME_CONSUMERS = frozenset(
 
 _GENERIC_FONT_FAMILIES = ("sans-serif", "serif", "monospace", "cursive", "fantasy")
 
+_FREE_FONTS = {"Arial": "Liberation Sans", "Helvetica": "TeX Gyre Heros"}
+"""The free font of the same letter widths for each proprietary one, which a machine without the original, such as tvbo's image, draws in its place, so text stays as wide."""
+
+_FREE_TRUETYPE_FONTS = {**_FREE_FONTS, "Helvetica": "Liberation Sans"}
+"""The free fonts of a figure with `editable_text`, which embeds its fonts as TrueType: TeX Gyre Heros holds PostScript outlines, and an EPS that embeds those as TrueType cannot be opened. Liberation Sans has Helvetica's letter widths too."""
+
 
 def theme_rcparams(theme: dict) -> dict:
     """The Theme's geometry as rcParams, applied after every style layer so a declared look always wins.
@@ -2710,7 +2716,9 @@ def theme_rcparams(theme: dict) -> dict:
     if theme.get("panel_pad"):
         width, height = theme["panel_pad"]
         out.update({"figure.constrained_layout.w_pad": width, "figure.constrained_layout.h_pad": height})
-    faces = [str(f) for f in (theme.get("font_family") or [])]
+    stated = [str(f) for f in (theme.get("font_family") or [])]
+    free_fonts = _FREE_TRUETYPE_FONTS if theme.get("editable_text") else _FREE_FONTS
+    faces = list(dict.fromkeys(name for f in stated for name in (f, free_fonts.get(f)) if name))
     if faces:
         if faces[0] in _GENERIC_FONT_FAMILIES:
             out["font.family"] = faces[0]
