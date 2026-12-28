@@ -676,5 +676,5 @@ def test_datalad_records_the_run_without_itself(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     (cmd,) = calls
     assert cmd[:3] == ["/usr/bin/datalad", "run", "-d"] and cmd[3] == str(tmp_path)
-    assert cmd[cmd.index("-o") + 1] == str(tmp_path / "derivatives" / "tvbo")
+    assert cmd[cmd.index("-o") + 1] == "derivatives/tvbo"
     assert cmd[cmd.index("--") + 1 :] == ["tvbo", "run", "S.yaml", "--no-figures"]

@@ -9,7 +9,6 @@ marker_size: 4.0
 font_family:
 - Arial
 - Helvetica
-- Liberation Sans
 - DejaVu Sans
 font_size: 9.0
 tick_label_scale: 0.889
