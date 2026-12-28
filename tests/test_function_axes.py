@@ -360,6 +360,13 @@ def test_an_analysis_lies_on_the_axes_of_its_type_and_not_of_the_states_it_reads
         assert list(ds["node_j"].values) == list(ds["node"].values) == ["A", "B", "C"]
 
 
+def test_an_observation_that_declares_no_aggregation_is_the_trajectory_of_its_source():
+    """`aggregation: none` states what leaving it out means."""
+    stated = "  plain: {source: [x]}\n  unaggregated: {source: [x], aggregation: none}\n"
+    dims = _observation_dims(extra=stated)
+    assert dims["unaggregated"] == dims["plain"] == ("time", "variable", "node")
+
+
 def test_an_analysis_whose_axes_nothing_states_has_none():
     """A gradient over two parameters is not on the axes of the state it names as its source."""
     both = "  both:\n    source: [x]\n    analysis: {type: gradient, target: spread, wrt: [k, LinearCoupling.G]}\n"

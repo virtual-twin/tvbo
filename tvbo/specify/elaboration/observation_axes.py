@@ -12,6 +12,7 @@ from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.pipeline import (
     SOURCE_ARG_NAMES,
     argument_values,
+    declared_aggregation,
     functions_by_name,
     is_network_observation,
     is_streaming,
@@ -82,7 +83,8 @@ A step carrying only an ``equation`` has the axes :func:`equation_dims` follows 
 
 def _transformed_after_pipeline(obs: Any) -> bool:
     """Whether something beyond its pipeline transforms *obs*'s value: an ``aggregation``, a ``reduce``, an observer's ``dynamics`` or an external ``class_reference`` monitor. A ``tail_samples`` slices the leading axis and keeps every axis, so it is not among them."""
-    return any(slot_of(obs, slot) is not None for slot in ("aggregation", "reduce", "dynamics", "class_reference"))
+    transforms = (slot_of(obs, slot) for slot in ("reduce", "dynamics", "class_reference"))
+    return bool(declared_aggregation(obs)) or any(t is not None for t in transforms)
 
 
 def _reads_model(obs: Any, obs_by_name: Mapping[str, Any]) -> bool:
@@ -278,7 +280,7 @@ def step_axes(
 ) -> tuple[tuple | None, LaidEquation | None]:
     """The axes pipeline *step* leaves, computed by *holder* (:func:`step_holder`), with *inputs* the axes of what it is handed: its one input, or each source in order at the first step of an observation over several; and its equation where :func:`laid_equation` lays its operands by name and the code prints it from that equation (:func:`renders_equation`), else ``None``.
 
-    A step whose reduction kind :func:`step_kind` finds has that kind's axes. Otherwise each argument carries the axes of what its value binds (:func:`_bound_axes`) in *env*, the step's own value over its function's default and a ``used:`` array unknown, and each argument with no value takes the next of *inputs*. An equation is followed by name (:func:`laid_equation`) on the input *env* holds as ``data``, also read under each of *read_as_input*, with *carriers* giving other names their own axes and each parameter its equation declares, unless an argument goes by its name, a scalar under that name, as the rendered code reads it, not the SymPy constant of the name (``I``, ``E``), each call it makes to one of *functions*, the experiment's by name, followed through that function's body; a callable has the axes its ``output_dims`` declares (:func:`tvbo.specify.elaboration.shapes.declared_output_dims`), an argument with no value left over being unknown there. A kernel (``time_range``), a callable that declares no ``output_dims`` and a step with no definition are unknown.
+    A step whose reduction kind :func:`step_kind` finds has that kind's axes. Otherwise each argument carries the axes of what its value binds (:func:`_bound_axes`) in *env*, the step's own value over its function's default and a ``used:`` array unknown, and each argument with no value takes the next of *inputs*. An equation is followed by name (:func:`laid_equation`) on the input *env* holds as ``data``, also read under each of *read_as_input*, with *carriers* giving other names their own axes and each parameter its equation declares, unless an argument goes by its name, a scalar under that name, as the rendered code reads it, not the SymPy constant of the name (``I``, ``E``), each call it makes to one of *functions*, the experiment's by name, followed through that function's body; a callable, and an equation that cannot be followed, has the axes its ``output_dims`` declares (:func:`tvbo.specify.elaboration.shapes.declared_output_dims`), an argument with no value left over being unknown there. A kernel (``time_range``), a step that states its axes in neither way and one with no definition are unknown.
     """
     kind = step_kind(step)
     if kind:
@@ -306,7 +308,7 @@ def step_axes(
             texts[k] = v
         else:
             bound[k] = axes
-    equation = slot_of(holder, "equation")
+    equation, printed = slot_of(holder, "equation"), None
     if equation is not None:
         parameters = (str(k) for k, _ in keyed_items(slot_of(equation, "parameters"), "parameters"))
         constants = {k: () for k in parameters if k not in texts}
@@ -316,9 +318,10 @@ def step_axes(
         )
         function = None if holder is step else step_reducer_name(step)
         printed = LaidEquation(axes, named, function) if laid and renders_equation(holder) else None
-        return expression_dims(expr, axes, call_axes(functions)), printed
+        if (followed := expression_dims(expr, axes, call_axes(functions))) is not None:
+            return followed, printed
     declared = slot_of(holder, "output_dims")
-    return None if declared is None else declared_output_dims(declared, {**dict.fromkeys(leftover), **bound}, texts), None
+    return None if declared is None else declared_output_dims(declared, {**dict.fromkeys(leftover), **bound}, texts), printed
 
 
 def pipeline_axes(
@@ -429,10 +432,8 @@ def aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
 
     The materialised path reads the trajectory as ``data[:, voi:voi + 1, :]``, the source's own column kept as an axis, and collapses time, so the value is ``(variable, node)``, as its ``reduce: streaming`` twin's is (:func:`reduction_dims`). A pipeline, an observer, an external ``class_reference`` monitor (which returns its own series and ignores ``aggregation``), a streamed observation and a source that is itself an observation or a network constant each have a shape of their own and are not named here.
     """
-    agg = slot_of(obs, "aggregation", None)
-    agg = str(getattr(agg, "value", agg) or "").lower()
     if (
-        agg not in _COLLAPSING_AGGREGATIONS
+        declared_aggregation(obs) not in _COLLAPSING_AGGREGATIONS
         or is_streaming(obs)
         or as_list(slot_of(obs, "pipeline"))
         or slot_of(obs, "dynamics") is not None
@@ -452,7 +453,7 @@ def monitor_dims(obs: Any) -> tuple:
 
 
 def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mapping[str, tuple]) -> tuple | None:
-    """The axes of the ``observable:`` of *exploration*, as the template parses it: those *dims* gives the observation it names, None where it gives none, else those the scoring function it calls leaves on the observations passed to it, followed through its equation or declared in its ``output_dims``.
+    """The axes of the ``observable:`` of *exploration*, as the template parses it: those *dims* gives the observation it names, None where it gives none, else those the scoring function it calls leaves on the observations passed to it, followed through its equation, or those its ``output_dims`` declares where the equation cannot be followed.
 
     Raises:
         ValueError: Nothing states the axes of the scoring function's output.
@@ -467,7 +468,9 @@ def observable_dims(exploration: Mapping[str, Any], experiment: Any, dims: Mappi
         for a in exploration["observable_args"]
     }
     call = Function(name)(*map(Symbol, env))
-    axes = expression_dims(followed_calls(call, functions), env, call_axes(functions))
+    calls = call_axes(functions)
+    axes = expression_dims(followed_calls(call, functions), env, calls)
+    axes = expression_dims(call, env, calls) if axes is None else axes
     if axes is None:
         raise ValueError(
             f"exploration {exploration['name']!r} scores its cells by {name!r}, and neither its equation nor `output_dims` states the axes of what it returns. Declare them on the function, `output_dims: {{}}` for one number."
