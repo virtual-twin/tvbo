@@ -87,7 +87,7 @@ def test_the_report_renders_the_branches(model: Dynamics):
     """The report shows a branches-only equation as LaTeX cases, not as a crash."""
     text = str(model.generate_report())
     assert text.count(r"\begin{cases}") == 3, text
-    assert "thr < v" in text
+    assert r"\mathrm{thr} < v" in text
 
 
 @pytest.mark.backend_core

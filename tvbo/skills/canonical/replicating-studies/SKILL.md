@@ -585,7 +585,7 @@ Everything in this section is generated from `schema/study_layout.yaml` and from
     .quarto/                    quarto's own cache for this project, rewritten on every render
     figures/                    render target for the declarative figures, each named `fig-<id>_desc-<descriptor>` -- the identifier the document prints and a camelCase descriptor -- so a figure's record, the script that draws it, its image and its caption all carry one name
       scripts/                  the plotting script each figure generates, kept beside what it renders
-    analysis/                   what the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory, the divergence register and the backend comparison the files below carry, its targets and the values the paper publishes being declared in the recipe's `targets:`
+    analysis/                   what the study commits to and how it is checked, written down before the run rather than read off it: a preregistration for a study proposing something of its own, and for a reproduction the figure inventory and the backend comparison the files below carry, its claims and divergences being declared in the recipe
       figures.md                the paper's figure inventory, which released file produces each figure, and which of them this study reproduces
       backend-fit.md            why this backend was chosen, from the targets' feature needs rather than by default, and what the alternatives could not do
     notes/                      the gap register and open threads, kept local so a note can be blunt
