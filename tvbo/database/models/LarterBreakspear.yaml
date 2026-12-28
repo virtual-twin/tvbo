@@ -303,7 +303,7 @@ parameters:
       step: 0.05
     description: Ratio of NMDA to AMPA receptors
     grounding:
-    - GO:0004971
+    - GO:0004972
   t_scale:
     definition: Time scale factor
     value: 1.0
