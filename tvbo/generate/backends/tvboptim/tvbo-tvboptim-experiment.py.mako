@@ -631,15 +631,21 @@ def _set_rows(state, name_to_vals):
 % if node_state_overrides:
 _NODE_STATE_OVERRIDES = {
 % for sv_name, sv_vals in node_state_overrides.items():
-    '${sv_name}': jnp.array([${', '.join(str(v) for v in sv_vals)}]),
+    '${sv_name}': (jnp.array(${list(sv_vals)}), jnp.array(${list(sv_vals.values())})),
 % endfor
 }
+
+def _apply_node_overrides(state):
+    """Each value a node states for itself in that node's column, so every other node keeps the value it opened from, a drawn one included."""
+    for _name, (_nodes, _vals) in _NODE_STATE_OVERRIDES.items():
+        state.initial_state.dynamics = state.initial_state.dynamics.at[_STATE_INDEX[_name], _nodes].set(_vals)
+    return _refill_history(state)
 % else:
 _NODE_STATE_OVERRIDES = {}
-% endif
 
 def _apply_node_overrides(state):
     return _set_rows(state, _NODE_STATE_OVERRIDES)
+% endif
 
 # The settled operating point another experiment reached, keyed by state-variable name; None is a no-op.
 _SEED_DYNAMICS = None

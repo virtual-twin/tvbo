@@ -36,7 +36,7 @@ def dynamics_parameters(experiment, model, dfun, network, all_couplings, n_nodes
         "coupling_param_lazy": coupling_lazy,
         "any_coupling_lazy": any(coupling_lazy.values()),
         "node_param_overrides": node_values,
-        "node_state_overrides": get_node_state_overrides(network, n_nodes, state_names, list(dfun.initial_state)),
+        "node_state_overrides": get_node_state_overrides(network, n_nodes, state_names),
         "stochastic_param_info": {
             name: {
                 **drawn,

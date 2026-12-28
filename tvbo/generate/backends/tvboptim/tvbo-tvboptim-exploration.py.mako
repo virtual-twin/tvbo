@@ -8,7 +8,6 @@ from tvbo.generate.backends.tvboptim.analyses import render_recorded_observable
 from tvbo.generate.backends.tvboptim.literals import format_channel_index, set_literal
 from tvbo.generate.backends.tvboptim.monitors import monitor_class_name
 from tvbo.generate.backends.tvboptim.program.sweep_axes import axis_count, axis_label, axis_slot
-from tvbo.generate.backends.tvboptim.starts import initial_condition_draw, initial_state_key
 from tvbo.generate.printing.template_helpers import docstring_text
 %>\
 <%def name="map_trials(mode, batch, arrays)">\
@@ -390,14 +389,9 @@ ${folded_cells(stream_plan['names'], base_block)}
     % endfor
 % endif
 % if sv_distribution_info:
-    # Keyed fold_in(fold_in(key(seed), sv_index), i): the variable index first decorrelates variables sharing a seed, the trial index keeps each IC independent of n_trials.
     def _sample_ics(i, seed=None):
-        ic = _expl_state.initial_state.dynamics  # (n_states, n_nodes)
-    % for _si, (_sv_name, _sv_info) in enumerate(sv_distribution_info.items()):
-        _k${_si} = jax.random.fold_in(jax.random.fold_in(${initial_state_key(_sv_info)}, ${_si}), i)
-        ic = ic.at[${_sv_info['idx']}].set(${initial_condition_draw(_sv_info, '_k%d' % _si, 'ic[%s].shape' % _sv_info['idx'])})
-    % endfor
-        return ic
+        """The initial state trial *i* opens from: its own draw, under the declared per-node overrides."""
+        return _apply_node_overrides(_sample_initial_conditions(_expl_state.copy(), seed, draw=i)).initial_state.dynamics
 
 % if expl['draws_opening']:
     def _cell_trial_ics(s):

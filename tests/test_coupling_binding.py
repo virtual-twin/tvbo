@@ -205,6 +205,19 @@ def test_a_target_state_that_no_list_holds_is_refused(declared, said):
         bind(flagged_model("V"), coupling("x_j - x_i", "gx * W_i", **declared))
 
 
+@pytest.mark.parametrize(
+    ("pre", "post", "said"),
+    [
+        ("V_j", "gx * (V - 1)", r"`post_expression` reads \['V'\] by bare name.*\['V_i'\]"),
+        ("x_j[1]", "gx", r"reads `x_j\[1\]`, but `x_j` has one row for each of \['V'\].*`incoming_states`"),
+        ("x_j[0] - x_i[1]", "gx", r"reads `x_i\[1\]`, but `x_i` has one row for each of \['V'\].*`local_states`"),
+    ],
+)
+def test_a_name_or_a_row_that_stands_for_nothing_is_refused(pre, post, said):
+    with pytest.raises(ValueError, match=said):
+        bind(flagged_model("V"), coupling(pre, post))
+
+
 def test_a_name_that_is_a_parameter_names_no_state():
     named = coupling("W * V_j", parameters={"W": {"value": 2.0}})
     assert bind(flagged_model(), named).gathered == ("V",)
@@ -238,3 +251,22 @@ def test_an_expression_that_disagrees_with_the_model_is_run_as_written_with_a_wa
         stated = declared.run(backend)
     assert not [w for w in given if "coupling_variable" in str(w.message)]
     np.testing.assert_array_equal(np.asarray(named.integration.data), np.asarray(stated.integration.data))
+
+
+@pytest.mark.parametrize(
+    ("states", "said"),
+    [
+        ("incoming_states: [Vv]", r"declares the `incoming_states` \['Vv'\], which no model of the experiment declares"),
+        ("incoming_states: [V, Vv]", r"declares the `incoming_states` \['Vv'\]"),
+        ("local_states: [V]", "which of them the coupling transmits is not stated"),
+    ],
+)
+def test_a_coupling_that_leaves_its_transmitted_states_open_is_refused(states, said):
+    """A misspelt state would leave the nodes uncoupled, or coupled through the others alone, and local states say nothing of what is transmitted."""
+    spec = (
+        PAIR.replace(", coupling_variable: true", "")
+        .replace("{delayed", f"{{{states}, delayed")
+        .replace("V_j - V_i", "x_j - x_i")
+    )
+    with pytest.raises(ValueError, match=said):
+        SimulationExperiment.from_string(spec).render_code("tvboptim")

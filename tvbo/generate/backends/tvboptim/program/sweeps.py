@@ -52,7 +52,9 @@ def _sweep(exploration, known) -> dict[str, Any]:
         "axes": sweep_axes(exploration, known),
         **_observable(exploration.observable, known.all_observations),
         "algorithms": (tunings := _wired(exploration, known)),
-        "tuned": {f"algorithm_{tuning.name}_{target}": (target, owner) for tuning in tunings for target, owner in tuning.targets},
+        "tuned": {
+            f"algorithm_{tuning.name}_{target}": (target, owner) for tuning in tunings for target, owner in tuning.targets
+        },
         "strategy": str(exploration.strategy or "grid"),
         "objectives": [str(name) for name in exploration.objectives or []],
         "sweep_seeding": str(exploration.sweep_seeding or "independent"),
@@ -63,8 +65,8 @@ def _sweep(exploration, known) -> dict[str, Any]:
         "warmstart_analysis": [],
     }
     if sweep["redrawn"]:
-        drawn = known.sv_distribution_info.keys() - known.node_state_overrides.keys()
-        refuse_undrawn_cells(known.experiment, exploration, drawn=bool(drawn))
+        drawn = any(len(known.node_state_overrides.get(name, ())) < known.n_nodes for name in known.sv_distribution_info)
+        refuse_undrawn_cells(known.experiment, exploration, drawn=drawn)
     if sweep["strategy"] == "nsga2":
         sweep |= _search(exploration, sweep, known)
     elif sweep["strategy"] == "adiabatic_scan":
