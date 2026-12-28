@@ -1791,12 +1791,16 @@ def sweep_axes(experiment):
 
 
 def _swept_text(experiment, path):
-    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, a parameter of an external input by its description, which no table of the model holds, or by its name and the input's, any other parameter by its symbol, and another slot of a record with what it belongs to."""
+    """What the axis *path* of *experiment* moves, as a sentence names it: an execution setting by its words, the result a parameter is read from, or the entry of it, by that parameter, a parameter of an external input by its description, which no table of the model holds, or by its name and the input's, any other parameter by its symbol, and another slot of a record with what it belongs to."""
     from tvbo.run.cells import slots_written
 
-    match next(iter(slots_written(experiment, path)), (path,)):
-        case ("execution", *_, name):
+    match next(iter(slots_written(experiment, path)), tuple(path.split("."))):
+        case ("execution", *_, name) | (*_, "execution", name):
             return f"the {name.replace('_', ' ')}"
+        case (*_, "parameters", name, "used", "output"):
+            return f"the source of ${_symbol_latex(name)}$"
+        case (*_, "parameters", name, "used", "sel", axis):
+            return f"the {axis.replace('_', ' ')} of ${_symbol_latex(name)}$"
         case ("events", event, "parameters", name, "value"):
             events = dict(name_items(slot(experiment, "events", None)))
             meaning = _meaning(dict(name_items(slot(events[event], "parameters", None)))[name])

@@ -100,7 +100,7 @@ def test_the_summary_counts_the_claims_of_the_title_and_the_abstract_apart_from_
 
 
 def test_the_summary_names_the_figures_of_the_paper_drawn_again(report, tmp_path):
-    from tvbo.datamodel import Figure
+    from tvbo.datamodel import Figure, Panel
 
     report.figures_dir = tmp_path
     report.study.figures = [
@@ -109,6 +109,11 @@ def test_the_summary_names_the_figures_of_the_paper_drawn_again(report, tmp_path
     for name in ("fig-08_desc-speed", "fig-06_desc-drop", "fig-X1_desc-ours"):
         (tmp_path / f"{name}.png").touch()
     assert "Figures 6 and 8 of the paper are drawn again from our own results." in report.part("verdicts")
+    held = {"kind": "cartesian", "placeholder": "Not published."}
+    report.study.figures[0].panels = {"a": Panel(panel_key="a", **held), "b": Panel(panel_key="b", kind="surface")}
+    assert "Figure 6 of the paper is drawn again from our own results, Figure 8 in part." in report.part("verdicts")
+    report.study.figures[1].panels = {"a": Panel(panel_key="a", **held)}
+    assert "Figure 8 of the paper is drawn again in part from our own results." in report.part("verdicts")
 
 
 def test_the_summary_says_which_study_it_speaks_of(report):

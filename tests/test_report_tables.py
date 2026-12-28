@@ -401,6 +401,22 @@ def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():
     assert report._setting_clauses(exp)["sweep"] == "sweeping the onset of the pulse over {1, 2}"
 
 
+@pytest.mark.backend_core
+@pytest.mark.parametrize(
+    ("path", "told"),
+    [
+        ("algorithms.fic.execution.random_seed", "the random seed"),
+        ("dynamics.parameters.receptor.used.output", r"the source of $\mathrm{receptor}$"),
+        ("dynamics.parameters.receptor.used.sel.draw", r"the draw of $\mathrm{receptor}$"),
+    ],
+)
+def test_a_swept_slot_of_a_record_is_told_in_words(path, told):
+    from tvbo.datamodel import SimulationExperiment
+    from tvbo.utils import report
+
+    assert report._swept_text(SimulationExperiment(id=1), path) == told
+
+
 def test_a_distribution_is_told_with_its_parameters():
     """A normal distribution without its mean and spread would not say what was drawn."""
     from tvbo.datamodel import Distribution
@@ -472,7 +488,8 @@ def test_a_cell_of_several_paragraphs_stays_one_row():
     [
         ("s_per_ms", r"\frac{\mathrm{s}}{\mathrm{ms}}"),
         ("per_mm2", r"\mathrm{mm}^{-2}"),
-        ("uF_per_cm2", r"\frac{\mu\mathrm{F}}{\mathrm{cm}^2}"),
+        ("uF_per_cm2", r"\frac{\mu\mathrm{F}}{\mathrm{cm}^{2}}"),
+        ("per_sqrt_ms", r"\mathrm{ms}^{-1/2}"),
         ("kohm_cm", r"\mathrm{k}\Omega\,\mathrm{cm}"),
         ("percent", r"\%"),
         ("dimensionless", ""),

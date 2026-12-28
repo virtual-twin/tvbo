@@ -307,23 +307,24 @@ def unit_to_latex(unit):
     if key in _UNIT_TO_LATEX or not re.fullmatch(r"[A-Za-z]+\d*(_[A-Za-z]+\d*)*", key):
         return _UNIT_TO_LATEX.get(key, r"\mathrm{" + key + r"}")
     numerator, *denominators = re.split(r"_?per_", key)
+    below = "_".join(denominators)
     if not numerator:
-        return _unit_product(denominators, inverse=True)
-    above = _unit_product(numerator.split("_"))
-    return rf"\frac{{{above}}}{{{_unit_product(denominators)}}}" if denominators else above
+        return _unit_product(below, inverse=True)
+    above = _unit_product(numerator)
+    return rf"\frac{{{above}}}{{{_unit_product(below)}}}" if below else above
 
 
-def _unit_product(names, inverse=False) -> str:
-    r"""Unit *names*, each with its power (``cm2``), as a LaTeX product, ``inverse`` with every power negated."""
+def _unit_product(names: str, inverse=False) -> str:
+    r"""The units *names* joined by ``_``, each with its power (``cm2``, ``sqrt_ms``), as a LaTeX product, ``inverse`` with every power negated."""
 
-    def factor(name):
-        base, power = re.fullmatch(r"(\D+)(\d*)", name).groups()
+    def factor(root, base, digits):
         symbol = _UNIT_TO_LATEX.get(base, r"\mathrm{" + base + "}")
+        power = "1/2" if root else digits
         if inverse:
             return f"{symbol}^{{-{power or 1}}}"
-        return f"{symbol}^{power}" if power else symbol
+        return f"{symbol}^{{{power}}}" if power else symbol
 
-    return r"\,".join(map(factor, names))
+    return r"\,".join(factor(*found) for found in re.findall(r"(sqrt_)?([A-Za-z]+)(\d*)", names))
 
 
 # ── Legacy string → UnitEnum normalisation ───────────────────────────

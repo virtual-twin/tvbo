@@ -161,8 +161,15 @@ ${tally(r, True, "main claim", "which the title and the abstract of the paper ma
 % if further:
 ${tally(r, False, "further claim", "which we took from its text")}\
 % endif
-% if r.redrawn:
- ${"Figure" if len(r.redrawn) == 1 else "Figures"} ${listed(r.redrawn)} of the paper ${"is" if len(r.redrawn) == 1 else "are"} drawn again from our own results.\
+<%
+whole, partly = r.redrawn
+def named(figures): return f"{'Figure' if len(figures) == 1 else 'Figures'} {listed(figures)}"
+def be(figures): return "is" if len(figures) == 1 else "are"
+%>\
+% if whole:
+ ${named(whole)} of the paper ${be(whole)} drawn again from our own results${f", {named(partly)} in part" if partly else ""}.\
+% elif partly:
+ ${named(partly)} of the paper ${be(partly)} drawn again in part from our own results.\
 % endif
 </%def>\
 <%def name="difficulties(r)">

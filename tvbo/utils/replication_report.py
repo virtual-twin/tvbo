@@ -16,7 +16,7 @@ import numpy as np
 
 from tvbo.analysis import targets as T
 from tvbo.analysis.targets import _text
-from tvbo.utils import as_list
+from tvbo.utils import as_list, keyed_items
 
 RECORD_PATH = Path(__file__).resolve().parent.parent / "rules" / "replication_report.yaml"
 """The materialized outline. Authored at ``schema/replication_report.yaml``."""
@@ -238,12 +238,18 @@ class ReplicationReport:
         return figure_still(figure, image) or image
 
     @property
-    def redrawn(self) -> list[str]:
-        """The figures of the paper this replication has drawn, by number, those outside the main text by their full title."""
+    def redrawn(self) -> tuple[list[str], list[str]]:
+        """The figures of the paper this replication has drawn, by number, those outside the main text by their full title: those drawn whole, and those with a panel that only says why it is not drawn. A figure of such panels alone is in neither."""
+        from tvbo.adapters.bsplot import draws
         from tvbo.utils.report import figure_label, figure_title
 
-        labels = [(figure_label(f), f) for f, _ in self.carried if self.drawn(f).exists()]
-        return list(dict.fromkeys(str(n) if kind == "Fig" else figure_title(f) for (kind, n), f in labels if kind != "New"))
+        panels: dict[str, list[bool]] = {}
+        for figure, _ in self.carried:
+            kind, number = figure_label(figure)
+            if kind != "New" and self.drawn(figure).exists():
+                held = [draws(p) or not p.placeholder for _, p in keyed_items(figure.panels, "panels")] or [True]
+                panels.setdefault(str(number) if kind == "Fig" else figure_title(figure), []).extend(held)
+        return [f for f, held in panels.items() if all(held)], [f for f, held in panels.items() if any(held) and not all(held)]
 
     def shown_elsewhere(self, target) -> list:
         """The figures *target* names that stand with an earlier target."""

@@ -4515,6 +4515,12 @@ def _row_marks(panel, key, layers, opts, base_dir) -> dict:
     return entries
 
 
+def draws(panel) -> bool:
+    """Whether *panel* declares something to draw, so that a `placeholder` stands in only where its data is missing."""
+    declared = any(getattr(panel, slot, None) for slot in ("layers", "cells", "render", "path"))
+    return declared or str(panel.kind) in _BUILTIN_PANELS
+
+
 def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False) -> dict:
     """Resolve one drawable — a mosaic Panel or an Inset — into its template entry.
 
@@ -4590,7 +4596,7 @@ def _resolve_drawable(panel, key, base_dir, animation=None, keyed: bool = False)
     render = getattr(panel, "render", None) or (kind if kind in _BUILTIN_PANELS else None)
     path = resolve_path(getattr(panel, "path", None), base_dir)
     # Nothing to draw at all, not even a grid's cells: the placeholder IS the panel, not a fallback. Without this the guarded draw succeeds silently (no layer raises) and the slot renders as an empty 0-1 axes instead of the honest label.
-    placeholder_only = bool(placeholder) and not (layers or cells or render or path)
+    placeholder_only = bool(placeholder) and not (cells if kind == "grid" else draws(panel))
     source = getattr(panel, "source", None)
     # An image with a `source` is a build product the script renders before drawing it, from a source resolved as `path` is so the script runs from any directory; writing the script runs nothing.
     capture = (
