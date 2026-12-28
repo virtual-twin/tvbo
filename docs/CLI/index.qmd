@@ -5,7 +5,7 @@ page-layout: full
 jupyter: python3
 ---
 
-The `tvbo` command line runs, exports, imports, validates and orchestrates TVB-O simulations from a shell. It is **registry-driven**: every backend and every file format is a plug-in entry rather than a hard-coded branch. It is also **transport-aware**, so a spec may be a local file, an ontology CURIE, or a database name. HTTP URLs are reserved for a future release.
+The `tvbo` command line runs, exports, imports, validates and orchestrates TVB-O simulations from a shell. It is **registry-driven**: every backend and every file format is a plug-in entry rather than a hard-coded branch. It is also **transport-aware**, so a spec may be a local file, a web address, an ontology CURIE, or a database name.
 
 ## The command tree
 
