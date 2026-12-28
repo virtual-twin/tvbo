@@ -37,6 +37,19 @@ def transmitted_states(model, coupling=None) -> list[str]:
     return named or (names if len(names) == 1 else [])
 
 
+def refuse_undeclared_states(coupling, key: str, models) -> None:
+    """Refuse the coupling *key* where its ``incoming_states`` name a state that none of *models* declares, since it would transmit the others alone, or nothing.
+
+    Raises:
+        ValueError: A declared incoming state is no state of any of the models.
+    """
+    known = dict.fromkeys(str(name) for model in models for name in model.state_variables or ())
+    if unknown := [s for s in _names(getattr(coupling, "incoming_states", None)) if s not in known]:
+        raise ValueError(
+            f"the coupling {key!r} declares the `incoming_states` {unknown}, which no model of the experiment declares as a state variable ({', '.join(known)}). Name the states a node transmits."
+        )
+
+
 def overridden_flags(model, coupling) -> list[str]:
     """The states *model* flags ``coupling_variable`` where *coupling* transmits others, those its pre-expression names, without declaring them in ``incoming_states``: the equation and the model then disagree on what is transmitted, and one of them may be wrong. Empty where they agree."""
     declared = _names(getattr(coupling, "incoming_states", None))
@@ -147,7 +160,7 @@ def bind(model, coupling) -> CouplingBinding:
     """*coupling* bound to *model* (`CouplingBinding`); *model* is ``None`` for a coupling read on its own, whose declared states stand for the model's. A name the coupling declares as a parameter is that parameter, also where a state of *model* has the same name; the state is then read as ``<state>_j``, ``<state>_i`` or through the placeholders.
 
     Raises:
-        ValueError: A local state *model* does not declare, an incoming state the pre-expression reads and *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included, or a state an expression reads at the target as ``<state>_i`` that is neither transmitted nor local: every backend would bind it differently or not at all.
+        ValueError: A local state *model* does not declare, an incoming state the pre-expression reads and *model* does not declare, or a state the pre-expression reads at the source, by its bare name or as ``<state>_j``, that the coupling does not transmit, a local state included, or a state an expression reads at the target as ``<state>_i`` that is neither transmitted nor local, or a state the post-expression reads by its bare name, or a row of ``x_j`` or ``x_i`` past the states it stands for: every backend would bind it differently or not at all.
     """
     from tvbo.specify.elaboration.coupling import parse_list_elements
     from tvbo.specify.equations.inlining import referenced
@@ -178,6 +191,17 @@ def bind(model, coupling) -> CouplingBinding:
         raise ValueError(
             f"coupling `pre_expression` reads {foreign}, which the model does not declare as state variables ({states}); name the model's states in the coupling's `incoming_states`, one for each of {incoming} in that order."
         )
+    taken = {*PLACEHOLDERS, "gx", *parameters}
+    if bare_target := [s for s in referenced(states, post) if s not in taken]:
+        raise ValueError(
+            f"coupling `post_expression` reads {bare_target} by bare name, which names a state at the source, where the sum over the connections is already taken. Read the target's own value as {[s + '_i' for s in bare_target]}."
+        )
+    for placeholder, rows in (("x_j", gathered), ("x_i", local or gathered)):
+        beyond = [k for k in _indices(placeholder, pre, post) if k >= len(rows)] if rows else []
+        if beyond:
+            raise ValueError(
+                f"coupling reads `{placeholder}[{beyond[0]}]`, but `{placeholder}` has one row for each of {rows}, numbered from 0. Declare the states it stands for in the coupling's `{'incoming_states' if placeholder == 'x_j' else 'local_states'}`."
+            )
     read_bare = [s for s in referenced(states, pre) if s not in PLACEHOLDERS and s not in parameters]
     ungathered = [s for s in at_source if s not in gathered]
     if ungathered:
@@ -257,6 +281,11 @@ def coupling_function(model, coupling) -> tuple:
     own = {gx, *map(Symbol, coupling.parameters)}
     scales = all(part.free_symbols <= own and part.diff(gx, 2) == 0 for part in post)
     return tuple(row for part in parsed(coupling.pre_expression) for row in at_source(part)), None if scales else post
+
+
+def _indices(placeholder: str, *expressions) -> list[int]:
+    """The rows of *placeholder* that *expressions* read by number, as in ``x_j[1]``."""
+    return [int(k) for text in expressions for k in re.findall(rf"\b{placeholder}\s*\[\s*(\d+)", text)]
 
 
 def _names(states) -> list[str]:

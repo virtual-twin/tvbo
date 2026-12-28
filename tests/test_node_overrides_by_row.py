@@ -18,7 +18,7 @@ def _network():
 
 
 def test_an_initial_state_lands_on_the_row_of_its_node():
-    assert get_node_state_overrides(_network(), 2, ["x"], [0.0]) == {"x": [0.8, 0.0]}
+    assert get_node_state_overrides(_network(), 2, ["x", "y"]) == {"x": {0: 0.8}}
 
 
 def test_a_parameter_lands_on_the_row_of_its_node():
