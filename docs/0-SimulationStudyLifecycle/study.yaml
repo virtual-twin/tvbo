@@ -41,7 +41,7 @@ document:
           collapsed: true
           blocks:
               - kind: text
-                text: "Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them at [tvbo.charite.de](https://tvbo.charite.de), in the [model browser](https://virtual-twin.github.io/tvbo/browser), or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/)."
+                text: "Models, connectomes, coupling functions and published studies ship with the package, each under an IRI a specification can point at. Browse them in the [model browser](https://tvbo.charite.de/tvbo/kg) of the platform, or from Python with `Dynamics.from_db(...)`. [More on exploring](https://virtual-twin.github.io/tvbo/1-explore/)."
               - kind: catalogue
                 of: [Dynamics, Network, Coupling, SimulationStudy]
                 entries:
@@ -143,7 +143,7 @@ document:
               - kind: text
                 text: |
                     - [Documentation](https://virtual-twin.github.io/tvbo/)
-                    - [Model browser](https://virtual-twin.github.io/tvbo/browser): models, parameters and equations
+                    - [Model browser](https://tvbo.charite.de/tvbo/kg): models, parameters and equations
                     - [Metadata schema](https://virtual-twin.github.io/tvbo/datamodel): the TVB-O data model
                     - [Platform](https://tvbo.charite.de): the knowledge graph and an experiment builder in the browser
                     - [Issues](https://github.com/virtual-twin/tvbo/issues)
