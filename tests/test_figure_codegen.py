@@ -869,6 +869,17 @@ def test_a_placeholder_label_too_long_for_its_slot_is_cut_and_printed_in_full(tm
     assert f"placeholder cut to fit its slot: {label}" in capsys.readouterr().out
 
 
+def test_a_rule_at_several_values_is_drawn_at_each_with_its_own_style():
+    figure = _cartesian_figure()
+    figure.panels["a"].rules = [
+        P.Rule(orientation="vertical", at=[10, 100], color="muted", dash="dashed"),
+        P.Rule(orientation="vertical", at=[200]),
+    ]
+    axopts = bsplot.build_context(figure, TAHER_BASE, "out.png")["panels"][0]["axopts"]
+    assert axopts["axvline"] == [10.0, 100.0, 200.0]
+    assert axopts["axvline_color"] == ["#c3cbcb", "#c3cbcb", None] and axopts["axvline_dash"] == ["dashed", "dashed", None]
+
+
 def test_reference_lines_are_declared_objects_carrying_their_own_colour():
     """A rule and the colour it is drawn in are one object: the paper's dashed verticals at N = 10/100/200 are three ``rules``, not an ``axvline`` list with a colour option loose beside it."""
     figure = _cartesian_figure()

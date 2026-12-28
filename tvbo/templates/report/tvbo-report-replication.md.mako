@@ -19,7 +19,8 @@ RELATIONS = {"gt": ">", "ge": r"\ge", "lt": "<", "le": r"\le", "eq": "="}
 
 
 def capital(text):
-    return text[:1].upper() + text[1:]
+    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``."""
+    return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
 
 
 def criterion(op, bound):
@@ -412,6 +413,11 @@ Divergences that concern this claim: ${"; ".join(r.named(d) for d in concerned)}
 outside = [p for p in printed if p["inside"] is False]
 unknown = [p for p in printed if p["inside"] is None]
 known = len(printed) - len(unknown)
+rangeless = {}
+for p in unknown:
+    counted = r.quantities[p["quantity"]].published.runs is not None
+    reason = "we have no repeated runs that show how far ours varies" if counted else "the original does not say over how many runs it was taken"
+    rangeless.setdefault(reason, []).append(r.quantity_name(p["quantity"]))
 
 def missed(p):
     return f"{r.quantity_name(p['quantity'])} (ours is {number(abs(p['reproduced'] - p['published']), 2)} {'higher' if p['reproduced'] > p['published'] else 'lower'})"
@@ -432,9 +438,9 @@ ${"The value of the original agrees" if known == 1 else "The values of the origi
 ${"The value of the original differs" if known == 1 else "Of the values of the original, these differ" if len(outside) < known else "The values of the original differ"} from ours by more than ${"rounding explains" if all(p["low"] == p["high"] for p in outside) else "chance and rounding explain"}: ${"; ".join(missed(p) for p in outside)}.\
 % endif
 % endif
-% if unknown:
- No range can be given for ${listed(r.quantity_name(p["quantity"]) for p in unknown)}: the number is not a mean over runs, or the original does not say over how many it was taken.\
-% endif
+% for reason, group in rangeless.items():
+ No range can be given for ${listed(group)}, because ${reason}.\
+% endfor
 
 
 ${crossref_div(f"tbl-printed-{str(t.id).lower()}", md_table(["Quantity", "Unit", "Original", "Taken from", "Ours", f"{LEVEL} range"], [[r.quantity_name(p["quantity"]), unit_text(r.quantities[p["quantity"]].unit), number(p["published"]) + (f" ± {number(error)}" if (error := r.quantities[p["quantity"]].published.uncertainty) else ""), taken(p), number(p["reproduced"]), span(p)] for p in printed], aligns=["l", "l", "r", "l", "r", "r"]), f"Values of the original and ours for {t.id}.")}
