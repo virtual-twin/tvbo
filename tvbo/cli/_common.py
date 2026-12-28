@@ -42,44 +42,41 @@ def is_web_address(spec: str) -> bool:
 def fetched(ctx: typer.Context, spec: str) -> str:
     """*spec*, or the file in the current directory that holds its content when *spec* is a web address.
 
-    The file has the name the server gives it (``Content-Disposition``), else the last part of the address. A file of that name with other content is never overwritten: it may be a recipe somebody edited. Shell completion parses the arguments too and fetches nothing.
+    The file has the name the server gives it (``Content-Disposition``), else the last part of the address. A file of that name with other content is never overwritten: it may be a recipe somebody edited. A link of that name is read through and keeps its name, which a kit is called by. Shell completion parses the arguments too and fetches nothing.
     """
     if ctx.resilient_parsing or not is_web_address(spec):
         return spec
     import requests
 
+    from tvbo.data.provenance import without_credentials
+    from tvbo.utils import written_whole
+
+    address = without_credentials(spec)
     try:
         response = requests.get(spec, timeout=60)
         response.raise_for_status()
     except requests.RequestException as error:
-        raise typer.BadParameter(f"Could not fetch {spec}: {error}") from error
+        raise typer.BadParameter(f"Could not fetch {address}: {without_credentials(str(error))}") from error
     if response.headers.get("Content-Type", "").startswith("text/html"):
-        raise typer.BadParameter(f"{spec} is a web page. Give the address of the file itself, on GitHub the one behind 'Raw'.")
+        raise typer.BadParameter(
+            f"{address} is a web page. Give the address of the file itself, on GitHub the one behind 'Raw'."
+        )
     header = Message()
     header["Content-Disposition"] = response.headers.get("Content-Disposition", "")
     name = Path(header.get_filename() or unquote(urlsplit(spec).path)).name
     if not Path(name).suffix:
-        raise typer.BadParameter(f"{spec} names no file.")
-    target = Path(name).resolve()
+        raise typer.BadParameter(f"{address} names no file.")
+    target = Path.cwd() / name
     try:
-        if not target.exists():
-            _write_whole(target, response.content)
+        if not os.path.lexists(target):
+            with written_whole(target) as part:
+                part.write_bytes(response.content)
         elif target.read_bytes() != response.content:
-            raise typer.BadParameter(f"{target} exists and differs from {spec}. Run it by its path, or move it away.")
+            raise typer.BadParameter(f"{target} exists and differs from {address}. Run it by its path, or move it away.")
     except OSError as error:
-        raise typer.BadParameter(f"Could not save {spec}: {error}") from error
-    logger.info("fetched %s to %s", spec, target)
+        raise typer.BadParameter(f"Could not save {address}: {error}") from error
+    logger.info("fetched %s to %s", address, target)
     return str(target)
-
-
-def _write_whole(target: Path, content: bytes) -> None:
-    """Write *target* in one step, so that a run beside this one, or after an interrupted one, never reads a part of it."""
-    part = target.with_name(f".{target.name}.{os.getpid()}.part")
-    try:
-        part.write_bytes(content)
-        part.replace(target)
-    finally:
-        part.unlink(missing_ok=True)
 
 
 SpecArg = Annotated[str, typer.Argument(help="Path, web address, CURIE, or DB name.", callback=fetched)]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -42,7 +43,9 @@ def _scan_meta_keys(target: Path) -> set[str]:
 
 
 def verify(
-    spec: _common.SpecArg,
+    spec: Annotated[
+        str, typer.Argument(help="Path or web address of a study YAML that nests `studies:`.", callback=_common.fetched)
+    ],
     results_root: Path = typer.Option(
         None,
         "--results-root",

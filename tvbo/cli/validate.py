@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -77,7 +78,9 @@ def schema(
 
 @app.command("backend", help="Check that the code generated for a model states the model's equations.")
 def backend(
-    model: _common.SpecArg,
+    model: Annotated[
+        str, typer.Argument(help="A Dynamics: path, web address, `model:<name>` or a database name.", callback=_common.fetched)
+    ],
     formats: list[str] = typer.Option(
         None, "--format", "-f", help="Code format to check; repeat for several. Every format a reader covers by default."
     ),

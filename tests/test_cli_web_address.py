@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from tvbo.cli import _common, app
@@ -84,6 +85,17 @@ def test_a_directory_in_the_way_is_a_usage_error(served):
     assert runner.invoke(app, ["info", f"{address}/One%20Node.yaml"]).exit_code == 2
 
 
+def test_a_link_keeps_its_name_and_is_never_replaced(served):
+    address, here = served
+    link, ctx = here / "One Node.yaml", SimpleNamespace(resilient_parsing=False)
+    link.symlink_to("stored.yaml")
+    with pytest.raises(typer.BadParameter):
+        _common.fetched(ctx, f"{address}/One%20Node.yaml")
+    assert link.is_symlink() and not link.exists()
+    (here / "stored.yaml").write_text(STUDY)
+    assert _common.fetched(ctx, f"{address}/One%20Node.yaml") == str(link)
+
+
 def test_shell_completion_fetches_nothing(served):
     address, here = served
     spec = f"{address}/One%20Node.yaml"
@@ -91,7 +103,9 @@ def test_shell_completion_fetches_nothing(served):
     assert not list(here.iterdir())
 
 
-@pytest.mark.parametrize("flags", [["--datalad"], ["--container", "an-image"]])
+@pytest.mark.parametrize(
+    "flags", [["--datalad"], ["--container", "an-image"], ["--datalad", "--container", "https://host/image.sif"]]
+)
 def test_a_command_run_anew_reads_the_fetched_file(served, monkeypatch, flags):
     address, here = served
     seen = []
@@ -109,3 +123,13 @@ def test_an_address_without_a_file_is_a_usage_error(served, path):
     address, here = served
     assert runner.invoke(app, ["info", f"{address}/{path}"]).exit_code == 2
     assert not list(here.iterdir())
+
+
+@pytest.mark.parametrize("path", ["absent.yaml", "page.html", "bare", "One%20Node.yaml"])
+def test_no_message_shows_the_token_of_an_address(served, path):
+    """Messages end up in the log of a kit or a cluster job."""
+    address, here = served
+    (here / "One Node.yaml").write_text("mine")
+    with pytest.raises(typer.BadParameter) as refused:
+        _common.fetched(SimpleNamespace(resilient_parsing=False), f"{address.replace('//', '//me:pw@')}/{path}?token=SECRET")
+    assert "SECRET" not in str(refused.value) and "pw" not in str(refused.value)
