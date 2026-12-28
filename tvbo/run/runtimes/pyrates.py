@@ -263,8 +263,9 @@ def _evaluate_outputs(table: pd.DataFrame, models, edges: list, inputs: dict, st
         if name in model.equations:
             read, function = model.equations[name]
             values, unread = zip(*(value(node, symbol) for symbol in read), strict=True) if read else ((), ())
-            unread = sum(unread, ())
-            return function(*values), (name,) if unread and name in model.received else unread
+            if unread := sum(unread, ()):
+                return np.nan, (name,) if name in model.received else unread
+            return function(*values), ()
         variable = PYRATES_REPL.get(name, name)
         summed = driven.get((node, variable), 0.0)
         for sender, sent, weight, lag in arriving.get((node, variable), []):
