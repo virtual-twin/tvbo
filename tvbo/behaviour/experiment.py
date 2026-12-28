@@ -28,7 +28,7 @@ from tvbo.behaviour.network import NoDelays, drawing_from, realised_per_trial
 from tvbo.data import cohort as _cohort
 from tvbo.data.matrix_io import _slot
 from tvbo.log import ensure_configured
-from tvbo.utils import Bunch, as_list, edge_label, initial_value, keyed_items, network_couplings, traverse_metadata
+from tvbo.utils import Bunch, as_list, edge_label, keyed_items, network_couplings, traverse_metadata
 from tvbo.utils.source import constructing_as_written, current_source_file
 from tvbo.utils.units import DEFAULT_TIME_UNIT, time_unit_of
 
@@ -1073,7 +1073,9 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             code = rendered_code if rendered_code is not None else experiment.render_code(format=format)
             namespace = templater.exec_globals
             exec(code, namespace)
-            kwargs.setdefault("model_kwargs", experiment._node_parameter_arrays())
+            node_parameters = experiment._node_parameter_arrays()
+            namespace["NODE_PARAMETERS"] = node_parameters  # this record's, not those a frozen script states
+            kwargs.setdefault("model_kwargs", node_parameters)
             sim = namespace["define_simulation"](
                 connectivity=experiment.network.execute("tvb", time_unit=experiment._clock()), **kwargs
             )
@@ -2706,38 +2708,30 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
                     if pk not in target:
                         target[pk] = pv
 
-    def collect_initial_conditions(self):
-        """Build the initial-history `TimeSeries` for the simulation.
+    def opening_state(self) -> np.ndarray:
+        """The declared state a run opens on, by state variable, node and mode.
 
-        Constructs a history buffer of shape `(horizon, n_state_vars, n_nodes, n_modes)` spanning the delay window `[-max_delay, 0]`. A state variable that declares a `distribution` is sampled per node from the seed `resolve_distribution` gives it, its own or the run's (`run_seed`); every other one is seeded from its scalar `initial_value`. A node's own declared state (``nodes: [{state: {theta: {value: 0.8}}}]``) overrides either, through the reader the tvboptim backend uses.
-
-        Returns:
-            A `TimeSeries` whose time axis is the history window and whose data is the seeded initial state.
+        A state variable that declares a `distribution` is sampled per node from the seed `resolve_distribution` gives it, its own or the run's (`run_seed`); every other one is seeded from its scalar `initial_value`. A node's own declared state (``nodes: [{state: {theta: {value: 0.8}}}]``) overrides either, through the reader the tvboptim backend uses.
         """
         from tvbo.adapters.base import node_initial_states, run_seed
-        from tvbo.data.types import TimeSeries
 
-        history = []
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
         n_nodes = getattr(self.network, "number_of_nodes", None) or 1
+        n_variables = len(self.dynamics.state_variables)
+        state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self)).reshape(n_variables, -1)
+        state = node_initial_states(self.network, self.dynamics, np.broadcast_to(state, (n_variables, n_nodes)))
+        return np.repeat(state[:, :, None], repeats=n_modes, axis=2)
 
-        has_distributions = any(getattr(sv, "distribution", None) for sv in self.dynamics.state_variables.values())
+    def collect_initial_conditions(self):
+        """Build the initial-history `TimeSeries` for the simulation: `opening_state` held over the delay window.
 
-        if has_distributions:
-            history.append(self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self)))
-        else:
-            for sv in self.dynamics.state_variables.values():
-                history.append(np.repeat(initial_value(sv), n_nodes).astype(float))
+        Returns:
+            A `TimeSeries` whose time axis is the history window `[-max_delay, 0]` and whose data, of shape `(horizon, n_state_vars, n_nodes, n_modes)`, is the opening state at every step.
+        """
+        from tvbo.data.types import TimeSeries
 
-        history = np.vstack(history)
-        history = node_initial_states(self.network, self.dynamics, history)
-        history = np.repeat(history[:, :, None], repeats=n_modes, axis=2)
-        # Compute horizon from max delay and dt
-        H = self.horizon
-        md = self.max_delay
-        history = np.repeat(history[None], repeats=H, axis=0)
-        t = np.linspace(-md, 0, H)
-        return TimeSeries(t, history)
+        steps = self.horizon
+        return TimeSeries(np.linspace(-self.max_delay, 0, steps), np.repeat(self.opening_state()[None], repeats=steps, axis=0))
 
     def render_code(self, format="tvb", **kwargs):
         """Render generated code in *format*: `render` with TVB as the default format."""

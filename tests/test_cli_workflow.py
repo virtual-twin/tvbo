@@ -1668,6 +1668,38 @@ def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp
     assert not (tmp_path / "figures" / "scripts" / "plot_declared.py").exists()
 
 
+def test_a_frozen_figure_keeps_the_look_of_its_study(tmp_path: Path):
+    """A kit draws every figure in the look a render of the study gives it: one that states a theme of its own adds to the study's, and one that states none takes the study's whole."""
+    import yaml
+
+    from tvbo.adapters import bsplot, figure_workflow
+    from tvbo.cli.figures import _load_figures
+
+    maps = {"branches": ["#1e2345", "#ffffff", "#581013"], "sequential": "viridis"}
+    own = {"iri": "tvbo:themes/bsplot", "colormaps": {"regime": ["#7b1f4b", "#ffffff"], "sequential": "magma"}}
+    study = tmp_path / "Study.yaml"
+    study.write_text(
+        yaml.safe_dump(
+            {
+                "theme": {"panel_number_case": "upper", "colormaps": maps},
+                "figures": [
+                    {"name": "plain", "panels": {"a": {"kind": "cartesian"}}},
+                    {"name": "own", "panels": {"a": {"kind": "cartesian"}}, "theme": own},
+                ],
+            }
+        )
+    )
+    records = figure_workflow.figure_records(study)
+    figure_workflow.freeze_figures([], tmp_path, tmp_path / "kit", [], records)
+
+    declared, _ = _load_figures(study)
+    looks = {figure.name: bsplot.theme_spec(figure) for figure in declared}
+    assert looks["own"]["colormaps"].items() >= {"branches": maps["branches"], "sequential": "magma"}.items()
+    for name, look in looks.items():
+        (frozen,), _ = _load_figures(tmp_path / "kit" / "figures" / "specs" / f"{name}.yaml")
+        assert bsplot.theme_spec(frozen) == look
+
+
 def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Path):
     """Producer-sourced inputs — a surface mesh, a parcellation — are read at run time and were never staged or even listed, so a kit landed on the cluster looking complete and failed on the first rule that opened one. The manifest turns that into an rsync list."""
     from tvbo.cli import workflow as workflow_cli
@@ -1720,6 +1752,17 @@ def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
     )
 
     assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", study) == 0
+
+
+def test_the_kit_reads_no_path_in_the_mosaic_of_a_figure(tmp_path: Path):
+    """The rows of a figure's mosaic look like a path whose name no file system holds, which is no file to list."""
+    from tvbo.cli import workflow as workflow_cli
+
+    (tmp_path / "kit").mkdir()
+    mosaic = "/".join(["a" * 90 + ".." + "b" * 90] * 20)
+    (tmp_path / "kit" / "study.yaml").write_text(f"layout: {mosaic}\n", encoding="utf-8")
+
+    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", tmp_path) == 0
 
 
 def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study_names_is_not(tmp_path: Path):
