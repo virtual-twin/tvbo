@@ -1339,7 +1339,7 @@ def _write_readme(
 
 @app.command("plan", help="Show the resolved workflow plan (no artefact emitted).")
 def plan_cmd(
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name (Study or Experiment)."),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     engine: str = typer.Option("local", "--engine", "-e"),
     experiment: ExperimentOpt = None,
@@ -2183,17 +2183,17 @@ def _write_external_inputs_manifest(out_dir: Path, source_dir: Path | None) -> i
             candidate = Path(raw)
             if not candidate.is_absolute():
                 inside = out_dir / candidate
-                if inside.exists() or inside.parent.is_dir():
+                if os.path.exists(inside) or os.path.isdir(inside.parent):
                     continue  # the kit's own layout, produced or carried here
                 beside = (path.parent / candidate).resolve()
-                if beside.is_relative_to(kit_root) and beside.exists():
+                if beside.is_relative_to(kit_root) and os.path.exists(beside):
                     continue  # carried beside the file naming it
                 if source_dir is None:
                     continue
                 candidate = (source_dir / candidate).resolve()
             else:
                 candidate = candidate.resolve()
-            if candidate.is_relative_to(kit_root) or not candidate.exists():
+            if candidate.is_relative_to(kit_root) or not os.path.exists(candidate):
                 continue
             if (out_dir / "constants" / candidate.name).is_file():
                 continue  # staged by basename, so the kit does carry it
@@ -2481,7 +2481,7 @@ def _detect_engine_from_kit(kit_dir: Path) -> str | None:
 
 @app.command("slurm", help="Emit a self-contained sbatch kit (artefact + scripts + spec).")
 def slurm(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2527,7 +2527,7 @@ CodeSourceOpt = Annotated[
 
 @app.command("snakemake", help="Emit a self-contained Snakemake kit (Snakefile + scripts + spec).")
 def snakemake(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2581,7 +2581,7 @@ def snakemake(
 
 @app.command("nextflow", help="Emit a self-contained Nextflow kit (main.nf + scripts + spec).")
 def nextflow(
-    spec: str = typer.Argument(...),
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
@@ -2728,8 +2728,8 @@ def finalize(
 
 @app.command("run", help="Emit a workflow kit and execute it with the selected engine.")
 def run_workflow(
-    engine: str = typer.Argument(..., help="Execution engine: slurm | snakemake | nextflow."),
-    spec: str = typer.Argument(..., help="Path, CURIE, or DB name (Study or Experiment)."),
+    engine: Annotated[str, typer.Argument(help="Execution engine: slurm | snakemake | nextflow.")],
+    spec: _common.SpecArg,
     backend: BackendOpt = None,
     experiment: ExperimentOpt = None,
     output: OutputOpt = None,
