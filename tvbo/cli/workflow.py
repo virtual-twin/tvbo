@@ -443,7 +443,7 @@ def _freeze_spec_yaml(
 
 
 def _undescribed_sidecar(sidecar: Path, folder: Path) -> Path:
-    """The *sidecar* of an experiment's result as a kit carries it: itself, or, where the dataset of the experiment it records says more of its subjects than a run computes from (:func:`tvbo.data.cohort.undescribed`), a copy in *folder* without that."""
+    """The *sidecar* of an experiment's result as a kit carries it: itself, or, where the dataset of the experiment it records says more of its subjects than a run computes from (:func:`tvbo.data.cohort.undescribed`), a copy in *folder* without that and without the digest of the experiment, which may cover it."""
     import yaml
 
     from tvbo.data.cohort import undescribed
@@ -459,8 +459,10 @@ def _undescribed_sidecar(sidecar: Path, folder: Path) -> Path:
     carried = to_dict(undescribed(recorded))
     if carried == to_dict(recorded):
         return sidecar
+    record["dataset"] = carried
+    (record.get("provenance") or {}).pop("experiment_yaml_hash", None)
     copy = folder / sidecar.name
-    copy.write_text(yaml.safe_dump({**record, "dataset": carried}, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    copy.write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return copy
 
 

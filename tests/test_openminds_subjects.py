@@ -14,9 +14,11 @@ import yaml
 
 import tvbo
 from tests.test_cohort_references import LABELS, MEMBERS, _member, _network_spec, _raw, _study_file, _write_subject
-from tests.test_openminds import OM, _cli, _needs_runs, _nodes, _paths, _round_trips
+from tests.test_openminds import LONE, OM, _cli, _needs_runs, _nodes, _paths, _round_trips
 from tvbo.cli import workflow as kit
+from tvbo.data.provenance import digests_of_a_run
 from tvbo.datamodel import AgeCategory, DataRef, Dataset, SexEnum
+from tvbo.utils.study_layout import study_path
 
 REPOSITORY = "https://example.org/repository"
 RECORD = "https://example.org/subject-02"
@@ -382,6 +384,34 @@ def test_a_document_that_states_details_of_a_person_is_told_apart(stated):
     for stated in ({"label": "Off medication"}, {"condition": "off"}):
         assert told({"sessions": {"pre": stated}}) == {True}
     assert not states_subject_details({"cohorts": [{"cohort_id": "low", "rule": {"measure": "score", "group": 1}}]})
+
+
+def test_a_result_is_told_by_its_digest_whatever_that_covers_of_a_person(tmp_path):
+    """A detail corrected after the run makes it no run of another experiment, and a record whose digest covers the details, as an earlier release wrote it, is recognised by the document that states them as they were."""
+    _needs_runs()
+    spec = tmp_path / "Lone.yaml"
+
+    def declare(**corrected):
+        dataset = {"dataset_id": "toy", "subjects": {"01": SUBJECTS["01"] | corrected}}
+        spec.write_text(yaml.safe_dump(yaml.safe_load(LONE) | {"dataset": dataset}, sort_keys=False), encoding="utf-8")
+        return tvbo.SimulationExperiment.from_file(str(spec))
+
+    def is_exported(experiment, graph):
+        assert len(_nodes(experiment.to_openminds(graph), "Simulation")) == 1
+        _round_trips(experiment, graph)
+
+    declare()
+    _cli("run", spec)
+    is_exported(declare(age=84.5), tmp_path / "corrected.jsonld")
+    (sidecar,) = study_path("results", root=tmp_path).glob("*_result.yaml")
+    record = yaml.safe_load(sidecar.read_text(encoding="utf-8"))
+    experiment = declare()
+    (covering,) = digests_of_a_run(experiment) - {record["provenance"]["experiment_yaml_hash"]}
+    record["provenance"]["experiment_yaml_hash"] = covering
+    sidecar.write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
+    is_exported(experiment, tmp_path / "earlier.jsonld")
+    with pytest.raises(ValueError, match="is not the one this run ran"):
+        declare(age=84.5).to_openminds()
 
 
 def test_the_command_line_leaves_the_details_out_unless_asked(ran):

@@ -66,11 +66,23 @@ def digest_of(path: Path) -> datamodel.Digest | None:
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
 
 
-def experiment_digest(experiment) -> str:
-    """The digest of *experiment* as it stands, over its normalised dump (``hash_yaml``): what ``experiment_yaml_hash`` records for a run, and what the experiment a document declares is compared against to tell whether that document still declares what ran."""
+def _dump_digest(experiment) -> str:
+    """The digest of all that *experiment* states, over its normalised dump."""
     from tvbo.data.experiment_result_io import hash_yaml
 
     return hash_yaml(experiment.model_dump(mode="json", exclude_none=True))
+
+
+def experiment_digest(experiment) -> str:
+    """The digest of *experiment* as it stands, over what a result states of it (:func:`tvbo.data.cohort.publishable_experiment`): what ``experiment_yaml_hash`` records for a run. No run computes from a detail of a person, and a digest that covered one would let it be found by trying values."""
+    from tvbo.data.cohort import publishable_experiment
+
+    return _dump_digest(publishable_experiment(experiment))
+
+
+def digests_of_a_run(experiment) -> set[str]:
+    """The digests by which a run's record says that it ran *experiment*: its :func:`experiment_digest`, and the one that covers the details of its subjects too, which records of tvbo 0.11.0 to 0.11.3 hold."""
+    return {experiment_digest(experiment), _dump_digest(experiment)}
 
 
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:

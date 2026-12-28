@@ -239,7 +239,7 @@ def test_a_kit_carries_of_a_subject_only_what_its_runs_compute_from_unless_asked
 
 @pytest.mark.parametrize("asked", [False, True])
 def test_a_staged_result_says_of_its_subjects_only_what_its_run_computed_from_unless_asked(tmp_path, asked):
-    """The sidecar of a result holds the experiment that made it, its dataset included, and is staged into the kit without what that states of a person; the study's own is left as it is."""
+    """The sidecar of a result holds the experiment that made it, its dataset included, and is staged into the kit without what that states of a person and without the digest that may cover it; the study's own is left as it is."""
     from types import SimpleNamespace
 
     from tvbo.cli import workflow as kit
@@ -255,7 +255,9 @@ def test_a_staged_result_says_of_its_subjects_only_what_its_run_computed_from_un
     }
     (results / "exp-4_model-Toy_result.h5").write_bytes(b"group fit")
     sidecar = results / "exp-4_model-Toy_result.yaml"
-    sidecar.write_text(yaml.safe_dump({"id": 4, "dataset": dataset}))
+    sidecar.write_text(
+        yaml.safe_dump({"id": 4, "dataset": dataset, "provenance": {"root": "..", "experiment_yaml_hash": "abc"}})
+    )
     declared = sidecar.read_text()
     experiment = SimpleNamespace(id=5, network=None, _source_file=str(tmp_path / "Toy.yaml"))
     for staged_dir in (tmp_path / "kit", results):
@@ -264,6 +266,7 @@ def test_a_staged_result_says_of_its_subjects_only_what_its_run_computed_from_un
     held = yaml.safe_load((tmp_path / "kit" / sidecar.name).read_text())
     reduced = {"dataset_id": "toy", "subjects": {"01": {"network": "sc.yaml"}}, "cohorts": {"all": {"members": ["01"]}}}
     assert held["id"] == 4 and Dataset(**held["dataset"]) == Dataset(**(dataset if asked else reduced))
+    assert held["provenance"] == {"root": ".."} | ({"experiment_yaml_hash": "abc"} if asked else {})
 
 
 def test_two_lists_a_kit_would_write_to_one_file_are_refused(tmp_path):

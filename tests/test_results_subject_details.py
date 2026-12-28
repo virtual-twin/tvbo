@@ -12,7 +12,7 @@ import yaml
 from tests.test_openminds import _cli
 from tvbo import Network
 from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.provenance import experiment_digest
+from tvbo.data.provenance import digests_of_a_run, experiment_digest
 
 DETAILS = ("female", "83.25", "49049000", "Parkinson", "patient", "Ada", "UPDRS", "medication", "tremor")
 """Every value of a detail that :data:`DATASET` states."""
@@ -100,6 +100,19 @@ def test_a_frozen_experiment_states_no_detail_of_a_person_unless_asked(spec, tmp
     asked = experiment.freeze_yaml(tmp_path / "asked", subject_details=True)
     assert _states(yaml.safe_load(asked)["dataset"]) == _states(DATASET)
     assert (experiment.to_yaml(), experiment_digest(experiment)) == (declared, digest), "the experiment is as declared"
+
+
+def test_the_digest_of_an_experiment_tells_nothing_of_its_subjects(spec):
+    """It is saved beside a result, so one that covered a detail would let it be found by trying values."""
+
+    def held(dataset):
+        return SimulationExperiment.from_file(str(spec(dataset=dataset)))
+
+    stated, shared = experiment_digest(held(DATASET)), experiment_digest(held(SHARED))
+    assert stated == shared
+    assert len(digests_of_a_run(held(DATASET))) == 2, "a record of an earlier release covers the details"
+    other = {**SHARED, "subjects": {**SHARED["subjects"], "02": {"network": "other.yaml"}}}
+    assert experiment_digest(held(other)) != shared, "what a run computes from is covered"
 
 
 def test_an_exported_result_states_no_detail_of_a_person_unless_asked(spec, tmp_path):

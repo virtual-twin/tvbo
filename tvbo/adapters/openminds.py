@@ -263,18 +263,18 @@ def _runs(sources: list, is_own, what: str, spec: Path) -> list[_Run]:
 
 
 def _verify(runs: list[_Run], spec: Path) -> dict[Path, _Declared]:
-    """What each of *runs* ran, by the container it wrote, as its document declares it (:class:`_Declared`), refusing runs whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.data.provenance.experiment_digest`), an analysis's by whether its container is still declared and by the digest of its declaration the container's sidecar holds (:func:`tvbo.data.study_manifest.container_problems`).
+    """What each of *runs* ran, by the container it wrote, as its document declares it (:class:`_Declared`), refusing runs whose document no longer declares what they ran: an experiment's run by the digest its record holds of the experiment as it ran (:func:`tvbo.data.provenance.digests_of_a_run`), an analysis's by whether its container is still declared and by the digest of its declaration the container's sidecar holds (:func:`tvbo.data.study_manifest.container_problems`).
 
     Raises:
         ValueError: A run's document declares something else now, or an experiment's record holds no digest of what it ran.
     """
     from tvbo.data.dataref import iri_scope
-    from tvbo.data.provenance import experiment_digest
+    from tvbo.data.provenance import digests_of_a_run
     from tvbo.data.study_manifest import container_problems
 
     documents: dict[Path, Any] = {}
     containers: dict[tuple, dict[str, str | None]] = {}
-    experiments: dict[tuple, tuple[str, _Declared]] = {}
+    experiments: dict[tuple, tuple[set[str], _Declared]] = {}
     declared: dict[Path, _Declared] = {}
     changed: list[str] = []
     for run in runs:
@@ -300,9 +300,9 @@ def _verify(runs: list[_Run], spec: Path) -> dict[Path, _Declared]:
         else:
             if (run.plan, study, name) not in experiments:
                 experiment = _declared_experiment(held, run.plan, study, name)
-                experiments[run.plan, study, name] = experiment_digest(experiment), _Declared.experiment(experiment)
-            digest, reads = experiments[run.plan, study, name]
-            if recorded != digest:
+                experiments[run.plan, study, name] = digests_of_a_run(experiment), _Declared.experiment(experiment)
+            digests, reads = experiments[run.plan, study, name]
+            if recorded not in digests:
                 changed.append(f"{run.label}: the experiment {run.plan} declares is not the one this run ran")
             else:
                 declared[run.container] = reads
@@ -888,9 +888,9 @@ def _study(nodes: list, root):
 
 
 def _experiment(nodes: list, root, run: str | None):
-    """The ``SimulationExperiment`` the ``Simulation`` labelled *run* among *nodes* ran, or that every one ran when *run* is ``None``: the experiment its run IRI names, as the document it followed declares it, once the digest each run recorded shows it is the experiment that ran (:func:`tvbo.data.provenance.experiment_digest`)."""
+    """The ``SimulationExperiment`` the ``Simulation`` labelled *run* among *nodes* ran, or that every one ran when *run* is ``None``: the experiment its run IRI names, as the document it followed declares it, once the digest each run recorded shows it is the experiment that ran (:func:`tvbo.data.provenance.digests_of_a_run`)."""
     from tvbo.data.dataref import iri_scope, result_record
-    from tvbo.data.provenance import experiment_digest
+    from tvbo.data.provenance import digests_of_a_run
 
     simulations = [node for node in nodes if isinstance(node, _openminds().v5.computation.Simulation)]
     chosen = [node for node in simulations if run is None or node.lookup_label == run]
@@ -907,7 +907,7 @@ def _experiment(nodes: list, root, run: str | None):
     (((path, (study, experiment)), file),) = ran.items()
     found = _document(file, root)
     declared = _declared_experiment(_load(found), found, study, experiment)
-    digest = experiment_digest(declared)
+    digests = digests_of_a_run(declared)
     for node in chosen:
         for sidecar in _yaml_files(node.outputs):
             written = Path(root) / sidecar.path
@@ -916,7 +916,7 @@ def _experiment(nodes: list, root, run: str | None):
                     f"the record of simulation {node.lookup_label} is not at {written}, so whether {path} still declares the experiment it ran cannot be told: pass the directory the graph was written to as `root=`."
                 )
             record = result_record(written.with_suffix(".h5")).get("provenance") or {}
-            if record.get("experiment_yaml_hash") != digest:
+            if record.get("experiment_yaml_hash") not in digests:
                 raise ValueError(
                     f"{path} no longer declares the experiment simulation {node.lookup_label} ran, as its record {sidecar.path} states it: rerun it and export the graph again."
                 )
