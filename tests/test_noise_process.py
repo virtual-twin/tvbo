@@ -45,6 +45,17 @@ def test_a_declared_process_reaches_the_code_from_both_places_or_is_refused(proc
     assert on_state == on_integration != _experiment("state").render_code(backend)
 
 
+@pytest.mark.parametrize("process", PROCESSES)
+def test_a_tvboptim_network_object_refuses_the_noise_it_would_draw_otherwise(process):
+    """The object holds independent white noise added to the state, and is built without the check of an experiment."""
+    pytest.importorskip("tvboptim")
+    from tvbo.adapters.tvboptim import _extract_noise
+
+    assert _extract_noise(_experiment("state").dynamics) is not None
+    with pytest.raises(NotImplementedError, match="'Decay' declares .* on x"):
+        _extract_noise(_experiment("state", PROCESSES[process]).dynamics)
+
+
 @pytest.mark.backend_tvb
 @pytest.mark.parametrize("place", PLACES)
 def test_tvb_scales_a_multiplicative_noise_by_the_state(place):
