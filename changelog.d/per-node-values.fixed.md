@@ -1,6 +1,6 @@
 - NetworkDynamics.jl runs a network whose nodes are not coupled, each on its own parameters and initial state. The generated code named an edge model it did not define.
 - NetworkDynamics.jl runs a coupling whose post-expression reads the target node's state, as `x_i`, `x_i[k]` or `<state>_i`.
-- An export that writes one model for all nodes, RateML, LEMS and NeuroML cells, refuses a network whose nodes set a parameter or an initial state for themselves. It wrote the model's values for every node.
+- An export that writes one model for all nodes, RateML, LEMS and NeuroML cells, refuses a network whose nodes set a parameter or an initial state for themselves. It wrote the model's values for every node. Brian2, DifferentialEquations.jl, ModelingToolkit.jl, the PDE backend, AUTO-07p and BifurcationKit.jl, which run one model for all nodes, refuse them too.
 - The PyRates YAML of an experiment states each node's own parameters and initial state.
 - The PyRates YAML delays a connection whose edge states a tract length. It wrote a delay of zero.
 - A tvboptim network of different dynamics gives each node its own parameters and initial state. It ran every node on its model's.
