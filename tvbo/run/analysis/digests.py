@@ -4,12 +4,21 @@ from __future__ import annotations
 
 import functools
 import os
+from contextvars import ContextVar
 from pathlib import Path
 
+from tvbo.common.memo import memo_scope
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, arg_items, argument_refs
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.files import file_iri, file_path, names_a_network
 from tvbo.specify.sources.files import located as files_located
+
+_NETWORKS: ContextVar[dict | None] = ContextVar("tvbo_networks_read", default=None)
+
+
+def networks_read_once():
+    """The scope of one run or one kit, in which :func:`networks_read` reads the file of each network once: ordering a study's analyses asks every one of them what it reads, several times over."""
+    return memo_scope(_NETWORKS)
 
 
 def networks_read(analysis, source_dir=None, targets=None) -> dict:
@@ -26,7 +35,10 @@ def networks_read(analysis, source_dir=None, targets=None) -> dict:
             continue
         path = names_a_network(used, source_dir)
         if path is not None:
-            out[str(iri)] = (path, load_declared_network(path))
+            held = {} if (kept := _NETWORKS.get()) is None else kept
+            if path not in held:
+                held[path] = load_declared_network(path)
+            out[str(iri)] = (path, held[path])
     return out
 
 

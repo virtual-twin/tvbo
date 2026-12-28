@@ -6,7 +6,7 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
-from tvbo.run.analysis.digests import tree_files
+from tvbo.run.analysis.digests import networks_read_once, tree_files
 from tvbo.run.requirements import kit_requirements
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.study.recording import study_id
@@ -132,6 +132,7 @@ class StudyKit:
     def _check_block(self, block: dict) -> None:
         """Refuse a rule's engine *block* that asks for what the engine's files cannot state."""
 
+    @networks_read_once()
     def _plan(self, out_dir: Path | None, bundle_select: dict | None) -> None:
         """Every rule of the kit, what the rules read frozen into *out_dir* where one is given."""
         self._plan_experiments(out_dir, bundle_select)

@@ -78,13 +78,12 @@ def open_result(out_dir, experiment):
 
 def result_sidecar(out_dir, experiment) -> dict:
     """The YAML sidecar `tvbo run` wrote beside a result, or an empty dict."""
-    import yaml
-
     from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.yaml_loader import read_recorded
 
     path = _result_container(out_dir, experiment)
     sidecar = None if path is None else sidecar_path(path)
-    return yaml.safe_load(sidecar.read_text()) if sidecar is not None and sidecar.is_file() else {}
+    return read_recorded(sidecar) if sidecar is not None and sidecar.is_file() else {}
 
 
 def sidecar_value(meta: dict, *path):

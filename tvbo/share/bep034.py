@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 import xarray as xr
-import yaml
 
 from tvbo.explore.database import stem_entities
 from tvbo.specify.datamodel.pydantic import version as schema_version
@@ -27,6 +26,7 @@ from tvbo.specify.sources.network_io import load_network
 from tvbo.specify.sources.network_sidecar import CONNECTIVITY_SLOTS
 from tvbo.specify.sources.references import experiment_id
 from tvbo.specify.sources.result_records import sidecar_path
+from tvbo.specify.sources.yaml_loader import read_recorded
 from tvbo.specify.units import time_unit_of
 from tvbo.specify.units.spellings import unit_to_symbol
 
@@ -325,7 +325,7 @@ def _write_network(source: Path, companion: str, out: Path, described: Path, con
         sidecar = json.loads(saved.read_text(encoding="utf-8"))
         saved.unlink()
     else:
-        sidecar = yaml.safe_load(stated.read_text(encoding="utf-8"))
+        sidecar = read_recorded(stated)
         if "data_file" not in sidecar and not native.exists():
             return [_write_json(described, sidecar)]
         referenced = [edge for edge in sidecar.get("edges") or [] if edge.get("used")]
@@ -349,10 +349,7 @@ def _write_dataset(
     description |= {"DatasetType": "derivative", "ModelFormat": MODEL_FORMAT, "ModelFormatVersion": schema_version}
     written = [_write_json(out / "dataset_description.json", description)]
     natives = {
-        simulation: {
-            level: yaml.safe_load(sidecar_path(container).read_text(encoding="utf-8"))
-            for level, container in containers.items()
-        }
+        simulation: {level: read_recorded(sidecar_path(container)) for level, container in containers.items()}
         for simulation, containers in runs.items()
     }
     for simulation, containers in runs.items():
@@ -479,7 +476,7 @@ def _write_networks(source: Path, out: Path, natives: dict[str, dict], connectom
             block = {key: value for key, value in network.items() if key != "data_file"}
             native = source / network["data_file"] if network.get("data_file") else None
             beside = native.with_suffix(".yaml") if native else None
-            stated = (yaml.safe_load(beside.read_text(encoding="utf-8")) or {}) if beside and beside.exists() else {}
+            stated = (read_recorded(beside) or {}) if beside and beside.exists() else {}
             held = hashlib.sha256(native.read_bytes() if native and native.exists() else b"")
             connectivity = {key: value for key, value in stated.items() if key != "data_file"}
             held.update(

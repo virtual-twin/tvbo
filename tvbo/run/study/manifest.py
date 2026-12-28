@@ -16,6 +16,7 @@ from numbers import Number
 from pathlib import Path
 from typing import Any
 
+from tvbo.run.analysis.digests import networks_read_once
 from tvbo.specify.records import as_list, is_unset
 from tvbo.specify.sources.dataref import resolve_dataref
 from tvbo.specify.sources.study_layout import file_relpath
@@ -244,6 +245,7 @@ def _set_slots(obj: Any) -> dict:
     return out
 
 
+@networks_read_once()
 def container_problems(
     inv: Any, results_root: Path, source_file: Path | None, *, missing: bool = True
 ) -> dict[str, str | None]:
@@ -253,14 +255,13 @@ def container_problems(
 
     The digest is recorded in the container's sidecar when it is written, beside the digest of each source the analysis reads from outside the study's containers (:func:`tvbo.run.analysis.digests.source_digests`), so a container whose declaration still matches and whose source changed names that source; a source whose digest is ``None``, an image named by a tag alone, is reported as such, never as unchanged. A container whose sidecar carries no digest is accepted rather than failed, so a hand-placed container is usable.
     """
-    import yaml
-
     from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.digests import source_digests
     from tvbo.run.analysis.order import used_cohorts
     from tvbo.run.cells import cell_name
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted, study_analyses
     from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.yaml_loader import read_recorded
 
     datasets = getattr(inv, "datasets", None)
     source_dir = Path(source_file).parent if source_file else None
@@ -276,7 +277,7 @@ def container_problems(
                 problems[name] = f"analysis container missing (never run): {path}"
             continue
         sidecar = sidecar_path(path)
-        written = (yaml.safe_load(sidecar.read_text()) or {}) if sidecar.is_file() else {}
+        written = (read_recorded(sidecar) or {}) if sidecar.is_file() else {}
         if pins := written.get("pins"):
             problems[name] = (
                 f"its container holds one cell of its sweep, pinned at {cell_name(pins.items())}, not the analysis (run it without `--pin`)"

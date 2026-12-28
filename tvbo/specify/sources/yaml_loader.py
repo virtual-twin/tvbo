@@ -1,6 +1,6 @@
 """YAML loader wrapper used by every ``Network.from_file`` / ``SimulationExperiment.from_file`` / ``SimulationStudy.from_file`` entry point in TVBO.
 
-A ``yaml.SafeLoader`` that refuses a duplicate key and adds two generally-useful YAML idioms:
+A safe loader (:data:`SAFE_LOADER`) that refuses a duplicate key and adds two generally-useful YAML idioms:
 
 * **Merge keys** (``<<: *anchor``) — standard YAML 1.1 semantics. Lets an inline override reuse another block with one slot changed:
 
@@ -50,6 +50,9 @@ import yaml
 
 from tvbo.specify.records import deep_merge, mappings
 
+SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+"""The loader every record is parsed with: libyaml's where PyYAML was built with it, since the one written in Python takes several times as long on the full recipes and atlases a study reads."""
+
 _MERGE_TAG = "tag:yaml.org,2002:merge"
 INCLUDE_TAG = "!include"
 
@@ -75,8 +78,8 @@ def declared_class(source) -> str | None:
 
 
 def read_recorded(path: str | Path) -> Any:
-    """The document tvbo wrote to *path*, such as a container's sidecar, as plain data, by libyaml where it is installed: a study holds one full recipe per run, and the reader written in Python takes several times as long."""
-    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    """The document tvbo wrote to *path*, such as a container's sidecar, as plain data (:data:`SAFE_LOADER`)."""
+    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=SAFE_LOADER)
 
 
 def declares_study(text: str) -> bool:
@@ -256,7 +259,7 @@ def _make_loader_class(base_dir: Path) -> type[yaml.SafeLoader]:
     A new class per base directory is the simplest way to thread the directory context through PyYAML's class-level constructor registry without leaking state across concurrent loads.
     """
 
-    class _TVBOLoader(yaml.SafeLoader):
+    class _TVBOLoader(SAFE_LOADER):
         _tvbo_base_dir = base_dir
 
     _TVBOLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _flatten_map_constructor)
