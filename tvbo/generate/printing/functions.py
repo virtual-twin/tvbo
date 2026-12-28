@@ -3,42 +3,18 @@
 
 """Function Code Generation.
 
-Generate executable Python code from TVBO Function and LossFunction objects. Supports standalone usage without SimulationExperiment or Dynamics context. A function declaring a name Python reserves, an argument ``pass``, is refused by name (:func:`tvbo.generate.printing.reserved.refuse_reserved_names`).
+Generate executable Python code from TVBO Function and LossFunction objects. Supports standalone usage without SimulationExperiment or Dynamics context. A function declaring a name Python reserves, an argument `pass`, is refused by name (`tvbo.generate.printing.reserved.refuse_reserved_names`).
 
-Usage
------
+A function written in YAML, and a loss that aggregates it:
 
-From YAML string:
+```python
+from tvbo.generate.printing.functions import generate_function, generate_loss_function
+from tvbo.specify.datamodel import Function, LossFunction
+from tvbo.specify.sources import yaml_loader
 
-    from tvbo.generate.printing.functions import generate_function, generate_loss_function
-    from tvbo.specify.datamodel import Function, LossFunction
-    from tvbo.specify.sources import yaml_loader
-
-    # Load function from YAML
-    func = yaml_loader.loads(yaml_string, Function)
-
-    # Generate code
-    code = generate_function(func, format='jax')
-    print(code)
-
-    # Execute the generated code
-    exec(code, globals())
-    result = my_function(x, y)
-
-From Function object directly:
-
-    from tvbo.specify.datamodel import Function, Equation, Argument
-
-    func = Function(
-        name='correlation',
-        equation=Equation(rhs='mean((x - mean(x)) * (y - mean(y))) / (std(x) * std(y))'), arguments=[Argument(name='x'), Argument(name='y')]
-    )
-    code = generate_function(func)
-
-With aggregation (LossFunction):
-
-    loss = yaml_loader.loads(loss_yaml, LossFunction)
-    code = generate_loss_function(loss, inner_func_names=['correlation'])
+code = generate_function(yaml_loader.loads(yaml_string, Function), format="jax")
+loss = generate_loss_function(yaml_loader.loads(loss_yaml, LossFunction), inner_func_names=["correlation"])
+```
 """
 
 from collections.abc import Callable
