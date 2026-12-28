@@ -125,8 +125,12 @@ def _slice(p, x, axis, start, stop=None, step=None):
 
 
 def _predicate(name):
-    """An array function whose value is a truth value, so it can stand as a ``Piecewise`` condition and combine with ``&``, ``|`` and ``~``: ``Piecewise((0, isclose(a, b, rtol)), (1, True))``."""
-    return type(name, (Function, Boolean), {})
+    """An array function whose value is a truth value, so it can stand as a ``Piecewise`` condition and combine with ``&``, ``|`` and ``~``: ``Piecewise((0, isclose(a, b, rtol)), (1, True))``. SymPy asks a condition for the set it holds on when one ``Piecewise`` stands in the condition of another, and is told by ``NotImplementedError`` that the function has none it could state."""
+
+    def _eval_as_set(self):
+        raise NotImplementedError(f"{name} states no set of values it holds on")
+
+    return type(name, (Function, Boolean), {"_eval_as_set": _eval_as_set})
 
 
 ARRAY_FUNCTIONS = {
