@@ -213,7 +213,7 @@ def test_an_array_numbered_in_another_axis_order_than_its_own_is_refused(read):
     w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
     analysis = SimpleNamespace(name="entry", equation={"rhs": f"{read} + mean(mean(w, a), b)"})
     render_tvboptim(analysis, {"x": x, "w": w})
-    with pytest.raises(ValueError, match="numbers the entries of 'x' in turn"):
+    with pytest.raises(ValueError, match="numbers the entries of `x` in turn"):
         render_tvboptim(analysis, {"w": w, "x": x})
 
 
@@ -222,3 +222,11 @@ def test_numbering_that_goes_into_an_order_free_function_is_allowed():
     w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
     analysis = SimpleNamespace(name="largest", equation={"rhs": "max(ravel(x)) + mean(mean(w, a), b)"})
     assert float(render_tvboptim(analysis, {"w": w, "x": x}).item()) == 5.0
+
+
+def test_an_operand_whose_own_arguments_decide_its_order_is_numbered_in_it():
+    """`0 * w` inside the flattened operand is how a recipe states the order it wants."""
+    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
+    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
+    analysis = SimpleNamespace(name="entry", equation={"rhs": "take(ravel(x + 0 * w), 1)"})
+    assert float(render_tvboptim(analysis, {"w": w, "x": x}).item()) == 3.0

@@ -1000,15 +1000,17 @@ def _lowered(
     return ns["_analysis"], src, expr
 
 
-def _parse(rhs: str, symbols, literals=None):
-    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value."""
+def _parse(rhs: str, symbols, literals=None, evaluate=True):
+    """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value; as written, with every name it holds, unless *evaluate*."""
     import sympy as sp
 
     from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
     from tvbo.parse.text import sympify
 
     return sympify(
-        array_syntax(rhs), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})}
+        array_syntax(rhs),
+        locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})},
+        evaluate=evaluate,
     )
 
 
@@ -1109,11 +1111,11 @@ _ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "ami
 
 
 def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
-    """Refuse an argument of the equation of *analysis* whose entries it numbers in turn (:data:`_FLATTENED`) while the argument's axes are laid in the order *lane* of the expression and not in its own: the numbers would then mean other entries than the ones the argument's own order gives. Where the numbering goes into a function that does not depend on it (:data:`_ORDER_FREE`), it is no matter."""
+    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`_FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where the numbering goes into a function that does not depend on it (:data:`_ORDER_FREE`), it is no matter."""
     import sympy as sp
 
     symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in _labelled(v)[0])}))
-    expr = _parse(str(_slot(_slot(analysis, "equation"), "rhs")), symbols)
+    expr = _parse(str(_slot(_slot(analysis, "equation"), "rhs")), symbols, evaluate=False)
 
     def numbers(call):
         return isinstance(call, sp.Function) and _FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
@@ -1121,13 +1123,14 @@ def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
     expr = expr.replace(
         lambda e: getattr(e.func, "__name__", "") in _ORDER_FREE and numbers(e.args[0]), lambda *_: sp.Integer(0)
     )
-    read = {str(s) for call in expr.atoms(sp.Function) if numbers(call) for s in call.args[0].free_symbols}
-    for key in sorted(read & set(kwargs)):
-        own = tuple(d for d in _labelled(kwargs[key])[0] if d not in mapped)
-        if own != (laid := _held(kwargs[key], lane)):
+    numbered = {call.args[0] for call in expr.atoms(sp.Function) if numbers(call) and not numbers(call.args[0])}
+    for operand in sorted(numbered, key=str):
+        inside = {key: value for key, value in kwargs.items() if sp.Symbol(key) in operand.free_symbols}
+        own = tuple(d for d in _elementwise_dims(inside, []) if d not in mapped)
+        if own != (laid := tuple(d for d in lane if d in own)):
             raise ValueError(
-                f"analysis {analysis_name(analysis)!r}: the equation numbers the entries of {key!r} in turn, and lays its axes in the order {list(laid)}, in which the arguments first name them, where {key!r} has {list(own)}. "
-                f"Declare {key!r} before the arguments that name these axes in another order, or number the entries in a step of its own."
+                f"analysis {analysis_name(analysis)!r}: the equation numbers the entries of `{operand}` in turn, whose own axes are {list(own)}, but another argument, declared before, names them in the order {list(laid)}, in which they are laid. "
+                "Declare the arguments of the operand first, or number its entries in a step of its own."
             )
 
 
