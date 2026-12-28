@@ -429,7 +429,9 @@ def taken(p):
 def span(p):
     if p["inside"] is None:
         return "not known"
-    return "no chance involved" if p["low"] == p["high"] else f"{number(p['low'])} to {number(p['high'])}"
+    if p["low"] != p["high"]:
+        return f"{number(p['low'])} to {number(p['high'])}"
+    return "the same in all runs" if r.quantities[p["quantity"]].reproduced.over else "no chance involved"
 %>\
 % if known:
 % if not outside:

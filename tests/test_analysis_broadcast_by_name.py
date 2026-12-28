@@ -204,3 +204,21 @@ def test_an_integer_axis_counts_the_operands_own_axes():
     """`mean(w, 0)` with `w` on step beside `x` on (model, step) averages `w` over step, its axis 0, and leaves a scalar to subtract from every entry."""
     out = _evaluated("x - mean(w, 0)", x=GRID, w=PER_STEP)
     np.testing.assert_allclose(out.transpose("model", "step").values, (GRID - PER_STEP.mean()).values)
+
+
+@pytest.mark.parametrize("read", ["take(ravel(x), 1)", "take(x, 1)", "argmax(x)"])
+def test_an_array_numbered_in_another_axis_order_than_its_own_is_refused(read):
+    """The arguments' order decides how operands are laid, so the same equation read entry 1 or entry 3 of `x` by which argument stood first."""
+    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
+    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
+    analysis = SimpleNamespace(name="entry", equation={"rhs": f"{read} + mean(mean(w, a), b)"})
+    render_tvboptim(analysis, {"x": x, "w": w})
+    with pytest.raises(ValueError, match="numbers the entries of 'x' in turn"):
+        render_tvboptim(analysis, {"w": w, "x": x})
+
+
+def test_numbering_that_goes_into_an_order_free_function_is_allowed():
+    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
+    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
+    analysis = SimpleNamespace(name="largest", equation={"rhs": "max(ravel(x)) + mean(mean(w, a), b)"})
+    assert float(render_tvboptim(analysis, {"w": w, "x": x}).item()) == 5.0

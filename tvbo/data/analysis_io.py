@@ -1101,6 +1101,36 @@ def cell_value(declared, value, axis):
     return int(value) if integer and float(value).is_integer() else float(value)
 
 
+_FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1}
+"""The functions that number the entries of an array along all its axes in turn, with the number of arguments they do so at where one more names an axis."""
+
+_ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin", "amax", "quantile", "percentile"}
+"""The functions whose value does not depend on the order in which an array's entries are numbered."""
+
+
+def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
+    """Refuse an argument of the equation of *analysis* whose entries it numbers in turn (:data:`_FLATTENED`) while the argument's axes are laid in the order *lane* of the expression and not in its own: the numbers would then mean other entries than the ones the argument's own order gives. Where the numbering goes into a function that does not depend on it (:data:`_ORDER_FREE`), it is no matter."""
+    import sympy as sp
+
+    symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in _labelled(v)[0])}))
+    expr = _parse(str(_slot(_slot(analysis, "equation"), "rhs")), symbols)
+
+    def numbers(call):
+        return isinstance(call, sp.Function) and _FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
+
+    expr = expr.replace(
+        lambda e: getattr(e.func, "__name__", "") in _ORDER_FREE and numbers(e.args[0]), lambda *_: sp.Integer(0)
+    )
+    read = {str(s) for call in expr.atoms(sp.Function) if numbers(call) for s in call.args[0].free_symbols}
+    for key in sorted(read & set(kwargs)):
+        own = tuple(d for d in _labelled(kwargs[key])[0] if d not in mapped)
+        if own != (laid := _held(kwargs[key], lane)):
+            raise ValueError(
+                f"analysis {analysis_name(analysis)!r}: the equation numbers the entries of {key!r} in turn, and lays its axes in the order {list(laid)}, in which the arguments first name them, where {key!r} has {list(own)}. "
+                f"Declare {key!r} before the arguments that name these axes in another order, or number the entries in a step of its own."
+            )
+
+
 def _elementwise_dims(kwargs, mapped: list) -> tuple:
     """Axis names an elementwise expression over *kwargs* produces, the mapped axes first, in the order named.
 
@@ -1349,6 +1379,7 @@ def _render_equation(analysis, kwargs) -> tuple:
     frame = _elementwise_dims(kwargs, mapped)
     lane = frame[len(mapped) :]
     fn, src, expr = _expression_fn(analysis, names, tuple(constants.items()), dims={k: _held(kwargs[k], lane) for k in names})
+    _refuse_relaid(analysis, kwargs, mapped, lane)
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
     axes = expression_axes(expr.xreplace(floats), _labelled_axes(kwargs, names, lane))
     if axes is not None:

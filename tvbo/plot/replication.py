@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from textwrap import fill
 
+import numpy as np
+
 from tvbo.analysis.replication import _rel_deviation
 from tvbo.analysis.targets import (
     INCONCLUSIVE,
@@ -135,8 +137,12 @@ def ranged(report) -> list[tuple]:
     return [(t, printed) for t, printed in rows if printed]
 
 
+_FARTHEST = 100
+"""The distance from the original, in per cent of it, up to which a number is drawn at its place."""
+
+
 def values(ax, report) -> None:
-    """Draw how far our numbers lie from those of the original into *ax*, in per cent of the original, a row per claim, with the range they are expected in and in the colour of whether the original lies in it (:func:`ranged`)."""
+    """Draw how far our numbers lie from those of the original into *ax*, in per cent of the original, a row per claim, with the range they are expected in and in the colour of whether the original lies in it (:func:`ranged`). A number more than :data:`_FARTHEST` away, as beside an original near zero, stands as an arrow at the edge with its distance, so that it does not press the others together."""
     from tvbo.plot import palette
 
     rows = ranged(report)
@@ -146,7 +152,14 @@ def values(ax, report) -> None:
             at = y + (n - (len(printed) - 1) / 2) * 0.7 / max(len(printed), 4)
             ours, low, high = (100 * _rel_deviation(p["published"], p[side]) for side in ("reproduced", "low", "high"))
             look = _look(INSIDE[p["inside"]])
-            ax.plot([low, high], [at, at], color=look["mec"], lw=1)
+            if abs(ours) > _FARTHEST:
+                side, marker, align = (1, ">", "right") if ours > 0 else (-1, "<", "left")
+                ax.plot(side * _FARTHEST, at, marker, ms=4, mew=0.7, clip_on=False, **look)
+                ax.annotate(
+                    f"{ours:.0f}", (side * _FARTHEST, at), (-5 * side, 0), textcoords="offset points", ha=align, va="center"
+                )
+                continue
+            ax.plot(np.clip([low, high], -_FARTHEST, _FARTHEST), [at, at], color=look["mec"], lw=1)
             ax.plot(ours, at, "o", ms=3.6, mew=0.7, clip_on=False, **look)
     ax.set_ylim(len(rows) - 0.4, -0.6)
     ax.set_yticks(range(len(rows)), [str(t.id) for t, _ in rows])
