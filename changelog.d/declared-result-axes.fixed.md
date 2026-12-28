@@ -7,3 +7,4 @@
 - An observation or a model variable a sweep records (`record: [name]`) has the sampling times and variable names it has in a plain run; it had neither.
 - The explorations that run beside a continuation are plain runs at each cell's values, with the experiment's network and its nodes' initial states, where they integrated one isolated node.
 - `edge_data` of a NetworkDynamics.jl run holds `(time, edge)` arrays with the sampling times of the run; it held one sample more, the state the run opens on. `vertex_data`, which was always empty, is gone.
+- A sweep whose cells an algorithm tunes can repeat trials. Saving it failed, because the tuned value, which every trial of a cell shares, was laid out as one value per trial; it now has the axes of the cell and its own.
