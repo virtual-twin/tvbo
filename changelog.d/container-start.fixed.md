@@ -1,0 +1,2 @@
+- **The container starts without an error on a machine that has no NVIDIA card.** Every command began with the traceback of a version check in JAX's CUDA plugin. An experiment that asks for a GPU still stops there.
+- **A figure drawn in the container has the lettering its theme asks for.** The image had no font but DejaVu. It now holds Liberation Sans, whose letters are as wide as those of Helvetica and Arial, and CMU, the typeface of LaTeX, and the theme `bsplot` names Liberation Sans after them.

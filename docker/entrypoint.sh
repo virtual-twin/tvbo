@@ -1,6 +1,11 @@
 #!/bin/bash
 set -e
 
+# Without an NVIDIA card the version check of JAX's CUDA plugin ends in a long error on every start, before JAX falls back to the CPU; /dev/dxg is the card under Windows.
+if [ ! -e /dev/nvidiactl ] && [ ! -e /dev/dxg ]; then
+    export JAX_SKIP_CUDA_CONSTRAINTS_CHECK=1
+fi
+
 # An explicit command (the docs render, `tvbo run --container`) runs verbatim; falling through would start uvicorn on the mounted checkout, which lacks the generated datamodel.
 if [ "$#" -gt 0 ]; then
     exec "$@"
