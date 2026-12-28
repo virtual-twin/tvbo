@@ -7,7 +7,7 @@ The cohort, the rule and every expected value are those of ``test_cohort_referen
 
 from __future__ import annotations
 
-import sys
+import traceback
 
 import numpy as np
 import pytest
@@ -170,7 +170,7 @@ def test_an_analysis_that_reads_through_a_network_runs_after_what_the_network_re
         schedule([analysis])
 
 
-def test_one_run_reads_the_file_of_a_network_once_and_the_next_sees_its_edit(ruled, monkeypatch):
+def test_ordering_loads_a_network_once_in_a_run_and_the_next_run_sees_its_edit(ruled, monkeypatch):
     """Ordering asks every analysis what it reads, several times over; the network they share is read for the first of them."""
     reads, load = [], network_io.load_declared_network
     monkeypatch.setattr(network_io, "load_declared_network", lambda path: reads.append(path) or load(path))
@@ -187,7 +187,7 @@ def test_one_run_reads_the_file_of_a_network_once_and_the_next_sees_its_edit(rul
 
 
 @pytest.mark.parametrize("command", ["run", "run --analysis third", "verify", "kit"])
-def test_a_command_on_a_study_reads_the_network_its_analyses_share_once(tmp_path, monkeypatch, command):
+def test_a_command_on_a_study_finds_what_its_analyses_read_from_one_load_of_their_network(tmp_path, monkeypatch, command):
     from tvbo import SimulationStudy
 
     Network.from_matrix(weights=_raw("01")[0], labels=LABELS).save(tmp_path / "group.yaml")
@@ -199,7 +199,13 @@ def test_a_command_on_a_study_reads_the_network_its_analyses_share_once(tmp_path
     spec = tmp_path / "Toy.yaml"
     spec.write_text(yaml.safe_dump({"key": "Toy", "analyses": [{"name": n, **mean} for n in ("first", "second", "third")]}))
     study, reads, read = SimulationStudy.from_file(str(spec)), [], network_io.load_declared_network
-    monkeypatch.setattr(network_io, "load_declared_network", lambda path: reads.append(sys._getframe(1).f_code) or read(path))
+
+    def counted(path):
+        """A load, counted where it answers what an analysis reads; one that computes with the network loads its own."""
+        reads.extend(1 for frame, _ in traceback.walk_stack(None) if frame.f_code is digests.networks_read.__code__)
+        return read(path)
+
+    monkeypatch.setattr(network_io, "load_declared_network", counted)
     if command == "kit":
         with pytest.raises(StudyRunError, match="gives a kit nothing to run"):
             SnakemakeKit(study, [], "Toy", spec=str(spec), backend=None, overrides=Overrides()).write(tmp_path / "kit")
@@ -210,7 +216,7 @@ def test_a_command_on_a_study_reads_the_network_its_analyses_share_once(tmp_path
     if command == "verify":
         reads.clear()
         assert set(container_problems(study, tmp_path / "results", spec).values()) == {None}
-    assert reads.count(digests.networks_read.__code__) == 1
+    assert len(reads) == 1
 
 
 def _digest(analysis, root, members=MEMBERS):

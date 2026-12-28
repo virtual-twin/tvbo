@@ -8,7 +8,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from tvbo.common.memo import memo_scope
+from tvbo.common.memo import memo_scope, read_once
 from tvbo.run.requirements import declared_requirements
 from tvbo.run.study.options import RunOptions
 from tvbo.specify.elaboration.analyses import analysis_refs
@@ -115,11 +115,9 @@ def followed_revision(document: Path, root: Path) -> str | None:
     """The revision of *document* a run of the study at *root* records (:func:`tvbo.run.provenance.plan_revision`), the one its run began with where it is part of one (:func:`one_revision`)."""
     from tvbo.run.provenance import plan_revision
 
-    held = _REVISIONS.get()
-    held = {} if held is None else held
-    if document not in held:
-        held[document] = _for_the_record(f"revision of {document.name}", plan_revision, document, root)
-    return held[document]
+    return read_once(
+        _REVISIONS, document, lambda: _for_the_record(f"revision of {document.name}", plan_revision, document, root)
+    )
 
 
 def _for_the_record(missing: str, read, *arguments):

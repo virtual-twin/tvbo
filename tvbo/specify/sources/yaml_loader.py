@@ -78,7 +78,7 @@ def declared_class(source) -> str | None:
 
 
 def read_recorded(path: str | Path) -> Any:
-    """The document tvbo wrote to *path*, such as a container's sidecar, as plain data (:data:`SAFE_LOADER`)."""
+    """The plain YAML document at *path*, such as the sidecar tvbo wrote beside a container, as data (:data:`SAFE_LOADER`)."""
     return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=SAFE_LOADER)
 
 
@@ -253,7 +253,7 @@ def _make_include_constructor(base_dir: Path):
     return _include
 
 
-def _make_loader_class(base_dir: Path) -> type[yaml.SafeLoader]:
+def _make_loader_class(base_dir: Path) -> type:
     """Build a fresh loader subclass bound to ``base_dir``.
 
     A new class per base directory is the simplest way to thread the directory context through PyYAML's class-level constructor registry without leaking state across concurrent loads.

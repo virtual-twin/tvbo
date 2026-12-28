@@ -5,9 +5,10 @@ from __future__ import annotations
 import functools
 import os
 from contextvars import ContextVar
+from functools import partial
 from pathlib import Path
 
-from tvbo.common.memo import memo_scope
+from tvbo.common.memo import memo_scope, read_once
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, arg_items, argument_refs
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.files import file_iri, file_path, names_a_network
@@ -17,7 +18,7 @@ _NETWORKS: ContextVar[dict | None] = ContextVar("tvbo_networks_read", default=No
 
 
 def networks_read_once():
-    """The scope of one run or one kit, in which :func:`networks_read` reads the file of each network once: ordering a study's analyses asks every one of them what it reads, several times over."""
+    """The scope of one run or one kit, in which :func:`networks_read` loads each network once: ordering a study's analyses asks every one of them what it reads, several times over. An analysis that computes with a network still loads its own."""
     return memo_scope(_NETWORKS)
 
 
@@ -35,17 +36,14 @@ def networks_read(analysis, source_dir=None, targets=None) -> dict:
             continue
         path = names_a_network(used, source_dir)
         if path is not None:
-            held = {} if (kept := _NETWORKS.get()) is None else kept
-            if path not in held:
-                held[path] = load_declared_network(path)
-            out[str(iri)] = (path, held[path])
+            out[str(iri)] = (path, read_once(_NETWORKS, Path(path).resolve(), partial(load_declared_network, path)))
     return out
 
 
 def network_digests(analysis, source_dir=None, targets=None) -> dict:
     """A digest per network this analysis reads (:func:`networks_read`), a quantity's reading among *targets* included, over what changes the array it delivers: its declaration with every include expanded, and the bytes of the companion it holds its own arrays in.
 
-    The cohorts and analyses the network reads are digested where an analysis's own are, through :func:`used_cohorts` and the dependency walk.
+    The cohorts and analyses the network reads are digested where an analysis's own are, through :func:`used_cohorts` and the dependency walk. A network whose ``data_file`` is changed while a run reads it (:func:`networks_read_once`) makes that run's results out of date.
     """
     import hashlib
     import json

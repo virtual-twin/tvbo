@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Any
 
 
 @contextmanager
@@ -21,3 +22,13 @@ def memo_scope(memo: ContextVar[dict | None]) -> Iterator[bool]:
         yield True
     finally:
         memo.reset(token)
+
+
+def read_once(memo: ContextVar[dict | None], key: Hashable, read: Callable[[], Any]) -> Any:
+    """What *read* gives for *key*, kept in *memo* for the rest of its scope (:func:`memo_scope`) and read every time outside one."""
+    held = memo.get()
+    if held is None:
+        return read()
+    if key not in held:
+        held[key] = read()
+    return held[key]
