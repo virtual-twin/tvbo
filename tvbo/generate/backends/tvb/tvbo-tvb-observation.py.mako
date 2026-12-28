@@ -280,7 +280,7 @@ refused = {}    # obs_name -> what it declares
 
 for obs_name, obs in _keyed_items(observations, 'observations'):
     if _is_network_observation(obs):
-        continue  # bound from data on the host (`SimulationExperiment._host_observations`), not a monitor
+        continue  # bound from data on the host (`SimulationExperiment.bound_observations`), not a monitor
     try:
         obs_list.append((str(obs_name), obs, _classify(obs)))
     except _NoMonitor as declared:
