@@ -13,7 +13,7 @@ Most CLI verbs take a single positional **SPEC** argument. This page documents h
 | `file://` URI | `file:///tmp/foo.yaml` | Stripped to a path. |
 | CURIE | `experiment:JR_Optimization` | `prefix:name` — prefix selects the LinkML class, `name` is looked up in the database. |
 | Bare name | `JR_Optimization` | Tried as Study, then Experiment, then Dynamics. |
-| HTTP(S) URI | `https://…/foo.yaml` | **Not yet implemented.** Download locally first. |
+| Web address | `https://…/foo.yaml` | The file is saved in the current directory and read there. A file of that name with other content is left as it is and the command stops. |
 
 ## Known CURIE prefixes
 
@@ -36,7 +36,7 @@ Unknown prefixes raise a typed error listing the valid ones.
 
 ```text
 spec
- ├── starts with http(s)://       → not implemented yet (helpful error)
+ ├── starts with http(s)://       → save the file in the current directory, treat as path
  ├── starts with file://          → strip scheme, treat as path
  ├── looks like a path            → load YAML by extension
  ├── contains ":" → CURIE         → look up <class> by <name> in the database
@@ -59,4 +59,7 @@ tvbo info JR_MEG_FrequencyGradient_Optimization
 
 - `No such file: <path>`: the path does not exist on disk.
 - `Unknown CURIE prefix 'xyz'. Known: atlas, continuation, …`: the prefix is misspelled.
-- `HTTP transport not yet implemented (C2). Pull the file locally first: <url>`: the HTTP transport milestone is pending.
+- `Could not fetch <url>: …`: the server did not answer or has no such file.
+- `<url> is a web page. …`: the address shows the file in a page; give the address of the file itself.
+- `<url> names no file.`: neither the server nor the address gives a file name with a suffix.
+- `<path> exists and differs from <url>. …`: the current directory holds another file of that name; run it by its path, or move it away.
