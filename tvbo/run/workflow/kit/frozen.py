@@ -238,9 +238,11 @@ def spec_reads_transform(spec_dir: Path) -> bool:
     """Whether a spec the kit froze into *spec_dir* reads a ``used:`` transform (:func:`reads_transform`): the experiment's own and the networks frozen beside it, which carry their ``used:`` layers with them; a file that does not read as one YAML document is passed over."""
     import yaml
 
+    from tvbo.specify.sources.yaml_loader import read_recorded
+
     def _read(f: Path):
         try:
-            return yaml.safe_load(f.read_text(encoding="utf-8"))
+            return read_recorded(f)
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             return None
 

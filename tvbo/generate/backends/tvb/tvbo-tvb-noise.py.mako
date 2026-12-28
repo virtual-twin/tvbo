@@ -15,7 +15,9 @@ noise_class = "Additive" if noise is not None and noise.additive else "Multiplic
 %>
 ################################################################################
 # Noise TVB
-noise = ${noise_class}(${', '.join(arguments)})
+def declared_noise():
+    """The declared noise, new for each simulator: TVB draws from the stream of the object and reshapes its amplitudes in place."""
+    return ${noise_class}(${', '.join(arguments)})
 
 
 

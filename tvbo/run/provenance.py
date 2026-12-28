@@ -294,12 +294,13 @@ def emit(container: Path, **run) -> Path:
     import yaml
 
     from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.yaml_loader import read_recorded
 
     record = build_provenance(container=container, **run)
     path = sidecar_path(container)
     document = {}
     if path.exists():
-        document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        document = read_recorded(path) or {}
     if not isinstance(document, dict):
         raise ValueError(f"sidecar {path.name} is not a mapping, so a run cannot record itself in it")
     existing = document.get("provenance") if isinstance(document.get("provenance"), dict) else {}

@@ -7,6 +7,8 @@ The cohort, the rule and every expected value are those of ``test_cohort_referen
 
 from __future__ import annotations
 
+import traceback
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -27,12 +29,17 @@ from tests.test_cohort_references import (  # noqa: E402
     _study_file,
 )
 from tvbo import Network  # noqa: E402
+from tvbo.run.analysis import digests
 from tvbo.run.analysis.container import container_path
-from tvbo.run.analysis.digests import network_digests
+from tvbo.run.analysis.digests import network_digests, networks_read_once
 from tvbo.run.analysis.execute import run_analyses
 from tvbo.run.analysis.order import dependencies, dependents_of, schedule, used_cohorts
+from tvbo.run.study.analyses import run_named_analyses
 from tvbo.run.study.errors import StudyRunError
-from tvbo.run.study.manifest import analysis_fingerprint  # noqa: E402
+from tvbo.run.study.manifest import analysis_fingerprint, container_problems  # noqa: E402
+from tvbo.run.study.run import run_study
+from tvbo.run.workflow.config import Overrides
+from tvbo.run.workflow.kit.snakemake import SnakemakeKit
 from tvbo.specify.datamodel import Analysis, DataRef, Dataset, Parameter  # noqa: E402
 from tvbo.specify.elaboration.analyses import analysis_name
 from tvbo.specify.sources import dataref, network_io
@@ -161,6 +168,55 @@ def test_an_analysis_that_reads_through_a_network_runs_after_what_the_network_re
     ]
     with pytest.raises(KeyError, match="toy_mean"):
         schedule([analysis])
+
+
+def test_ordering_loads_a_network_once_in_a_run_and_the_next_run_sees_its_edit(ruled, monkeypatch):
+    """Ordering asks every analysis what it reads, several times over; the network they share is read for the first of them."""
+    reads, load = [], network_io.load_declared_network
+    monkeypatch.setattr(network_io, "load_declared_network", lambda path: reads.append(path) or load(path))
+    analyses = [*(_ruled_mean(ruled, name) for name in ("first", "second", "third")), *_analyses()]
+    with networks_read_once():
+        assert [analysis_name(a) for a in schedule(analyses)[0]][:2] == ["toy_mean", "toy_presence"]
+        with networks_read_once():
+            assert set(dependents_of(analyses, changed_analyses={"toy_mean"})) == {"toy_mean", "first", "second", "third"}
+        assert len(reads) == 1
+        ruled.write_text(ruled.read_text().replace("toy_presence", "toy_mean"))
+    with networks_read_once():
+        assert dependencies(analyses[0])["analyses"] == {"toy_mean"}
+    assert len(reads) == 2
+
+
+@pytest.mark.parametrize("command", ["run", "run --analysis third", "verify", "kit"])
+def test_a_command_on_a_study_finds_what_its_analyses_read_from_one_load_of_their_network(tmp_path, monkeypatch, command):
+    from tvbo import SimulationStudy
+
+    Network.from_matrix(weights=_raw("01")[0], labels=LABELS).save(tmp_path / "group.yaml")
+    mean = {
+        "equation": {"rhs": "mean(weight)"},
+        "execution": {"backend": "tvboptim"},
+        "arguments": {"weight": {"used": {"iri": "group.yaml", "output": "weight"}}},
+    }
+    spec = tmp_path / "Toy.yaml"
+    spec.write_text(yaml.safe_dump({"key": "Toy", "analyses": [{"name": n, **mean} for n in ("first", "second", "third")]}))
+    study, reads, read = SimulationStudy.from_file(str(spec)), [], network_io.load_declared_network
+
+    def counted(path):
+        """A load, counted where it answers what an analysis reads; one that computes with the network loads its own."""
+        reads.extend(1 for frame, _ in traceback.walk_stack(None) if frame.f_code is digests.networks_read.__code__)
+        return read(path)
+
+    monkeypatch.setattr(network_io, "load_declared_network", counted)
+    if command == "kit":
+        with pytest.raises(StudyRunError, match="gives a kit nothing to run"):
+            SnakemakeKit(study, [], "Toy", spec=str(spec), backend=None, overrides=Overrides()).write(tmp_path / "kit")
+    elif command == "run --analysis third":
+        run_named_analyses(study, str(spec), "third")
+    else:
+        assert run_study(study, str(spec), out_dir=tmp_path / "results", figures=False)
+    if command == "verify":
+        reads.clear()
+        assert set(container_problems(study, tmp_path / "results", spec).values()) == {None}
+    assert len(reads) == 1
 
 
 def _digest(analysis, root, members=MEMBERS):

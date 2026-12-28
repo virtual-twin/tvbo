@@ -202,6 +202,7 @@ class Catalogue:
 
         from tvbo.specify.sources.converters import relmat_entities
         from tvbo.specify.sources.network_io import RELMAT_PATTERNS, load_network
+        from tvbo.specify.sources.yaml_loader import read_recorded
 
         if cache_dir is None:
             cache_dir = Path.home() / ".tvbo" / "networks"
@@ -223,7 +224,7 @@ class Catalogue:
         cached_h5 = cache_dir / f"{net_id}.h5"
         cached = cached_yaml.exists() and cached_h5.exists()
         if cached:
-            sidecar = yaml_module.safe_load(cached_yaml.read_text())
+            sidecar = read_recorded(cached_yaml)
         else:
             sidecar = yaml_module.safe_load(cls._requested(f"{net_id}/sidecar", base_url).text)
         if spelled := build_path(relmat_entities(sidecar), RELMAT_PATTERNS):
