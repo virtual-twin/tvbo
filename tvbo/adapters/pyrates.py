@@ -906,8 +906,9 @@ class PyRatesAdapter(BaseAdapter):
                 expression = inline_functions(parse_eq(stated.equation, local_dict=scope), function_bodies(operator))
                 read = sorted(expression.free_symbols, key=str)
                 values, unread = zip(*(value(label, str(symbol)) for symbol in read), strict=True) if read else ((), ())
-                unread = sum(unread, ())
-                return lambdify(read, expression, "numpy")(*values), (name,) if unread and name in received else unread
+                if unread := sum(unread, ()):
+                    return np.nan, (name,) if name in received else unread
+                return lambdify(read, expression, "numpy")(*values), ()
             variable = PYRATES_REPL.get(name, name)
             summed = driven.get((label, variable), 0.0)
             for sender, sent, weight, delay in arriving.get((label, variable), []):
