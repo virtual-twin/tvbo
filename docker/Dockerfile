@@ -71,5 +71,6 @@ RUN mkdir -p /opt/julia-depot \
 ENV AUTO_DIR=/auto-07p
 EXPOSE 8000 8888
 
-RUN cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
+RUN cp docker/sitecustomize.py "$(python3 -c 'import site; print(site.getsitepackages()[0])')" \
+    && cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]

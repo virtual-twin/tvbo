@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +19,15 @@ from tvbo.cli import run as run_cli
 runner = CliRunner()
 
 STUDY = "tvbo_class: tvbo:SimulationStudy\nname: OneNode\n"
+
+DECAY = """
+tvbo_class: tvbo:SimulationExperiment
+id: 1
+dynamics:
+  name: Decay
+  state_variables: {x: {name: x, initial_value: 1.0, equation: {rhs: "-x"}}}
+integration: {method: Euler, step_size: 0.1, duration: 0.5}
+"""
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -109,7 +120,7 @@ def test_shell_completion_fetches_nothing(served):
 def test_a_command_run_anew_reads_the_fetched_file(served, monkeypatch, flags):
     address, here = served
     seen = []
-    monkeypatch.setattr(run_cli, "_reexec_in_datalad", lambda spec, out_dir, argv: seen.append(argv))
+    monkeypatch.setattr(run_cli, "_reexec_in_datalad", lambda spec, out_dir, argv, address: seen.append(argv))
     monkeypatch.setattr(run_cli, "_reexec_in_container", lambda image, argv: seen.append(argv))
     monkeypatch.delenv("TVBO_IN_CONTAINER", raising=False)
     command = ["run", f"{address}/One%20Node.yaml", *flags]
@@ -133,3 +144,22 @@ def test_no_message_shows_the_token_of_an_address(served, path):
     with pytest.raises(typer.BadParameter) as refused:
         _common.fetched(SimpleNamespace(resilient_parsing=False), f"{address.replace('//', '//me:pw@')}/{path}?token=SECRET")
     assert "SECRET" not in str(refused.value) and "pw" not in str(refused.value)
+
+
+@pytest.mark.skipif(shutil.which("datalad") is None, reason="needs datalad")
+def test_a_dataset_records_the_fetched_study_and_then_its_run(served, tmp_path, monkeypatch):
+    """The study is saved by itself, without the token of its address, so the run starts in a clean dataset; the dataset is reached through a link, under which a second run overwrites the results of the first."""
+    address, here = served
+    (tmp_path / "site" / "Decay.yaml").write_text(DECAY)
+    subprocess.run(["datalad", "create", "--force", str(here)], check=True, capture_output=True)
+    (tmp_path / "link").symlink_to(here)
+    monkeypatch.chdir(tmp_path / "link")
+    monkeypatch.setenv("PWD", str(tmp_path / "link"))
+    command = ["run", f"{address}/Decay.yaml?token=SECRET", "--datalad"]
+    monkeypatch.setattr("sys.argv", ["tvbo", *command])
+    for _ in range(2):
+        assert runner.invoke(app, command).exit_code == 0
+    log = subprocess.run(["git", "log", "--format=%s"], cwd=here, check=True, capture_output=True, text=True).stdout
+    assert log.splitlines()[-2] == f"Fetch Decay.yaml from {address}/Decay.yaml"
+    assert "[DATALAD RUNCMD] tvbo run Decay.yaml" in log
+    assert not subprocess.run(["git", "status", "--porcelain"], cwd=here, check=True, capture_output=True).stdout
