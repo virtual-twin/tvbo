@@ -312,7 +312,7 @@ enums:
                     
     BufferStrategy:
         description: >-
-            How a delayed coupling stores the history it reads its delayed states from. The two values integrate the same system to the same numbers and differ in cost only.
+            How a delayed coupling stores the history it reads its delayed states from. The values integrate the same system to the same numbers and differ in cost only.
         permissible_values:
             roll:
                 description: >-
@@ -320,6 +320,9 @@ enums:
             circular:
                 description: >-
                     The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.
+            preallocated:
+                description: >-
+                    The whole trajectory is allocated before the run and the delayed states are read from it, which makes a forward run fastest and lets memory grow with the length of the run, in a gradient more than in a forward run.
 
     WorkflowDistributeBy:
         description: >-

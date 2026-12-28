@@ -61,7 +61,7 @@ def _states(experiment):
 
 
 @pytest.mark.backend_tvboptim
-@pytest.mark.parametrize("strategy", ["roll", "circular"])
+@pytest.mark.parametrize("strategy", ["roll", "circular", "preallocated"])
 def test_a_declared_strategy_is_the_one_the_coupling_is_built_with(strategy):
     pytest.importorskip("tvboptim")
     module = _experiment(strategy).execute("tvboptim")
@@ -82,12 +82,13 @@ def test_an_undeclared_strategy_leaves_the_choice_to_tvboptim():
 
 
 @pytest.mark.backend_tvboptim
-def test_the_two_strategies_integrate_the_same_run():
+@pytest.mark.parametrize("strategy", ["circular", "preallocated"])
+def test_every_strategy_integrates_the_same_run(strategy):
     pytest.importorskip("tvboptim")
-    roll, circular = _states(_experiment("roll")), _states(_experiment("circular"))
+    roll, other = _states(_experiment("roll")), _states(_experiment(strategy))
 
     assert np.ptp(roll) > 0.1
-    assert float(np.max(np.abs(roll - circular))) < 1e-12
+    assert float(np.max(np.abs(roll - other))) < 1e-12
 
 
 def test_a_coupling_without_delays_refuses_a_strategy():
