@@ -350,12 +350,11 @@ def _freeze_spec_yaml(
 
     *workflow_spec* is the effective merged workflow config (study < experiment < ``--set``). When given, the frozen spec's ``workflow`` block is rewritten to it, so the spec records exactly what ran and re-emits identically without the flags.
 
-    *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`_bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`_kit_dataset_id`).
+    *dataset_bids_root* rewrites the frozen ``dataset.bids_root`` to the kit's bundled tree (a path relative to *spec_dir*, see :func:`_bundle_dataset`) instead of the author's machine-specific path, and the frozen dataset then lists exactly the subjects the experiment fans over, since that tree may also hold other experiments' subjects. An experiment with no dataset of its own, which reads a cohort one of its study's datasets declares, is frozen with one that holds that tree and the cohorts (:func:`_kit_dataset_id`). Where its repository, species or age category would not be true of every member moved into it, the frozen dataset states none of these (:func:`_holds_for_all`), so an openMINDS graph of the kit's runs names no subjects rather than wrong ones.
 
     A list the study keeps out of its recipe stays out of the frozen one. Subjects read from ``dataset.subjects_file``, whether or not the kit bundles the dataset's files, and the members of a bundled cohort read from ``members_file`` or admitted by a ``rule`` are written to files beside the frozen spec (:func:`_write_listing`) and the frozen dataset names those files, so the kit carries each list as data and its specification states no identifier the study's does not.
     """
     from tvbo.data.cohort import dataset_subjects, find_cohort, lists_from_file
-    from tvbo.datamodel import Dataset
     from tvbo.utils import keyed_items
 
     net = getattr(experiment, "network", None)
@@ -364,11 +363,12 @@ def _freeze_spec_yaml(
     own_ds = getattr(experiment, "dataset", None)
     ds = own_ds
     if own_ds is None and dataset_bids_root is not None:
-        ds = Dataset(dataset_id=_kit_dataset_id(experiment))
+        ds = _kit_dataset(experiment)
     subjects_file = getattr(ds, "subjects_file", None) if ds is not None else None
     rebundle = dataset_bids_root is not None and ds is not None
     # Read while the dataset still names its own root and files, and before anything below needs restoring.
     bundled = experiment.bundled_cohorts() if rebundle and hasattr(experiment, "bundled_cohorts") else []
+    holds_for_all = not bundled or _holds_for_all(experiment, ds)
     fan_out = [str(s) for s in experiment.dataset_subject_ids()] if rebundle else []
     listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if rebundle or subjects_file else {}
     in_files = {
@@ -381,6 +381,9 @@ def _freeze_spec_yaml(
         if rebundle:
             if own_ds is None:
                 _rewrite(restore, experiment, "dataset", ds)
+            if not holds_for_all:
+                for slot in _STATED_OF_ALL:
+                    _rewrite(restore, ds, slot, None)
             _rewrite(restore, ds, "bids_root", dataset_bids_root)
             subjects = _fan_out_subjects(listed, fan_out)
             _rewrite(restore, ds, "subjects", subjects)
@@ -426,17 +429,46 @@ def _rewrite(restore: list[tuple[object, str, object]], obj, slot: str, value) -
     setattr(obj, slot, value)
 
 
+_STATED_OF_ALL = ("repository", "species", "age_category")
+"""The ``Dataset`` slots that hold of all its files or of every subject that states none of its own."""
+
+
+def _declaring_datasets(experiment) -> list:
+    """The dataset that declares each cohort *experiment* reads, in the order it reads them."""
+    from tvbo.data.cohort import find_cohort
+
+    cohorts = getattr(experiment, "referenced_cohorts", list)()
+    return [find_cohort(experiment._reference_datasets(), cohort)[0] for cohort in cohorts]
+
+
+def _kit_dataset(experiment):
+    """The dataset a kit gives *experiment* where it has none of its own: that of the first cohort it reads, by its identifier and by what it states of all its subjects and files (:data:`_STATED_OF_ALL`), without the lists it holds."""
+    from tvbo.datamodel import Dataset
+
+    declaring = _declaring_datasets(experiment)[0]
+    return Dataset(dataset_id=declaring.dataset_id, **{slot: getattr(declaring, slot) for slot in _STATED_OF_ALL})
+
+
+def _holds_for_all(experiment, dataset) -> bool:
+    """Whether what *dataset*, the one a kit gives *experiment*, states of all its subjects and files (:data:`_STATED_OF_ALL`) is true of every member the kit moves into it: the dataset each comes from states the same, and none of its subjects states another ``species`` or ``age_category`` or an ``iri``, since their entries do not move with them."""
+    from tvbo.data.cohort import dataset_subjects
+
+    own = getattr(experiment, "dataset", None)
+    source_dir = experiment._reference_context()["source_dir"]
+    moved = [d for d in _declaring_datasets(experiment) if own is None or str(d.dataset_id) != str(own.dataset_id)]
+    return all(getattr(source, slot) == getattr(dataset, slot) for source in moved for slot in _STATED_OF_ALL) and not any(
+        getattr(entry, slot, None) not in (None, getattr(dataset, slot, None))
+        for source in moved
+        for entry in dataset_subjects(source, source_dir).values()
+        for slot in ("species", "age_category", "iri")
+    )
+
+
 def _kit_dataset_id(experiment) -> str:
     """The identifier a kit files *experiment*'s bundle under, ``data/<id>/``: its own dataset's, else that of the dataset declaring the first cohort it reads, since an experiment may read a cohort of its study's datasets and have none of its own."""
-    own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)
-    if own:
-        return str(own)
-    cohorts = getattr(experiment, "referenced_cohorts", list)()
-    if cohorts:
-        from tvbo.data.cohort import _slot, find_cohort
-
-        return str(_slot(find_cohort(experiment._reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
-    return "dataset"
+    own = getattr(experiment, "dataset", None)
+    dataset = own if getattr(own, "dataset_id", None) else next(iter(_declaring_datasets(experiment)), None)
+    return "dataset" if dataset is None else str(dataset.dataset_id)
 
 
 def _file_safe(name) -> str:

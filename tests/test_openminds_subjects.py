@@ -1,0 +1,339 @@
+"""An openMINDS graph says whose data its runs read: each run's input holds a ``FileBundle`` grouped by the subject or the cohort whose files it read, described from the study document or referred to by the openMINDS record it names.
+
+The study is run once: an experiment for three subjects on their own connectomes, one of them in one of its two sessions, and an analysis over a whole cohort whose members a file lists. What a dataset does not state, and what is not on the exporting host, is left out with a warning, and the graph goes back to the same study either way.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+import tvbo
+from tests.test_cohort_references import LABELS, MEMBERS, _member, _network_spec, _raw, _study_file, _write_subject
+from tests.test_openminds import OM, _cli, _needs_runs, _nodes, _paths, _round_trips
+from tvbo.cli import workflow as kit
+from tvbo.datamodel import AgeCategory, DataRef, Dataset, SexEnum
+
+REPOSITORY = "https://example.org/repository"
+RECORD = "https://example.org/subject-02"
+PARKINSON = "sct:49049000"
+SUBJECTS = {
+    "01": {"sex": "female", "age": 61.0, "diagnosis": [PARKINSON, "http://purl.obolibrary.org/obo/DOID_14330"]},
+    "02": {"iri": RECORD},
+    "03": {"sex": "other", "age_category": "late_adult", "sessions": {"pre": {}, "post": {}}},
+}
+
+
+def _write_study(folder: Path) -> Path:
+    """The study of three subjects under *folder*; its recipe path."""
+    data = folder / "connectomes"
+    for subject in ("01", "02"):
+        _write_subject(data, subject)
+    weights, lengths = _raw("03")
+    for session in SUBJECTS["03"]["sessions"]:
+        place = data / "sub-03" / f"ses-{session}" / "dwi"
+        place.mkdir(parents=True)
+        network = tvbo.Network.from_matrix(weights=weights, lengths=lengths, labels=LABELS)
+        network.save(place / f"sub-03_ses-{session}_atlas-Toy_desc-SC_relmat.yaml")
+    (folder / "study").mkdir()
+    spec = _study_file("../connectomes", folder / "study", transforms=[])
+    study = {"tvbo_class": "tvbo:SimulationStudy", **yaml.safe_load(spec.read_text(encoding="utf-8"))}
+    study["datasets"][0] |= {
+        "repository": REPOSITORY,
+        "age_category": "adult",
+        "subjects": SUBJECTS,
+        "cohorts": [
+            {"cohort_id": "four", "label": "Patients", "members": MEMBERS[:3], "diagnosis": [PARKINSON]},
+            {"cohort_id": "pair", "members_file": "pair.txt"},
+        ],
+    }
+    (folder / "study" / "pair.txt").write_text("01\n02\n", encoding="utf-8")
+    study["analyses"] = [
+        {
+            "name": "pair_mean",
+            "equation": {"rhs": "weight"},
+            "execution": {"backend": "tvboptim"},
+            "aggregate": {"over": "subject", "type": "mean"},
+            "arguments": {"weight": {"used": _member("weight") | {"cohort": "pair"}}},
+        }
+    ]
+    spec.write_text(yaml.safe_dump(study, sort_keys=False), encoding="utf-8")
+    return spec
+
+
+@pytest.fixture(scope="module")
+def ran(tmp_path_factory) -> Path:
+    """The study of three subjects, run; its recipe path."""
+    _needs_runs()
+    spec = _write_study(tmp_path_factory.mktemp("subjects"))
+    _cli("run", spec, "--subject", "01")
+    _cli("run", spec, "--subject", "02")
+    _cli("run", spec, "--subject", "03", "--session", "post")
+    _cli("run", spec, "--analysis", "pair_mean")
+    return spec
+
+
+@pytest.fixture(scope="module")
+def graph(ran) -> dict:
+    """The study's graph, written beside it."""
+    return tvbo.SimulationStudy.from_file(str(ran)).to_openminds(ran.parent / "Toy.jsonld")
+
+
+@pytest.fixture
+def edited(ran, tmp_path):
+    """A copy of the study that ran whose dataset *change* edits in place; its recipe path."""
+
+    def edit(change) -> Path:
+        shutil.copytree(ran.parents[1], tmp_path / "copy")
+        spec = tmp_path / "copy" / "study" / ran.name
+        study = yaml.safe_load(spec.read_text(encoding="utf-8"))
+        change(study["datasets"][0])
+        spec.write_text(yaml.safe_dump(study, sort_keys=False), encoding="utf-8")
+        return spec
+
+    return edit
+
+
+def _term(kind: str) -> dict:
+    return {"@id": f"{OM}instances/{kind}"}
+
+
+def _by_id(graph: dict, ref: dict) -> dict:
+    return next(node for node in graph["@graph"] if node["@id"] == ref["@id"])
+
+
+def _bundles(graph: dict) -> dict[str, dict]:
+    return {node["name"]: node for node in _nodes(graph, "FileBundle")}
+
+
+def _inputs(graph: dict, run: str) -> list[dict]:
+    """The input nodes of the run whose IRI ends in *run*."""
+    (node,) = [n for kind in ("Simulation", "DataAnalysis") for n in _nodes(graph, kind) if run in n["@id"]]
+    return [_by_id(graph, ref) for ref in node["input"]]
+
+
+def test_a_run_reads_the_files_of_its_subject_and_says_whose_they_are(graph):
+    for run, bundle, folder in (("sub-01", "sub-01", "sub-01"), ("sub-03", "sub-03_ses-post", "sub-03/ses-post")):
+        document, *files, whose = _inputs(graph, run)
+        assert document["path"] == "ToyCohort.yaml"
+        stem = f"../connectomes/{folder}/dwi/{bundle}_atlas-Toy_desc-SC_relmat"
+        assert [file["path"] for file in files] == [f"{stem}.yaml", f"{stem}.h5"]
+        assert [file["format"] for file in files] == [
+            _term("contentTypes/application_yaml"),
+            _term("contentTypes/application_x-hdf"),
+        ]
+        assert whose == _bundles(graph)[bundle]
+        assert whose["isPartOf"] == {"@id": REPOSITORY}
+        assert whose["groupingType"] == [_term("fileBundleGrouping/subject")]
+
+
+def test_a_subject_is_described_as_its_entry_states_it(graph):
+    first, third = sorted(_nodes(graph, "Subject"), key=lambda node: node["internalIdentifier"])
+    assert (first["lookupLabel"], first["biologicalSex"]) == ("sub-01", _term("biologicalSex/female"))
+    assert first["species"] == third["species"] == _term("species/homoSapiens")
+    assert "biologicalSex" not in third
+    (state,) = (_by_id(graph, ref) for ref in first["studiedState"])
+    assert state["ageCategory"] == _term("ageCategory/adult")
+    assert state["age"]["age"]["value"] == 61.0 and state["age"]["reference"] == _term("ageReference/birth")
+    coded, known = state["pathology"]
+    assert known == _term("disease/parkinsonsDisease")
+    assert _by_id(graph, coded)["name"] == PARKINSON
+
+
+def test_a_subject_has_one_state_per_session_and_a_sessions_files_are_of_its_state(graph):
+    (subject,) = (node for node in _nodes(graph, "Subject") if node["internalIdentifier"] == "03")
+    states = [_by_id(graph, ref) for ref in subject["studiedState"]]
+    assert [state["lookupLabel"] for state in states] == ["sub-03_ses-pre", "sub-03_ses-post"]
+    assert {state["ageCategory"]["@id"] for state in states} == {_term("ageCategory/lateAdult")["@id"]}
+    assert _bundles(graph)["sub-03_ses-post"]["groupedBy"] == [{"@id": subject["@id"]}, {"@id": states[1]["@id"]}]
+
+
+def test_a_subject_with_an_openminds_record_is_referred_to_and_not_described_again(graph):
+    assert _bundles(graph)["sub-02"]["groupedBy"] == [{"@id": RECORD}]
+    assert not [node for node in graph["@graph"] if node["@id"] == RECORD]
+    assert len(_nodes(graph, "Subject")) == 2
+
+
+def test_a_cohort_is_a_group_of_its_members_and_names_none_of_them(graph):
+    (patients,) = (node for node in _nodes(graph, "SubjectGroup") if node["internalIdentifier"] == "four")
+    assert (patients["lookupLabel"], patients["numberOfSubjects"]) == ("Patients", 3)
+    assert patients["biologicalSex"] == [_term("biologicalSex/female")]
+    state = _by_id(graph, patients["studiedState"][0])
+    assert state["ageCategory"] == [_term("ageCategory/adult"), _term("ageCategory/lateAdult")]
+    assert [_by_id(graph, ref)["name"] for ref in state["pathology"]] == [PARKINSON]
+    assert all(subject["isPartOf"] == [{"@id": patients["@id"]}] for subject in _nodes(graph, "Subject"))
+
+    document, whose = _inputs(graph, "pair_mean")
+    (pair,) = (_by_id(graph, ref) for ref in whose["groupedBy"])
+    assert document["path"] == "ToyCohort.yaml" and whose["name"] == "cohort-pair"
+    assert whose["groupingType"] == [_term("fileBundleGrouping/subjectGroup")]
+    assert pair["numberOfSubjects"] == 2 and "sub-" not in str(pair)
+
+
+def test_the_graph_goes_back_to_the_study_and_its_experiment(ran, graph):
+    study = tvbo.SimulationStudy.from_file(str(ran))
+    _round_trips(study, ran.parent / "Toy.jsonld")
+    study.get_experiment(1).to_openminds(ran.parent / "exp-1.jsonld")
+    _round_trips(study.get_experiment(1), ran.parent / "exp-1.jsonld")
+
+
+@pytest.mark.parametrize("missing, told", [("repository", set()), ("age_category", {"sub-02", "sub-03_ses-post"})])
+def test_a_dataset_that_does_not_state_what_openminds_requires_is_named_in_a_warning(edited, caplog, missing, told):
+    """Without a repository nobody's files are bundled; without a common age category those who state their own, or have a record, still are."""
+    spec = edited(lambda dataset: dataset.pop(missing))
+    with caplog.at_level(logging.WARNING, logger="tvbo.adapters.openminds"):
+        graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    (message,) = [record.getMessage() for record in caplog.records]
+    assert "dataset 'toy_sc'" in message and f"`{missing}`" in message and "sub-" not in message
+    assert set(_bundles(graph)) == told and not _nodes(graph, "SubjectGroup")
+    (first,) = (node for node in _nodes(graph, "Simulation") if "sub-01" in node["@id"])
+    assert len(_paths(graph, first, "input")) == 3
+    _round_trips(tvbo.SimulationStudy.from_file(str(spec)), spec.parent / "Toy.jsonld")
+
+
+def test_results_without_the_data_still_say_whose_they_are(edited, caplog):
+    spec = edited(lambda dataset: None)
+    shutil.move(spec.parents[1] / "connectomes", spec.parents[1] / "elsewhere")
+    with caplog.at_level(logging.WARNING, logger="tvbo.adapters.openminds"):
+        graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    assert "does not say" in caplog.text
+    assert [node.get("name") for node in _inputs(graph, "sub-01")] == ["ToyCohort.yaml", "sub-01"]
+
+
+def test_a_cohort_with_an_openminds_record_is_referred_to(edited):
+    spec = edited(lambda dataset: dataset["cohorts"][0].update(iri="https://example.org/group"))
+    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    assert [node["internalIdentifier"] for node in _nodes(graph, "SubjectGroup")] == ["pair"]
+    assert all(subject["isPartOf"] == [{"@id": "https://example.org/group"}] for subject in _nodes(graph, "Subject"))
+
+
+def test_the_species_a_dataset_states_is_that_of_its_subjects(edited):
+    spec = edited(lambda dataset: dataset.update(species="mus musculus"))
+    graph = tvbo.SimulationStudy.from_file(str(spec)).to_openminds(spec.parent / "Toy.jsonld")
+    assert {node["species"]["@id"] for node in _nodes(graph, "Subject")} == {f"{OM}instances/species/musMusculus"}
+
+
+def test_every_age_category_and_sex_names_its_openminds_term():
+    """The adapter finds a term by its name; the schema maps the same value to the term's IRI."""
+    pytest.importorskip("openminds")
+    from tvbo.adapters.openminds import _age_category, _sex
+
+    schema = yaml.safe_load((Path(__file__).parents[1] / "schema" / "tvbo_study.yaml").read_text(encoding="utf-8"))["enums"]
+    for value in AgeCategory:
+        (mapped,) = schema["AgeCategory"]["permissible_values"][value.value]["exact_mappings"]
+        assert _age_category(Dataset(dataset_id="d", age_category=value), None).id == f"{OM}instances/{mapped[4:]}"
+    for value in SexEnum:
+        mapped = schema["SexEnum"]["permissible_values"][value.value].get("exact_mappings")
+        term = _sex(Dataset(dataset_id="d", subjects={"01": {"sex": value}}).subjects["01"])
+        assert (term and [term.id]) == (mapped and [f"{OM}instances/{mapped[0][4:]}"])
+
+
+def test_a_kit_keeps_what_the_study_states_of_its_subjects(ran):
+    """The dataset a kit makes for an experiment without one, and the cohorts it carries, state what the study's do."""
+    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
+    dataset = kit._kit_dataset(experiment)
+    assert (dataset.dataset_id, dataset.repository, dataset.age_category) == ("toy_sc", REPOSITORY, "adult")
+    (cohort,) = experiment.bundled_cohorts()
+    assert cohort.diagnosis == [PARKINSON]
+
+
+@pytest.mark.parametrize("own", [{}, {"species": "mus musculus"}, {"iri": RECORD}])
+def test_a_kit_that_drops_what_a_subject_states_of_its_own_names_no_repository(ran, tmp_path, own):
+    """A subject's entry does not move into the kit, so its graph would call a mouse human or describe a subject that has a record again."""
+    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
+    experiment._study_datasets[0].subjects = Dataset(
+        dataset_id="d", subjects={"01": own, "02": {}, "03": {"age_category": "adult"}}
+    ).subjects
+    frozen = yaml.safe_load(kit._freeze_spec_yaml(experiment, tmp_path, dataset_bids_root="../data"))["dataset"]
+    assert frozen.get("repository") == (None if own else REPOSITORY)
+
+
+def test_a_run_reads_the_cohort_a_network_it_names_reads(tmp_path):
+    pytest.importorskip("openminds")
+    from tvbo.adapters.openminds import _Declared, _reads, _Run
+
+    (tmp_path / "net.yaml").write_text(yaml.safe_dump(_network_spec()), encoding="utf-8")
+    dataset = Dataset(dataset_id="toy", bids_root="data", cohorts=[{"cohort_id": "four", "members": MEMBERS}])
+    run = _Run("mean", {}, None, tmp_path / "ana-mean_result.h5", tmp_path / "ana-mean_result.yaml", ())
+    named = DataRef(iri=str(tmp_path / "net.yaml"), output="weight")
+    assert {read.label for read in _reads(run, _Declared([named], [], [dataset], tmp_path))} == {"cohort-four"}
+
+
+def test_datasets_of_one_name_in_two_studies_are_not_mixed_up(tmp_path):
+    pytest.importorskip("openminds")
+    from tvbo.adapters.openminds import _Participants, _Read
+
+    def read(folder: str, sex: str, members: list[str]):
+        dataset = Dataset(
+            dataset_id="toy",
+            bids_root="data",
+            repository=REPOSITORY,
+            age_category="adult",
+            subjects={member: {"sex": sex} for member in members},
+            cohorts=[{"cohort_id": "all", "members": members}],
+        )
+        return _Read(dataset, dataset.cohorts["all"], None, tmp_path / folder, "01")
+
+    reads = [read("a", "female", ["01"]), read("b", "male", ["01", "02"])]
+    participants = _Participants(reads)
+    assert [participants.subject(each).biological_sex.name for each in reads] == ["female", "male"]
+    assert [participants.group(each).number_of_subjects for each in reads] == [1, 2]
+    assert participants.bundle(reads[0]) is not participants.bundle(reads[1])
+
+
+def test_a_session_the_query_fixes_is_the_one_the_files_are_of(tmp_path):
+    pytest.importorskip("openminds")
+    from tvbo.adapters.openminds import _Declared, _reads, _Run
+
+    query = DataRef(cohort="four", query={"session": "post"}).query
+    dataset = Dataset(dataset_id="toy", bids_root="data")
+    run = _Run("run", {}, None, tmp_path / "exp-1_sub-03_ses-pre_result.h5", tmp_path / "exp-1_sub-03_ses-pre_result.yaml", ())
+    (read,) = _reads(run, _Declared([], [(dataset, query)], [dataset], tmp_path))
+    assert (read.session, read.label) == ("post", "sub-03_ses-post")
+
+
+def test_a_subject_does_not_name_a_cohort_whose_members_a_file_lists(tmp_path):
+    pytest.importorskip("openminds")
+    from tvbo.adapters.openminds import _Participants, _Read
+
+    (tmp_path / "pair.txt").write_text("01\n02\n", encoding="utf-8")
+    dataset = Dataset(dataset_id="toy", age_category="adult", cohorts=[{"cohort_id": "pair", "members_file": "pair.txt"}])
+    read = _Read(dataset, dataset.cohorts["pair"], None, tmp_path, "01")
+    participants = _Participants([read])
+    participants.join(read)
+    assert not participants.subject(read).is_part_of
+
+
+def test_the_species_a_participants_table_states_is_that_of_its_subjects(tmp_path):
+    from tvbo.data.cohort import dataset_subjects
+
+    (tmp_path / "participants.tsv").write_text(
+        "participant_id\tspecies\nsub-01\tmus musculus\nsub-02\tn/a\n", encoding="utf-8"
+    )
+    listed = dataset_subjects(Dataset(dataset_id="toy", subjects_file="participants.tsv"), tmp_path)
+    assert {name: getattr(entry, "species", None) for name, entry in listed.items()} == {"01": "mus musculus", "02": None}
+
+
+@pytest.mark.parametrize("species, stated", [("homo sapiens", REPOSITORY), ("mus musculus", None)])
+def test_a_kit_of_cohorts_of_two_datasets_states_only_what_holds_for_both(ran, tmp_path, species, stated):
+    """One frozen dataset holds the cohorts of both, so it names no repository or species that is true of one alone."""
+    experiment = tvbo.SimulationStudy.from_file(str(ran)).get_experiment(1)
+    first = experiment._study_datasets[0]
+    other = Dataset(
+        dataset_id="other",
+        bids_root=first.bids_root,
+        repository=REPOSITORY,
+        species=species,
+        age_category="adult",
+        cohorts=[{"cohort_id": "others", "members": ["02"]}],
+    )
+    first.species, first.subjects = "homo sapiens", {}
+    experiment._study_datasets = [first, other]
+    experiment.network.edges[0].used.cohort = "others"
+    frozen = yaml.safe_load(kit._freeze_spec_yaml(experiment, tmp_path, dataset_bids_root="../data"))["dataset"]
+    assert set(frozen["cohorts"]) == {"four", "others"}
+    assert frozen.get("repository") == stated and frozen.get("species") == (stated and species)

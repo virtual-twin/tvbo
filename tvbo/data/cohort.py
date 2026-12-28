@@ -13,7 +13,7 @@ from pathlib import Path
 
 from tvbo.data.analysis_io import _slot
 from tvbo.data.dataref import SUBJECT_DIM, of_session, plain_label, reference_text, sel_entry, session_label
-from tvbo.data.participants_table import TABLE_SUFFIXES, read_table, table_column
+from tvbo.data.participants_table import MISSING_CELLS, TABLE_SUFFIXES, read_table, table_column
 from tvbo.data.registry import stem_entities
 from tvbo.utils import as_list, keyed_items, normalize_params
 
@@ -93,6 +93,38 @@ def subject_file(root: Path, subject: str, ents: dict, suffix: str | None, sessi
             f"Query {ents} suffix={suffix!r} is ambiguous for sub-{sub}: {[m.name for m in matches]}.{by_session}"
         )
     return matches[0]
+
+
+def sidecar_companions(sidecar: Path) -> list[Path]:
+    """Data files a network sidecar references, resolved next to the sidecar.
+
+    A per-subject FC file is a YAML sidecar plus its payload (``data_file``, an HDF5 matrix); some networks instead reference ``nodes``/``edges`` tables or an ``edge_matrix_files`` map, and a network saved with CSV companions names a CSV per array on the records of what they hold (:func:`~tvbo.data.matrix_io.csv_links`). Return every companion the sidecar points at, once, so a bundle copies the sidecar together with the bytes it needs — nothing more.
+    """
+    import yaml
+
+    from tvbo.data.matrix_io import csv_links
+
+    try:
+        meta = yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return []
+    if not isinstance(meta, dict):  # a malformed (non-mapping) sidecar has no companions
+        return []
+    refs: list = []
+    for key in ("data_file", "nodes", "edges"):
+        v = meta.get(key)
+        if isinstance(v, str):
+            refs.append(v)
+    emf = meta.get("edge_matrix_files")
+    if isinstance(emf, dict):
+        refs += [v for v in emf.values() if isinstance(v, str)]
+    elif isinstance(emf, list):
+        for v in emf:
+            path = v.get("path") if isinstance(v, dict) else v
+            if isinstance(path, str) and path:
+                refs.append(path)
+    refs += [link["file"] for link in csv_links(meta).values()]
+    return [sidecar.parent / r for r in dict.fromkeys(refs)]
 
 
 def dataset_root(dataset, source_dir=None) -> Path:
@@ -187,7 +219,7 @@ def _read_once(path: Path, reader, *key, also: tuple = ()):
 def _read_listing(path: Path) -> dict:
     """The subjects the list file at *path* names, as ``{subject id: Subject}`` in the file's order.
 
-    By suffix the file holds what a recipe would state in the slot (:data:`RECORD_SUFFIXES`, parsed by the recipe loader, so an ``!include`` of the same file gives the same entries), a table read by its ``participant_id`` column (:data:`TABLE_SUFFIXES`), or one identifier per line, blank lines and lines starting with ``#`` skipped. The entries are built the way a dataset builds its ``subjects``. An identifier listed twice raises with a count, and no error repeats an entry.
+    By suffix the file holds what a recipe would state in the slot (:data:`RECORD_SUFFIXES`, parsed by the recipe loader, so an ``!include`` of the same file gives the same entries), a table read by its ``participant_id`` column and its ``species`` column where it has one (:data:`TABLE_SUFFIXES`), or one identifier per line, blank lines and lines starting with ``#`` skipped. The entries are built the way a dataset builds its ``subjects``. An identifier listed twice raises with a count, and no error repeats an entry.
     """
     import copy
 
@@ -199,7 +231,13 @@ def _read_listing(path: Path) -> dict:
 
         content = copy.deepcopy(yaml_loader.strip_envelope(yaml_loader.load_as_dict(path)))
     elif suffix in TABLE_SUFFIXES:
-        content = [participant for _, participant, _ in read_table(path)[1]]
+        header, rows = read_table(path)
+        where = header.index("species") if "species" in header else None
+        content = []
+        for _, participant, row in rows:
+            species = row[where].strip() if where is not None and len(row) > where else ""
+            stated = species.lower() not in MISSING_CELLS
+            content.append({"subject_id": participant, "species": species} if stated else participant)
     else:
         lines = (line.strip() for line in path.read_text(encoding="utf-8-sig").splitlines())
         content = [line for line in lines if line and not line.startswith("#")]

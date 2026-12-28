@@ -16,6 +16,7 @@ from scipy import sparse
 from tvbo import Network, SimulationExperiment
 from tvbo import datamodel as tvbo_datamodel
 from tvbo.classes.network import NETWORK_DIR
+from tvbo.data.cohort import sidecar_companions
 from tvbo.utils.study_layout import is_network_companion
 
 W = np.array([[0.0, 2 / 7, 5 / 7], [2 / 7, 0.0, 9 / 7], [5 / 7, 9 / 7, 0.0]])
@@ -422,7 +423,7 @@ def test_a_sparse_layer_of_a_surface_network_saves_as_csv_without_densifying(tmp
 def test_a_kit_bundle_carries_every_csv_a_network_sidecar_names(tmp_path):
     """The files a network sidecar references, which a kit copies beside it, are the CSVs its records name, each once."""
     _full_network(tmp_path).save(tmp_path / "n.yaml", binary_format="csv")
-    companions = [p.name for p in SimulationExperiment._sidecar_companions(tmp_path / "n.yaml")]
+    companions = [p.name for p in sidecar_companions(tmp_path / "n.yaml")]
     assert sorted(companions) == sorted(p.name for p in tmp_path.glob("*.csv"))
     assert len(companions) == len(set(companions)) == 16
     assert {"n_meas-weight_param-gain.csv", "n_mesh-elements.csv", "n_nodes-phase.csv"} <= set(companions)

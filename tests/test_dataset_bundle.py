@@ -54,7 +54,6 @@ def _stub(dataset, observations, source_file=None):
         "_find_subject_file_by_entities",
         "_bids_query_dict",
         "_match_subject_files",
-        "_sidecar_companions",
     ):
         setattr(stub, name, inspect.getattr_static(_SE, name).__get__(stub))
     return stub

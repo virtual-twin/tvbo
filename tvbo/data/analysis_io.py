@@ -116,10 +116,15 @@ def networks_read(analysis, source_dir=None, targets=None) -> dict:
 
     What such a network reads is what the analysis reads, so its dependencies, its cohorts and its staleness digest all go through here. *source_dir* is the study a relative ``iri`` is written against.
     """
+    return networks_named(analysis_refs(analysis, targets), source_dir)
+
+
+def networks_named(refs, source_dir=None) -> dict:
+    """The networks *refs* name by ``iri``, each loaded once, as :func:`networks_read` gives them."""
     from tvbo.data.network_io import load_declared_network
 
     out: dict = {}
-    for used in analysis_refs(analysis, targets):
+    for used in refs:
         iri = _slot(used, "iri")
         if iri is None or str(iri) in out:
             continue
