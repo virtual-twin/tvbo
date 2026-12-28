@@ -64,7 +64,7 @@ def recipe_path(root) -> Path:
     from tvbo.utils.study_layout import file_relpath
 
     root = Path(root)
-    return root / file_relpath("recipe", root.name)
+    return root / file_relpath("recipe", root.resolve().name)
 
 
 def report_path(root) -> Path:

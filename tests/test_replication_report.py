@@ -382,3 +382,11 @@ def test_the_outline_is_the_record_authored_beside_the_schema():
 
     authored = Path(tvbo.__file__).resolve().parents[1] / "schema" / "replication_report.yaml"
     assert yaml.safe_load(authored.read_text())["sections"] == yaml.safe_load(R.RECORD_PATH.read_text())["sections"]
+
+
+def test_the_recipe_is_found_from_inside_the_study(tmp_path, monkeypatch):
+    from tvbo.utils.replication_report import recipe_path
+
+    (tmp_path / "Study2020").mkdir()
+    monkeypatch.chdir(tmp_path / "Study2020")
+    assert recipe_path(".").name == "Study2020.yaml" == recipe_path(tmp_path / "Study2020").name
