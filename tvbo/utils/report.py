@@ -1537,6 +1537,11 @@ def _model_signature(model):
     )
 
 
+def _component_type(iri) -> str:
+    """The type of a component a model instantiates or extends (``neuroml:`` or ``extends:``), empty for a model that is none."""
+    return iri if iri.startswith(("neuroml:", "extends:")) else ""
+
+
 def model_families(experiments):
     """The experiments' models, grouped into families, each printed once.
 
@@ -1552,10 +1557,12 @@ def model_families(experiments):
     def _same_system(family, state, iri):
         """True when *state* extends or restricts the family's base rather than replacing it.
 
-        A model with no state of its own (its equations live behind its ``iri``, the way a NeuroML ``expOneSynapse`` does) carries no span to compare, so it groups only with a base carrying the SAME NON-EMPTY ``iri`` — an empty set is a subset of every span, and without the gate every equationless synapse filed itself as a variant of whatever family happened to be declared first (Deco2014's AMPA and GABA receptors as "variants" of a Poisson background input). An absent ``iri`` is unknown identity, not shared identity, so two anonymous equationless components each start their own family rather than merging on the strength of both knowing nothing.
+        A model with no state of its own (its equations live behind its ``iri``, the way a NeuroML ``expOneSynapse`` does) carries no span to compare, so it groups only with a base carrying the SAME NON-EMPTY ``iri`` — an empty set is a subset of every span, and without the gate every equationless synapse filed itself as a variant of whatever family happened to be declared first (Deco2014's AMPA and GABA receptors as "variants" of a Poisson background input). An absent ``iri`` is unknown identity, not shared identity, so two anonymous equationless components each start their own family rather than merging on the strength of both knowing nothing. Components of different types, or a component and a model of its own, are different systems whatever states they share: a facilitating synapse is no part of the rate model that also carries its $u$ and $x$.
         """
         if not family.base_state and not state:
             return bool(iri) and family.base_iri == iri
+        if _component_type(family.base_iri) != _component_type(iri):
+            return False
         if not family.base_state or not state:
             return False
         return state <= family.base_state or family.base_state <= state
@@ -2176,15 +2183,28 @@ def connection_table(network) -> str:
         columns |= dict.fromkeys(settings)
         synapse = _record_name(slot(edge, "dynamics", None) or slot(edge, "coupling", None))
         rule = str(slot(edge, "connectivity", None) or "").replace("_", " ")
-        pairs = rows.setdefault((synapse, rule, *settings.items()), [])
-        pairs.append(f"{slot(edge, 'source')} to {slot(edge, 'target')}")
+        targets = rows.setdefault((synapse, rule, *settings.items()), {})
+        targets.setdefault(slot(edge, "source"), []).append(slot(edge, "target"))
     return md_table(
         ["From and to", "Synapse", "Rule", *(name.replace("_", " ").capitalize() for name in columns)],
         [
-            [", ".join(pairs), synapse, rule, *(dict(settings).get(name, "") for name in columns)]
-            for (synapse, rule, *settings), pairs in rows.items()
+            [
+                _pairs(targets),
+                synapse,
+                rule,
+                *(dict(settings).get(name, "") for name in columns),
+            ]
+            for (synapse, rule, *settings), targets in rows.items()
         ],
     )
+
+
+def _pairs(targets) -> str:
+    """Connections, each source with the list of its *targets*, as text; sources with the same targets are told together."""
+    sources = {}
+    for source, to in targets.items():
+        sources.setdefault(tuple(to), []).append(source)
+    return "; ".join(f"{listed(of)} to {listed(to)}" for to, of in sources.items())
 
 
 def _record_name(record) -> str:

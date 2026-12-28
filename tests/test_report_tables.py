@@ -514,7 +514,7 @@ def test_networks_of_cells_state_their_populations_and_connections():
     experiments = [Record(id=i, network=network(w)) for i, w in ((1, 0.5), (2, 0.5), (3, 0.7))]
     (first, populations, connections), (second, *_) = report.cell_networks(experiments)
     assert (first, second) == ("1 and 2", "3")
-    assert "| E (1) | Cell | 80 |" in populations and "| 1 to 2, 2 to 1 | Syn | all to all | 0.5 |" in connections
+    assert "| E (1) | Cell | 80 |" in populations and "| 1 to 2; 2 to 1 | Syn | all to all | 0.5 |" in connections
     assert report.cell_networks([Record(id=4, network=Record(nodes=[Node(id=1), Node(id=2)], edges=[]))]) == []
 
 
@@ -525,3 +525,19 @@ def test_swept_values_keep_the_decimals_that_tell_them_apart():
     from tvbo.utils import report
 
     assert report.range_text(SimpleNamespace(explored_values=[-1.76128, -1.76131])) == "{-1.76128, -1.76131}"
+
+
+@pytest.mark.backend_core
+def test_a_component_and_a_model_that_share_states_are_two_systems():
+    from types import SimpleNamespace
+
+    from tvbo.datamodel import Dynamics
+    from tvbo.utils import report
+
+    def experiment(name, iri=None):
+        states = {s: {"equation": {"rhs": f"-{s}"}} for s in ("u", "x")}
+        return SimpleNamespace(id=name, dynamics=Dynamics(name=name, iri=iri, state_variables=states), network=None)
+
+    synapse, rate = experiment("Synapse", "extends:baseSynapse"), experiment("Rate")
+    assert [f.label for f in report.model_families([synapse, rate])] == ["Synapse", "Rate"]
+    assert [f.label for f in report.model_families([experiment("First"), rate])] == ["First"]
