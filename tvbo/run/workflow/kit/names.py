@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 
 from tvbo.run.workflow.outputs import SHARD_AXIS, shard_label
-from tvbo.specify.records import slot_of
 from tvbo.specify.sources.study_layout import spec_base
 
 logger = logging.getLogger(__name__)
@@ -15,15 +14,13 @@ logger = logging.getLogger(__name__)
 
 def kit_dataset_id(experiment) -> str:
     """The identifier a kit files *experiment*'s bundle under, ``data/<id>/``: its own dataset's, else that of the dataset declaring the first cohort it reads, since an experiment may read a cohort of its study's datasets and have none of its own."""
-    own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)
-    if own:
-        return str(own)
-    cohorts = getattr(experiment, "referenced_cohorts", list)()
-    if cohorts:
-        from tvbo.specify.sources.cohort import find_cohort
+    from tvbo.specify.sources.cohort import find_cohort
 
-        return str(slot_of(find_cohort(experiment.reference_datasets(), cohorts[0])[0], "dataset_id") or "dataset")
-    return "dataset"
+    own = getattr(getattr(experiment, "dataset", None), "dataset_id", None)
+    cohorts = [] if own else getattr(experiment, "referenced_cohorts", list)()
+    if cohorts:
+        own = find_cohort(experiment.reference_datasets(), cohorts[0])[0].dataset_id
+    return str(own or "dataset")
 
 
 def file_safe(name) -> str:

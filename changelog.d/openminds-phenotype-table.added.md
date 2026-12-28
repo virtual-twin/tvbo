@@ -1,0 +1,1 @@
+- **An openMINDS graph names the phenotype table that admits a cohort.** A run that reads a cohort admitted by a `rule` has the table, and the companion that holds its values, among its inputs, by name and place and without a checksum.

@@ -172,12 +172,14 @@ derivatives):
 output_dir/
 ├── dataset_description.json
 └── sub-{subject}/
-    ├── sub-{subject}_desc-{desc}_experiment.yaml   # full LinkML experiment spec
+    ├── sub-{subject}_desc-{desc}_experiment.yaml   # LinkML experiment spec
     └── ts/
         ├── sub-{subject}_desc-{desc}_ts-sim_State.nc    # raw state variables
         ├── sub-{subject}_desc-{desc}_ts-sim_State.json  # sidecar metadata
         └── sub-{subject}_desc-{desc}_ts-{obs}.nc        # one per observation
 ```
+
+The experiment names the subjects of its dataset without their sex, age, diagnosis or other details, here and in the `_result.yaml` that `result.save()` and `tvbo run` write. `subject_details=True`, or `tvbo run --subject-details`, keeps them. The members of each cohort stay listed under its identifier, so give a cohort an identifier that names no condition: `group1`, not `patients`.
 
 ```{python}
 import tempfile, os

@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tvbo.specify import datamodel
+from tvbo.specify.sources.files import placed
 
 RUN_AUTHORED = (
     "date_created",
@@ -66,11 +67,23 @@ def digest_of(path: Path) -> datamodel.Digest | None:
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
 
 
-def experiment_digest(experiment) -> str:
-    """The digest of *experiment* as it stands, over its normalised dump (``hash_yaml``): what ``experiment_yaml_hash`` records for a run, and what the experiment a document declares is compared against to tell whether that document still declares what ran."""
+def _dump_digest(experiment) -> str:
+    """The digest of all that *experiment* states, over its normalised dump."""
     from tvbo.run.results.io import hash_yaml
 
     return hash_yaml(experiment.model_dump(mode="json", exclude_none=True))
+
+
+def experiment_digest(experiment) -> str:
+    """The digest of *experiment* as it stands, over what a result states of it (:func:`tvbo.specify.sources.cohort.publishable_experiment`): what ``experiment_yaml_hash`` records for a run. No run computes from a detail of a person, and a digest that covered one would let it be found by trying values."""
+    from tvbo.specify.sources.cohort import publishable_experiment
+
+    return _dump_digest(publishable_experiment(experiment))
+
+
+def digests_of_a_run(experiment) -> set[str]:
+    """The digests by which a run's record says that it ran *experiment*: its :func:`experiment_digest`, and the one that covers the details of its subjects too, which records of tvbo 0.11.0 to 0.11.3 hold."""
+    return {experiment_digest(experiment), _dump_digest(experiment)}
 
 
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
@@ -250,12 +263,6 @@ def _invocation() -> str:
     Two runs of the same study are compared through these records, so a machine-specific interpreter path would differ between them while saying nothing about what was run.
     """
     return without_credentials(" ".join([Path(sys.argv[0]).name, *sys.argv[1:]]))
-
-
-def placed(path) -> Path:
-    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
-    path = Path(path)
-    return path.parent.resolve() / path.name
 
 
 def entity_name(path, root) -> str:

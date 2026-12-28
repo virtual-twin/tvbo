@@ -72,6 +72,7 @@ class StudyKit:
         backend: The backend asked for, None for the one each experiment declares.
         overrides: The ``--set`` assignments (`tvbo.run.workflow.config.Overrides`).
         code_source: What a job runs by default, ``spec`` or ``frozen``.
+        subject_details: Whether the kit carries all the study states of its subjects and cohorts, not only what its runs compute from.
     """
 
     engine: str
@@ -83,9 +84,21 @@ class StudyKit:
     stranded: str
     """What becomes of a figure that reads a container the kit does not make."""
 
-    def __init__(self, study, experiments, study_key, *, spec: str, backend: str | None, overrides, code_source: str = "spec"):
+    def __init__(
+        self,
+        study,
+        experiments,
+        study_key,
+        *,
+        spec: str,
+        backend: str | None,
+        overrides,
+        code_source: str = "spec",
+        subject_details: bool = False,
+    ):
         self.study, self.experiments, self.study_key = study, experiments, str(study_key)
         self.spec, self.backend, self.code_source = spec, backend, code_source
+        self.subject_details = subject_details
         self.overrides, modifiers = overrides.without("max_iterations", "smoke", "benchmark")
         self.max_iterations = modifiers.get("max_iterations", 1 if modifiers.get("smoke") else None)
         self.benchmark = bool(modifiers.get("benchmark", True))
@@ -213,7 +226,13 @@ class StudyKit:
         spec = place / "experiment.yaml"
         bundle_root = bundle_dataset(experiment, out_dir, place, bundle_select, self.written)
         self.bundled_code |= freeze_experiment_spec(
-            experiment, spec, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root, written=self.written
+            experiment,
+            spec,
+            out_dir,
+            workflow_spec=plan.workflow_spec,
+            bundle_root=bundle_root,
+            written=self.written,
+            subject_details=self.subject_details,
         )
         refuse_results_of_another_study(experiment)
         if any(ax.whole_run for ax in plan.workflow_axes):
@@ -314,6 +333,7 @@ class StudyKit:
                 written=self.written,
                 made=self.made,
                 placed=staged,
+                subject_details=self.subject_details,
             )
             rule["inputs"] = sorted({*rule["inputs"], *(str(f.relative_to(out_dir)) for f in staged)})
         if self.analyses:

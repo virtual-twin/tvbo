@@ -662,10 +662,12 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         desc = self.dynamics.label or self.dynamics.name or "simulation"
         return f"ses-{entity_value(self.id)}_desc-{entity_value(desc)}"
 
-    def freeze_yaml(self, out_dir, network_stem="network"):
+    def freeze_yaml(self, out_dir, network_stem="network", subject_details=False):
         """Render a self-contained spec YAML with the connectome frozen alongside.
 
         When the experiment has a resolved multi-node network, its matrices are written as an HDF5 companion (``<network_stem>.h5`` + ``.yaml`` sidecar) in *out_dir* and the returned YAML references them via ``network.data_file`` (inline coupling / transforms / parameters preserved). This makes the spec reproducible on reload without the original data sources — the same mechanism the workflow emitter uses. Without such a network the plain metadata YAML already round-trips and is returned unchanged.
+
+        The spec names the subjects of the experiment's dataset and states no sex, age, diagnosis or other detail of a person (`tvbo.specify.sources.cohort.publishable`), since results are shared without their study, unless *subject_details* asks for them.
 
         On a network realised per trial (``realisation: trial``) the companion holds trial 0's realisation, the network that trial integrates, and its sidecar records it as ``realised_trial``: trial 0 of the experiment's largest ``n_trials`` ensemble. Trial 0 is the same network in every ensemble, since a trial's seeds depend on the declared ones and the trial alone.
         """
@@ -673,7 +675,10 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         import numpy as _np
 
+        from tvbo.specify.sources.cohort import publishable_experiment
+
         net = getattr(self, "network", None)
+        stated = self if subject_details else publishable_experiment(self)
 
         def _wider_than_one_node() -> bool:
             """Whether the weight matrix spans more than one node — read only when the declared node count has not already answered, so a lazy companion stays unread."""
@@ -682,7 +687,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         has_matrices = net is not None and ((getattr(net, "number_of_nodes", None) or 0) > 1 or _wider_than_one_node())
         if not has_matrices:
-            return self.to_yaml()
+            return stated.to_yaml()
 
         out_dir = _Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -697,14 +702,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         # The network sidecar goes through a different serializer; strip the same private runtime keys so the frozen connectome round-trips on reload.
         sidecar.write_text(strip_private_yaml_keys(sidecar.read_text()), encoding="utf-8")
 
-        ref = net.as_data_file_reference(f"{network_stem}.h5")
-
-        original = self.network
-        self.network = ref
-        try:
-            return self.to_yaml()
-        finally:
-            self.network = original
+        return stated.model_copy(update={"network": net.as_data_file_reference(f"{network_stem}.h5")}).to_yaml()
 
     def get_result_stem(self):
         """BIDS result basename (no extension), generated with pybids ``build_path``.
@@ -767,17 +765,19 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         return str(path)
 
-    def to_openminds(self, filepath: str | Path | None = None, results: str | Path | None = None) -> dict:
+    def to_openminds(
+        self, filepath: str | Path | None = None, results: str | Path | None = None, subject_details: bool = False
+    ) -> dict:
         """The openMINDS v5.0 graph of this experiment's recorded runs, as JSON-LD, also written to *filepath* when given.
 
-        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.share.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. Needs the ``openminds`` extra.
+        Each run `tvbo run` recorded beside its result is a ``Simulation`` with its environment, the file it ran and the container and frozen spec it wrote (`tvbo.share.openminds.to_openminds`); loaded from such a frozen spec, the experiment's graph is that run's. *results* is the directory the runs wrote into when they were redirected (``tvbo run -o``). Paths are relative to where the graph is written, so it reads back from there. The sex, age and diagnosis of subjects are left out unless *subject_details* asks for them. Needs the ``openminds`` extra.
 
         Raises:
             ValueError: The experiment was not loaded from a file or has no recorded run, or the graph does not validate against openMINDS.
         """
         from tvbo.share.openminds import to_openminds
 
-        return to_openminds(self, filepath, results)
+        return to_openminds(self, filepath, results, subject_details)
 
     @classmethod
     def from_openminds(

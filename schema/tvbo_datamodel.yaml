@@ -106,11 +106,6 @@ slots:
         aliases:
             - range
             - boundaries
-    iri:
-        slot_uri: dcterms:identifier
-        range: uriorcurie
-        description: >-
-            Optional stable IRI (or compact URI) for this entity in an external ontology or knowledge base. Used to load metadata from an external source; not required when the entity is fully self-contained (equations, parameters, etc. defined in the file itself).
     instance_of:
         slot_uri: rdf:type
         range: uriorcurie
@@ -1147,7 +1142,7 @@ classes:
             experiment_yaml_hash:
                 range: string
                 description: >-
-                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved and every override applied (:func:`tvbo.run.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
+                    SHA-256 hex digest of the experiment that produced this artifact, as it ran: over its normalised dump with every ``!include`` resolved, every override applied and the details of its subjects left out (:func:`tvbo.run.provenance.experiment_digest`). A run records it beside each container, so whether the document the run followed still declares that experiment is told by digesting the experiment it declares now.
             digest:
                 multivalued: true
                 range: Digest

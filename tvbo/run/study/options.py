@@ -30,6 +30,7 @@ class RunOptions:
         shard: `(i, n)`, running the sweep cells `j` with `j % n == i` (`--shard`).
         compress: gzip the result containers (`--compress/--no-compress`).
         record_only: Save the recorded outputs only, not every intermediate observation (cleared by `--save-all`).
+        subject_details: Keep the sex, age, diagnosis and other details of subjects in the experiment saved beside each container (`--subject-details`).
     """
 
     backend: str | None = None
@@ -45,6 +46,7 @@ class RunOptions:
     shard: tuple[int, int] | None = None
     compress: bool = True
     record_only: bool = True
+    subject_details: bool = False
 
     @property
     def sample(self) -> int | None:

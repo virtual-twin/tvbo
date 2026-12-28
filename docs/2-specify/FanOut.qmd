@@ -33,6 +33,7 @@ dataset:
 | `batch_mode` | `fan_out` for one job per subject, `on_device` to vectorize the cohort inside a single job. |
 | `batch_size` | How many subjects per job when batching. |
 | `conditions` | Task or condition labels, when a subject contributes more than one. |
+| `repository`, `species`, `age_category` | Where the files are published and who the subjects are, which an [openMINDS graph](../Interoperability/OpenMINDS.qmd#whose-data-a-run-read) of the runs states. |
 
 ## Binding a subject's data
 
