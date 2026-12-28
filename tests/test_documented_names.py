@@ -11,8 +11,9 @@ TEXTS = [
     ROOT / "README.md",
     *sorted((ROOT / "tvbo/skills/canonical").rglob("*.md")),
     *sorted((ROOT / "skills").rglob("*.md")),
-    *sorted(path for path in (ROOT / "docs").rglob("*.qmd") if "_site" not in path.parts),
+    *sorted(path for path in (ROOT / "docs").rglob("*.qmd") if not {"_site", "_build", "api"} & set(path.parts)),
 ]
+"""The texts written by hand; ``docs/api`` is generated from the docstrings."""
 NAME = re.compile(r"(?<![\w./@-])tvbo(?:\.[A-Za-z_]\w*)+(?![\w/-])")
 NO_PYTHON_NAME = ("tvbo.charite", "tvbo.owl")
 """The host of the platform and the file of the ontology."""
