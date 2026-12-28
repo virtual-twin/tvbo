@@ -174,9 +174,9 @@ def _read_present(held: set, readers: dict) -> dict:
 
 
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
-    """Every reference an analysis argument reads, located, every argument read as its run reads it, and the run's calls prepared and none made (:func:`tvbo.data.analysis_io.prepare_calls`, which states what is not checked).
+    """Every reference an analysis argument reads, located, every argument read as its run reads it, with the transforms the figures' ``code_modules`` register, and the run's calls prepared and none made (:func:`tvbo.data.analysis_io.prepare_calls`, which states what is not checked).
 
-    The references of an argument are its own (:func:`tvbo.data.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.analysis.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.data.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
+    The references of an argument are its own (:func:`tvbo.data.analysis_io.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.analysis.targets.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.data.dataref.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis, or for the module where a figure declares it. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
     from tvbo.analysis.targets import quantity_readings
     from tvbo.data.analysis_io import (
@@ -188,9 +188,14 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
         study_analyses,
     )
     from tvbo.data.dataref import with_label_references
-    from tvbo.run.study import import_figure_code_modules
+    from tvbo.run.study import figure_code_modules, import_code_modules
 
-    import_figure_code_modules(study)
+    problems, checked, waiting = [], 0, 0
+    for module in figure_code_modules(getattr(study, "figures", None)):
+        try:
+            import_code_modules([module])
+        except SystemExit as error:
+            problems.append(f"code module {module}: cannot be imported as its run imports it (SystemExit: {error})")
     source = getattr(study, "_source_file", None)
     context = reference_context(
         results_root,
@@ -200,7 +205,6 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     )
     declared = declared_sources(study)
     absent: dict[str, bool] = {}
-    problems, checked, waiting = [], 0, 0
 
     def not_on_disk(ref) -> bool:
         """Whether a file *ref* reads is located and is not on disk (:func:`_not_on_disk`), found once per reference."""

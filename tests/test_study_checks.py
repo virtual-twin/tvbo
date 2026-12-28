@@ -279,27 +279,6 @@ def test_a_binding_inside_a_stacked_argument_is_checked(toy):
     assert "'stacked_absent'" in problems[2]
 
 
-def test_a_transform_of_the_studys_own_code_is_known_to_the_check(toy, monkeypatch):
-    """The check imports the `code_modules` of the figures before it reads an argument, as a run does, so a transform one of them registers is no problem."""
-    (toy / "code").mkdir()
-    (toy / "code" / "toy_transforms.py").write_text(
-        "from tvbo.adapters.bsplot import register_transform\n\n\n@register_transform('toy_doubled')\ndef doubled(da):\n    return 2 * da\n"
-    )
-    monkeypatch.syspath_prepend(str(toy / "code"))
-    recipe = toy / f"{toy.name}.yaml"
-    recipe.write_text(recipe.read_text().replace("    layout: a\n", "    layout: a\n    code_modules: [toy_transforms]\n"))
-    study = _with_analyses(
-        toy,
-        """\
-          - name: reads_transformed
-            callable: {module: numpy, name: mean}
-            arguments: {a: {used: {analysis: source, output: present, transform: toy_doubled}}}
-        """,
-    )
-    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
-    assert not [p for p in problems if "reads_transformed" in p]
-
-
 def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
     """A `sel` label read from a reference must name what the study declares, and waits for a container not on disk, as the reference it labels does; a label that cannot be read is one listed problem, not a crash."""
     results = toy / "derivatives" / "tvbo"
@@ -318,6 +297,38 @@ def test_a_label_reference_is_checked_as_the_reference_it_labels(toy):
     assert problems[3].startswith(
         "analysis labelled_by_replication_pairs, argument a: cannot be read as its run reads it (OSError: "
     )
+
+
+def test_a_transform_of_the_figures_modules_is_registered_before_an_argument_is_read(toy, monkeypatch):
+    """An argument whose `used:` names a transform that a figure's `code_modules` module registers passes, as its run does, which imports those modules first."""
+    from tvbo.adapters import bsplot
+
+    monkeypatch.setattr(bsplot, "TRANSFORMS", dict(bsplot.TRANSFORMS))
+    (toy / "code").mkdir()
+    (toy / "code" / "toy2000_doubling.py").write_text(
+        "from tvbo.adapters.bsplot import register_transform\n\nregister_transform('doubled')(lambda da: 2 * da)\n"
+    )
+    study = _with_analyses(
+        toy,
+        """\
+          - name: reads_doubled
+            callable: {module: numpy, name: mean}
+            arguments: {a: {used: {analysis: source, output: present, transform: doubled}}}
+        """,
+    )
+    study.figures[0].code_modules = ["toy2000_doubling"]
+    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert not [problem for problem in problems if "reads_doubled" in problem]
+
+
+def test_a_figure_module_that_exits_at_import_is_listed(toy):
+    """A `code_modules` module that calls `sys.exit(0)` as it is imported is listed, rather than ending the check with the module's status."""
+    (toy / "code").mkdir()
+    (toy / "code" / "toy2000_exits.py").write_text("import sys\n\nsys.exit(0)\n")
+    study = _load(toy)
+    study.figures[0].code_modules = ["toy2000_exits"]
+    problems, _, _ = checks.binding_problems(study, toy / "derivatives" / "tvbo")
+    assert "code module toy2000_exits: cannot be imported as its run imports it (SystemExit: 0)" in problems
 
 
 RAGGED = """\

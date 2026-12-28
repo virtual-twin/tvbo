@@ -1366,7 +1366,7 @@ def plan(
 
     vectorize, workflow = place_axes(axes, distribute, bk)
 
-    from tvbo.run.cells import refuse_run_cell_slots
+    from tvbo.run.cells import refuse_renumbering, refuse_run_cell_slots
 
     refuse_run_cell_slots(experiment)
     whole_run = [ax for ax in axes if ax.whole_run]
@@ -1380,6 +1380,8 @@ def plan(
         raise ValueError(
             f"Axis {', '.join(unsized)} has cells that exist only at run time (a branch restart, a per-node parameter, `element_domains` or a `builder`), so the workflow engine has no values to fan it over. Vectorise it (`distribute.vectorize`) on a backend that can, such as tvboptim, which splits it into `chunk` array shards."
         )
+
+    refuse_renumbering(experiment, [ax.parameter for ax in workflow])
 
     if on_device and workflow:
         _fanned = ", ".join(sorted(ax.parameter for ax in workflow))

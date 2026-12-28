@@ -369,6 +369,7 @@ def test_a_target_fragment_validates_and_loads_as_one_target(scaffold):
     from tvbo import SimulationStudy
 
     _add_target(scaffold)
+    (scaffold / "docs" / "references.bib").write_text("@article{Demo1999,\n  title = {Demo}\n}\n")
     result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
     assert result.exit_code == 0, result.output
     study = SimulationStudy.from_file(str(scaffold / "Demo1999.yaml"))

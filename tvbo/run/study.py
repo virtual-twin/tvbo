@@ -778,6 +778,7 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
         explored_axes,
         pin_scope,
         pinned_value,
+        refuse_renumbering,
         run_explorations,
         runs_each_cell,
         slots_written,
@@ -808,6 +809,11 @@ def apply_axis_pins(experiment, pins: Iterable[tuple[str, Any]]) -> None:
     slots = {parameter: set(slots_written(experiment, parameter)) for parameter in {*dict(pins), *(q for _, q, _ in axes)}}
     if why := colliding(pins, axes, slots):
         raise StudyRunError(f"--pin: {why}")
+    reached = {q for q in slots for p, _ in pins if q == p or slots[q] == slots[p] != set()}
+    try:
+        refuse_renumbering(experiment, reached)
+    except ValueError as exc:
+        raise StudyRunError(f"--pin: {exc}") from exc
     for parameter, label in pins:
         if parameter not in on_slots:
             _set_axis_parameter(experiment, parameter, value(parameter, label))
@@ -1308,7 +1314,7 @@ def import_code_modules(names: Iterable[str]) -> None:
             )
 
 
-def import_figure_code_modules(study) -> None:
+def _import_figure_code_modules(study) -> None:
     """Import a study's figure ``code_modules`` (:func:`import_code_modules`) so their registered transforms/panels are available before its experiments run.
 
     A figure ``Layer.transform`` and a builder/parameter ``used:`` transform name the same ``bsplot.register_transform`` registry, but the latter is resolved during the experiment run, before any figure renders. Importing the declared modules up front (the study loader has already put ``code/`` on the path) fires their ``register_*`` decorators once, study-wide.
@@ -1491,7 +1497,7 @@ def run_named_analyses(
     """
     from tvbo.data.analysis_io import analysis_closure, analysis_name, container_path, is_persisted
 
-    import_figure_code_modules(study)
+    _import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, spec_base(spec))
     analyses = before + after
     names = [s.strip() for s in str(wanted).split(",") if s.strip()]
@@ -1777,7 +1783,7 @@ def run_study(
     options = options or RunOptions()
     base = Path(base).resolve() if base is not None else spec_base(spec)
     root = results_root(spec, out_dir, base=base, sample=options.sample)
-    import_figure_code_modules(study)
+    _import_figure_code_modules(study)
     before, after = _study_analysis_stages(study, base)
     whole = experiment is None and options.shard is None and analyses
     if whole and as_list(getattr(study, "targets", None)):
