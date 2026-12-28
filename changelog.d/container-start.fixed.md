@@ -1,0 +1,2 @@
+- **The container starts without an error on a machine that has no NVIDIA card.** Every command began with the traceback of a version check in JAX's CUDA plugin. An experiment that asks for a GPU still stops there.
+- **A figure that asks for CMU, the typeface of LaTeX, is lettered in it in the container.** The image had no font but DejaVu.

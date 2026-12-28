@@ -125,6 +125,16 @@ docker run -p 8888:8888 -e MODE=jupyter tvbo:latest
 
 Access Jupyter Lab at `http://localhost:8888`
 
+### Run a study
+
+An explicit command runs in the container as it does in an installation. The current directory is mounted, so the results appear beside the study file:
+
+```bash
+docker run --rm -v "$PWD:/study" -w /study ghcr.io/virtual-twin/tvbo:latest tvbo run study.yaml
+```
+
+The study can also be a web address. The file is then saved in the current directory first. A study file can bring code of its own, so run only files you trust.
+
 ### Build from Dockerfile
 
 Build the Docker image locally:
