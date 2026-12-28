@@ -43,7 +43,7 @@ parameters:
     description: Average number of synapses between three neuronal populations of
       the model
     grounding:
-    - GO:0051124
+    - GO:0007416
     - GO:0150092
   a_1:
     name: a_1
