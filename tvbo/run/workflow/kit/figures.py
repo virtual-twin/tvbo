@@ -162,14 +162,10 @@ def _kit_out(exp_plans, results_dir: str | None) -> str | None:
 
 
 def figure_records(study_file) -> dict[str, dict]:
-    """Each figure of the study at *study_file* as its author declared it, includes resolved, with the study's ``theme`` when the figure states none of its own: the record a kit freezes under :data:`FIGURE_SPECS`."""
+    """Each figure of the study at *study_file* by its name, as a study of that one figure: its declaration with includes resolved, and the ``theme`` of the study that prints it. The record a kit freezes under :data:`FIGURE_SPECS`, so a kit lays the figure's own look over the study's as a render of the study itself does (:func:`~tvbo.adapters.bsplot.theme_spec`)."""
     data = yaml_loader.load_as_dict(str(study_file))
-    theme = data.get("theme")
-    return {
-        f["name"]: f | ({"theme": theme} if theme and "theme" not in f else {})
-        for f in as_list(data.get("figures"))
-        if isinstance(f, dict) and f.get("name")
-    }
+    look = {"theme": data["theme"]} if data.get("theme") else {}
+    return {f["name"]: {**look, "figures": [f]} for f in as_list(data.get("figures")) if isinstance(f, dict) and f.get("name")}
 
 
 def _plot_script(name: str, frozen: bool, kit_out: str | None) -> str | None:

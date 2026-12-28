@@ -6,7 +6,6 @@
 A single entry point ``plot_dynamics`` (also exposed as ``Dynamics.plot``) that selects between several ``kind`` of representations: time series, 1D/2D/3D phase portraits, and 2D vector fields. Dimensions can be state-variable names, derived-variable names, or arbitrary sympy-parseable expressions over them. Labels are rendered as LaTeX via ``sympy.latex``. Styling and colormaps come from ``bsplot``.
 """
 
-import bsplot
 import matplotlib.pyplot as plt
 import numpy as np
 import sympy as sp
@@ -143,6 +142,8 @@ def _trial_colors(n_trials, cmap):
 
 
 def _kind_timeseries(dynamics, resolved, trials, time, ax, cmap, alpha, lw):
+    from bsplot.timeseries import plot_ts
+
     n_dims = len(resolved)
     if ax is None:
         fig, axes = plt.subplots(n_dims, 1, sharex=True, squeeze=False, figsize=(6, 1.8 * n_dims))
@@ -155,7 +156,7 @@ def _kind_timeseries(dynamics, resolved, trials, time, ax, cmap, alpha, lw):
     for d_idx, (label, expr) in enumerate(resolved):
         evaluator = rhs_evaluator(expr, dynamics)
         for t_idx, traj in enumerate(trials):
-            bsplot.timeseries.plot_ts(
+            plot_ts(
                 axes[d_idx],
                 time,
                 evaluator(traj, time),

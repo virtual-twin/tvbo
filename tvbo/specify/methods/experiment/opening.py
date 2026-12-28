@@ -8,7 +8,7 @@ import numpy as np
 
 from tvbo.specify.elaboration.connections import NoDelays, network_couplings
 from tvbo.specify.elaboration.trials import drawing_from, realised_per_trial
-from tvbo.specify.elaboration.values import initial_value, stated_seed
+from tvbo.specify.elaboration.values import stated_seed
 from tvbo.specify.pytree import Bunch, traverse_metadata
 from tvbo.specify.records import keyed_items
 from tvbo.specify.units import time_unit_of
@@ -213,12 +213,9 @@ class Opening:
 
         n_modes = getattr(self.dynamics, "number_of_modes", 1) or 1
         n_nodes = self.network.number_of_nodes
-        variables = self.dynamics.state_variables.values()
-        if any(getattr(sv, "distribution", None) for sv in variables):
-            state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self))
-        else:
-            state = np.vstack([np.repeat(initial_value(sv), n_nodes).astype(float) for sv in variables])
-        state = node_initial_states(self.network, self.dynamics, state)
+        n_variables = len(self.dynamics.state_variables)
+        state = self.dynamics.get_initial_values(N=n_nodes, seed=run_seed(self)).reshape(n_variables, -1)
+        state = node_initial_states(self.network, self.dynamics, np.broadcast_to(state, (n_variables, n_nodes)))
         return np.repeat(state[:, :, None], repeats=n_modes, axis=2)
 
     def collect_initial_conditions(self):

@@ -103,7 +103,7 @@ def executable(experiment, backend: str, code=None, **options):
         )
     program = python.load(experiment.render(backend) if code is None else code)
     if backend == "tvb":
-        simulator = program.define_simulation(inputs.INPUTS["connectivity"](experiment), **options)
+        simulator = program.define_simulation(**inputs.handed(program.define_simulation, experiment, **options), **options)
         simulator.configure()
         return simulator
     if backend == "jax":
