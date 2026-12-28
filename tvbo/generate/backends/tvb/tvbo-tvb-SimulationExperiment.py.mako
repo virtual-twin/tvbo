@@ -25,6 +25,7 @@ _tvb_coupling = context['coupling']
 _float64 = str(getattr(experiment.execution, 'precision', None) or 'float64') == 'float64'
 _simulator = 'Float64Simulator' if _float64 else 'Simulator'
 _clocked = bool(time_dependent_equations(experiment.dynamics))
+_stochastic = bool(experiment.integration.noise or np.any(np.asarray(experiment.noise_sigma_array) > 0))
 
 _n_reg = getattr(experiment.network, 'number_of_nodes', None) or experiment.network.number_of_regions
 _undelayed = not _connections_delayed(experiment.network) and has_tract(experiment.network.lengths_matrix)
@@ -127,7 +128,7 @@ def define_simulation(connectivity, simulation_length=${settle['total_duration']
         connectivity=connectivity,
         coupling=${'%s(**coupling_kwargs)' % _tvb_coupling.name if _tvb_coupling else 'Linear(**coupling_kwargs)'},
         conduction_speed=${experiment.network.conduction_speed.value},
-        integrator=${experiment.integration.method + ('Stochastic' if (experiment.integration.noise or np.any(np.asarray(context['experiment'].noise_sigma_array)>0)) else '')}(${'noise=noise,' if (experiment.integration.noise or np.any(np.asarray(context['experiment'].noise_sigma_array)>0)) else ''}**integration_kwargs),
+        integrator=${experiment.integration.method}${'Stochastic(noise=declared_noise(), ' if _stochastic else '('}**integration_kwargs),
         monitors=monitors,
         simulation_length=simulation_length,
         initial_conditions=initial_conditions,

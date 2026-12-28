@@ -3,7 +3,8 @@
 
     An authored `pycode` is the escape hatch for an expression TVBO cannot print, so it is
     consulted BEFORE parsing — parsing first would raise on exactly the equations it exists
-    for. TVB binds the stimulus argument as `var`, whatever the metadata calls time.
+    for. TVB binds the stimulus argument as `var`, whatever the metadata calls time, and indexes
+    the value by time, so an expression without the time is spread over it.
 </%doc>
 <%
 if 'experiment' in context.keys():
@@ -22,6 +23,8 @@ default_expression = stimulus.equation.pycode
 if not default_expression:
     expression, _ = stimulus.get_expression()
     default_expression = get_printer("tvb").doprint(expression.subs(Symbol("t"), Symbol("var")))
+    if Symbol("t") not in expression.free_symbols:
+        default_expression = f"{default_expression} + 0*var"
 %>
 ################################################################################
 from tvb.datatypes.equations import Equation, TemporalApplicableEquation

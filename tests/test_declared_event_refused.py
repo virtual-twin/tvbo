@@ -68,6 +68,24 @@ def test_the_stimulation_slot_is_refused_outside_tvb():
     refuses(lambda: _driven(stimulation={"equation": {"rhs": "1.0"}}), "python", "Stimulation", "`stimulation`")
 
 
+@pytest.mark.backend_tvb
+@pytest.mark.parametrize("signal", ["amp", "amp * sin(3 * t)"])
+def test_tvb_adds_a_declared_stimulation_to_the_state_at_its_regions(signal):
+    """TVB holds its own stimulus over each step, which under Euler is the same signal written into the equation."""
+    pytest.importorskip("tvb.simulator")
+
+    def states(rhs, **top):
+        spec = copy.deepcopy(ONE_VARIABLE) | top
+        spec["dynamics"]["state_variables"]["x"]["equation"]["rhs"] = rhs
+        return SimulationExperiment(**spec).run("tvb").integration.data.squeeze("variable")
+
+    drive = {"equation": {"rhs": signal}, "parameters": {"amp": {"value": 1.0}}, "regions": [1]}
+    driven, written = states("-a * x", stimulation=drive), states(f"-a * x + {signal.replace('amp', '1.0')}")
+    np.testing.assert_allclose(driven.isel(node=1), written.isel(node=1), rtol=1e-6)
+    assert np.abs(written.isel(node=1)).max() > 0.05
+    assert not driven.isel(node=0).any()
+
+
 @pytest.mark.parametrize("backend", ["tvboptim", "python", "jax", "tvb", "pyrates"])
 def test_a_constant_stimulus_raises_the_state(backend):
     """The control: ``dx/dt = drive`` with a constant drive of 1 rises, where the unstimulated model stays at 0."""
