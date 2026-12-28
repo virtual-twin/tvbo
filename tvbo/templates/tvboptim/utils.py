@@ -1269,6 +1269,12 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
     interp_kw = (
         "history_interpolation='linear', " if (has_delay and bool(getattr(coupling, "interpolate_delays", False))) else ""
     )
+    buffer_strategy = getattr(coupling, "buffer_strategy", None)
+    buffer_strategy = None if buffer_strategy is None else str(getattr(buffer_strategy, "value", buffer_strategy))
+    if buffer_strategy and not has_delay:
+        raise ValueError(
+            f"coupling {getattr(coupling, 'name', coupling_key)!r} declares buffer_strategy: {buffer_strategy} and is not delayed, so it keeps no history to store; drop buffer_strategy or declare `delayed: true`."
+        )
 
     # Target-state aliases (theta_i) referenced in post_expression.
     post_aliases_i = []
@@ -1334,6 +1340,7 @@ def resolve_coupling_spec(coupling, coupling_key, model, coupling_inputs_info, f
         "class_name": class_name,
         "base_class": base_class,
         "interp_kw": interp_kw,
+        "buffer_strategy": buffer_strategy,
         "post_aliases_i": post_aliases_i,
         "post_is_list": post_is_list,
         "state_aliases_j": state_aliases_j,

@@ -73,6 +73,7 @@ ${compact.render_compact_delayed_coupling()}
     class_name = spec['class_name']
     base_class = spec['base_class']
     _interp_kw = spec['interp_kw']
+    _buffer_strategy = spec['buffer_strategy']
     _post_aliases_i = spec['post_aliases_i']
     post_is_list = spec['post_is_list']
     _state_aliases_j = spec['state_aliases_j']
@@ -106,6 +107,9 @@ class ${class_name}(${base_class}):
     )
 
     def __init__(self, **kwargs):
+        % if _buffer_strategy:
+        kwargs.setdefault("buffer_strategy", ${repr(_buffer_strategy)})
+        % endif
         % if vectorized:
 ## tvboptim keeps incoming (source) and local (target) states distinct and post() reads only local, so a target-local alias must register both.
         super().__init__(${_interp_kw}incoming_states=${vec_states}${''.join([', local_states=' + str(vec_states)] if _post_aliases_i else [])}, **kwargs)

@@ -1,0 +1,1 @@
+- **`Coupling.buffer_strategy` declares how a delayed coupling stores its history.** `roll` shifts the whole history every step, `circular` overwrites the oldest state at a moving index; the two compute the same run at different cost, so the slot is for runs that measure cost. The tvboptim backend builds the coupling with it, and a coupling that is not delayed refuses it.

@@ -310,6 +310,17 @@ enums:
                 description: >-
                     Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.
                     
+    BufferStrategy:
+        description: >-
+            How a delayed coupling stores the history it reads its delayed states from. The two values integrate the same system to the same numbers and differ in cost only.
+        permissible_values:
+            roll:
+                description: >-
+                    The whole history is shifted by one step at every integration step, so the cost of a step grows with the number of steps the longest delay spans: with the step size falling at fixed delays, a run slows down.
+            circular:
+                description: >-
+                    The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.
+
     WorkflowDistributeBy:
         description: >-
             Default tier a sweep axis is placed on when it is not named explicitly in a DistributionConfig. Vectorized axes are packed into one batched backend call; workflow axes are fanned out into independent scheduler tasks.
@@ -4622,6 +4633,10 @@ classes:
                 range: boolean
                 ifabsent: "true"
                 description: "Whether coupling includes transmission delays"
+            buffer_strategy:
+                range: BufferStrategy
+                description: >-
+                    For delayed coupling: how the history buffer is stored (BufferStrategy). It changes what a step costs and no number the run computes, so it is declared where the cost is what a run measures. Left out, a backend stores the history its own way. The tvboptim backend builds the coupling with it; the other backends keep their own history and compute the same run.
             interpolate_delays:
                 range: boolean
                 ifabsent: "false"

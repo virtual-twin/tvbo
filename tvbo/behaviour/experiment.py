@@ -1095,9 +1095,10 @@ class SimulationExperimentBehaviour(Copyable, YamlDocument):
             if delays is None or np.allclose(np.nan_to_num(delays, nan=0.0), 0):
                 if getattr(self, "integration", None) is not None:
                     self.integration.delayed = False
-                # A network with no delays has none for any of its couplings.
+                # A network with no delays has none for any of its couplings, and so no history for a declared buffer_strategy to store.
                 for coup in network_couplings(self.network).values():
                     coup.delayed = False
+                    coup.buffer_strategy = None
         except Exception as e:
             if must_read:
                 raise
