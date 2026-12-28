@@ -103,6 +103,8 @@ def test_a_difference_is_labelled_by_the_later_sample_as_xarray_labels_it(bold, 
         ("median(slice_from(bold, 0, n), 1)", ["time"], lambda b: b.isel(time=slice(5, None)).median("node")),
         ("median(slice_from(bold, 0, n), time)", ["node"], lambda b: b.isel(time=slice(5, None)).median("time")),
         ("diff(bold, 1, node)", None, lambda b: b.diff("node")),
+        ("sum_axis(expm1(bold), 0)", None, lambda b: np.expm1(b).sum("time")),
+        ("sum_axis(where(isnan(bold), 0, bold), 0)", None, lambda b: b.fillna(0).sum("time")),
     ],
 )
 def test_a_reduction_drops_its_axis_and_an_axis_may_be_named(bold, rhs, dims, reference):
