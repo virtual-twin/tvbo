@@ -7,8 +7,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
 
@@ -187,10 +188,10 @@ def test_it_runs_as_a_study_analysis_and_stores_the_field_with_its_coordinates(t
             "dim": "node",
         },
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
 
     want = _field(values, positions)
-    with xr.open_dataset(analysis_io.container_path("maps_on_lattice", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("maps_on_lattice", tmp_path), engine="h5netcdf") as stored:
         assert set(stored.data_vars) == {"observation__field"}
         assert stored["observation__field"].dims == ("trial", "y", "x")
         np.testing.assert_array_equal(stored["observation__field"].values, want.values)

@@ -37,7 +37,7 @@ def _spec(settle):
 @SETTLES
 def test_the_rendered_run_binds_every_name_it_reads(settle):
     """The module, ``run_simulation``'s report of its opening included, reads no name it leaves unbound."""
-    code = SimulationExperiment(**_spec(settle)).render_code(format="tvboptim")
+    code = SimulationExperiment(**_spec(settle)).render(format="tvboptim")
     assert "F821" not in _lint(code, _ruff())
 
 

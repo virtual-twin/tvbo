@@ -1,4 +1,4 @@
-"""tvbo's network API lists the curated networks whose ids, their file stems, spell the atlas and the tractogram asked for exactly, and ``Network.from_platform`` and ``Network.list_platform_networks`` read that listing.
+"""tvbo's network API lists the curated networks whose ids, their file stems, spell the atlas and the tractogram asked for exactly, and ``Network.from_platform`` and ``Network.list_platform`` read that listing.
 
 The API is mounted in process with FastAPI's test client and ``requests.get`` is answered by it, so no test calls the network.
 """
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from tvbo import Network
 from tvbo.api.network_api import router
-from tvbo.data.registry import stem_entities
+from tvbo.explore.database import stem_entities
 
 BASE_URL = "http://testserver"
 API = "/api/v1/networks"
@@ -66,13 +66,13 @@ def test_from_platform_hands_out_the_one_network_of_the_atlas_and_the_tractogram
 
 
 def test_a_kept_older_spelling_is_matched_as_written_on_both_platform_doors(client, tmp_path):
-    """``hcpmmp1`` is the atlas entity of no network's stem, so ``from_db(atlas=…)`` finds none, ``from_platform`` refuses it naming the spelling the platform lists that matches it in any case, and ``list_platform_networks`` lists nothing for it."""
+    """``hcpmmp1`` is the atlas entity of no network's stem, so ``from_db(atlas=…)`` finds none, ``from_platform`` refuses it naming the spelling the platform lists that matches it in any case, and ``list_platform`` lists nothing for it."""
     with pytest.raises(FileNotFoundError, match="No network matching"):
         Network.from_db(atlas="hcpmmp1")
     with pytest.raises(ValueError) as from_platform:
         Network.from_platform(atlas="hcpmmp1", base_url=BASE_URL, cache_dir=tmp_path)
     assert str(from_platform.value) == "No network found for atlas=hcpmmp1, tractogram=dTOR; did you mean atlas=HCPMMP1?"
-    assert Network.list_platform_networks(base_url=BASE_URL, atlas="hcpmmp1") == []
+    assert Network.list_platform(base_url=BASE_URL, atlas="hcpmmp1") == []
 
 
 @pytest.mark.parametrize(
@@ -93,5 +93,5 @@ def test_a_query_nothing_answers_is_refused_naming_the_spellings_that_match_in_a
 
 @pytest.mark.parametrize("query", [{"atlas": "HCPMMP1", "tractogram": "dtor"}, {"atlas": "NoSuchAtlas"}])
 def test_a_listing_nothing_answers_is_empty(client, query):
-    """``list_platform_networks`` lists nothing for a query the platform lists no network for, as ``Network.list_db`` lists nothing for entities no network carries."""
-    assert Network.list_platform_networks(base_url=BASE_URL, **query) == []
+    """``list_platform`` lists nothing for a query the platform lists no network for, as ``Network.list_db`` lists nothing for entities no network carries."""
+    assert Network.list_platform(base_url=BASE_URL, **query) == []

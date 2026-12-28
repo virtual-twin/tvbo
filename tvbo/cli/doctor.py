@@ -13,7 +13,7 @@ def doctor(
 
     A recorded keyword the callee no longer declares counts as missing even when the callee takes `**kwargs`: the call still runs, but the keyword is no longer the parameter it was recorded as. A name the installed version documents as deprecated is reported, with its replacement; it fails the check only under `--strict`, since the generated code still runs. A package that is not installed, or is a Julia package, is reported as unchecked.
     """
-    from tvbo.codegen.inventory import ABSORBED, CALL, MISSING, UNCHECKED, EmittedSymbol, resolve, software_entries
+    from tvbo.generate.inventory import ABSORBED, CALL, MISSING, UNCHECKED, EmittedSymbol, resolve, software_entries
 
     failed = False
     for _, record in software_entries():

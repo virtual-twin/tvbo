@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.codegen import render_expression
-from tvbo.codegen.dims import broadcast_by_name
-from tvbo.parse.expression import parse_eq
-from tvbo.templates.tvboptim.utils import observation_dims
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.elaboration.axis_pairing import broadcast_by_name
+from tvbo.specify.equations.expression import parse_eq
 
 GAMMA = 2.0
 I_VALUE = 2.0
@@ -161,7 +161,7 @@ def followed():
 @pytest.fixture(scope="module")
 def code():
     """The tvboptim code :data:`SPEC` renders, without whitespace."""
-    return "".join(_experiment().render_code("tvboptim").split())
+    return "".join(_experiment().render("tvboptim").split())
 
 
 def _cauchy(freqs, f0):
@@ -220,7 +220,7 @@ def _with(functions="", observations=""):
 )
 def test_a_copy_whose_name_another_function_goes_by_is_refused_by_name(functions, observations, name):
     with pytest.raises(ValueError, match=f"named {name!r}"):
-        _experiment(_with(functions, observations)).render_code("tvboptim")
+        _experiment(_with(functions, observations)).render("tvboptim")
 
 
 def test_a_function_is_laid_at_each_call_on_the_axes_of_that_call_only(code):
@@ -286,8 +286,9 @@ def test_an_observation_declared_on_one_axis_name_twice_is_refused_where_its_ope
 
 def test_a_windowed_stage_has_a_reduction_kind_so_it_is_never_laid():
     """`_windowed_corr` hands a windowed stage the whole arrays, and every stage the windowed reducer replaces has a reduction kind that fixes its axes (`step_kind`), so no laid equation is recorded for it and it computes as declared."""
-    from tvbo.codegen.streaming_reducers import _REGISTRY, by_identity, is_windowed_reducer
-    from tvbo.templates.tvboptim.utils import _PIPELINE_STEP_KINDS
+    from tvbo.generate.backends.tvboptim.streaming_reducers import _REGISTRY, is_windowed_reducer
+    from tvbo.specify.elaboration.observation_axes import _PIPELINE_STEP_KINDS
+    from tvbo.specify.elaboration.pipeline import by_identity
 
     windowed = [identity for identity in _REGISTRY["tvboptim"] if is_windowed_reducer(identity)]
     assert windowed and all(by_identity(_PIPELINE_STEP_KINDS, identity) for identity in windowed)
@@ -330,7 +331,7 @@ def test_an_equation_with_an_operand_of_unknown_axes_beside_a_known_one_is_left_
     )
     experiment = _experiment(spec)
     assert "columns" not in observation_dims(experiment)
-    code = "".join(experiment.render_code("tvboptim").split())
+    code = "".join(experiment.render("tvboptim").split())
     assert "obs.columns=freqs-jnp.outer(level,1)" in code
 
 

@@ -67,7 +67,7 @@ def experiment():
 
 
 def test_the_rule_addresses_the_coupling_input(experiment):
-    code = "".join(experiment.render_code("tvboptim").split())
+    code = "".join(experiment.render("tvboptim").split())
     assert "state.coupling.c.G" in code
     assert "coupling.LinCoupling.G" not in code
 

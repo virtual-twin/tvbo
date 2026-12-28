@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.ontology.owl import get_info, onto, resolve_class
+from tvbo.explore.ontology.loading import onto
+from tvbo.explore.ontology.owl import get_info, resolve_class
 
 
 def _first(predicate):

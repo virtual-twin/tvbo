@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, DataRef
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
 
 N_PARAMS = np.array([10.0, 100.0, 1000.0, 10000.0])
 SECONDS = 0.002 * N_PARAMS**1.5
@@ -25,7 +27,7 @@ def results(tmp_path):
     )
     ratio = xr.DataArray([2.0, 3.0], dims=["model"], coords={"model": ["a", "b"], "n_state_vars": ("model", [2, 6])})
     xr.Dataset({"observation__seconds": seconds, "observation__ratio": ratio}).to_netcdf(
-        analysis_io.container_path("timing", tmp_path), engine="h5netcdf"
+        container_path("timing", tmp_path), engine="h5netcdf"
     )
     return tmp_path
 
@@ -65,15 +67,15 @@ def test_a_log_log_slope_takes_its_abscissae_from_the_coordinate_of_its_ordinate
             "y": {"used": {"analysis": "timing", "output": "seconds", "sel": {"mode": "forward"}}},
         },
     )
-    path = analysis_io.run_analysis(analysis, results)
+    path = run_analysis(analysis, results)
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         assert float(next(iter(ds.data_vars.values()))) == pytest.approx(1.5, rel=1e-12)
 
 
 def test_a_coordinate_on_a_figure_binding_is_refused_by_name(tmp_path):
     """A figure draws the values its binding reads, so a coordinate to hand over in their place would be ignored; it is refused before anything is opened."""
-    import tvbo.datamodel.pydantic as P
-    from tvbo.adapters import bsplot
+    import tvbo.specify.datamodel.pydantic as P
+    from tvbo.report.figures.script import render_code
 
     layer = P.Layer(
         used=P.DataRef(analysis="timing", output="seconds", coordinate="n_params"),
@@ -83,4 +85,4 @@ def test_a_coordinate_on_a_figure_binding_is_refused_by_name(tmp_path):
         name="t", layout="a", panel_numbers=False, panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])}
     )
     with pytest.raises(ValueError, match=r"`coordinate: n_params` on the reference to analysis 'timing', output 'seconds'"):
-        bsplot.render_code(figure, str(tmp_path))
+        render_code(figure, str(tmp_path))

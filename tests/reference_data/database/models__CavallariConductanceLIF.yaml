@@ -178,25 +178,21 @@ coupling_inputs:
     name: S_AMPA_rec
     description: Spike train from presynaptic pyramidal cells, sum of Dirac deltas
       at the spike times plus tau_l (per ms).
-    dimension: 1
     local: false
   S_AMPA_tha:
     name: S_AMPA_tha
     description: Spike train from the thalamic external Poisson input, sum of Dirac
       deltas (per ms).
-    dimension: 1
     local: false
   S_AMPA_cort:
     name: S_AMPA_cort
     description: Spike train from the cortico-cortical external Poisson input, sum
       of Dirac deltas (per ms).
-    dimension: 1
     local: false
   S_GABA:
     name: S_GABA
     description: Spike train from presynaptic interneurons, sum of Dirac deltas at
       the spike times plus tau_l (per ms).
-    dimension: 1
     local: false
 state_variables:
   v:

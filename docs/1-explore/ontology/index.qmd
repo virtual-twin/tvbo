@@ -40,7 +40,7 @@ A collection is the database folder a record is filed in: `models`, `coupling_fu
 | [`tvb-o-axioms.ttl`](https://w3id.org/tvbo/tvb-o-axioms.ttl) | Turtle | Hand-authored axiom layer (technical, biological, dynamical) |
 | [`tvb-o.shacl.ttl`](https://w3id.org/tvbo/tvb-o.shacl.ttl) | Turtle (SHACL) | Validation shapes generated from the LinkML schema |
 
-Each [GitHub release](https://github.com/virtual-twin/tvbo/releases) carries its `tvbo.owl`, the structural T-box `tvb-o-struct.owl`, `tvb-o.shacl.ttl` and their checksums, and the [`tvbo` Python package](../../installation.html) ships `tvbo.owl` under `tvbo/data/ontology/`.
+Each [GitHub release](https://github.com/virtual-twin/tvbo/releases) carries its `tvbo.owl`, the structural T-box `tvb-o-struct.owl`, `tvb-o.shacl.ttl` and their checksums, and the [`tvbo` Python package](../../installation.html) ships `tvbo.owl` under `tvbo/explore/ontology/data/`.
 
 ## How the specification is built
 

@@ -20,10 +20,7 @@ class Hopfield(AbstractDynamics):
         taux=1.0,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob0": 1,
-        "c_glob1": 1,
-    }
+    COUPLING_INPUTS = {"c_x": 1, "c_theta": 1}
 
     def dynamics(
         self,
@@ -39,22 +36,17 @@ class Hopfield(AbstractDynamics):
 
         theta = state[0]
         x = state[1]
-
-        c_glob0 = (
-            jnp.atleast_1d(coupling.c_glob0)[0] if hasattr(coupling, "c_glob0") else 0.0
-        )
-        c_glob1 = (
-            jnp.atleast_1d(coupling.c_glob1)[0] if hasattr(coupling, "c_glob1") else 0.0
+        c_x = jnp.atleast_1d(coupling.c_x)[0] if hasattr(coupling, "c_x") else 0.0
+        c_theta = (
+            jnp.atleast_1d(coupling.c_theta)[0] if hasattr(coupling, "c_theta") else 0.0
         )
 
         dtheta_dt = jnp.where(
-            jnp.greater(dynamic, 0), (c_glob1 - theta) / tauT, (c_glob0 - x) / taux
+            jnp.greater(dynamic, 0), (c_theta - theta) / tauT, (c_x - x) / taux
         )
-        dx_dt = (c_glob0 - x) / taux
+        dx_dt = (c_x - x) / taux
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dtheta_dt).shape
 
         derivatives = jnp.stack(

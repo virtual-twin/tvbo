@@ -39,4 +39,4 @@ arguments:
     description: The second coordinate of the reference points.
 callable:
   name: curve_distance
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

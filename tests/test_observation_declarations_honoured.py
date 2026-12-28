@@ -41,7 +41,7 @@ def test_a_stage_after_an_equation_is_refused():
         {"name": "pick", "callable": {"name": "take", "module": "numpy"}, "arguments": [{"name": "indices", "value": [0]}]}
     )
     with pytest.raises(ValueError, match="must be the pipeline's only stage"):
-        SimulationExperiment(**spec).render_code("tvboptim")
+        SimulationExperiment(**spec).render("tvboptim")
 
 
 def test_an_unrecorded_observation_leaves_no_base_run_copy(tmp_path):

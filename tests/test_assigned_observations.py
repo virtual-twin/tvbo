@@ -11,8 +11,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tvbo import SimulationExperiment, templates
-from tvbo.datamodel import Observation
+from tvbo import SimulationExperiment
+from tvbo.common import templates
+from tvbo.specify.datamodel import Observation
 
 from .test_subsample_phase import _stamps_and_y
 from .test_tvb_observation_declared_key import OBSERVED, _assert_subsampled, _spec
@@ -31,9 +32,6 @@ BACKENDS = [
     pytest.param("tvb", marks=pytest.mark.backend_tvb),
     pytest.param("tvboptim", marks=pytest.mark.backend_tvboptim),
 ]
-
-TVB_TEMPLATES = ["tvbo-tvb-observation.py.mako", "tvbo-tvb-monitor.py.mako"]
-"""The two tvb templates that turn an experiment's observations into monitors."""
 
 
 def _built(name):
@@ -79,9 +77,8 @@ def test_the_observation_is_run_as_a_constructed_one(case, backend):
 
 
 @pytest.mark.backend_tvb
-@pytest.mark.parametrize("template", TVB_TEMPLATES)
-def test_the_tvb_render_refuses_a_collection_of_no_keyed_shape(template):
+def test_the_tvb_render_refuses_a_collection_of_no_keyed_shape():
     """A set of observation names is no keyed collection, and the render raises on it rather than emitting no monitor."""
     experiment = SimpleNamespace(observations=frozenset({"observed"}))
     with pytest.raises(TypeError, match=r"^cannot read observations names from frozenset$"):
-        templates.lookup.get_template(template).render(experiment=experiment)
+        templates.lookup.get_template("tvbo-tvb-observation.py.mako").render(experiment=experiment)

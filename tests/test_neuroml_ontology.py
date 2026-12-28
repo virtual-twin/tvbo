@@ -3,7 +3,7 @@
 Covers the two artifacts emitted by ``scripts/ontology/gen_neuroml.py``:
 
 - ``ontology/tvb-o-neuroml.ttl`` — the semantic module (classes, ``subClassOf`` from ``extends``, ``skos:exactMatch`` cross-reference to NeuroML).
-- ``tvbo/data/ontology/neuroml_contracts.json`` — the accumulated contract index the adapter loads to ground its base-type emission.
+- ``tvbo/explore/ontology/data/neuroml_contracts.json`` — the accumulated contract index the adapter loads to ground its base-type emission.
 
 These assert the committed artifacts have the structure the adapter and the ontology merge depend on; a final determinism check (gated on pylems + the jar) guards against generator drift.
 """
@@ -18,11 +18,11 @@ import pytest
 from rdflib import Graph, Namespace
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS
 
-import tvbo
+from tvbo.explore.ontology import ONTO_DIR
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 TTL_PATH = REPO_ROOT / "ontology" / "tvb-o-neuroml.ttl"
-CONTRACTS_PATH = pathlib.Path(tvbo.__file__).resolve().parent / "data" / "ontology" / "neuroml_contracts.json"
+CONTRACTS_PATH = ONTO_DIR / "neuroml_contracts.json"
 SCRIPTS = REPO_ROOT / "scripts" / "ontology"
 
 sys.path.insert(0, str(SCRIPTS))

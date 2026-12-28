@@ -12,7 +12,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from mako.template import Template
+
+from tvbo.common.templates import lookup
 
 jax.config.update("jax_enable_x64", True)
 
@@ -33,9 +34,9 @@ CARRY_CALL = "state = _carry_delay_history("
 def _template_namespace() -> dict:
     """``_carry_delay_history``, ``_refill_history`` and their registry, and the CompactDelayedCoupling, each rendered from its template def as the experiment template emits it."""
     namespace = {"jax": jax, "jnp": jnp, "eqx": eqx, "Bunch": Bunch, "DelayedCoupling": DelayedCoupling}
-    carry = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-delay-carry.py.mako")
+    carry = lookup.get_template("tvbo-tvboptim-delay-carry.py.mako")
     exec(compile(carry.get_def("render_delay_history_carry").render(), "<delay_history_carry>", "exec"), namespace)
-    compact = Template(filename="tvbo/templates/tvboptim/tvbo-tvboptim-compact-coupling.py.mako")
+    compact = lookup.get_template("tvbo-tvboptim-compact-coupling.py.mako")
     exec(compile(compact.get_def("render_compact_delayed_coupling").render(), "<compact_coupling>", "exec"), namespace)
     return namespace
 
@@ -189,12 +190,12 @@ def _delayed_fic_eib_run(tmp_path, carry):
     from tvbo import SimulationExperiment, database_path
 
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"))
-    exp.configure()
+    exp = exp.elaborate()
     exp.network.coupling["EIBLinearCoupling"].delayed = True
     exp.integration.duration = 7200.0
     for name in ("fic", "fic_eib"):
         exp.algorithms[name].n_iterations = 3
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert code.count(CARRY_CALL) == 3  # fic tuning, fic_eib warm-up, fic_eib tuning
     if not carry:
         code = re.sub(r"\n +state = _carry_delay_history\([^)]*\)", "", code)

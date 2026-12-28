@@ -8,10 +8,11 @@ LABEL maintainer="Leon Martin <leon.martin@bih-charite.de>"
 # Bring in uv (single static binary, no Python bootstrap needed).
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
-# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots)
+# System deps: compilers (f2py/PyRates Fortran), cairo (bsplot SVG), curl/wget (Quarto install), default-jre-headless (jNeuroML LEMS runner), graphviz (the `dot` layout of the dependency-tree and ontology plots), and the free fonts figures are set in, which fontconfig lists for matplotlib: fonts-liberation for Arial, fonts-texgyre for Helvetica, and fonts-cmu, the LaTeX typeface
 RUN apt-get update && apt-get install -y --no-install-recommends \
         gcc g++ gfortran make git perl libcairo2-dev curl wget \
         default-jre-headless ninja-build graphviz \
+        fontconfig fonts-liberation fonts-texgyre fonts-cmu \
     && rm -rf /var/lib/apt/lists/* \
     # NEURON PyPI wheels are built on RHEL and hardcode the GCC toolset path.
     # Create symlinks so nrnmech_makefile finds its compiler on Debian.
@@ -60,15 +61,16 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-deps -e . \
     && cd / && python3 -c "import pathlib, tvbo; home = pathlib.Path(tvbo.__file__).parent; assert home == pathlib.Path('/app/tvbo'), f'tvbo imports from {home}, not /app/tvbo'"
 
-# 4. Pre-warm Julia from the installed tvbo as a container starts it, from / with no PYTHONPATH, then check that a read-only start of the image accepts the record juliapkg left (tvbo.adapters.julia._current_record), so an image that would refuse it fails here.
+# 4. Pre-warm Julia from the installed tvbo as a container starts it, from / with no PYTHONPATH, then check that a read-only start of the image accepts the record juliapkg left (tvbo.run.runtimes.juliacall._current_record), so an image that would refuse it fails here.
 ENV JULIA_DEPOT_PATH="/opt/julia-depot"
 RUN mkdir -p /opt/julia-depot \
     && cd / && python3 -c "from juliacall import Main" \
-    && python3 -c "from tvbo.adapters.julia import _current_record; _current_record()" \
+    && python3 -c "from tvbo.run.runtimes.juliacall import _current_record; _current_record()" \
     && chmod -R a+rw /opt/julia-depot
 
 ENV AUTO_DIR=/auto-07p
 EXPOSE 8000 8888
 
-RUN cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
+RUN cp docker/sitecustomize.py "$(python3 -c 'import site; print(site.getsitepackages()[0])')" \
+    && cp docker/entrypoint.sh /entrypoint.sh && chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]

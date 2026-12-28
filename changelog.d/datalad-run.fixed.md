@@ -1,0 +1,2 @@
+- **`tvbo run --datalad` runs a study given by its web address.** The fetched file made the dataset unclean, and `datalad run` refused to start. The file is now saved first, in a commit of its own.
+- **`tvbo run --datalad` repeats a run in a directory reached through a link.** DataLad left the earlier results locked there, so the second run could not write them.

@@ -6,7 +6,7 @@ pytest.importorskip("fastapi", reason="requires the 'api' extra (pip install tvb
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tvbo.api.experiment_api import _get_experiments
+from tvbo.api.experiment_api import _experiments
 from tvbo.api.experiment_api import router as experiment_router
 
 
@@ -31,7 +31,7 @@ def _experiment_id_tvb_renders(client: TestClient) -> str:
     resp = client.get("/api/v1/experiments")
     assert resp.status_code == 200
     for experiment in resp.json():
-        stored, _ = _get_experiments()[experiment["id"]]
+        stored = _experiments()[experiment["id"]]
         try:
             stored.render(format="tvb")
         except NotImplementedError:

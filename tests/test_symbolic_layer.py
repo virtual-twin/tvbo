@@ -1,6 +1,6 @@
 """One symbolic layer between a model's metadata and everything rendered from it.
 
-`metadata → symbolic → render`. Every consumer — codegen, the report, the function inliner, `get_equations`, `symbolic` — reads equations that were parsed once, against one symbol table, and kept. Before this there were three independent builders with three hand-made scopes: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and each `render_code` and `generate_report` parsed all 27 again.
+`metadata → symbolic → render`. Every consumer — codegen, the report, the function inliner, `get_equations`, `symbolic` — reads equations that were parsed once, against one symbol table, and kept. Before this there were three independent builders with three hand-made scopes: loading `ZerlautAdaptationSecondOrder` parsed its 27 equations 264 times, and each `render` and `report` parsed all 27 again.
 
 The tests here pin the two properties that make the layer worth having and the two that make caching safe on a mutable model:
 
@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo.classes.dynamics import Dynamics
-from tvbo.data.registry import database_dir
+from tvbo.explore.database import database_dir
+from tvbo.specify.datamodel import Dynamics
 
 MODEL_ROOT = database_dir("Dynamics")
 
@@ -29,7 +29,7 @@ def model() -> Dynamics:
 @pytest.fixture
 def count_parses(monkeypatch):
     """Count calls into the parser, wherever they come from."""
-    import tvbo.parse.expression as expression
+    import tvbo.specify.equations.expression as expression
 
     calls = []
     original = expression.parse_expr
@@ -48,12 +48,12 @@ def test_rendering_reuses_the_parsed_equations(model: Dynamics, count_parses):
 
     The first render populates the layer; everything after reads it. A regression here means a consumer has gone back to parsing metadata directly.
     """
-    model.render_code(format="jax")
+    model.render(format="jax")
     count_parses.clear()
 
-    model.render_code(format="jax")
-    model.render_code(format="numpy")
-    model.generate_report()
+    model.render(format="jax")
+    model.render(format="numpy")
+    model.report()
 
     assert count_parses == [], f"{len(count_parses)} re-parses: {count_parses[:3]}"
 
@@ -79,12 +79,12 @@ def test_the_two_views_agree_on_every_equation(model: Dynamics):
 
     `get_equations` binds `y0` to a `Symbol`; `symbolic` binds it to `y0(t)` so that `Derivative(y0(t), t)` survives. If the two ever disagreed on *which* equations exist, a report and its generated code would be describing different models.
     """
-    from tvbo.utils import report
+    from tvbo.report.document.equations import equation_name
 
     flat = model.get_equations()
     ode = model.symbolic
 
-    assert [report.equation_name(eq) for eq in ode["state"]] == list(model.state_variables)
+    assert [equation_name(eq) for eq in ode["state"]] == list(model.state_variables)
     assert set(model.state_variables) <= set(flat)
     for equation in ode["state"]:
         assert equation.lhs.expr.func.__name__ in model.state_variables
@@ -122,7 +122,7 @@ def test_rearranging_a_collection_reparses_nothing_and_moves_nothing(model, coun
 
 @pytest.mark.backend_core
 def test_the_cache_never_reaches_the_serialised_record(model: Dynamics):
-    """`tvbo/database/` is the published record; a SymPy cache must not appear in it.
+    """`tvbo/explore/database/` is the published record; a SymPy cache must not appear in it.
 
     `yaml.SafeDumper` cannot represent a SymPy object, so without the `_items` filter this fails loudly — but a filter that stopped working would be caught by nothing else.
     """
@@ -142,7 +142,7 @@ def test_every_group_is_keyed_by_the_name_it_defines(name: str):
     Keyed by, not ordered by: the two groups the layer settles an order for are compared as sets, since which names they hold is this test's claim and where they sit is `test_a_group_is_ordered_so_each_equation_follows_what_it_reads`'s.
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
-    form = model._symbolic_form()
+    form = model.symbolic_system.form()
 
     assert list(form["state-equations"]) == [key for key in model.state_variables if model.state_variables[key].equation]
     assert list(form["functions"]) == list(model.functions)
@@ -158,7 +158,7 @@ def test_a_group_is_ordered_so_each_equation_follows_what_it_reads(name: str):
     JAX and NumPy emit these groups as consecutive assignments, so a name used before its own line is an unbound name in the generated module. Nothing rewrites the model to achieve it — this asserts the property the emitters actually depend on, rather than that some collection was left in a particular state.
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
-    form = model._symbolic_form()
+    form = model.symbolic_system.form()
 
     for group in ("derived-parameters", "derived-variables"):
         defined = set()
@@ -193,7 +193,7 @@ def test_a_name_the_model_never_declared_is_still_the_model_s():
         derived_variables={"BETA": {"equation": {"rhs": "beta * TIME_SCALE"}}},
         state_variables={"x": {"equation": {"rhs": "-x + BETA"}}},
     )
-    for view in (model._symbolic_form(), model._symbolic_form(evaluate=False)):
+    for view in (model.symbolic_system.form(), model.symbolic_system.form(evaluate=False)):
         rhs = view["derived-variables"]["BETA"].rhs
         assert {str(s) for s in rhs.free_symbols} == {"beta", "TIME_SCALE"}, rhs
 
@@ -253,7 +253,7 @@ def test_every_left_hand_side_is_the_symbol_the_equations_use(name: str):
     """
     model = Dynamics.from_file(str(MODEL_ROOT / f"{name}.yaml"))
     scope = model.get_symbolic_elements(time_dependent=True)
-    form = model._symbolic_form(notation="function")
+    form = model.symbolic_system.form(notation="function")
 
     for equation in form["derived-parameters"].values():
         assert equation.lhs is scope[str(equation.lhs)]
@@ -284,7 +284,7 @@ def test_a_function_formal_does_not_shadow_a_variable(name: str):
 
     model = Dynamics.from_db(name)
     scope = model.get_symbolic_elements(time_dependent=True)
-    form = model._symbolic_form(notation="function")
+    form = model.symbolic_system.form(notation="function")
 
     assert scope["x"] == form["derived-variables"]["x"].lhs, "the variable lost its own name"
     assert scope["x"].func.__name__ == "x", "the derived variable is not time-dependent"
@@ -349,8 +349,8 @@ def test_the_layer_is_on_a_dynamics_however_it_was_built():
     runtime = Dynamics(**_RECIPE)
     validated = Dynamics.model_validate(dict(_RECIPE))
 
-    for group, equations in runtime._symbolic_form().items():
-        assert {k: str(v) for k, v in validated._symbolic_form()[group].items()} == {
+    for group, equations in runtime.symbolic_system.form().items():
+        assert {k: str(v) for k, v in validated.symbolic_system.form()[group].items()} == {
             k: str(v) for k, v in equations.items()
         }, group
 
@@ -360,7 +360,7 @@ def test_an_unfilled_model_answers_rather_than_raising():
     """A model that declares nothing yet still answers, with empty collections."""
     bare = Dynamics(name="empty")
     assert sorted(bare.get_symbolic_elements()) == ["e", "t"]
-    assert all(group == {} for group in bare._symbolic_form().values())
+    assert all(group == {} for group in bare.symbolic_system.form().values())
     assert bare.symbol_map() == {} and bare.keyed_parameters == {}
 
 
@@ -378,7 +378,7 @@ def test_a_copy_gets_its_own_layer(model: Dynamics):
     clones = [copy.copy(model)]
 
     original = Dynamics.model_validate(copy.deepcopy(_RECIPE))
-    original._symbolic_form()
+    original.symbolic_system.form()
     clones.append(original.model_copy())
 
     for clone in clones:

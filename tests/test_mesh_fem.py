@@ -8,7 +8,7 @@ import pytest
 from scipy.linalg import eigh
 from scipy.sparse.linalg import eigsh
 
-from tvbo.data.mesh_fem import (
+from tvbo.specify.sources.mesh_fem import (
     boundary_vertices,
     p1_mass,
     p1_stiffness,

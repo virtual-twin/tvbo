@@ -215,10 +215,10 @@ class CavallariConductanceLIF(Model):
         g_GABA = self.g_GABA
 
         # Coupling Terms (from coupling array)
-        S_AMPA_rec = coupling[0, :]
-        S_AMPA_tha = coupling[1, :]
-        S_AMPA_cort = coupling[2, :]
-        S_GABA = coupling[3, :]
+        S_AMPA_rec = 0.0
+        S_AMPA_tha = 0.0
+        S_AMPA_cort = 0.0
+        S_GABA = 0.0
 
         # Derived Variables
         self.I_AMPA = I_AMPA = geff_AMPA * (v - E_AMPA)

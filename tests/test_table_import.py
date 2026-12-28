@@ -13,11 +13,18 @@ import xarray as xr
 import yaml
 
 import tvbo
-from tvbo import export
-from tvbo.data import analysis_io, dataref
-from tvbo.data.array_formats import import_table
-from tvbo.data.study_manifest import _analysis_fingerprint, stale_or_missing_analyses
-from tvbo.datamodel import Analysis
+from tvbo.generate import formats as export
+from tvbo.run.analysis import execute
+from tvbo.run.analysis.digests import source_digests, table_digest
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.order import schedule
+from tvbo.run.analysis.renderers import render_inprocess
+from tvbo.run.study.manifest import analysis_fingerprint, stale_or_missing_analyses
+from tvbo.specify.datamodel import Analysis
+from tvbo.specify.elaboration.analyses import analysis_name
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.result_records import sidecar_path
+from tvbo.specify.sources.table_files import import_table
 
 pytest.importorskip("openpyxl")
 
@@ -141,7 +148,7 @@ def test_a_blank_text_cell_stays_missing(workbook, tmp_path):
     assert list(label.k.values) == ["a", "b", "c"] and pd.isna(label.sel(k="a").item()) and label.sel(k="b").item() == "x"
 
     slow = {**FAST, "name": "slow", "column": "slow"}
-    path = analysis_io.run_analysis(
+    path = run_analysis(
         Analysis(name="src", table={"source": workbook.name, "variables": [slow]}),
         tmp_path / "results",
         source_dir=workbook.parent,
@@ -295,7 +302,7 @@ def _table_analysis(workbook, **table):
 
 def test_an_analysis_converts_once_and_a_downstream_reference_reads_the_container(workbook, tmp_path):
     results = tmp_path / "results"
-    path = analysis_io.run_analysis(_table_analysis(workbook), results, source_dir=workbook.parent)
+    path = run_analysis(_table_analysis(workbook), results, source_dir=workbook.parent)
 
     with xr.open_dataset(path, engine="h5netcdf") as ds:
         assert sorted(ds.data_vars) == sorted(f"observation__{v['name']}" for v in VARIABLES)
@@ -309,7 +316,7 @@ def test_an_analysis_converts_once_and_a_downstream_reference_reads_the_containe
         loss.values, _read(workbook, "landscape").pivot(index="G", columns="w", values="loss").to_numpy()
     )
 
-    record = yaml.safe_load(dataref.sidecar_path(path).read_text())
+    record = yaml.safe_load(sidecar_path(path).read_text())
     assert record["table"] == {
         "source": workbook.name,
         "digest": {"SHA-256": hashlib.sha256(workbook.read_bytes()).hexdigest()},
@@ -319,12 +326,10 @@ def test_an_analysis_converts_once_and_a_downstream_reference_reads_the_containe
 
 def test_the_file_is_hashed_once_per_conversion(workbook, tmp_path, monkeypatch):
     calls = []
-    hashed = analysis_io.table_digest
-    monkeypatch.setattr(analysis_io, "table_digest", lambda *a, **k: calls.append(a) or hashed(*a, **k))
+    hashed = table_digest
+    monkeypatch.setattr(execute, "table_digest", lambda *a, **k: calls.append(a) or hashed(*a, **k))
     sha = hashlib.sha256(workbook.read_bytes()).hexdigest()
-    analysis_io.run_analysis(
-        _table_analysis(workbook, digest={"SHA-256": sha}), tmp_path / "results", source_dir=workbook.parent
-    )
+    run_analysis(_table_analysis(workbook, digest={"SHA-256": sha}), tmp_path / "results", source_dir=workbook.parent)
     assert len(calls) == 1
 
 
@@ -346,9 +351,9 @@ def test_the_table_is_read_from_a_study_recipe(workbook):
 def test_a_file_whose_checksum_differs_from_the_declared_one_is_refused(workbook, tmp_path):
     analysis = _table_analysis(workbook, digest={"SHA-256": "0" * 64})
     with pytest.raises(ValueError, match="not the one the declaration was written for"):
-        analysis_io.run_analysis(analysis, tmp_path / "results", source_dir=workbook.parent)
+        run_analysis(analysis, tmp_path / "results", source_dir=workbook.parent)
     matching = _table_analysis(workbook, digest={"SHA-256": hashlib.sha256(workbook.read_bytes()).hexdigest()})
-    assert analysis_io.run_analysis(matching, tmp_path / "results", source_dir=workbook.parent).is_file()
+    assert run_analysis(matching, tmp_path / "results", source_dir=workbook.parent).is_file()
 
 
 @pytest.mark.parametrize(
@@ -377,19 +382,19 @@ def test_a_file_whose_checksum_differs_from_the_declared_one_is_refused(workbook
 def test_a_table_beside_another_way_of_computing_the_container_is_refused(workbook, tmp_path, beside):
     analysis = Analysis(name="source_data", table={"source": workbook.name, "variables": VARIABLES}, **beside)
     with pytest.raises(ValueError, match=f"declares `table:` beside `{next(iter(beside))}`"):
-        analysis_io.run_analysis(analysis, tmp_path / "results", source_dir=workbook.parent)
+        run_analysis(analysis, tmp_path / "results", source_dir=workbook.parent)
     assert not (tmp_path / "results").exists()
 
 
 def test_the_in_process_renderer_names_any_form_it_does_not_run():
     with pytest.raises(ValueError, match="declares only `table:`"):
-        analysis_io.render_inprocess(Analysis(name="t", table={"source": "t.csv", "variables": [FAST]}), {})
+        render_inprocess(Analysis(name="t", table={"source": "t.csv", "variables": [FAST]}), {})
 
 
 def test_any_two_invocation_forms_are_refused(tmp_path):
     analysis = Analysis(name="both", equation={"rhs": "a + 1"}, callable={"name": "sum", "module": "numpy"})
     with pytest.raises(ValueError, match="declares `equation:` beside `callable`"):
-        analysis_io.run_analysis(analysis, tmp_path / "results")
+        run_analysis(analysis, tmp_path / "results")
 
 
 def test_a_changed_file_marks_the_container_stale(workbook, tmp_path):
@@ -397,7 +402,7 @@ def test_a_changed_file_marks_the_container_stale(workbook, tmp_path):
     analysis = _table_analysis(workbook)
     study = SimpleNamespace(analyses=[analysis], datasets=None)
     spec = workbook.parent / "study.yaml"
-    analysis_io.run_analysis(analysis, results, source_dir=workbook.parent)
+    run_analysis(analysis, results, source_dir=workbook.parent)
     assert stale_or_missing_analyses(study, results, spec) == []
 
     with pd.ExcelWriter(workbook) as writer:
@@ -410,8 +415,8 @@ def test_a_changed_file_marks_the_container_stale(workbook, tmp_path):
 
 def test_an_analysis_reading_no_table_digests_as_before():
     analysis = Analysis(name="plain", callable={"name": "sum", "module": "numpy"})
-    assert analysis_io.source_digests(analysis) == {}
-    assert _analysis_fingerprint(analysis, {}, analysis_io.source_digests(analysis)) == _analysis_fingerprint(analysis)
+    assert source_digests(analysis) == {}
+    assert analysis_fingerprint(analysis, {}, source_digests(analysis)) == analysis_fingerprint(analysis)
 
 
 def test_the_conversion_runs_before_the_analyses_that_read_it(workbook):
@@ -420,5 +425,5 @@ def test_the_conversion_runs_before_the_analyses_that_read_it(workbook):
         callable={"name": "sum", "module": "numpy"},
         arguments={"a": {"used": {"analysis": "source_data", "output": "weight"}}},
     )
-    before, after = analysis_io.schedule([reader, _table_analysis(workbook)])
-    assert [analysis_io.analysis_name(a) for a in before] == ["source_data", "reader"] and after == []
+    before, after = schedule([reader, _table_analysis(workbook)])
+    assert [analysis_name(a) for a in before] == ["source_data", "reader"] and after == []

@@ -1,0 +1,41 @@
+label: three nodes, a coupling whose pre-expression reads the source and the target state
+dynamics:
+  name: CoupledDecay
+  parameters:
+    a: {value: 1.0}
+  coupling_inputs:
+    c: {}
+  state_variables:
+    x:
+      initial_value: 1.0
+      coupling_variable: true
+      equation: {rhs: "-a * x + c"}
+network:
+  number_of_nodes: 3
+  nodes:
+    - {id: 0, label: n0, state: {x: {value: 1.0}}}
+    - {id: 1, label: n1, state: {x: {value: 2.0}}}
+    - {id: 2, label: n2, state: {x: {value: -1.0}}}
+  edges:
+    - {source: 0, target: 1, directed: true, parameters: {weight: {name: weight, value: 0.5}}}
+    - {source: 1, target: 0, directed: true, parameters: {weight: {name: weight, value: 0.25}}}
+    - {source: 1, target: 2, directed: true, parameters: {weight: {name: weight, value: 0.75}}}
+    - {source: 2, target: 0, directed: true, parameters: {weight: {name: weight, value: 0.125}}}
+  coupling:
+    c:
+      delayed: false
+      incoming_states: [x]
+      local_states: [x]
+      pre_expression: {rhs: "sin(x_j - x_i)"}
+      post_expression: {rhs: "G * gx + b * x_i"}
+      parameters:
+        G: {value: 0.5}
+        b: {value: 0.25}
+integration:
+  method: euler
+  step_size: 0.125
+  duration: 1.0
+  transient_time: 0.0
+execution:
+  random_seed: 0
+  precision: float64

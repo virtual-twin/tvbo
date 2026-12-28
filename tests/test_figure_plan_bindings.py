@@ -1,6 +1,6 @@
 """A figure's render rule waits for every run and analysis its panels read, a grid cell's, an inset's and a grid template's mesh included.
 
-The rule learns its inputs from the bindings `figure_workflow._panel_bindings` lists, and that walked a panel's own layers, annotations and surface but not the grid cells (`cells:`) and insets the panel draws, nor the mesh a grid's `cell:` template gives every cell. A figure whose only binding to an experiment or an analysis sat in one of them got no input for it, so its rule waited for nothing.
+The rule learns its inputs from the bindings `tvbo.run.workflow.kit.figures._panel_bindings` lists, and that walked a panel's own layers, annotations and surface but not the grid cells (`cells:`) and insets the panel draws, nor the mesh a grid's `cell:` template gives every cell. A figure whose only binding to an experiment or an analysis sat in one of them got no input for it, so its rule waited for nothing.
 
 Self-contained: the kit's plan is a dict, and the one container is an empty file that is located, never opened.
 """
@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.run.workflow.kit import figures as fw
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 PLAN = {"key": "3", "rule_name": "exp_3", "axes": [], "result_stem": "exp-3_model-M_result"}
 """The kit's plan of experiment 3, one run writing one result."""

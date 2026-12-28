@@ -14,7 +14,7 @@ This is the canonical example for compatibility with multi-simulator export (NEU
 
 ```{python}
 
-from tvbo.adapters.neuroml import read_neuroml_example
+from tvbo.run.runtimes.lems_examples import read_neuroml_example
 
 text = read_neuroml_example("NML2_SingleCompHHCell.nml")
 

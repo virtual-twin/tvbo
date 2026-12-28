@@ -1,4 +1,4 @@
-"""Regression tests for ``tvbo.analysis.linear_response`` and its codegen partials.
+"""Regression tests for ``tvbo.specify.elaboration.linear_response`` and its codegen partials.
 
 The linear-response path builds the network Jacobian ``A`` from a model's dfun metadata and solves the Lyapunov equation ``A P + P A^T + Q = 0`` for the stationary covariance.
 Two things about that are metadata-driven and were not, until these tests, pinned:
@@ -14,13 +14,17 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.analysis.linear_response import (
+from tvbo import Dynamics
+from tvbo.specify.elaboration.linear_response import (
+    _coupling_source,
     core_variables,
     linear_response_context,
     network_jacobian,
     noise_terms,
     observable_terms,
 )
+
+pytestmark = pytest.mark.usefixtures("jax_float64")
 
 _SPEC = """
 name: LRProbe
@@ -51,8 +55,7 @@ number_of_modes: 1
 
 
 def _model(spec=_SPEC):
-    from tvbo.classes.dynamics import Dynamics
-    from tvbo.utils.yaml_loader import load_as_dict
+    from tvbo.specify.sources.yaml_loader import load_as_dict
 
     return Dynamics(**load_as_dict(spec))
 
@@ -62,7 +65,7 @@ def _weights():
 
 
 def _render(defname, **kwargs):
-    from tvbo import templates
+    from tvbo.common import templates
 
     return templates.lookup.get_template("_linear_response.py.mako").get_def(defname).render(**kwargs)
 
@@ -103,7 +106,6 @@ def _exec_rendered(model, sigma, obs_name):
     """Render and execute the partials, returning the covariance function's value."""
     jax = pytest.importorskip("jax")
     jnp = jax.numpy
-    jax.config.update("jax_enable_x64", True)
 
     ctx = linear_response_context(model)
     W = _weights()
@@ -185,10 +187,16 @@ def test_settle_step_never_exceeds_the_recipes_own_integration_step(dt, expected
 
     0.1 is a tenth of a millisecond for a millisecond model and a hundred milliseconds for a second-based one — past the stability boundary of a 10 ms inhibitory time constant, which makes the operating point diverge rather than settle. Capping at the recipe's own step leaves every millisecond-unit recipe exactly where it was.
     """
-    from tvbo.templates.tvboptim.utils import _lr_analysis_spec
+    from tvbo.generate.backends.tvboptim.analyses import _lr_analysis_spec
 
     spec = _lr_analysis_spec({}, _model(), {}, None, 1.0, dt)
     assert spec["settle_dt"] == expected
+
+
+def test_the_network_input_reads_the_state_it_names_at_the_source():
+    states = {name: {"equation": {"rhs": rhs}, "coupling_variable": True} for name, rhs in (("x", "-x + c"), ("y", "-y"))}
+    model = Dynamics(name="Named", state_variables=states, coupling_inputs={"c": {"state": "y"}})
+    assert _coupling_source(model) == "y"
 
 
 def _settled(rate, x0, n_settle=200000):
@@ -197,10 +205,9 @@ def _settled(rate, x0, n_settle=200000):
 
     jax = pytest.importorskip("jax")
     jnp = jax.numpy
-    jax.config.update("jax_enable_x64", True)
     steps = []
     body = _render("lr_fixed_point", out="_fp", p="None", vf="_vf", jac="_jac", dt=0.1, n_settle=n_settle, n_newton=8)
-    lax = _types.SimpleNamespace(**{name: getattr(jax.lax, name) for name in ("scan", "fori_loop", "cond")})
+    lax = _types.SimpleNamespace(**{name: getattr(jax.lax, name) for name in ("scan", "fori_loop")})
     lax.while_loop = lambda *args: steps.append(out := jax.lax.while_loop(*args)) or out
     ns = {
         "jnp": jnp,
@@ -211,7 +218,7 @@ def _settled(rate, x0, n_settle=200000):
         "_jac": lambda x, _w, _p: jax.vmap(jax.grad(rate))(x[0])[None],
     }
     exec(compile(body, "<settle>", "exec"), ns)
-    return float(ns["_fp"][0, 0]), int(steps[0][1])
+    return float(ns["_fp"][0, 0]), int(steps[-1][1])
 
 
 def test_the_settle_ends_once_the_state_is_at_rest():
@@ -443,8 +450,42 @@ def test_a_leading_mode_below_the_core_is_seen_through_an_observable_of_it():
 def test_a_setting_an_analysis_cannot_take_is_refused(kind, setting):
     import types as _types
 
-    from tvbo.templates.tvboptim.utils import _lr_analysis_spec
+    from tvbo.generate.backends.tvboptim.analyses import _lr_analysis_spec
 
     analysis = _types.SimpleNamespace(type=kind, parameters={setting: "nonsense"})
     with pytest.raises(ValueError, match=f"'probe'.*{setting}: nonsense"):
         _lr_analysis_spec({"probe": _types.SimpleNamespace(analysis=analysis)}, _model(), {}, None, 1.0, 0.1)
+
+
+def test_a_cascade_whose_stages_decay_at_one_rate_has_its_covariance():
+    """Two equal rates in a chain leave the driven block with a single eigenvector."""
+    linalg, weights = pytest.importorskip("scipy.linalg"), _weights()
+    computed = _observations(
+        {
+            "x": {"equation": {"rhs": "-x + 0.3 * c_glob"}, "initial_value": 0.1, "noise": _noise(0.02)},
+            "p": {"equation": {"rhs": "x - 0.5 * p"}, "initial_value": 0.1},
+            "q": {"equation": {"rhs": "p - 0.5 * q"}, "initial_value": 0.1},
+        },
+        {"covariance": ("covariance", {"observable": "q"})},
+        weights,
+    ).covariance
+    one, none = np.eye(3), np.zeros((3, 3))
+    jacobian = np.block([[0.3 * weights - one, none, none], [one, -0.5 * one, none], [none, one, -0.5 * one]])
+    expected = linalg.solve_continuous_lyapunov(jacobian, -np.diag(np.repeat([0.02**2, 0.0, 0.0], 3)))[6:, 6:]
+    np.testing.assert_allclose(np.asarray(computed) * _PER_SECOND, expected, rtol=1e-9)
+
+
+def test_a_driven_state_settles_where_the_core_pushes_it_on_its_way():
+    """`b` has two stable states and opens on the side of the lower one; `x`, decaying from 5 to 0, carries it to the upper one before it rests."""
+    covariance = _observations(
+        {
+            "x": {"equation": {"rhs": "-x + 0.1 * c_glob"}, "initial_value": 5.0},
+            "b": {"equation": {"rhs": "b - b**3 + 0.1 + x"}, "initial_value": -0.5, "noise": _noise(0.02)},
+        },
+        {"covariance": ("covariance", {"observable": "b"})},
+        np.ones((2, 2)) - np.eye(2),
+    ).covariance
+    upper = np.roots([-1.0, 0.0, 1.0, 0.1]).real.max()
+    np.testing.assert_allclose(
+        np.asarray(covariance) * _PER_SECOND, 0.02**2 / (2 * (3 * upper**2 - 1)) * np.eye(2), rtol=1e-6, atol=1e-10
+    )

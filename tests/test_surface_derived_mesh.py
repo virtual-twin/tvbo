@@ -15,10 +15,11 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures.script import build_context, render
+from tvbo.report.figures.surfaces import _labelled_vertex_values, surface_panel
+from tvbo.run.workflow.kit import figures as fw
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 _LABELS = ["A", "B", "C", "D"]
 
@@ -73,7 +74,7 @@ def _values(root: Path, labels, values) -> str:
 
 @pytest.fixture
 def drawn(monkeypatch):
-    """The keyword arguments of every bsplot.plot_surf call, captured instead of rendered."""
+    """The keyword arguments of every plot_surf call, captured instead of rendered."""
     import bsplot as backend
 
     calls = []
@@ -91,7 +92,7 @@ def _draw(root: Path, labels, values, **opts):
     }
     fig, ax = plt.subplots()
     try:
-        bsplot.surface_panel(fig, ax, ctx)
+        surface_panel(fig, ax, ctx)
     finally:
         plt.close(fig)
 
@@ -100,7 +101,7 @@ def test_the_binding_resolves_to_the_analysis_result_container(tmp_path):
     figure = _figure(tmp_path)
     mesh = _mesh(tmp_path)
     _values(tmp_path, _LABELS, [1, 2, 3, 4])
-    (panel,) = bsplot.build_context(figure, tmp_path, "out.png")["panels"]
+    (panel,) = build_context(figure, tmp_path, "out.png")["panels"]
     assert panel["ctx"]["opts"]["mesh_result"] == str(Path(mesh).resolve())
 
 
@@ -108,7 +109,7 @@ def test_the_rendered_panel_is_drawn_on_the_analysis_mesh(tmp_path, drawn):
     figure = _figure(tmp_path)
     _mesh(tmp_path)
     _values(tmp_path, _LABELS, [1, 2, 3, 4])
-    bsplot.render(figure, str(tmp_path), str(tmp_path / "fig.png"))
+    render(figure, str(tmp_path), str(tmp_path / "fig.png"))
     (call,) = drawn
     assert call["vertices"].shape == (4, 3) and call["faces"].tolist() == [[0, 1, 2], [1, 3, 2]]
     assert call["overlay"].tolist() == [1.0, 2.0, 3.0, 4.0]
@@ -131,8 +132,17 @@ def test_a_layer_over_fewer_regions_leaves_the_others_missing(tmp_path, drawn):
 def test_a_region_value_covers_every_vertex_of_the_region():
     """A cortical surface names the region of each of its vertices, so one name stands on many of them; the medial wall carries none of the layer's names."""
     layer = xr.DataArray([2.0, 1.0], dims="node", coords={"node": ["V2", "V1"]})
-    placed = bsplot._labelled_vertex_values(layer.values, layer, ["V1", "V2", "V1", "medial wall"])
+    placed = _labelled_vertex_values(layer.values, layer, ["V1", "V2", "V1", "medial wall"])
     np.testing.assert_array_equal(placed, [1.0, 2.0, 1.0, np.nan])
+
+
+def test_a_layer_with_a_value_per_vertex_keeps_each_on_its_own():
+    """Mesh and layer both name every vertex by its region, so the names repeat and only the order says which value is whose."""
+    regions = ["V1", "V1", "V2", "V2"]
+    layer = xr.DataArray([1.0, 2.0, 3.0, 4.0], dims="node", coords={"node": regions})
+    np.testing.assert_array_equal(_labelled_vertex_values(layer.values, layer, regions), [1.0, 2.0, 3.0, 4.0])
+    with pytest.raises(ValueError, match="'V1'.*more than once"):
+        _labelled_vertex_values(layer.values, layer, ["V2", "V1", "V1", "V2"])
 
 
 def test_a_value_whose_label_is_no_vertex_is_refused_by_name(tmp_path, drawn):
@@ -145,7 +155,7 @@ def test_the_binding_names_where_the_mesh_is_and_nothing_else(tmp_path):
     figure = _figure(tmp_path, _SURFACE.replace("{analysis: mesh}", "{analysis: mesh, output: vertices}"))
     _mesh(tmp_path)
     with pytest.raises(ValueError, match="output"):
-        bsplot.build_context(figure, tmp_path, "out.png")
+        build_context(figure, tmp_path, "out.png")
 
 
 def test_a_second_place_for_the_mesh_is_refused(tmp_path, drawn):
@@ -168,5 +178,5 @@ def test_a_grid_template_binds_every_cell_to_the_mesh(tmp_path):
     figure = _figure(tmp_path, grid)
     mesh = _mesh(tmp_path)
     _values(tmp_path, _LABELS, [1, 2, 3, 4])
-    (panel,) = bsplot.build_context(figure, tmp_path, "out.png")["panels"]
+    (panel,) = build_context(figure, tmp_path, "out.png")["panels"]
     assert [cell["ctx"]["opts"]["mesh_result"] for cell in panel["insets"]] == [str(Path(mesh).resolve())] * 2

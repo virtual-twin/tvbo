@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.data.mesh_io import detect_format, read_mesh
+from tvbo.specify.sources.mesh_io import detect_format, read_mesh
 
 _VTK = """# vtk DataFile Version 2.0
 test

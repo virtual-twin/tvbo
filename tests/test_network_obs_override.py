@@ -8,15 +8,15 @@ import types
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
-_EXPERIMENT = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_EXPERIMENT = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
 @pytest.fixture(scope="module")
 def gen_module():
     """Render the experiment to a tvboptim module and exec it in isolation."""
-    code = SimulationExperiment.from_file(_EXPERIMENT).render_code(format="tvboptim")
+    code = SimulationExperiment.from_file(_EXPERIMENT).render(format="tvboptim")
     mod = types.ModuleType("gen_fic_eib")
     exec(compile(code, "gen_fic_eib.py", "exec"), mod.__dict__)
     return mod

@@ -8,7 +8,7 @@ import yaml
 from scipy import sparse
 
 from tvbo import Network
-from tvbo.data import matrix_io
+from tvbo.specify.sources.cifti_arrays import read_pconn, write_pconn
 
 pytest.importorskip("nibabel")
 
@@ -61,17 +61,17 @@ def test_a_sparse_layer_stays_a_csv_beside_the_pconn_files(tmp_path):
 
 def test_a_file_that_names_the_nodes_in_another_order_is_read_onto_the_network(tmp_path):
     order = [2, 0, 1]
-    matrix_io.write_pconn(tmp_path / "w.pconn.nii", W[np.ix_(order, order)], [LABELS[i] for i in order])
+    write_pconn(tmp_path / "w.pconn.nii", W[np.ix_(order, order)], [LABELS[i] for i in order])
 
-    np.testing.assert_array_equal(matrix_io.read_pconn(tmp_path / "w.pconn.nii", LABELS), W)
-    np.testing.assert_array_equal(matrix_io.read_pconn(tmp_path / "w.pconn.nii"), W[np.ix_(order, order)])
+    np.testing.assert_array_equal(read_pconn(tmp_path / "w.pconn.nii", LABELS), W)
+    np.testing.assert_array_equal(read_pconn(tmp_path / "w.pconn.nii"), W[np.ix_(order, order)])
 
 
 def test_a_file_whose_parcels_are_not_the_nodes_is_refused(tmp_path):
-    matrix_io.write_pconn(tmp_path / "w.pconn.nii", W, ["A", "B", "X"])
+    write_pconn(tmp_path / "w.pconn.nii", W, ["A", "B", "X"])
 
     with pytest.raises(ValueError, match=r"it lacks \['C'\] and has \['X'\] beside them"):
-        matrix_io.read_pconn(tmp_path / "w.pconn.nii", LABELS)
+        read_pconn(tmp_path / "w.pconn.nii", LABELS)
 
 
 def test_a_cifti_file_without_parcels_on_both_axes_is_refused(tmp_path):
@@ -82,7 +82,7 @@ def test_a_cifti_file_without_parcels_on_both_axes_is_refused(tmp_path):
     nibabel.save(nibabel.Cifti2Image(W, header=(ScalarAxis(list("xyz")), parcels)), str(tmp_path / "w.pconn.nii"))
 
     with pytest.raises(ValueError, match="is no parcellated connectivity matrix"):
-        matrix_io.read_pconn(tmp_path / "w.pconn.nii")
+        read_pconn(tmp_path / "w.pconn.nii")
 
 
 def test_a_layer_at_a_dtype_nifti_does_not_hold_stays_a_csv(tmp_path):

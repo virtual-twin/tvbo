@@ -11,9 +11,10 @@ import xarray as xr
 from matplotlib.collections import QuadMesh
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-import tvbo.datamodel.pydantic as P
+import tvbo.specify.datamodel.pydantic as P
 from tests.test_encoding_size import render_panel, write
-from tvbo.adapters import bsplot
+from tvbo.report.figures.script import render
+from tvbo.specify.sources.array_transforms import TRANSFORMS
 
 CONTROL, HEIGHT = np.array([0.0, 1.0, 2.0]), np.array([-1.0, 0.0, 1.0, 2.0])
 DRIVE = HEIGHT**3 - HEIGHT + CONTROL[:, None]
@@ -79,7 +80,7 @@ def test_a_conversion_reaches_one_channel_and_leaves_the_others(study, converted
 
 def test_a_converted_output_keeps_the_layer_s_transform(study, monkeypatch):
     """The channel that names the output draws the layer's own values, transformed and then converted."""
-    monkeypatch.setitem(bsplot.TRANSFORMS, "negated", lambda da: -da)
+    monkeypatch.setitem(TRANSFORMS, "negated", lambda da: -da)
     encoding = {"x": "control", "y": "drive", "color": "height"}
     plain = _corners(_axes(study, "cartesian", encoding)[0])
     ax, *_ = _axes(study, "cartesian", {**encoding, "display": {"y": {"factor": 10}}}, transform="negated")
@@ -102,7 +103,7 @@ def test_a_sheet_without_any_position_draws_nothing(study, kind):
 
 def test_a_colour_bar_names_the_unit_its_coordinate_is_converted_to(study, monkeypatch):
     """The height and the colour name one coordinate, which `display.z` converts for both."""
-    monkeypatch.setattr("tvbo.data.result_units.unit_of", lambda container, name: "V" if name == "height" else None)
+    monkeypatch.setattr("tvbo.run.results.units.unit_of", lambda container, name: "V" if name == "height" else None)
     layer = P.Layer(
         used=P.DataRef(analysis="sheet", output="drive"),
         mark="sheet",
@@ -110,7 +111,7 @@ def test_a_colour_bar_names_the_unit_its_coordinate_is_converted_to(study, monke
     )
     panel = P.Panel(panel_key="a", kind="line3d", layers=[layer], colorbar={"show": True, "label": "potential"})
     figure = P.Figure(name="c", layout="a", theme=P.Theme(unit_format=" [{}]"), panels={"a": panel})
-    ax, bar = bsplot.render(figure, str(study), str(study / "out.png")).axes
+    ax, bar = render(figure, str(study), str(study / "out.png")).axes
     assert bar.get_ylim() == pytest.approx((1000 * HEIGHT.min(), 1000 * HEIGHT.max()))
     assert (ax.get_zlabel(), bar.get_ylabel()) == ("height [mV]", "potential [mV]")
 

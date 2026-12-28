@@ -1,6 +1,6 @@
 """Structural array-op codegen primitives — one declarative op, every backend.
 
-These ops let an observation pipeline that trims a transient, selects a variable of interest, or downsamples be authored as a **declarative equation** rather than backend ``source_code``. Each op is a single backend-agnostic handler in ``tvbo.codegen.code`` that renders through per-backend rendering primitives:
+These ops let an observation pipeline that trims a transient, selects a variable of interest, or downsamples be authored as a **declarative equation** rather than backend ``source_code``. Each op is a single backend-agnostic handler in ``tvbo.generate.printing.code`` that renders through per-backend rendering primitives:
 
 - numpy / jax: Python 0-based slicing (``x[step - 1::step]``, ``jnp.take(x, arange, axis)``)
 - julia:       1-based, ``end``-relative indexing (``x[step - 1 + 1:step:end]``, ``selectdim``)
@@ -14,7 +14,7 @@ The two invariants under test:
 import numpy as np
 import pytest
 
-from tvbo.codegen import render_expression
+from tvbo.generate.printing.code import render_expression
 
 
 def test_julia_refuses_a_primitive_it_has_no_form_for():

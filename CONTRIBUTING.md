@@ -16,7 +16,7 @@ pre-commit install
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-The editable install matters: `tvbo/datamodel/` is **generated** from `schema/tvbo_datamodel.yaml` by a build hook and is not tracked, so a fresh clone (or a branch switch) has no datamodel until something triggers a build. Around a hundred import failures in `pytest` almost always mean exactly this.
+The editable install matters: `tvbo/specify/datamodel/` is **generated** from `schema/tvbo_datamodel.yaml` by a build hook and is not tracked, so a fresh clone (or a branch switch) has no datamodel until something triggers a build. Around a hundred import failures in `pytest` almost always mean exactly this.
 
 The last line makes `git blame` skip the commits listed in `.git-blame-ignore-revs`, so a tree-wide reformat does not sit on top of every line's history.
 
@@ -57,7 +57,7 @@ From 1.0, TVBO follows [Semantic Versioning](https://semver.org). Three things a
 2. **The schema** — `schema/tvbo_datamodel.yaml`, and so the YAML a recipe is written in. Slots are added freely; a slot is never removed or repurposed without a deprecation cycle, and `aliases:` keeps the old spelling working.
 3. **The CLI** — the commands, their options, and the shape of what they write to `output/`.
 
-Not public, and free to change at any time: `tvbo/datamodel/**` (generated — edit the schema instead), any name starting with `_`, the Mako templates and the exact text of generated code, and the contents of `dev/`.
+Not public, and free to change at any time: `tvbo/specify/datamodel/**` (generated — edit the schema instead), any name starting with `_`, the Mako templates and the exact text of generated code, and the contents of `dev/`.
 
 **Deprecations.** A deprecated name keeps working, warns with `DeprecationWarning`, and its message states the version that removes it — at least one full minor of overlap. New deprecations are recorded in `CHANGELOG.md`.
 
@@ -88,9 +88,9 @@ gh run list --branch <your-branch> --limit 1
 
 A dispatched run is the full thing, native backend shards and Julia included — those are gated to `pull_request`, `push` to `main`, and `workflow_dispatch`, and nothing else.
 
-**The lint job installs nothing,** which makes it fast and makes it the one job that sees the repo exactly as a fresh clone does — no `tvbo/datamodel/`, because that is generated. That matters for import sorting: ruff resolves first-party by path, so an unbuilt tree would sort `tvbo.datamodel.*` as third-party while a built one sorts it first-party. `known-first-party = ["tvbo"]` in `pyproject.toml` declares it instead, and must stay. To check a gate the way CI sees it rather than the way your built worktree does, lint an export: `git archive HEAD | tar -x -C "$(mktemp -d)"`.
+**The lint job installs nothing,** which makes it fast and makes it the one job that sees the repo exactly as a fresh clone does — no `tvbo/specify/datamodel/`, because that is generated. That matters for import sorting: ruff resolves first-party by path, so an unbuilt tree would sort `tvbo.specify.datamodel.*` as third-party while a built one sorts it first-party. `known-first-party = ["tvbo"]` in `pyproject.toml` declares it instead, and must stay. To check a gate the way CI sees it rather than the way your built worktree does, lint an export: `git archive HEAD | tar -x -C "$(mktemp -d)"`.
 
-**Schema validation** holds the schema and every `tvbo/database/` record to native LinkML, the newest release (`linkml>=1.12.1`), which the build generates with too: every generator accepts the schema, `linkml-lint` reports no error, and each record passes LinkML's closed validator (the `linkml-validate` default) with no TVBO code in the loop (`tests/test_native_linkml.py`). It then regenerates the shipped JSON Schema and validates against that too, the path `tvbo validate schema` takes; the file is untracked, so a job that skips the regeneration skips every case. It needs only `linkml` + `pyyaml` and does not wait for `lint`, so a ruff failure cannot hide it.
+**Schema validation** holds the schema and every `tvbo/explore/database/` record to native LinkML, the newest release (`linkml>=1.12.1`), which the build generates with too: every generator accepts the schema, `linkml-lint` reports no error, and each record passes LinkML's closed validator (the `linkml-validate` default) with no TVBO code in the loop (`tests/test_native_linkml.py`). It then regenerates the shipped JSON Schema and validates against that too, the path `tvbo validate schema` takes; the file is untracked, so a job that skips the regeneration skips every case. It needs only `linkml` + `pyyaml` and does not wait for `lint`, so a ruff failure cannot hide it.
 
 **The wheel smoke** builds the wheel, installs it without extras into an empty venv, and from outside the checkout imports `tvbo`, calls the CLI and runs one experiment on the JAX backend, so a module that imports a package `pyproject.toml` does not declare fails at the pull request instead of at a user's install; the test jobs install the editable checkout, most of them with `.[all]`, which hides exactly that. Like schema validation it does not wait for `lint`, so a ruff failure cannot hide it.
 

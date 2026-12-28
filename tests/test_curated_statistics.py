@@ -1,6 +1,6 @@
 """The software-based curated functions against scipy and numpy, and an analysis that names a curated function by ``iri``.
 
-``GroupedCorrelation``, ``FalseDiscoveryControl`` and ``Histogram`` are reached the way a study reaches them, through their records in ``tvbo/database/functions/``, and compared with the library a reader would reach for, on groups and bins formed explicitly here. A second reference forms the groups with :func:`numpy.digitize` and regresses with :func:`scipy.stats.linregress`, the way a study wrote this statistic by hand, and must agree to the last bit, so a study that moves to the curated function keeps its numbers.
+``GroupedCorrelation``, ``FalseDiscoveryControl`` and ``Histogram`` are reached the way a study reaches them, through their records in ``tvbo/explore/database/functions/``, and compared with the library a reader would reach for, on groups and bins formed explicitly here. A second reference forms the groups with :func:`numpy.digitize` and regresses with :func:`scipy.stats.linregress`, the way a study wrote this statistic by hand, and must agree to the last bit, so a study that moves to the curated function keeps its numbers.
 """
 
 import re
@@ -12,8 +12,9 @@ import scipy.stats
 import xarray as xr
 
 from tvbo import Function
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis
 
 GROUPINGS = ["equal_width", "equal_count"]
 
@@ -476,7 +477,7 @@ def test_a_mask_marks_every_entry_along_a_dimension_it_lacks_and_has_none_of_its
 
 def _seed(root, name, array):
     """Persist *array* as analysis *name*'s container, so a ``used:`` reference resolves it."""
-    path = analysis_io.container_path(name, root)
+    path = container_path(name, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     xr.Dataset({f"observation__{name}": array}).to_netcdf(path, engine="h5netcdf")
 
@@ -489,7 +490,7 @@ def test_an_analysis_written_by_iri_takes_the_function_and_states_only_its_argum
     )
     assert (analysis.name, analysis.callable.module, analysis.callable.name) == (
         "by_score",
-        "tvbo.analysis.statistics",
+        "tvbo.run.analysis.statistics.correlations",
         "grouped_correlation",
     )
     assert analysis.iri == "tvbo:functions/GroupedCorrelation" and analysis.label == "Correlation over group means"
@@ -499,26 +500,29 @@ def test_an_analysis_written_by_iri_takes_the_function_and_states_only_its_argum
 
 
 def test_every_invocation_expands_a_function_iri():
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     assert FunctionCall(iri="tvbo:functions/SetMean").equation.rhs == "sum(values * membership) / sum(membership)"
     validated = Analysis.model_validate({"name": "counted", "iri": "tvbo:functions/Histogram", "arguments": {"n_bins": 40}})
     assert (validated.name, validated.callable.module, validated.callable.name) == (
         "counted",
-        "tvbo.analysis.statistics",
+        "tvbo.run.analysis.statistics.distributions",
         "histogram",
     )
     assert validated.arguments["n_bins"].value == 40 and validated.arguments["values"].description
 
 
 def test_an_unscoped_iri_names_the_function_by_its_local_name():
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     scoped = Analysis(name="by_score", iri="tvbo:functions/GroupedCorrelation", arguments={"n_groups": 20})
     for iri in ("tvbo:GroupedCorrelation", "GroupedCorrelation"):
         unscoped = Analysis(name="by_score", iri=iri, arguments={"n_groups": 20})
         assert (unscoped.name, unscoped.iri, unscoped.label) == ("by_score", iri, scoped.label)
-        assert (unscoped.callable.module, unscoped.callable.name) == ("tvbo.analysis.statistics", "grouped_correlation")
+        assert (unscoped.callable.module, unscoped.callable.name) == (
+            "tvbo.run.analysis.statistics.correlations",
+            "grouped_correlation",
+        )
         assert unscoped.arguments["grouping"].value == "equal_width" and unscoped.arguments["n_groups"].value == 20
     assert FunctionCall(iri="tvbo:SetMean").equation.rhs == FunctionCall(iri="tvbo:functions/SetMean").equation.rhs
     validated = Analysis.model_validate({"name": "counted", "iri": "tvbo:Histogram", "arguments": {"n_bins": 40}})
@@ -534,7 +538,7 @@ def _with_future_warnings(build):
 
 
 def test_every_other_spelling_the_registry_reads_names_the_same_function_and_a_retired_scope_warns_once():
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     canonical = Analysis(name="by_score", iri="tvbo:functions/GroupedCorrelation", arguments={"n_groups": 20})
     singular, said = _with_future_warnings(
@@ -555,7 +559,7 @@ def test_every_other_spelling_the_registry_reads_names_the_same_function_and_a_r
 
 
 def test_migrate_iris_writes_an_analysis_that_names_a_function_in_the_folder_form():
-    from tvbo.data.iri_migration import migrate_text
+    from tvbo.specify.sources.iri_migration import migrate_text
 
     recipe = (
         "analyses:\n  - {name: a, iri: tvbo:GroupedCorrelation}\n  - {name: b, iri: tvbo:function/Histogram}\n"
@@ -570,7 +574,7 @@ def test_migrate_iris_writes_an_analysis_that_names_a_function_in_the_folder_for
 
 
 def test_an_iri_naming_no_curated_function_is_refused_where_nothing_else_would_run():
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     with pytest.raises(ValueError, match="holds no Function called 'NoSuchStatistic'"):
         Analysis(name="typo", iri="tvbo:functions/NoSuchStatistic")
@@ -592,20 +596,20 @@ def test_an_iri_naming_no_curated_function_is_refused_where_nothing_else_would_r
 
 
 def test_an_unscoped_iri_naming_no_function_beside_a_form_of_ones_own_merges_nothing_and_that_form_runs(tmp_path, rng):
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     values = xr.DataArray(rng.uniform(-1, 1, 60), dims=["item"], coords={"item": np.arange(60)})
     _seed(tmp_path, "values", values)
     own = Analysis(
         name="counted",
         iri="tvbo:NoSuchStatistic",
-        callable={"name": "histogram", "module": "tvbo.analysis.statistics"},
+        callable={"name": "histogram", "module": "tvbo.run.analysis.statistics.distributions"},
         arguments={"values": {"used": {"analysis": "values", "output": "values"}}, "n_bins": 4, "lower": -1.0, "upper": 1.0},
     )
     assert (own.name, own.iri, own.label, own.callable.name) == ("counted", "tvbo:NoSuchStatistic", None, "histogram")
     assert own.arguments["n_bins"].value == 4 and own.arguments["n_bins"].description is None
-    analysis_io.run_analysis(own, tmp_path)
-    with xr.open_dataset(analysis_io.container_path("counted", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(own, tmp_path)
+    with xr.open_dataset(container_path("counted", tmp_path), engine="h5netcdf") as stored:
         np.testing.assert_array_equal(
             stored["observation__count"].values, np.histogram(values.values, bins=4, range=(-1.0, 1.0))[0]
         )
@@ -625,7 +629,7 @@ def test_naming_a_callable_function_beside_an_equation_of_ones_own_is_refused(ir
 
 
 def test_naming_an_equation_function_beside_a_callable_of_ones_own_is_refused():
-    from tvbo.datamodel import FunctionCall
+    from tvbo.specify.datamodel import FunctionCall
 
     own = {"name": "pearsonr", "module": "scipy.stats"}
     for invocation in (Analysis, FunctionCall):
@@ -650,8 +654,8 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
         "n_groups": 8,
         "dim": "subject",
     }
-    analysis_io.run_analysis(Analysis(name="grouped", iri="tvbo:functions/GroupedCorrelation", arguments=arguments), tmp_path)
-    analysis_io.run_analysis(
+    run_analysis(Analysis(name="grouped", iri="tvbo:functions/GroupedCorrelation", arguments=arguments), tmp_path)
+    run_analysis(
         Analysis(
             name="kept",
             iri="tvbo:functions/FalseDiscoveryControl",
@@ -659,7 +663,7 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
         ),
         tmp_path,
     )
-    analysis_io.run_analysis(
+    run_analysis(
         Analysis(
             name="counted",
             iri="tvbo:functions/Histogram",
@@ -675,12 +679,12 @@ def test_a_software_based_function_runs_as_a_study_analysis(tmp_path, rng):
     )
 
     want = _curated("GroupedCorrelation")(score, table, n_groups=8, dim="subject")
-    with xr.open_dataset(analysis_io.container_path("grouped", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("grouped", tmp_path), engine="h5netcdf") as stored:
         assert stored["observation__r"].dims == ("item",) and stored["observation__y_mean"].dims == ("item", "group")
         np.testing.assert_array_equal(stored["observation__r"].values, want["r"].values)
         np.testing.assert_array_equal(stored["observation__x_mean"].values, want["x_mean"].values)
         assert int(stored["observation__n_units_total"]) == 80
-    with xr.open_dataset(analysis_io.container_path("counted", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("counted", tmp_path), engine="h5netcdf") as stored:
         selected = _step_up(want["p"].values, 0.1)
         np.testing.assert_array_equal(
             stored["observation__count"].values, np.histogram(want["r"].values[selected], bins=4, range=(-1.0, 1.0))[0]
@@ -703,17 +707,17 @@ def test_an_equation_based_function_runs_as_a_study_analysis(tmp_path, rng):
         execution={"backend": "tvboptim", "precision": "float64"},
         arguments=arguments,
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
 
     upper = np.triu_indices(9, 1)
-    with xr.open_dataset(analysis_io.container_path("fit", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("fit", tmp_path), engine="h5netcdf") as stored:
         assert abs(float(stored["observation__fit"]) - scipy.stats.pearsonr(fc1[upper], fc2[upper]).statistic) < 1e-12
 
 
 def test_matrix_correlation_is_pearson_of_the_upper_triangles_in_every_cell(rng):
     import xarray as xr
 
-    from tvbo.analysis.statistics import matrix_correlation
+    from tvbo.run.analysis.statistics.correlations import matrix_correlation
 
     grid = xr.DataArray(rng.normal(size=(3, 6, 6)), dims=("gain", "node", "mode"), coords={"gain": [0.1, 0.2, 0.3]})
     target = xr.DataArray(rng.normal(size=(6, 6)), dims=("node_i", "node_j"))
@@ -726,7 +730,7 @@ def test_matrix_correlation_is_pearson_of_the_upper_triangles_in_every_cell(rng)
 
 
 def test_matrix_correlation_refuses_matrices_of_different_size(rng):
-    from tvbo.analysis.statistics import matrix_correlation
+    from tvbo.run.analysis.statistics.correlations import matrix_correlation
 
     with pytest.raises(ValueError, match="one size"):
         matrix_correlation(rng.normal(size=(4, 4)), rng.normal(size=(5, 5)))

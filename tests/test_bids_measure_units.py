@@ -10,9 +10,9 @@ import json
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
-SHIPPED = "tvbo/database/networks/bids/dk_average"
+SHIPPED = "tvbo/explore/database/networks/bids/dk_average"
 MEASURES = ["streamlineCount", "tractLength"]
 
 

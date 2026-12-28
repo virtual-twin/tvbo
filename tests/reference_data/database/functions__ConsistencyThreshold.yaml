@@ -24,4 +24,4 @@ arguments:
       and paired with it by subject and node labels.'
 callable:
   name: consistency_threshold
-  module: tvbo.analysis.connectome
+  module: tvbo.run.analysis.connectome

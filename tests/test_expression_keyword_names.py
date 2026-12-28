@@ -9,12 +9,12 @@ import pytest
 import sympy as sp
 import xarray as xr
 
-from tvbo.classes.dynamics import Dynamics
-from tvbo.codegen import functions as function_code
-from tvbo.codegen.code import get_printer, render_expression
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis, Function, SimulationExperiment
-from tvbo.parse.expression import array_syntax, parse_eq
+from tvbo.generate.printing import functions as function_code
+from tvbo.generate.printing.code import get_printer, render_expression
+from tvbo.run.analysis.renderers import render
+from tvbo.specify.datamodel import Analysis, Dynamics, Function, SimulationExperiment
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 KEYWORDS_AS_NAMES = sorted(set(keyword.kwlist) - {"True", "False", "None"})
 """Every Python keyword but the three constants, each of which `x + <keyword>` reads as a name."""
@@ -51,13 +51,16 @@ def test_the_parser_refuses_a_python_keyword_wherever_it_stands_as_a_name(expres
 def test_an_analysis_equation_reading_a_python_keyword_is_refused_by_name():
     analysis = Analysis(name="mean_time", execution={"backend": "tvboptim"}, equation={"rhs": "nanmean(time, pass)"})
     with _refused_by_python("pass"):
-        analysis_io._render(analysis, {"time": xr.DataArray([1.0, 2.0], dims=["evaluation"])})
+        render(analysis, {"time": xr.DataArray([1.0, 2.0], dims=["evaluation"])})
 
 
-def test_the_keywords_a_python_expression_holds_parse_as_before():
+def test_the_keywords_a_python_expression_holds_are_read_as_syntax():
     x = sp.Symbol("x")
     assert parse_eq("Piecewise((1, x > 0), (0, True))") == sp.Piecewise((1, x > 0), (0, True))
-    assert array_syntax("x == 1 if y is not None and not z or w else 0") == "Eq(x, 1) if y is not None and (not z) or w else 0"
+    assert (
+        array_syntax("x == 1 if y is not None and not z or w else 0")
+        == "Piecewise((Eq(x, 1), Or(And(y is not None, Not(z)), w)), (0, True))"
+    )
     assert array_syntax("sum(x[i] for i in range(3)) @ y") == "matmul(sum((x[i] for i in range(3))), y)"
 
 
@@ -153,7 +156,7 @@ END_ARGUMENT_MODEL = {
 )
 def test_code_generation_refuses_a_model_declaring_a_reserved_word_no_equation_reads(model, fmt, word, language):
     with pytest.raises(ValueError, match=f"'{model['name']}' declares '{word}', a reserved word of {language}"):
-        Dynamics(**model).render_code(format=fmt)
+        Dynamics(**model).render(format=fmt)
 
 
 @pytest.mark.backend_core
@@ -163,7 +166,7 @@ def test_an_experiment_s_code_generation_refuses_its_model_declaring_a_reserved_
         dynamics=Dynamics(**KEYWORD_NAMES_MODEL), integration={"method": "Euler", "duration": 1.0, "step_size": 0.1}
     )
     with pytest.raises(ValueError, match=f"'KeywordNames' declares '{word}', a reserved word of {language}"):
-        experiment.render_code(fmt)
+        experiment.render(fmt)
 
 
 @pytest.mark.backend_core
@@ -176,9 +179,9 @@ def test_an_experiment_s_code_generation_refuses_its_model_declaring_a_reserved_
 )
 def test_the_cuda_kernel_refuses_a_model_declaring_a_name_it_cannot_declare_too(word, meaning):
     experiment = _experiment()
-    experiment.dynamics.parameters[word] = {"value": 3.0}
+    experiment.dynamics.add_parameter(word, value=3.0)
     with pytest.raises(ValueError, match=f"'Decay' declares '{word}', {meaning}"):
-        experiment.render_code("rateml-cuda")
+        experiment.render("rateml-cuda")
 
 
 @pytest.mark.backend_core
@@ -189,7 +192,7 @@ def test_the_cuda_kernel_takes_any_argument_name_of_a_function_it_writes_in_plac
             "ARG", argument
         )
     )
-    assert "dv = dt * (-(v * v))" in SimulationExperiment(dynamics=model).render_code("rateml-cuda")
+    assert "dv = dt * (-(v * v))" in SimulationExperiment(dynamics=model).render("rateml-cuda")
 
 
 def _experiment(**sections):
@@ -229,7 +232,7 @@ def test_an_experiment_s_code_generation_refuses_a_coupling_declaring_a_reserved
         }
     )
     with pytest.raises(ValueError, match="'c_in' declares 'begin', a reserved word of Julia"):
-        experiment.render_code("networkdynamics")
+        experiment.render("networkdynamics")
 
 
 @pytest.mark.backend_core
@@ -239,11 +242,11 @@ def test_an_experiment_s_code_generation_refuses_its_own_function_declaring_a_re
         label="scaled decay", functions={"scaled": {"equation": {"rhs": "2 * x"}, "arguments": {"x": {}, word: {}}}}
     )
     with pytest.raises(ValueError, match=f"'scaled decay' declares '{word}', a reserved word of {language}"):
-        experiment.render_code(fmt)
+        experiment.render(fmt)
 
 
 def test_a_language_reserving_none_of_them_takes_the_model():
-    assert "global" in Dynamics(**KEYWORD_NAMES_MODEL).render_code(format="neuroml")
+    assert "global" in Dynamics(**KEYWORD_NAMES_MODEL).render(format="neuroml")
 
 
 @pytest.mark.parametrize(

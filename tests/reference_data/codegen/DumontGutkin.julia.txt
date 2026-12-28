@@ -45,3 +45,11 @@ prob = ODEProblem(DumontGutkin!, u0, tspan, p)
 
 # Solve
 sol = solve(prob, Tsit5(); saveat=0.01)
+
+
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), 1, 8, 1, :), (4, 2, 3, 1)),
+    "variables" => ["V_e", "V_i", "r_e", "r_i", "s_ee", "s_ei", "s_ie", "s_ii"],
+    "sol" => sol,
+)

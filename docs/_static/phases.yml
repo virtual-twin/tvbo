@@ -1,10 +1,10 @@
-# The documentation spine, declared once. `part` must match the PART header in `_toc.yml`, and `dirs` the directories that part's pages live in — `scripts/build_phase_map.py` reports any page filed outside them. A `color` names a slot in the palette TVB-O ships (`tvbo/database/themes/default.yaml`) — `palette.N` for a categorical hue, counting from zero, or a role such as `base` — never a hex, so the docs and the figures beside them cannot drift apart. See docs/Developer/DocsMachinery.qmd.
+# The documentation spine, declared once. `part` must match the PART header in `_toc.yml`, and `dirs` the directories that part's pages live in — `scripts/build_phase_map.py` reports any page filed outside them. A `color` names a slot in the palette TVB-O ships (`tvbo/explore/database/themes/default.yaml`) — `palette.N` for a categorical hue, counting from zero, or a role such as `base` — never a hex, so the docs and the figures beside them cannot drift apart. See docs/Developer/DocsMachinery.qmd.
 
 # The six numbered phases share one sidebar heading, so the spine reads as a single chapter beside the unnumbered ones rather than as a continuation of the one above it.
 spine:
   part: "SIMULATION EXPERIMENTS WITH TVB-O"
 
-# Each phase is one stage of the Simulation Study Lifecycle, keyed by stage: its number, name, colour and icon come from `tvbo/plot/lifecycle.yaml`, the table the lifecycle wheel is drawn from, so the sidebar and the wheel cannot disagree.
+# Each phase is one stage of the Simulation Study Lifecycle, keyed by stage: its number, name, colour and icon come from `tvbo/report/plot/lifecycle.yaml`, the table the lifecycle wheel is drawn from, so the sidebar and the wheel cannot disagree.
 phases:
   explore:  {part: "EXPLORE",  dirs: [1-explore]}
   specify:  {part: "SPECIFY",  dirs: [2-specify, Interoperability]}

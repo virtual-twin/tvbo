@@ -1,6 +1,6 @@
 """The companion store reads one array at a time, and a metadata question reads none.
 
-These pin the contract by counting value reads through the one seam every read in `tvbo.data.matrix_io` takes, `_read_values`, rather than by timing. A surface companion carries a mesh beside its connectivity, and a sensor companion carries a non-square leadfield; the reads a caller pays for are exactly the ones it names.
+These pin the contract by counting value reads through the one seam every read in `tvbo.specify.sources.matrix_io` takes, `read_dataset_values`, rather than by timing. A surface companion carries a mesh beside its connectivity, and a sensor companion carries a non-square leadfield; the reads a caller pays for are exactly the ones it names.
 """
 
 import os
@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 from scipy import sparse
 
-from tvbo.data import matrix_io
-from tvbo.data.matrix_io import LazyArrayStore, write_matrix
+from tvbo.specify.sources import matrix_io
+from tvbo.specify.sources.companion_store import LazyArrayStore
+from tvbo.specify.sources.matrix_io import write_matrix
 
 h5py = pytest.importorskip("h5py")
 
@@ -19,13 +20,13 @@ h5py = pytest.importorskip("h5py")
 def value_reads(monkeypatch):
     """Dataset paths whose values were read, in order."""
     reads: list[str] = []
-    original = matrix_io._read_values
+    original = matrix_io.read_dataset_values
 
     def counting(dataset):
         reads.append(dataset.name)
         return original(dataset)
 
-    monkeypatch.setattr(matrix_io, "_read_values", counting)
+    monkeypatch.setattr(matrix_io, "read_dataset_values", counting)
     return reads
 
 
@@ -160,7 +161,7 @@ def test_a_missing_edge_is_a_key_error(companion):
 class TestNetworkOverTheStore:
     @pytest.fixture
     def net(self, companion, tmp_path):
-        from tvbo.data.network_io import load_network
+        from tvbo.specify.sources.network_io import load_network
 
         path, _, _ = companion
         sidecar = tmp_path / "net.yaml"
@@ -205,8 +206,8 @@ class TestNetworkOverTheStore:
 
 def test_a_sparse_network_still_counts_as_having_matrices(companion, tmp_path):
     """`np.asarray(csr).size` is 1, so a size test reported every sparse network as empty."""
-    from tvbo.cli.workflow import _network_has_matrices
-    from tvbo.data.network_io import load_network
+    from tvbo.run.workflow.kit.frozen import _network_has_matrices
+    from tvbo.specify.sources.network_io import load_network
 
     path, _, _ = companion
     sidecar = tmp_path / "s.yaml"
@@ -221,7 +222,7 @@ class TestResidency:
 
     @pytest.fixture
     def net(self, companion, tmp_path):
-        from tvbo.data.network_io import load_network
+        from tvbo.specify.sources.network_io import load_network
 
         path, _, _ = companion
         sidecar = tmp_path / "net.yaml"
@@ -277,8 +278,8 @@ class TestResidency:
 
 def test_a_surface_network_round_trips_its_mesh_without_the_network_reading_it(tmp_path, value_reads):
     """A re-save copies the mesh through from the source companion; nothing about it was ever resident on the network."""
-    from tvbo.classes.network import Network
-    from tvbo.data.network_io import load_network, save_network
+    from tvbo.specify.datamodel import Network
+    from tvbo.specify.sources.network_io import load_network, save_network
 
     net = Network.from_matrix(np.eye(4))
     net.set_array("mesh/vertices", np.zeros((9, 3), dtype="f4"))
@@ -295,8 +296,8 @@ def test_a_surface_network_round_trips_its_mesh_without_the_network_reading_it(t
 
 
 def test_edge_parameters_are_arrays_under_their_edge(tmp_path):
-    from tvbo.classes.network import Network
-    from tvbo.data.network_io import load_network, save_network
+    from tvbo.specify.datamodel import Network
+    from tvbo.specify.sources.network_io import load_network, save_network
 
     net = Network.from_matrix(np.eye(3))
     net.set_matrix("streamlineCount", np.eye(3))
@@ -314,7 +315,7 @@ class TestPytree:
 
     @pytest.fixture
     def net(self):
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         W = np.arange(9, dtype=float).reshape(3, 3)
         net = Network.from_matrix(W)
@@ -327,7 +328,7 @@ class TestPytree:
         import jax
         import jax.numpy as jnp
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         traces = []
 
@@ -385,8 +386,8 @@ class TestPytree:
     ):
         import jax
 
-        from tvbo.classes.network import LazyMaterializationWarning
-        from tvbo.data.network_io import load_network
+        from tvbo.specify.pytree import LazyMaterializationWarning
+        from tvbo.specify.sources.network_io import load_network
 
         path, _, _ = companion
         sidecar = tmp_path / "lazy.yaml"
@@ -407,7 +408,7 @@ class TestPytree:
     def test_a_sparse_resident_array_is_refused_by_name(self):
         import jax
 
-        from tvbo.classes.network import Network
+        from tvbo.specify.datamodel import Network
 
         net = Network.from_matrix(np.eye(3))
         net.set_array("weight", sparse.eye(3, format="csr"))

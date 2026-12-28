@@ -15,8 +15,8 @@ import numpy as np
 from scipy.spatial import KDTree
 from templateflow.conf import TF_HOME
 
-from tvbo.classes.network import Network
-from tvbo.datamodel import tvbo_datamodel
+from tvbo.specify import datamodel as tvbo_datamodel
+from tvbo.specify.datamodel import Network
 
 # ── DK region → lobe mapping (same as create_lobar_network.py) ──────
 
@@ -203,7 +203,7 @@ def save_surface(
 
 # ── Main ─────────────────────────────────────────────────────────
 
-db_dir = Path(__file__).resolve().parent.parent / "tvbo" / "database" / "networks"
+db_dir = Path(__file__).resolve().parent.parent / "tvbo" / "explore" / "database" / "networks"
 
 net8 = Network.from_db(atlas="Lobar8", rec="avgMatrix", desc="SCFC")
 print(f"Lobar8 parent: {net8.label}, {net8.number_of_nodes} nodes")

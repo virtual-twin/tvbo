@@ -50,7 +50,7 @@ ON_EVENT = {
 def _signal(spec_kwargs):
     exp = SimulationExperiment.from_string(SPEC % spec_kwargs)
     assert isinstance(exp.events["I_ext"].parameters, dict), "the merge must leave a keyed mapping, not the list form"
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     return [ln.strip() for ln in code.splitlines() if "jnp.sin" in ln and "signal" in ln]
 
 

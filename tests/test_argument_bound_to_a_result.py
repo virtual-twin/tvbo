@@ -1,6 +1,6 @@
 """An argument bound with ``used:`` to another run's or an analysis's output is read when the code is rendered or run, and the code carries the value as it carries the literal it replaces.
 
-A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.data.analysis_io.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
+A function's argument and an observation step's argument take a value another experiment stored, such as a loss term at the start of a fit, or one a search over published data selected, such as a window length. The reference is resolved through the one reading of an argument (:func:`tvbo.specify.sources.arguments.argument_value`) when the experiment is materialised for rendering, against the study's results or a run's results root, and the source is a dependency of the experiment, so a run and a kit order it first. A value read from the experiment's own result, through any chain of analyses, is refused when the study loads.
 """
 
 from __future__ import annotations
@@ -18,10 +18,14 @@ import xarray as xr
 from typer.testing import CliRunner
 
 from tvbo import SimulationStudy
-from tvbo.data.dataref import analysis_container_path, sidecar_path
-from tvbo.run import study as study_run
-from tvbo.run.workflow import result_dependencies
-from tvbo.utils.study_layout import study_path
+from tvbo.run.study.analyses import warn_stale_analyses
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.run import run_study
+from tvbo.run.study.selection import in_dependency_order, runtime_experiment, select_experiments
+from tvbo.specify.elaboration.references import result_dependencies
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.result_records import sidecar_path
+from tvbo.specify.sources.study_layout import study_path
 
 pytestmark = [pytest.mark.backend_tvboptim, pytest.mark.usefixtures("jax_float64")]
 
@@ -123,7 +127,7 @@ def _kit(spec, kit):
 
 def _experiment(spec, experiment_id=1):
     study = SimulationStudy.from_file(str(spec))
-    return study_run.runtime_experiment(study, study_run.select_experiments(study, str(experiment_id))[0])
+    return runtime_experiment(study, select_experiments(study, str(experiment_id))[0])
 
 
 def test_a_bound_scalar_renders_the_code_its_literal_renders(tmp_path):
@@ -131,16 +135,16 @@ def test_a_bound_scalar_renders_the_code_its_literal_renders(tmp_path):
     scalars = {**_BOUND, "target": _LITERAL["target"]}
     bound = _experiment(_study(tmp_path / "bound", _EXPERIMENT.format(id=1, **scalars)))
     literal = _experiment(_study(tmp_path / "literal", _EXPERIMENT.format(id=1, **_LITERAL), containers=False))
-    code = bound.render_code("tvboptim")
-    assert code == literal.render_code("tvboptim")
+    code = bound.render("tvboptim")
+    assert code == literal.render("tvboptim")
     assert f"s_start={L_S!r}" in code and f"shift={SHIFT}" in code
 
 
 def test_a_bound_array_is_a_module_constant_read_from_the_file_it_is_staged_in(tmp_path):
     """The array is staged once under the run's results directory, named by its whole digest, and the script reads it into a module constant instead of carrying it as a literal."""
-    from tvbo.data.matrix_io import read_staged
+    from tvbo.specify.sources.matrix_io import read_staged
 
-    code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render_code("tvboptim")
+    code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render("tvboptim")
     ((name, path),) = re.findall(r'(_bound_a_\w+) = read_staged\(\s*"([^"]+)",\s*"value",?\s*\)', code)
     assert re.fullmatch(r"_bound_a_[0-9a-f]{16}", name) and Path(path).name == f"bound.{name[-16:]}.h5"
     assert f"a={name})" in code and "0.25" not in code
@@ -155,7 +159,7 @@ def test_a_render_on_a_node_without_a_writable_home_stages_where_the_kit_says(tm
     home.chmod(0o500)
     monkeypatch.setenv("TVBO_CONSTANTS_DIR", str(tmp_path / "kit" / "constants"))
     try:
-        code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render_code("tvboptim")
+        code = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND))).render("tvboptim")
     finally:
         home.chmod(0o700)
     (path,) = re.findall(r'read_staged\(\s*"([^"]+)"', code)
@@ -165,7 +169,7 @@ def test_a_render_on_a_node_without_a_writable_home_stages_where_the_kit_says(tm
 def test_rendering_keeps_the_reference_in_the_specification(tmp_path):
     """The value is held only while the code is rendered: the experiment, and the YAML it writes, keep the reference."""
     experiment = _experiment(_study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND)))
-    experiment.render_code("tvboptim")
+    experiment.render("tvboptim")
     argument = experiment.functions["scaled"].arguments["s_start"]
     assert argument.value is None and argument.used.experiment == 7
     assert "observation__l_s" in experiment.render("yaml")
@@ -188,6 +192,17 @@ def test_a_run_reads_the_value_under_its_results_root(tmp_path, observation_valu
     np.testing.assert_array_equal(observation_values(observed.target_read), [0.0, 0.0])
 
 
+def test_a_saved_run_states_the_references_it_read_and_not_their_values(tmp_path):
+    """The re-run recipe beside a result names the source of every bound argument, a number's as an array's, and loads to the arguments declared."""
+    experiment = _experiment(_study(tmp_path / "study", _EXPERIMENT.format(id=1, **_BOUND)))
+    result = experiment.run("tvboptim", quiet=True)
+    assert [path for path, _ in result.source.bound_arguments()] == [path for path, _ in experiment.bound_arguments()]
+    result.save(str(tmp_path / "saved"))
+    recipe = next(path for path in (tmp_path / "saved").glob("*_result.yaml")).read_text()
+    assert "observation__l_s" in recipe and "selected_target" in recipe and "selected_shift" in recipe
+    assert repr(L_S) not in recipe
+
+
 def test_the_source_is_a_dependency_of_the_experiment(tmp_path):
     """The experiment and the analysis an argument reads order the run and travel with a kit."""
     experiment = _experiment(_study(tmp_path, _EXPERIMENT.format(id=1, **_BOUND)))
@@ -205,7 +220,7 @@ def test_a_missing_source_is_refused_naming_the_argument(tmp_path):
     with pytest.raises(
         FileNotFoundError, match=r"argument `[\w.]+` of experiment 1: .*no saved result for (experiment 7|analysis 'search')"
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
 
 
 def test_an_experiment_outside_a_study_reads_no_result(tmp_path, monkeypatch):
@@ -224,7 +239,7 @@ def test_an_experiment_outside_a_study_reads_no_result(tmp_path, monkeypatch):
         ValueError,
         match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: .*no results directory is known.*Load the experiment from its study",
     ):
-        SimulationExperiment.from_dict(record).render_code("tvboptim")
+        SimulationExperiment.from_dict(record).render("tvboptim")
 
 
 def test_a_value_saved_per_subject_is_read_for_the_running_subject_only(tmp_path):
@@ -235,9 +250,9 @@ def test_a_value_saved_per_subject_is_read_for_the_running_subject_only(tmp_path
     with pytest.raises(
         ValueError, match=r"s_start` of experiment 1: its source is saved per subject and no subject is running"
     ):
-        experiment.render_code("tvboptim")
+        experiment.render("tvboptim")
     object.__setattr__(experiment, "_active_subject", "01")
-    assert "s_start=1.0" in experiment.render_code("tvboptim")
+    assert "s_start=1.0" in experiment.render("tvboptim")
 
 
 def test_a_run_of_a_subject_and_session_binds_the_value_of_that_shard(tmp_path, observation_values):
@@ -260,7 +275,7 @@ def test_a_result_of_another_study_is_not_checked_against_this_studys_shards(tmp
     """This study's Exp 7 is saved per subject; a reference to Exp 7 of the study `Other` reads none of it, so it is not refused as per subject."""
     from types import SimpleNamespace
 
-    from tvbo.behaviour.experiment import _refuse_unanchored
+    from tvbo.specify.methods.experiment.references import _refuse_unanchored
 
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_LITERAL))
     _shard_per_subject(tmp_path)
@@ -292,7 +307,7 @@ def test_a_run_of_the_study_orders_each_experiment_after_the_one_it_reads(tmp_pa
     reads_one = {**_BOUND, "s_start": "{used: {experiment: 1, output: observation__x_scaled}}"}
     spec = _study(tmp_path, _EXPERIMENT.format(id=2, **reads_one) + _EXPERIMENT.format(id=1, **_LITERAL))
     study = SimulationStudy.from_file(str(spec))
-    assert [e.id for e in study_run.in_dependency_order(study_run.select_experiments(study))] == [1, 2]
+    assert [e.id for e in in_dependency_order(select_experiments(study))] == [1, 2]
 
 
 _READS_ONE = """
@@ -331,10 +346,8 @@ def test_a_whole_run_refuses_an_experiment_that_reads_an_analysis_run_after_the_
         tmp_path, _EXPERIMENT.format(id=2, **_BOUND) + _EXPERIMENT.format(id=1, **_LITERAL), _READS_ONE, containers=False
     )
     study = SimulationStudy.from_file(str(spec))
-    with pytest.raises(
-        study_run.StudyRunError, match=r"Experiment 2 reads analysis 'search', which reads an experiment's result"
-    ):
-        study_run.run_study(study, str(spec), figures=False)
+    with pytest.raises(StudyRunError, match=r"Experiment 2 reads analysis 'search', which reads an experiment's result"):
+        run_study(study, str(spec), figures=False)
     assert not study_path("results", root=tmp_path).exists()
 
 
@@ -383,7 +396,7 @@ def test_a_source_that_is_not_finite_is_refused_naming_the_argument(tmp_path):
     with pytest.raises(
         ValueError, match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: its source holds nan"
     ):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 def test_a_source_in_another_unit_than_the_argument_is_refused(tmp_path):
@@ -395,19 +408,19 @@ def test_a_source_in_another_unit_than_the_argument_is_refused(tmp_path):
     with pytest.raises(
         ValueError, match=r"argument `functions\.scaled\.arguments\.s_start` of experiment 1: its source is in 's'"
     ):
-        _experiment(spec).render_code("tvboptim")
+        _experiment(spec).render("tvboptim")
 
 
 @pytest.mark.parametrize("spelling", ["7", "exp-7"])
 def test_a_kit_renders_on_the_node_an_experiment_whose_bound_source_is_per_subject(tmp_path, spelling):
     """Exp 7 is saved as one shard per subject, so the value is the running subject's and no script frozen before a subject runs can hold it, however the recipe spells Exp 7."""
-    from tvbo.cli.workflow import _binds_per_subject
+    from tvbo.run.workflow.kit.refusals import binds_per_subject
 
     bound = {**_BOUND, "s_start": f"{{used: {{experiment: {spelling}, output: observation__l_s}}}}"}
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **bound))
-    assert not _binds_per_subject(_experiment(spec))
+    assert not binds_per_subject(_experiment(spec))
     _shard_per_subject(tmp_path)
-    assert _binds_per_subject(_experiment(spec))
+    assert binds_per_subject(_experiment(spec))
 
 
 def test_a_partial_run_names_the_experiments_that_read_what_it_recomputed(tmp_path, caplog):
@@ -428,7 +441,7 @@ def test_a_partial_run_names_the_experiments_that_read_what_it_recomputed(tmp_pa
         )
     study = SimulationStudy.from_file(str(spec))
     with caplog.at_level("WARNING", logger="tvbo.run.study"):
-        study_run.warn_stale_analyses([], str(spec), None, experiments={"1"}, records=study.experiments)
+        warn_stale_analyses([], str(spec), None, experiments={"1"}, records=study.experiments)
     assert "2 experiment(s) read a result this run re-computed and were NOT re-run: 2, 4." in caplog.text
 
 
@@ -445,14 +458,14 @@ def test_a_value_produced_from_the_experiments_own_result_is_refused_at_load(tmp
 
 def test_the_ring_check_reads_no_network(tmp_path, monkeypatch):
     """An analysis's edges are its arguments' references; the networks it reads are not loaded to find them."""
-    from tvbo.data import analysis_io
-    from tvbo.run.workflow import refuse_circular_bindings
+    from tvbo.run.analysis import digests
+    from tvbo.specify.elaboration.references import refuse_circular_bindings
 
     spec = _study(
         tmp_path, _EXPERIMENT.format(id=2, **_BOUND) + _EXPERIMENT.format(id=1, **_LITERAL), _READS_ONE, containers=False
     )
     study = SimulationStudy.from_file(str(spec))
-    monkeypatch.setattr(analysis_io, "networks_read", lambda *_a, **_k: pytest.fail("a network was loaded"))
+    monkeypatch.setattr(digests, "networks_read", lambda *_a, **_k: pytest.fail("a network was loaded"))
     refuse_circular_bindings(study)
 
 
@@ -514,21 +527,21 @@ def test_the_run_order_keeps_the_declared_order_where_nothing_forces_it(monkeypa
     """Exp 0 reads Exp 4 and nothing else is read; Exp 3 reads `2`, which is Exp 2's id and Exp 1's name, and an id names its own experiment."""
     from types import SimpleNamespace
 
-    import tvbo.run.workflow as workflow
+    from tvbo.run.study import selection
 
     reads = {0: ["4"], 3: ["2"]}
-    monkeypatch.setattr(workflow, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
+    monkeypatch.setattr(selection, "result_dependencies", lambda record, source_file=None: reads.get(record.id, []))
     records = [SimpleNamespace(id=i) for i in range(5)]
-    assert [r.id for r in study_run.in_dependency_order(records)] == [1, 2, 3, 4, 0]
+    assert [r.id for r in in_dependency_order(records)] == [1, 2, 3, 4, 0]
     named = [SimpleNamespace(id=3), SimpleNamespace(id=2), SimpleNamespace(id=1, name="2")]
-    assert [r.id for r in study_run.in_dependency_order(named)] == [2, 3, 1]
+    assert [r.id for r in in_dependency_order(named)] == [2, 3, 1]
 
 
 def test_an_experiment_of_another_study_is_not_one_of_this_studys(tmp_path):
     """An `iri` scoped to another study names that study's Exp 3, never this study's."""
     from types import SimpleNamespace
 
-    from tvbo.run.workflow import reference_experiment
+    from tvbo.specify.elaboration.references import reference_experiment
 
     spec = _study(tmp_path, _EXPERIMENT.format(id=1, **_LITERAL), containers=False)
     assert reference_experiment(SimpleNamespace(iri="tvbo:exp/Other/exp-3"), spec) is None

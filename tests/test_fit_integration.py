@@ -97,7 +97,7 @@ def test_a_record_saved_with_every_slot_takes_the_settle_from_the_experiment_wit
 
 def test_a_fit_keeps_the_gradient_window_of_the_experiment():
     stated = SimulationExperiment(**_spec({"method": "Heun"}, differentiation={"truncation_window": 2 * STEP}))
-    code = "".join(stated.render_code("tvboptim").split())
+    code = "".join(stated.render("tvboptim").split())
     assert "solver_kwargs=dict(grad_horizon=2),solver_class=Heun" in code
 
 
@@ -106,7 +106,7 @@ def test_a_fit_keeps_the_gradient_window_of_the_experiment():
 )
 def test_a_fit_that_states_what_it_takes_from_the_run_is_refused(slot, value):
     with pytest.raises(NotImplementedError, match=f"optimization 'fit' states its own {slot}"):
-        SimulationExperiment(**_spec({slot: value})).render_code("tvboptim")
+        SimulationExperiment(**_spec({slot: value})).render("tvboptim")
 
 
 @pytest.mark.parametrize("slot", ["duration", "method", "step_size"])
@@ -115,7 +115,7 @@ def test_a_slot_a_fit_writes_as_null_is_not_stated(slot):
     experiment = SimulationExperiment(**_spec(stated))
     integration = experiment.fit_integration(experiment.optimizations["fit"])
     assert getattr(integration, slot) == getattr(experiment.integration, slot)
-    experiment.render_code("tvboptim")
+    experiment.render("tvboptim")
 
 
 def test_a_step_the_experiment_writes_as_null_is_the_schema_s_default():

@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("tvboptim")
 xr = pytest.importorskip("xarray")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 RATE = np.array([0.5, 2.0])
 
@@ -65,7 +65,7 @@ def consumer(tmp_path):
 
 
 def test_the_seed_routing_names_the_coupling_input(consumer):
-    code = consumer.render_code(format="tvboptim")
+    code = consumer.render(format="tvboptim")
     assert '_SEED_PARAM_COUPLING = {\n    "G": "c",\n}' in code
 
 

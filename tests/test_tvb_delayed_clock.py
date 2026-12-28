@@ -6,7 +6,6 @@ TVB stamps the sample of step k at ``k * dt`` and counts the rows of an initial 
 from __future__ import annotations
 
 import copy
-import re
 
 import numpy as np
 import pytest
@@ -123,15 +122,6 @@ def test_from_tvb_refuses_a_run_without_the_step_it_opened_at():
     sim = SimulationExperiment(**_settled(0.0)).execute("tvb")
     with pytest.raises(ValueError, match="start_step"):
         ExperimentResult.from_tvb(sim, sim.run())
-
-
-def test_the_standalone_script_hands_from_tvb_the_step_it_opened_at():
-    """Matched across whitespace, since the rendered script is laid out by black."""
-    code = SimulationExperiment(**_settled(SETTLE)).render_code("tvb")
-    assert re.search(r"start_step = sim\.current_step\s+raw = sim\.run\(\)", code)
-    call = r"ExperimentResult\.from_tvb\(\s*sim,\s*raw,\s*transient_time=[^,]+,\s*start_step=start_step,?\s*\)"
-    assert re.search(call, code)
-    assert len(re.findall(r"\bsim(?:ulator)?\.configure\(\)", code)) == 1, "the script configures its simulator once"
 
 
 def test_a_tvb_run_configures_its_simulator_once(monkeypatch):

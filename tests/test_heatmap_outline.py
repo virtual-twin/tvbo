@@ -11,8 +11,8 @@ import xarray as xr
 from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgba
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render, render_code
 
 N = 4
 
@@ -20,8 +20,8 @@ N = 4
 @pytest.fixture
 def study(tmp_path):
     """A study holding one square matrix."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"m": (("i", "j"), np.arange(float(N * N)).reshape(N, N))}, coords={"i": np.arange(N), "j": np.arange(N)})
     results = study_path("results", root=tmp_path)
@@ -38,7 +38,7 @@ def _layer(**slots):
 def _outlines(study, layers, kind="heatmap"):
     """The outline collections the rendered panel holds."""
     figure = P.Figure(name="outline", layout="a", panels={"a": P.Panel(panel_key="a", kind=kind, layers=layers)})
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     return [c for c in fig.axes[0].collections if isinstance(c, LineCollection)]
 
 
@@ -68,7 +68,7 @@ def test_each_triangle_of_a_split_matrix_is_outlined_along_its_cells(study):
 
 def test_an_undeclared_colour_and_width_take_the_ink_and_the_axes_weight(study):
     """Unset, the outline is drawn in the palette's ink at the axes' line weight."""
-    from tvbo.plot import palette
+    from tvbo.report.plot import palette
 
     (rim,) = _outlines(study, [_layer(outline=P.Outline())])
     assert to_rgba(rim.get_colors()[0]) == pytest.approx(to_rgba(palette.color("ink")))
@@ -83,6 +83,6 @@ def test_an_outline_on_a_layer_that_paints_no_cells_is_refused(study):
         outline=P.Outline(),
     )
     with pytest.raises(ValueError, match="`outline` traces the cells"):
-        bsplot.render_code(
+        render_code(
             P.Figure(name="o", layout="a", panels={"a": P.Panel(panel_key="a", kind="cartesian", layers=[layer])}), str(study)
         )

@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 
 from tvbo import Network
-from tvbo.data import network_io
 
 VERTICES = np.arange(12, dtype="float32").reshape(4, 3) / 7
 ELEMENTS = np.array([[0, 1, 2], [1, 2, 3]], dtype="int32")
@@ -41,7 +40,7 @@ def test_a_zarr_save_that_fails_writing_the_mesh_leaves_nothing(tmp_path, monkey
     def fail(*_, **__):
         raise RuntimeError("the mesh could not be written")
 
-    monkeypatch.setattr(network_io, "_write_mesh", fail)
+    monkeypatch.setattr("tvbo.specify.sources.network_arrays._write_mesh", fail)
     with pytest.raises(RuntimeError, match="the mesh could not be written"):
         _surface().save(tmp_path / "n.yaml", binary_format="zarr")
     assert not any(tmp_path.iterdir())

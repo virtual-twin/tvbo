@@ -6,9 +6,9 @@ import itertools
 import numpy as np
 import pytest
 
-from tvbo.codegen.code import render_expression
-from tvbo.codegen.indices import axes_of
-from tvbo.parse.expression import parse_eq
+from tvbo.generate.printing.code import render_expression
+from tvbo.generate.printing.indices import axes_of
+from tvbo.specify.equations.expression import parse_eq
 
 jnp = pytest.importorskip("jax.numpy")
 
@@ -48,6 +48,9 @@ def _entry_by_entry(expression):
         "Sum(j*W[i,j], (j,0,N-1))",
         "Sum(k**2, (k,1,3))",
         "Sum(x[i], (i,1,N-1))",
+        "Sum(x[I]*y[I], (I,0,N-1))",
+        "Sum(Sum(W[E,I]*y[I], (E,0,N-1)), (I,0,N-1))",
+        "Sum(x[i]/(y[i] > 0.5), (i,0,N-1))",
         "2*c*Sum(x[i]*y[j], (i,0,N-1))",
         "x[i] + Sum(W[i,j]*x[j], (j,0,N-1))",
         "V[i,k]*sqrt(Sum((W[i,j] - J[i,j])**2, (j,0,N-1))/N)",

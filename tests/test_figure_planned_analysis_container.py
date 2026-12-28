@@ -14,11 +14,11 @@ from pathlib import Path
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
-from tvbo.adapters import figure_workflow as fw
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render_code
+from tvbo.run.workflow.kit import figures as fw
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def _figure(placeholder=None):
 def _freeze(root: Path, figure) -> Path:
     """Write the figure's script into the study at *root*, as a kit freezes it, drawing to ``fig.png`` beside it."""
     script = root / "plot.py"
-    script.write_text(bsplot.render_code(figure, root, str(root / "fig.png")), encoding="utf-8")
+    script.write_text(render_code(figure, root, str(root / "fig.png")), encoding="utf-8")
     return script
 
 
@@ -57,7 +57,7 @@ def test_the_render_rule_waits_for_the_container_an_absent_analysis_writes(tmp_p
 
 def test_the_frozen_script_reads_the_container_an_absent_analysis_writes(tmp_path, planned):
     """The script held an empty path in its place (G214)."""
-    assert planned in bsplot.render_code(_figure(), tmp_path, "fig.png")
+    assert planned in render_code(_figure(), tmp_path, "fig.png")
 
 
 def test_a_placeholder_panel_draws_the_analysis_once_its_container_is_written(tmp_path, planned):

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tvbo import datamodel as dm
+from tvbo.specify import datamodel as dm
 
 
 @pytest.mark.backend_core
@@ -16,7 +16,7 @@ def test_the_schema_says_which_classes_are_enrichable():
 
     Nothing lists them: declaring the slot is what makes a class's records enrichable, and a subclass inherits the base its parent was given.
     """
-    from tvbo.behaviour._enrich import IriEnrichable
+    from tvbo.specify.methods._enrich import IriEnrichable
 
     for cls_name in ("Coupling", "Dynamics", "Observation", "Function", "LossFunction"):
         assert issubclass(getattr(dm, cls_name), IriEnrichable), cls_name
@@ -124,7 +124,7 @@ def test_a_source_the_class_does_not_have_raises():
 @pytest.mark.backend_core
 def test_filling_leaves_the_class_its_own_containers():
     """A keyed collection is filled member by member, so the typed members it already holds stay what they are."""
-    from tvbo.utils import keyed_items
+    from tvbo.specify.records import keyed_items
 
     observation = dm.Observation(name="mine", iri="tvbo:BOLD_TVB")
     observation.enrich(source="database")
@@ -138,7 +138,7 @@ def test_filling_leaves_the_class_its_own_containers():
 @pytest.mark.backend_core
 def test_a_model_is_left_where_construction_would_have():
     """Filling a model can add derived variables, which the emitters read in dependency order."""
-    from tvbo.classes.dynamics import Dynamics
+    from tvbo.specify.datamodel import Dynamics
 
     model = Dynamics(name="Generic2dOscillator")
     model.enrich()

@@ -64,12 +64,12 @@ def test_streaming_first_passage_needs_a_threshold():
     """The crossing level is the aggregation's one parameter; without it there is nothing to latch on."""
     spec = SPEC.replace("    reduce: streaming\n    parameters: {threshold: {value: 10.0}}", "    reduce: streaming")
     with pytest.raises(ValueError, match="threshold"):
-        SimulationExperiment.from_string(spec % {"k": 0.5, "x0": 0.0}).render_code("tvboptim")
+        SimulationExperiment.from_string(spec % {"k": 0.5, "x0": 0.0}).render("tvboptim")
 
 
 def test_streamed_first_passage_keeps_no_trajectory():
     """The point of the fix: the reduction is emitted into the scan carry, not applied to a stack."""
-    code = SimulationExperiment.from_string(SPEC % {"k": 0.5, "x0": 0.0}).render_code("tvboptim")
+    code = SimulationExperiment.from_string(SPEC % {"k": 0.5, "x0": 0.0}).render("tvboptim")
     assert "_fp_idx" in code and "_fp_hit" in code
 
 

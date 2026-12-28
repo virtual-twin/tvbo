@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import _common
+from tvbo.cli import _common
 
 
 def mcp() -> None:

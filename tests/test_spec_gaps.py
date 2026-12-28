@@ -21,16 +21,16 @@ import spec_gaps  # noqa: E402
 @pytest.mark.parametrize(
     ("relative", "reader"),
     [
-        ("tvbo/adapters/tvb.py", "tvb"),
-        ("tvbo/templates/tvb/tvbo-tvb-model.py.mako", "tvb"),
-        ("tvbo/adapters/julia_model.py", "julia"),
-        ("tvbo/templates/autodiff/tvbo-jax-sim.py.mako", "jax"),
-        ("tvbo/adapters/smallscale/lowering.py", "smallscale"),
-        ("tvbo/templates/base/dfun.mako", "core"),
-        ("tvbo/adapters/bids.py", "core"),
-        ("tvbo/classes/dynamics.py", "core"),
+        ("tvbo/generate/backends/tvb/adapter.py", "tvb"),
+        ("tvbo/generate/backends/tvb/tvbo-tvb-model.py.mako", "tvb"),
+        ("tvbo/generate/backends/julia/model.py", "julia"),
+        ("tvbo/generate/backends/jax/tvbo-jax-sim.py.mako", "jax"),
+        ("tvbo/specify/elaboration/populations.py", "core"),
+        ("tvbo/generate/printing/dfun.mako", "core"),
+        ("tvbo/specify/sources/bids.py", "core"),
+        ("tvbo/specify/methods/dynamics/__init__.py", "core"),
         ("scripts/ontology/gen_abox.py", "core"),
-        ("tvbo/datamodel/pydantic.py", None),
+        ("tvbo/specify/datamodel/pydantic.py", None),
     ],
 )
 def test_each_file_reads_for_its_backend_or_for_every_backend(relative: str, reader: str | None):

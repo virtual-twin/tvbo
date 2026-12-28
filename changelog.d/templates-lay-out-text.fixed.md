@@ -1,0 +1,9 @@
+- **A delayed coupling runs on a model with several modes on tvboptim.** It raised a shape error before the first step. Without delay it gives the trajectory of the undelayed coupling exactly.
+- **An observation's `aggregation: median` is the median over time.** It returned the whole trajectory unless the observation was folded while the run integrates. An aggregation tvboptim has no form for is refused by name.
+- **An initial-condition axis whose values a `builder` makes reaches the cells of the sweep.** Every cell opened from the declared initial value.
+- **An algorithm wired into a sweep takes the hyperparameters of the algorithms it includes**, as the base run does, and an include inside an included algorithm is followed at any depth. `mode: nested`, which the tuning loop does not run, is refused when the program is written, where the program used to raise once it ran.
+- **`log_scale` on the domain of an initial-condition axis or of one node's values spaces the points by their logarithm**, as it does on every other axis.
+- A free parameter and a sweep axis read a dotted reference by one rule, so `noise.`, `network.` and `initial_conditions.` name the same thing in both.
+- An infinite bound of a fitted parameter is written as `jnp.inf`; the program could not read the bare `inf` it held.
+- An observation that averages another one the experiment does not record, a condition on a state variable the model does not have, and a parameter drawn over time from a distribution tvboptim cannot draw are refused by name.
+- A call that names a function reads its `observations.<name>` arguments as a scored observation does.

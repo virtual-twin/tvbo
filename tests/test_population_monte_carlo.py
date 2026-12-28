@@ -18,7 +18,7 @@ import jax.numpy as jnp
 import numpyro.distributions as dist
 
 from tvbo import SimulationExperiment
-from tvbo.templates.tvboptim.population_monte_carlo import population_monte_carlo
+from tvbo.generate.backends.tvboptim.population_monte_carlo import population_monte_carlo
 
 DATUM, NOISE = 1.0, 0.5
 
@@ -175,6 +175,23 @@ SPEC = {
 """Two nodes coupled at strength g have the stationary correlation g, so a target correlation of 0.5 is met at g = 0.5."""
 
 
+TUNE = {
+    "observations": ["mean_x"],
+    "update_rules": [{"name": "step", "target_parameter": {"name": "g"}, "equation": {"rhs": "g + 0.05"}}],
+    "n_iterations": 2,
+    "simulation_period": 1.0,
+}
+"""An algorithm that raises g from 0.2 to 0.3."""
+
+
+def _delay(spec, length, speed):
+    """Give every edge of *spec* the *length* and its coupling the delay that the conduction *speed* makes of it."""
+    spec["network"]["parameters"] = {"conduction_speed": {"value": speed}}
+    for edge in spec["network"]["edges"]:
+        edge["parameters"]["length"] = {"value": length}
+    spec["network"]["coupling"]["c_glob"]["delayed"] = True
+
+
 def _spec(**inference):
     spec = copy.deepcopy(SPEC)
     spec["inferences"]["abc"].update(inference)
@@ -220,7 +237,7 @@ def _reading_spec(**sections):
     spec = _spec()
     del spec["inferences"]
     spec["functions"]["excess"] = {"source_code": "jnp.mean(x ** 2)", "arguments": {"x": {}}}
-    spec["functions"]["scaled"] = {"source_code": "2.0 * distance", "arguments": {"distance": {}}}
+    spec["functions"]["scaled"] = {"source_code": "2.0 * distance", "arguments": {"distance": {}}, "output_dims": {}}
     spec["observations"]["mean_x"] = {"source": ["x"], "aggregation": "mean"}
     spec["observations"]["excess_x"] = {
         "source": ["mean_x"],
@@ -281,18 +298,12 @@ def test_a_fit_reports_the_observation_at_the_fitted_parameters():
 
 
 def test_a_loss_that_reads_an_analysis_is_refused_by_name():
-    with pytest.raises(ValueError, match="'fc_distance'.*read the analyses.*'fc_linear'"):
+    with pytest.raises(ValueError, match="'fc_linear'.*'fc_distance'.*evaluated on the network"):
         SimulationExperiment(**_reading_spec(optimizations=_fit("fc_distance"))).run("tvboptim")
 
 
 def test_after_tuning_the_observation_is_taken_at_the_tuned_parameters():
-    tune = {
-        "observations": ["mean_x"],
-        "update_rules": [{"name": "step", "target_parameter": {"name": "g"}, "equation": {"rhs": "g + 0.05"}}],
-        "n_iterations": 2,
-        "simulation_period": 1.0,
-    }
-    result = SimulationExperiment(**_reading_spec(algorithms={"tune": tune})).run("tvboptim", mode="all")
+    result = SimulationExperiment(**_reading_spec(algorithms={"tune": TUNE})).run("tvboptim", mode="all")
     tuned = float(np.asarray(result.algorithms["tune"].state.dynamics.g))
     assert tuned == pytest.approx(0.3)
     for observations in (result.integration.observations, result.algorithms["tune"].post_tuning.observations):
@@ -311,18 +322,83 @@ def test_varying_what_the_linear_response_does_not_read_is_refused():
     axis = {"space": [{"parameter": "c_glob.a", "explored_values": [0.5, 1.0]}], "record": ["fc_distance"]}
     for spec in (_spec(priors=prior), _reading_spec(explorations={"gain": axis})):
         with pytest.raises(ValueError, match=r"varies \['.*a'\], which the linear response behind \['fc_linear'\]"):
-            SimulationExperiment(**spec).render_code("tvboptim")
+            SimulationExperiment(**spec).render("tvboptim")
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        {"optimizations": {"fit": {**_fit("mean_x")["fit"], "free_parameters": [{"parameter": "c_glob.a"}]}}},
+        {
+            "algorithms": {
+                "tune": {
+                    "observations": ["mean_x"],
+                    "update_rules": [{"name": "step", "target_parameter": {"name": "a"}, "equation": {"rhs": "a + 0.5"}}],
+                    "n_iterations": 1,
+                    "simulation_period": 1.0,
+                }
+            }
+        },
+    ],
+    ids=["fit", "tuning"],
+)
+def test_a_fit_or_tuning_of_what_the_linear_response_does_not_read_is_refused(section):
+    """The observation computed from the analysis would be reported at the fitted parameters with the value of the declared ones."""
+    with pytest.raises(ValueError, match=r"varies \['.*a'\], which the linear response behind \['fc_linear'\]"):
+        SimulationExperiment(**_reading_spec(**section)).render("tvboptim")
+
+
+@pytest.mark.parametrize(
+    ("parameter", "domain", "delay"),
+    [
+        ("network.weight", {"lo": 0.1, "hi": 0.8}, {}),
+        ("network.conduction_speed", {"lo": 2.5, "hi": 9.0}, {"length": 10.0, "speed": 10.0}),
+    ],
+    ids=["weight", "slower than declared"],
+)
+def test_a_prior_on_the_network_gives_each_draw_what_a_sweep_gives_it(parameter, domain, delay):
+    """Weights are written across the edges, and the history buffer holds the longest delay the prior allows, not only the declared one."""
+    spec = _reading_spec()
+    del spec["observations"]["fc_linear"], spec["observations"]["fc_distance"]
+    spec["dynamics"]["parameters"]["g"]["value"] = 40.0
+    spec["dynamics"]["state_variables"]["x"] = {
+        "equation": {"rhs": "-0.2 * x + g * c_glob"},
+        "initial_value": 1.0,
+        "coupling_variable": True,
+    }
+    if delay:
+        _delay(spec, **delay)
+    prior = {parameter: {"distribution": {"name": "Uniform", "domain": domain}}}
+    settings = {"max_generations": {"value": 1}}
+    inference = {"distance": "excess_x", "priors": prior, "num_samples": 4, "parameters": settings}
+    sampled = {**spec, "inferences": {"abc": {**copy.deepcopy(SPEC["inferences"]["abc"]), **inference}}}
+    posterior = SimulationExperiment(**copy.deepcopy(sampled)).run("tvboptim").inferences["abc"]
+    draws = [float(x) for x in posterior.posterior[parameter]]
+    spec["explorations"] = {"same": {"space": [{"parameter": parameter, "explored_values": draws}], "record": ["excess_x"]}}
+    swept = np.asarray(SimulationExperiment(**spec).run("tvboptim").explorations["same"].observations["excess_x"]).ravel()
+    assert np.ptp(swept) > 1e-4
+    np.testing.assert_allclose(posterior.distance, swept, rtol=1e-5)
+
+
+def test_a_prior_on_a_parameter_per_node_gives_every_node_the_draw():
+    spec = _spec(parameters={"max_generations": {"value": 1}}, num_samples=4)
+    spec["dynamics"]["parameters"]["g"] = {"value": 0.2, "heterogeneous": True, "shape": "(n_nodes,)"}
+    posterior = SimulationExperiment(**spec).run("tvboptim").inferences["abc"]
+    np.testing.assert_allclose(posterior.distance, np.abs(posterior.posterior["Leaky.g"] - 0.5), atol=1e-6)
+
+
+def test_a_prior_on_the_speed_needs_a_slowest_one():
+    prior = {"network.conduction_speed": {"distribution": {"name": "Normal", "parameters": {"mean": {"value": 5.0}}}}}
+    spec = _spec(priors=prior, distance="mean_x")
+    spec["observations"]["mean_x"] = {"source": ["x"], "aggregation": "mean"}
+    _delay(spec, length=10.0, speed=10.0)
+    with pytest.raises(ValueError, match="conduction_speed.*positive `lo`"):
+        SimulationExperiment(**spec).render("tvboptim")
 
 
 def test_after_tuning_an_observation_joins_the_analysis_with_the_tuned_simulation():
     """`joined` reads the mean of the simulation and the analysis, so the main result holds it from the evaluation after tuning and never from two operating points."""
-    tune = {
-        "observations": ["mean_x"],
-        "update_rules": [{"name": "step", "target_parameter": {"name": "g"}, "equation": {"rhs": "g + 0.05"}}],
-        "n_iterations": 2,
-        "simulation_period": 1.0,
-    }
-    spec = _reading_spec(algorithms={"tune": tune}, integration={"transient_time": 5.0})
+    spec = _reading_spec(algorithms={"tune": TUNE}, integration={"transient_time": 5.0})
     spec["dynamics"]["state_variables"]["x"]["equation"]["rhs"] = "1.0 - x + g * c_glob"
     spec["functions"]["join"] = {"source_code": "jnp.mean(x) + fc[0, 1]", "arguments": {"x": {}, "fc": {}}}
     arguments = {"x": {"value": "observations.mean_x"}, "fc": {"value": "fc_linear"}}
@@ -335,14 +411,7 @@ def test_after_tuning_an_observation_joins_the_analysis_with_the_tuned_simulatio
 
 
 def test_without_an_evaluation_after_tuning_the_analysis_stays_and_what_reads_it_is_left_out():
-    tune = {
-        "observations": ["mean_x"],
-        "update_rules": [{"name": "step", "target_parameter": {"name": "g"}, "equation": {"rhs": "g + 0.05"}}],
-        "n_iterations": 2,
-        "evaluate": False,
-        "simulation_period": 1.0,
-    }
-    experiment = SimulationExperiment(**_reading_spec(algorithms={"tune": tune}))
+    experiment = SimulationExperiment(**_reading_spec(algorithms={"tune": {**TUNE, "evaluate": False}}))
     observations = experiment.run("tvboptim", mode="all").integration.observations
     assert float(np.asarray(observations["fc_linear"])[0, 1]) == pytest.approx(0.3, abs=1e-6)
     assert "fc_distance" not in observations
@@ -409,4 +478,4 @@ def test_inferences_of_different_length_keep_each_draw_beside_its_weight(tmp_pat
 )
 def test_a_declaration_the_sampler_cannot_use_is_refused_by_name(inference, message):
     with pytest.raises(ValueError, match=message):
-        SimulationExperiment(**_spec(**inference)).render_code("tvboptim")
+        SimulationExperiment(**_spec(**inference)).render("tvboptim")

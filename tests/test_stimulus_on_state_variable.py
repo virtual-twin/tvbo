@@ -40,13 +40,13 @@ def _experiment(**event_overrides):
     spec = copy.deepcopy(DECAY_TO_DRIVE)
     spec["events"]["drive"].update(event_overrides)
     exp = SimulationExperiment(**spec)
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
 def test_the_state_variable_keeps_its_meaning_in_the_derivative():
     """The regression: `x = jnp.atleast_1d(external.x)[0]` sat between `x = state[0]` and the derivative that reads `x`."""
-    code = _experiment().render_code("tvboptim")
+    code = _experiment().render("tvboptim")
     assert "x = state[0]" in code
     assert "\n        x = jnp.atleast_1d(external.x)" not in code
     assert "_ext_x = jnp.atleast_1d(external.x)" in code
@@ -59,8 +59,8 @@ def test_a_symbol_the_equations_already_carry_is_still_bound_plainly():
     spec["dynamics"]["state_variables"]["x"]["equation"]["rhs"] = "-a * x + I_ext"
     spec["events"]["drive"]["target_variable"] = "I_ext"
     exp = SimulationExperiment(**spec)
-    exp.configure()
-    code = exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    code = exp.render("tvboptim")
     assert "I_ext = jnp.atleast_1d(external.I_ext)" in code
     assert "dx_dt = (-a) * x + I_ext" in code
 

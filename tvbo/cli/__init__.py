@@ -11,71 +11,71 @@ import sys
 import typer
 
 # Bound on the package first, so the verb modules' relative imports resolve by attribute.
-from . import _common  # noqa: F401
-from . import (
+from tvbo.cli import _common  # noqa: F401
+from tvbo.cli import (
     brain as _brain_cmd,
 )
-from . import (
+from tvbo.cli import (
     cache as _cache_cmd,
 )
-from . import (
+from tvbo.cli import (
     config as _config_cmd,
 )
-from . import (
+from tvbo.cli import (
     doctor as _doctor_cmd,
 )
-from . import (
+from tvbo.cli import (
     export as _export_cmd,
 )
-from . import (
+from tvbo.cli import (
     figures as _figures_cmd,
 )
-from . import (
+from tvbo.cli import (
     formats as _formats_cmd,
 )
-from . import (
+from tvbo.cli import (
     import_ as _import_cmd,
 )
-from . import (
+from tvbo.cli import (
     info as _info_cmd,
 )
-from . import (
+from tvbo.cli import (
     install as _install_cmd,
 )
-from . import (
+from tvbo.cli import (
     mcp_ as _mcp_cmd,
 )
-from . import (
+from tvbo.cli import (
     migrate_iris as _migrate_iris_cmd,
 )
-from . import (
+from tvbo.cli import (
     network as _network_cmd,
 )
-from . import (
+from tvbo.cli import (
     run as _run_cmd,
 )
-from . import (
+from tvbo.cli import (
     save as _save_cmd,
 )
-from . import (
+from tvbo.cli import (
     skills as _skills_cmd,
 )
-from . import (
+from tvbo.cli import (
     study as _study_cmd,
 )
-from . import (
+from tvbo.cli import (
     units as _units_cmd,
 )
-from . import (
+from tvbo.cli import (
     validate as _validate_cmd,
 )
-from . import (
+from tvbo.cli import (
     verify as _verify_cmd,
 )
-from . import (
+from tvbo.cli import (
     version as _version_cmd,
 )
-from . import (
+from tvbo.cli import (
     workflow as _workflow_cmd,
 )
 
@@ -177,11 +177,11 @@ def _configure(
 ) -> None:
     """Configure tvbo logging once for every verb.
 
-    Progress and status flow through the central ``tvbo`` logger (see :mod:`tvbo.log`), so ``tvbo run`` and the in-process ``.run()`` API behave identically. ``--log-level`` wins over ``--quiet``/``--verbose``; with none set the level falls back to ``TVBO_LOG_LEVEL`` and then INFO.
+    Progress and status flow through the central ``tvbo`` logger (see :mod:`tvbo.common.log`), so ``tvbo run`` and the in-process ``.run()`` API behave identically. ``--log-level`` wins over ``--quiet``/``--verbose``; with none set the level falls back to ``TVBO_LOG_LEVEL`` and then INFO.
 
     A bare ``tvbo`` is an invitation rather than a usage error: on a terminal it prints the wordmark-and-cortex hero above the command list, and just the command list wherever output is being captured.
     """
-    from tvbo.log import configure_logging
+    from tvbo.common.log import configure_logging
 
     level = None
     if verbose:

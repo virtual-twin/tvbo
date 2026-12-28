@@ -46,9 +46,7 @@ class LorenzBounded(AbstractDynamics):
         dY_dt = (X * (rho - Z) - Y) * f
         dZ_dt = (X * Y - beta * Z) * f
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dX_dt).shape
 
         derivatives = jnp.stack(

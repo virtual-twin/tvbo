@@ -5,9 +5,9 @@ A model ``Dynamics`` declares its constants as ``parameters`` (scalar, or array-
 
 import numpy as np
 import pytest
-from mako.template import Template
 
-from tvbo.datamodel import (
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.specify.datamodel import (
     DerivedVariable,
     Dynamics,
     Equation,
@@ -15,7 +15,8 @@ from tvbo.datamodel import (
     Parameter,
     StateVariable,
 )
-from tvbo.templates.tvboptim.utils import resolve_reduction
+
+from .reducer_harness import reducer_source
 
 
 def _observer(state_rhs, output_rhs, parameters=None):
@@ -95,13 +96,9 @@ def test_an_observer_without_parameters_resolves_unchanged():
 
 # --- emission: the rendered init/update/finalize triple ------------------------------
 
-_TEMPLATE = "tvbo/templates/tvboptim/tvbo-tvboptim-observation.py.mako"
-
 
 def _render(obs):
-    red = resolve_reduction(obs)
-    tmpl = Template(filename=_TEMPLATE).get_def("render_reduction")
-    return tmpl.render(red=red, name="obs", s_idx=0, dt=0.1)
+    return reducer_source(resolve_reduction(obs), dt=0.1)
 
 
 def test_constants_are_bound_in_the_rendered_triple():
@@ -154,7 +151,7 @@ def test_a_sourced_operator_emits_a_lazy_load_not_its_bytes(tmp_path):
         {"A": Parameter(name="A", source="ops.h5", measure="grad_op")},
     )
     red = resolve_reduction(obs, _Experiment(tmp_path / "study.yaml"))
-    code = Template(filename=_TEMPLATE).get_def("render_reduction").render(red=red, name="obs", s_idx=0, dt=0.1)
+    code = reducer_source(red, dt=0.1)
 
     assert "_load_constant(" in code
     assert "grad_op" in code
@@ -168,7 +165,7 @@ def test_the_existence_check_does_not_materialise(tmp_path, monkeypatch):
 
     That must not run the producer or write to disk as a side effect.
     """
-    import tvbo.data.param_io as param_io
+    import tvbo.specify.sources.param_io as param_io
 
     called = []
     monkeypatch.setattr(param_io, "materialise", lambda *a, **k: called.append(1))

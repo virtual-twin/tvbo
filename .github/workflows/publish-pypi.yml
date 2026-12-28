@@ -40,7 +40,7 @@ jobs:
             uv pip install . pytest pytest-cov pytest-xdist
 
       - name: Core tests (minimal install)
-        run: pytest -q --override-ini="addopts=" tests/test_model_loading.py tests/test_graph.py tests/functional/test_dynamics_basic.py
+        run: pytest -q --override-ini="addopts=" tests/test_model_loading.py tests/functional/test_dynamics_basic.py
 
   build:
     name: Build distributions
@@ -64,7 +64,7 @@ jobs:
         uses: actions/download-artifact@v6
         with:
           name: runtime-ontology
-          path: tvbo/data/ontology
+          path: tvbo/explore/ontology/data
 
       - name: Build sdist and wheel
         run: python -m build
@@ -124,7 +124,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: runtime-ontology
-          path: tvbo/data/ontology/tvbo.owl
+          path: tvbo/explore/ontology/data/tvbo.owl
           if-no-files-found: error
 
       - name: Attach ontology to the release
