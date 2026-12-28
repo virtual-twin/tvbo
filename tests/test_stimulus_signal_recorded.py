@@ -82,4 +82,5 @@ def test_a_fisher_target_is_neither_written_nor_reported_as_a_drive():
         for line in event_table(events, shown_above=shown).splitlines()
         if line.startswith("| `")
     }
-    assert "$amplitude t$" not in rows["`I`"] and "$amplitude t$" in rows["`probe`"]
+    drive = r"$\mathrm{amplitude} \cdot t$"
+    assert drive not in rows["`I`"] and drive in rows["`probe`"]
