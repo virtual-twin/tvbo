@@ -569,14 +569,8 @@ ${map_trials(expl['parallel_mode'], expl['parallel_batch_size'], [array for _, a
         _point_out = observable_fn(_ps)
 % if expl['returns_bunch']:
         # The value each update rule reached at this cell, recorded beside the observations as `algorithm_<name>_<target>` (single underscores: a swept output's name may not carry the container's `__` separator).
-% for _algo in expl['algorithms']:
-% for _tn, _tck in _algo.targets:
-% if _tck:
-        _point_out['algorithm_${_algo.name}_${_tn}'] = _ps.coupling['${_tck}']['${_tn}']
-% else:
-        _point_out['algorithm_${_algo.name}_${_tn}'] = _ps.dynamics['${_tn}']
-% endif
-% endfor
+% for _name, (_tn, _tck) in expl['tuned'].items():
+        _point_out['${_name}'] = _ps.${f"coupling['{_tck}']" if _tck else 'dynamics'}['${_tn}']
 % endfor
 % endif
         return _point_out
@@ -692,7 +686,7 @@ ${map_trials(expl['parallel_mode'], expl['parallel_batch_size'], [array for _, a
             continue
         _observations_xr[_obs_key] = cells_to_grid(label_cells(
             _obs_val, _axes_info, _cell_coords, name=str(_obs_key),
-            dims=_dims_of.get(str(_obs_key)) or (), nodes=_node_labels, n_trials=${expl['n_ensemble']},
+            dims=_dims_of.get(str(_obs_key)) or (), nodes=_node_labels, n_trials=${expl['output_trials']},
         ), _axes_info)
 % if expl['over_trials']:
     # The pipeline runs host-side on the trial-stacked source, the wrapping living in tvbo.run.results.observations.

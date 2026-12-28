@@ -37,7 +37,7 @@ def sweeps(known: SimpleNamespace) -> dict[str, Any]:
 
 
 def _sweep(exploration, known) -> dict[str, Any]:
-    """What *exploration* runs: its ``axes`` (:func:`tvbo.generate.backends.tvboptim.program.sweep_axes.sweep_axes`), how its cells are laid over the device, what each records or is scored by, the algorithms that tune each cell first, and what its strategy adds."""
+    """What *exploration* runs: its ``axes`` (:func:`tvbo.generate.backends.tvboptim.program.sweep_axes.sweep_axes`), how its cells are laid over the device, what each records or is scored by, the algorithms that tune each cell first, the outputs that record what they tuned (``tuned``, each with its target and the coupling that holds it, None for the dynamics), and what its strategy adds."""
     sweep = {
         "name": safe_name(exploration.name),
         "label": exploration.label or "",
@@ -51,7 +51,8 @@ def _sweep(exploration, known) -> dict[str, Any]:
         "record": [str(name) for name in exploration.record or []],
         "axes": sweep_axes(exploration, known),
         **_observable(exploration.observable, known.all_observations),
-        "algorithms": _wired(exploration, known),
+        "algorithms": (tunings := _wired(exploration, known)),
+        "tuned": {f"algorithm_{tuning.name}_{target}": (target, owner) for tuning in tunings for target, owner in tuning.targets},
         "strategy": str(exploration.strategy or "grid"),
         "objectives": [str(name) for name in exploration.objectives or []],
         "sweep_seeding": str(exploration.sweep_seeding or "independent"),
@@ -115,10 +116,9 @@ def _tuned_dims(explorations, known) -> dict[str, tuple]:
     couplings = getattr(known.network, "coupling", None) or {}
     owners = {None: known.model} | {known.coupling_state_key(name): coupling for name, coupling in couplings.items()}
     dims = {
-        f"algorithm_{tuning.name}_{target}": terms_dims(layout((owners[owner].parameters or {}).get(target)))
+        name: terms_dims(layout((owners[owner].parameters or {}).get(target)))
         for sweep in explorations
-        for tuning in sweep["algorithms"]
-        for target, owner in tuning.targets
+        for name, (target, owner) in sweep["tuned"].items()
     }
     return {name: laid for name, laid in dims.items() if laid and name not in known.computed_dims}
 

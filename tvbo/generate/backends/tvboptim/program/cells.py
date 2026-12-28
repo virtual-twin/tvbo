@@ -202,9 +202,11 @@ def _reach(sweep: dict, known) -> dict[str, Any]:
 
 
 def _returned(sweep: dict, known) -> dict[str, Any]:
-    """How the result of the exploration is named: what a cell's value is (``result_label``), its axes (``cell_dims``), and the reductions over its trials (``over_trials``, each a name, the observation it reads and the emitted call)."""
+    """How the result of the exploration is named: what a cell's value is (``result_label``), its axes (``cell_dims``), the emitted length of the trial axis of the output ``_obs_key`` (``output_trials``), which a value an algorithm tuned has none of since the trials of a cell share it, and the reductions over its trials (``over_trials``, each a name, the observation it reads and the emitted call)."""
     trajectory = ", ".join(known.model_output_names) if known.has_model_output else sweep["observable_func"]
+    tuned, trials = [*sweep["tuned"]], sweep["n_ensemble"]
     return {
+        "output_trials": f"1 if _obs_key in {tuned} else {trials}" if tuned and trials > 1 else trials,
         "result_label": sweep["observable"] or trajectory,
         "cell_dims": TRAJECTORY_DIMS
         if sweep["returns_trajectory"]
