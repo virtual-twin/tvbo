@@ -15,6 +15,7 @@ import yaml
 import tvbo
 from tests.test_cohort_references import LABELS, MEMBERS, _member, _network_spec, _raw, _study_file, _write_subject
 from tests.test_openminds import OM, _cli, _needs_runs, _nodes, _paths, _round_trips
+from tvbo.cli import workflow as kit
 from tvbo.datamodel import AgeCategory, DataRef, Dataset, SexEnum
 
 REPOSITORY = "https://example.org/repository"
@@ -326,12 +327,33 @@ def test_a_graph_says_nothing_of_a_persons_sex_age_or_diagnosis_unless_asked(ran
     assert f"names {ran.name} by its checksum and does not quote it" in caplog.text
     _round_trips(study, path)
     assert {node["internalIdentifier"] for node in _nodes(graph, "Subject")} == {"01", "03"}
-    assert not any("isPartOf" in node for node in _nodes(graph, "Subject")), (
-        "the cohort they were read from states a diagnosis"
-    )
+    assert not any("isPartOf" in node for node in _nodes(graph, "Subject")), "a cohort's name can say what its members have"
     study.get_experiment(1).to_openminds(ran.parent / "Default-1.jsonld")
     _says_none_of((ran.parent / "Default-1.jsonld").read_text(encoding="utf-8"))
     _round_trips(study.get_experiment(1), ran.parent / "Default-1.jsonld")
+
+
+def test_a_condition_the_study_states_in_words_only_is_left_out_unless_asked(edited, tmp_path):
+    """No cohort has a coded diagnosis: its label and description and a session's label name the condition, and its identifier could."""
+    words = ("Parkinson patients", "Admitted with tremor", "Off medication")
+
+    def in_words(dataset):
+        dataset["subjects"] = {"01": {}, "02": {}, "03": {"sessions": {"post": {"label": words[2]}}}}
+        dataset["cohorts"][0].pop("diagnosis")
+        dataset["cohorts"][0].update(label=words[0], description=words[1])
+
+    spec = edited(in_words)
+    study, path = tvbo.SimulationStudy.from_file(str(spec)), spec.parent / "Toy.jsonld"
+    graph = study.to_openminds(path)
+    _says_none_of(path.read_text(encoding="utf-8"), words)
+    assert len(_nodes(graph, "Subject")) == 3 and not any("isPartOf" in node for node in _nodes(graph, "Subject"))
+    frozen = kit._freeze_spec_yaml(study.get_experiment(1), tmp_path, dataset_bids_root="../data")
+    _says_none_of(frozen, words)
+    assert set(yaml.safe_load(frozen)["dataset"]["cohorts"]) == {"four"}
+    asked = study.to_openminds(path, subject_details=True)
+    (group,) = (node for node in _nodes(asked, "SubjectGroup") if node["internalIdentifier"] == "four")
+    assert (group["lookupLabel"], group["additionalRemarks"]) == words[:2]
+    assert all(subject["isPartOf"] == [{"@id": group["@id"]}] for subject in _nodes(asked, "Subject"))
 
 
 def test_a_graph_of_a_document_changed_since_is_refused_where_it_holds_a_checksum_only(edited):
@@ -355,7 +377,10 @@ def test_a_document_that_states_details_of_a_person_is_told_apart(stated):
 
     assert told(stated) == {True}
     assert told({"species": "mus musculus", "sessions": {"pre": {}}}) == told(None) == {False}
-    assert states_subject_details({"cohorts": {"all": {"members": ["01"], "diagnosis": [PARKINSON]}}})
+    for stated in ({"members": ["01"]}, {"diagnosis": [PARKINSON]}, {"label": "Patients"}, {"description": "All patients"}):
+        assert states_subject_details({"cohorts": {"all": stated}})
+    for stated in ({"label": "Off medication"}, {"condition": "off"}):
+        assert told({"sessions": {"pre": stated}}) == {True}
     assert not states_subject_details({"cohorts": [{"cohort_id": "low", "rule": {"measure": "score", "group": 1}}]})
 
 

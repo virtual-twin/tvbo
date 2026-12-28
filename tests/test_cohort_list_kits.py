@@ -89,9 +89,7 @@ def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_pa
     ((cohort_id, carried),) = frozen["dataset"]["cohorts"].items()
     assert cohort_id == "four" and carried["members_file"] == "cohort-four_members.txt"
     assert "members" not in carried and "rule" not in carried
-    assert "the 2 of its 4 members the experiment reads" in carried["description"]
-    stated = "group 1 of the 2 equal_count groups of 'score' in scores.tsv" if "rule" in cohort else "listed in four.txt"
-    assert f"Admitted in the study as {stated}." in carried["description"]
+    assert "description" not in carried
     assert yaml.safe_load((path.parent / "dataset-toy_fc_subjects.yaml").read_text()) == [
         {"subject_id": "04"},
         {"subject_id": "01"},
@@ -104,6 +102,12 @@ def test_a_kit_carries_each_list_as_a_file_and_its_spec_states_none(root, tmp_pa
         "the study's own record is as declared after the freeze"
     )
     assert yaml.safe_dump(yaml.safe_load((tmp_path / "ToyCohort.yaml").read_text())["datasets"]) == declared
+
+    _, asked, _ = _frozen_kit(experiment, tmp_path / "asked", subject_details=True)
+    description = asked["dataset"]["cohorts"]["four"]["description"]
+    assert "the 2 of its 4 members the experiment reads" in description
+    stated = "group 1 of the 2 equal_count groups of 'score' in scores.tsv" if "rule" in cohort else "listed in four.txt"
+    assert f"Admitted in the study as {stated}." in description
 
     rerun = SimulationExperiment.from_file(str(path))
     assert rerun.dataset_subject_ids() == ["04", "01"]

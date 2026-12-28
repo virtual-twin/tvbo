@@ -133,7 +133,7 @@ datasets:
 
 - **A record openMINDS already holds is referred to.** A subject or cohort with an `iri` is named by it and not described again, as subject 02 here, and `repository` names the openMINDS `FileRepository` in the same way.
 - **Any other subject is described from the study document**: its identifier and species, and a `SubjectState` with its age category, one per session. A run of one session has its files grouped by that session's state too.
-- **A cohort is described by its size** and the species and age categories among its members. The group lists none of its members. A subject described because a run read it as a member names the cohort it is part of, unless the study keeps the members in a `members_file` or admits them by a `rule`, or states a diagnosis of the cohort, so the graph never states such a list or who has the diagnosis.
+- **A cohort is described by its size** and the species and age categories among its members. It goes by its identifier, and the group lists none of its members, nor does a subject name the cohort it is part of, since even an identifier such as `patients` can say what its members have.
 - **`species` is a name from the NCBI Taxonomy**, on the dataset or on a subject. Where neither states one it is `homo sapiens`, as BIDS reads a participant without a species. A `subjects_file` that is a participants table states it in its `species` column.
 - **`age_category` is never derived from `age`**, since the stages have no agreed limits in years.
 
@@ -142,9 +142,9 @@ A dataset without a `repository` or an `age_category` is exported as well: the g
 ::: {.callout-important}
 ## Sex, age and diagnosis are left out unless you ask for them
 
-A graph is made to be published. It says nothing of a person's sex, age or diagnosis, wherever the study states them, and where the study document does, or states the `label`, `group` or `metadata` of a subject, the graph holds the checksum of that document instead of its text and the export says so. A cohort that states a `diagnosis` goes by its identifier alone, without its label and description, which name the condition in words. Of a subject listed in a `subjects_file` it takes only the identifier and the species: it also leaves out the age category, so state one on the dataset, and the `iri`, since the record it leads to may state the rest.
+A graph is made to be published. It says nothing of a person's sex, age or diagnosis, wherever the study states them, nor what the study says of the person or a cohort in words, as in a `label`, `group` or `description`. Where the study document holds any of it, or types the members of a cohort, the graph holds the checksum of that document instead of its text and the export says so. Of a subject listed in a `subjects_file` it takes only the identifier and the species: it also leaves out the age category, so state one on the dataset, and the `iri`, since the record it leads to may state the rest.
 
-`to_openminds(path, subject_details=True)`, or `tvbo export openminds --subject-details`, adds all of them: sex to the `Subject`, age and diagnosis to its `SubjectState`, and both the sexes and the diagnosis to the `SubjectGroup` of a cohort. The graph then holds health data of single persons.
+`to_openminds(path, subject_details=True)`, or `tvbo export openminds --subject-details`, adds all of them: sex to the `Subject`, age and diagnosis to its `SubjectState`, and to the `SubjectGroup` of a cohort its label, description and diagnosis and the sexes of its members. A subject read as a member then names its cohort, unless the study keeps the members in a `members_file` or admits them by a `rule`. The graph then holds health data of single persons.
 :::
 
 ## Import

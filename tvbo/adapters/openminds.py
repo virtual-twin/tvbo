@@ -485,16 +485,14 @@ class _Participants:
         return self.made[key]
 
     def join(self, read: _Read) -> None:
-        """State on the subject of *read* that it is part of the cohort it was read as a member of; one referred to by ``iri`` states that in its own record. A cohort whose members the study keeps in a file or admits by a rule (:func:`tvbo.data.cohort.lists_from_file`) is not named, since the subjects naming it would spell out that list, and neither is one that states a ``diagnosis`` without ``subject_details``, since naming it would state the subject's.
+        """State on the subject of *read* that it is part of the cohort it was read as a member of; one referred to by ``iri`` states that in its own record. A cohort whose members the study keeps in a file or admits by a rule (:func:`tvbo.data.cohort.lists_from_file`) is not named, since the subjects naming it would spell out that list. Without ``subject_details`` none is, since even its identifier can name the condition its members share.
 
         Raises:
             _Undescribed: The cohort cannot be described (:meth:`group`).
         """
         from tvbo.data.cohort import lists_from_file
 
-        if read.subject is None or read.cohort is None or lists_from_file(read.cohort):
-            return
-        if read.cohort.diagnosis and not self.subject_details:
+        if not self.subject_details or read.subject is None or read.cohort is None or lists_from_file(read.cohort):
             return
         subject = self.subject(read)
         if not isinstance(subject, _openminds().v5.core.Subject):
@@ -553,15 +551,15 @@ class _Participants:
         return self.groups[id(read.cohort)]
 
     def _group(self, read: _Read):
-        """The ``SubjectGroup`` of the cohort of *read*, one for every copy of a cohort with the same members, or a reference to the record it names by ``iri``: how many members it has, the species and age categories among them, and, with ``subject_details``, their sexes and the ``diagnosis`` it states of every one. Without them a cohort that states a ``diagnosis`` goes by its identifier alone, since its label and description name the condition in words. No member is named.
+        """The ``SubjectGroup`` of the cohort of *read*, one for every copy of a cohort with the same members, or a reference to the record it names by ``iri``: how many members it has, the species and age categories among them, and, with ``subject_details``, their sexes and the ``diagnosis`` it states of every one. Without them it goes by its identifier alone, since its label and description may name the condition in words. No member is named.
 
         Raises:
             _Undescribed: Neither a member's entry nor the dataset states an ``age_category``.
         """
-        from tvbo.data.cohort import cohort_members, without_diagnosis
+        from tvbo.data.cohort import by_identifier, cohort_members
 
         core, dataset = _openminds().v5.core, read.dataset
-        cohort = read.cohort if self.subject_details else without_diagnosis(read.cohort)
+        cohort = read.cohort if self.subject_details else by_identifier(read.cohort)
         if cohort.iri:
             return self.made.setdefault(("cohort", cohort.iri), _record(cohort.iri, core.SubjectGroup))
         admitted = cohort_members(dataset, cohort, read.source_dir)

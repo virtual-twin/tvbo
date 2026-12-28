@@ -99,8 +99,12 @@ PUBLISHABLE = ("iri", "species", "age_category", "sessions", "network")
 """The slots of a ``Subject`` that may leave the study beside its identifier. Any other, such as its sex, age, diagnosis, group, label or metadata, is held only when asked for (``--subject-details``)."""
 
 
+_IN_WORDS = ("diagnosis", "label", "description")
+"""The slots of a ``Cohort`` that may name the condition its members share, by a code or in words."""
+
+
 def states_subject_details(document) -> bool:
-    """Whether a study or experiment *document*, as plain data, states more of a subject than :data:`PUBLISHABLE`, or the ``diagnosis`` of a cohort, in each spelling a dataset takes them in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``)."""
+    """Whether a study or experiment *document*, as plain data, holds what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). That is more of a subject than :data:`PUBLISHABLE`, the label or condition of a session, and of a cohort any of :data:`_IN_WORDS` or its typed members, since a cohort's identifier can name a condition too."""
 
     def entries(held) -> list[dict]:
         if isinstance(held, list):
@@ -110,20 +114,24 @@ def states_subject_details(document) -> bool:
             members = held.values() if isinstance(held, dict) else ()
         return [member for member in members if isinstance(member, dict)]
 
-    return any(
-        any(entry.keys() - {"subject_id", *PUBLISHABLE} for entry in entries(node.get("subjects")))
-        or any(entry.get("diagnosis") for entry in entries(node.get("cohorts")))
-        for _, node in mappings(document)
+    subjects, sessions, cohorts = (
+        [entry for _, node in mappings(document) for entry in entries(node.get(slot))]
+        for slot in ("subjects", "sessions", "cohorts")
+    )
+    return (
+        any(subject.keys() - {"subject_id", *PUBLISHABLE} for subject in subjects)
+        or any(session.keys() & {"label", "condition"} for session in sessions)
+        or any(cohort.keys() & {"members", *_IN_WORDS} for cohort in cohorts)
     )
 
 
-def without_diagnosis(cohort):
-    """The ``Cohort`` record *cohort*, or, where it states a ``diagnosis``, a copy without that and without its label and description, which name the condition in words."""
-    return cohort.model_copy(update=dict.fromkeys(("diagnosis", "label", "description"))) if cohort.diagnosis else cohort
+def by_identifier(cohort):
+    """A copy of the ``Cohort`` record *cohort* that goes by its identifier alone, without any of :data:`_IN_WORDS`."""
+    return cohort.model_copy(update=dict.fromkeys(_IN_WORDS))
 
 
 def undescribed(dataset):
-    """A copy of the ``Dataset`` record *dataset* with what a run can compute from and nothing else it states of its subjects: each by its identifier, its networks and recordings and those of its sessions, and each cohort :func:`without_diagnosis`, and neither where they are described nor their species or age category."""
+    """A copy of the ``Dataset`` record *dataset* with what a run can compute from and nothing else it states of its subjects: each by its identifier, its networks and recordings and those of its sessions, and each cohort :func:`by_identifier`, and neither where they are described nor their species or age category."""
     from tvbo.datamodel import Session, Subject
 
     def computed_from(subject_id: str, entry) -> Subject:
@@ -140,7 +148,7 @@ def undescribed(dataset):
             **dict.fromkeys(("repository", "species", "age_category")),
             "subjects": {sid: computed_from(sid, entry) for sid, entry in subject_entries(dataset.subjects).items()},
             "cohorts": {
-                str(cohort.cohort_id): without_diagnosis(cohort).model_copy(update={"iri": None})
+                str(cohort.cohort_id): by_identifier(cohort).model_copy(update={"iri": None})
                 for _, cohort in keyed_items(dataset.cohorts, "cohorts")
             },
         }
