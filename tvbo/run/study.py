@@ -58,6 +58,7 @@ class RunOptions:
         shard: `(i, n)`, running the sweep cells `j` with `j % n == i` (`--shard`).
         compress: gzip the result containers (`--compress/--no-compress`).
         record_only: Save the recorded outputs only, not every intermediate observation (cleared by `--save-all`).
+        subject_details: Keep the sex, age, diagnosis and other details of subjects in the experiment saved beside each container (`--subject-details`).
     """
 
     backend: str | None = None
@@ -73,6 +74,7 @@ class RunOptions:
     shard: tuple[int, int] | None = None
     compress: bool = True
     record_only: bool = True
+    subject_details: bool = False
 
     @property
     def sample(self) -> int | None:
@@ -1211,7 +1213,9 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
             parts,
             str(out_dir),
             stem=stem,
-            recipe=lambda where: experiment.freeze_yaml(where, network_stem=experiment.get_network_stem()),
+            recipe=lambda where: experiment.freeze_yaml(
+                where, network_stem=experiment.get_network_stem(), subject_details=options.subject_details
+            ),
             compress=options.compress,
             axes=lambda: axes,
             whole_run=whole_run,
@@ -1276,7 +1280,12 @@ def _exec_one(
                 experiment._active_split = 0  # a sample is named as slice 0 of its sweep, never as the whole sweep
     out_dir.mkdir(parents=True, exist_ok=True)
     if hasattr(result, "save"):
-        saved = result.save(str(out_dir), compress=options.compress, record_only=options.record_only)
+        saved = result.save(
+            str(out_dir),
+            compress=options.compress,
+            record_only=options.record_only,
+            subject_details=options.subject_details,
+        )
         logger.info(f"wrote {saved}")
         _record_run(prov_ctx, experiment, saved)
     else:

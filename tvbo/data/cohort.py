@@ -103,8 +103,12 @@ _IN_WORDS = ("diagnosis", "label", "description")
 """The slots of a ``Cohort`` that may name the condition its members share, by a code or in words."""
 
 
+_SESSION_IN_WORDS = ("label", "condition")
+"""The slots of a ``Session`` that may name the condition it was recorded in."""
+
+
 def states_subject_details(document) -> bool:
-    """Whether a study or experiment *document*, as plain data, holds what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). That is more of a subject than :data:`PUBLISHABLE`, the label or condition of a session, and of a cohort any of :data:`_IN_WORDS` or its typed members, since a cohort's identifier can name a condition too."""
+    """Whether a study or experiment *document*, as plain data, holds what a text that leaves the study may not quote, in each spelling a dataset takes it in: a mapping keyed by identifier, a list of records, or a list of one-entry mappings (``- 01: {...}``). That is more of a subject than :data:`PUBLISHABLE`, :data:`_SESSION_IN_WORDS` of a session, and of a cohort any of :data:`_IN_WORDS` or its typed members, since a cohort's identifier can name a condition too."""
 
     def entries(held) -> list[dict]:
         if isinstance(held, list):
@@ -120,7 +124,7 @@ def states_subject_details(document) -> bool:
     )
     return (
         any(subject.keys() - {"subject_id", *PUBLISHABLE} for subject in subjects)
-        or any(session.keys() & {"label", "condition"} for session in sessions)
+        or any(session.keys() & set(_SESSION_IN_WORDS) for session in sessions)
         or any(cohort.keys() & {"members", *_IN_WORDS} for cohort in cohorts)
     )
 
@@ -128,6 +132,33 @@ def states_subject_details(document) -> bool:
 def by_identifier(cohort):
     """A copy of the ``Cohort`` record *cohort* that goes by its identifier alone, without any of :data:`_IN_WORDS`."""
     return cohort.model_copy(update=dict.fromkeys(_IN_WORDS))
+
+
+def publishable(dataset):
+    """A copy of the ``Dataset`` record *dataset* that states of each subject its identifier and :data:`PUBLISHABLE` alone, its sessions without :data:`_SESSION_IN_WORDS`, and whose cohorts go :func:`by_identifier`."""
+    from tvbo.datamodel import Subject
+
+    withheld = dict.fromkeys(Subject.model_fields.keys() - {"subject_id", *PUBLISHABLE})
+
+    def published(entry: Subject) -> Subject:
+        sessions = {
+            key: session.model_copy(update=dict.fromkeys(_SESSION_IN_WORDS))
+            for key, session in keyed_items(entry.sessions, "sessions")
+        }
+        return entry.model_copy(update={**withheld, "sessions": sessions})
+
+    return dataset.model_copy(
+        update={
+            "subjects": {key: published(entry) for key, entry in keyed_items(dataset.subjects, "subjects")},
+            "cohorts": {key: by_identifier(cohort) for key, cohort in keyed_items(dataset.cohorts, "cohorts")},
+        }
+    )
+
+
+def publishable_experiment(experiment):
+    """The *experiment* with its dataset :func:`publishable`, as a copy that leaves the record itself as declared, or itself where it has no dataset."""
+    dataset = getattr(experiment, "dataset", None)
+    return experiment if dataset is None else experiment.model_copy(update={"dataset": publishable(dataset)})
 
 
 def undescribed(dataset):

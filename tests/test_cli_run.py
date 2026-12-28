@@ -478,6 +478,7 @@ def _run_kwargs(**over):
         dry_run=False,
         manifest_only=False,
         parts_from=None,
+        subject_details=False,
     )
     base.update(over)
     return base
@@ -509,6 +510,15 @@ def test_a_session_is_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path)
 
     with pytest.raises(SystemExit, match="--session is a local-only flag"):
         run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject="01", session="pre"))
+
+
+def test_the_details_of_subjects_are_refused_on_a_non_local_engine(monkeypatch, tmp_path: Path):
+    """The jobs of a kit save their results without them, so the flag would be dropped."""
+    _die_raises(monkeypatch)
+    monkeypatch.setattr(run_cli, "_dispatch_to_engine", lambda *a, **k: pytest.fail("dispatched"))
+
+    with pytest.raises(SystemExit, match="--subject-details is a local-only flag"):
+        run_cli.run(str(tmp_path / "Study.yaml"), analysis=None, **_run_kwargs(engine="slurm", subject_details=True))
 
 
 def test_the_session_reaches_the_run_beside_its_subject():
@@ -580,6 +590,7 @@ def collection_spec(tmp_path: Path) -> str:
         "--experiment=41",
         "--save-all",
         "--no-compress",
+        "--subject-details",
         "--limit=1",
         "--smoke",
         "--set=integration.duration=1",
