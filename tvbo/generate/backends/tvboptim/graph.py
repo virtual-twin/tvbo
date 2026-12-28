@@ -112,27 +112,6 @@ def bypasses_grid(experiment, exploration) -> bool:
     )
 
 
-def refuse_undrawn_cells(experiment, exploration, drawn: bool) -> None:
-    """Refuse an *exploration* of *experiment* that declares ``sweep_seeding: redrawn`` where no cell would open from a draw of its own.
-
-    That is a sweep without axes, whose trials draw their own already, one whose body never reaches the grid binding (`bypasses_grid`), an experiment whose `initial_state` starts every cell from a state reached before, and one no initial state of which is left to a draw, which *drawn* says.
-    """
-    method = str(slot_of(slot_of(experiment, "initial_state", None), "method", None) or "")
-    if not slot_of(exploration, "space", None):
-        reason = "it sweeps no axis, and the trials of an ensemble draw their own initial states already"
-    elif bypasses_grid(experiment, exploration):
-        reason = "its strategy or initial state runs a body that opens no cell from a draw"
-    elif method in ("from_working_point", "from_experiment"):
-        reason = f"`initial_state: {{method: {method}}}` starts every cell from the one state reached before the sweep"
-    elif not drawn:
-        reason = "no state variable declares a `distribution` its initial state is drawn from, or the nodes' own `state` replaces every draw"
-    else:
-        return
-    raise ValueError(
-        f"exploration {slot_of(exploration, 'name', None)!r}: `sweep_seeding: redrawn` draws the initial state of every cell anew, but {reason}."
-    )
-
-
 def _unscaled_writers(experiment, leaf: str) -> list[str]:
     """The writers of the graph's per-edge *leaf* (``lengths`` or ``delays``) that do not keep its values in the unit the network states, each named for a message: an axis of an exploration that bypasses the grid binding (`bypasses_grid`), which sets the leaf as stated, and a free parameter on the leaf, whose fitted values and history the result reports as the leaf holds them."""
     return network_writers(

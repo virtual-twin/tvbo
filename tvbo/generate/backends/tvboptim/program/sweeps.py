@@ -7,7 +7,7 @@ from typing import Any
 
 from tvbo.generate.backends.tvboptim.analyses import analysis_settings, render_adiabatic_signal, settled_rollout_call
 from tvbo.generate.backends.tvboptim.explorations import normalize_n_parallel, parse_observable_args, refuse_untimed_parts
-from tvbo.generate.backends.tvboptim.graph import refuse_undrawn_cells
+from tvbo.generate.backends.tvboptim.graph import bypasses_grid
 from tvbo.generate.backends.tvboptim.program.observed import called_modules, output_key
 from tvbo.generate.backends.tvboptim.program.sweep_axes import builder_modules, sweep_axes
 from tvbo.specify.elaboration.exploration import redraws
@@ -15,7 +15,7 @@ from tvbo.specify.elaboration.optimization import layout
 from tvbo.specify.elaboration.shapes import terms_dims
 from tvbo.specify.elaboration.trials import realised_per_trial
 from tvbo.specify.elaboration.values import iter_parameter_values
-from tvbo.specify.records import as_list, safe_name
+from tvbo.specify.records import as_list, safe_name, slot_of
 
 
 def sweeps(known: SimpleNamespace) -> dict[str, Any]:
@@ -66,7 +66,7 @@ def _sweep(exploration, known) -> dict[str, Any]:
     }
     if sweep["redrawn"]:
         drawn = any(len(known.node_state_overrides.get(name, ())) < known.n_nodes for name in known.sv_distribution_info)
-        refuse_undrawn_cells(known.experiment, exploration, drawn=drawn)
+        _refuse_undrawn_cells(known.experiment, exploration, drawn=drawn)
     if sweep["strategy"] == "nsga2":
         sweep |= _search(exploration, sweep, known)
     elif sweep["strategy"] == "adiabatic_scan":
@@ -76,6 +76,27 @@ def _sweep(exploration, known) -> dict[str, Any]:
     if sweep["branch_seed"]:
         sweep |= _over_a_branch(sweep, known)
     return sweep
+
+
+def _refuse_undrawn_cells(experiment, exploration, drawn: bool) -> None:
+    """Refuse an *exploration* of *experiment* that declares ``sweep_seeding: redrawn`` where no cell would open from a draw of its own.
+
+    That is a sweep without axes, whose trials draw their own already, one whose body never reaches the grid binding (`bypasses_grid`), an experiment whose `initial_state` starts every cell from a state reached before, and one no initial state of which is left to a draw, which *drawn* says.
+    """
+    method = str(slot_of(slot_of(experiment, "initial_state", None), "method", None) or "")
+    if not slot_of(exploration, "space", None):
+        reason = "it sweeps no axis, and the trials of an ensemble draw their own initial states already"
+    elif bypasses_grid(experiment, exploration):
+        reason = "its strategy or initial state runs a body that opens no cell from a draw"
+    elif method in ("from_working_point", "from_experiment"):
+        reason = f"`initial_state: {{method: {method}}}` starts every cell from the one state reached before the sweep"
+    elif not drawn:
+        reason = "no state variable declares a `distribution` its initial state is drawn from, or the nodes' own `state` replaces every draw"
+    else:
+        return
+    raise ValueError(
+        f"exploration {slot_of(exploration, 'name', None)!r}: `sweep_seeding: redrawn` draws the initial state of every cell anew, but {reason}."
+    )
 
 
 def _observable(observable, observations: dict) -> dict[str, Any]:
