@@ -1,0 +1,1 @@
+- The links to the model browser in the README and in `AGENTS.md` lead to the platform's knowledge graph. The page they named does not exist.
