@@ -48,3 +48,24 @@ def test_absent_override_falls_back_to_module_constant(gen_module):
     # An unrelated key must not shadow fc_target — the fallback is per-observation.
     obs = gen_module.compute_all_observations(None, None, only=set(), network_obs={"something_else": np.zeros((3, 3))})
     assert _fc_target_scalar(obs) == 5.0
+
+
+def test_an_equation_reads_a_network_observation_by_its_name():
+    """A pipeline whose expression names the target binds a local of that name, which must not hide the module constant the target comes from."""
+    experiment = SimulationExperiment(
+        dynamics={
+            "name": "Decay",
+            "state_variables": {"x": {"equation": {"rhs": "-x"}, "initial_value": 1.0, "coupling_variable": True}},
+        },
+        network={
+            "iri": "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat",
+            "observational_measures": ["fc"],
+        },
+        integration={"method": "Heun", "step_size": 0.1, "duration": 1.0},
+        observations={
+            "target": {"source": ["network.observations.fc"]},
+            "largest": {"source": ["target"], "pipeline": [{"equation": {"rhs": "max(abs(target))"}}]},
+        },
+    )
+    observed = experiment.run("tvboptim").integration.observations
+    assert float(observed.largest) == float(np.abs(np.asarray(observed.target)).max()) > 0.0

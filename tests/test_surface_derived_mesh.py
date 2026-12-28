@@ -128,6 +128,13 @@ def test_a_layer_over_fewer_regions_leaves_the_others_missing(tmp_path, drawn):
     assert mask.tolist() == [True, False, True, False]
 
 
+def test_a_region_value_covers_every_vertex_of_the_region():
+    """A cortical surface names the region of each of its vertices, so one name stands on many of them; the medial wall carries none of the layer's names."""
+    layer = xr.DataArray([2.0, 1.0], dims="node", coords={"node": ["V2", "V1"]})
+    placed = bsplot._labelled_vertex_values(layer.values, layer, ["V1", "V2", "V1", "medial wall"])
+    np.testing.assert_array_equal(placed, [1.0, 2.0, 1.0, np.nan])
+
+
 def test_a_value_whose_label_is_no_vertex_is_refused_by_name(tmp_path, drawn):
     with pytest.raises(ValueError, match="'Z'"):
         _draw(tmp_path, ["A", "Z"], [1, 9])

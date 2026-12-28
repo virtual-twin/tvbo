@@ -2690,7 +2690,7 @@ def compute_all_observations(result, state, only=None, network_obs=None, precomp
     # A `network_obs` entry wins over the module-level constant, so a caller scoring against its own target is not scored against whatever was last bound.
     _no = network_obs or {}
 % for obs_name in sorted(network_observation_names):
-    obs.${obs_name} = _no['${obs_name}'] if '${obs_name}' in _no else ${obs_name}
+    obs.${obs_name} = _no['${obs_name}'] if '${obs_name}' in _no else globals()['${obs_name}']
 % endfor
 
     # Seeded from the in-carry fold, so derived observations need no materialised trajectory.

@@ -598,10 +598,10 @@ def _apply_axopts(ax, o):
             _loc["steps"] = sorted(_RULE["tick_steps"])   # the theme's round multiples govern a panel's own budget too
         ax.xaxis.set_major_locator(MaxNLocator(**_loc))
         ax.yaxis.set_major_locator(MaxNLocator(**_loc))
-    if o.get("xticks") is not None:
-        ax.set_xticks(o["xticks"])
-    if o.get("yticks") is not None:
-        ax.set_yticks(o["yticks"])
+    for _a, _axis in (("x", ax.xaxis), ("y", ax.yaxis)):
+        if o.get(f"{_a}ticks") is not None:
+            _axis.set_ticks(o[f"{_a}ticks"])
+            _axis.set_minor_formatter(matplotlib.ticker.NullFormatter())   # the declared ticks are the numbered ones, on a log axis too
     if o.get("hide_xticklabels"):
         ax.set_xticklabels([])
     if o.get("hide_yticklabels"):

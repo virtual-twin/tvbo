@@ -4061,6 +4061,13 @@ def refuse_unread_by_linear_response(subject: str, varied: list[str], analyses: 
         )
 
 
+def _one_of(name: str, setting: str, value: Any, choices: tuple[str, ...]) -> str:
+    """*value* as text, refused where the analysis *name* cannot take it for its *setting*."""
+    if str(value) not in choices:
+        raise ValueError(f"analysis {name!r} declares `{setting}: {value}`, which is none of {', '.join(choices)}")
+    return str(value)
+
+
 def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
     """Resolve the linear-response analysis observations (covariance / psd / fisher) into the spec the ``lr_analysis_block`` Mako orchestrator emits — resolution only, no code strings. Provides the operating-point symbol layout (:func:`linear_response_context`), each observable's parameters, the Fisher stimulus (event → per-node target ``nodes`` + a heterogeneous-variable linearisation context), and — for a constraint-defined (Deco FIC) operating point — the unfolded constraint expression. The template owns the structure and orchestration.
 
@@ -4072,8 +4079,14 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
         observable_terms,
     )
 
-    ctx = linear_response_context(model)
+    cexpr = constraint_expr(model, str(op_constraint["constraint_variable"])) if op_constraint else None
+    ctx = linear_response_context(model, cexpr)
     settle_dt = min(0.1, float(dt)) if dt else 0.1
+
+    def _observed(settings):
+        """The observation row of the declared `observable` of an analysis, None where it reads the first state variable."""
+        return None if settings.get("observable") is None else observable_terms(model, str(settings["observable"]))
+
     obs_specs: list[dict[str, Any]] = []
     for name, aobs in lr_obs.items():
         an = aobs.analysis
@@ -4081,14 +4094,13 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
         p = analysis_settings(an, name)
         if atype == "covariance":
             # `sigma` states a UNIFORM noise amplitude; omitting it takes the per-state amplitudes the model declares (ctx['noise']). `observable` names the declared quantity whose covariance is wanted — a state variable or any derived variable, so the response can be read out through a declared cascade (BOLD) rather than off the state vector. Omitting it keeps the first state block.
-            observable = p.get("observable")
             obs_specs.append(
                 {
                     "type": "covariance",
                     "name": name,
                     "sigma": None if p.get("sigma") is None else float(p["sigma"]),
-                    "observable": None if observable is None else str(observable),
-                    "observable_terms": None if observable is None else observable_terms(model, str(observable)),
+                    "observable": p.get("observable"),
+                    "observable_terms": _observed(p),
                     "return": str(p.get("return", "covariance")),
                 }
             )
@@ -4101,11 +4113,15 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
                     "f_lo": float(p.get("f_lo", 0.1)),
                     "f_hi": float(p.get("f_hi", 50.0)),
                     "n_freq": int(p.get("n_freq", 128)),
+                    "spacing": _one_of(name, "spacing", p.get("spacing", "log"), ("log", "linear")),
                 }
             )
         elif atype == "stability":
-            # Leading real part of the operating-point Jacobian's spectrum (branch stability).
-            obs_specs.append({"type": "stability", "name": name})
+            # `mode` is the real part of the mode, `amplitude` its magnitude, which also shows the nodes that follow with a lag.
+            returned = _one_of(
+                name, "return", p.get("return", "growth_rate"), ("growth_rate", "frequency", "mode", "amplitude")
+            )
+            obs_specs.append({"type": "stability", "name": name, "return": returned, "observable_terms": _observed(p)})
         elif atype == "fisher":
             _target = str(getattr(an, "target", "") or "")
             ev = (events or {}).get(_target)
@@ -4139,7 +4155,6 @@ def _lr_analysis_spec(lr_obs, model, events, op_constraint, time_si_factor, dt):
                     "profile_expr": _prof_expr,
                 }
             )
-    cexpr = constraint_expr(model, str(op_constraint["constraint_variable"])) if op_constraint else None
     return {
         "ctx": ctx,
         "op_constraint": op_constraint,

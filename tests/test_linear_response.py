@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from tvbo.analysis.linear_response import (
+    core_variables,
     linear_response_context,
     network_jacobian,
     noise_terms,
@@ -236,3 +237,214 @@ def test_a_state_next_to_an_unstable_fixed_point_settles_on_until_it_has_left_it
     fixed_point, steps = _settled(lambda x: 0.01 * (x - x**3), x0=1e-9)
     assert fixed_point == pytest.approx(1.0, abs=1e-9)
     assert steps > 1000
+
+
+@pytest.mark.parametrize(
+    ("rhs", "constraint", "core"),
+    [
+        (["c - x", "x - y", "y - z"], None, [0]),
+        (["c - x - y", "x - y", "y - z"], None, [0, 1]),
+        (["c - x - z", "x - y", "y - z"], None, [0, 1, 2]),
+        (["-x", "c - y", "y - z"], None, [0]),
+        (["Piecewise((c - x, y > 1), (-x, True))", "x - y", "y - z"], None, [0, 1]),
+        (["c - x", "x - y", "y - z"], "c + y", [0, 1]),
+    ],
+    ids=["cascade", "two-state core", "loop", "coupling drives", "threshold feeds back", "constrained"],
+)
+def test_the_core_holds_the_variables_the_operating_point_depends_on(rhs, constraint, core):
+    import sympy as sp
+
+    states, coupling = sp.symbols("x y z"), sp.symbols("c")
+    constraint = None if constraint is None else sp.sympify(constraint)
+    assert core_variables(sp.sympify(rhs), states, [coupling], 0, constraint) == core
+
+
+def _observations(state_variables, observations, weights, target=None, **dynamics):
+    """The linear-response observations of a model whose state `x` couples the nodes linearly through `weights`, given as name to (analysis type, settings). `target` holds the derived variable `current` there by tuning the parameter `J`."""
+    pytest.importorskip("tvboptim")
+    from tvbo import SimulationExperiment
+
+    state_variables["x"]["coupling_variable"] = True
+    algorithm = {
+        "objective": {"type": "activity_target", "target_variable": "current", "target_value": target},
+        "update_rules": [{"name": "step", "target_parameter": {"name": "J"}, "equation": {"rhs": "J"}}],
+        "n_iterations": 1,
+        "simulation_period": 0.5,
+    }
+    experiment = SimulationExperiment(
+        label="Linear response of a small network",
+        dynamics={"name": "Small", "coupling_inputs": {"c_glob": {}}, "state_variables": state_variables, **dynamics},
+        network={
+            "number_of_nodes": len(weights),
+            "edges": [
+                {
+                    "source": int(j),
+                    "target": int(i),
+                    "directed": True,
+                    "parameters": {"weight": {"value": float(weights[i][j])}},
+                }
+                for i, j in zip(*np.nonzero(weights), strict=True)
+            ],
+            "coupling": {"c_glob": {"iri": "tvbo:coupling_functions/Linear", "delayed": False, "incoming_states": ["x"]}},
+        },
+        integration={"method": "Heun", "step_size": 0.05, "duration": 0.5},
+        observations={
+            name: {
+                "analysis": {"type": kind, "parameters": {setting: {"value": value} for setting, value in settings.items()}}
+            }
+            for name, (kind, settings) in observations.items()
+        },
+        **({} if target is None else {"algorithms": {"tune": algorithm}}),
+    )
+    return experiment.run("tvboptim", mode="simulation").integration.observations
+
+
+def _noise(sigma):
+    return {"additive": True, "parameters": {"sigma": {"value": sigma}}}
+
+
+_PER_SECOND = 1000.0
+"""The models here run in milliseconds, and the linear response is per second."""
+
+
+@pytest.mark.parametrize(
+    ("constrained", "start"), [(False, 0.0), (True, 0.0), (True, 40.0)], ids=["free", "constrained", "constrained from afar"]
+)
+def test_a_driven_cascade_solved_after_its_core_equals_the_whole_system(constrained, start):
+    """Fixed point, tuned parameter, linearisation and Lyapunov solution against scipy on all twelve states at once, wherever the tuned parameter starts. `f` and `v` read the core states `x` and `u` and feed neither, and are declared around them, so the solution must return to the declared order."""
+    optimize, linalg = pytest.importorskip("scipy.optimize"), pytest.importorskip("scipy.linalg")
+    weights, target = _weights(), 0.7
+
+    def current(z):
+        _, x, _, u, j = z.reshape(5, 3)
+        return 1.0 + 0.8 * x + 0.6 * weights @ x - j * u
+
+    def rates(z):
+        f, x, v, u, _ = z.reshape(5, 3)
+        return np.stack([x - f**3, -x + 0.9 * np.tanh(current(z)), 2 * f - v - 0.5 * f * v, 3 * (0.2 + x - u)]).ravel()
+
+    def signal(z):
+        f, _, v, _, _ = z.reshape(5, 3)
+        return 2 * v - f * v
+
+    def residual(z):
+        return np.concatenate([rates(z), current(z) - target if constrained else z.reshape(5, 3)[4]])
+
+    def slope(function, z, h=1e-6):
+        return np.stack([(function(z + h * e) - function(z - h * e)) / (2 * h) for e in np.eye(z.size)[:12]], axis=1)
+
+    fixed = optimize.fsolve(residual, np.full(15, 0.7), xtol=1e-14)
+    noise = np.diag(np.repeat([0.0, 0.02**2, 0.0, 0.0], 3))
+    readout = slope(signal, fixed)
+    expected = readout @ linalg.solve_continuous_lyapunov(slope(rates, fixed), -noise) @ readout.T
+    computed = _observations(
+        {
+            "f": {"equation": {"rhs": "x - f**3"}, "initial_value": 1.0},
+            "x": {"equation": {"rhs": "-x + 0.9 * tanh(current)"}, "initial_value": 0.5, "noise": _noise(0.02)},
+            "v": {"equation": {"rhs": "2.0 * f - v - 0.5 * f * v"}, "initial_value": 0.5},
+            "u": {"equation": {"rhs": "3.0 * (0.2 + x - u)"}, "initial_value": 0.5},
+        },
+        {"covariance": ("covariance", {"observable": "signal"})},
+        weights,
+        target if constrained else None,
+        parameters={
+            "w": {"value": 0.8},
+            "g": {"value": 0.6},
+            "J": {"value": start, "heterogeneous": True, "shape": "(n_nodes,)"},
+        },
+        derived_variables={
+            "current": {"equation": {"rhs": "1.0 + w * x + g * c_glob - J * u"}},
+            "signal": {"equation": {"rhs": "2.0 * v - f * v"}},
+        },
+    ).covariance
+    np.testing.assert_allclose(np.asarray(computed) * _PER_SECOND, expected, rtol=1e-6)
+
+
+def test_a_constrained_point_lies_where_the_declared_state_flows_to():
+    """Under the constraint `x` has the stable states -1 and 1 and starts on the side of 1; with the parameter at its declared start it would flow to the other one. The observable is flat at -1 and has slope 2 at 1."""
+    covariance = _observations(
+        {
+            "x": {"equation": {"rhs": "x - x**3 + current"}, "initial_value": 0.4, "noise": _noise(0.02)},
+            "u": {"equation": {"rhs": "1.0 - u + 0.0 * c_glob"}, "initial_value": 0.5},
+        },
+        {"covariance": ("covariance", {"observable": "side"})},
+        np.ones((2, 2)) - np.eye(2),
+        0.0,
+        parameters={"J": {"value": 3.0, "heterogeneous": True, "shape": "(n_nodes,)"}},
+        derived_variables={
+            "current": {"equation": {"rhs": "1.0 - J * u"}},
+            "side": {"equation": {"rhs": "x + 0.5 * x**2"}},
+        },
+    ).covariance
+    np.testing.assert_allclose(np.asarray(covariance) * _PER_SECOND, 0.02**2 * np.eye(2), atol=1e-10)
+
+
+def test_a_driven_state_next_to_an_unstable_fixed_point_leaves_it():
+    """The driven `b` starts beside its unstable fixed point 0 and flows to 1, where it decays at the rate 0.02."""
+    covariance = _observations(
+        {
+            "x": {"equation": {"rhs": "-x + 0.1 * c_glob"}, "initial_value": 0.1},
+            "b": {"equation": {"rhs": "0.01 * (b - b**3) + x"}, "initial_value": 0.01, "noise": _noise(0.02)},
+        },
+        {"covariance": ("covariance", {"observable": "b"})},
+        np.ones((2, 2)) - np.eye(2),
+    ).covariance
+    np.testing.assert_allclose(np.asarray(covariance) * _PER_SECOND, 0.02**2 / 0.04 * np.eye(2), rtol=1e-6, atol=1e-10)
+
+
+@pytest.mark.parametrize("strength", [0.1, -0.1], ids=["in phase", "travelling"])
+def test_the_leading_mode_its_frequency_and_a_linear_spectrum(strength):
+    """A ring of three damped oscillators. A positive coupling feeds the uniform mode most; a negative one damps it, and the mode that decays slowest then travels around the ring, with the same amplitude everywhere and a third of a cycle between neighbours."""
+    weights = np.array([[0.0, 0.7, 0.3], [0.3, 0.0, 0.7], [0.7, 0.3, 0.0]])
+    observations = _observations(
+        {
+            "x": {"equation": {"rhs": "-a * x - w * y + k * c_glob"}, "initial_value": 0.1, "noise": _noise(0.02)},
+            "y": {"equation": {"rhs": "w * x - a * y"}, "initial_value": 0.0},
+        },
+        {
+            "growth_rate": ("stability", {}),
+            "frequency": ("stability", {"return": "frequency"}),
+            "pattern": ("stability", {"return": "mode"}),
+            "amplitude": ("stability", {"return": "amplitude"}),
+            "spectrum": ("psd", {"sigma": 0.02, "f_lo": 1.0, "f_hi": 9.0, "n_freq": 5, "spacing": "linear"}),
+        },
+        weights,
+        parameters={"a": {"value": 0.2}, "w": {"value": 0.08}, "k": {"value": strength}},
+    )
+    jacobian = np.block([[-0.2 * np.eye(3) + strength * weights, -0.08 * np.eye(3)], [0.08 * np.eye(3), -0.2 * np.eye(3)]])
+    rates = np.linalg.eigvals(jacobian * _PER_SECOND)
+    leading = rates[np.argmax(rates.real)]
+    assert float(observations.growth_rate) == pytest.approx(leading.real)
+    assert float(observations.frequency) == pytest.approx(abs(leading.imag) / (2 * np.pi), abs=1e-9)
+    np.testing.assert_allclose(np.asarray(observations.amplitude), np.ones(3), atol=1e-9)
+    in_phase = np.ones(3) if strength > 0 else [-0.5, -0.5, 1.0]
+    np.testing.assert_allclose(np.sort(np.asarray(observations.pattern)), in_phase, atol=1e-9)
+    response = [np.linalg.inv(2j * np.pi * f * np.eye(6) - jacobian * _PER_SECOND)[:3] for f in (1.0, 3.0, 5.0, 7.0, 9.0)]
+    np.testing.assert_allclose(
+        np.asarray(observations.spectrum), [0.02**2 * (np.abs(r) ** 2).sum(1) for r in response], rtol=1e-9
+    )
+
+
+def test_a_leading_mode_below_the_core_is_seen_through_an_observable_of_it():
+    """The slowest mode sits in the driven `f` of the second node, whose input is weakest, and `x` takes no part in it."""
+    observations = _observations(
+        {
+            "x": {"equation": {"rhs": "1.0 - x"}, "initial_value": 0.1},
+            "f": {"equation": {"rhs": "x - 0.01 * c_glob * f"}, "initial_value": 0.1},
+        },
+        {"core": ("stability", {"return": "mode"}), "cascade": ("stability", {"return": "mode", "observable": "f"})},
+        np.array([[0.0, 1.0, 1.0], [1.0, 0.0, 0.0], [2.0, 1.0, 0.0]]),
+    )
+    np.testing.assert_array_equal(np.asarray(observations.core), np.zeros(3))
+    np.testing.assert_allclose(np.asarray(observations.cascade), [0.0, 1.0, 0.0], atol=1e-9)
+
+
+@pytest.mark.parametrize(("kind", "setting"), [("stability", "return"), ("psd", "spacing")])
+def test_a_setting_an_analysis_cannot_take_is_refused(kind, setting):
+    import types as _types
+
+    from tvbo.templates.tvboptim.utils import _lr_analysis_spec
+
+    analysis = _types.SimpleNamespace(type=kind, parameters={setting: "nonsense"})
+    with pytest.raises(ValueError, match=f"'probe'.*{setting}: nonsense"):
+        _lr_analysis_spec({"probe": _types.SimpleNamespace(analysis=analysis)}, _model(), {}, None, 1.0, 0.1)

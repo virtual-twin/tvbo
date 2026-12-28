@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tvbo.adapters.base import dense_matrix
+from tvbo.codegen.dims import matching_labels
 from tvbo.templates import lookup
 from tvbo.utils import as_list
 
@@ -322,9 +323,9 @@ def _one_map(da):
 
 
 def _labelled_vertex_values(values, da, vertex_labels):
-    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on the vertex of its own name.
+    """A layer's *values*, one row per label of its DataArray *da* (a number, or a vector of an ``arrow`` layer), on a mesh whose vertices are named, each placed on every vertex of its own name.
 
-    A derived mesh's vertices can be regions — a parcel mesh has one vertex per parcel — and a layer over those regions may be stored in any order, so position says nothing about which vertex a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused.
+    A derived mesh's vertices can be regions, one per region on a parcel mesh and many on a cortical surface that names the region of each vertex, and a layer over those regions may be stored in any order, so position says nothing about which vertices a value belongs to. A vertex the layer holds no value for stays NaN and is drawn as missing, which is how a layer over fewer regions than the mesh is placed; a value whose name is no vertex has nowhere to go and is refused.
     """
     import numpy as _np
 
@@ -333,15 +334,15 @@ def _labelled_vertex_values(values, da, vertex_labels):
         raise ValueError(
             "surface panel: the mesh's vertices are named, but the layer carries no region-label coordinate to place its values by."
         )
-    index = {name: i for i, name in enumerate(vertex_labels)}
-    unknown = [name for name in names if name not in index]
+    unknown = [name for name, vertices in zip(names, matching_labels(vertex_labels, names)[0], strict=True) if not vertices]
     if unknown:
         raise ValueError(
             f"surface panel: {len(unknown)} of the layer's {len(names)} labels name no vertex of the mesh: {unknown[:5]}"
             f"{' …' if len(unknown) > 5 else ''}."
         )
     full = _np.full((len(vertex_labels), *_np.shape(values)[1:]), _np.nan)
-    full[[index[name] for name in names]] = values
+    held, row = matching_labels(names, vertex_labels)
+    full[held > 0] = values[row[held > 0]]
     return full
 
 
