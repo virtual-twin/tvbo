@@ -26,6 +26,7 @@ from tvbo.adapters.base import (
 )
 from tvbo.adapters.smallscale.lowering import node_dynamics_name
 from tvbo.semantics.coupling import wiring
+from tvbo.semantics.features import noise_needs
 from tvbo.utils import keyed_items, network_couplings, noise_processes, noise_sigmas, normalize_params
 
 if TYPE_CHECKING:
@@ -232,7 +233,15 @@ def _extract_noise(dynamics, noise=None):
     """The tvboptim noise on the state variables of *dynamics* that `tvbo.utils.noise_sigmas` gives a positive amplitude under the integration-level *noise*, or ``None`` where it drives none.
 
     One sigma drives them all (`one_noise_sigma`, which refuses different amplitudes, as the codegen templates do), applied to every state variable or to those driven alone.
+
+    Raises:
+        NotImplementedError: The noise is declared as anything but independent white noise added to the state.
     """
+    other = [what for capability, what in noise_needs(dynamics, noise) if capability not in ("Noise", "NoisePerState")]
+    if other:
+        raise NotImplementedError(
+            f"a tvboptim network object draws independent white noise added to the state, and {dynamics.name!r} declares {', '.join(other)}."
+        )
     driven = {name: sigma for name, sigma in noise_sigmas(dynamics, noise).items() if sigma > 0}
     if not driven:
         return None
