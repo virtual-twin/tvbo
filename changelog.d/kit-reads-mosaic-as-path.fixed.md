@@ -1,0 +1,1 @@
+- **A kit is written for a study with a wide figure.** The rows of a figure's `layout` can look like a path, and one longer than a file name may be stopped `tvbo workflow` with `File name too long` while it listed the files a kit does not carry.
