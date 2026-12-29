@@ -192,7 +192,7 @@ dynamics:
 network:
   label: "Desikan-Killiany"
   description: "Average connectome of 1,063 people of the HCP Young Adult release"
-  iri: "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat"
+  data_file: "../networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml"
   parameters:
     conduction_speed:
       name: conduction_speed

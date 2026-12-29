@@ -264,7 +264,7 @@ network:
     callable:
       name: normalized_graph_laplacian
       module: tvbo.specify.elaboration.weight_transforms
-  data_file: /Users/leonmartin_bih/tools/tvbo/.claude/worktrees/hcpya-averages/tvbo/explore/database/networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml
+  data_file: ../networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml
   distance_unit: mm
 observations:
   psd:
