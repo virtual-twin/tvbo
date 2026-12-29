@@ -159,6 +159,27 @@ Two fields decide how the coupling binds to the model:
 A model declares which coupling inputs it accepts, as printed above. Keying the block anything else leaves the model's input unsatisfied and the run fails with `PRE_USES_LOCAL is True but no local_states were configured`.
 :::
 
+::: {.callout-note}
+## A model can require its coupling
+
+Some models are published together with the function that couples them. Jansen and Rit (1995) send the firing rate of the source column, a sigmoid of its `y1 - y2`, so the curated `JansenRit`, `Jansen1995` and `JansenRit1995` state it:
+
+```yaml
+requires_coupling:
+  name: SigmoidalJansenRit
+  iri: tvbo:coupling_functions/SigmoidalJansenRit
+```
+
+A network of such a model that declares no coupling gets the required one; for every other model the default is `Linear`. Any other coupling can still be declared. The run then uses it and warns with a `DeviatingCouplingWarning` that names the required coupling and the model's references. Two couplings count as the same when they apply the same function to the same source states, written with the same parameter names, and differ only in the values of the parameters or in how they scale the sum. The required coupling brings its own parameter values: changing `v0` or `r` of the model leaves the coupling's `midpoint` and `r` as they are, so set those in `requires_coupling` or declare the coupling. Where another coupling is the point of the experiment, filter the warning:
+
+```python
+import warnings
+from tvbo.semantics import DeviatingCouplingWarning
+
+warnings.simplefilter("ignore", DeviatingCouplingWarning)
+```
+:::
+
 ::: {.callout-warning}
 ## Normalize the connectome, and mind the step size
 

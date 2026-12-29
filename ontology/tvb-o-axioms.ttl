@@ -790,8 +790,7 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasAttractor                  tvbo:FixedPoint, tvbo:LimitCycle ;
     tvbo:hasStochasticityCharacter     tvbo:Deterministic ;
     tvbo:hasTimescaleSeparation        false ;
-    tvbo:hasModelFeature               tvbo:SigmoidActivation ;
-    tvbo:requiresCoupling              <https://w3id.org/tvbo/coupling_functions/SigmoidalJansenRit> .
+    tvbo:hasModelFeature               tvbo:SigmoidActivation .
 
 <https://w3id.org/tvbo/models/Epileptor>
     skos:prefLabel "Epileptor"@en ;
