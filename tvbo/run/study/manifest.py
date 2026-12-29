@@ -202,7 +202,7 @@ def emit_manifest(inv: Any, results_root: Path | None, out_path: Path) -> tuple[
 def analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None) -> str:
     """A stable digest of the one analysis, over the fields that change its numbers.
 
-    A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`).
+    A slot that is empty (``None``, an empty list or mapping) or at its default is left out, at every depth, so a slot added to the datamodel leaves the digest of every declaration that does not set it unchanged (:func:`_set_slots`). The module of a callable that ships with tvbo is left out too: its name says what is computed, and where the package keeps it changes no number.
 
     *cohorts* (:func:`tvbo.run.analysis.order.used_cohorts`) are the cohorts it reads with their members, and *sources* (:func:`tvbo.run.analysis.digests.source_digests`) what it reads from outside the study's containers, each by a digest: a network it reads a layer of, over its declaration and its arrays, the file its ``table`` converts, over its bytes, and a file or folder its command takes as a path, over what it holds. Both change its numbers as surely as its own declaration does. An analysis that reads neither digests exactly as its declaration alone. Its ``workflow`` places its rule in a kit and its ``units`` name what its numbers are counted in; neither changes a number, so neither is digested.
     """
@@ -216,7 +216,10 @@ def analysis_fingerprint(analysis: Any, cohorts: Any = None, sources: Any = None
             return [plain(o, depth + 1) for o in obj]
         if hasattr(obj, "items"):
             return {str(k): plain(v, depth + 1) for k, v in sorted(obj.items())}
-        return {k: plain(v, depth + 1) for k, v in sorted(_set_slots(obj).items())}
+        slots = _set_slots(obj)
+        if str(slots.get("module")).split(".")[0] == "tvbo":
+            del slots["module"]
+        return {k: plain(v, depth + 1) for k, v in sorted(slots.items())}
 
     digested = plain(analysis)
     if isinstance(digested, dict):
