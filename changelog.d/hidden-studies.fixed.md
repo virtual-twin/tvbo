@@ -1,0 +1,1 @@
+- A reference to another study of the tree (`tvbo:exp/<study>/exp-N`) no longer fails as ambiguous when a hidden folder, such as `.claude/`, holds a copy of that study, and a copy of a whole tree in a hidden folder reads its own studies.
