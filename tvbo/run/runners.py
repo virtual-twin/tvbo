@@ -247,11 +247,9 @@ def run_python(experiment, initial_conditions, results_root, rendered_code, **kw
         BaseAdapter,
         declared_node_count,
         on_the_measurement_clock,
-        refuse_observations,
         run_seed,
     )
 
-    refuse_observations(experiment, "python")
     dt = experiment.integration.step_size
     settle = float(BaseAdapter.declared_integration(experiment.integration, "transient_time") or 0.0)
     total = settle + kwargs.get("duration", experiment.integration.duration)

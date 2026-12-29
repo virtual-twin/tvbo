@@ -22,6 +22,8 @@ import jax.numpy as jnp  # noqa: E402
 from tvbo import SimulationExperiment  # noqa: E402
 from tvbo.run import study as study_run  # noqa: E402
 from tvbo.semantics import refuse_unsupported  # noqa: E402
+from tvbo.semantics.features import RUN_NEEDS  # noqa: E402
+from tvbo.utils.jax_precision import computing_at  # noqa: E402
 
 from .refusals import lacking, listing, per_backend, refuses  # noqa: E402
 
@@ -669,7 +671,9 @@ def test_a_backend_that_draws_no_start_refuses_the_declaration_by_name(declared,
 
 @pytest.mark.parametrize("declared, backend", per_backend(STARTS, listing))
 def test_a_backend_that_draws_the_start_passes_the_check(declared, backend):
-    refuse_unsupported(STARTS[declared][1](), backend)
+    experiment = STARTS[declared][1]()
+    experiment.observations = {}
+    refuse_unsupported(experiment, backend)
 
 
 def _bare(spec):
@@ -1032,10 +1036,11 @@ def _ensemble(k, b="{value: 0.0}", y=IC_DRAW, space="Ramp.b: {explored_values: [
 
 def _trial_draws(seed, n_trials, shape, label="dynamics.k", lo=0.0, hi=2.0):
     """What each trial of an ensemble under *seed* draws for the parameter *label*: the key a run draws it under, with the trial index folded in."""
-    key = jax.random.fold_in(jax.random.key(seed), zlib.crc32(label.encode()) & 0x7FFFFFFF)
-    return np.stack(
-        [np.asarray(jax.random.uniform(jax.random.fold_in(key, i), shape, minval=lo, maxval=hi)) for i in range(n_trials)]
-    )
+    with computing_at(x64=True):
+        key = jax.random.fold_in(jax.random.key(seed), zlib.crc32(label.encode()) & 0x7FFFFFFF)
+        return np.stack(
+            [np.asarray(jax.random.uniform(jax.random.fold_in(key, i), shape, minval=lo, maxval=hi)) for i in range(n_trials)]
+        )
 
 
 def _trial_rows(spec, name="x_last", cells=1):
@@ -1132,9 +1137,13 @@ def test_an_initial_condition_declared_per_trial_is_redrawn_as_under_space():
 
 def test_a_backend_that_draws_once_per_run_refuses_a_start_drawn_per_trial():
     """A backend that draws per node and not per trial, as NetworkDynamics.jl does, refuses a start drawn per trial."""
-    refuse_unsupported(SimulationExperiment.from_string(_node(SAMPLED_K)), "probe", supports=["ParameterStartNode"])
+    refuse_unsupported(
+        SimulationExperiment.from_string(_node(SAMPLED_K)), "probe", supports=["ParameterStartNode", *RUN_NEEDS]
+    )
     with pytest.raises(
         NotImplementedError,
         match="the probe backend does not support ParameterStartTrial, needed by parameter 'k' of dynamics 'Decay'",
     ):
-        refuse_unsupported(SimulationExperiment.from_string(_node(PER_TRIAL_K)), "probe", supports=["ParameterStartNode"])
+        refuse_unsupported(
+            SimulationExperiment.from_string(_node(PER_TRIAL_K)), "probe", supports=["ParameterStartNode", *RUN_NEEDS]
+        )

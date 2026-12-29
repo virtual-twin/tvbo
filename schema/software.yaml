@@ -245,6 +245,18 @@ enums:
                 description: "an event the experiment declares, such as a stimulus"
             ModelEvents:
                 description: "the affect of an event a model declares, such as a spike's reset"
+            Noise:
+                description: "a noise that drives a state variable"
+            NoisePerState:
+                description: "independent noise of a different amplitude on each state variable"
+            Observations:
+                description: "an observation the experiment declares"
+            NetworkSimulation:
+                description: "a network of more than one node"
+            DelayedCoupling:
+                description: "a coupling that reads delayed states"
+            DeclaredDelays:
+                description: "delays the network declares itself, by a layer of delays or a transform on one"
             RunTiming:
                 description: "the timing record `execution.timing` declares"
             ParameterStartNode:

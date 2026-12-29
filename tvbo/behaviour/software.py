@@ -77,6 +77,11 @@ class BackendBehaviour:
         """Every backend the curated tools declare, tool by tool in the order of the tools' names, each tool's backends in the order its record declares them."""
         return [_tool_at(path).backends[key] for path, key in dict.fromkeys(_backend_index().values())]
 
+    @property
+    def integrates(self) -> bool:
+        """Whether this backend integrates an experiment in time, one of the integration tasks being among those it performs."""
+        return any(task.endswith("Integration") for task in self.performs)
+
     def can_vectorize(self, axis_kind: str) -> bool:
         """Whether a sweep axis of *axis_kind* (a `SweepAxisKind`) stays inside one invocation of this backend."""
         return axis_kind in self.vectorizes

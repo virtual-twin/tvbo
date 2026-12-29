@@ -551,6 +551,12 @@ class TestBrian2DeltaPscAndNoise:
         assert "iSyn = " in script and ": volt" in script
         assert "noise_sigma_v * xi * tau_m**-0.5" in script
 
+    def test_the_noise_of_the_whole_run_drives_the_membrane_as_its_own_does(self, script):
+        """A noise under ``integration`` drives the state variables that declare none, so it is the script the cell's own noise gives."""
+        noise = "noise: {parameters: {sigma: {value: 1.0, unit: mV}}}"
+        spec = DELTA_STP_YAML.replace(f"          {noise}\n", "").replace("time_scale: ms}", f"time_scale: ms, {noise}}}")
+        assert SimulationExperiment.from_string(spec).render("brian2", seed=5) == script
+
     def test_delta_synapse_jumps_v_post_directly(self, script):
         # No decaying conductance for the delta synapse — the spike jumps v_post directly.
         assert "v_post +=" in script

@@ -62,6 +62,8 @@ backends:
     - JuliaJIT
     - DiffEqIntegrators
     - StochasticSolver
+    - Noise
+    - NoisePerState
 modules:
 - OrdinaryDiffEqTsit5
 - OrdinaryDiffEqLowOrderRK

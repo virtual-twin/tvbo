@@ -25,6 +25,7 @@ from tvbo.adapters.base import (
     BaseAdapter,
     affect_assignments,
     baked_opening,
+    declared_node_count,
     pure_resets,
     refuse_state_distribution,
     run_seed,
@@ -3660,7 +3661,11 @@ class NeuroMLAdapter(BaseAdapter):
             cell_contexts = ctx.get("cell_contexts", {})
             if net_ctx is None:
                 # Only explicit populations and edges are lowered to LEMS; a connectome declared as a matrix or a generator would be emitted as one population.
-                self.refuse_network("the populations a network declares node by node")
+                nodes = declared_node_count(self.experiment.network)
+                if nodes > 1:
+                    raise NotImplementedError(
+                        f"the {self.backend} backend integrates the populations a network declares node by node, and this experiment declares its {nodes} nodes by a matrix, a generator or a count. List them under `nodes`, or run it on a backend that lowers a connectome (tvb, tvboptim, jax, python, pyrates)."
+                    )
 
         xml = self.render_code(use_standard_types=True, **kwargs)
 

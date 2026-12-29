@@ -1,14 +1,15 @@
 """A backend that emits no observation refuses an experiment that declares one, instead of returning the raw trajectory as if it had computed it.
 
-The python backend accepted a declared `mean` observation and returned an empty observation set, and julia (DiffEq) and the heterogeneous tvboptim path dropped theirs the same way, each reporting success. NetworkDynamics.jl already refused; all four now share `refuse_observations`.
+The refusal is the capability `Observations`, which such a backend's record does not list; `require_observations` checks a result all the same, for a backend whose record claims more than its runner returns.
 """
 
 import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import refuse_observations, require_observations
+from tvbo.adapters.base import require_observations
 from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
+from tvbo.semantics import refuse_unsupported
 
 DYNAMICS = """
 label: Dropped observation
@@ -23,7 +24,7 @@ OBSERVED = DYNAMICS + "observations:\n  m: {source: [x], aggregation: mean}\n"
 
 
 def test_the_python_backend_refuses_a_declared_observation():
-    with pytest.raises(NotImplementedError, match="python backend emits no observation, so m would be dropped"):
+    with pytest.raises(NotImplementedError, match="python backend does not support Observations, needed by observation 'm'"):
         SimulationExperiment.from_string(OBSERVED).run("python")
 
 
@@ -33,18 +34,24 @@ def test_an_experiment_without_observations_still_runs_on_python():
 
 def test_the_refusal_names_every_declared_observation():
     experiment = SimulationExperiment.from_string(OBSERVED + "  s: {source: [x], aggregation: std}\n")
-    with pytest.raises(NotImplementedError, match="julia backend emits no observation, so m, s would be dropped"):
-        refuse_observations(experiment, "julia")
+    with pytest.raises(
+        NotImplementedError, match="julia backend does not support Observations, needed by observation 'm'; observation 's'"
+    ):
+        refuse_unsupported(experiment, "julia")
 
 
 def test_a_result_without_any_observation_is_refused():
     experiment = SimulationExperiment.from_string(OBSERVED)
-    with pytest.raises(NotImplementedError, match="pyrates backend emits no observation, so m would be dropped"):
+    with pytest.raises(
+        NotImplementedError, match=r"pyrates backend returned the trajectory alone and none of the observations .*\(m\)"
+    ):
         require_observations(experiment, ExperimentResult(integration=SimulationResult(observations={})), "pyrates")
     unobserved_grid = ExperimentResult(
         integration=SimulationResult(observations={}), explorations={"grid": ExplorationResult(name="grid")}
     )
-    with pytest.raises(NotImplementedError, match="pyrates backend emits no observation, so m would be dropped"):
+    with pytest.raises(
+        NotImplementedError, match=r"pyrates backend returned the trajectory alone and none of the observations .*\(m\)"
+    ):
         require_observations(experiment, unobserved_grid, "pyrates")
 
 
@@ -65,5 +72,5 @@ def test_a_result_carrying_observations_or_no_trajectory_passes():
 @pytest.mark.backend_pyrates
 def test_the_dispatcher_refuses_a_backend_that_never_reads_observations():
     pytest.importorskip("pyrates")
-    with pytest.raises(NotImplementedError, match="pyrates backend emits no observation, so m would be dropped"):
+    with pytest.raises(NotImplementedError, match="pyrates backend does not support Observations, needed by observation 'm'"):
         SimulationExperiment.from_string(OBSERVED).run("pyrates")

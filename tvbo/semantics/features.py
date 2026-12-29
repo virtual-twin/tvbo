@@ -41,13 +41,51 @@ def features(experiment) -> dict[str, list[str]]:
                 need("ModelEvents", f"event {str(name)!r}, which sets {event.affect.rhs}")
     if getattr(getattr(experiment, "execution", None), "timing", None) is not None:
         need("RunTiming", "`execution.timing`")
+    _run_needs(experiment, need)
     return needed
+
+
+RUN_NEEDS = frozenset({"Noise", "NoisePerState", "Observations", "NetworkSimulation", "DelayedCoupling", "DeclaredDelays"})
+"""What an experiment needs of a backend only because it is integrated in time: a backend whose record names no integration task (a continuation, the text of one model, the stochastic simulation of one population) reads the model alone and is not held to these, and neither is a format without a record."""
+
+
+def _run_needs(experiment, need) -> None:
+    """Tell *need* each of `RUN_NEEDS` that *experiment* declares."""
+    from tvbo.adapters.base import declared_node_count, delay_declaration, dynamics_library
+    from tvbo.utils import keyed_items, network_couplings, noise_sigmas
+
+    noise = getattr(getattr(experiment, "integration", None), "noise", None)
+    for model in dynamics_library(experiment).values():
+        driven = {name: sigma for name, sigma in noise_sigmas(model, noise).items() if sigma > 0}
+        if not driven:
+            continue
+        need("Noise", f"the noise on {', '.join(driven)}")
+        if len(set(driven.values())) > 1 and not _mixed_across_states(model):
+            need("NoisePerState", "the noise " + ", ".join(f"{sigma:g} on {name}" for name, sigma in driven.items()))
+    for name, _ in keyed_items(getattr(experiment, "observations", None), "observations"):
+        need("Observations", f"observation {str(name)!r}")
+    network = getattr(experiment, "network", None)
+    nodes = declared_node_count(network)
+    if nodes > 1:
+        need("NetworkSimulation", f"the network of {nodes} nodes")
+    delayed = [str(key) for key, coupling in network_couplings(network).items() if getattr(coupling, "delayed", False)]
+    for key in delayed:
+        need("DelayedCoupling", f"coupling {key!r}")
+    if delayed and (declared := delay_declaration(network)):
+        need("DeclaredDelays", f"the delays the network declares, by {declared}")
+
+
+def _mixed_across_states(model) -> bool:
+    """Whether *model* declares a covariance over its states, into which the amplitudes are folded, so that the noise is driven at one amplitude."""
+    from tvbo.templates.tvboptim.utils import get_noise_covariance
+
+    return (get_noise_covariance(model) or {}).get("axis") == "state"
 
 
 def refuse_unsupported(experiment, backend: str, supports: Collection[str] | None = None) -> None:
     """Raise where *experiment* needs a capability the backend *backend* does not list, naming each one, what needs it and the backends that list it: the one check a render and a run share.
 
-    A name no curated tool declares as a backend supports nothing. *supports* replaces the backend's own list, for an engine that provides less than the backend it belongs to. A timing record declared on the `execution` of one part of the experiment is refused on every backend, because the record is the run's.
+    A name no curated tool declares as a backend supports nothing, and is not asked for `RUN_NEEDS`. *supports* replaces the backend's own list, for an engine that provides less than the backend it belongs to, and holds a name without a record to `RUN_NEEDS` too. A timing record declared on the `execution` of one part of the experiment is refused on every backend, because the record is the run's.
 
     Raises:
         NotImplementedError: The experiment needs a capability the backend lacks, or times one of its parts.
@@ -67,11 +105,15 @@ def refuse_unsupported(experiment, backend: str, supports: Collection[str] | Non
             "Declare it under the experiment's own `execution`."
         )
     declared = Backend.find(backend)
+    integrates = supports is not None if declared is None else declared.integrates
     if declared is not None:
         backend = declared.key
     if supports is None:
         supports = () if declared is None else declared.supports
-    lacking = {capability: needs for capability, needs in features(experiment).items() if capability not in supports}
+    needed = features(experiment)
+    if not integrates:
+        needed = {capability: needs for capability, needs in needed.items() if capability not in RUN_NEEDS}
+    lacking = {capability: needs for capability, needs in needed.items() if capability not in supports}
     if not lacking:
         return
     clauses = []

@@ -132,13 +132,12 @@ def _params(dyn):
     return out
 
 
-def _membrane_noise_sigma(sv):
-    """The Gaussian white-noise amplitude on a cell's state variable, as ``(value, unit)``.
+def _membrane_noise_sigma(nz):
+    """The Gaussian white-noise amplitude of the noise *nz* that drives a cell's state variable, as ``(value, unit)``.
 
     The standard-deviation scale σ of an additive Gaussian white-noise current (the Mongillo ``σ_ext·η(t)`` external drive), with the unit its declaration carries.
-    Returns None when the variable declares no noise.
+    Returns None when there is none.
     """
-    nz = getattr(sv, "noise", None)
     sigma = noise_sigma(nz)
     if not sigma:
         return None
@@ -448,7 +447,7 @@ def _sparse_form(syn, sparams, edge_idx):
     }
 
 
-def _cell(dyn_name, dyn, ts_factor):
+def _cell(dyn_name, dyn, ts_factor, noise=None):
     """The Brian2 form of a cell population's own dynamics, read from its declaration under whatever names it uses.
 
     Every state variable's equation annotated with its unit, and held through the refractory period where the spike event resets it without reading it (`pure_resets`); the derived variables; the threshold and reset of its one event with a condition; the opening each state variable declares; the one noisy state variable; and the drive, named by its one coupling input. A cell that declares no unit on any state variable is unitless: its equations are per declared time unit, *ts_factor* ms.
@@ -490,7 +489,12 @@ def _cell(dyn_name, dyn, ts_factor):
         )
     assignments = affect_assignments(event)
     held = pure_resets(assignments)
-    noisy = {name: sigma for name, sv in svs.items() if (sigma := _membrane_noise_sigma(sv))}
+    targets = {str(target) for target in getattr(noise, "targets", None) or svs}
+    drives = {
+        name: noise if name in targets and noise_sigma(getattr(sv, "noise", None)) is None else getattr(sv, "noise", None)
+        for name, sv in svs.items()
+    }
+    noisy = {name: sigma for name, nz in drives.items() if (sigma := _membrane_noise_sigma(nz))}
     if len(noisy) > 1:
         raise NotImplementedError(
             f"Cell {dyn_name!r} declares noise on {sorted(noisy)}; the brian2 backend draws one white-noise term per cell."
@@ -553,10 +557,9 @@ class Brian2Adapter(BaseAdapter):
                 "settle_ms is gone: the settle is the recipe's own `integration.transient_time`, prepended to the "
                 "measured `duration`. A caller-side override is what let run() and render() measure different windows."
             )
-        self.refuse_unread_delays()
         if codegen_target:
             brian2.prefs.codegen.target = codegen_target
-        model = self.prepare_context()
+        model = self.render_context()
         # An explicit seed argument wins; otherwise fall back to the seed the build description resolved from execution.random_seed — the SAME value the rendered script emits, so run() and render() build seed-identical random connectivity from the recipe alone.
         if seed is None:
             seed = model.get("seed")
@@ -714,7 +717,7 @@ class Brian2Adapter(BaseAdapter):
                     pulse_of_node[getattr(node, "id", 0)] = (dyn_name, dyn_obj)
                 continue
             # A cell population — ONE per node, so same-dynamics nodes in different areas stay separate (a two-area network keeps its two E pools distinct and its long-range projection connects only the right pair). The clean dynamics name is kept when a single node uses that dynamics; when several do, the node id disambiguates (ExcitatoryCell_2 / ExcitatoryCell_6) so the single-column output keys are unchanged.
-            cell = _cell(dyn_name, dyn_obj, ts_factor)
+            cell = _cell(dyn_name, dyn_obj, ts_factor, getattr(integration, "noise", None))
             base = safe_id(dyn_name)
             for node in gnodes:
                 node_id = getattr(node, "id", 0)

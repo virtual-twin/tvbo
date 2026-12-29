@@ -119,8 +119,8 @@ def test_brian2_membrane_noise_keeps_sigma_with_its_unit():
     from tvbo.adapters.brian2 import _membrane_noise_sigma
 
     dyn = _dyn("{parameters: {sigma: {value: 1.0, unit: mV}}}")
-    assert _membrane_noise_sigma(dyn.state_variables["x"]) == (1.0, "mV")
-    assert _membrane_noise_sigma(_dyn("{additive: true}").state_variables["x"]) is None
+    assert _membrane_noise_sigma(dyn.state_variables["x"].noise) == (1.0, "mV")
+    assert _membrane_noise_sigma(_dyn("{additive: true}").state_variables["x"].noise) is None
 
 
 def test_julia_agrees_on_the_amplitude_and_on_being_stochastic():

@@ -21,6 +21,9 @@ backends:
     supports:
     - NumPyExecution
     - ExperimentEvents
+    - NetworkSimulation
+    - DelayedCoupling
+    - DeclaredDelays
     - DelayHistoryBuffer
     - DeclaredScheme
     integrates_by:

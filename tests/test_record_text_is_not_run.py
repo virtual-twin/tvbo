@@ -676,7 +676,7 @@ def test_an_equation_beside_authored_python_is_checked_where_the_code_is_not_pyt
         registry.refuse_code_in_record(stepped, format)
 
 
-@pytest.mark.parametrize("format", ["tvb", "tvboptim", "julia"])
+@pytest.mark.parametrize("format", ["tvb", "tvboptim", "networkdynamics"])
 def test_the_left_side_of_an_equation_is_notation_and_stands_in_no_code(format):
     noted = _experiment()
     noted.dynamics.state_variables["x"].equation.lhs = r"\dot{x}"

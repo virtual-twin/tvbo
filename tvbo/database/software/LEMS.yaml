@@ -126,6 +126,8 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling
     - SpikingSimulation
     integrates_by:
     - Euler
@@ -138,6 +140,8 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - NetworkSimulation
+    - DelayedCoupling
     - SpikingSimulation
     integrates_by:
     - Euler

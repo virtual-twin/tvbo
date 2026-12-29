@@ -68,5 +68,9 @@ backends:
     - CodeGeneration
     - ExperimentEvents
     - ModelEvents
+    - Noise
+    - Observations
+    - NetworkSimulation
+    - DelayedCoupling
     integrates_by:
     - Euler

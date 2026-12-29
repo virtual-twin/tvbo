@@ -108,12 +108,12 @@ KURAMOTO_DIFFERENCE = {
         "coupling": {"c": {"delayed": False, "pre_expression": {"rhs": "sin(theta_j - theta_i)"}}},
     },
 }
-"""The same parameterless coupling written as one pre-expression over both ends, which every backend renders, the tvb backend included."""
+"""The same parameterless coupling written as one pre-expression over both ends, which every backend of a network renders, the tvb backend included."""
 
 SPECS = {"kuramoto_factored": KURAMOTO_FACTORED, "kuramoto_difference": KURAMOTO_DIFFERENCE}
 
-REFUSES = {"kuramoto_factored.tvb"}
-"""Pairs whose backend refuses the spec by name, which the contract checks instead of the source: the tvb backend hands a coupling's post-expression only the summed input, and ``kuramoto_factored`` reads the target's ``theta_i`` there."""
+REFUSES = {"kuramoto_factored.tvb", "kuramoto_factored.julia", "kuramoto_difference.julia"}
+"""Pairs whose backend refuses the spec by name, which the contract checks instead of the source: the julia backend integrates one node, and the tvb backend hands a coupling's post-expression only the summed input, and ``kuramoto_factored`` reads the target's ``theta_i`` there."""
 
 CASES = [(name, fmt) for name in sorted(SPECS) for fmt in FORMATS]
 IDS = [f"{n}.{f}" for n, f in CASES]

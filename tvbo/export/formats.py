@@ -85,18 +85,10 @@ def _coupling_evaluation(exp) -> str | None:
     return coupling_evaluation_in_effect(getattr(exp, "integration", None), declared_node_count(getattr(exp, "network", None)))
 
 
-def _refuse_declared_delays(exp, backend: str) -> None:
-    """Refuse a network that declares its delays on *backend*, whose renderer derives them itself (`tvbo.adapters.base.refuse_declared_delays`)."""
-    from tvbo.adapters.base import refuse_declared_delays
-
-    refuse_declared_delays(getattr(exp, "network", None), backend)
-
-
 def _render_tvb(exp, **kw):
     """TVB's simulator computes the coupling once per step and hands it to every stage of its integrator's scheme, so a declared ``coupling_evaluation: per_stage`` is refused wherever it would integrate another system (`_coupling_evaluation`)."""
     from tvbo.classes.experiment import templates
 
-    _refuse_declared_delays(exp, "tvb")
     if _coupling_evaluation(exp) == "per_stage":
         raise NotImplementedError(
             f"integration.coupling_evaluation: per_stage re-evaluates the coupling at every stage of {exp.integration.method}, and TVB's simulator "
@@ -113,7 +105,6 @@ def _render_jax(exp, **kw):
     from tvbo.classes.experiment import templates
     from tvbo.utils import keyed_items
 
-    _refuse_declared_delays(exp, "jax")
     template = templates.lookup.get_template("autodiff/tvbo-jax-sim.py.mako")
     # The same shared resolver the tvboptim runtime uses, so every Python backend agrees.
     dt = exp.integration.step_size
@@ -243,7 +234,6 @@ def _render_rateml_cuda(exp, **kw):
     from tvbo.export.registry import _VARIABLES
     from tvbo.templates.rateml.utils import KERNEL_NAMES
 
-    _refuse_declared_delays(exp, "cuda")
     refuse_declared_names(dynamics_library(exp).values(), _CKeywordsMixin.reserved_words, "a reserved word of C", _VARIABLES)
     taken = KERNEL_NAMES | {f"d{state}" for state in exp.dynamics.state_variables}
     refuse_declared_names([exp.dynamics], taken, "a name the CUDA kernel defines itself", _VARIABLES)
@@ -254,7 +244,6 @@ def _render_rateml_cuda(exp, **kw):
 def _render_rateml_driver(exp, **kw):
     from tvbo.classes.experiment import templates
 
-    _refuse_declared_delays(exp, "cuda")
     template = templates.lookup.get_template("rateml/tvbo-rateml-driver.py.mako")
     return template.render(model=exp.dynamics, experiment=exp, **kw)
 
@@ -308,7 +297,6 @@ _BUILTINS = [
         _render_neuroml,
         aliases=("nml",),
         language="xml",
-        noise="none",
         states_method=False,
     ),
     ExportFormat(
@@ -318,11 +306,10 @@ _BUILTINS = [
         "application/xml",
         _render_lems,
         language="xml",
-        noise="none",
         states_method=False,
     ),
     # code: python
-    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python", noise="per_state"),
+    ExportFormat("tvb", "TVB Python", ".py", "text/x-python", _render_tvb, language="python"),
     ExportFormat(
         "tvboptim",
         "tvboptim Python",
@@ -331,7 +318,6 @@ _BUILTINS = [
         _render_tvboptim,
         aliases=("tvb-optim",),
         language="python",
-        noise="shared",
     ),
     ExportFormat(
         "jax",
@@ -341,7 +327,6 @@ _BUILTINS = [
         _render_jax,
         aliases=("autodiff",),
         language="python",
-        noise="per_state",
     ),
     ExportFormat(
         "pde",
@@ -360,7 +345,6 @@ _BUILTINS = [
         _render_brian2,
         aliases=("brian",),
         language="python",
-        noise="own",
     ),
     # code: julia
     ExportFormat(
@@ -371,7 +355,6 @@ _BUILTINS = [
         _render_julia,
         aliases=("diffeq", "differentialequations"),
         language="julia",
-        noise="per_state",
     ),
     ExportFormat(
         "networkdynamics",
@@ -381,7 +364,6 @@ _BUILTINS = [
         _render_networkdynamics,
         aliases=("nd", "networkdynamics.jl"),
         language="julia",
-        noise="per_state",
     ),
     ExportFormat(
         "modelingtoolkit",
@@ -391,7 +373,6 @@ _BUILTINS = [
         _render_modelingtoolkit,
         aliases=("mtk", "modelingtoolkit.jl"),
         language="julia",
-        noise="none",
     ),
     ExportFormat(
         "bifurcationkit",
@@ -437,7 +418,6 @@ _BUILTINS = [
         _render_rateml_cuda,
         aliases=("cuda",),
         language="c",
-        noise="per_state",
     ),
     ExportFormat("rateml-driver", "RateML PyCUDA driver", ".py", "text/x-python", _render_rateml_driver, language="python"),
 ]

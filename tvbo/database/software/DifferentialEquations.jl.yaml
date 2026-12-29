@@ -109,3 +109,5 @@ backends:
     - JuliaJIT
     - DiffEqIntegrators
     - StochasticSolver
+    - Noise
+    - NoisePerState
