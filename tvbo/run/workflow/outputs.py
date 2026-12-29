@@ -135,7 +135,7 @@ def producing_rule(ep: dict) -> str | None:
     return ep["rule_name"] + "_gather" if gathers(ep) else ep["rule_name"]
 
 
-BINDING_CHECK = 'if ! python -c \'from tvbo.specify.methods.experiment import SimulationExperimentMethods as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
+BINDING_CHECK = 'if ! python -c \'from tvbo import SimulationExperiment as S; S.arguments_bound\' >/dev/null 2>&1 && [ -z "${TVBO_SKIP_BINDING_CHECK:-}" ]; then echo "this experiment binds an argument with used:, which its code reads when it renders, and the tvbo on this node does not bind arguments. Run it under a tvbo that does, or set TVBO_SKIP_BINDING_CHECK=1." >&2; exit 1; fi'
 """The shell line a kit job runs before an experiment that binds an argument renders on the node: a tvbo without the binding would drop it, so the job stops unless ``TVBO_SKIP_BINDING_CHECK`` is set."""
 
 

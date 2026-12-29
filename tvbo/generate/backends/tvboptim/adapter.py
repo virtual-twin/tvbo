@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tvbo.generate.backends.base import BaseAdapter, edge_needs, require_edge_attributes
-from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.coupling import coupling_evaluation_in_effect, wiring
 from tvbo.specify.elaboration.events import post_step_resets, refuse_model_events
 from tvbo.specify.elaboration.features import noise_needs
@@ -119,11 +119,9 @@ class TvboptimAdapter(BaseAdapter):
     def resolve_trajectory_observations(self) -> tuple[list, list]:
         """The observations the experiment's fit evaluates at each saved iterate, by name, and the sorted closure of observations they read, which is all an iterate traces.
 
-        The saved iterates are simulated under one JAX map, so every observation in the closure has to trace, and one whose pipeline runs a host callable is refused. Whether the fit can be observed at its iterates at all is a property of the spec, checked by `SimulationExperiment._validate_trajectory_observations` here too, so a spec edited after loading is checked on every render.
+        The saved iterates are simulated under one JAX map, so every observation in the closure has to trace, and one whose pipeline runs a host callable is refused. Whether the fit can be observed at its iterates at all is checked by `elaborate`.
         """
         from tvbo.specify.elaboration.pipeline import observation_closure, pipeline_stage_is_host
-
-        self.experiment._validate_trajectory_observations()
 
         fits = keyed_items(self.experiment.optimizations, "optimizations")
         names = [str(o) for o in (getattr(fits[0][1], "trajectory_observations", None) or [])] if fits else []
@@ -208,7 +206,7 @@ def _build_graph(
             max_delay_bound=max_delay,
         )
 
-    lengths = dense_matrix(network, "length")
+    lengths = network.matrix("length", format="dense")
     if lengths is not None and np.any(lengths > 0):
         lengths = jnp.asarray(network.lengths_on_clock(lengths, time_unit), dtype=float)
         cs = getattr(network, "conduction_speed", None)
@@ -685,7 +683,7 @@ def record_heterogeneous(experiment, *, dynamics_lib=None, seed=None, **kwargs) 
         dynamics_lib=lib,
         default_dynamics=default_dyn,
         dt=dt,
-        time_unit=experiment._clock(),
+        time_unit=experiment.clock(),
         noise=getattr(experiment.integration, "noise", None),
     )
 

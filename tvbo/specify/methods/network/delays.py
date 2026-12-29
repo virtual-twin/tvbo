@@ -3,14 +3,9 @@
 import numpy as np
 from jax import Array as JaxArray
 
-from tvbo.specify.elaboration.connections import edge_param
+from tvbo.specify.elaboration.connections import DELAY_TARGETS, NoDelays, edge_param, has_tract
 from tvbo.specify.methods._runtime import datamodel_module
-from tvbo.specify.methods.network.edges import has_tract, is_route, is_template_edge
-from tvbo.specify.methods.network.names import DELAY_TARGETS
-
-
-class NoDelays(ValueError):
-    """A network holds neither a delay nor a tract length to read delays from; a reader that integrates such a network without delays catches this and no other error."""
+from tvbo.specify.methods.network.edges import is_route, is_template_edge
 
 
 def default_conduction_speed():
@@ -175,7 +170,7 @@ class Delays:
         """
         if self._delay_layer_declared():
             return "layer"
-        if any((edge_param(edge, "delay") or 0) > 0 for edge in self._placed_edges()):
+        if any((edge_param(edge, "delay") or 0) > 0 for edge in self.placed_edges()):
             return "edges"
         return "lengths" if self.carries("length") else None
 
@@ -300,7 +295,7 @@ class Delays:
 
         Unconnected entries stay ``NaN`` (consumers such as ``adapters.tvboptim._build_graph`` zero them), which is what distinguishes "no edge" from "an edge with delay 0".
         """
-        delays = self._edge_matrix(lambda edge, i, j: edge_param(edge, "delay"), fill=np.nan)
+        delays = self.edge_matrix(lambda edge, i, j: edge_param(edge, "delay"), fill=np.nan)
         if delays is None or not np.any(np.nan_to_num(delays) > 0):
             return None
         return delays
@@ -341,4 +336,4 @@ class Delays:
 
     def delays_await_binding(self) -> bool:
         """Whether the tract lengths or the delays of this network read a ``used:`` reference that no run has bound (`bind_references`), so they have no values yet."""
-        return self.delays_read_references() and not self._binding()
+        return self.delays_read_references() and not self.reference_binding()

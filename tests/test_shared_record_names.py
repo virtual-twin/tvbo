@@ -8,13 +8,13 @@ from __future__ import annotations
 import warnings
 from collections import Counter
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from tvbo import Network
 from tvbo.explore import database as registry
+from tvbo.specify.datamodel import Backend
 from tvbo.specify.datamodel import BrainAtlas as Atlas
 
 from .refusals import said
@@ -142,7 +142,7 @@ def test_an_ambiguous_network_iri_is_refused_by_network_loading():
 
 
 def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
-    from tvbo.specify.methods.network.generators.catalog import load_matrix
+    from tvbo.specify.elaboration.generators.catalog import load_matrix
 
     with pytest.raises(ValueError, match="Several curated networks"):
         load_matrix("tvbo:networks/Lobar")
@@ -150,20 +150,22 @@ def test_an_ambiguous_network_iri_is_refused_by_a_generators_source():
 
 @pytest.fixture
 def twin_database(tmp_path, monkeypatch):
-    """A database whose ``graph_generators/`` and ``models/`` each hold two records named ``Twin``."""
+    """A database whose ``graph_generators/`` and ``models/`` each hold two records named ``Twin``. The backends are listed from the curated one first, since they are listed once per process."""
+    Backend.every()
     for folder in ("graph_generators", "models"):
         for stem in ("TwinA", "TwinB"):
             (tmp_path / folder).mkdir(exist_ok=True)
             (tmp_path / folder / f"{stem}.yaml").write_text("name: Twin\n", encoding="utf-8")
     monkeypatch.setattr(registry, "DATABASE_ROOT", tmp_path)
-    monkeypatch.setattr(Network, "_GG_ENTRY_CACHE", {})
     return tmp_path
 
 
-def test_a_generator_type_two_records_share_is_refused_and_not_cached(twin_database):
-    with pytest.raises(ValueError, match="Twin"):
-        Network._db_generator_entry(SimpleNamespace(type="Twin"))
-    assert "Twin" not in Network._GG_ENTRY_CACHE
+def test_a_generator_type_two_records_share_is_refused_each_time(twin_database):
+    from tvbo.specify.elaboration.generators.catalog import curated_entry
+
+    for _ in range(2):
+        with pytest.raises(ValueError, match="Twin"):
+            curated_entry("Twin")
 
 
 def test_neuroml_export_refuses_a_model_name_two_records_share(twin_database):

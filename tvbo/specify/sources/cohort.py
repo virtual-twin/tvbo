@@ -255,7 +255,7 @@ def _companion(path: Path) -> str | None:
     from tvbo.specify.datamodel import Phenotype
 
     table = Phenotype.from_file(path)
-    return str(table._data_path) if table.data_file else None
+    return str(table.data_path) if table.data_file else None
 
 
 def _read_measure(path: Path, measure: str) -> tuple[list[str], list[float]]:
@@ -530,21 +530,13 @@ def network_array(net, output: str, name: str):
     repeated = sorted(lbl for lbl, n in Counter(labels).items() if n > 1)
     if repeated:
         raise ValueError(f"{name}: node labels {repeated[:5]} occur more than once, so its arrays cannot be aligned by label.")
-    # `matrix` answers a weight name with zeros on a file that holds none, which would read as an unconnected subject.
-    spellings = set(net._matrix_names(output))
-    held = not output.startswith("nodes.") and (
-        any(str(n).lower() in spellings for n in net.matrix_names)
-        or bool(net._placed_edges() and net.carries(output))
-        or net._declares_layer(
-            net.edges or [], output
-        )  # a layer declared with `used:` or `producer:` is read on demand and listed nowhere before
-    )
+    held = not output.startswith("nodes.") and net.holds_layer(output)
     matrix = net.matrix(output, format="dense") if held else None
     if matrix is not None:
         return xr.DataArray(
             np.asarray(matrix),
             dims=("node_i", "node_j"),
-            coords={"node_i": labels, "node_j": _column_labels(net, spellings) or labels},
+            coords={"node_i": labels, "node_j": _column_labels(net, net.layer_names(output)) or labels},
         )
     network_arrays = {param.name: (path, param) for path, (scope, param) in declared_arrays(net).items() if scope == "network"}
     if output in network_arrays:

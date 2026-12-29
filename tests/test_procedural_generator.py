@@ -9,7 +9,7 @@ import pytest
 import sympy as sp
 
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.methods.network.generators.procedural import (
+from tvbo.specify.elaboration.generators.procedural import (
     ProceduralError,
     build,
     partition,

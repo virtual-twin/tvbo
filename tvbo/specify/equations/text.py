@@ -292,3 +292,15 @@ def parse_expr(s: str, local_dict=None, **options):
     """`sympy.parsing.sympy_parser.parse_expr`, once [`require_mathematics`](#require_mathematics) accepts `s`."""
     require_mathematics(s, {*(local_dict or ()), *(options.get("global_dict") or ())})
     return sympy_parser.parse_expr(s, local_dict=local_dict, **options)
+
+
+def equation_texts(equation) -> list[tuple]:
+    """The texts *equation* states, its right-hand side and those of its conditionals, each as the record that holds it, the slot and the text; none for no equation."""
+    if equation is None:
+        return []
+    return [
+        (part, slot, text)
+        for part in (equation, *(equation.conditionals or []))
+        for slot in ("rhs", "expression", "condition")
+        if (text := getattr(part, slot, None))
+    ]

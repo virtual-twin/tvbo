@@ -15,5 +15,5 @@ parameters:
 # A library wrapper: the draws are TVB-Optim's own, which no backend-independent procedure reproduces bit for bit.
 bindings:
   python:
-    library: tvbo.specify.methods.network.generators
+    library: tvbo.specify.elaboration.generators
     callable: random_delay_graph

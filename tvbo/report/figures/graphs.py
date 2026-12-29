@@ -9,7 +9,6 @@ from tvbo.report.figures.containers import check_placeable, load_frame, load_lay
 from tvbo.report.figures.limits import colour_limits, limits_source
 from tvbo.report.figures.plain import resolve_path
 from tvbo.report.figures.theme import fan_colors, fan_entries, resolve_color, resolve_colormap
-from tvbo.specify.elaboration.connections import dense_matrix
 
 # The plot_surf camera each anatomical projection is seen through, named for the radiological plane so a spec says which view it wants.
 _PROJECTIONS = {"axial": "dorsal", "coronal": "anterior", "sagittal": "lateral"}
@@ -38,7 +37,7 @@ def _network_geometry(ref: str, base_dir: Path):
     labels = [str(nm) for nm in network.node_labels]
     centres = network.get_centers()
     coords = _np.asarray([centres[i] for i in range(len(labels))], dtype=float)
-    weights = dense_matrix(network, "weight")
+    weights = network.matrix("weight", format="dense")
     return coords, weights, labels
 
 

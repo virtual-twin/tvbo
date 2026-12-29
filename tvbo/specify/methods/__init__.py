@@ -2,6 +2,8 @@
 
 Each module here holds one class's user-facing helpers as a plain mixin. ``hatch_build`` discovers them by name — ``EventMethods`` attaches to ``Event`` — and makes each a base of the generated class, so the helpers are present on every object however it was built: loaded from a document, validated from a mapping, or constructed by hand. Adding behaviour to a class is creating a file here; there is nothing to register.
 
+A module here holds only what is reached as an attribute of its class, and the private helpers of that. Nothing but the generated datamodel and this package imports from it, so a function another module needs belongs in :mod:`tvbo.specify.elaboration`, :mod:`tvbo.specify.sources` or :mod:`tvbo.specify.records`, by what it does.
+
 The mapping lives in the mixin's name rather than in the schema on purpose. The schema is language-neutral and is what the OWL export is generated from, so a Python import path there would state one language's mechanism as if it were a fact about the model.
 
 A mixin may hook construction. A ``mode="before"`` ``model_validator`` sees the mapping as it was passed, before the dialect folds and before any default applies, so it is where a spelling the schema does not declare is rewritten into slots; ``model_post_init`` runs once the record is validated, on every construction path, and is where work on the built record goes (it must forward to ``super()``). Neither may import :mod:`tvbo.specify.datamodel` at module scope; see below.

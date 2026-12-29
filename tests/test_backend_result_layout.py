@@ -93,6 +93,15 @@ def test_a_forward_run_writes_its_trajectory_as_the_integration_s_trajectory_ali
 
 
 @pytest.mark.backend_tvb
+def test_a_result_is_saved_under_its_node_names_whatever_atlas_the_network_names(tmp_path):
+    """Several curated atlases answer to Schaefer2018, which only a reader of the regions' other names has to tell apart."""
+    experiment = _experiment()
+    experiment.network.parcellation = {"atlas": {"name": "Schaefer2018"}}
+    with pytest.raises(ValueError, match="Several curated BrainAtlas records"):
+        experiment.network.region_alias_map()
+    assert _container(experiment, "tvboptim", tmp_path)["integration__trajectory"]["node"].values.tolist() == LAYOUT["node"]
+
+
 def test_a_monitor_of_a_model_without_modes_has_no_mode_axis_on_tvb():
     observations = _experiment(observations=MONITOR).run("tvb").integration.observations
     assert observations["TemporalAverage"].data.dims == ("time", "variable", "node")

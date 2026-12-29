@@ -47,7 +47,7 @@ def _node_labels(experiment) -> list[str]:
 
 
 def _event_parameters(experiment):
-    """Every `(event key in state.external, parameter name, parameter)` of the experiment's events, the key being the event's `target_variable` where it declares one and its name otherwise, the rule `SimulationExperiment._resolve_events` applies before the emitted module spells it."""
+    """Every `(event key in state.external, parameter name, parameter)` of the experiment's events, the key being the event's `target_variable` where it declares one and its name otherwise, the rule `tvbo.specify.elaboration.events.resolve_events` applies before the emitted module spells it."""
     for key, event in keyed_items(getattr(experiment, "events", None), "events"):
         event_key = str(getattr(event, "target_variable", None) or getattr(event, "name", None) or key)
         for name, param in keyed_items(getattr(event, "parameters", None), "parameters"):
@@ -192,7 +192,7 @@ def run_lanes(
     if not names:
         raise ValueError("the experiment declares no observation to record per lane")
 
-    with computing_at(experiment._declares_x64()):
+    with computing_at(experiment.declares_x64()):
         ns = experiment.execute("tvboptim") if namespace is None else namespace
         model_fn, state = settle(experiment, ns, build_network(experiment, ns))
         obs_fn = jax.jit(

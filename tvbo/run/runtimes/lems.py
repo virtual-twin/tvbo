@@ -87,7 +87,7 @@ def _recording(document, time, columns, experiment) -> dict[str, Any]:
         dimensional = units.get(variable) is not None and dimensions.get(variable) != "none"
         in_si = float(unit_multiplier(str(units[variable]))) if dimensional else 1.0
         data[:, variables.index(variable), nodes.index(node)] = columns[quantity] / in_si
-    seconds = float(unit_multiplier(experiment._clock()))
+    seconds = float(unit_multiplier(experiment.clock()))
     recording = {
         "time": time / seconds,
         "data": data,

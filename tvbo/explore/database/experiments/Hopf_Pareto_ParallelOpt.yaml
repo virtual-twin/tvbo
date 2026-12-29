@@ -52,7 +52,7 @@ network:
   transforms:
     - name: weight
       callable:
-        module: tvbo.specify.methods.network.transforms
+        module: tvbo.specify.elaboration.weight_transforms
         name: normalized_graph_laplacian
   coupling:
     LinCoupling:

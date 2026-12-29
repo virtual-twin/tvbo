@@ -16,19 +16,16 @@ from pydantic import model_validator
 from tvbo import configure_jax_backend as _cfg_jax
 from tvbo.common.log import ensure_configured
 from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.names import refuse_written_names, reject_unnamed_members
+from tvbo.specify.elaboration.trials import drawing_from, realised_per_trial
+from tvbo.specify.elaboration.values import stated_seed
 from tvbo.specify.methods._runtime import Copyable, Shared, datamodel_module
 from tvbo.specify.methods.experiment.dataset import Dataset
 from tvbo.specify.methods.experiment.events import Events
 from tvbo.specify.methods.experiment.observations import Observations
 from tvbo.specify.methods.experiment.opening import Opening
 from tvbo.specify.methods.experiment.references import References
-from tvbo.specify.methods.experiment.written import (
-    refuse_written_names,
-    reject_unnamed_members,
-    stated_seed,
-    strip_private_yaml_keys,
-)
-from tvbo.specify.methods.network.trials import drawing_from, realised_per_trial
+from tvbo.specify.records import strip_private_yaml_keys
 from tvbo.specify.sources.origin import constructing_as_written, current_source_file
 from tvbo.specify.units import DEFAULT_TIME_UNIT, time_unit_of
 
@@ -486,7 +483,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
                 "time_unit": time_unit_of(integration, default=clock),
             }
 
-        mine, run = resolved(own, self._clock()), resolved(self.integration, self._clock())
+        mine, run = resolved(own, self.clock()), resolved(self.integration, self.clock())
         default = resolved(datamodel_module().Integrator(), DEFAULT_TIME_UNIT)
         stated = {slot for slot in FIT_INTEGRATION_SLOTS if slot in own.model_fields_set and getattr(own, slot) is not None}
         defaults = {slot for slot in stated if mine[slot] == default[slot]}
@@ -518,17 +515,6 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
             }
             | {"time_unit": run["time_unit"]}
         )
-
-    @classmethod
-    def from_datamodel(cls, dm: datamodel_module().SimulationExperiment) -> SimulationExperiment:
-        """A `SimulationExperiment` built from the slots *dm* states, through the one constructor every path shares.
-
-        Only the slots *dm* was given are passed on, so a default the record never stated is not restated; the network observations are then checked and the events lowered, as `configure` does before a run.
-        """
-        obj = super().from_datamodel(dm)
-        obj._validate_network_observations()
-        obj._resolve_events()
-        return obj
 
     def elaborate(self):
         """This experiment with what it leaves implicit stated, as a new record; this one is left as it was (`tvbo.specify.elaboration.elaborate`)."""
@@ -600,7 +586,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
         self._activate_subject(kwargs)
         with (
             declared_checked(self),
-            computing_at(self._declares_x64() if x64 is None else bool(x64)),
+            computing_at(self.declares_x64() if x64 is None else bool(x64)),
             self.references_bound(results_root, arguments=rendered_code is None),
         ):
             if self._active_subject is None and self.dataset_on_device():
@@ -617,7 +603,7 @@ class SimulationExperimentMethods(References, Dataset, Observations, Events, Ope
 
         return Backend.of(effective_backend(self, format)).key
 
-    def _declares_x64(self) -> bool:
+    def declares_x64(self) -> bool:
         """Whether a run computes in 64 bits: its ``execution.precision`` is ``float64`` or unset, the schema's default."""
         return str(getattr(self.execution, "precision", None) or "float64") == "float64"
 

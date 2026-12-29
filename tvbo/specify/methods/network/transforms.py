@@ -3,39 +3,14 @@
 import jax.numpy as jnp
 import jax.scipy as jsp
 
-from tvbo.specify.elaboration.connections import transform_target
+from tvbo.specify.elaboration.connections import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name, transform_target
+from tvbo.specify.elaboration.transforms import edge_symbols, plain, runtime_env, sourced_arguments
+from tvbo.specify.elaboration.trials import realised_trial, trial_seed
 from tvbo.specify.equations.text import mathematical_values
 from tvbo.specify.methods._runtime import datamodel_module
 from tvbo.specify.methods.network.edges import precision_of
-from tvbo.specify.methods.network.names import FORMER_WEIGHT_NAMES, LENGTH_TARGETS, is_delay_name
-from tvbo.specify.methods.network.sources import source_dir_on_path
-from tvbo.specify.methods.network.trials import realised_trial, trial_seed
 from tvbo.specify.records import keyed_items
-
-
-def graph_laplacian(M):
-    """Combinatorial graph Laplacian ``L = W - diag(rowsum(W))`` of a weight matrix.
-
-    A standard network primitive (diffusive coupling operator): every row of ``L`` sums to zero. Referenced declaratively from a `Network.transforms` entry via ``callable: {module: tvbo.specify.methods.network, name: graph_laplacian}`` — e.g. for a delay/diffusion-coupled Hopf network whose coupling matrix is the Laplacian of the (normalised) connectome. Cannot be expressed in the elementwise symbolic transform path because it needs a diagonal built from the row sums.
-    """
-    return M - jnp.diag(M.sum(axis=1))
-
-
-def normalized_graph_laplacian(M):
-    """Graph Laplacian of the max-normalised weight matrix: ``L(W / max(W))``.
-
-    The coupling operator for a diffusion-coupled network whose global coupling strength ``G`` is expressed in the max-normalised connectome scale (so ``G`` stays O(0.01–0.1) regardless of the raw streamline-count magnitude). Referenced via ``callable: {module: tvbo.specify.methods.network, name: normalized_graph_laplacian}``.
-    Equivalent to the reference two-liner ``W = W / W.max(); L = W - diag(W.sum(1))``.
-    """
-    return graph_laplacian(M / jnp.max(M))
-
-
-def max_row_sum_normalized(M):
-    """The weight matrix divided by its largest row sum, ``W / max(rowsum(W))``.
-
-    The normalisation the multiscale DBS network models used: the strongest total input any node receives becomes 1, so the global coupling ``G`` is expressed against the largest afferent load rather than against the largest single edge. Referenced via ``callable: {module: tvbo.specify.methods.network, name: max_row_sum_normalized}``. A row sum is not expressible in the elementwise symbolic transform path, which is why this is a callable.
-    """
-    return M / jnp.max(M.sum(axis=1))
+from tvbo.specify.sources.code_source import source_dir_on_path
 
 
 class Transforms:
@@ -48,7 +23,7 @@ class Transforms:
         """
         refs: dict = {}
         for t in self.transforms_for(target):
-            for name, arg in self._sourced_arguments(t).items():
+            for name, arg in sourced_arguments(t).items():
                 if name in refs and refs[name] != arg.used:
                     raise ValueError(
                         f"the transforms on {target!r} declare the argument {name!r} twice with different `used:` references; "
@@ -112,8 +87,6 @@ class Transforms:
             for pname, pval in eq.parameters.items():
                 arg_values.setdefault(pname, getattr(pval, "value", pval))
 
-        from tvbo.specify.elaboration.transforms import plain
-
         exp = parse_eq(eq)
         if exp is None:
             return None
@@ -131,7 +104,7 @@ class Transforms:
 
         target = edge_label(transform_target(func)) or transform_target(func)
         own = set(self._matrix_names(target))
-        sourced = self._sourced_arguments(func)
+        sourced = sourced_arguments(func)
 
         def resolve(name):
             if str(name) in sourced:
@@ -173,7 +146,7 @@ class Transforms:
             target = edge_label(transform_target(transform)) or transform_target(transform)
             if target is None or str(target).lower() in FORMER_WEIGHT_NAMES:
                 continue
-            names = self._layer_names(target)
+            names = self.layer_names(target)
             if "weight" in names:
                 continue
             if held is None:
@@ -204,7 +177,7 @@ class Transforms:
                 mod = importlib.import_module(c.module)
                 fn = getattr(mod, c.name)
                 kwargs = {str(name): getattr(arg, "value", None) for name, arg in keyed_items(func.arguments, "arguments")}
-                for name, arg in self._sourced_arguments(func).items():
+                for name, arg in sourced_arguments(func).items():
                     kwargs[name] = self._sourced(arg.used, f"transform {transform_target(func)!r}, argument {name!r}")
                 trial = realised_trial(self)
                 if trial is not None and kwargs.get("seed") is not None:
@@ -227,7 +200,6 @@ class Transforms:
         if exp is None:
             return M
         from tvbo.generate.printing.code import render_expression
-        from tvbo.specify.elaboration.transforms import edge_symbols, runtime_env
 
         with precision_of(M):
             env = runtime_env(self._transform_operand(func, M, dt), edge_symbols(exp), jnp, jsp)

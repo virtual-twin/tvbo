@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from tvbo.specify.elaboration.noise import NOISE_SCOPE
-from tvbo.specify.records import as_list, get_func_name, keyed_items
+from tvbo.specify.records import as_list, fields, get_func_name, keyed_items
 
 NETWORK_SCOPE = "network."
 
@@ -94,11 +94,6 @@ def record_class(field, keyed: bool = False):
         kinds = [typing.get_args(kind)[-1] for kind in kinds if typing.get_origin(kind) is dict]
     records = [t for t in kinds if isinstance(t, type) and issubclass(t, BaseModel)]
     return records[0] if len(records) == 1 else None
-
-
-def fields(holder) -> dict:
-    """The datamodel fields of *holder*, a record or a record class; none for anything else."""
-    return getattr(holder if isinstance(holder, type) else type(holder), "model_fields", {})
 
 
 def keyed_collection(steps):

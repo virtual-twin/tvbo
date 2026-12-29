@@ -15,11 +15,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from tvbo.generate.backends.base import refuse_declared_delays
-from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix, edge_param, network_couplings
-from tvbo.specify.elaboration.nodes import dynamics_library, node_dynamics_name
+from tvbo.specify.elaboration.connections import connections_delayed, edge_param, has_tract, network_couplings
+from tvbo.specify.elaboration.nodes import dynamics_library, label_or_id, node_dynamics_name
 from tvbo.specify.elaboration.values import run_seed
-from tvbo.specify.methods.network.edges import has_tract
-from tvbo.specify.methods.network.nodes import label_or_id
 
 if TYPE_CHECKING:
     from tvbo.specify.datamodel import Dynamics
@@ -458,8 +456,8 @@ def _connections(network, time_unit: str | None) -> list[tuple[int, int, float, 
     """
     delayed = connections_delayed(network)
     refuse_declared_delays(network, "pyrates-yaml", delayed=delayed)
-    placed = network._placed_edges()
-    weights = None if placed else dense_matrix(network, "weight")
+    placed = network.placed_edges()
+    weights = None if placed else network.matrix("weight", format="dense")
     delays = np.zeros((len(network.nodes),) * 2)
     if delayed and (network.states_delays() or has_tract(network.lengths_matrix)):
         delays = np.nan_to_num(network.calculate_delays(output_unit=time_unit))
@@ -537,5 +535,5 @@ def circuit_yaml(experiment, edges: bool = True) -> str:
 
     experiment = write_out_stimuli(experiment)
     return circuit_of(
-        dynamics_library(experiment), experiment.network, seed=run_seed(experiment), edges=edges, time_unit=experiment._clock()
+        dynamics_library(experiment), experiment.network, seed=run_seed(experiment), edges=edges, time_unit=experiment.clock()
     )

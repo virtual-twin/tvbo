@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import dense_matrix, network_couplings
+from tvbo.specify.elaboration.connections import network_couplings
 from tvbo.specify.elaboration.coupling import accumulated_states
 from tvbo.specify.elaboration.integration import declared_integration, is_fixed_step
 from tvbo.specify.elaboration.values import initial_value
@@ -234,7 +234,7 @@ def _build_network_context(model, network, n_nodes, constraints=None) -> dict:
     free_names = {c["parameter"] for c in constraints}
 
     # Connectivity matrix as a Julia literal (rows ';'-separated).
-    W = dense_matrix(network, "weight")
+    W = network.matrix("weight", format="dense")
     if W is None or W.shape != (n_nodes, n_nodes):
         raise ValueError(f"weight matrix shape {None if W is None else W.shape} != ({n_nodes}, {n_nodes})")
     w_const = "[" + ";\n ".join(" ".join(repr(float(v)) for v in row) for row in W) + "]"

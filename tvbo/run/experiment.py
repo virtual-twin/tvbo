@@ -153,7 +153,7 @@ def _refuse_unrun_explorations(experiment, backend: str) -> None:
 def _heterogeneous_tvboptim(experiment, results_root, **options):
     """A network of different dynamics per node on tvboptim's own engine for one, which opens at the network's declared state and reads no other run."""
     sourced = [name for name in inputs.SOURCED if inputs.INPUTS[name](experiment, results_root, None) is not None]
-    if sourced or experiment._loss_references():
+    if sourced or experiment.loss_references():
         raise NotImplementedError(
             f"tvboptim integrates a network of different dynamics per node in process, from the network's own values, and this experiment reads {', '.join(sourced) or 'the arguments of its losses'} from other runs. Declare one dynamics for every node, or state the values in the experiment."
         )

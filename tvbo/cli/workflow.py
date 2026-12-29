@@ -503,7 +503,7 @@ def finalize(
 
     def _recipe(out_dir: str) -> str:
         declared = _declared()
-        declared._bind_network_references(None if results_root is None else str(results_root))
+        declared.bind_network_references(None if results_root is None else str(results_root))
         return declared.elaborate().freeze_yaml(out_dir, network_stem=f"{stem.rsplit('_', 1)[0]}_network")
 
     has_spec = sidecar is not None

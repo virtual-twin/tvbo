@@ -32,7 +32,7 @@ from rebuild_leaddbs_cohort_networks import NETWORKS, rewrite, stored
 from rebuild_leaddbs_cohort_networks import VOLUMES as LEADDBS_VOLUMES
 from scipy.stats import spearmanr
 
-from tvbo.specify.methods.network.connectome import connectome_from_tractogram, ensure_mrtrix, tck2connectome_commands
+from tvbo.specify.sources.mrtrix import connectome_from_tractogram, ensure_mrtrix, tck2connectome_commands
 
 COHORT = "cohort-HCPYA_rec-dTOR"
 ATLASES = NETWORKS.parent / "atlases"

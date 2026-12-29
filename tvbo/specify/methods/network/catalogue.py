@@ -14,7 +14,8 @@ from tvbo.explore.database.networks import (
     refuse_retired_network,
     spelled_name,
 )
-from tvbo.specify.methods._runtime import PLATFORM_URL, datamodel_module
+from tvbo.specify.methods._runtime import PLATFORM_URL
+from tvbo.specify.sources.files import curated_network_sidecar
 
 _PLATFORM_ENTITIES = {"atlas": "atlas", "tractogram": "rec"}
 """The platform API's query parameters, to the BIDS entities they name."""
@@ -110,7 +111,7 @@ def get_normative_connectome_data(
             raise ValueError(
                 f"`iri={iri!r}` names the curated network on its own; drop the BIDS entities beside it: {spelled_name(entities)}."
             )
-        sidecar = datamodel_module().Network._resolve_network_iri(iri)
+        sidecar = curated_network_sidecar(iri)
         if sidecar is None:
             raise FileNotFoundError(no_curated_network_at(iri))
         net = _curated_network(Path(sidecar))

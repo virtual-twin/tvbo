@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from tvbo.specify.sources.csv_arrays import csv_links, declared_arrays, edge_name, is_array_file, template_edges
+from tvbo.specify.sources.csv_arrays import array_key, csv_links, declared_arrays, edge_name, is_array_file, template_edges
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ class LazyArrayStore:
     def holds(self, path: str) -> bool:
         """Whether the companion holds an array at *path* (``edges/weight``, ``nodes/parent_index``), from the file's header, or for a CSV companion from its links, without reading a value; a single-array companion holds its one edge matrix."""
         if self._reader.single:
-            return path == f"edges/{self.names[0]}"
+            return path == array_key(self.names[0])
         return self._reader.holds(path)
 
     def __getitem__(self, key: str):
@@ -324,3 +324,24 @@ class NodeSelectedStore:
     def _what(self, key: str) -> str:
         """How an error names one stored array: its path and the companion that holds it."""
         return f"`{key}` in {Path(self._path).name}"
+
+
+def companion_name(store) -> str:
+    """The file name of the companion *store* reads, for an error to name."""
+    return getattr(getattr(store, "_path", None), "name", "its companion")
+
+
+def unheld_weight(name, store) -> KeyError:
+    """The error for a weight the sidecar declares as *name* and the companion *store* does not hold, which `matrix` raises rather than serve zeros and `save` rather than write a network without it."""
+    return KeyError(f"The sidecar declares the layer {name!r}, and {companion_name(store)} does not hold it.")
+
+
+def read_held(store, name):
+    """The layer *name* from the companion *store*, which holds it.
+
+    A layer the companion holds and cannot read, such as a group without its ``data``, raises ``OSError`` naming the layer and the companion, chained to the reader's error. h5py raises a ``KeyError`` for it, which a caller that takes a ``KeyError`` for an absent layer would read as one.
+    """
+    try:
+        return store[name]
+    except KeyError as exc:
+        raise OSError(f"{companion_name(store)} holds the layer {name!r}, and it cannot be read: {exc}") from exc

@@ -1,6 +1,6 @@
 """`Network.matrix` is the one connectivity lookup, and every other accessor defers to it.
 
-The regression these freeze: `_weights_matrix` used to consult a legacy cache BEFORE the lazy companion store, while `matrix` consulted the store first. A resolution step that populated the cache from somewhere other than the companion — declaring `parcellation:` alongside `data_file` cached a normative atlas connectome — then made the two accessors return different matrices for the same network. `matrix("weight")` reported the companion's SC while the codegen path silently integrated the atlas's raw streamline counts, so every consistency check passed and the simulation was still wrong. There is no such cache any more: what is resident is `arrays`, keyed by companion path, and it is the one place every accessor reads.
+The regression these freeze: the weights' own accessor used to consult a legacy cache BEFORE the lazy companion store, while `matrix` consulted the store first. A resolution step that populated the cache from somewhere other than the companion — declaring `parcellation:` alongside `data_file` cached a normative atlas connectome — then made the two accessors return different matrices for the same network. `matrix("weight")` reported the companion's SC while the codegen path silently integrated the atlas's raw streamline counts, so every consistency check passed and the simulation was still wrong. There is no such cache any more: what is resident is `arrays`, keyed by companion path, and it is the one place every accessor reads.
 """
 
 import jax.numpy as jnp
@@ -37,14 +37,6 @@ def net_over_a_companion():
 
 def test_a_resident_matrix_wins_over_the_companion(net_over_a_companion):
     assert np.array_equal(np.asarray(net_over_a_companion.matrix("weight", format="dense")), STALE)
-
-
-def test_codegen_path_agrees_with_matrix(net_over_a_companion):
-    """The accessor the tvboptim codegen path uses must not diverge from `matrix`."""
-    canonical = np.asarray(net_over_a_companion.matrix("weight", format="dense", apply_transforms=False))
-    codegen = np.asarray(net_over_a_companion._weights_matrix(apply_transforms=False))
-    assert np.array_equal(codegen, canonical)
-    assert np.array_equal(codegen, STALE)
 
 
 def test_deprecated_accessors_warn_and_agree(net_over_a_companion):
@@ -85,7 +77,6 @@ def test_an_unconnected_node_set_has_zero_weights_not_absent_ones(net):
     W = net.matrix("weight")
     assert W is not None
     assert np.array_equal(np.asarray(W), np.zeros((n, n)))
-    assert np.array_equal(np.asarray(W), np.asarray(net._weights_matrix()))
 
 
 def test_an_unconnected_node_set_is_not_run_through_weight_transforms():
@@ -121,7 +112,6 @@ def test_the_pytree_payload_wins_under_a_jax_transformation():
     object.__setattr__(net, "_arrays", {"edges/weight": jnp.asarray(traced_w), "edges/length": jnp.asarray(traced_l)})
     assert np.array_equal(np.asarray(net.matrix("weight")), traced_w)
     assert np.array_equal(np.asarray(net.matrix("length")), traced_l)
-    assert np.array_equal(np.asarray(net.matrix("weight")), np.asarray(net._weights_matrix()))
 
 
 LENGTHS = np.array([[0.0, 30.0], [30.0, 0.0]])

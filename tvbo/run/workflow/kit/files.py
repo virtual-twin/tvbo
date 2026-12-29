@@ -26,7 +26,7 @@ def stage_sourced_parameters(experiment, out_dir: Path, written: set[Path]) -> N
     from tvbo.specify.pytree import traverse_metadata
     from tvbo.specify.sources.param_io import resolve_path
 
-    source_dir = experiment._reference_context()["source_dir"]
+    source_dir = experiment.reference_context()["source_dir"]
 
     def stage(_name, param, _path):
         source = str(param.source or "")

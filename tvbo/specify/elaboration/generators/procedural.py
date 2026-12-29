@@ -16,13 +16,14 @@ from typing import Any
 
 import sympy as sp
 
+from tvbo.specify.elaboration import shapes
+from tvbo.specify.elaboration.distributions import distribution_family
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.specify.equations.text import sympify
 from tvbo.specify.records import slot_of, value_of
 
 _SAMPLERS: dict[str, tuple[str, tuple[tuple[str, float], ...]]] = {
     "normal": ("sample_normal", (("mean", 0.0), ("std", 1.0))),
-    "gaussian": ("sample_normal", (("mean", 0.0), ("std", 1.0))),
     "uniform": ("sample_uniform", (("lo", 0.0), ("hi", 1.0))),
     "lognormal": ("sample_lognormal", (("mu", 0.0), ("sigma", 1.0))),
     "beta": ("sample_beta", (("a", 1.0), ("b", 1.0))),
@@ -40,7 +41,7 @@ The name is underscore-prefixed and reserved. Seededness is detected by looking 
 """
 
 # Number of nodes; bound by the layout so a step never hard-codes a size.
-N_NODES = sp.Symbol("n_nodes")
+N_NODES = sp.Symbol(shapes.N_NODES)
 
 
 def _host_env() -> dict[str, Any]:
@@ -53,7 +54,7 @@ def _host_env() -> dict[str, Any]:
 
     Runtime *validation* is intentionally absent: a guard like ``require(preserve == 'binary_mask')`` is a constraint on a parameter's allowed values, which belongs in the schema (permissible values) where it is checked once and documented, not re-implemented as a procedure step carrying a string literal that no expression language can represent.
     """
-    from tvbo.specify.methods.network.generators.catalog import load_matrix
+    from tvbo.specify.elaboration.generators.catalog import load_matrix
 
     return {"load_matrix": load_matrix}
 
@@ -101,7 +102,9 @@ def _literal(token: str) -> sp.Expr:
 
 
 def _dist_name(spec: Any) -> str:
-    return str(slot_of(spec, "name", "") or "").lower()
+    """The family the distribution *spec* names (`distribution_family`), else its name in lower case."""
+    name = str(slot_of(spec, "name", "") or "").lower()
+    return distribution_family(name) or name
 
 
 def _steps(spec: Mapping[str, Any]) -> list[tuple[str, Any]]:
@@ -182,7 +185,7 @@ def _step_distribution_pdf(fields, env, ctx, step):
     dist = slot_of(fields, "distribution")
     if dist is None:
         raise ProceduralError(f"step {step!r}: `distribution` is required.")
-    if _dist_name(dist) not in ("normal", "gaussian"):
+    if _dist_name(dist) != "normal":
         raise ProceduralError(f"step {step!r}: distribution_pdf is defined for Normal, got {slot_of(dist, 'name')!r}.")
     mean = _dist_param(dist, "mean")
     cov = _dist_param(dist, "cov")
@@ -283,7 +286,7 @@ def build(spec: Mapping[str, Any]) -> list[tuple[str, sp.Expr]]:
         )
     env: dict[str, sp.Expr] = {name: sp.Symbol(name) for name in parameters}
     # Positions are NOT pre-bound: a layout is an ordinary step, so a dangling reference must fail.
-    env["n_nodes"] = N_NODES
+    env[N_NODES.name] = N_NODES
 
     resolved: list[tuple[str, sp.Expr]] = []
     for name, fields in _steps(spec):

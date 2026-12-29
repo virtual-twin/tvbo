@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tvbo.specify.sources.csv_arrays import MESH_FIELDS, edge_name, template_edges
+from tvbo.specify.sources.csv_arrays import MESH_FIELDS, array_key, edge_name, template_edges
 from tvbo.specify.sources.matrix_io import auto_format, create_ds, write_matrix
 
 
@@ -54,7 +54,7 @@ def _write_edges(store, meta: dict, arrays: dict, edge_params: dict):
         m = edge_meta.get(name, {})
         fmt = m.get("format", auto_format(matrix))
         dtype = m.get("dtype")
-        grp = store.create_group(f"edges/{name}")
+        grp = store.create_group(array_key(name))
         grp.attrs["tvbo_class"] = "tvbo:Matrix"
         for attr in ("directed", "unit"):
             if attr in m:
@@ -214,7 +214,7 @@ def write_csv_arrays(
     if nodes and all(getattr(node, "position", None) is not None for node in nodes):
         held.pop("nodes/coordinates", None)
     edges = {edge_name(e): e for e in template_edges(meta.get("edges", []))}
-    rank = {f"edges/{name}": i for i, name in enumerate(edges)}
+    rank = {array_key(name): i for i, name in enumerate(edges)}
     held = dict(sorted(held.items(), key=lambda item: (rank.get(item[0], len(rank)), item[0])))
 
     flat = [path for path, value in held.items() if np.ndim(value) not in (1, 2)]

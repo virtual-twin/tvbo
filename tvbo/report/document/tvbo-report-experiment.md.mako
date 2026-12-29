@@ -390,7 +390,7 @@ ${report.event_table(events, derivative_notation, report.symbol_scope(model), sh
 % if net:
 <%
 s = sec()
-n_regions = _p(net, 'number_of_nodes', None) or _p(net, 'number_of_regions', None)
+n_regions = _p(net, 'number_of_nodes', None)
 cond_speed = _p(net, 'conduction_speed', None)
 gcs = _p(net, 'global_coupling_strength', None)
 transform_rows = [(transform_target(t), text) for t in (_p(net, 'transforms', None) or []) if (text := _transform_text(t))]

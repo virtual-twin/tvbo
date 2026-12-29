@@ -1582,14 +1582,14 @@ website:
                             href: api/specify/elaboration/exploration.qmd
                           - text: "Features"
                             href: api/specify/elaboration/features.qmd
-                          - text: "Integrated"
-                            href: api/specify/elaboration/integrated.qmd
                           - text: "Integration"
                             href: api/specify/elaboration/integration.qmd
                           - text: "Linear Response"
                             href: api/specify/elaboration/linear_response.qmd
                           - text: "Multiscale"
                             href: api/specify/elaboration/multiscale.qmd
+                          - text: "Names"
+                            href: api/specify/elaboration/names.qmd
                           - text: "Nodes"
                             href: api/specify/elaboration/nodes.qmd
                           - text: "Noise"
@@ -1616,8 +1616,19 @@ website:
                             href: api/specify/elaboration/stimuli.qmd
                           - text: "Transforms"
                             href: api/specify/elaboration/transforms.qmd
+                          - text: "Trials"
+                            href: api/specify/elaboration/trials.qmd
                           - text: "Values"
                             href: api/specify/elaboration/values.qmd
+                          - text: "Weight Transforms"
+                            href: api/specify/elaboration/weight_transforms.qmd
+                          - section: "Graph Generators"
+                            href: api/specify/elaboration/generators/index.qmd
+                            contents:
+                              - text: "Catalog"
+                                href: api/specify/elaboration/generators/catalog.qmd
+                              - text: "Procedural"
+                                href: api/specify/elaboration/generators/procedural.qmd
                       - section: "Equations"
                         href: api/specify/equations/index.qmd
                         contents:
@@ -1690,8 +1701,6 @@ website:
                                 href: api/specify/methods/experiment/opening.qmd
                               - text: "References"
                                 href: api/specify/methods/experiment/references.qmd
-                              - text: "Written"
-                                href: api/specify/methods/experiment/written.qmd
                           - section: "Network"
                             href: api/specify/methods/network/index.qmd
                             contents:
@@ -1701,8 +1710,6 @@ website:
                                 href: api/specify/methods/network/bids.qmd
                               - text: "Catalogue"
                                 href: api/specify/methods/network/catalogue.qmd
-                              - text: "Connectome"
-                                href: api/specify/methods/network/connectome.qmd
                               - text: "Delays"
                                 href: api/specify/methods/network/delays.qmd
                               - text: "Edges"
@@ -1713,8 +1720,6 @@ website:
                                 href: api/specify/methods/network/graph.qmd
                               - text: "Layers"
                                 href: api/specify/methods/network/layers.qmd
-                              - text: "Names"
-                                href: api/specify/methods/network/names.qmd
                               - text: "Nodes"
                                 href: api/specify/methods/network/nodes.qmd
                               - text: "References"
@@ -1727,13 +1732,6 @@ website:
                                 href: api/specify/methods/network/transforms.qmd
                               - text: "Trials"
                                 href: api/specify/methods/network/trials.qmd
-                              - section: "Graph Generators"
-                                href: api/specify/methods/network/generators/index.qmd
-                                contents:
-                                  - text: "Catalog"
-                                    href: api/specify/methods/network/generators/catalog.qmd
-                                  - text: "Procedural"
-                                    href: api/specify/methods/network/generators/procedural.qmd
                       - section: "Sources"
                         href: api/specify/sources/index.qmd
                         contents:
@@ -1781,6 +1779,8 @@ website:
                             href: api/specify/sources/mesh_fem.qmd
                           - text: "Mesh Io"
                             href: api/specify/sources/mesh_io.qmd
+                          - text: "MRtrix"
+                            href: api/specify/sources/mrtrix.qmd
                           - text: "Network Arrays"
                             href: api/specify/sources/network_arrays.qmd
                           - text: "Network Io"

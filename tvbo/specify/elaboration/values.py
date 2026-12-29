@@ -132,7 +132,7 @@ def is_array_valued(value) -> bool:
 
 def run_seed(experiment) -> int:
     """The seed *experiment* runs on: its `execution.random_seed`, 0 where it declares none. A distribution with its own `seed` overrides it (`resolve_distribution`)."""
-    return int(getattr(getattr(experiment, "execution", None), "random_seed", None) or 0)
+    return int(stated_seed(experiment) or 0)
 
 
 def get_state_bounds(model: Any) -> tuple[list, list, bool]:
@@ -156,8 +156,6 @@ def get_state_bounds(model: Any) -> tuple[list, list, bool]:
 
     if not model or not getattr(model, "state_variables", None):
         return bounds_lo, bounds_hi, False
-
-    from tvbo.specify.elaboration.values import domain_enforcement
 
     def _finite(b):
         """Whether a clamp bound is a finite real number (not None / ±inf).
@@ -187,3 +185,8 @@ def get_state_bounds(model: Any) -> tuple[list, list, bool]:
 
     has_finite = any(v != -oo for v in bounds_lo) or any(v != oo for v in bounds_hi)
     return bounds_lo, bounds_hi, has_finite
+
+
+def stated_seed(experiment) -> int | None:
+    """The ``random_seed`` the ``execution`` of *experiment* states, each written as a mapping or built as a record; ``None`` when it states none."""
+    return slot_of(slot_of(experiment, "execution"), "random_seed")

@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from tvbo.specify.elaboration import multiscale
-from tvbo.specify.methods.network.generators import catalog, procedural
+from tvbo.specify.elaboration.generators import catalog, procedural
 
 R = 3  # macro regions
 N = 4  # reservoir units per region

@@ -15,14 +15,13 @@ from tvbo.generate.backends.pyrates.circuit import (
     nodes_by_model,
 )
 from tvbo.generate.printing.code import render_expression
-from tvbo.specify.elaboration.connections import connections_delayed, dense_matrix
+from tvbo.specify.elaboration.connections import connections_delayed, has_tract
 from tvbo.specify.elaboration.exploration import cell_values, redraws, swept_output
 from tvbo.specify.elaboration.integration import declared_integration, integration_window
 from tvbo.specify.elaboration.nodes import node_parameter_arrays
 from tvbo.specify.equations.dependencies import time_dependent_equations
 from tvbo.specify.equations.expression import function_bodies, parse_eq
 from tvbo.specify.equations.inlining import inline_functions
-from tvbo.specify.methods.network.edges import has_tract
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -76,7 +75,7 @@ class PyRatesAdapter(BaseAdapter):
             "window": integration_window(experiment),
             "coupling_evaluation": str(declared_integration(experiment.integration, "coupling_evaluation")),
             "models": [self._node_model(model, info) for model, info in placed],
-            "joints": joints if dense_matrix(network, "weight") is not None else [],
+            "joints": joints if network.matrix("weight") is not None else [],
             "delayed": connection_delays(experiment) is not None,
             "labels": list(map(str, network.node_labels)) if getattr(network, "node_labels", None) else None,
             "sweeps": sweeps,

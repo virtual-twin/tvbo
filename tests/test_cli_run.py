@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tvbo import SimulationStudy
 from tvbo.cli import run as run_cli
 from tvbo.report.figures import comparisons as figure_comparisons
 from tvbo.report.figures.render import render_study_figures
@@ -405,7 +406,7 @@ def test_render_study_figures_renders_into_the_layouts_figures_dir(monkeypatch, 
 
     spec = tmp_path / "Study.yaml"
     spec.write_text("name: s\n", encoding="utf-8")
-    study = SimpleNamespace(figures=[SimpleNamespace(name="Fig1")])
+    study = SimulationStudy(figures=[{"name": "Fig1"}])
 
     render_study_figures(study, str(spec))
 
@@ -445,7 +446,7 @@ def test_render_study_figures_swallows_render_error(monkeypatch, tmp_path: Path)
     spec.write_text("name: s\n", encoding="utf-8")
 
     # Must not raise.
-    render_study_figures(SimpleNamespace(figures=[SimpleNamespace(name="Fig1")]), str(spec))
+    render_study_figures(SimulationStudy(figures=[{"name": "Fig1"}]), str(spec))
 
 
 def _die_raises(monkeypatch):

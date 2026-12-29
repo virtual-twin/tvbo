@@ -112,9 +112,7 @@ def render_study_figures(study, spec: str, *, base: Path | None = None, sample: 
     if not figs:
         return
     if any(not hasattr(fig, "_study_theme") for fig in figs):
-        from tvbo.specify.methods.study import hand_down_theme
-
-        hand_down_theme(study)  # a study built in code rather than loaded from a file has not handed its theme down yet
+        study.hand_down_theme()  # a study built in code rather than loaded from a file has not handed its theme down yet
 
     from tvbo.report.figures.comparisons import render_with_comparisons
     from tvbo.report.figures.containers import reading_results

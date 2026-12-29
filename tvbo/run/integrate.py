@@ -25,7 +25,7 @@ def record(experiment) -> dict:
     network = experiment.network
     # A single explicit node still declares a network; the count alone decides for every other form.
     if network is not None and (declared_node_count(network) > 1 or getattr(network, "nodes", None)):
-        runner = GraphRunner(network, dt=dt, time_unit=experiment._clock())
+        runner = GraphRunner(network, dt=dt, time_unit=experiment.clock())
         runner.add_local_model(experiment.dynamics)
         runner.add_couplings(BaseAdapter(experiment).resolve_couplings())
         return runner.run(settle + duration, integration=experiment.integration, seed=run_seed(experiment), start=-settle)

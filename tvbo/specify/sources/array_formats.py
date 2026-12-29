@@ -19,7 +19,7 @@ from tvbo.specify.records import slot_of
 from tvbo.specify.sources.array_stores import ArrayStore, H5Store, NpyStore, NpzStore, ZarrStore, mat_store
 from tvbo.specify.sources.cifti_arrays import is_pconn, pconn_info, read_pconn
 from tvbo.specify.sources.companion_store import ArrayInfo
-from tvbo.specify.sources.csv_arrays import edge_name, lines_and_fields, parse_shape, read_csv_array, template_edges
+from tvbo.specify.sources.csv_arrays import array_key, edge_name, lines_and_fields, parse_shape, read_csv_array, template_edges
 from tvbo.specify.sources.table_files import TEXT_DELIMITERS, TextStore
 
 CANONICAL_EDGE_DIMS = ("target", "source")
@@ -51,7 +51,7 @@ class CsvCompanionStore(ArrayStore):
         if self.files:
             return self.files
         name, edge = next(iter(self.edges.items()), ("weight", {}))
-        return {f"edges/{name}": {"path": self.path, "dtype": edge.get("dtype")}}
+        return {array_key(name): {"path": self.path, "dtype": edge.get("dtype")}}
 
     @cached_property
     def positions(self):

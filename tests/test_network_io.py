@@ -1145,7 +1145,7 @@ class TestMaterialisedSaveKeepsCrosswalk:
 class TestCompanionWinsOverParcellation:
     """A sidecar's own matrices must beat the atlas's normative connectome.
 
-    ``load_network`` must strip ``data_file`` before construction, because ``_resolve_from_data_file`` treats it as an indirect reference to another network's sidecar and would recurse into the load in progress. That used to leave the eager ``_resolve`` in ``Network.__init__`` seeing no explicit source, so a sidecar declaring BOTH ``data_file:`` and ``parcellation:`` fell through to the parcellation branch, cached a normative database connectome, and served that forever — silently, because a resident matrix is consulted ahead of the companion. The loader now defers connectivity resolution until it has attached the store.
+    ``load_network`` must strip ``data_file`` before construction, because ``_resolve_from_data_file`` treats it as an indirect reference to another network's sidecar and would recurse into the load in progress. That used to leave the eager ``resolve`` in ``Network.__init__`` seeing no explicit source, so a sidecar declaring BOTH ``data_file:`` and ``parcellation:`` fell through to the parcellation branch, cached a normative database connectome, and served that forever — silently, because a resident matrix is consulted ahead of the companion. The loader now defers connectivity resolution until it has attached the store.
     """
 
     @staticmethod
@@ -1187,7 +1187,7 @@ class TestCompanionWinsOverParcellation:
         np.testing.assert_allclose(loaded, w)
 
     def test_deferred_resolve_still_materialises(self, tmp_path):
-        """Deferring connectivity must not skip the rest of `_resolve`."""
+        """Deferring connectivity must not skip the rest of `resolve`."""
         from tvbo.specify.datamodel import Network
 
         yaml_path, _ = self._write(tmp_path, np.eye(4), parcellation=True)

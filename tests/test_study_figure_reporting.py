@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tvbo import SimulationStudy
 from tvbo.report.figures import comparisons as figure_comparisons
 from tvbo.report.figures.render import render_study_figures
 from tvbo.run import study as study_run
@@ -18,8 +19,8 @@ from tvbo.run.results.study import StudyResult
 
 
 def _study(*names):
-    """A stand-in study declaring figures by name and nothing else."""
-    return SimpleNamespace(figures=[SimpleNamespace(name=n) for n in names])
+    """A study declaring figures by name and nothing else."""
+    return SimulationStudy(figures=[{"name": n} for n in names])
 
 
 def test_a_declared_figure_that_never_drew_is_named(tmp_path):

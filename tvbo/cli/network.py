@@ -70,7 +70,7 @@ def build(
 
     A thin wrapper around MRtrix3 ``tck2connectome``: it counts streamlines between parcellation nodes (edge weights) and their mean lengths, then writes a tvbo network (``…_desc-SC_relmat.h5`` + YAML sidecar) you can load with ``tvbo.Network(...)``. The tractogram and parcellation must already be in the same space — this command does not register them.
     """
-    from tvbo.specify.methods.network.connectome import (
+    from tvbo.specify.sources.mrtrix import (
         connectome_from_tractogram,
         ensure_mrtrix,
         tck2connectome_commands,

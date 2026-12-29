@@ -94,7 +94,7 @@ def test_the_subset_is_drawn_once_and_a_save_and_its_reload_keep_it(tmp_path):
     kept, kept_weights = list(net.node_labels), weights(net)
     net.invalidate_resolution()
     with pytest.warns(UserWarning, match=keeps(r"DesikanKilliany \(dTOR\)", 5)):
-        net._resolve()
+        net.resolve()
     assert list(net.node_labels) == kept
     net.save(tmp_path / "subset.yaml")
     with no_subset_warning():
@@ -138,7 +138,7 @@ def test_a_count_written_on_a_network_before_it_is_invalidated_is_the_count_its_
     net.number_of_nodes = 10
     net.invalidate_resolution()
     with pytest.warns(UserWarning, match=keeps(r"DesikanKilliany \(dTOR\)", 10)):
-        net._resolve()
+        net.resolve()
     assert list(net.node_labels) == list(experiment(10, 0).network.node_labels)
 
 

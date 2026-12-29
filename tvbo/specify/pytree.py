@@ -299,7 +299,7 @@ def static_spec(record, held_out=()) -> str:
 def static_record(cls, static: str):
     """The record of class *cls* rebuilt from *static* (:func:`static_spec`), stating the nulls the flattened record stated (:func:`tvbo.specify.datamodel.dialect.restate_nulls`), so it flattens to the same static spec and JAX finds the two treedefs equal."""
     from tvbo.specify.datamodel.dialect import STATED_NULLS, restate_nulls, state_nulls
-    from tvbo.specify.methods._enrich import schema_class_of
+    from tvbo.specify.records import schema_class_of
 
     fields = restate_nulls(schema_class_of(cls), json.loads(static))
     nulls = fields.pop(STATED_NULLS, ())
@@ -407,3 +407,10 @@ def traverse_metadata(
                         callback_kwargs,
                         keys_to_exclude,
                     )
+
+
+class LazyMaterializationWarning(UserWarning):
+    """A `Network` entered a JAX transformation with arrays its companion offers still unread.
+
+    The solver then traces nothing and reads the connectome as a constant inside the trace. Set ``TVBO_JAX_STRICT`` to make it an error.
+    """

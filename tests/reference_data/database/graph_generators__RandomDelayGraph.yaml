@@ -39,5 +39,5 @@ parameters:
 bindings:
   python:
     name: python
-    library: tvbo.specify.methods.network.generators
+    library: tvbo.specify.elaboration.generators
     callable: random_delay_graph

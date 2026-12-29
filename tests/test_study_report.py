@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo import SimulationStudy
+from tvbo import Network, SimulationStudy
 from tvbo.specify.records import slot_of
 
 RECIPE = """
@@ -544,11 +544,6 @@ def test_a_value_written_two_ways_is_one_setting():
     assert symbol_table(model, couplings=[coupling]).count("$v_{0}$") == 1
 
 
-def _edge(**kw):
-    """An explicit edge stub: the attributes the readers ask for, absent ones as None."""
-    return SimpleNamespace(parameters=None, weight=0.5, **{"delay": None, "distance": None, **kw})
-
-
 def _delay_experiment(net):
     return SimpleNamespace(
         id=1,
@@ -566,9 +561,9 @@ def test_a_delay_stated_on_an_edge_is_reported_beside_a_distance():
     """The comparison table says what the backend integrates: a delay an edge states is the one every backend runs (`Network.delay_source`), whatever distance the edge states beside it."""
     from tvbo.report.document.experiments import experiment_facts
 
-    speed = SimpleNamespace(value=3.0, unit="mm_per_ms")
-    on_edges = _delay_experiment(SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0)], conduction_speed=speed))
-    beside = _delay_experiment(
-        SimpleNamespace(number_of_nodes=2, edges=[_edge(delay=2.0, distance=30.0)], conduction_speed=speed)
-    )
+    def connected_by(**stated):
+        edge = {"source": 0, "target": 1, "weight": 0.5, "delay": 2.0, **stated}
+        return _delay_experiment(Network(nodes=[{"id": 0}, {"id": 1}], edges=[edge]))
+
+    on_edges, beside = connected_by(), connected_by(distance=30.0)
     assert experiment_facts(on_edges)["Delays"] == experiment_facts(beside)["Delays"] == "2 ms"

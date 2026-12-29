@@ -43,7 +43,7 @@ def networks_parameters_read(experiment) -> list[tuple[object, Path]]:
     from tvbo.specify.pytree import traverse_metadata
     from tvbo.specify.sources.files import names_a_network
 
-    source_dir = experiment._reference_context()["source_dir"]
+    source_dir = experiment.reference_context()["source_dir"]
     found = []
 
     def read(_name, param, _path):
@@ -138,9 +138,9 @@ def _freeze_spec_yaml(
     # Read while the dataset still names its own root and files, and before anything below needs restoring.
     bundled = experiment.bundled_cohorts() if rebundle and hasattr(experiment, "bundled_cohorts") else []
     fan_out = [str(s) for s in experiment.dataset_subject_ids()] if rebundle else []
-    listed = dataset_subjects(ds, experiment._reference_context()["source_dir"]) if rebundle or subjects_file else {}
+    listed = dataset_subjects(ds, experiment.reference_context()["source_dir"]) if rebundle or subjects_file else {}
     in_files = {
-        str(c.cohort_id) for c in bundled if lists_from_file(find_cohort(experiment._reference_datasets(), c.cohort_id)[1])
+        str(c.cohort_id) for c in bundled if lists_from_file(find_cohort(experiment.reference_datasets(), c.cohort_id)[1])
     }
     restore: list[tuple[object, str, object]] = []
     written: dict = {}
@@ -280,7 +280,7 @@ def authoring_results(experiment):
     """The results directory of the study *experiment* was loaded from (:func:`tvbo.specify.sources.references.reference_results_root`), which holds what its kit stages; ``None`` for one loaded from no study."""
     from tvbo.specify.sources.references import reference_results_root
 
-    return reference_results_root(source_dir=experiment._reference_context()["source_dir"])
+    return reference_results_root(source_dir=experiment.reference_context()["source_dir"])
 
 
 def freeze_backend_script(

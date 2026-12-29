@@ -594,9 +594,7 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
             {"label": "styled", "theme": {"ticks": "declared"}, "figures": [{"name": "keeps"}]},
         ],
     )
-    from tvbo.specify.methods.study import hand_down_theme
-
-    hand_down_theme(parent)
+    parent.hand_down_theme()
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}
     assert rule == {"own": "round", "inherits": "round", "keeps": "declared"}
 

@@ -12,6 +12,19 @@ from tvbo.specify.records import slot_of
 from tvbo.specify.sources.cifti_arrays import PCONN_SUFFIX, is_pconn
 
 
+def array_key(name: str) -> str:
+    """The companion dataset path an array is kept under: ``weight`` is ``edges/weight``, a path is itself."""
+    return name if "/" in name else f"edges/{name}"
+
+
+def layer_at(key: str) -> str | None:
+    """The layer a companion path holds, or ``None`` where it holds something else: the inverse of :func:`array_key`.
+
+    ``edges/weight`` is the layer ``weight``; ``mesh/vertices`` and ``edges/weight/edge_parameters/length`` are no edge matrices, and a caller that reads the resident keys as layers offers them as matrices nothing can serve.
+    """
+    return key[len("edges/") :] if key.startswith("edges/") and key.count("/") == 1 else None
+
+
 def template_edges(edges) -> list:
     """Template edges = entries without source/target (matrix measures).
 
@@ -77,7 +90,7 @@ def csv_link_slots(network) -> list:
     slots = []
     for edge in template_edges(slot_of(network, "edges")):
         layer, fmt, dtype = edge_name(edge), slot_of(edge, "format"), slot_of(edge, "dtype")
-        slots.append((f"edges/{layer}", edge, "data_file", {"dtype": dtype, "format": fmt}))
+        slots.append((array_key(layer), edge, "data_file", {"dtype": dtype, "format": fmt}))
         slots.extend(
             (
                 f"edges/{layer}/edge_parameters/{name}",

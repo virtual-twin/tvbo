@@ -18,11 +18,11 @@ from tvbo.explore.database import (
 from tvbo.explore.database.networks import (
     no_curated_network_at,
 )
+from tvbo.specify.elaboration.trials import realised_per_trial
 from tvbo.specify.methods._runtime import Shared, datamodel_module
-from tvbo.specify.methods.network.atlases import AtlasRegions
+from tvbo.specify.methods.network.atlases import AtlasRegions, parcellation_spec
 from tvbo.specify.methods.network.bids import (
     BidsFiles,
-    parcellation_spec,
 )
 from tvbo.specify.methods.network.catalogue import (
     Catalogue,
@@ -35,11 +35,7 @@ from tvbo.specify.methods.network.edges import (
 )
 from tvbo.specify.methods.network.generated import Generated
 from tvbo.specify.methods.network.graph import Graphs
-from tvbo.specify.methods.network.layers import (
-    Layers,
-    LazyMaterializationWarning,
-    resident_form,
-)
+from tvbo.specify.methods.network.layers import Layers, resident_form
 from tvbo.specify.methods.network.nodes import (
     NodeList,
 )
@@ -51,12 +47,10 @@ from tvbo.specify.methods.network.sources import (
     network_ref_string,
 )
 from tvbo.specify.methods.network.transforms import Transforms
-from tvbo.specify.methods.network.trials import (
-    Trials,
-    realised_per_trial,
-)
-from tvbo.specify.pytree import Pytree, static_record, static_spec
+from tvbo.specify.methods.network.trials import Trials
+from tvbo.specify.pytree import LazyMaterializationWarning, Pytree, static_record, static_spec
 from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.files import curated_network_sidecar
 from tvbo.specify.sources.origin import constructing_as_written, current_source_dir
 from tvbo.specify.sources.yaml_loader import resolve_edge_var_aliases
 
@@ -125,7 +119,7 @@ class NetworkMethods(
         data = dict(data)
         iri = data.pop("iri", None)
         if iri:
-            path = cls._resolve_network_iri(iri)
+            path = curated_network_sidecar(iri)
             if path is None:
                 raise FileNotFoundError(no_curated_network_at(iri))
             beside = next((slot for slot in ("data_file", "edge_matrix_files", "bids_dir") if data.get(slot)), None)
@@ -670,7 +664,7 @@ class NetworkMethods(
 
         The difference between the two lists is the answer to "why did this script use 40 GB" — or why it did not.
         """
-        resident = sorted(self._resident())
+        resident = sorted(self.resident_arrays())
         lazy = sorted(set(self._lazy_paths()) - set(resident))
         parts = [self.__str__()]
         if resident:

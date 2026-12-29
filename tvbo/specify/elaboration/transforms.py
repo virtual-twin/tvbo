@@ -11,6 +11,8 @@ from collections.abc import Sequence
 
 from sympy import IndexedBase
 
+from tvbo.specify.records import keyed_items
+
 
 def plain(expr):
     """*expr* with every ``IndexedBase`` collapsed to its bare symbol.
@@ -53,7 +55,7 @@ def emit_env(symbols: Sequence[str], resolve, targets: Sequence[str] = ()) -> tu
     Args:
         symbols: The names to bind, from :func:`edge_symbols`.
         resolve: Callable mapping an edge-attribute name to the expression the emitted code calls it, or None for a name that is not an edge attribute.
-        targets: The names the transform's own target goes by on the network, lower-cased (``Network._layer_names``), as the runtime matches them. That attribute binds to the value flowing through the chain, so a second transform sees the first one's output; every other attribute binds once to the network's stored matrix.
+        targets: The names the transform's own target goes by on the network, lower-cased (``Network.layer_names``), as the runtime matches them. That attribute binds to the value flowing through the chain, so a second transform sees the first one's output; every other attribute binds once to the network's stored matrix.
 
     Returns:
         A ``(chained_lines, constant_lines)`` pair. ``chained_lines`` are re-emitted for each transform in a chain; ``constant_lines`` are bound once.
@@ -69,3 +71,12 @@ def emit_env(symbols: Sequence[str], resolve, targets: Sequence[str] = ()) -> tu
         label = str(edge_label(name) or name).lower()
         (chained if label in targets else constant).append(f"{name} = {source}")
     return chained, constant
+
+
+def sourced_arguments(transform) -> dict:
+    """The arguments *transform* declares with ``used:``, as ``{argument name: Argument}``."""
+    return {
+        str(key): argument
+        for key, argument in keyed_items(getattr(transform, "arguments", None), "arguments")
+        if getattr(argument, "used", None) is not None
+    }
