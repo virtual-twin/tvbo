@@ -2,109 +2,26 @@
 Replication report
 ==================
 
-One def per part of the outline (`study_documents/replication_report.yaml` of the curated database), named as the outline names it and rendered by `tvbo.report.document.replication.ReplicationReport.part` with the report as `r`. `source` writes the outline itself as the `report.qmd` a study starts from.
+One def per part of the outline (`study_documents/replication_report.yaml` of the curated database), named as the outline names it and rendered by `tvbo.report.document.replication.ReplicationReport.part` with the report as `r`. `source` writes the outline itself as the `report.qmd` a study starts from. What a sentence or a table states is resolved in `tvbo.report.document.replication_text`.
 </%doc>
 <%!
-from tvbo.run.analysis.targets import CONFIDENCE, INCONCLUSIVE, NOT_REPLICATED, NOT_TESTED, OPEN, REPLICATED, asked_for
-from tvbo.specify.sources.quantities import as_text
-from tvbo.report.plot.divergences import EFFECTS, RINGS, SECTORS
-from tvbo.report.plot.replication import panels
-from tvbo.specify.records import as_list
-from tvbo.report.document.replication import definitions, number
-from tvbo.report.document.values import greek_latex, listed, plural as plural, spelled, unit_text
 from tvbo.report.document.recorded import crossref_div
+from tvbo.report.document.replication import definitions
+from tvbo.report.document.replication_text import BETWEEN, LEVEL, capital, cited, compared, described, divergence_rows, input_rows, judged, missed, numbered, origin, printed_rows, rangeless, required, sentence, software_rows, sourced, test_rows, told, verdict_rows, why
 from tvbo.report.document.tables import md_table
+from tvbo.report.document.values import listed, plural as plural, spelled
+from tvbo.report.plot.divergences import EFFECTS, SECTORS
+from tvbo.report.plot.replication import panels
+from tvbo.run.analysis.targets import INCONCLUSIVE, NOT_TESTED
+from tvbo.specify.records import as_list
+from tvbo.specify.sources.quantities import as_text
 
-LEVEL, BETWEEN = (f"{share:.0%}".replace("%", " %") for share in (CONFIDENCE, 2 * CONFIDENCE - 1))
-DECISIVE = ("number", "verdict")
-SOURCES = {"axis_read": ", read from the axis", "rederived": ", derived"}
-RELATIONS = {"gt": ">", "ge": r"\ge", "lt": "<", "le": r"\le", "eq": "="}
-
-
-def capital(text):
-    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``."""
-    return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
-
-
-def criterion(op, bound):
-    return f"${RELATIONS[as_text(op)]}$\N{NO-BREAK SPACE}" + (f"`{bound}`" if isinstance(bound, str) else number(bound))
-
-
-def required(test, bounds, basis=False):
-    """What *test* asks of its value: each criterion with its bound, read from *bounds* or as declared, and with *basis* where the bound comes from."""
-    stated = zip(as_list(test.criteria), bounds or [c.bound for c in as_list(test.criteria)])
-    return listed(criterion(c.op, b) + (f" ({c.basis or 'basis not recorded'})" if basis else "") for c, b in stated)
-
-
-def rests_on(r, d):
-    return f"the result depends on an open question, {r.named(d)}"
-
-
-def cited(r, entry):
-    """The citation of the paper with the pages and the figures *entry*, a claim or a finding, is read from."""
-    return f"[@{r.cited_as(entry)}, {entry.locus}]" if entry.locus else "(no place recorded)"
-
-
-def sourced(r, claim):
-    """The statement of *claim* as a sentence that ends in its citation."""
-    return f"{sentence(claim.statement).rstrip('.')} {cited(r, claim)}."
-
-
-def clause(title):
-    """A *title* as it stands inside a sentence; a first word with a capital or a digit after its first letter (EEG, N1) and an abbreviated one (Fig.) keep their capital."""
-    first = title.split(" ", 1)[0]
-    return title if first.endswith(".") or not (first[1:].islower() or first == "A") else title[:1].lower() + title[1:]
-
-
-def told(entries, r, lead=""):
-    """The titles of *entries* as clauses of one sentence, each after *lead*."""
-    return listed(f"{lead}{clause(r.titled(e))}" for e in entries)
-
-
-OUTCOMES = {NOT_REPLICATED: "not replicated", INCONCLUSIVE: "left inconclusive", NOT_TESTED: "not tested"}
-
-
-def tally(r, central, kind, origin):
-    """How the claims of one *kind*, those with or without a place in the title or the abstract, were judged: how many are replicated first, up to four main ones by name, then every other one by name."""
-    claims = [t for t in r.targets if bool(t.claim.central) == central]
-    held, many = r.of(REPLICATED, central=central), spelled(len(claims))
-    named = f": {told(held, r, 'that ')}" if central and 0 < len(held) <= 4 else ""
-    if len(held) == len(claims):
-        lead = f"The {kind}, {origin}, is replicated" if len(claims) == 1 else f"{'Both' if len(claims) == 2 else f'All {many}'} {kind}s, {origin}, are replicated"
-    else:
-        lead = f"Of the {plural(len(claims), kind, words=True)}, {origin}, {spelled(len(held)) if held else 'none'} {'is' if len(held) < 2 else 'are'} replicated"
-    others = [(OUTCOMES[verdict], group) for verdict in OUTCOMES if (group := r.of(verdict, central=central))]
-    return " ".join([f"{lead}{named}.", *(f"The claim{'s' if len(group) > 1 else ''} {told(group, r, 'that ')} {'are' if len(group) > 1 else 'is'} {outcome}." for outcome, group in others)])
-
-
-def claim_line(r, t, indent=""):
-    """The list item of the claim of *t* at *indent*: its number, in bold for a claim of the title or the abstract, linked to its chapter, and our wording with the place in the paper."""
-    link = f"[{t.id}](#sec-{str(t.id).lower()})"
-    return f"{indent}- {f'**{link}**' if t.claim.central else link}: {sourced(r, t.claim)}"
-
-
-def origin(p):
-    """What the provenance *p* says its entity was taken from."""
-    return listed([*as_list(p.derived_from), *as_list(p.references)]) if p and p.derived_from else "not recorded"
-
-
-def sentence(text):
-    text = greek_latex(text or "").strip()
-    return text if not text else capital(text) if text[-1] in ".!?" else capital(text) + "."
-
-
-def why(r, t):
-    """The sentence that says why the claim of *t* is not tested or inconclusive, empty for a decided one."""
-    verdict, tests = r.verdict(t), r.scores[str(t.id)]["tests"]
-    if verdict == NOT_TESTED:
-        failed = [x["detail"] for x in tests if x["value"] - x["value"] != 0 and not x.get("missing")]
-        return sentence(t.reason or "; ".join(failed) or ("a run it needs is not finished" if tests else "no reason is recorded"))
-    if verdict != INCONCLUSIVE:
-        return ""
-    wide = [x for x in tests if x["outcome"] == OPEN]
-    reasons = [f"the {LEVEL} bounds include values that pass and values that fail in {spelled(len(wide))} of {spelled(len(tests))} tests" if len(tests) > 1 else f"the {LEVEL} bounds include values that pass and values that fail"] if wide else []
-    reasons += [rests_on(r, d) for d in r.unsettling(t)]
-    return sentence(", and ".join(reasons))
+RESTRICTIONS = {"limit": "The verdicts hold only with these restrictions", "open": "These questions stay open"}
+CAPTIONS = {
+    "claims": "The claims by theme, with the number of each in the colour of its verdict, bold for a claim of the title or the abstract. A claim that details another is joined to it",
+    "values": "How far our numbers lie from those of the original, by claim, where we can state the range in which we expect the number of the original (line): blue where it lies in the range, orange where it does not",
+    "divergences": "The divergences by place (sector), by the two sides that differ (ring) and by what they change (colour), with their numbers in the register of the Supplement",
+}
 %>\
 <%def name="source(outline)">\
 <!-- This file is yours to edit. Each cell prints one part of the report from the recipe, or a text you write. Write a text either in the recipe, under `report_texts:`, or here in place of its cell; sections of your own can be added anywhere. The last cell checks that nothing the report needs is missing. -->
@@ -144,41 +61,51 @@ REPORT.text("${block.anchor}")
 REPORT.close()
 ```
 </%def>\
+<%def name="tally(r, central, kind, origin)">\
+<% claims, held, named, others = judged(r, central) %>\
+% if len(held) == len(claims) == 1:
+The ${kind}, ${origin}, is replicated\
+% elif len(held) == len(claims):
+${"Both" if len(claims) == 2 else f"All {spelled(len(claims))}"} ${kind}s, ${origin}, are replicated\
+% else:
+Of the ${plural(len(claims), kind, words=True)}, ${origin}, ${spelled(len(held)) if held else "none"} ${"is" if len(held) < 2 else "are"} replicated\
+% endif
+${f": {named}" if named else ""}.\
+% for outcome, group, several in others:
+ The claim${"s" if several else ""} ${group} ${"are" if several else "is"} ${outcome}.\
+% endfor
+</%def>\
+<%def name="figures_named(figures)">\
+${"Figure" if len(figures) == 1 else "Figures"} ${listed(figures)}\
+</%def>\
 <%def name="procedure(r)">
-<%
-runs = len(r.experiments_of(True))
-p = r.study.provenance
-origins = [*as_list(p.derived_from), *as_list(p.references)] if p else []
-%>\
-In this report we replicate that study. We wrote its model, its experiments and its analyses anew as one TVB-O specification and test the claims of the paper with ${plural(runs, "experiment", words=True)}.\
-% if origins:
- The specification is based on ${listed(origins)}.
+<% runs, p = len(r.experiments_of(True)), r.study.provenance %>\
+In this report we replicate that study. We wrote its model, its experiments and its analyses anew as one TVB-O specification and test the claims of the paper with ${plural(runs, "experiment", words=True) if runs else "analyses alone"}.\
+% if p and (p.derived_from or p.references):
+ The specification is based on ${listed([*as_list(p.derived_from), *as_list(p.references)])}.
 % endif
 </%def>\
 <%def name="verdicts(r)">
-<% further = [t for t in r.targets if not t.claim.central] %>\
-% if len(further) < len(r.targets):
+% if any(t.claim.central for t in r.targets):
 ${tally(r, True, "main claim", "which the title and the abstract of the paper make")}
 
 % endif
-% if further:
+% if not all(t.claim.central for t in r.targets):
 ${tally(r, False, "further claim", "which we took from its text")}\
 % endif
-<%
-whole, partly = r.redrawn
-def named(figures): return f"{'Figure' if len(figures) == 1 else 'Figures'} {listed(figures)}"
-def be(figures): return "is" if len(figures) == 1 else "are"
-%>\
+<% whole, partly = r.redrawn %>\
 % if whole:
- ${named(whole)} of the paper ${be(whole)} drawn again from our own results${f", {named(partly)} in part" if partly else ""}.\
+ ${figures_named(whole)} of the paper ${"is" if len(whole) == 1 else "are"} drawn again from our own results\
+% if partly:
+, ${figures_named(partly)} in part\
+% endif
+.\
 % elif partly:
- ${named(partly)} of the paper ${be(partly)} drawn again in part from our own results.\
+ ${figures_named(partly)} of the paper ${"is" if len(partly) == 1 else "are"} drawn again in part from our own results.\
 % endif
 </%def>\
 <%def name="difficulties(r)">
-<%
-decisive, unknown = ([d for d in r.divergences if as_text(d.effect) == effect] for effect in ("verdict", "unknown"))
-%>\
+<% decisive, unknown = r.changing("verdict"), r.changing("unknown") %>\
 % if not r.divergences:
 We found no place where our setup differs from the one the paper describes.\
 % else:
@@ -197,22 +124,19 @@ In none of them ${"is the other choice known to" if unknown else "would the othe
 % endif
 </%def>\
 <%def name="framework(r)">
-<%
-main = [claim for _, claims in r.themes for claim, _ in claims]
-details = [t for _, claims in r.themes for _, nested in claims for t in nested]
-numbered = [f"the {one if len(entries) == 1 else many} {r.ids(entries)}" for one, many, entries in (("target", "targets", main), ("divergence", "divergences", r.divergences), ("finding about the original", "findings about the original", r.findings)) if entries]
-example = next((t for t in r.targets if t.status is None and as_list(t.tests)), None)
-%>\
-We follow the TVB-O framework for replications, whose terms the TVB-O ontology defines. ${" ".join(definitions())} ${f"This report has {listed(numbered)}." if numbered else ""}${f" {capital(plural(len(details), 'further target', words=True))} detail{'' if len(details) != 1 else 's'} or support{'' if len(details) != 1 else 's'} one of these, such as {details[0].id} for {details[0].elaborates}." if details else ""}
+<% example, details = r.example, r.details %>\
+We follow the TVB-O framework for replications, whose terms the TVB-O ontology defines. ${" ".join(definitions())} ${f"This report has {numbered(r)}." if numbered(r) else ""}${f" {capital(plural(len(details), 'further target', words=True))} detail{'' if len(details) != 1 else 's'} or support{'' if len(details) != 1 else 's'} one of these, such as {details[0].id} for {details[0].elaborates}." if details else ""}
 % if example:
 <% test, scored = as_list(example.tests)[0], r.scores[str(example.id)]["tests"][0] %>\
 
 The target ${example.id}, for example, holds the claim "${example.claim.statement.strip().rstrip(".")}". ${"Its test" if len(as_list(example.tests)) == 1 else f"The first of its {spelled(len(as_list(example.tests)))} tests"} measures the ${scored["label"]}, and its criterion is ${required(test, scored["bounds"])}.
 % endif
 </%def>\
+<%def name="claim_line(r, t)">\
+- ${f"**[{t.id}](#sec-{str(t.id).lower()})**" if t.claim.central else f"[{t.id}](#sec-{str(t.id).lower()})"}: ${sourced(r, t.claim)}\
+</%def>\
 <%def name="claims(r)">
-<% nested = any(details for _, claims in r.themes for _, details in claims) %>\
-We read the claims of the paper as the following sentences${", grouped by theme" if any(theme for theme, _ in r.themes) else ""}. Each ends with the place in the paper it is read from; the specification records the paper's own words.${" A claim that details or supports another stands below it." if nested else ""} A number in bold marks a claim of the title or the abstract; the others are results of the text that a figure or a number shows.
+We read the claims of the paper as the following sentences${", grouped by theme" if any(theme for theme, _ in r.themes) else ""}. Each ends with the place in the paper it is read from; the specification records the paper's own words.${" A claim that details or supports another stands below it." if r.details else ""} A number in bold marks a claim of the title or the abstract; the others are results of the text that a figure or a number shows.
 % for theme, claims in r.themes:
 
 % if theme:
@@ -222,7 +146,7 @@ We read the claims of the paper as the following sentences${", grouped by theme"
 % for claim, details in claims:
 ${claim_line(r, claim)}
 % for detail in details:
-${claim_line(r, detail, " " * 4)}
+    ${claim_line(r, detail)}
 % endfor
 % endfor
 % endfor
@@ -235,16 +159,10 @@ ${claim_line(r, detail, " " * 4)}
 **Divergence.** For each divergence we state which sides differ (the paper and its code, or our setup and the paper) or that the paper is unclear, where in the setup it lies (${listed(v.lower() for v in SECTORS.values())}), and what it changes (nothing, a number or a verdict, as far as that is known). It ends as *answered* if the verdicts stand, as a *limit* if they hold with a restriction, or as *open* if something that does not exist yet would settle it.
 </%def>\
 <%def name="data(r)">
-<%
-def people(p):
-    if not p or p.participants is None:
-        return ""
-    return f"{p.participants}, {'averaged' if p.averaged else 'individual'}"
-%>\
 % if r.inputs:
 The study reads the following data.
 
-${crossref_div("tbl-inputs", md_table(["Data", "Taken from", "Licence", "Participants"], [[name, origin(p), (p.license if p else None) or "not recorded", people(p)] for name, p in r.inputs], aligns=["l"] * 4), "Data the study reads.")}
+${crossref_div("tbl-inputs", md_table(["Data", "Taken from", "Licence", "Participants"], input_rows(r), aligns=["l"] * 4), "Data the study reads.")}
 % if r.averages:
 
 The averages over participants are read as they are. The step from the measurements to these averages is not repeated here.
@@ -260,7 +178,7 @@ The specification is derived from ${origin(study)}.
 
 % endif
 % if r.software:
-${crossref_div("tbl-software", md_table(["Step", "Tools"], [[step, ", ".join(f"{tool} {version}" for tool, version in tools)] for step, tools in r.software.items()], aligns=["l"] * 2), "Software the study was made with.")}
+${crossref_div("tbl-software", md_table(["Step", "Tools"], software_rows(r), aligns=["l"] * 2), "Software the study was made with.")}
 
 % endif
 % if not (study and as_list(study.activities)):
@@ -290,9 +208,8 @@ Every experiment is read by a deciding test.
 % endif
 </%def>\
 <%def name="assessment(r)">
-<% untestable = [t for t in r.targets if t.status is None and not as_list(t.tests)] %>\
-% if untestable:
-No deciding test could be made from the runs of this study for these claims, whose chapters say what is missing: ${"; ".join(r.named(t) for t in untestable)}.
+% if r.untestable:
+No deciding test could be made from the runs of this study for these claims, whose chapters say what is missing: ${"; ".join(r.named(t) for t in r.untestable)}.
 % endif
 % for t in r.targets:
 % if t.status is None and as_list(t.tests):
@@ -306,47 +223,24 @@ No deciding test could be made from the runs of this study for these claims, who
 % endfor
 </%def>\
 <%def name="overview(r)">
-<%
-def measured(x):
-    return f"{capital(x['label'])}: **{number(x['value'], 3)}**" + (f" ({number(x['lower'], 3)} to {number(x['upper'], 3)})" if x["lower"] == x["lower"] and x["lower"] != x["upper"] else "")
-
-def agreeing(t):
-    printed = r.printed.get(str(t.id), [])
-    known = [p for p in printed if p["inside"] is not None]
-    return f"{sum(p['inside'] for p in known)} of {len(known)}" if known else "no range" if printed else ""
-
-def verdict_row(t):
-    row = [f"[{t.id}](#sec-{str(t.id).lower()})", r.titled(t), capital(r.verdict(t))]
-    if r.verdict(t) == NOT_TESTED:
-        return [*row, why(r, t), "", agreeing(t)]
-    test, x = r.deciding(t)
-    return [*row, " ".join(filter(None, [measured(x) + "."] + [sentence(rests_on(r, d)) for d in r.unsettling(t)])), f"{capital(asked_for(test))}: {required(test, x['bounds'])}", agreeing(t)]
-
-rows = [row for theme, claims in r.themes for row in [*([["", f"**{theme}**", "", "", "", ""]] if theme else []), *(verdict_row(t) for claim, details in claims for t in (claim, *details))]]
-captions = {
-    "claims": "The claims by theme, with the number of each in the colour of its verdict, bold for a claim of the title or the abstract. A claim that details another is joined to it",
-    "values": "How far our numbers lie from those of the original, by claim, where we can state the range in which we expect the number of the original (line): blue where it lies in the range, orange where it does not",
-    "divergences": "The divergences by place (sector), by the two sides that differ (ring) and by what they change (colour), with their numbers in the register of the Supplement",
-}
-%>\
 % if not r.targets:
 The study declares no claim to test yet.
 % else:
-![How the replication turned out. ${" ".join(f"**{letter}** {captions[panel]}." for letter, panel in zip("abc", panels(r)))}](${r.outcome_figure()}){#fig-replication width=100%}
+![How the replication turned out. ${" ".join(f"**{letter}** {CAPTIONS[panel]}." for letter, panel in zip("abc", panels(r)))}](${r.outcome_figure()}){#fig-replication width=100%}
 
 @tbl-verdicts gives the number behind each verdict.
 
-${crossref_div("tbl-verdicts", md_table(["", "Claim", "Verdict", "Measured", "Required", "Values of the original"], rows, aligns=["l"] * 6, col_floor=5), f"Verdicts on the claims. Measured is the value of the test that fails or decides nothing, or of the first test where all pass, with its {LEVEL} bounds where it depends on chance; the Results list every test. The last column counts how many numbers of the original lie in the range we expect them in.")}
+${crossref_div("tbl-verdicts", md_table(["", "Claim", "Verdict", "Measured", "Required", "Values of the original"], verdict_rows(r), aligns=["l"] * 6, col_floor=5), f"Verdicts on the claims. Measured is the value of the test that fails or decides nothing, or of the first test where all pass, with its {LEVEL} bounds where it depends on chance; the Results list every test. The last column counts how many numbers of the original lie in the range we expect them in.")}
 % endif
 </%def>\
 <%def name="divergence_list(r, entries)">
 % for d in entries:
 
-**${r.named(d)}.** ${" ".join(filter(None, [f"{side}: {sentence(text)}" if text else "" for side, text in (("Paper", d.paper), ("Code", d.code), ("Ours", d.ours))] + [sentence(d.evidence)]))} *Changes ${EFFECTS[as_text(d.effect)]}; ${as_text(d.outcome) or 'outcome not recorded'}.*
+**${r.named(d)}.** ${described(d)} *Changes ${EFFECTS[as_text(d.effect)]}; ${as_text(d.outcome) or 'outcome not recorded'}.*
 % endfor
 </%def>\
 <%def name="divergences(r)">
-<% decisive = [d for d in r.divergences if as_text(d.effect) in DECISIVE] %>\
+<% decisive = r.changing("number", "verdict") %>\
 % if r.divergences:
 
 @fig-replication shows all divergences by place and by what they change, and @tbl-divergences lists them.
@@ -355,7 +249,7 @@ ${crossref_div("tbl-verdicts", md_table(["", "Claim", "Verdict", "Measured", "Re
 The following change a number or a verdict.
 ${divergence_list(r, decisive)}
 % else:
-None of them ${"is known to change" if any(as_text(d.effect) == "unknown" for d in r.divergences) else "changes"} a number or a verdict.
+None of them ${"is known to change" if r.changing("unknown") else "changes"} a number or a verdict.
 % endif
 % if not any(as_text(d.between) == "paper_and_code" for d in r.divergences):
 
@@ -367,8 +261,8 @@ No divergence is recorded.
 </%def>\
 <%def name="register(r)">
 % if r.divergences:
-${crossref_div("tbl-divergences", md_table(["", "Divergence", "Between", "Where", "Changes", "Outcome"], [[str(d.id), d.label, RINGS[as_text(d.between)], SECTORS[as_text(d.where)].lower(), EFFECTS[as_text(d.effect)], as_text(d.outcome)] for d in r.divergences], aligns=["l"] * 6), "All divergences. Those that change a number or a verdict are described in the Results, the others below.")}
-${divergence_list(r, [d for d in r.divergences if as_text(d.effect) not in DECISIVE])}
+${crossref_div("tbl-divergences", md_table(["", "Divergence", "Between", "Where", "Changes", "Outcome"], divergence_rows(r), aligns=["l"] * 6), "All divergences. Those that change a number or a verdict are described in the Results, the others below.")}
+${divergence_list(r, r.changing("none", "unknown"))}
 % else:
 No divergence is recorded.
 % endif
@@ -390,7 +284,7 @@ ${sourced(r, t.claim)}
 **${capital(r.verdict(t))}.** ${why(r, t)}
 % if tests:
 
-${crossref_div(f"tbl-tests-{key.lower()}", md_table(["Deciding test", "Measured", f"{LEVEL} bounds", "Required", "Outcome"], [[capital(x["label"]), number(x["value"]) if x["value"] == x["value"] else "", f"{number(x['lower'])} to {number(x['upper'])}" if x["lower"] == x["lower"] else "not known" if x["drawn"] else "", required(d, x["bounds"]), x["outcome"]] for d, x in zip(as_list(t.tests), tests)], aligns=["l", "r", "r", "r", "l"]), f"Deciding tests of {t.id}.")}
+${crossref_div(f"tbl-tests-{key.lower()}", md_table(["Deciding test", "Measured", f"{LEVEL} bounds", "Required", "Outcome"], test_rows(r, t), aligns=["l", "r", "r", "r", "l"]), f"Deciding tests of {t.id}.")}
 % endif
 % if printed:
 ${printed_values(r, t, printed)}
@@ -419,68 +313,43 @@ Divergences that concern this claim: ${"; ".join(r.named(d) for d in concerned)}
 % endfor
 </%def>\
 <%def name="printed_values(r, t, printed)">
-<%
-outside = [p for p in printed if p["inside"] is False]
-unknown = [p for p in printed if p["inside"] is None]
-known = len(printed) - len(unknown)
-rangeless = {}
-for p in unknown:
-    counted = r.quantities[p["quantity"]].published.runs is not None
-    reason = "ours is not stored run by run, which would show how far it varies" if counted else "the original does not say over how many runs it was taken"
-    rangeless.setdefault(reason, []).append(r.quantity_name(p["quantity"]))
-
-def missed(p):
-    return f"{r.quantity_name(p['quantity'])} (ours is {number(abs(p['reproduced'] - p['published']), 2)} {'higher' if p['reproduced'] > p['published'] else 'lower'})"
-
-def taken(p):
-    published = r.quantities[p["quantity"]].published
-    return f"{published.locus or 'not recorded'}{SOURCES.get(as_text(published.provenance), '')}"
-
-def span(p):
-    if p["inside"] is None:
-        return "not known"
-    if p["low"] != p["high"]:
-        return f"{number(p['low'])} to {number(p['high'])}"
-    return "the same in all runs" if r.quantities[p["quantity"]].reproduced.over else "no chance involved"
-%>\
+<% known, outside = compared(printed) %>\
 % if known:
 % if not outside:
 ${"The value of the original agrees" if known == 1 else "The values of the original agree"} with ours.\
 % else:
-${"The value of the original differs" if known == 1 else "Of the values of the original, these differ" if len(outside) < known else "The values of the original differ"} from ours by more than ${"rounding explains" if all(p["low"] == p["high"] for p in outside) else "chance and rounding explain"}: ${"; ".join(missed(p) for p in outside)}.\
+${"The value of the original differs" if known == 1 else "Of the values of the original, these differ" if len(outside) < known else "The values of the original differ"} from ours by more than ${"rounding explains" if all(p["low"] == p["high"] for p in outside) else "chance and rounding explain"}: ${"; ".join(missed(r, p) for p in outside)}.\
 % endif
 % endif
-% for reason, group in rangeless.items():
- No range can be given for ${listed(group)}, because ${reason}.\
+% for group, reason in rangeless(r, printed):
+ No range can be given for ${group}, because ${reason}.\
 % endfor
 
 
-${crossref_div(f"tbl-printed-{str(t.id).lower()}", md_table(["Quantity", "Unit", "Original", "Taken from", "Ours", f"{LEVEL} range"], [[r.quantity_name(p["quantity"]), unit_text(r.quantities[p["quantity"]].unit), number(p["published"]) + (f" ± {number(error)}" if (error := r.quantities[p["quantity"]].published.uncertainty) else ""), taken(p), number(p["reproduced"]), span(p)] for p in printed], aligns=["l", "l", "r", "l", "r", "r"]), f"Values of the original and ours for {t.id}.")}
+${crossref_div(f"tbl-printed-{str(t.id).lower()}", md_table(["Quantity", "Unit", "Original", "Taken from", "Ours", f"{LEVEL} range"], printed_rows(r, printed), aligns=["l", "l", "r", "l", "r", "r"]), f"Values of the original and ours for {t.id}.")}
 </%def>\
 <%def name="limits(r)">
-<%
-leads = {"limit": "The verdicts hold only with these restrictions", "open": "These questions stay open"}
-restricting = [(lead, group) for outcome, lead in leads.items() if (group := [d for d in r.divergences if as_text(d.outcome) == outcome])]
-unsettled = [(verdict, group) for verdict in (INCONCLUSIVE, NOT_TESTED) if (group := r.of(verdict))]
-drawn = [t for t in r.targets if any(x["drawn"] for x in r.scores[str(t.id)]["tests"])]
-%>\
-% for lead, group in restricting:
+% for outcome, lead in RESTRICTIONS.items():
+% if r.ending(outcome):
 
-${lead}: ${"; ".join(r.named(d) for d in group)}.
+${lead}: ${"; ".join(r.named(d) for d in r.ending(outcome))}.
+% endif
 % endfor
-% for verdict, group in unsettled:
+% for verdict, group in ((INCONCLUSIVE, r.of(INCONCLUSIVE)), (NOT_TESTED, r.of(NOT_TESTED))):
+% if group:
 
 ${capital(verdict)}, for the reasons in @tbl-verdicts: ${"; ".join(r.named(t) for t in group)}.
+% endif
 % endfor
-% if drawn:
+% if r.unbounded:
 
-At least one test of these claims reads a value that depends on random numbers, in the runs it is computed from or in runs before them, and states no bounds for it, because how far it varies between repetitions was not computed: ${"; ".join(r.named(t) for t in drawn)}.
+At least one test of these claims reads a value that depends on random numbers, in the runs it is computed from or in runs before them, and states no bounds for it, because how far it varies between repetitions was not computed: ${"; ".join(r.named(t) for t in r.unbounded)}.
 % endif
 % if r.averages:
 
 These data enter as averages over participants, so the replication covers the model and not the step from the measurements to the averages, and an error in that step would not be seen: ${"; ".join(r.averages)}.
 % endif
-% if not (restricting or unsettled or drawn):
+% if not (r.ending("limit", "open") or r.of(INCONCLUSIVE) or r.of(NOT_TESTED) or r.unbounded):
 No divergence restricts a verdict, and every claim is decided.
 % endif
 </%def>\

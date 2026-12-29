@@ -189,12 +189,15 @@ def test_averages_over_participants_are_named_as_a_limit(report):
     assert "would not be seen: Group connectivity." in report.part("limits")
 
 
-@pytest.mark.parametrize("size,width", [((100, 50), 100), ((100, 120), 100), ((100, 240), 50)])
-def test_a_tall_figure_leaves_room_for_its_caption(tmp_path, size, width):
+@pytest.mark.parametrize(
+    "size,letters,width",
+    [((100, 50), 0, 100), ((100, 120), 600, 100), ((100, 240), 0, 50), ((100, 120), 2000, 68), ((100, 120), 9000, 33)],
+)
+def test_a_tall_figure_leaves_room_for_its_caption(tmp_path, size, letters, width):
     from PIL import Image
 
     Image.new("L", size).save(tmp_path / "drawn.png")
-    assert R.shown_width(tmp_path / "drawn.png") == width
+    assert R.shown_width(tmp_path / "drawn.png", "x" * letters) == width
 
 
 def test_a_failed_claim_is_named_in_the_summary(report):

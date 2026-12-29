@@ -9,6 +9,7 @@ The outline of the report is one record, ``study_documents/replication_report.ya
 from __future__ import annotations
 
 from functools import cached_property, lru_cache
+from math import ceil
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +27,11 @@ RECORD_PATH = DATABASE_ROOT / "study_documents" / "replication_report.yaml"
 TEMPLATE = "tvbo-report-replication.md.mako"
 """The template with one def per part of the outline."""
 
-TALLEST = 1.2
-"""The height of a figure on the page, in widths of the text, that leaves room for its caption."""
+TALLEST, PAGE = 1.2, 1.36
+"""The most a figure takes of the height of a page, and that height, in widths of the text."""
+
+CAPTION_LINE, LINE_LETTERS = 0.027, 105
+"""The height of a line of a caption in widths of the text, and the letters it holds."""
 
 
 @lru_cache(maxsize=1)
@@ -96,8 +100,8 @@ def number(value, digits: int = 4) -> str:
     return rf"${mantissa} \times 10^{{{int(exponent)}}}$" if exponent else mantissa.replace("-", "−")
 
 
-def shown_width(image) -> int:
-    """The width of *image* on the page in percent of the text: all of it, less for a tall image, so that its caption stays on the page. A vector image takes all of it."""
+def shown_width(image, caption: str = "") -> int:
+    """The width of *image* on the page in percent of the text: all of it, less for a tall image, so that its *caption* stays on the page. A vector image takes all of it."""
     from PIL import Image, UnidentifiedImageError
 
     try:
@@ -105,7 +109,8 @@ def shown_width(image) -> int:
             width, height = opened.size
     except UnidentifiedImageError:
         return 100
-    return min(100, round(100 * TALLEST * width / height))
+    room = PAGE - CAPTION_LINE * ceil(len(caption) / LINE_LETTERS)
+    return min(100, round(100 * min(TALLEST, max(room, TALLEST / 3)) * width / height))
 
 
 def inputs(study, experiments=None) -> list[tuple[str, Any]]:
@@ -290,6 +295,34 @@ class ReplicationReport:
         """A target, divergence or finding as the text refers to it: its title with its id behind it, which never stands alone."""
         return f"{self.titled(entry)} ({entry.id})"
 
+    @property
+    def details(self) -> list:
+        """The targets that elaborate another one."""
+        return [t for t in self.targets if t.elaborates]
+
+    @property
+    def untestable(self) -> list:
+        """The targets in the scope of the study that no test was made for."""
+        return [t for t in self.targets if t.status is None and not as_list(t.tests)]
+
+    @property
+    def unbounded(self) -> list:
+        """The targets with a test of a value that depends on random numbers and has no bounds."""
+        return [t for t in self.targets if any(x["drawn"] for x in self.scores[str(t.id)]["tests"])]
+
+    @property
+    def example(self):
+        """The first target with a test, which the report explains the terms with, None where no target has one."""
+        return next((t for t in self.targets if t.status is None and as_list(t.tests)), None)
+
+    def changing(self, *effects: str) -> list:
+        """The divergences that change one of *effects*, in the order of the register."""
+        return [d for d in self.divergences if as_text(d.effect) in effects]
+
+    def ending(self, *outcomes: str) -> list:
+        """The divergences that end as one of *outcomes*, in the order of the register."""
+        return [d for d in self.divergences if as_text(d.outcome) in outcomes]
+
     def divergences_of(self, target) -> list:
         """The declared divergences *target* names, in the order of the register."""
         wanted = {str(i) for i in as_list(target.divergences)}
@@ -311,7 +344,8 @@ class ReplicationReport:
         shown = report_figure(self.drawn(figure), theirs, credit=credit, cleared=self.cleared)
         if shown is None:
             return f"The figure `{figure.name}` has not been drawn yet."
-        return f"![{figure_caption(figure, self.study)}]({embed_path(shown)}){{#{self.figure_anchor(figure)} width={shown_width(shown)}%}}"
+        caption = figure_caption(figure, self.study)
+        return f"![{caption}]({embed_path(shown)}){{#{self.figure_anchor(figure)} width={shown_width(shown, caption)}%}}"
 
     def figure_anchor(self, figure) -> str:
         """The cross-reference target of *figure*."""
