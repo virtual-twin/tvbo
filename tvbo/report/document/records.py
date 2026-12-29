@@ -56,7 +56,7 @@ REPORTS = {
 """The report of each class of record that has one, an experiment read elaborated, as it runs. The options:
 
 - ``derivative_notation``: ``dot`` for $\\dot{x}$, anything else for $dx/dt$;
-- ``mul_symbol``: how a product is written, by juxtaposition for None, else a symbol ``sympy.latex`` takes (``dot``, ``times``, ``*``);
+- ``mul_symbol``: how a product is written, by juxtaposition for None, else a symbol [`latex`](latex.qmd#tvbo.specify.equations.latex.latex) takes (``dot``, ``times``, ``*``);
 - ``reorder``: the terms of an equation in SymPy's canonical order rather than as the recipe writes them (`equation_latex`);
 - ``baseline``: another model, relative to which only what is new or changed is listed;
 - ``citeformat``: ``quarto`` for ``@key`` citations in the text, to be resolved by the document around the report, None for a list of references at its end;

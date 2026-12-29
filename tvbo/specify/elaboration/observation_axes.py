@@ -11,11 +11,14 @@ from tvbo.specify.elaboration.axis_rules import axis_symbols, expression_dims
 from tvbo.specify.elaboration.observations import canonical_observation_ref
 from tvbo.specify.elaboration.pipeline import (
     SOURCE_ARG_NAMES,
+    TVB_MONITORS,
     argument_values,
     declared_aggregation,
     functions_by_name,
     is_network_observation,
     is_streaming,
+    names_read,
+    observations_by_name,
     parse_reference,
     pipeline_step_name,
     renders_equation,
@@ -409,12 +412,24 @@ def followed_axes(
 
 def observations_read(obs: Any, obs_by_name: Mapping[str, Any], functions: Mapping[str, Any]) -> set[str]:
     """The observations *obs* reads: those it sources and those an argument of one of its steps names, by itself or by one of its outputs."""
-    values = source_names(obs)
-    for step in as_list(slot_of(obs, "pipeline")):
-        for holder in (step, step_holder(step, functions)):
-            values += argument_values(slot_of(holder, "arguments")).values()
-    refs = (str(canonical_observation_ref(v, obs_by_name)) for v in values if isinstance(v, str))
+    refs = (canonical_observation_ref(name, obs_by_name) for name in names_read(obs, functions))
     return {r.split(".", 1)[0] for r in refs} & set(obs_by_name)
+
+
+def observation_closure(experiment: Any, roots: Iterable[str]) -> set:
+    """*roots* and every observation of *experiment* they reach through what each reads (:func:`observations_read`), so an observable traces only what it reads."""
+    observations = observations_by_name(experiment)
+    functions = functions_by_name(experiment)
+    needed: set = set()
+    stack = list(roots)
+    while stack:
+        name = stack.pop()
+        if name in needed:
+            continue
+        needed.add(name)
+        if name in observations:
+            stack.extend(observations_read(observations[name], observations, functions) - needed)
+    return needed
 
 
 def network_dims(obs: Any) -> tuple:
@@ -448,7 +463,7 @@ def aggregation_dims(obs: Any, obs_by_name: dict[str, Any]) -> tuple:
 def monitor_dims(obs: Any) -> tuple:
     """The axes a TVB monitor (``class_reference``) records on every backend, those of the trajectory it samples: a monitor that averages the nodes or projects them onto sensors keeps the axis at its own width."""
     monitor = slot_of(obs, "class_reference")
-    records = str(slot_of(monitor, "module")) == "tvb.simulator.monitors" and not is_streaming(obs)
+    records = str(slot_of(monitor, "module")) == TVB_MONITORS and not is_streaming(obs)
     return TRAJECTORY_DIMS if records else ()
 
 

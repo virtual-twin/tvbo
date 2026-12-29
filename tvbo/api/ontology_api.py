@@ -7,13 +7,14 @@
 """
 
 import owlready2 as owl
-from sympy import latex, symbols
+from sympy import symbols
 
 from tvbo.explore.ontology import graph, query
 from tvbo.explore.ontology import owl as ontology
 from tvbo.explore.ontology.loading import onto as loading_onto
 from tvbo.explore.ontology.model_parts import replace_suffix
 from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.equations.latex import latex
 
 G = graph.onto2graph(storid=True)
 onto = loading_onto

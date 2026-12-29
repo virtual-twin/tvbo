@@ -1,6 +1,7 @@
 name: DumontGutkin
 iri: tvbo:models/DumontGutkin
 model_type: mean_field
+time_unit: ms
 parameters:
   Delta_e:
     definition: Half-width of heterogeneous noise distribution over excitatory population

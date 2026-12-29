@@ -1,6 +1,7 @@
 name: Kuramoto
 iri: tvbo:models/Kuramoto
 model_type: phase_oscillator
+time_unit: ms
 parameters:
   omega:
     definition: Sets the base line frequency for the Kuramoto oscillator.

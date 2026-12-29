@@ -1,6 +1,7 @@
 name: Generic2dOscillator
 iri: tvbo:models/Generic2dOscillator
 model_type: generic
+time_unit: ms
 parameters:
   I:
     definition: Baseline shift of the cubic nullcline

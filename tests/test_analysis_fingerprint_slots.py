@@ -45,3 +45,12 @@ def test_an_argument_holding_an_array_is_digested():
 
     analysis = Analysis(name="a", equation={"rhs": "x"}, arguments={"x": {"value": np.arange(3)}})
     assert len(analysis_fingerprint(analysis)) == 16
+
+
+def test_where_tvbo_keeps_a_function_is_not_digested_and_a_study_s_own_module_is():
+    def digest(module, name="fit"):
+        return analysis_fingerprint(Analysis(name="a", callable={"name": name, "module": module}))
+
+    assert digest("tvbo.analysis.statistics") == digest("tvbo.run.analysis.statistics.grids")
+    assert digest("tvbo.run.analysis.statistics", "mean") != digest("tvbo.run.analysis.statistics")
+    assert len({digest(module) for module in ("code.fits", "code.other_fits", "tvbo_study.fits", "tvbo.fits")}) == 4

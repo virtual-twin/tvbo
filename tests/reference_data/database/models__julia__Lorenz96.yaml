@@ -8,6 +8,7 @@ parameters:
     name: N
     value: 10
     description: Number of state variables (dimension explicitly expanded below).
+time_unit: dimensionless
 description: 'Ten-dimensional explicit expansion of the Lorenz-96 system: dx_i/dt
   = (x_{i+1} - x_{i-2}) x_{i-1} - x_i + F
 

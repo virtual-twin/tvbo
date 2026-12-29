@@ -1,6 +1,7 @@
 name: MontbrioPazoRoxin
 iri: tvbo:models/MontbrioPazoRoxin
 model_type: mean_field
+time_unit: dimensionless
 parameters:
   Delta:
     definition: Mean heterogeneous noise

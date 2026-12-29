@@ -1,0 +1,1 @@
+- An experiment whose dataset states the `condition` of a session, such as `rest`, runs. The check that keeps code out of a record took these words for an equation and refused them.

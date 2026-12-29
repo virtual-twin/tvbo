@@ -3,7 +3,7 @@
 
 """General-purpose plotting for ``Dynamics`` objects.
 
-A single entry point ``plot_dynamics`` (also exposed as ``Dynamics.plot``) that selects between several ``kind`` of representations: time series, 1D/2D/3D phase portraits, and 2D vector fields. Dimensions can be state-variable names, derived-variable names, or arbitrary sympy-parseable expressions over them. Labels are rendered as LaTeX via ``sympy.latex``. Styling and colormaps come from ``bsplot``.
+A single entry point ``plot_dynamics`` (also exposed as ``Dynamics.plot``) that selects between several ``kind`` of representations: time series, 1D/2D/3D phase portraits, and 2D vector fields. Dimensions can be state-variable names, derived-variable names, or arbitrary sympy-parseable expressions over them. Labels are rendered as LaTeX via `tvbo.specify.equations.latex.latex`. Styling and colormaps come from ``bsplot``.
 """
 
 import matplotlib.pyplot as plt
@@ -11,6 +11,7 @@ import numpy as np
 import sympy as sp
 
 from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.latex import latex
 
 # Symbolic helpers
 
@@ -22,7 +23,7 @@ def _scope(dynamics):
 def _latex_label(dim, dynamics):
     """Render an arbitrary expression / name as a LaTeX axis label."""
     expr = parse_eq(str(dim), local_dict=_scope(dynamics))
-    return f"${sp.latex(expr)}$"
+    return f"${latex(expr)}$"
 
 
 def resolve(dim, dynamics):

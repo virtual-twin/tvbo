@@ -4,6 +4,7 @@ parameters:
     name: b
     value: 0.2
     description: Linear damping parameter b.
+time_unit: dimensionless
 description: 'Thomas'' cyclically symmetric attractor: a smooth three-dimensional
   system with
 

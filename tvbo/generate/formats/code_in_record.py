@@ -55,13 +55,17 @@ _STATEMENTS = re.compile(r"[;\n\r]|^[^(=]*(?<![<>!])=(?!=)")
 
 @cache
 def _slots(kind: type) -> tuple[tuple[str, bool], ...]:
-    """The slots of the record class *kind*, each with whether its text may hold any character (``_QUOTED``, and the free-form `source` a model or a parameter cites). None for a record tvbo reads itself and writes into no code: a graph generator, an atlas and its coordinate space, a reference to stored data, the import of a publisher's table, where a record came from and runs, and the command line of an outside program."""
+    """The slots of the record class *kind*, each with whether its text may hold any character (``_QUOTED``, the free-form `source` a model or a parameter cites, and the `condition` of a session, which names one in words). None for a record tvbo reads itself and writes into no code: a graph generator, an atlas and its coordinate space, a reference to stored data, the import of a publisher's table, where a record came from and runs, and the command line of an outside program."""
     from tvbo.specify import datamodel as dm
 
     read_by_tvbo = dm.GraphGenerator | dm.BrainAtlas | dm.CommonCoordinateSpace | dm.DataRef | dm.TableImport
     if issubclass(kind, read_by_tvbo | dm.Provenance | dm.SoftwareEnvironment | dm.WorkflowConfig | dm.Command):
         return ()
-    quoted = _QUOTED | {"source"} if issubclass(kind, dm.Dynamics | dm.Parameter) else _QUOTED
+    quoted = _QUOTED
+    if issubclass(kind, dm.Dynamics | dm.Parameter):
+        quoted |= {"source"}
+    elif issubclass(kind, dm.Session):
+        quoted |= {"condition"}
     return tuple((slot, slot in quoted) for slot in kind.model_fields)
 
 
@@ -176,7 +180,7 @@ def refuse_code_in_record(record, key: str, functions: Iterable[str] = (), names
                         placed.append((item, (*path, slot)))
                         continue
                     declared.update(item)
-                if slot in _EQUATIONS and isinstance(item, str):
+                if not quoted and slot in _EQUATIONS and isinstance(item, str):
                     as_it_stands = as_written or slot == "condition" or bool(_STATEMENTS.search(item.strip()))
                     if as_it_stands or language != "python" or not getattr(node, "pycode", None):
                         equations.append((item, (*path, slot), own, around, as_it_stands))

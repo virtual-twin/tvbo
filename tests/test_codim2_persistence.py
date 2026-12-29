@@ -172,3 +172,16 @@ def test_bifurcationkit_s_fold_curve_reaches_the_container_through_the_cusp(tmp_
     assert (i_o[cusp], w[cusp]) == pytest.approx((0.3322, 0.884), abs=0.01)
     assert np.nanmin(i_o) == pytest.approx(0.0, abs=1e-3)
     assert w[int(np.nanargmin(i_o))] == pytest.approx(2.92, abs=0.05)
+
+
+@pytest.mark.parametrize("curves", [(), (_fold_curve("fold_I_o_w_LP1", [0.884, 2.0, 2.92]),)], ids=["diagram", "curves"])
+def test_a_plot_on_given_axes_leaves_the_look_of_their_figure(curves):
+    """The look is global, so a plot that puts its own in force would restyle every other panel of the figure it is drawn into."""
+    import matplotlib.pyplot as plt
+
+    result = _equilibria(*curves)
+    with plt.rc_context({"font.size": 5.0, "axes.edgecolor": "#123456"}):
+        look, (figure, axes) = dict(plt.rcParams), plt.subplots()
+        assert result.plot(ax=axes) is axes
+        assert dict(plt.rcParams) == look
+        plt.close(figure)

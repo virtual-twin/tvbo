@@ -70,6 +70,13 @@ BundleSelectOpt = Annotated[
         help="Add a BIDS entity to pick the file the kit carries when a subject directory holds several matching the observation's query (not needed when the query already names one file). Repeatable.",
     ),
 ]
+SubjectDetailsOpt = Annotated[
+    bool,
+    typer.Option(
+        "--subject-details",
+        help="Let the kit carry all that is stated of the subjects in an experiment's own `dataset` and of the cohorts it reads, such as sex, age and diagnosis. By default it carries only what its runs compute from.",
+    ),
+]
 
 
 def _parse_overrides(items: list[str]) -> Overrides:
@@ -280,6 +287,7 @@ def _emit(
     pack: bool = False,
     bundle_select: dict | None = None,
     code_source: str = "spec",
+    subject_details: bool = False,
 ) -> Path | None:
     """Write the kit of *spec* for *engine* and return where it is, or print what its engine reads and return None. A kit of one experiment lies under the study's name and its own, one that is a file by itself under that name alone."""
     if engine in STUDY_KITS:
@@ -287,7 +295,14 @@ def _emit(
         spec = _common.followed_document(spec, study or experiments[0])
         overrides = _parse_overrides(override)
         kit = STUDY_KITS[engine](
-            study, experiments, study_key, spec=spec, backend=backend, overrides=overrides, code_source=code_source
+            study,
+            experiments,
+            study_key,
+            spec=spec,
+            backend=backend,
+            overrides=overrides,
+            code_source=code_source,
+            subject_details=subject_details,
         )
         if stdout:
             return typer.echo(kit.text())
@@ -298,7 +313,7 @@ def _emit(
         return typer.echo(slurm_script(plan))
     names = dict.fromkeys([plan.study_key, plan.experiment_key])
     out_dir = output or kits_root(plan.source_spec).joinpath(*names, engine)
-    write_slurm_kit(plan, exp, out_dir, bundle_select)
+    write_slurm_kit(plan, exp, out_dir, bundle_select, subject_details)
     return finalize_kit(out_dir, pack=pack, source=spec_file(plan.source_spec))
 
 
@@ -313,6 +328,7 @@ def slurm(
     stdout: StdoutOpt = False,
     pack: PackOpt = False,
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained sbatch kit (`run.sbatch` + scripts + frozen spec)."""
     _emit(
@@ -325,6 +341,7 @@ def slurm(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
     )
 
 
@@ -377,6 +394,7 @@ def snakemake(
     ),
     code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained Snakemake kit (`Snakefile` + scripts + frozen spec)."""
     # Run-modifier flags are sugar for the equivalent `--set` overrides (threaded into the rule at emit): keep the kit the single source of truth, no separate config.
@@ -396,6 +414,7 @@ def snakemake(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
         code_source=code_source,
     )
 
@@ -412,6 +431,7 @@ def nextflow(
     pack: PackOpt = False,
     code_source: CodeSourceOpt = "spec",
     bundle_select: BundleSelectOpt = (),
+    subject_details: SubjectDetailsOpt = False,
 ) -> None:
     """Emit a self-contained Nextflow kit (`main.nf` + scripts + frozen spec)."""
     _emit(
@@ -424,6 +444,7 @@ def nextflow(
         stdout=stdout,
         pack=pack,
         bundle_select=_bundle_request(bundle_select),
+        subject_details=subject_details,
         code_source=code_source,
     )
 

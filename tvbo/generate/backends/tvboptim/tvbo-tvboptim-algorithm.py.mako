@@ -545,7 +545,7 @@ ${handed_rows(src_obs, '_take')}\
         post_tuning_observations=post_tuning_observations,
         n_iterations=n_iterations,
         hyperparameters=_hyperparams,
-        state_names=${state_names},
+        state_names=${recorded_variable_names},
         # Additional fields for algorithm chaining
         monitors=_monitors_out,
 % if algo.save_every is not None:

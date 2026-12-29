@@ -113,6 +113,40 @@ sorted({node["@type"].rsplit("/", 1)[-1] for node in experiment_graph["@graph"]}
 
 A study or experiment that was never run has no graph, and `to_openminds` says so. Each run records the document it followed and a digest of the experiment as it ran, so a graph is written only while the document still declares what its runs ran: an experiment edited since its run, in the document or in a file the document includes, is refused until it is run again. An edit that changes no experiment, a comment or a caption, leaves the runs as they are.
 
+## Whose data a run read
+
+openMINDS computations take files as input and no subjects. So the graph names the files of the subject a run read, and beside them a `FileBundle` that is grouped by that `Subject`, or, for a run that read a whole cohort, by its `SubjectGroup`. The dataset states what openMINDS requires for this, the repository its files are part of and the age category of its subjects:
+
+```yaml
+datasets:
+  - dataset_id: connectomes
+    bids_root: ../connectomes
+    repository: https://example.org/connectomes
+    age_category: adult
+    subjects:
+      "01": {sex: female, age: 61, diagnosis: [sct:49049000]}
+      "02": {iri: https://example.org/subject-02}
+      "03": {age_category: late_adult, sessions: {pre: {}, post: {}}}
+    cohorts:
+      - {cohort_id: patients, members: ["01", "02", "03"], diagnosis: [sct:49049000]}
+```
+
+- **A record openMINDS already holds is referred to.** A subject or cohort with an `iri` is named by it and not described again, as subject 02 here, and `repository` names the openMINDS `FileRepository` in the same way.
+- **Any other subject is described from the study document**: its identifier and species, and a `SubjectState` with its age category, one per session. A run of one session has its files grouped by that session's state too.
+- **A cohort is described by its size** and the species and age categories among its members. It goes by its identifier, and the group lists none of its members, nor does a subject name the cohort it is part of, since even an identifier such as `patients` can say what its members have. The phenotype table a cohort's `rule` reads is an input of the run by its name alone: the graph holds no value and no checksum of it.
+- **`species` is a name from the NCBI Taxonomy**, on the dataset or on a subject. Where neither states one it is `homo sapiens`, as BIDS reads a participant without a species. A `subjects_file` that is a participants table states it in its `species` column.
+- **`age_category` is never derived from `age`**, since the stages have no agreed limits in years.
+
+A dataset without a `repository` or an `age_category` is exported as well: the graph then names the files and not the subjects, and a warning says what is missing. So is a [workflow kit](../3-generate/workflows/index.qmd): it is copied to other machines and carries of each subject only what its runs compute from, so the graph of its runs names no subjects either. `--subject-details` on `tvbo workflow` lets the kit carry the rest.
+
+::: {.callout-important}
+## Sex, age and diagnosis are left out unless you ask for them
+
+A graph is made to be published. It says nothing of a person's sex, age or diagnosis, wherever the study states them, nor what the study says of the person or a cohort in words, as in a `label`, `group` or `description`. Where the study document holds any of it, or types the members of a cohort, the graph holds the checksum of that document instead of its text and the export says so. Of a subject listed in a `subjects_file` it takes only the identifier and the species: it also leaves out the age category, so state one on the dataset, and the `iri`, since the record it leads to may state the rest.
+
+`to_openminds(path, subject_details=True)`, or `tvbo export openminds --subject-details`, adds all of them: sex to the `Subject`, age and diagnosis to its `SubjectState`, and to the `SubjectGroup` of a cohort its label, description and diagnosis and the sexes of its members. A subject read as a member then names its cohort, unless the study keeps the members in a `members_file` or admits them by a `rule`. The graph then holds health data of single persons.
+:::
+
 ## Import
 
 `from_openminds` takes the path of a graph, or the JSON-LD itself together with the folder its paths are relative to as `root=`. `SimulationStudy.from_openminds` loads the study document the `WorkflowExecution` was configured by. `SimulationExperiment.from_openminds` loads the experiment the graph's simulations ran, as the document they followed declares it, and checks it against the digest each run recorded; `run=` names one simulation by its lookup label when the graph holds runs of several experiments. A document that has changed since the graph was written is refused, because the graph no longer describes it, and so is an experiment that is no longer the one its runs ran.
@@ -172,6 +206,14 @@ The LinkML schema states these correspondences as mappings (`exact_mappings`, `c
 | A recorded run's IRI | the `@id` of its `Simulation` or `DataAnalysis` | yes |
 | `File`: the study document, the result container, the frozen spec | `LocalFile`, with its content type | yes |
 | `Digest` of a container, checksum of the study document | `Hash` | yes |
+| `Subject`: identifier, species | `Subject` | yes |
+| `Subject`: sex | `Subject` | with `subject_details` |
+| `Subject`: age category, and each `Session` | `SubjectState`, one per session | yes |
+| `Subject`: age, diagnosis | `SubjectState` | with `subject_details` |
+| `Cohort` | `SubjectGroup` with its `SubjectGroupState` | yes |
+| `Dataset`: the files of a subject or cohort a run read | `FileBundle`, grouped by the subject or cohort, part of the `repository` | yes |
+| `diagnosis` | `Disease`: the openMINDS term with that ontology identifier, else one named by the code | with `subject_details` |
+| `Phenotype` table that admits a cohort's members by a `rule` | `LocalFile`, by name and place, without a checksum or any value | yes |
 | `SimulationExperiment` as a YAML document | `WorkflowRecipeVersion` | no |
 | `SimulationStudy` and its published results | `DatasetVersion` | no |
 | `Dynamics` | `Model` | no |

@@ -12,6 +12,7 @@ parameters:
     name: beta
     value: 2.6666666666666665
     description: Geometric factor (β = 8/3) related to aspect ratio.
+time_unit: dimensionless
 description: 'The famous three dimensional system due to Lorenz [^Lorenz1963], shown
   to exhibit
 
