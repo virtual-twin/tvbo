@@ -54,6 +54,7 @@ To find where a name is now, search the [reference](reference.qmd).
 
 - **A `callable` that names a tvbo module** needs the new path, such as `tvbo.run.analysis.statistics.correlations`. With the old path the experiments run and the analysis stops with a message that no such module exists; search the recipes for `module: tvbo.` before a long run.
 - **A coupling input names the state it receives.** In ten curated models `c_glob0` and `c_glob1` are now `c_<state>`, such as `c_x1` and `c_x2` of Epileptor. `dimension` and `keys` of a coupling input give way to `state`.
+- **The `targets:` of a replication have a new form, and a study with the old one does not load.** A target states its `claim` and the `tests` that decide it, each with its criteria. `pass_criterion`, `criteria`, `tier`, `fidelity` and `locus` of a target and `spread` of a quantity are gone. `tvbo validate study` names what is missing.
 - **A backend refuses what it cannot do.** A recipe that ran while a declared sweep, fit, noise or event was left out now stops with a message that names the backends that support it.
 
 ## Results and generated code
