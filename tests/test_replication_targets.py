@@ -686,11 +686,19 @@ targets:
       - name: duration
         published: {value: 9.0, provenance: printed}
         reproduced: {used: {analysis: summary, output: time}}
+      - name: searched
+        published: {value: 2.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: fixed}}
+        varies_with: draws
+      - name: settled
+        published: {value: 7.0, provenance: printed}
+        reproduced: {used: {analysis: summary, output: inherited}}
+        varies_with: nothing
 """
 
 
 def test_a_pair_states_the_spread_of_repeated_runs_and_what_a_second_run_changes(tmp_path):
-    """The spread is read beside the number, and whether the number is random follows from the recipe, output by output, never from a declaration of its own."""
+    """The spread is read beside the number, and whether the number is random follows from the recipe, output by output, unless its quantity states it."""
     spec = tmp_path / "repeated.yaml"
     spec.write_text(REPEATED, encoding="utf-8")
     results = study_path("results", root=tmp_path)
@@ -710,6 +718,8 @@ def test_a_pair_states_the_spread_of_repeated_runs_and_what_a_second_run_changes
         "level": "nothing",
         "fed": "draws",
         "duration": "machine",
+        "searched": "draws",
+        "settled": "nothing",
     }
     assert [row["spread"] for row in rows][0] == 1.0
     assert np.isnan([row["spread"] for row in rows][1:]).all()

@@ -206,15 +206,39 @@ def test_an_integer_axis_counts_the_operands_own_axes():
     np.testing.assert_allclose(out.transpose("model", "step").values, (GRID - PER_STEP.mean()).values)
 
 
-@pytest.mark.parametrize("read", ["take(ravel(x), 1)", "take(x, 1)", "argmax(x)", "sum(take(x, 1))", "max(ravel(take(x, 1)))"])
+@pytest.mark.parametrize(
+    "read",
+    [
+        "take(ravel(x), 1)",
+        "take(x, 1)",
+        "argmax(x)",
+        "sum(take(x, 1))",
+        "max(ravel(take(x, 1)))",
+        "take(cumsum(x), 1)",
+        "max(mean(x, 0))",
+        "max(sort(x, last))",
+    ],
+)
 def test_an_array_numbered_in_another_axis_order_than_its_own_is_refused(read):
     """The arguments' order decides how operands are laid, so the same equation read entry 1 or entry 3 of `x` by which argument stood first."""
     x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
     w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
     analysis = SimpleNamespace(name="entry", equation={"rhs": f"{read} + mean(mean(w, a), b)"})
-    render_tvboptim(analysis, {"x": x, "w": w})
-    with pytest.raises(ValueError, match="numbers the entries of `x` in turn"):
-        render_tvboptim(analysis, {"w": w, "x": x})
+    render_tvboptim(analysis, {"x": x, "w": w, "last": 1})
+    with pytest.raises(ValueError, match="reads `x` by position"):
+        render_tvboptim(analysis, {"w": w, "x": x, "last": 1})
+
+
+@pytest.mark.parametrize(
+    ("rhs", "expected"),
+    [("argmax(max(x, kept))", 1), ("argmax(max(x, a))", 2), ("max(cumsum(x, b))", 12), ("max(median(x))", 2.5)],
+)
+def test_an_operand_left_with_one_axis_or_read_by_name_does_not_depend_on_the_order(rhs, expected):
+    """A reduction over a named axis, given in the equation or as a text argument, leaves the same axes in either order."""
+    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
+    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
+    analysis = SimpleNamespace(name="entry", equation={"rhs": f"{rhs} + mean(mean(w, a), b)"})
+    assert float(render_tvboptim(analysis, {"w": w, "x": x, "kept": "b"}).item()) == expected
 
 
 def test_numbering_that_goes_into_an_order_free_function_is_allowed():

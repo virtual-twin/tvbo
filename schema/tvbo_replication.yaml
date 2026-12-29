@@ -49,6 +49,13 @@ enums:
       std: { description: "Sample standard deviation (ddof 1)." }
       iqr: { description: "Interquartile range: the 75th minus the 25th percentile, linearly interpolated." }
 
+  RunVariation:
+    description: "What a second run of the same recipe changes in a reproduced number."
+    permissible_values:
+      nothing: { description: "Nothing: it is computed without chance." }
+      draws: { description: "Its random draws." }
+      machine: { description: "The time and memory the machine takes." }
+
   DeclaredTargetStatus:
     description: >-
       Why a replication target is declared as not tested instead of being scored. Its `reason` is stated. A target that is in scope and has no run yet declares nothing: it scores as not tested until its containers exist.
@@ -244,6 +251,9 @@ classes:
         ifabsent: "true"
         description: >-
           False where the two sides are not established to denote the same object.
+      varies_with:
+        range: RunVariation
+        description: "What a second run changes in the reproduced number, stated where the recipe does not tell it: `draws` for a number a random search left in a table, `nothing` for one whose source declares random numbers this number does not depend on. Unset, it is read from the analyses and experiments the number comes from."
 
   TargetReading:
     class_uri: tvbo:TargetReading

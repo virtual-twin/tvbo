@@ -45,7 +45,7 @@ def _draws(node) -> bool:
 
 
 def varies_with(study, ref) -> str:
-    """What a second run of the study's recipe changes in the number *ref* reads (:data:`tvbo.run.analysis.replication.VARIES_WITH`), followed through the analyses and experiments it comes from, whose declared parameters (``dynamics.<name>``) are settings: ``machine`` where a recorded computing time is among them, else ``draws`` where one of them draws random numbers, else ``nothing``; empty where that cannot be told, because a source is of another study."""
+    """What a second run of the study's recipe changes in the number *ref* reads (:class:`tvbo.specify.datamodel.RunVariation`), followed through the analyses and experiments it comes from, whose declared parameters (``dynamics.<name>``) are settings: ``machine`` where a recorded computing time is among them, else ``draws`` where one of them draws random numbers, else ``nothing``; empty where that cannot be told, because a source is of another study."""
     drawn = untold = False
     for kind, _, parts in traced(study, [ref]):
         if kind == "time":

@@ -58,7 +58,7 @@ The recipes below write the pairs from a study's own code through `pairs_payload
 | `published_source` | should | where in the paper the value is printed |
 | `reproduced_from` | should | which container key ours was read from |
 | `spread` | computed where the reading names `over` | standard deviation of ours over repeated runs |
-| `varies_with` | computed from the recipe | what a second run changes: `nothing`, its `draws`, or the `machine` (a computing time); empty where a source is of another study |
+| `varies_with` | computed from the recipe, or as the quantity declares it | what a second run changes: `nothing`, its `draws`, or the `machine` (a computing time); empty where a source is of another study. Declare it where the recipe does not tell: `draws` for a number that a random search left in a table, `nothing` where a seed upstream, such as that of a split into folds, does not reach the number |
 
 `kind` ∈ `measured`, `closed_form`, `configured`, `degenerate`. A `configured` pair is an input we set rather than derived; a `degenerate` pair cannot carry a relative deviation (the paper published zero).
 

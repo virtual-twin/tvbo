@@ -186,7 +186,7 @@ Whenever a paper ships code, **assume its prose and its source describe differen
 | `outcome` | `answered` (the premise stands) · `limit` (the verdict holds with a stated restriction) · `open` (only a run that does not exist yet settles it) |
 | `evidence` | the run or the comparison that shows the effect; "read in the code" is not evidence of an effect |
 
-The first figure of the Results shows the verdict and the tests of every claim, the printed values beside ours and the wheel of all divergences, all drawn from the study. The table below it gives for each verdict the measured value and the bound behind it. The report explains those that change a number or a verdict, lists the rest in the supplement, and never uses an id without its title.
+The first figure of the Results shows the verdict on every claim, the printed values beside ours and the wheel of all divergences, all drawn from the study. The table below it gives for each verdict the measured value and the bound behind it. The report explains those that change a number or a verdict, lists the rest in the supplement, and never uses an id without its title.
 
 Where they hide, from 19 replications:
 

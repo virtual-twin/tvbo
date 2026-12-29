@@ -421,11 +421,24 @@ ELEMENTWISE = frozenset({"clip", "round", "isclose", "where", "take_where"}) | {
 """The functions that act entry by entry, NumPy's own of one result among them, so their axes are those of an elementwise combination of their operands."""
 
 
-FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1}
+FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1, "cumsum": 1}
 """The functions that number the entries of an array along all its axes in turn, with the number of arguments they do so at where one more names an axis."""
 
 ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin", "amax", "quantile", "percentile"}
 """The functions whose value does not depend on the order in which an array's entries are numbered."""
+
+
+def by_position(call, dims_of: Callable) -> bool:
+    """Whether *call* reads its operand by position, so that its value depends on the order the operand's axes are laid in: it numbers the entries in turn (:data:`FLATTENED`), or it takes an axis (:data:`AXIS_ARGUMENTS`) that is given as a number, or left out where axes remain in its value, read by *dims_of* (:func:`dims_reader`)."""
+    name = getattr(call.func, "__name__", "")
+    if name not in FLATTENED and name not in AXIS_ARGUMENTS:
+        return False
+    at = FLATTENED.get(name, AXIS_ARGUMENTS.get(name))
+    if at is None:
+        return True
+    if len(call.args) <= at:
+        return name in FLATTENED or dims_of(call) != ()
+    return bool(call.args[at].is_Integer)
 
 
 MOVING = frozenset(

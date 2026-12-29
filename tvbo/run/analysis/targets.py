@@ -263,9 +263,10 @@ class _Readings:
         return self._runs[name]
 
     def varies(self, name: str) -> str:
-        """What a second run changes in the reproduced side of a quantity (:func:`varies_with`)."""
+        """What a second run changes in the reproduced side of a quantity: as it declares, else as its recipe tells (:func:`varies_with`)."""
         if name not in self._varies:
-            self._varies[name] = varies_with(self.study, self.quantities[name][1].reproduced.used)
+            quantity = self.quantities[name][1]
+            self._varies[name] = as_text(quantity.varies_with) or varies_with(self.study, quantity.reproduced.used)
         return self._varies[name]
 
     def source(self, name: str, side: str) -> str:

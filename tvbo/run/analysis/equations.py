@@ -22,9 +22,10 @@ from tvbo.run.analysis.mapping import (
     pin_accelerator,
 )
 from tvbo.specify.elaboration.analyses import analysis_name
-from tvbo.specify.elaboration.axis_rules import FLATTENED, ORDER_FREE
+from tvbo.specify.elaboration.axis_calls import AXIS_ARGUMENTS, text_arguments
+from tvbo.specify.elaboration.axis_rules import FLATTENED, ORDER_FREE, by_position, dims_reader
 from tvbo.specify.equations.expression import called_names
-from tvbo.specify.records import as_list, slot_of
+from tvbo.specify.records import as_list, is_int, slot_of
 from tvbo.specify.sources.cells import trim_to_cell
 from tvbo.specify.sources.machines import refuse_machines_along
 
@@ -96,7 +97,7 @@ def render_equation(analysis, kwargs) -> tuple:
     frame = elementwise_dims(kwargs, mapped)
     lane = frame[len(mapped) :]
     fn, src, expr = expression_fn(analysis, names, tuple(constants.items()), dims={k: held(kwargs[k], lane) for k in names})
-    _refuse_relaid(analysis, kwargs, mapped, lane)
+    _refuse_relaid(analysis, kwargs, constants, mapped, lane)
     floats = {sp.Symbol(key): sp.Rational(float(a)) for key, a in scalars.items() if a.dtype.kind == "f" and np.isfinite(a)}
     axes = expression_axes(expr.xreplace(floats), labelled_axes(kwargs, names, lane))
     if axes is not None:
@@ -164,29 +165,41 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
     return {d: c for d, c in coords.items() if c is not None}
 
 
-def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
-    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where a whole flattened array goes into a function that does not depend on the order (:data:`ORDER_FREE`), it is no matter; the entries ``take`` picks do depend on it, whatever reads them."""
+def _refuse_relaid(analysis, kwargs, constants: Mapping, mapped: list, lane: tuple) -> None:
+    """Refuse an equation of *analysis* that reads an operand by position (:func:`tvbo.specify.elaboration.axis_rules.by_position`) while an argument outside that operand decides the order *lane* its axes are laid in: the position would then mean another entry or axis than the one the operand's own arguments give. The whole numbers and texts among *constants* stand in the equation as their values. Where a whole flattened array goes into a function that does not depend on the order (:data:`ORDER_FREE`), it is no matter; the entries ``take`` picks do depend on it, whatever reads them."""
     import sympy as sp
 
     rhs = str(slot_of(slot_of(analysis, "equation"), "rhs"))
-    if FLATTENED.keys().isdisjoint(called_names(rhs)):
+    if (FLATTENED.keys() | AXIS_ARGUMENTS.keys()).isdisjoint(called_names(rhs)):
         return
     symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in dims_and_values(v)[0])}))
     expr = parsed(rhs, symbols, evaluate=False)
-
-    def numbers(call):
-        return isinstance(call, sp.Function) and FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
+    texts, _ = text_arguments(expr, constants)
+    expr = expr.xreplace(
+        {sp.Symbol(k): v for k, v in texts.items()} | {sp.Symbol(k): sp.Integer(v) for k, v in constants.items() if is_int(v)}
+    )
 
     def whole(e):
         return getattr(e.func, "__name__", "") in ORDER_FREE and getattr(e.args[0].func, "__name__", "") == "ravel"
 
+    def laid_in(order):
+        return dims_reader({key: held(value, order) for key, value in kwargs.items()})
+
     expr = expr.replace(whole, lambda e: e.args[0].args[0])
-    numbered = {call.args[0] for call in expr.atoms(sp.Function) if numbers(call) and not numbers(call.args[0])}
-    for operand in sorted(numbered, key=str):
+    in_lane = laid_in(lane)
+    read = {
+        call.args[0]
+        for call in expr.atoms(sp.Function)
+        if by_position(call, in_lane) and not by_position(call.args[0], in_lane)
+    }
+    for operand in sorted(read, key=str):
         inside = {key: value for key, value in kwargs.items() if sp.Symbol(key) in operand.free_symbols}
-        own = tuple(d for d in elementwise_dims(inside, []) if d not in mapped)
-        if own != (laid := tuple(d for d in lane if d in own)):
+        order = tuple(d for d in elementwise_dims(inside, []) if d not in mapped)
+        own, laid = laid_in(order)(operand), in_lane(operand)
+        if own is None or laid is None:
+            own, laid = order, tuple(d for d in lane if d in order)
+        if own != laid:
             raise ValueError(
-                f"analysis {analysis_name(analysis)!r}: the equation numbers the entries of `{operand}` in turn, whose own axes are {list(own)}, but another argument, declared before, names them in the order {list(laid)}, in which they are laid. "
-                "Declare the arguments of the operand first, or number its entries in a step of its own."
+                f"analysis {analysis_name(analysis)!r}: the equation reads `{operand}` by position, whose own axes are {list(own)}, but another argument, declared before, names them in the order {list(laid)}, in which they are laid. "
+                "Name the axis, declare the arguments of the operand first, or read it in a step of its own."
             )
