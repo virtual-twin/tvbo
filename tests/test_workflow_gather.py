@@ -85,7 +85,7 @@ def _tvbo(*args) -> str:
 def _results(path) -> xr.DataArray:
     """The sweep's recorded trajectories in *path*, on the axis order a whole run writes."""
     with xr.open_dataset(path, engine="h5netcdf") as ds:
-        return ds["results"].load().transpose("Kuramoto.omega", "Kuramoto.gain", "time", "node")
+        return ds["results"].load().transpose("Kuramoto.omega", "Kuramoto.gain", "time", "variable", "node")
 
 
 @pytest.fixture(scope="module")

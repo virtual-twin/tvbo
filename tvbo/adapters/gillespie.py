@@ -62,9 +62,7 @@ class GillespieAdapter(BaseAdapter):
 
     def run(self, **kwargs):
         """Integrate the experiment with the Gillespie SSA and return the trajectory as an :class:`ExperimentResult`."""
-        import xarray as xr
-
-        from tvbo.data.types import ExperimentResult, SimulationResult
+        from tvbo.data.types import ExperimentResult, SimulationResult, trajectory
 
         exp = self.experiment
         model = exp.dynamics
@@ -130,11 +128,7 @@ class GillespieAdapter(BaseAdapter):
             t += dt
 
         time = (np.arange(1, ri + 1) - n_settle) * rec_dt
-        da = xr.DataArray(
-            rec[:ri],
-            dims=["time", "variable"],
-            coords={"time": time, "variable": sv_names},
-        )
+        da = trajectory(rec[:ri, :, np.newaxis], time, sv_names)
         return ExperimentResult(
             integration=SimulationResult(data=da, n_transient=n_settle),
             source=exp,

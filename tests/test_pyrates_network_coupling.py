@@ -369,10 +369,10 @@ def test_an_output_that_reads_a_driven_input_is_computed_with_the_signal():
     np.testing.assert_allclose(seen, x + GAIN * np.tanh(2.0 * x) @ WEIGHTS.T + OFFSET + [0.3, 0.0, 0.0], rtol=1e-12)
 
 
-def test_an_output_of_what_a_delayed_edge_brings_is_nan_with_a_warning():
+def test_an_output_of_what_a_delayed_edge_brings_between_two_samples_is_nan_with_a_warning():
     pytest.importorskip("pyrates")
     with pytest.warns(UserWarning, match="output 'seen' of node 'node_0' is NaN"):
-        data = _experiment(1.0, model=_leaky(**SEEN)).run("pyrates").integration.data
+        data = _experiment(1.0, model=_leaky(**SEEN)).run("pyrates", sampling_step_size=3 * STEP).integration.data
     assert np.isnan(data.sel(variable="seen", node="node_0")).all()
     assert np.isfinite(data.sel(variable="x")).all()
 

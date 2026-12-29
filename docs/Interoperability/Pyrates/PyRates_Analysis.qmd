@@ -61,13 +61,12 @@ print("Running μ sweep via PyRates grid_search …")
 result = exp.run('pyrates')
 sweep = result.explorations['mu_sweep']
 
-mu_values = sweep.axes[0].explored_values
-n_time = sweep.results.shape[1]
-time = np.arange(n_time) * sweep.dt
-x_idx = sweep.output_names.index('x')
-z_idx = sweep.output_names.index('z')
+cells = sweep.as_grid().isel(node=0)   # labelled: (mu, time, variable)
+mu_name = cells.dims[0]
+mu_values = cells[mu_name].values
+x, z = cells.sel(variable='x'), cells.sel(variable='z')
 
-print(f"Sweep complete — {len(mu_values)} conditions × {n_time} time steps")
+print(f"Sweep complete — {len(mu_values)} conditions × {cells.sizes['time']} time steps")
 print(f"ExplorationResult: {sweep}")
 ```
 
@@ -79,8 +78,8 @@ axes = axes.flatten()
 
 for i, mu in enumerate(mu_values):
     ax = axes[i]
-    ax.plot(time, sweep.results[i, :, x_idx], label='x')
-    ax.plot(time, sweep.results[i, :, z_idx], alpha=0.7, label='z')
+    ax.plot(x.time, x.sel({mu_name: mu}), label='x')
+    ax.plot(z.time, z.sel({mu_name: mu}), alpha=0.7, label='z')
     ax.set_title(f'μ = {mu:.2g}')
     ax.set_xlabel('Time')
     ax.set_ylabel('State')
@@ -100,11 +99,10 @@ colors = cm.viridis(np.linspace(0, 1, len(mu_values)))
 
 for i, (mu, color) in enumerate(zip(mu_values, colors)):
     ax = axes[i]
-    x = sweep.results[i, :, x_idx]
-    z = sweep.results[i, :, z_idx]
-    ax.plot(x, z, color=color, linewidth=0.8)
-    ax.scatter(x[0], z[0], color='green', s=50, zorder=5, label='Start')
-    ax.scatter(x[-1], z[-1], color='red', s=50, zorder=5, label='End')
+    x_mu, z_mu = x.sel({mu_name: mu}), z.sel({mu_name: mu})
+    ax.plot(x_mu, z_mu, color=color, linewidth=0.8)
+    ax.scatter(x_mu[0], z_mu[0], color='green', s=50, zorder=5, label='Start')
+    ax.scatter(x_mu[-1], z_mu[-1], color='red', s=50, zorder=5, label='End')
     ax.set_title(f'μ = {mu:.2g}')
     ax.set_xlabel('x')
     ax.set_ylabel('z')
@@ -140,7 +138,6 @@ exp2.integration.duration = 100.0
 exp2.integration.step_size = 5e-3
 
 # 2-D product sweep: 3 × 3 = 9 conditions
-# axes[0] = 'a' varies fastest (innermost), axes[1] = 'I_ext' varies slowest
 exp2.explorations['amp_landscape'] = Exploration(
     name='amp_landscape',
     label='a × I_ext amplitude landscape',
@@ -159,7 +156,7 @@ a_name, I_name = sweep2.axes[0].name, sweep2.axes[1].name  # dotted parameter re
 a_vals   = sweep2.axes[0].explored_values
 I_vals   = sweep2.axes[1].explored_values
 n_a, n_I = len(a_vals), len(I_vals)
-n_time2  = sweep2.results.shape[1]
+n_time2  = sweep2.results.sizes['time']
 
 print(f"Grid: {n_a}×{n_I} = {n_a*n_I} conditions, {n_time2} time steps")
 ```
@@ -167,9 +164,8 @@ print(f"Grid: {n_a}×{n_I} = {n_a*n_I} conditions, {n_time2} time steps")
 ### Amplitude Heatmap
 
 ```{python}
-# Steady-state peak-to-peak amplitude of v per grid point, computed on the labeled
-# xarray (as_grid() keys the sweep by parameter name), so no positional reshape.
-_v = sweep2.as_grid().sel(variable='v')          # dims (a, I, time), keyed by name
+# Steady-state peak-to-peak amplitude of v per grid point.
+_v = sweep2.as_grid().sel(variable='v').isel(node=0)   # labelled: (a, I_ext, time)
 _v = _v.isel(time=slice(n_time2 // 2, None))       # steady-state window
 amps_grid = (_v.max('time') - _v.min('time')).transpose(I_name, a_name)  # rows=I, cols=a
 
@@ -222,9 +218,10 @@ print("Running η bifurcation sweep …")
 result3  = exp3.run('pyrates')
 sweep3   = result3.explorations['eta_sweep']
 
-eta_values = sweep3.axes[0].explored_values
-n_time3    = sweep3.results.shape[1]
-r_idx      = sweep3.output_names.index('r')
+r = sweep3.as_grid().sel(variable='r').isel(node=0)   # labelled: (eta, time)
+eta_name = r.dims[0]
+eta_values = r[eta_name].values
+n_time3 = r.sizes['time']
 
 print(f"Sweep complete — {len(eta_values)} conditions × {n_time3} time steps")
 ```
@@ -232,11 +229,8 @@ print(f"Sweep complete — {len(eta_values)} conditions × {n_time3} time steps"
 ### Bifurcation Diagram
 
 ```{python}
-steady_start = int(0.8 * n_time3)
-
-r_min  = [float(np.min( sweep3.results[i, steady_start:, r_idx])) for i in range(len(eta_values))]
-r_max  = [float(np.max( sweep3.results[i, steady_start:, r_idx])) for i in range(len(eta_values))]
-r_mean = [float(np.mean(sweep3.results[i, steady_start:, r_idx])) for i in range(len(eta_values))]
+steady = r.isel(time=slice(int(0.8 * n_time3), None))
+r_min, r_max, r_mean = steady.min('time'), steady.max('time'), steady.mean('time')
 
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 ax = axes[0]
@@ -248,14 +242,12 @@ ax.set_title('QIF: Bifurcation-like Diagram')
 ax.legend()
 ax.grid(True, alpha=0.3)
 
-time3 = np.arange(n_time3) * sweep3.dt
 ax = axes[1]
 sample_indices = [0, 5, 9, 14]
 colors_ = plt.cm.viridis(np.linspace(0, 1, len(sample_indices)))
 for idx, color in zip(sample_indices, colors_):
-    start = int(0.6 * n_time3)
-    ax.plot(time3[start:] - time3[start], sweep3.results[idx, start:, r_idx],
-            color=color, label=f'η = {eta_values[idx]:.1f}')
+    late = r.isel({eta_name: idx}).isel(time=slice(int(0.6 * n_time3), None))
+    ax.plot(late.time - late.time[0], late, color=color, label=f'η = {eta_values[idx]:.1f}')
 ax.set_xlabel('Time')
 ax.set_ylabel('Firing rate r')
 ax.set_title('Sample Time Series')
@@ -293,7 +285,7 @@ exp.explorations['my_sweep'] = Exploration(
 result = exp.run('pyrates')
 sweep  = result.explorations['my_sweep']
 
-# Access:  sweep.axes[i].explored_values, sweep.results[cond, time, var], sweep.output_names
+# Access by name:  sweep.as_grid().sel({'Model.mu': 0.1}, method='nearest').sel(variable='x')
 ```
 
 ## Next Steps

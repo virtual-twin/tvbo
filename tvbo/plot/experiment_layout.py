@@ -37,39 +37,21 @@ def _plot_exploration_timeseries_overlay(exploration, panel, ax):
     if exploration.results is None or not exploration.is_timeseries:
         raise ValueError("exploration timeseries overlay requires timeseries exploration results")
 
-    axis_info = exploration.axes[0] if exploration.axes else None
-    values = None
-    if axis_info is not None:
-        values = (
-            axis_info.get("explored_values") if isinstance(axis_info, dict) else getattr(axis_info, "explored_values", None)
-        )
-    if values is None:
-        values = np.arange(exploration.results.shape[0])
-
-    time = exploration._get_time_axis()
-    if time is None:
-        time = np.arange(exploration.results.shape[1])
+    results = exploration.results
+    lead = results.dims[0]
+    values = results.coords[lead].values if lead in results.coords else np.arange(results.sizes[lead])
+    time = results.coords["time"].values if "time" in results.coords else np.arange(results.sizes["time"])
 
     plot_kwargs = dict(panel.get("plot", {}))
     colors = plt.colormaps[panel.get("cmap", "viridis")](np.linspace(0, 1, len(values) + 1))[:-1]
     label_fmt = panel.get("label_fmt", "{value:.2f}")
     component = int(panel.get("component", 0))
 
-    results = exploration.results
-    lead_dim = results.dims[0] if hasattr(results, "dims") and results.dims else None
     for idx, value in enumerate(values):
-        # Select the run by its named leading dim (the swept parameter, trial, or flat point) rather than by position, so a change in layout cannot quietly read the wrong slice.
-        if lead_dim:
-            run = results.isel({lead_dim: idx})
-            # Variable is selected by name; do not also index it positionally.
-            if "variable" in run.dims:
-                run = run.isel(variable=component)
-            data = np.asarray(run).squeeze()
-        else:
-            # Unlabelled fallback: variable lives on axis 1, selected positionally.
-            data = np.asarray(results[idx]).squeeze()
-            if data.ndim > 1:
-                data = data[:, component]
+        run = results.isel({lead: idx})
+        if "variable" in run.dims:
+            run = run.isel(variable=component)
+        data = np.asarray(run.transpose("time", ...)).squeeze()
         line_kwargs = dict(plot_kwargs)
         line_kwargs.setdefault("alpha", panel.get("alpha", 0.8))
         line_kwargs.setdefault("linewidth", panel.get("lw", 1.0))
@@ -81,15 +63,12 @@ def _plot_exploration_timeseries_overlay(exploration, panel, ax):
             **line_kwargs,
         )
 
-    axis_name = "parameter"
-    if axis_info is not None:
-        axis_name = axis_info.get("name", axis_name) if isinstance(axis_info, dict) else getattr(axis_info, "name", axis_name)
     ylabel = panel.get("ylabel") or exploration.observable or ", ".join(exploration.output_names) or "value"
     ax.set_xlabel(panel.get("xlabel", "Time"))
     ax.set_ylabel(ylabel)
     if panel.get("legend", True):
         ax.legend(
-            title=panel.get("legend_title", axis_name),
+            title=panel.get("legend_title", lead),
             handlelength=0.8,
             fontsize="small",
             frameon=False,

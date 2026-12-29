@@ -317,3 +317,14 @@ def test_every_name_a_container_holds_beside_an_observation_is_listed_as_written
     """`WRITTEN_NAMES` is what an observation's key is refused against, so a name ``save`` starts writing where an observation lands fails here until it is listed. A search's front (``hypervolume`` on ``generation``), a multi-start fit (``start``, ``repetition``) and a staged algorithm (``stage``) are not among the kinds built here, so their names are held by the list alone."""
     ds = _saved(KINDS[kind](), tmp_path)
     assert len(ds.data_vars) > 1 and not _unlisted(ds), _unlisted(ds)
+
+
+@pytest.mark.parametrize("backend", ["tvboptim", "jax", "tvb"])
+@pytest.mark.parametrize("monitor", ["SubSample", "TemporalAverage", "GlobalAverage", "Raw"])
+def test_a_monitor_records_its_source_under_the_axes_of_the_trajectory(backend, monitor):
+    """Each backend returns the declared observation alone: one variable where it names one source, whatever else the model has."""
+    experiment = _experiment(observations={"m": {"source": ["V"], "iri": f"tvbo:{monitor}", "period": 1.0}})
+    recorded = experiment.run(backend).integration.observations["m"]
+    recorded = recorded.data if isinstance(recorded, SimulationResult) else recorded.ys
+    assert recorded.dims == ("time", "variable", "node") and recorded["variable"].values.tolist() == ["V"]
+    assert recorded.sizes["node"] == (1 if monitor == "GlobalAverage" else 3)

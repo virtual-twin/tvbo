@@ -11,18 +11,27 @@ import inspect
 import jax
 import jax.numpy as jnp
 import numpy as np
-import xarray as xr
 
 from tvbo.data.types import (
     ExperimentResult,
     ExplorationResult,
     SimulationResult,
     TimeSeries,
+    trajectory,
     tvb_monitor_results,
     tvb_observation_name,
 )
 from tvbo.run.graph import GraphRunner
 from tvbo.utils import Bunch, as_list, keyed_items, network_couplings
+
+
+def _of_its_sources(recorded: SimulationResult, observation) -> SimulationResult:
+    """What a TVB monitor *recorded*, reduced to the variables *observation* names as its ``source``: a monitor records every variable the model offers."""
+    sources = [str(getattr(source, "name", source)) for source in as_list(getattr(observation, "source", None))]
+    window = recorded.full
+    if not sources or not set(sources) <= set(window.coords["variable"].values.tolist()):
+        return recorded
+    return SimulationResult(data=window.sel(variable=sources), n_transient=window.sizes["time"] - recorded.data.sizes["time"])
 
 
 def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwargs):
@@ -54,7 +63,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
 
     observations = {}
     sim_result = None
-    declared = {name for name, _ in keyed_items(experiment.observations, "observations")}
+    declared = dict(keyed_items(experiment.observations, "observations"))
     for m, recorded in monitors:
         name = tvb_observation_name(m)
         if type(m).__name__ == "Raw":
@@ -62,7 +71,7 @@ def run_tvb(experiment, initial_conditions, results_root, rendered_code, **kwarg
             # The raw trajectory is the integration series, and it is also an observation whenever the experiment asked for one. Recorded only under `.data`, a declared raw observation is missing from `observations` entirely, so a caller asking each backend by name whether it emitted what was declared is told this one did not — while the template's own default `Raw()`, which no experiment asked for, stays out of `observations`.
             if name not in declared:
                 continue
-        observations[name] = recorded
+        observations[name] = _of_its_sources(recorded, declared.get(name))
     observations.update(host)
 
     if sim_result is None:
@@ -347,18 +356,7 @@ def run_pde(experiment, initial_conditions, results_root, rendered_code, **kwarg
     names = list(meta.get("variables") or [str(meta.get("unknown", "u"))])
     data_raw = U if U is not None else np.asarray(u)[np.newaxis, ...]
     data_np = np.asarray(data_raw, dtype=float).reshape(T, n_vars, -1)
-    n_region = data_np.shape[-1]
-
-    da = xr.DataArray(
-        data=data_np,
-        dims=["time", "variable", "node"],
-        coords={
-            "time": t,
-            "variable": names[:n_vars],
-            "node": [str(i) for i in range(n_region)],
-        },
-    )
-    sim = SimulationResult(data=da)
+    sim = SimulationResult(data=trajectory(data_np, t, names[:n_vars], range(data_np.shape[-1])))
     return ExperimentResult(
         integration=sim,
         source=experiment,
@@ -482,7 +480,7 @@ def run_numcont(experiment, initial_conditions, results_root, rendered_code, **k
 
 
 def python_explorations(experiment, **kwargs):
-    """Run declared time-series explorations directly from the dynamics object."""
+    """The declared explorations of *experiment* on the Python integrator: each cell is :func:`run_python` at that cell's values, for *duration* in steps of *dt* where *kwargs* give them."""
     explorations = getattr(experiment, "explorations", None) or {}
     if not explorations:
         return {}
@@ -490,11 +488,7 @@ def python_explorations(experiment, **kwargs):
     from itertools import product
 
     results = {}
-    from tvbo.adapters.base import BaseAdapter
-
-    duration = kwargs.get("duration", getattr(experiment.integration, "duration", 1200))
-    dt = kwargs.get("dt", getattr(experiment.integration, "step_size", 0.1))
-    settle = BaseAdapter(experiment).get_integration_info()["transient_time"]
+    dt = kwargs.get("dt", experiment.integration.step_size)
 
     for name, exploration in explorations.items():
         axes = as_list(getattr(exploration, "space", None))
@@ -528,27 +522,25 @@ def python_explorations(experiment, **kwargs):
         obs = getattr(exploration, "observable", None)
         output_name = getattr(obs, "output", None) or getattr(obs, "function", None) or getattr(obs, "name", None)
         output_names = [str(output_name)] if output_name else [next(iter(experiment.dynamics.state_variables))]
-        state_names = list(experiment.dynamics.state_variables)
-        output_indices = [state_names.index(var) for var in output_names]
-
-        dyn = experiment.dynamics.copy()
-        data = []
+        cell = experiment.copy()
+        cell.integration.duration = kwargs.get("duration", cell.integration.duration)
+        cell.integration.step_size = dt
+        swept = [cell.dynamics.parameters[str(axis.parameter).split(".")[-1]] for axis in axes]
+        courses = []
         for values in product(*axis_values):
-            for axis, value in zip(axes, values, strict=True):
-                parameter = str(axis.parameter)
-                parameter_name = parameter.split(".")[-1]
-                dyn.parameters[parameter_name].value = float(value)
-            ts = dyn.run(format="python", t=_step_grid(settle, duration, dt), integration=experiment.integration)
-            measured = np.asarray(ts.time) > dt / 2  # the measured window, as every backend records it
-            data.append(ts.data[measured][:, output_indices, 0, 0])
+            for parameter, value in zip(swept, values, strict=True):
+                parameter.value = float(value)
+            courses.append(run_python(cell, None, None, None).integration.data.sel(variable=output_names))
 
         results[str(name)] = ExplorationResult(
             name=str(name),
             axes=axis_info,
-            results=np.asarray(data),
+            results=np.stack(courses),
             observable=", ".join(output_names),
             dt=dt,
             output_names=output_names,
+            dims=courses[0].dims,
+            nodes=courses[0].indexes.get("node"),
         )
 
     return results

@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+import xarray as xr
 
 from tvbo.adapters.base import (
     BaseAdapter,
@@ -116,32 +117,6 @@ def _extract_edge_observables(
             pass  # Symbol not available in solution — skip
 
     return edge_data
-
-
-def _extract_vertex_observables(
-    vertex_dv_names: list[str],
-    n_nodes: int,
-) -> dict[str, np.ndarray]:
-    """Extract vertex derived-variable observables from Julia solution.
-
-    For each symbol in vertex_dv_names, extracts per-node time series using ``vidxs(sol, i, :sym)``.
-
-    Returns a dict mapping symbol names to arrays of shape ``(n_t, n_nodes)``.
-    """
-    from tvbo.run.julia import run_julia_code
-
-    vertex_data = {}
-    if not vertex_dv_names:
-        return vertex_data
-
-    for sym in vertex_dv_names:
-        try:
-            raw = run_julia_code(f"hcat([sol(sol.t; idxs=vidxs(sol, i, :{sym})).u for i in 1:{n_nodes}]...)'")
-            vertex_data[sym] = np.array(raw, dtype=float)
-        except Exception:
-            pass  # Symbol not available for all nodes — skip
-
-    return vertex_data
 
 
 def _graph_edges(i: int, j: int, edge) -> list[tuple[int, int]]:
@@ -801,13 +776,11 @@ class NetworkDynamicsAdapter(BaseAdapter):
         -------
         ExperimentResult
             Simulation results with named dimensions and coordinates.
-            Extra attributes: ``sol``, ``graph``, ``edge_data``, ``vertex_data``.
+            Extra attributes: ``sol``, ``graph``, and ``edge_data``, the measured course of each output of the edges, by name.
         """
-        import xarray as xr
-
         ctx = self.render_context(**kwargs)
 
-        from tvbo.data.types import ExperimentResult, SimulationResult
+        from tvbo.data.types import ExperimentResult, SimulationResult, trajectory
         from tvbo.run.julia import (
             ensure_packages,
             extract_ode_solution,
@@ -887,15 +860,7 @@ class NetworkDynamicsAdapter(BaseAdapter):
                 for k, nid in enumerate(node_ids):
                     data[:, sv_idx, rows[nid]] = vals[:, k]
 
-            da = xr.DataArray(
-                data=data,
-                dims=["time", "variable", "node"],
-                coords={
-                    "time": np.asarray(t),
-                    "variable": all_sv_names,
-                    "node": self.node_labels(ctx),
-                },
-            )
+            da = trajectory(data, t, all_sv_names, self.node_labels(ctx))
         else:
             da = solution_to_dataarray(t, u, sv_names, n_nodes).assign_coords(node=self.node_labels(ctx))
 
@@ -903,12 +868,6 @@ class NetworkDynamicsAdapter(BaseAdapter):
         edge_data = _extract_edge_observables(
             ctx.get("outsym_names", []),
             ctx.get("coupling_observed", {}),
-        )
-
-        # 7b. Extract vertex derived-variable observables
-        vertex_data = _extract_vertex_observables(
-            ctx.get("vertex_dv_names", []),
-            n_nodes,
         )
 
         # 8. Extract graph data from Julia
@@ -922,7 +881,11 @@ class NetworkDynamicsAdapter(BaseAdapter):
         sim = SimulationResult(data=da, graph=graph_data, n_transient=n_settle)
 
         # Collect extra metadata
-        extras = dict(sol=sol, graph=graph_data, edge_data=edge_data, vertex_data=vertex_data)
+        edge_data = {
+            name: xr.DataArray(values[n_settle:], dims=("time", "edge"), coords={"time": da.time[n_settle:]}, name=name)
+            for name, values in edge_data.items()
+        }
+        extras = dict(sol=sol, graph=graph_data, edge_data=edge_data)
         if is_hetero and transmitted_states(ctx["model"], ctx["coupling"]):
             extras["node_positions"] = self.build_node_positions(sim, ctx)
             extras["initial_positions"] = self.get_initial_positions()

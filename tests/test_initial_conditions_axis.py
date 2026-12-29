@@ -184,6 +184,6 @@ def test_sweep_yields_distinct_per_cell_trajectories(tmp_path):
     # Distinct trajectories, one per swept IC.
     assert np.unique(np.round(flat, 8), axis=0).shape[0] == 3
     # First sample tracks the swept IC (offset by one identical omega step).
-    first = cells[:, 0, 0]
+    first = np.asarray(grid.isel(time=0, node=0, variable=0))
     assert first[0] < first[1] < first[2]
     np.testing.assert_allclose(np.diff(first), 0.5, atol=1e-6)

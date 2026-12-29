@@ -811,25 +811,6 @@ def _windowed_corr(_reduce, *_args, **_kw):
     return _reduce(*_args, **_kw)
 
 
-UNRECORDED_OBSERVATIONS = []
-
-
-def keep_recorded(obs):
-    """Drop the observations declared ``record: false`` from one grid point's bundle.
-
-    They are computed, because what the recipe does keep is derived from them, but they are
-    not stacked over the sweep: an intermediate trajectory is typically an order of magnitude
-    larger than every deliverable together, and the sweep returns one per cell. Filtering
-    here rather than at save time is what keeps it out of the gather. A filter that would
-    empty the bundle is ignored, so a recipe marking everything unrecorded still returns
-    something to package.
-    """
-    if not UNRECORDED_OBSERVATIONS:
-        return obs
-    kept = {k: v for k, v in obs.items() if k not in UNRECORDED_OBSERVATIONS}
-    return Bunch(**kept) if kept else obs
-
-
 def compute_all_observations(
     result,
     state,

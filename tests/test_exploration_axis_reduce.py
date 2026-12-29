@@ -57,8 +57,8 @@ def test_reduce_removes_dim_and_drops_axis():
     assert "execution.random_seed" not in dec.dims
     assert dec.dims == ("MurrayWangDM.mu", "node")
     # The reduced axis is dropped from the metadata / shape.
-    assert [ExplorationResult._axis_name(a) for a in res.axes] == ["MurrayWangDM.mu"]
-    assert res._grid_shape == (len(MU_VALS),)
+    assert [a.name for a in res.axes] == ["MurrayWangDM.mu"]
+    assert res.shape == (len(MU_VALS),)
 
 
 @pytest.mark.parametrize("stat", ["mean", "sum", "std", "median", "sem"])
@@ -95,7 +95,7 @@ def test_other_obs_and_labels_preserved():
 
 
 def test_reduce_on_internally_labelled_observations():
-    """Raw stacked arrays get labelled by ``_stacked_to_dataarray`` then reduced.
+    """Raw stacked arrays get labelled by ``label_cells`` then reduced.
 
     Exercises the production path where ExplorationResult builds the DataArray itself (grid dim named by the axis ``name``) before reducing by that dim name.
     """
@@ -104,7 +104,7 @@ def test_reduce_on_internally_labelled_observations():
     raw = rng.standard_normal((len(MU_VALS) * len(SEED_VALS), 5))
     res = ExplorationResult(name="t", axes=_axes("mean"), observations={"decision": raw})
     dec = res.observations["decision"]
-    # Grid dims are named by the axis names; the reduced one is gone while the surviving grid axis stays leading. (The lone trailing spatial dim is named by _stacked_to_dataarray's own convention — not under test here.)
+    # Grid dims are named by the axis names; the reduced one is gone while the surviving grid axis stays leading. (The lone trailing spatial dim is named by its placeholder — not under test here.)
     assert "execution.random_seed" not in dec.dims
     assert dec.dims[0] == "MurrayWangDM.mu"
     assert "MurrayWangDM.mu" in dec.dims
@@ -124,8 +124,8 @@ def test_no_reduce_leaves_observations_unchanged():
     assert dec.dims == ("MurrayWangDM.mu", "execution.random_seed", "node")
     np.testing.assert_array_equal(dec.values, dec_before.values)
     # Both axes retained; full grid shape intact.
-    assert [ExplorationResult._axis_name(a) for a in res.axes] == [
+    assert [a.name for a in res.axes] == [
         "MurrayWangDM.mu",
         "execution.random_seed",
     ]
-    assert res._grid_shape == (len(MU_VALS), len(SEED_VALS))
+    assert res.shape == (len(MU_VALS), len(SEED_VALS))
