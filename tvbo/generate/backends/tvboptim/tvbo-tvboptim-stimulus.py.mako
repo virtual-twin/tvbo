@@ -35,9 +35,7 @@ class ${event.name}Input(AbstractExternalInput):
         _n = network.graph.n_nodes
         _mask = ${event.mask}
         input_data = Bunch(mask=_mask, dt=dt)
-        # armed / trigger time / previous (direction-adjusted) condition / step
-        # counter — per node. cond_prev starts at +inf so (cond_prev < 0) is False
-        # on the first step: no false trigger regardless of crossing direction.
+        # Per node: armed, trigger time, previous condition and step counter. cond_prev starts at +inf, so the first step never triggers, whichever way the condition is crossed.
         input_state = Bunch(
             armed=jnp.zeros(_n),
             t_trigger=jnp.zeros(_n),
