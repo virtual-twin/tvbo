@@ -30,10 +30,11 @@ def test_a_release_joins_the_unreleased_entries_and_the_fragments_in_section_ord
     _write(fragments, "b-topic.fixed.md", "- **Second fix.**\n")
     _write(fragments, "a-topic.fixed.md", "- **First fix.**\n")
     _write(fragments, "a-topic.added.md", "- **New.**\n")
+    _write(fragments, "z-topic.highlights.md", "- **First to read.**\n")
     _write(fragments, "README.md", "# not a fragment\n")
     changelog.release("0.9.3", "2026-12-10", path, fragments)
     assert path.read_text(encoding="utf-8") == (
-        "## 0.9.3 – 2026-12-10\n\n### Added\n- **New.**\n\n### Fixed\n- **Already under Unreleased.**\n- **First fix.**\n- **Second fix.**\n"
+        "## 0.9.3 – 2026-12-10\n\n### Highlights\n- **First to read.**\n\n### Added\n- **New.**\n\n### Fixed\n- **Already under Unreleased.**\n- **First fix.**\n- **Second fix.**\n"
         "\n## 0.9.2 – 2026-12-03\n\n### Added\n- **Released.**\n"
     )
     assert [p.name for p in fragments.iterdir()] == ["README.md"]
