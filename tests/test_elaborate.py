@@ -67,6 +67,7 @@ def test_elaborating_an_elaborated_record_changes_nothing():
 
 def test_the_elaborated_record_holds_the_arrays_of_the_one_it_came_from():
     experiment = SimulationExperiment.from_file(str(DELAYED))
+    experiment.network.matrix("weight")
     arrays = experiment.network._get_arrays()
     elaborated = experiment.elaborate()
     assert arrays and all(elaborated.network._get_arrays()[path] is array for path, array in arrays.items())

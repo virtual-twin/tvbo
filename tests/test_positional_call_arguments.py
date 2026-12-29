@@ -94,7 +94,6 @@ def test_the_merged_arguments_of_a_curated_loss_and_an_own_loss_are_refused():
     spec = """
 id: 1
 iri: tvbo:experiments/EI_Tuning_FIC_EIB_Optimization
-network: {iri: tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat}
 functions:
   loss_ei_fcd:
     equation: {rhs: "sqrt(mean((fc_pred - fc_target)**2)) + lam1 * mean((mean_rate - target_rate)**2) + lam2 * l_fcd"}
