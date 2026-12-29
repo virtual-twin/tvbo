@@ -5,7 +5,7 @@ subtitle: "Julia code generation for network-based dynamical systems"
 
 ## Overview
 
-The **NetworkDynamics.jl** backend generates Julia code for simulating dynamical systems on networks using the [NetworkDynamics.jl](https://juliadynamics.github.io/NetworkDynamics.jl/stable/) package [@Lindner2021]. From a single YAML experiment specification, `render_code("networkdynamics")` produces a self-contained Julia script that:
+The **NetworkDynamics.jl** backend generates Julia code for simulating dynamical systems on networks using the [NetworkDynamics.jl](https://juliadynamics.github.io/NetworkDynamics.jl/stable/) package [@Lindner2021]. From a single YAML experiment specification, `render("networkdynamics")` produces a self-contained Julia script that:
 
 - Defines a `VertexModel` from the local dynamics (node equations)
 - Defines an `EdgeModel` from the coupling function
@@ -37,7 +37,7 @@ from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/diffusion.yaml")
 
 # Generate NetworkDynamics.jl code
-julia_code = exp.render_code("networkdynamics")
+julia_code = exp.render("networkdynamics")
 print(julia_code)
 ```
 

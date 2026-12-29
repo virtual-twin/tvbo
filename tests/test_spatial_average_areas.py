@@ -71,4 +71,4 @@ def test_a_spatial_average_holds_each_area_s_mean(network):
 def test_jax_refuses_a_spatial_mean_nothing_supplies():
     """The curated pipeline reads ``spatial_mean`` beside ``X`` with no value for it, and jax names it instead of binding it to the samples."""
     with pytest.raises(ValueError, match=r"jax: the pipeline step 'spatial_average'.*'spatial_mean'"):
-        SimulationExperiment(**_spec()).render_code("jax")
+        SimulationExperiment(**_spec()).render("jax")

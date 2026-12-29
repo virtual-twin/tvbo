@@ -1,6 +1,6 @@
 """Julia starts through tvbo from an install it cannot write to, as an apptainer image is, without writing into it or reaching the network.
 
-juliapkg locks its project before every start and Julia writes compiled caches into its first depot, so in a read-only image tvbo starts juliacall from juliapkg's record of what it resolved when the image was built and puts the user's own cache depot in front of the image's (`tvbo.adapters.julia._read_only_environment`). The install here is a project holding such a record and a depot, both made read-only.
+juliapkg locks its project before every start and Julia writes compiled caches into its first depot, so in a read-only image tvbo starts juliacall from juliapkg's record of what it resolved when the image was built and puts the user's own cache depot in front of the image's (`tvbo.run.runtimes.juliacall._read_only_environment`). The install here is a project holding such a record and a depot, both made read-only.
 """
 
 import importlib.util
@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests.test_container_gpu import ENGINES, _experiment, _kit
-from tvbo.adapters import julia
+from tvbo.run.runtimes import juliacall as julia
 
 deps = pytest.importorskip("juliapkg.deps")
 STATE = deps.STATE
@@ -26,9 +26,9 @@ JULIACALL = tuple(f"PYTHON_JULIACALL_{name}" for name in julia._STARTUP.values()
 
 START = """
 import os, subprocess, sys
-from tvbo.adapters.julia import get_julia
+from tvbo.run.runtimes.juliacall import get_julia
 Main = get_julia()[1]
-child = "from tvbo.adapters.julia import _read_only_environment; print(_read_only_environment())"
+child = "from tvbo.run.runtimes.juliacall import _read_only_environment; print(_read_only_environment())"
 print(Main.seval('1 + 1'), Main.seval('first(DEPOT_PATH)'), Main.seval('ENV["JULIA_DEPOT_PATH"]'), sep='\\n')
 print(subprocess.run([sys.executable, '-c', child], capture_output=True, text=True, check=True).stdout, end='')
 """
@@ -54,7 +54,7 @@ class Main:
         raise RuntimeError("ArgumentError: Package Foo not found in current path.")
 '''
 
-TVBO_DECLARES = (Path(julia.__file__).parents[1] / "juliapkg.json").read_text()
+TVBO_DECLARES = (Path(julia.__file__).parents[2] / "juliapkg.json").read_text()
 """What tvbo's own ``juliapkg.json`` declares."""
 
 

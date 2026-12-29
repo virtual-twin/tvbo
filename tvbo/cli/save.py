@@ -7,8 +7,8 @@ from typing import Annotated
 
 import typer
 
-from . import _common
-from . import export as _export_cmd
+from tvbo.cli import _common
+from tvbo.cli import export as _export_cmd
 
 
 def save(

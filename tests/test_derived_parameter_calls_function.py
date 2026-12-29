@@ -81,7 +81,7 @@ def test_a_derived_parameter_follows_the_one_its_function_reads(tmp_path):
 
 
 def test_a_function_without_arguments_is_among_those_a_derived_parameter_calls(tmp_path):
-    from tvbo.templates.base.utils import called_functions
+    from tvbo.specify.equations.inlining import called_functions
 
     path = tmp_path / "Dose.yaml"
     constant = '      functions:\n        one:\n          equation: {rhs: "1.0"}\n'

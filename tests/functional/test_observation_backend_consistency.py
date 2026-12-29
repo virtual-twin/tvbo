@@ -5,7 +5,7 @@ These guard two defects:
 1. **Observation sample-count divergence.** ``Bold_TVB`` is a declarative YAML observation model. The same YAML MUST resolve to the same sampling on every
    Python-based backend (jax / tvboptim / tvb): a BOLD monitor with ``TR=720ms`` over a ``duration`` produces ``floor(duration / TR)`` samples regardless of the integration ``step_size``. The bug: the jax monitor template applied the
    *literal* pre-baked ``subsample`` stepsize (720/stock_dt = 180) to the raw
-   ``dt=0.1`` grid instead of ``TR/dt``, yielding ``n_steps / 180`` BOLD samples (e.g. 112 for a 2000ms run) while tvboptim/tvb correctly yielded 2. tvboptim resolves the period as ``TR/dt`` and is the reference (see ``tvbo/templates/tvboptim/observations.py``).
+   ``dt=0.1`` grid instead of ``TR/dt``, yielding ``n_steps / 180`` BOLD samples (e.g. 112 for a 2000ms run) while tvboptim/tvb correctly yielded 2. tvboptim resolves the period as ``TR/dt`` and is the reference (see ``tvbo/generate/backends/tvboptim/observations.py``).
 
 2. **TVB rejects a standard weights network.** ``exp.run("tvb")`` on a connectivity-only ``Network`` (weights / tract_lengths / labels / centres — e.g. ``atlas="Lobar8", rec="avgMatrix", desc="SCFC"``) raised ``ValueError("Atlas ... is not available in the dataset")`` because the TVB adapter tried to resolve a parcellation-volume ``.nii`` it never needs for a ``tvb.Connectivity``.
 

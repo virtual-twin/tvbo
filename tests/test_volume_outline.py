@@ -11,14 +11,14 @@ import xarray as xr
 from matplotlib.colors import to_rgba
 from matplotlib.patches import PathPatch
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 
 def _write_distances(root, seed, target):
     """Write the value of each region into the container the panel reads."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     results = study_path("results", root=root)
     results.mkdir(parents=True, exist_ok=True)
@@ -54,7 +54,7 @@ def _axes(study, **volume):
         layers=[layer],
         volume=P.Volume(atlas="atlas-two_dseg.yaml", view="coronal", vmin=1.0, vmax=2.0, **volume),
     )
-    return bsplot.render(P.Figure(name="v", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
+    return render(P.Figure(name="v", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
 
 
 def _outline(ax):

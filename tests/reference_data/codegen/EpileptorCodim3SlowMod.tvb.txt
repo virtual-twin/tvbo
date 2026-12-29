@@ -198,26 +198,88 @@ class EpileptorCodim3SlowMod(Model):
 
     def update_derived_parameters(self):
 
-        mu1_Ain = self.mu1_Ain
-        mu2_Ain = self.mu2_Ain
-        nu_Ain = self.nu_Ain
-        mu1_Bin = self.mu1_Bin
-        mu2_Bin = self.mu2_Bin
-        nu_Bin = self.nu_Bin
-        mu1_Aend = self.mu1_Aend
-        mu2_Aend = self.mu2_Aend
-        nu_Aend = self.nu_Aend
-        mu1_Bend = self.mu1_Bend
-        mu2_Bend = self.mu2_Bend
-        nu_Bend = self.nu_Bend
-        b = self.b
-        R = self.R
-        c = self.c
-        cA = self.cA
-        cB = self.cB
-        dstar = self.dstar
-        Ks = self.Ks
-        modification = self.modification
+        mu1_Ain = (
+            self.mu1_Ain.reshape(self.spatial_param_reshape)
+            if self.mu1_Ain.size > 1
+            else self.mu1_Ain
+        )
+        mu2_Ain = (
+            self.mu2_Ain.reshape(self.spatial_param_reshape)
+            if self.mu2_Ain.size > 1
+            else self.mu2_Ain
+        )
+        nu_Ain = (
+            self.nu_Ain.reshape(self.spatial_param_reshape)
+            if self.nu_Ain.size > 1
+            else self.nu_Ain
+        )
+        mu1_Bin = (
+            self.mu1_Bin.reshape(self.spatial_param_reshape)
+            if self.mu1_Bin.size > 1
+            else self.mu1_Bin
+        )
+        mu2_Bin = (
+            self.mu2_Bin.reshape(self.spatial_param_reshape)
+            if self.mu2_Bin.size > 1
+            else self.mu2_Bin
+        )
+        nu_Bin = (
+            self.nu_Bin.reshape(self.spatial_param_reshape)
+            if self.nu_Bin.size > 1
+            else self.nu_Bin
+        )
+        mu1_Aend = (
+            self.mu1_Aend.reshape(self.spatial_param_reshape)
+            if self.mu1_Aend.size > 1
+            else self.mu1_Aend
+        )
+        mu2_Aend = (
+            self.mu2_Aend.reshape(self.spatial_param_reshape)
+            if self.mu2_Aend.size > 1
+            else self.mu2_Aend
+        )
+        nu_Aend = (
+            self.nu_Aend.reshape(self.spatial_param_reshape)
+            if self.nu_Aend.size > 1
+            else self.nu_Aend
+        )
+        mu1_Bend = (
+            self.mu1_Bend.reshape(self.spatial_param_reshape)
+            if self.mu1_Bend.size > 1
+            else self.mu1_Bend
+        )
+        mu2_Bend = (
+            self.mu2_Bend.reshape(self.spatial_param_reshape)
+            if self.mu2_Bend.size > 1
+            else self.mu2_Bend
+        )
+        nu_Bend = (
+            self.nu_Bend.reshape(self.spatial_param_reshape)
+            if self.nu_Bend.size > 1
+            else self.nu_Bend
+        )
+        b = self.b.reshape(self.spatial_param_reshape) if self.b.size > 1 else self.b
+        R = self.R.reshape(self.spatial_param_reshape) if self.R.size > 1 else self.R
+        c = self.c.reshape(self.spatial_param_reshape) if self.c.size > 1 else self.c
+        cA = (
+            self.cA.reshape(self.spatial_param_reshape) if self.cA.size > 1 else self.cA
+        )
+        cB = (
+            self.cB.reshape(self.spatial_param_reshape) if self.cB.size > 1 else self.cB
+        )
+        dstar = (
+            self.dstar.reshape(self.spatial_param_reshape)
+            if self.dstar.size > 1
+            else self.dstar
+        )
+        Ks = (
+            self.Ks.reshape(self.spatial_param_reshape) if self.Ks.size > 1 else self.Ks
+        )
+        modification = (
+            self.modification.reshape(self.spatial_param_reshape)
+            if self.modification.size > 1
+            else self.modification
+        )
 
         self.G0 = G0 = mu2_Ain / np.sqrt(mu1_Ain**2 + mu2_Ain**2 + nu_Ain**2)
         self.G1 = G1 = -mu1_Ain / np.sqrt(mu1_Ain**2 + mu2_Ain**2 + nu_Ain**2)

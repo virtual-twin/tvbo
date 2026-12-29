@@ -4,43 +4,24 @@ Endpoints:
   GET /api/v1/dynamics              — list available models (filterable) GET /api/v1/dynamics/{id}/sidecar — LinkML-valid YAML or JSON
 """
 
-import json
+from fastapi import APIRouter, Query
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import Response
-
-from tvbo.data.registry import database_dir
-from tvbo.utils import to_dict, to_yaml
+from tvbo.api.records import curated, found, written
+from tvbo.explore.database import database_dir
 
 router = APIRouter(prefix="/api/v1/dynamics", tags=["dynamics"])
 
 MODEL_DIR = database_dir("Dynamics")
 
 
-def _index_models() -> dict:
-    """Build {name: (Dynamics, yaml_path)} index from tvbo/database/models/."""
-    from tvbo.classes.dynamics import Dynamics
-
-    models = {}
-    if not MODEL_DIR.exists():
-        return models
-    for yaml_path in sorted(MODEL_DIR.rglob("*.yaml")):
-        try:
-            d = Dynamics.from_file(str(yaml_path))
-            models[d.name] = (d, yaml_path)
-        except Exception:
-            continue
-    return models
+def _name(model, path) -> str:
+    return model.name
 
 
-_MODELS: dict | None = None
+def _models() -> dict:
+    from tvbo.specify.datamodel import Dynamics
 
-
-def _get_models() -> dict:
-    global _MODELS
-    if _MODELS is None:
-        _MODELS = _index_models()
-    return _MODELS
+    return curated(MODEL_DIR, Dynamics.from_file, _name)
 
 
 @router.get("")
@@ -50,7 +31,7 @@ def list_dynamics(
 ):
     """List available dynamics models."""
     result = []
-    for model_name, (d, _path) in _get_models().items():
+    for model_name, d in _models().items():
         st = getattr(d, "system_type", None)
         if system_type and st and system_type.lower() not in str(st).lower():
             continue
@@ -79,14 +60,4 @@ def list_dynamics(
 @router.get("/{model_id}/sidecar")
 def get_sidecar(model_id: str, format: str = Query("yaml")):
     """Download the full model record (YAML or JSON)."""
-    entry = _get_models().get(model_id)
-    if not entry:
-        raise HTTPException(404, f"Dynamics model '{model_id}' not found")
-    d, _path = entry
-
-    if format == "json":
-        content = json.dumps(to_dict(d), indent=2)
-        return Response(content, media_type="application/json")
-    else:
-        content = to_yaml(d)
-        return Response(content, media_type="application/yaml")
+    return written(found(_models(), model_id, "Dynamics model"), format)

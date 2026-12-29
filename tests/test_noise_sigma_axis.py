@@ -7,7 +7,7 @@ Resolution is a pure string parser (`noise_axis_param`, mirroring `network_axis_
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import noise_axis_param
+from tvbo.generate.backends.tvboptim.keypaths import noise_axis_param
 
 
 # --- resolver (pure string parse) -------------------------------------------
@@ -113,8 +113,8 @@ def _render(tmp_path, axis, noise=_NOISE):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 def _squeeze(code):
@@ -181,7 +181,7 @@ def test_a_heterogeneous_per_state_amplitude_is_rejected(tmp_path):
 
     tvboptim's `AdditiveNoise` takes one sigma for every state it drives, so an experiment declaring different sigmas per state variable is refused before any axis binds that sigma: driving every state at one amplitude would lose the declared ratio between them, and a sweep would then answer a different question than the one written down, with nothing in the result saying so.
     """
-    with pytest.raises(ValueError, match="different amplitudes"):
+    with pytest.raises(NotImplementedError, match="does not support NoisePerState"):
         _render(tmp_path, "        explored_values: [0.01, 0.02]\n", noise=_HETERO_SV)
 
 
@@ -208,7 +208,7 @@ def test_the_amplitude_coexists_with_a_model_parameter_of_the_same_name(tmp_path
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     grid = exp.run("tvboptim", mode="exploration").explorations.sigma_sweep.as_grid()
 
     assert "noise.sigma" in grid.dims and "Kuramoto.sigma" in grid.dims
@@ -229,7 +229,7 @@ def test_sweep_yields_monotonically_noisier_trajectories(tmp_path):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration")
 
     expl = r.explorations.sigma_sweep
@@ -252,40 +252,6 @@ def test_sweep_yields_monotonically_noisier_trajectories(tmp_path):
     assert dev[0] < dev[1] < dev[2], f"spread not monotone in sigma: {dev}"
 
 
-# --- grid keypath (the one definition of WHERE an axis binds) ----------------
-@pytest.mark.parametrize(
-    "ax,expected",
-    [
-        ({"name": "sigma", "is_noise": True}, "noise.sigma"),
-        ({"name": "K"}, "dynamics.K"),
-        ({"name": "a", "is_coupling": True, "coupling_key": "linear"}, "coupling.linear.a"),
-        ({"name": "conduction_speed", "is_network": True, "graph_leaf": "speed"}, "graph.speed"),
-    ],
-)
-def test_axis_keypath_routes_each_scope_to_its_sub_object(ax, expected):
-    """One resolver answers WHERE an axis binds, for every scope.
-
-    The grid binding, the warm-started/adiabatic sweep and the branch-analysis restart all need this string, and a scope missing from any one of them is silent: routing `noise.sigma` to `dynamics.sigma` sweeps a same-named model parameter (Generic2dOscillator and Zerlaut both have one) or nothing at all, and the run still completes with a plausible surface.
-    """
-    from tvbo.templates.tvboptim.utils import axis_keypath
-
-    assert axis_keypath(ax) == expected
-
-
-def test_the_sweep_partials_do_not_respell_the_keypath():
-    """The warm-start and branch-restart partials must READ the resolver, not re-derive it.
-
-    They have no rendering test of their own, so a second spelling here would drift unnoticed — which is how both partials came to route every non-coupling axis to `dynamics.<name>`.
-    """
-    from pathlib import Path
-
-    import tvbo.templates.tvboptim as _pkg
-
-    src = (Path(_pkg.__file__).parent / "tvbo-tvboptim-sweep.py.mako").read_text()
-    assert src.count("axis_keypath(axis)") == 2, "a sweep partial stopped using the shared resolver"
-    assert '"dynamics.%s"' not in src, "a sweep partial spells a grid keypath itself"
-
-
 # --- reserved-scope gate ------------------------------------------------------
 def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(tmp_path):
     """An unrecognised dotted scope must fail at codegen, not fall through to the dynamics.
@@ -299,9 +265,9 @@ def test_a_misspelled_scope_is_rejected_rather_than_swept_as_a_model_parameter(t
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     with pytest.raises(ValueError, match="unknown scope 'nosie'"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
@@ -314,5 +280,5 @@ def test_the_dynamics_and_coupling_scopes_still_resolve(tmp_path):
         p = tmp_path / "spec.yaml"
         p.write_text(spec)
         exp = SimulationExperiment.from_file(str(p))
-        exp.configure()
-        assert exp.render_code("tvboptim"), parameter
+        exp = exp.elaborate()
+        assert exp.render("tvboptim"), parameter

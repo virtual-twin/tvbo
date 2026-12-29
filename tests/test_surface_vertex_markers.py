@@ -15,7 +15,7 @@ import pytest
 import xarray as xr
 from bsplot.graph.network import create_sphere_mesh
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures.surfaces import surface_panel
 
 _SQUARE = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]])
 
@@ -49,7 +49,7 @@ def _draw(tmp_path: Path, values: dict, vertices=_SQUARE, faces=((0, 1, 2), (1, 
         "base_dir": str(tmp_path),
     }
     fig, ax = plt.subplots(figsize=(3, 3), dpi=100)
-    bsplot.surface_panel(fig, ax, ctx)
+    surface_panel(fig, ax, ctx)
     return fig, ax
 
 

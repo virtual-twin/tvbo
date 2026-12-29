@@ -65,7 +65,7 @@ def _spec(dist_seed=None, exec_seed=None):
 
 def test_distribution_seed_overrides_execution_random_seed(unwrapped):
     """A distribution's own seed wins over execution.random_seed, and each trial folds it in."""
-    code = SimulationExperiment(**_spec(dist_seed=7, exec_seed=99)).render_code("tvboptim")
+    code = SimulationExperiment(**_spec(dist_seed=7, exec_seed=99)).render("tvboptim")
     assert "jax.random.key(7)" in code  # distribution.seed, not 99
     assert "jax.random.fold_in(jax.random.key(7)" in code  # per-trial key = fold_in(key(seed), i)
     assert unwrapped("jax.vmap(_sample_ics)(jnp.arange(_n_trials))") in unwrapped(code)
@@ -74,13 +74,13 @@ def test_distribution_seed_overrides_execution_random_seed(unwrapped):
 
 def test_ic_sampler_inherits_execution_random_seed_when_distribution_unseeded():
     """No distribution.seed => the ensemble inherits the experiment-global execution.random_seed."""
-    code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=99)).render_code("tvboptim")
+    code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=99)).render("tvboptim")
     assert "99 if seed is None else seed" in code
 
 
 def test_ic_sampler_defaults_to_zero_when_no_seed_anywhere():
     """No distribution.seed and no execution block => the single global default, 0 (not 42)."""
-    code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=None)).render_code("tvboptim")
+    code = SimulationExperiment(**_spec(dist_seed=None, exec_seed=None)).render("tvboptim")
     assert "0 if seed is None else seed" in code
     assert "42" not in code
 
@@ -97,5 +97,5 @@ def test_each_distributed_variable_uses_its_own_seed():
         "distribution": {"name": "Uniform", "seed": 5, "domain": {"lo": 0.0, "hi": 1.0}},
     }
     spec["dynamics"]["output"] = ["x", "y"]
-    code = SimulationExperiment(**spec).render_code("tvboptim")
+    code = SimulationExperiment(**spec).render("tvboptim")
     assert "jax.random.key(3)" in code and "jax.random.key(5)" in code

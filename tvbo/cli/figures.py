@@ -1,6 +1,6 @@
 """``tvbo figure`` — render declarative figures from a Figure or Study YAML.
 
-A :class:`~tvbo.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.adapters.bsplot` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
+A :class:`~tvbo.specify.datamodel.Figure` is TVBO's backend-independent spec of a publication figure: a mosaic of panels whose layers bind experiment result containers to visual channels (see ``schema/figure.yaml``). This verb resolves such a spec and drives :mod:`tvbo.report.figures.script` to emit a self-contained ``plot.py`` and run it, mirroring how ``tvbo run`` drives the simulation adapters.
 
 The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``SimulationStudy`` carrying a ``figures:`` list — the latter closes the replication loop (a study is its experiments plus the figures that read them).
 """
@@ -8,15 +8,36 @@ The spec may be a standalone ``Figure`` (top-level ``panels:``) or a ``Simulatio
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
-from tvbo.run import study as _study_run
-from tvbo.utils.template_home import use_writable_template_home
-
-from . import _common
+from tvbo.cli import _common
+from tvbo.common.template_home import use_writable_template_home
+from tvbo.report.figures.comparisons import compose_comparisons, published_originals, render_with_comparisons
+from tvbo.report.figures.origins import figure_origins, reference_image_for
+from tvbo.report.figures.render import figure_outputs
+from tvbo.specify.sources.study_layout import spec_dir
 
 app = typer.Typer(name="figure", no_args_is_help=True)
+
+
+FiguresDirOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "-f",
+        "--figures",
+        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
+    ),
+]
+
+
+def _spec_file(spec: str) -> Path:
+    """The file *spec* names, refused where there is none."""
+    path = Path(spec).expanduser()
+    if not path.is_file():
+        _common.die(f"No such spec file: {path}")
+    return path
 
 
 def _load_figures(spec_path: Path) -> tuple[list, object | None]:
@@ -24,7 +45,8 @@ def _load_figures(spec_path: Path) -> tuple[list, object | None]:
 
     A spec with a top-level ``panels:`` (and no study markers) is a standalone ``Figure``; otherwise it is loaded as a ``SimulationStudy`` and its ``figures`` slot is returned. The study is ``None`` for a standalone figure.
     """
-    from tvbo.utils import as_list, yaml_loader
+    from tvbo.specify.records import as_list
+    from tvbo.specify.sources import yaml_loader
 
     data = yaml_loader.load_as_dict(str(spec_path))
     if not isinstance(data, dict):
@@ -32,7 +54,7 @@ def _load_figures(spec_path: Path) -> tuple[list, object | None]:
 
     study_markers = ("experiments", "simulation_experiments", "figures", "studies")
     if "panels" in data and not any(k in data for k in study_markers):
-        from tvbo import datamodel as dm
+        from tvbo.specify import datamodel as dm
 
         figure = yaml_loader.load(str(spec_path), dm.Figure)
         return [figure], None
@@ -42,31 +64,6 @@ def _load_figures(spec_path: Path) -> tuple[list, object | None]:
     loader = tvbo.SimulationStudy
     study = loader.from_file(str(spec_path))
     return as_list(getattr(study, "figures", None)), study
-
-
-def figure_origins(spec_path: Path) -> dict[str, Path]:
-    """``{figure name: study root}`` for every figure the spec pulled in with ``!include``.
-
-    A figure record included from another study names its ``code_modules``, its captured ``source`` and the ``path`` it draws relative to *that* study, and including it somewhere else must not change what those mean. So an included figure renders against the study its fragment lives in, and one written inline renders against the spec, which is what each already says. A fragment that belongs to no study — a spec kept beside the manuscript that includes it — is left out, so it renders against the including spec exactly as if it had been written there.
-    """
-    from tvbo.utils import as_list, yaml_loader
-    from tvbo.utils.study_layout import study_root
-
-    try:
-        document = yaml_loader.load_as_dict(str(spec_path))
-    except Exception:  # noqa: BLE001 — the model loader below reports a malformed spec far better than this can
-        return {}
-    origins: dict[str, Path] = {}
-    for entry in as_list((document or {}).get("figures")):
-        origin = yaml_loader.include_origin(entry)
-        name = entry.get("name") if isinstance(entry, dict) else None
-        if not origin or not name:
-            continue
-        try:
-            origins[str(name)] = study_root(origin)
-        except FileNotFoundError:
-            continue  # no study of its own, so the includer's root is the only one its paths can mean
-    return origins
 
 
 @app.command("render", help="Render declarative figures from a Figure or SimulationStudy YAML.")
@@ -98,14 +95,12 @@ def render(
 
     Each figure's ``<name>.<format>`` image lands in ``<out-dir>`` and its self-contained, editable ``plot_<name>.py`` in ``<out-dir>/scripts/``, so the directory the report reads holds images only. ``<base-dir>`` is the study root each layer's ``used`` IRI resolves against; the containers are read from its results directory.
     """
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
 
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
     use_writable_template_home()
-    base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
+    base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     # The record's figures directory, so this command and `tvbo run` write where the report reads.
     out_dir = out.expanduser().resolve() if out else study_path("figures", root=base)
 
@@ -148,14 +143,12 @@ def caption(
     """
     import json
 
-    from tvbo.adapters import bsplot
+    from tvbo.report.figures.captions import compose_caption
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
     figures, _ = _load_figures(spec_path)
-    base, origins = _study_run.spec_dir(spec), figure_origins(spec_path)
-    captions = {f.name: bsplot.compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
+    base, origins = spec_dir(spec), figure_origins(spec_path)
+    captions = {f.name: compose_caption(f, origins.get(f.name, base)) for f in _select(figures, name, spec_path)}
     typer.echo(json.dumps(captions, ensure_ascii=False, indent=1))
 
 
@@ -169,12 +162,7 @@ def compare(
         help="Reference image, or a directory of them. Optional: by default each figure's "
         "declared `reference_image:` is used, resolved against the study root.",
     ),
-    figures_dir: Path = typer.Option(
-        None,
-        "-f",
-        "--figures",
-        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
-    ),
+    figures_dir: FiguresDirOpt = None,
     out: Path = typer.Option(
         None,
         "-o",
@@ -188,13 +176,11 @@ def compare(
 
     Replication asks a figure to land on the original's layout — same aspect, same panel grid, panels the same relative size in the same places. This decomposes both images into panel boxes and reports the offsets, so "not well aligned" becomes a number per panel rather than an impression. Writes one overlay PNG per figure plus a markdown summary; the summary is what a report reads.
     """
-    from tvbo.utils import figure_compare as fc
-    from tvbo.utils.study_layout import study_path
+    from tvbo.report.checks import figures as fc
+    from tvbo.specify.sources.study_layout import study_path
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
-    base = base_dir.expanduser().resolve() if base_dir else _study_run.spec_dir(spec)
+    spec_path = _spec_file(spec)
+    base = base_dir.expanduser().resolve() if base_dir else spec_dir(spec)
     fig_dir = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
     # The audit lands in the study's local notes, which nothing tracks or publishes.
     out_dir = out.expanduser().resolve() if out else study_path("notes", root=base) / "figure-compare"
@@ -207,7 +193,7 @@ def compare(
 
     sections, summary_rows = [], []
     for figure in figures:
-        fname, ours, _ = _study_run.figure_outputs(figure, fig_dir)
+        fname, ours, _ = figure_outputs(figure, fig_dir)
         theirs = ref if (ref and ref.is_file()) else reference_image_for(figure, ref or base)
         if not ours.exists():
             _common.info(f"skip {fname}: not rendered ({ours})")
@@ -236,7 +222,7 @@ def compare(
         _common.info("nothing compared.")
         return
 
-    from tvbo.utils.report import md_table
+    from tvbo.report.document.tables import md_table
 
     out_dir.mkdir(parents=True, exist_ok=True)
     summary = md_table(
@@ -261,12 +247,7 @@ def ab(
     figure: str = typer.Option(
         None, "--figure", "-n", help="Compose only the figure(s) with this name (comma-separated). Default: every figure."
     ),
-    figures_dir: Path = typer.Option(
-        None,
-        "-f",
-        "--figures",
-        help="Directory holding the rendered figures (default: the study's figures directory from the layout record).",
-    ),
+    figures_dir: FiguresDirOpt = None,
     out: Path = typer.Option(
         None,
         "-o",
@@ -276,22 +257,20 @@ def ab(
 ) -> None:
     """Stage one A/B composite per figure whose ``reference_image:`` names the published figure it reproduces.
 
-    Each composite is :func:`tvbo.utils.report.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
+    Each composite is :func:`tvbo.report.document.figures.report_figure`'s, the one the internal report embeds, written as ``<figure>_ab.png`` into the layout's ``figures_restricted`` directory. That directory sits inside the original-study material, so the rule that keeps the publisher's figures out of the repository covers every composite made from them; it is the ground the internal build stands on too. The composites are drawn on matplotlib's own defaults, so the style sheets a figure render loads into the process never change them. The credit over the original is the figure's ``provenance.how_to_acknowledge`` (with its ``license``), else the study's own authors and year.
 
     An animated figure is composed from the still it declares. A figure without a reference image is listed as having no published counterpart, and naming one with ``--figure``, or naming a figure the study does not have, is refused. A declared reference image that is not on disk, a figure that has not been rendered, and a render that cannot be composed (a vector format, a movie without a still) are each reported on their own line and fail the command after the summary.
     """
     import tvbo
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.study_layout import study_path
 
-    spec_path = Path(spec).expanduser()
-    if not spec_path.is_file():
-        _common.die(f"No such spec file: {spec_path}")
+    spec_path = _spec_file(spec)
     study = tvbo.SimulationStudy.from_file(str(spec_path))
-    base = _study_run.spec_dir(spec)
+    base = spec_dir(spec)
     figures = _select(list(study.figures or []), figure, spec_path)
     origins = figure_origins(spec_path)
     rendered = figures_dir.expanduser().resolve() if figures_dir else study_path("figures", root=base)
-    originals = _published_originals(figures, base, origins)
+    originals = published_originals(figures, base, origins)
     own = [fig for fig in figures if fig.name not in originals]
     if figure and own:
         _common.die(
@@ -311,106 +290,3 @@ def ab(
     _common.info(f"{len(staged)} composite(s) staged, {len(own)} without a published counterpart, {len(failed)} failed.")
     if failed:
         raise typer.Exit(code=1)
-
-
-def _published_originals(figures, base: Path, origins: dict[str, Path] | None = None) -> dict[str, Path]:
-    """``{figure name: published original}`` for every one of *figures* that names one, on disk or not."""
-    named = {fig.name: reference_image_for(fig, (origins or {}).get(fig.name, base)) for fig in figures}
-    return {name: image for name, image in named.items() if image is not None}
-
-
-def compose_comparisons(
-    study, figures, originals: dict[str, Path], base: Path, rendered: Path, stage: Path | None = None
-) -> tuple[list[Path], list[str]]:
-    """Set every one of *figures* that has an entry in *originals* beside it, and return the composites and a line per failure.
-
-    The one composition behind ``tvbo figure ab``, ``tvbo figure render`` and a study run, so a composite always shows the figure on disk: each is removed before it is composed anew, and one whose figure is missing stays removed. One whose published original is not on this machine is kept, since nothing here can compose it again. A *stage* of ``None`` is the restricted figure directory of the study at *base*.
-    """
-    import os
-    from unittest import mock
-
-    import matplotlib
-
-    from tvbo.utils.report import composite_path, report_figure
-    from tvbo.utils.study_layout import study_path
-
-    stage = stage or study_path("figures_restricted", root=base)
-    staged, failed, pairs = [], [], []
-    for fig in figures:
-        if fig.name not in originals:
-            continue
-        try:
-            image = _study_run.figure_outputs(fig, rendered)[1]
-            pairs.append((fig, originals[fig.name], _study_run.figure_still(fig, image) or image))
-        except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
-            failed.append(f"{fig.name}: {type(error).__name__}: {error}")
-    with mock.patch.dict(os.environ, {"QUARTO_DOCUMENT_FILE": "report_internal.qmd"}), matplotlib.rc_context():
-        matplotlib.rcdefaults()  # after the lookups above, which load bsplot's style sheet into the process
-        for fig, theirs, ours in pairs:
-            if not theirs.is_file():
-                failed.append(f"{fig.name}: reference_image {theirs} does not exist")
-                continue
-            composite_path(ours, stage).unlink(missing_ok=True)
-            if not ours.is_file():
-                failed.append(f"{fig.name}: not rendered ({ours}); run `tvbo figure render` first")
-                continue
-            try:
-                staged.append(report_figure(ours, theirs, stage=stage, credit=_credit(fig, study)))
-            except Exception as error:  # noqa: BLE001 — one figure's fault is its line in the summary
-                failed.append(f"{fig.name}: {ours.name} cannot be composed ({type(error).__name__}: {error})")
-    return staged, failed
-
-
-def render_with_comparisons(study, figures, base: Path, out_dir: Path, origins: dict[str, Path] | None = None) -> None:
-    """Render *figures* and compose their comparisons anew, also when some fail to draw, so none shows an earlier figure than the one on disk.
-
-    Only a study's own figures directory has comparisons, so a standalone figure (*study* ``None``) and a render into another *out_dir* leave them alone, and so does a figure whose published original is not on this machine.
-    """
-    try:
-        _study_run.render_figures(figures, base, out_dir, origins)
-    finally:
-        if study is not None:
-            _refresh_comparisons(study, figures, base, out_dir, origins)
-
-
-def _refresh_comparisons(study, figures, base: Path, out_dir: Path, origins: dict[str, Path] | None) -> None:
-    """Compose the comparisons of the *figures* just drawn into *out_dir* and report each one written or failed."""
-    from tvbo.utils.study_layout import study_path
-
-    if out_dir != study_path("figures", root=base):
-        return
-    here = {name: image for name, image in _published_originals(figures, base, origins).items() if image.is_file()}
-    staged, failed = compose_comparisons(study, figures, here, base, out_dir)
-    for path in staged:
-        _common.info(f"wrote {path}")
-    for line in failed:
-        typer.echo(f"no comparison of {line}", err=True)
-
-
-def _credit(figure, study) -> str:
-    """The attribution printed over a published original: the figure's own ``provenance.how_to_acknowledge`` and ``license`` where it states them, else the reproduced study's first author (``et al.`` for several) and year, else its citation key."""
-    provenance = getattr(figure, "provenance", None)
-    stated = [str(text).strip() for text in getattr(provenance, "how_to_acknowledge", None) or []]
-    if stated:
-        license = getattr(provenance, "license", None)
-        return "; ".join(stated) + (f", {license}" if license else "")
-    authors = [str(a) for a in study.authors or []]
-    who = authors[0] + (" et al." if len(authors) > 1 else "") if authors else study.key or study.citekey or "the authors"
-    return f"{who} {study.year} (c)" if authors and study.year else f"{who} (c)"
-
-
-def reference_image_for(figure, root: Path) -> Path | None:
-    """The published image *figure* reproduces, resolved against *root*.
-
-    Prefers the figure's declared `reference_image:`; otherwise falls back to a file named after the figure. Returns None when neither exists.
-    """
-    declared = getattr(figure, "reference_image", None)
-    if declared:
-        candidate = Path(declared)
-        return candidate if candidate.is_absolute() else root / candidate
-    name = getattr(figure, "name", None) or "figure"
-    for suffix in (".png", ".jpg", ".jpeg", ".tif", ".tiff"):
-        candidate = root / f"{name}{suffix}"
-        if candidate.exists():
-            return candidate
-    return None

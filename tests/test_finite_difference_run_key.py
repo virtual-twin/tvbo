@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 _SPEC = """
 id: 1
@@ -101,7 +101,7 @@ def run(tmp_path_factory):
 
 
 def test_the_run_key_form_draws_no_keys(tmp_path):
-    code = _experiment(tmp_path).render_code("tvboptim")
+    code = _experiment(tmp_path).render("tvboptim")
     assert "_keys_fdgrp0 = state.noise.key[None]" in code
     assert "_keys_fdgrp1 = jax.random.split(jax.random.key(0), 8)" in code
 
@@ -127,4 +127,4 @@ def test_the_difference_on_the_runs_key_meets_the_automatic_gradient(run, where)
 )
 def test_the_run_key_form_is_refused_where_it_cannot_be_honoured(tmp_path, noise, extra, refused):
     with pytest.raises(ValueError, match=refused):
-        _experiment(tmp_path, noise, extra).render_code("tvboptim")
+        _experiment(tmp_path, noise, extra).render("tvboptim")

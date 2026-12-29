@@ -11,39 +11,26 @@ import pytest
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.run.backends import (
-    BACKENDS,
-    axis_kind_of,
-    list_backends,
-    resolve_backend,
-)
+from tvbo.run.study.errors import StudyRunError
+from tvbo.specify.datamodel import Backend
+from tvbo.specify.elaboration.exploration import axis_kind_of
 
 runner = CliRunner()
 EXP = "experiment:JR_MEG_FrequencyGradient_Optimization"
 
 
-# Backend table (ontology-derived)
-
-
-def test_backends_match_ontology_keys():
-    keys = {b.name for b in list_backends()}
-    assert keys == {"jax", "tvb", "pyrates", "tvboptim", "networkdynamics", "bifurcationkit", "python", "brian2", "neuroml"}
+# Backend records
 
 
 def test_tvboptim_vectorizes_parameters_and_seeds():
-    tvboptim = resolve_backend("tvboptim")
+    tvboptim = Backend.of("tvboptim")
     assert tvboptim.can_vectorize("parameters")
     assert tvboptim.can_vectorize("noise_seed")
     assert tvboptim.can_vectorize("initial_conditions")
 
 
-def test_only_a_backend_that_sweeps_in_process_vectorizes_an_axis():
-    """The planner leaves a vectorized axis to the run, so a backend whose run refuses a sweep keeps none."""
-    assert {spec.name for spec in list_backends() if spec.vectorize_axes} == {"tvboptim", "pyrates", "bifurcationkit"}
-
-
-def test_alias_resolution():
-    assert resolve_backend("nd").name == "networkdynamics"
+def test_tvb_does_not_vectorize_anything():
+    assert Backend.of("tvb").vectorizes == []
 
 
 @pytest.mark.parametrize(
@@ -68,8 +55,7 @@ def test_workflow_backends_lists_all():
     import json
 
     data = json.loads(r.stdout)
-    names = {row["name"] for row in data}
-    assert names == set(BACKENDS)
+    assert [row["key"] for row in data] == [backend.key for backend in Backend.every()]
 
 
 def test_workflow_plan_tvboptim_vectorizes_both_axes():
@@ -104,7 +90,7 @@ def test_a_backend_that_sweeps_nothing_in_process_fans_out_both_axes(tmp_path: P
 def test_a_kit_of_a_fit_is_refused_where_no_run_fits(tmp_path: Path, engine):
     r = runner.invoke(app, ["workflow", engine, EXP, "--backend", "jax", "-o", str(tmp_path / "kit")])
     assert r.exit_code != 0
-    assert "fits no parameter" in str(r.exception) + r.output
+    assert "runs no optimizations" in str(r.exception) + r.output
     assert not any((tmp_path / "kit" / written).exists() for written in ("run.sbatch", "Snakefile", "main.nf"))
 
 
@@ -206,12 +192,12 @@ def test_used_dataref_dependency_ignores_curated_entities():
 
     A curated / dataset iri that merely contains digits must not register a phantom dependency on a non-existent experiment: the old heuristic stripped non-digits, so ``tvbo:dataset/HCP1200`` became a dep on experiment '1200' (and an atlas iri on experiment '1'), deadlocking the DAG on a rule that is never emitted. A real ``…/exp-7`` still registers its edge.
     """
-    from tvbo.classes.experiment import SimulationExperiment
-    from tvbo.run import workflow as _workflow
+    from tvbo.run.workflow.planner import plan as planner_plan
+    from tvbo.specify.datamodel import SimulationExperiment
 
     def deps(iri):
         exp = SimulationExperiment.from_string(_USED_DEP_RECIPE.format(iri=iri))
-        return _workflow.plan(study_key="s", experiment=exp, backend="tvboptim").depends_on
+        return planner_plan(study_key="s", experiment=exp, backend="tvboptim").depends_on
 
     assert deps("tvbo:dataset/HCP1200") == []  # curated dataset → no phantom '1200'
     assert deps("rec-avgMatrix_atlas-HCPMMP1") == []  # curated atlas → no phantom '1'
@@ -255,7 +241,7 @@ def test_study_rules_do_not_share_one_experiments_resources():
 
     Both directions have shipped broken: with no per-rule block every rule inherited whichever experiment the freeze loop ended on, and with an empty block treated as "unset" a heavyweight experiment's 128G/24h leaked onto every trivial sibling.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     heavy = {"cpus_per_task": 2, "mem": "128G", "time": "24:00:00", "env": [{"name": "OMP_NUM_THREADS", "value": "1"}]}
 
@@ -275,7 +261,9 @@ def test_study_rules_do_not_share_one_experiments_resources():
             "depends_on": [],
         }
 
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False)
+    smk = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep("40", heavy), ep("1", {})], block={}, bundled_code=False
+    )
 
     grid = smk[smk.index("rule exp_40:") : smk.index("rule exp_1:")]
     sheet = smk[smk.index("rule exp_1:") :]
@@ -308,17 +296,18 @@ def test_runtime_minutes_accepts_every_sbatch_walltime_spelling(walltime, minute
 
     The day-prefixed spellings are the ones that matter: when ``3-00:00:00`` parsed to None the resource was omitted entirely and every job silently inherited the partition's default limit instead of the 3 days the study asked for.
     """
-    from tvbo.run.workflow import runtime_minutes
+    from tvbo.run.workflow.resources import runtime_minutes
 
     assert runtime_minutes(walltime) == minutes
 
 
 def test_declared_walltime_reaches_the_snakemake_rule():
     """End-to-end: a day-prefixed `time:` lands in the rule as `runtime=`."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -346,7 +335,7 @@ def test_retries_escalation_emits_attempt_scaled_resources():
 
     A GPU rule (gres) must NOT raise host mem on retry; it adds an attempt-scaled `nvmap_max` RESOURCE (params callables never receive `attempt`, only resources do) and exports it as TVBO_NVMAP_MAX so the re-run shrinks the on-device vmap batch. A CPU rule scales host mem/time up instead. retries=0 emits none of it (opt-in).
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     def ep(key, block, retries):
         return {
@@ -367,8 +356,9 @@ def test_retries_escalation_emits_attempt_scaled_resources():
 
     gpu = {"cpus_per_task": 2, "mem": "128G", "time": "04:00:00", "gres": "gpu:1", "partition": "gpu"}
     cpu = {"cpus_per_task": 4, "mem": "16G", "time": "06:00:00"}
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[ep("41", gpu, 2), ep("50", cpu, 2), ep("1", {}, 0)],
@@ -401,10 +391,11 @@ def test_fanout_snakefile_is_executable_python():
 
     Paths are built with f-strings (to interpolate OUT_DIR), and an f-string eats single braces — so a wildcard written as `{subject}` is evaluated as a Python name and the Snakefile dies at parse time with `NameError: name 'subject' is not defined`, before Snakemake sees a single rule. Text assertions sail straight past that, so execute the module instead. `expand`/`f-string` must yield the literal `{subject}` a wildcard needs.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -437,9 +428,9 @@ def test_fanout_snakefile_is_executable_python():
 def _snakemake_cmd(tmp_path, monkeypatch, *, sbatch: bool, ship_profile: bool, cores=None, profile=None):
     """Capture the snakemake argv `_execute_engine_artefact` would run for a kit.
 
-    *sbatch* toggles whether a scheduler is discoverable; *ship_profile* whether the kit carries a SLURM `profile/`. Mocking `_resolve_launcher` controls both, since `has_scheduler` consults it and it checks the venv sibling as well as `$PATH`. Returns the launched command (minus argv[0]).
+    *sbatch* toggles whether a scheduler is discoverable; *ship_profile* whether the kit carries a SLURM `profile/`. Mocking `resolve_launcher` controls both, since `has_scheduler` consults it and it checks the venv sibling as well as `$PATH`. Returns the launched command (minus argv[0]).
     """
-    from tvbo.cli import workflow as wf
+    from tvbo.run.workflow.kit.launch import _execute_engine_artefact
 
     kit = tmp_path / "kit"
     (kit / "profile").mkdir(parents=True) if ship_profile else kit.mkdir()
@@ -448,8 +439,7 @@ def _snakemake_cmd(tmp_path, monkeypatch, *, sbatch: bool, ship_profile: bool, c
     (kit / "Snakefile").write_text("rule all:\n    input: []\n", encoding="utf-8")
 
     monkeypatch.setattr(
-        wf,
-        "_resolve_launcher",
+        "tvbo.run.workflow.kit.launch.resolve_launcher",
         lambda n: f"/fake/{n}" if n == "snakemake" else (f"/fake/{n}" if (n == "sbatch" and sbatch) else None),
     )
 
@@ -459,8 +449,8 @@ def _snakemake_cmd(tmp_path, monkeypatch, *, sbatch: bool, ship_profile: bool, c
         captured["cmd"] = cmd
         return subprocess.CompletedProcess(cmd, 0, stdout="")
 
-    monkeypatch.setattr(wf.subprocess, "run", _fake_run)
-    wf._execute_engine_artefact("snakemake", kit / "Snakefile", profile=profile, cores=cores)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
+    _execute_engine_artefact("snakemake", kit / "Snakefile", profile=profile, cores=cores)
     return captured["cmd"]
 
 
@@ -515,7 +505,7 @@ def test_submit_dry_run_reports_without_queueing(tmp_path: Path, monkeypatch, en
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
     # Pretend the launcher is installed; keep the basename so argv[0] stays recognisable.
     monkeypatch.setattr("shutil.which", lambda n: f"/usr/bin/{n}")
 
@@ -535,22 +525,22 @@ def test_scalar_set_override_lands_as_one_bind(tmp_path: Path):
 
     A `--set` override arrives as a string into a multivalued slot. Strings are iterable, so a naive `list()` expands `/data/cephfs-1` into 14 single-character binds and the emitted flag reads `--bind /,d,a,t,a,…` — which apptainer accepts as nonsense mounts rather than failing loudly.
     """
-    from tvbo.utils import as_list
+    from tvbo.specify.records import as_list
 
     assert as_list("/data/cephfs-1") == ["/data/cephfs-1"]
     assert as_list(["/a", "/b"]) == ["/a", "/b"]
     assert as_list(None) == []
 
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {}, plan=_container_plan(binds=["/data/cephfs-1"]))
+    write_profile(tmp_path, {}, plan=_container_plan(binds=["/data/cephfs-1"]))
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
 
 
 def _container_plan(image="docker://ghcr.io/virtual-twin/tvbo:dev", binds=("/data/cephfs-1",), args=None):
     """Minimal stand-in for the container fields the profile writer reads."""
-    from tvbo.run.workflow import WorkflowPlan
+    from tvbo.run.workflow.planner import WorkflowPlan
 
     return SimpleNamespace(
         container=image,
@@ -564,7 +554,7 @@ def _container_plan(image="docker://ghcr.io/virtual-twin/tvbo:dev", binds=("/dat
 
 def _layer_plan(container="/w/tvbo-dev.sif", reqs=({"package": "igl"},), binds=("/data/cephfs-1",), venv=None):
     """A plan-like stand-in exposing exactly what the layer templates read."""
-    from tvbo.run.workflow import WorkflowPlan
+    from tvbo.run.workflow.planner import WorkflowPlan
 
     p = SimpleNamespace(
         study_key="S",
@@ -587,7 +577,7 @@ def _layer_plan(container="/w/tvbo-dev.sif", reqs=({"package": "igl"},), binds=(
         out_dir="out/S/fig6",
         reference_root="out/S/fig6",
         run_spec="experiment:fig6",
-        backend=SimpleNamespace(name="tvboptim"),
+        backend=Backend.of("tvboptim"),
         engine_block={
             "partition": "medium",
             "mem": "16G",
@@ -619,7 +609,7 @@ def test_env_layer_provisions_requirements_container_or_not():
 
 def test_concrete_container_reference_passes_through_unchanged():
     """A pinned image — local .sif path or a tagged/digested registry ref — is the author's exact choice and must survive resolution verbatim."""
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     for ref in (
         "~/work/tvbo-dev.sif",
@@ -637,7 +627,7 @@ def test_concrete_container_reference_passes_through_unchanged():
 
 def test_a_registry_reference_without_a_transport_is_pulled_as_a_docker_image(monkeypatch, tmp_path):
     """`ghcr.io/org/tvbo:0.7.0` is how Docker spells an image, but Singularity reads a name with no transport as a local file path, so the kit gets `docker://` in front; a local image file with no recognised suffix still passes through."""
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     monkeypatch.setenv("TVBO_CONTAINER_TAG", "9.9.9")
     assert resolve_container_ref("ghcr.io/the-virtual-brain/tvbo:0.7.0") == "docker://ghcr.io/the-virtual-brain/tvbo:0.7.0"
@@ -651,15 +641,15 @@ def test_a_registry_reference_without_a_transport_is_pulled_as_a_docker_image(mo
 
 def test_unpinned_reference_resolves_to_version_matched_image(monkeypatch):
     """A reference that leaves the version open — the symbolic `tvbo`, or tvbo's own repository with no tag — pulls the image matching the running CLI, so the kit runs the tvbo it was emitted with instead of failing to resolve."""
-    from tvbo.run import workflow as _workflow
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     monkeypatch.delenv("TVBO_CONTAINER", raising=False)
     monkeypatch.delenv("TVBO_CONTAINER_IMAGE", raising=False)
     monkeypatch.setenv("TVBO_CONTAINER_TAG", "9.9.9")
     want = "docker://ghcr.io/virtual-twin/tvbo:9.9.9"
-    assert _workflow.resolve_container_ref("tvbo") == want
-    assert _workflow.resolve_container_ref("default") == want
-    assert _workflow.resolve_container_ref("docker://ghcr.io/virtual-twin/tvbo") == want
+    assert resolve_container_ref("tvbo") == want
+    assert resolve_container_ref("default") == want
+    assert resolve_container_ref("docker://ghcr.io/virtual-twin/tvbo") == want
 
 
 @pytest.mark.parametrize(
@@ -673,7 +663,7 @@ def test_unpinned_reference_resolves_to_version_matched_image(monkeypatch):
 )
 def test_a_third_party_reference_without_a_tag_keeps_the_registry_default(monkeypatch, ref, want):
     """The tvbo version is a tag only tvbo's own image carries, so any other untagged reference, a repository that merely ends in `tvbo` included, is pulled at the registry's default tag rather than at a tag that does not exist."""
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     monkeypatch.delenv("TVBO_CONTAINER_IMAGE", raising=False)
     monkeypatch.setenv("TVBO_CONTAINER_TAG", "9.9.9")
@@ -682,7 +672,7 @@ def test_a_third_party_reference_without_a_tag_keeps_the_registry_default(monkey
 
 def test_a_configured_tvbo_repository_is_tvbos_own_image(monkeypatch):
     """`TVBO_CONTAINER_IMAGE` names where tvbo's image lives, so an untagged reference to it gets the version tag, and the canonical repository keeps getting it too."""
-    from tvbo.run.workflow import resolve_container_ref
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     monkeypatch.setenv("TVBO_CONTAINER_IMAGE", "mirror.local/tvbo")
     monkeypatch.setenv("TVBO_CONTAINER_TAG", "9.9.9")
@@ -693,23 +683,23 @@ def test_a_configured_tvbo_repository_is_tvbos_own_image(monkeypatch):
 
 def test_no_container_means_none_even_with_requirements():
     """Requirements do NOT force a container: an undeclared container stays None (the deps are provisioned into a native venv by setup.sh), and no container + no requirements is a bare run. The `container` field alone chooses the substrate."""
-    from tvbo.run import workflow as _workflow
+    from tvbo.run.workflow.containers import resolve_container_ref
 
-    assert _workflow.resolve_container_ref(None) is None
-    assert _workflow.resolve_container_ref("") is None
+    assert resolve_container_ref(None) is None
+    assert resolve_container_ref("") is None
 
 
 def test_full_container_env_override_wins_verbatim(monkeypatch):
     """TVBO_CONTAINER supplies a complete reference — a site mirror, a pinned digest — that overrides both the default repository and tag."""
-    from tvbo.run import workflow as _workflow
+    from tvbo.run.workflow.containers import resolve_container_ref
 
     monkeypatch.setenv("TVBO_CONTAINER", "docker://mirror.local/tvbo:pinned")
-    assert _workflow.resolve_container_ref("tvbo") == "docker://mirror.local/tvbo:pinned"
+    assert resolve_container_ref("tvbo") == "docker://mirror.local/tvbo:pinned"
 
 
 def test_a_reader_of_an_experiment_plugs_into_its_rule_rather_than_its_paths():
     """A figure that reads an experiment names that experiment's rule output, never a restated path, so moving where the rule writes cannot desync the reader. A sweep fanned over some of its axes is its gather rule's output, the one container a reader opens, and one fanned over every axis the ``expand()`` of its cells; a per-subject fan-out is the ``expand()`` of the rule's output pattern over the subjects; a group run is the rule's output."""
-    from tvbo.run.workflow import rule_output_expr
+    from tvbo.run.workflow.outputs import rule_output_expr
 
     fanned = {
         "key": "41",
@@ -740,9 +730,9 @@ def test_a_reader_of_an_experiment_plugs_into_its_rule_rather_than_its_paths():
 
 def test_setup_sh_layers_requirements_onto_the_image_via_system_site_venv():
     """setup.sh must build the venv WITH --system-site-packages (so pip installs only the delta and reuses the image's packages) and install with the IMAGE's own pip (so a native wheel like igl is ABI-correct) — not rebuild the SIF."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sh = _render_template("setup.sh.mako", plan=_layer_plan())
+    sh = render_kit_template("setup.sh.mako", plan=_layer_plan())
     assert "python -m venv --system-site-packages" in sh
     assert "/w/tvbo-dev.sif" in sh and "--bind /data/cephfs-1" in sh
     # install runs through the container's interpreter, into the venv
@@ -752,9 +742,9 @@ def test_setup_sh_layers_requirements_onto_the_image_via_system_site_venv():
 
 def test_setup_sh_provisions_a_native_venv_when_no_container():
     """With requirements but NO container, setup.sh builds a NATIVE --system-site-packages venv (no `singularity exec` prefix) — so `tvbo workflow submit` provisions the study's deps on the host with no manual `pip install`."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sh = _render_template("setup.sh.mako", plan=_layer_plan(container=None, binds=()))
+    sh = render_kit_template("setup.sh.mako", plan=_layer_plan(container=None, binds=()))
     assert "python -m venv --system-site-packages" in sh
     assert "-r requirements.txt" in sh and 'VENV=".tvbo-extras-venv"' in sh
     assert "singularity exec" not in sh  # native: no container to exec into
@@ -763,7 +753,7 @@ def test_setup_sh_provisions_a_native_venv_when_no_container():
 
 def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
     """A native run (no container) still prepends the requirements venv to PYTHONPATH — the Snakemake prepend is a plain shell export, substrate-agnostic — so a host observation's `import igl` resolves without any manual install."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -781,17 +771,17 @@ def test_snakemake_rule_prepends_the_native_venv_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert "export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):" in smk
     assert "container:" not in smk  # native: no container directive
 
 
 def test_run_sbatch_exposes_the_layer_via_pythonpath_and_guards_on_setup():
     """Each task must see the layered deps (PYTHONPATH into the venv site-packages) and fail loudly if setup.sh was never run, rather than crashing mid-import on the node."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    sb = _render_template(
-        "slurm/run.sbatch.mako", plan=_layer_plan(), block=_layer_plan().engine_block, spec_relpath=None, bundled_code=False
+    sb = render_kit_template(
+        "run.sbatch.mako", plan=_layer_plan(), block=_layer_plan().engine_block, spec_relpath=None, bundled_code=False
     )
     assert 'if [ ! -d "${TVBO_EXTRAS}" ]' in sb  # guard: setup.sh must run first
     assert 'TVBO_EXTRAS=$(echo "$(pwd)/.tvbo-extras-venv"/lib/python*/site-packages)' in sb
@@ -804,7 +794,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
 
     Double braces survive Snakemake's `.format()` (single braces are wildcards).
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -822,7 +812,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert ('"export PYTHONPATH=$(echo .tvbo-extras-venv/lib/python*/site-packages):${{PYTHONPATH:-}} && "') in smk
     # the layer precedes the run and the rule execs in the image
     assert smk.index("PYTHONPATH=$(echo .tvbo-extras") < smk.index("tvbo run spec/fig6")
@@ -831,7 +821,7 @@ def test_snakemake_rule_prepends_the_container_layer_to_pythonpath():
 
 def test_a_venv_rule_opts_out_of_the_study_global_container():
     """Mixed study — most experiments containerized, one declaring a venv. The venv rule must emit `container: None` to opt out of the study-wide `container:`, else apptainer deployment wraps its venv activation in the image and the image's interpreter shadows the venv."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     img = {
         "key": "30",
@@ -850,7 +840,9 @@ def test_a_venv_rule_opts_out_of_the_study_global_container():
         "depends_on": [],
     }
     venv = {**img, "key": "34", "rule_name": "exp_34", "spec_relpath": "spec/34/experiment.yaml", "container": None}
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[img, venv], block={}, bundled_code=False)
+    smk = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", exp_plans=[img, venv], block={}, bundled_code=False
+    )
     assert 'container: "docker://img:dev"' in smk  # study-wide global (keyed on the first experiment)
     assert "    container:\n        None" in smk  # the venv rule opts out
     assert smk.count("    container:\n") == 1  # the containerized rule inherits the global, no directive of its own
@@ -861,7 +853,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
 
     The dataset subject axis keeps `--subject`.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "fig6",
@@ -880,7 +872,7 @@ def test_snakemake_fans_a_model_param_axis_via_pin_not_set():
             {"name": "conduction_speed", "parameter": "network.conduction_speed", "values": [3, 6]},
         ],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert "--pin=Kuramoto.omega_mean_hz={wildcards.omega_mean_hz}" in smk
     assert "--pin=network.conduction_speed={wildcards.conduction_speed}" in smk
     assert "--set=" not in smk
@@ -965,30 +957,33 @@ def test_slurm_rejects_explicit_per_cell_workflow_fanout(tmp_path: Path):
 
 def test_submit_provisions_the_container_layer_before_submitting(tmp_path, monkeypatch):
     """`tvbo workflow submit <archive>` must run setup.sh itself, so the whole cluster step is one command (no manual `bash setup.sh`). A layer failure aborts the submit."""
-    from tvbo.cli import workflow as wf
+    from tvbo.run.workflow.kit.launch import provision_env_layer
 
     kit = tmp_path / "kit"
     kit.mkdir()
     (kit / "setup.sh").write_text("#!/bin/bash\necho layered\n")
     calls = []
-    monkeypatch.setattr(wf.subprocess, "run", lambda *a, **k: calls.append((a, k)) or type("R", (), {"returncode": 0})())
-    wf._provision_env_layer(kit, dry_run=False)
+    monkeypatch.setattr(
+        "tvbo.run.workflow.kit.launch.subprocess.run",
+        lambda *a, **k: calls.append((a, k)) or type("R", (), {"returncode": 0})(),
+    )
+    provision_env_layer(kit, dry_run=False)
     assert calls and calls[0][0][0] == ["bash", "setup.sh"] and calls[0][1]["cwd"] == str(kit)
 
 
 def test_submit_without_a_layer_provisions_nothing(tmp_path, monkeypatch):
     """No setup.sh (kit declares no layer) → submit runs nothing extra."""
-    from tvbo.cli import workflow as wf
+    from tvbo.run.workflow.kit.launch import provision_env_layer
 
     ran = []
-    monkeypatch.setattr(wf.subprocess, "run", lambda *a, **k: ran.append(a))
-    wf._provision_env_layer(tmp_path, dry_run=False)  # empty dir, no setup.sh
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", lambda *a, **k: ran.append(a))
+    provision_env_layer(tmp_path, dry_run=False)  # empty dir, no setup.sh
     assert not ran
 
 
 def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
     """The layer is strictly opt-in: an experiment that declares no layer emits a bare rule."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "e",
@@ -1004,16 +999,16 @@ def test_snakemake_rule_without_layer_has_no_pythonpath_injection():
         "axes": [],
         "depends_on": [],
     }
-    smk = _render_template("snakemake/study.smk.mako", exp_plans=[ep], block={}, bundled_code=False)
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", exp_plans=[ep], block={}, bundled_code=False)
     assert ".tvbo-extras-venv" not in smk
 
 
 def test_no_container_layer_means_no_pythonpath_injection():
     """Without a container the run line stays bare — the layer is strictly opt-in."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     plan = _layer_plan(container=None)
-    sb = _render_template("slurm/run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
+    sb = render_kit_template("run.sbatch.mako", plan=plan, block=plan.engine_block, spec_relpath=None, bundled_code=False)
     assert "TVBO_EXTRAS" not in sb and "--env PYTHONPATH" not in sb
     assert "singularity exec" not in sb
 
@@ -1023,9 +1018,9 @@ def test_profile_carries_container_binds(tmp_path: Path):
 
     A container sees only ``$HOME`` and ``$PWD`` by default, so a home directory that symlinks into another filesystem dangles inside it — and a library that touches such a path at import time fails before the task starts. The binds reach the run as ``apptainer-args``.
     """
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {"partition": "medium"}, plan=_container_plan())
+    write_profile(tmp_path, {"partition": "medium"}, plan=_container_plan())
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
     assert "slurm_partition: medium" in cfg
@@ -1051,7 +1046,7 @@ def test_mem_mb_uses_binary_units_and_every_sbatch_suffix(mem, mib):
 
     Two failure modes this pins: a decimal conversion under-reserves against a binary ``--mem`` and OOM-kills a task sized to its own limit, and an unrecognised suffix returning None drops the resource entirely so the job silently inherits the partition default.
     """
-    from tvbo.run.workflow import mem_mb
+    from tvbo.run.workflow.resources import mem_mb
 
     assert mem_mb(mem) == mib
 
@@ -1061,7 +1056,7 @@ def test_bind_paths_survive_spaces_and_commas():
 
     A comma cannot be escaped inside one ``--bind``, and the Slurm emitters splice these flags straight into a command line — so comma-joining or leaving a space unquoted turns one bind into two bogus arguments.
     """
-    from tvbo.run.workflow import WorkflowPlan
+    from tvbo.run.workflow.planner import WorkflowPlan
 
     flags = WorkflowPlan.container_exec_flags.fget(
         SimpleNamespace(container_binds=["/data/cephfs-1", "/my scratch"], container_args=None, gpu=False)
@@ -1078,11 +1073,11 @@ def test_profile_quotes_container_args_containing_a_quote():
 
     import yaml
 
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     with tempfile.TemporaryDirectory() as td:
         plan = _container_plan(binds=["/data"], args='--env FOO="bar"')
-        _write_snakemake_profile(Path(td), {"partition": "medium"}, plan=plan)
+        write_profile(Path(td), {"partition": "medium"}, plan=plan)
         cfg = yaml.safe_load((Path(td) / "profile" / "config.yaml").read_text())
     assert cfg["apptainer-args"] == '--bind /data --env FOO="bar"'
 
@@ -1093,10 +1088,10 @@ def test_profile_omits_default_resources_when_nothing_to_put_in_it():
 
     import yaml
 
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     with tempfile.TemporaryDirectory() as td:
-        _write_snakemake_profile(Path(td), {}, plan=_container_plan(image=None))
+        write_profile(Path(td), {}, plan=_container_plan(image=None))
         cfg = yaml.safe_load((Path(td) / "profile" / "config.yaml").read_text())
     assert "default-resources" not in cfg
 
@@ -1106,7 +1101,7 @@ def test_per_experiment_partition_reaches_its_own_rule():
 
     The profile carries one study-wide default; an experiment that overrides it (a long sweep needing a longer-walltime partition) must carry its own, or it is submitted to a sibling's partition and killed at that partition's cap.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     def ep(key, block):
         return {
@@ -1124,8 +1119,9 @@ def test_per_experiment_partition_reaches_its_own_rule():
             "depends_on": [],
         }
 
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[ep("1", {"partition": "short"}), ep("30", {"partition": "medium", "time": "24:00:00"})],
@@ -1140,10 +1136,11 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
 
     The kit is emitted by one interpreter and executed by another, so a declared `venv:`/`modules:` must be activated inside the rule or the job dies on `tvbo: command not found` seconds after it starts. The Slurm emitter has always done this; the Snakemake emitter silently ignored both.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -1172,10 +1169,11 @@ def test_snakemake_rule_activates_declared_venv_and_modules():
 
 def test_venv_path_with_a_space_is_shell_quoted():
     """An unquoted path splits into two shell words and `source` reads the wrong file."""
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
-    smk = _render_template(
-        "snakemake/study.smk.mako",
+    smk = render_kit_template(
+        "study.smk.mako",
+        study_spec="spec/study.yaml",
         block={},
         bundled_code=False,
         exp_plans=[
@@ -1205,7 +1203,7 @@ def test_experiment_override_does_not_clear_inherited_list():
     """
     from types import SimpleNamespace as NS
 
-    from tvbo.run.workflow import merge_workflow_spec
+    from tvbo.run.workflow.config import merge_workflow_spec
 
     study = NS(workflow=NS(container="img", container_binds=["/data/cephfs-1"], container_args=None, requirements=[]))
     exp = NS(workflow=NS(container=None, container_binds=[], container_args=None, requirements=[], slurm=NS(time="48:00:00")))
@@ -1239,10 +1237,10 @@ def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
 
     It pins the exact image and needs no pull, which is why the schema carries no staging-directory slot: where a registry reference gets materialised is a run-time concern (``--apptainer-prefix``), not part of the study.
     """
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
     plan = _container_plan(image="/data/containers/tvbo-dev.sif")
-    _write_snakemake_profile(tmp_path, {}, plan=plan)
+    write_profile(tmp_path, {}, plan=plan)
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert "software-deployment-method:\n  - apptainer" in cfg
     assert 'apptainer-args: "--bind /data/cephfs-1"' in cfg
@@ -1251,9 +1249,9 @@ def test_profile_accepts_prebuilt_image_path(tmp_path: Path):
 
 def test_profile_omits_apptainer_keys_when_no_container(tmp_path: Path):
     """No `container:` directive means no Apptainer section to configure."""
-    from tvbo.cli.workflow import _write_snakemake_profile
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    _write_snakemake_profile(tmp_path, {}, plan=_container_plan(image=None))
+    write_profile(tmp_path, {}, plan=_container_plan(image=None))
     cfg = (tmp_path / "profile" / "config.yaml").read_text()
     assert "apptainer" not in cfg
 
@@ -1261,17 +1259,17 @@ def test_profile_omits_apptainer_keys_when_no_container(tmp_path: Path):
 def test_study_readme_covers_every_experiment():
     """A whole-study README must describe the whole study, not its last experiment.
 
-    ``_emit_snakemake_study`` freezes each experiment in a loop; deriving the README from the loop variable made an 18-experiment kit announce itself as its final experiment with ``workflow cells: 1``.
+    A kit freezes each experiment in a loop, and a README written from the loop variable would announce an 18-experiment kit as its final experiment with ``workflow cells: 1``.
     """
     from types import SimpleNamespace as NS
 
-    from tvbo.cli.workflow import _write_readme
+    from tvbo.run.workflow.kit.written import write_readme
 
     def plan(key, jobs, vec_cells):
         return NS(
             study_key="Koller2024",
             experiment_key=key,
-            backend=NS(name="tvboptim", label="tvboptim"),
+            backend=Backend.of("tvboptim"),
             container=None,
             n_workflow_cells=jobs,
             n_vectorize_cells=vec_cells,
@@ -1290,7 +1288,7 @@ def test_study_readme_covers_every_experiment():
 
     with tempfile.TemporaryDirectory() as td:
         out = Path(td)
-        _write_readme(
+        write_readme(
             out, engine="snakemake", plans=plans, script_relpath=None, spec_layout="spec/<experiment>/experiment.yaml"
         )
         readme = (out / "README.md").read_text()
@@ -1347,10 +1345,10 @@ def test_env_set_merges_by_name_not_replace():
 
     Guards the GPU footgun: a YAML env: [{name,value}] list and a --set mapping must merge by name, else overriding one XLA flag silently drops the others (e.g. losing XLA_PYTHON_CLIENT_PREALLOCATE=false grabs all VRAM on GPU).
     """
-    from tvbo.run.workflow import _canonicalize_engine_maps, _normalize_env
-    from tvbo.utils import deep_merge
+    from tvbo.run.workflow.config import _normalize_env, canonicalize_engine_maps
+    from tvbo.specify.records import deep_merge
 
-    yaml_side = _canonicalize_engine_maps(
+    yaml_side = canonicalize_engine_maps(
         {
             "slurm": {
                 "env": [
@@ -1478,7 +1476,7 @@ def test_workflow_run_emits_and_executes_engine(tmp_path: Path, monkeypatch, eng
         calls.append({"cmd": cmd, "cwd": cwd})
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
     monkeypatch.setattr("shutil.which", lambda n: f"/usr/bin/{n}")
 
     out = tmp_path / "kit"
@@ -1508,7 +1506,7 @@ def test_workflow_run_slurm_chains_gather_when_sharded(tmp_path: Path, monkeypat
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
     out = tmp_path / "kit"
     r = runner.invoke(
         app,
@@ -1534,7 +1532,7 @@ def test_workflow_submit_accepts_packaged_archive(tmp_path: Path, monkeypatch):
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_run)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_run)
     monkeypatch.setattr(shutil, "which", lambda _launcher: "/usr/bin/snakemake")
 
     # emit a kit, then package it into an archive that travels on its own
@@ -1567,10 +1565,12 @@ def test_slurm_pack_emits_only_tarball(tmp_path: Path):
 
 def test_pack_warns_on_machine_specific_bids_root(tmp_path: Path, monkeypatch):
     """A per-subject dataset fan-out kit bakes an absolute ``bids_root`` that will not resolve on another host — emitting/packing it must warn with the exact submit-time override, so a kit is never shipped silently wrong. (Capture ``_common.warn`` directly: caplog's root propagation is polluted by the shared tvbo logging setup.)."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _warn_machine_specific_bids_root,
+    )
 
     warned: list[str] = []
-    monkeypatch.setattr("tvbo.cli._common.warn", lambda m: warned.append(m))
+    monkeypatch.setattr("tvbo.run.workflow.kit.written.logger.warning", lambda m: warned.append(m))
 
     kit = tmp_path / "kit"
     (kit / "spec").mkdir(parents=True)
@@ -1578,7 +1578,7 @@ def test_pack_warns_on_machine_specific_bids_root(tmp_path: Path, monkeypatch):
         "dataset:\n  dataset_id: hcpya\n  bids_root: /Volumes/bronkodata/hcp/fc\n",
         encoding="utf-8",
     )
-    workflow_cli._warn_machine_specific_bids_root(kit)
+    _warn_machine_specific_bids_root(kit)
     joined = "\n".join(warned)
     assert warned, "expected a portability warning for the baked bids_root"
     assert "/Volumes/bronkodata/hcp/fc" in joined
@@ -1587,24 +1587,28 @@ def test_pack_warns_on_machine_specific_bids_root(tmp_path: Path, monkeypatch):
 
 def test_no_bids_root_warning_without_dataset(tmp_path: Path, monkeypatch):
     """A kit whose frozen spec has no ``dataset.bids_root`` (e.g. a group-average fit) emits no portability warning."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _warn_machine_specific_bids_root,
+    )
 
     warned: list[str] = []
-    monkeypatch.setattr("tvbo.cli._common.warn", lambda m: warned.append(m))
+    monkeypatch.setattr("tvbo.run.workflow.kit.written.logger.warning", lambda m: warned.append(m))
 
     kit = tmp_path / "kit"
     (kit / "spec").mkdir(parents=True)
     (kit / "spec" / "34.yaml").write_text("model: ReducedWongWangEIB\n", encoding="utf-8")
-    workflow_cli._warn_machine_specific_bids_root(kit)
+    _warn_machine_specific_bids_root(kit)
     assert not warned
 
 
 def test_pack_warns_when_figure_inputs_live_outside_the_kit(tmp_path: Path, monkeypatch):
     """A figure whose PROV `used` edges are the author's ANALYSIS containers puts absolute foreign paths in its rule's `input:`. The kit runs experiments, so nothing makes them, and the default target dies on another host with a path from this machine. Warn at emit time instead, naming the target that does work."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _warn_unsatisfiable_figure_inputs,
+    )
 
     warned: list[str] = []
-    monkeypatch.setattr("tvbo.cli._common.warn", lambda m: warned.append(m))
+    monkeypatch.setattr("tvbo.run.workflow.kit.written.logger.warning", lambda m: warned.append(m))
 
     kit = tmp_path / "kit"
     (kit / "rules").mkdir(parents=True)
@@ -1617,7 +1621,7 @@ def test_pack_warns_when_figure_inputs_live_outside_the_kit(tmp_path: Path, monk
         "        'figures/a.png'\n",
         encoding="utf-8",
     )
-    workflow_cli._warn_unsatisfiable_figure_inputs(kit)
+    _warn_unsatisfiable_figure_inputs(kit)
     joined = "\n".join(warned)
     assert warned, "expected a warning for the out-of-kit figure input"
     assert "result.h5" in joined
@@ -1626,10 +1630,12 @@ def test_pack_warns_when_figure_inputs_live_outside_the_kit(tmp_path: Path, monk
 
 def test_no_figure_warning_when_every_input_is_in_the_kit(tmp_path: Path, monkeypatch):
     """A self-contained figure kit warns about nothing."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _warn_unsatisfiable_figure_inputs,
+    )
 
     warned: list[str] = []
-    monkeypatch.setattr("tvbo.cli._common.warn", lambda m: warned.append(m))
+    monkeypatch.setattr("tvbo.run.workflow.kit.written.logger.warning", lambda m: warned.append(m))
 
     kit = tmp_path / "kit"
     (kit / "rules").mkdir(parents=True)
@@ -1637,7 +1643,7 @@ def test_no_figure_warning_when_every_input_is_in_the_kit(tmp_path: Path, monkey
         f"rule fig_a:\n    input:\n        '{kit.resolve()}/results/3/exp-3_result.h5'\n",
         encoding="utf-8",
     )
-    workflow_cli._warn_unsatisfiable_figure_inputs(kit)
+    _warn_unsatisfiable_figure_inputs(kit)
     assert not warned
 
 
@@ -1646,7 +1652,7 @@ def test_a_figure_whose_data_stayed_home_leaves_every_default_target(monkeypatch
 
     Warning about it was not enough: `snakemake` and `snakemake all_figures` are the two targets the kit's own README advertises, and both died on a path from another machine, which reads as a broken kit rather than as one figure whose data did not travel. The rule stays so the figure can be rendered where its container lives.
     """
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(
         fw,
@@ -1680,7 +1686,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
     """A BIDS-style figure id such as `fig-02_desc-x` must not leak its hyphens into the rule name, which Snakemake parses as a Python identifier and rejects before any rule runs."""
     import re
 
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [{"value": "results/3/x.h5", "raw": False}])
 
@@ -1696,7 +1702,7 @@ def test_a_hyphenated_figure_id_emits_a_valid_rule_name(monkeypatch):
 
 def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp_path: Path):
     """A figure whose declaration the kit freezes renders with `tvbo figure render` on that file and reruns when it is edited, and the kit freezes no plot.py for it; one without a frozen declaration keeps running its frozen plot.py."""
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     monkeypatch.setattr(fw, "_figure_inputs", lambda figure, base, keys, made: [])
 
@@ -1712,7 +1718,7 @@ def test_a_frozen_figure_renders_with_tvbo_from_its_declaration(monkeypatch, tmp
     assert "'figures/specs/declared.yaml'" in declared.split("output:")[0], "the declaration is an input"
     assert "python figures/scripts/plot_bare.py" in bare
 
-    monkeypatch.setattr(fw.bsplot, "render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
+    monkeypatch.setattr("tvbo.report.figures.script.render_code", lambda figure, base_dir, outfile: f"# {figure.name}\n")
     fw.write_figure_kit([_Fig("declared"), _Fig("bare")], out_dir=tmp_path, exp_plans=plans, records=records)
     assert (tmp_path / "figures" / "specs" / "declared.yaml").read_text().startswith("name: declared")
     assert (tmp_path / "figures" / "scripts" / "plot_bare.py").read_text() == "# bare\n"
@@ -1723,8 +1729,9 @@ def test_a_frozen_figure_keeps_the_look_of_its_study(tmp_path: Path):
     """A kit draws every figure in the look a render of the study gives it: one that states a theme of its own adds to the study's, and one that states none takes the study's whole."""
     import yaml
 
-    from tvbo.adapters import bsplot, figure_workflow
     from tvbo.cli.figures import _load_figures
+    from tvbo.report.figures.theme import theme_spec
+    from tvbo.run.workflow.kit import figures as figure_workflow
 
     maps = {"branches": ["#1e2345", "#ffffff", "#581013"], "sequential": "viridis"}
     own = {"iri": "tvbo:themes/bsplot", "colormaps": {"regime": ["#7b1f4b", "#ffffff"], "sequential": "magma"}}
@@ -1744,16 +1751,18 @@ def test_a_frozen_figure_keeps_the_look_of_its_study(tmp_path: Path):
     figure_workflow.freeze_figures([], tmp_path, tmp_path / "kit", [], records)
 
     declared, _ = _load_figures(study)
-    looks = {figure.name: bsplot.theme_spec(figure) for figure in declared}
+    looks = {figure.name: theme_spec(figure) for figure in declared}
     assert looks["own"]["colormaps"].items() >= {"branches": maps["branches"], "sequential": "magma"}.items()
     for name, look in looks.items():
         (frozen,), _ = _load_figures(tmp_path / "kit" / "figures" / "specs" / f"{name}.yaml")
-        assert bsplot.theme_spec(frozen) == look
+        assert theme_spec(frozen) == look
 
 
 def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Path):
     """Producer-sourced inputs — a surface mesh, a parcellation — are read at run time and were never staged or even listed, so a kit landed on the cluster looking complete and failed on the first rule that opened one. The manifest turns that into an rsync list."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _write_external_inputs_manifest,
+    )
 
     study = tmp_path / "study"
     (study / "input").mkdir(parents=True)
@@ -1775,7 +1784,7 @@ def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Pat
     (kit / "results").mkdir()
     (kit / "results" / "own.h5").write_text("x", encoding="utf-8")
 
-    assert workflow_cli._write_external_inputs_manifest(kit, study) == 1
+    assert _write_external_inputs_manifest(kit, study) == 1
     rows = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()
     assert rows[0].split("\t") == ["path", "as_written", "bytes", "referenced_by"]
     assert len(rows) == 2, "only the file that exists outside the kit is listed"
@@ -1788,7 +1797,9 @@ def test_the_kit_lists_the_input_files_it_names_but_does_not_carry(tmp_path: Pat
 
 def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
     """A result's sidecar records the run that wrote it, such as the command that built the kit and the workbook a conversion read, and no rule opens a path it names, so none is listed."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _write_external_inputs_manifest,
+    )
 
     study = tmp_path / "study"
     (study / "sourcedata").mkdir(parents=True)
@@ -1802,23 +1813,26 @@ def test_the_kit_lists_no_path_a_staged_result_records(tmp_path: Path):
         f"table: {{source: sourcedata/x.xlsx}}\nprovenance: {{command: tvbo workflow snakemake {recipe}}}\n", encoding="utf-8"
     )
 
-    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", study) == 0
+    assert _write_external_inputs_manifest(tmp_path / "kit", study) == 0
 
 
 def test_the_kit_reads_no_path_in_the_mosaic_of_a_figure(tmp_path: Path):
     """The rows of a figure's mosaic look like a path whose name no file system holds, which is no file to list."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import _write_external_inputs_manifest
 
     (tmp_path / "kit").mkdir()
     mosaic = "/".join(["a" * 90 + ".." + "b" * 90] * 20)
     (tmp_path / "kit" / "study.yaml").write_text(f"layout: {mosaic}\n", encoding="utf-8")
 
-    assert workflow_cli._write_external_inputs_manifest(tmp_path / "kit", tmp_path) == 0
+    assert _write_external_inputs_manifest(tmp_path / "kit", tmp_path) == 0
 
 
 def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study_names_is_not(tmp_path: Path):
     """A CSV or TSV is read by tvbo itself too, such as a network's delimited matrix or a cohort's members, so one an experiment's spec names outside the kit is listed. The foreign files the frozen study's analyses name are not: no rule opens a table the kit converted when it was built, nor the file of an analysis it leaves out."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.names import STUDY_SPEC
+    from tvbo.run.workflow.kit.written import (
+        _write_external_inputs_manifest,
+    )
 
     shared, study, kit = tmp_path / "shared", tmp_path / "study", tmp_path / "kit"
     weights, members = shared / "weights.csv", shared / "members.tsv"
@@ -1834,7 +1848,7 @@ def test_a_delimited_file_an_experiment_reads_is_listed_and_one_the_frozen_study
     (kit / "spec" / "1" / "experiment.yaml").write_text(
         f"network: {{data_file: {weights}}}\ndataset: {{cohorts: {{c: {{members_file: {members}}}}}}}\n", encoding="utf-8"
     )
-    (kit / workflow_cli.STUDY_SPEC).write_text(
+    (kit / STUDY_SPEC).write_text(
         """tvbo_class: tvbo:SimulationStudy
 key: Study
 title: Study
@@ -1849,14 +1863,16 @@ analyses:
         encoding="utf-8",
     )
 
-    assert workflow_cli._write_external_inputs_manifest(kit, study) == 2
+    assert _write_external_inputs_manifest(kit, study) == 2
     rows = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1:]
     assert sorted(Path(row.split("\t")[0]) for row in rows) == [members.resolve(), weights.resolve()]
 
 
 def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path):
     """A relative path a spec names counts as carried beside it only while it stays inside the kit; one that leads out is a file the kit does not hold, so it is listed."""
-    from tvbo.cli import workflow as workflow_cli
+    from tvbo.run.workflow.kit.written import (
+        _write_external_inputs_manifest,
+    )
 
     shared = tmp_path / "shared" / "surface-lh.vtk"
     shared.parent.mkdir()
@@ -1866,25 +1882,27 @@ def test_a_path_beside_a_spec_that_leads_out_of_the_kit_is_listed(tmp_path: Path
     (kit / "spec").mkdir(parents=True)
     (kit / "spec" / "experiment.yaml").write_text("surface: {value: '../../shared/surface-lh.vtk'}\n", encoding="utf-8")
 
-    assert workflow_cli._write_external_inputs_manifest(kit, study) == 1
+    assert _write_external_inputs_manifest(kit, study) == 1
     path, as_written, _, _ = (kit / "external_inputs.tsv").read_text(encoding="utf-8").splitlines()[1].split("\t")
     assert (Path(path), as_written) == (shared.resolve(), "../../shared/surface-lh.vtk")
 
 
 def test_figure_kit_binds_each_container_to_the_kit_path(monkeypatch):
     """The kit's frozen ``plot.py`` reads the result where the KIT stores it (``results/<key>/<stem>``, the path the render rule's ``input:`` uses), including when the study has never run where the kit is emitted, so no author-time container exists."""
-    from tvbo.adapters import figure_workflow as fw
+    from tvbo.run.workflow.kit import figures as fw
 
     figure = SimpleNamespace(panels=[SimpleNamespace(layers=[SimpleNamespace(used={"experiment": "3"})], annotations=[])])
     keys = {"3": {"key": "3", "axes": [], "out_dir": "results", "result_stem": "exp-3_result"}}
-    monkeypatch.setattr(fw.bsplot, "_used_ref", lambda used: "3")
+    from tvbo.report.figures.containers import layer_container, reading_containers
+
+    monkeypatch.setattr("tvbo.report.figures.containers.used_ref", lambda used: "3")
     monkeypatch.setattr(fw, "_exp_key_of", lambda iri, ks: "3" if iri in ks else None)
 
     paths = fw._kit_containers(figure, keys, "results", {})
     assert paths == {"3": "results/3/exp-3_result.h5"}
-    with fw.bsplot.reading_containers(paths):
-        assert fw.bsplot._layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"
-    assert fw.bsplot._layer_container("3", Path("/nonexistent/study")) == "", "the binding ends with the block"
+    with reading_containers(paths):
+        assert layer_container("3", Path("/nonexistent/study")) == "results/3/exp-3_result.h5"
+    assert layer_container("3", Path("/nonexistent/study")) == "", "the binding ends with the block"
 
 
 def test_workflow_run_rejects_unknown_engine():
@@ -1904,7 +1922,7 @@ def test_workflow_run_slurm_array_smoke(tmp_path: Path, monkeypatch):
             sbatch_calls.append({"cmd": cmd, "cwd": cwd})
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_sbatch)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_sbatch)
 
     out = tmp_path / "kit"
     from tvbo.cli import workflow as workflow_cli
@@ -1950,7 +1968,7 @@ def test_workflow_run_slurm_array_throttle(tmp_path: Path, monkeypatch):
             sbatch_calls.append({"cmd": cmd, "cwd": cwd})
         return subprocess.CompletedProcess(cmd, 0, stdout="12345\n")
 
-    monkeypatch.setattr("tvbo.cli.workflow.subprocess.run", _fake_sbatch)
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch.subprocess.run", _fake_sbatch)
 
     out = tmp_path / "kit"
     r = runner.invoke(
@@ -2045,7 +2063,9 @@ def test_pde_experiment_template_has_main_block():
     """PDE template requires field_dynamics experiments; verify __main__ in source."""
     from pathlib import Path
 
-    src = Path("tvbo/templates/pde/tvbo-pde-fem.py.mako").read_text()
+    from tvbo.common.templates import lookup
+
+    src = Path(lookup.get_template("tvbo-pde-fem.py.mako").filename).read_text()
     assert 'if __name__ == "__main__":' in src
 
 
@@ -2053,7 +2073,7 @@ def test_bundler_carries_a_callables_local_helper_but_not_stdlib_or_installed(tm
     """A recipe callable often imports a LOCAL helper of its own (e.g. Koller's wave_detection_methods, pulled in via a runtime sys.path insert). The kit must carry it — else `import <helper>` fails on the node and the kit is not self-contained. But stdlib and installed packages must NOT be swept in (they ship via requirements)."""
     import sys
 
-    from tvbo.cli.workflow import _local_module_deps
+    from tvbo.run.workflow.kit.code import _local_module_deps
 
     (tmp_path / "helper_b.py").write_text("VALUE = 1\n")
     (tmp_path / "helper_a.py").write_text("import os\nimport json\nimport helper_b\n")
@@ -2074,11 +2094,10 @@ def test_a_pipeline_callable_whose_import_fails_at_emit_time_still_travels_with_
     """A module an observation's pipeline names (`callable: {module: ...}`) is carried with its local helper even when importing it fails where the kit is emitted, as Koller2024's wave detection did, which left the kit's Exp 1 to die on `ModuleNotFoundError` on the node (G302)."""
     import sys
 
-    from tvbo.cli import _common
-    from tvbo.cli.workflow import _bundle_callable_modules
+    from tvbo.run.workflow.kit.code import bundle_callable_modules
 
     warned = []
-    monkeypatch.setattr(_common, "warn", warned.append)
+    monkeypatch.setattr("tvbo.run.workflow.kit.code.logger.warning", warned.append)
     code = tmp_path / "code"
     code.mkdir()
     (code / "wave_helper.py").write_text("SCALE = 2\n")
@@ -2088,7 +2107,7 @@ def test_a_pipeline_callable_whose_import_fails_at_emit_time_still_travels_with_
     kit = tmp_path / "kit"
     kit.mkdir()
     try:
-        assert _bundle_callable_modules(spec, kit)
+        assert bundle_callable_modules(spec, kit)
         assert sorted(p.name for p in (kit / "code").iterdir()) == ["study_waves.py", "wave_helper.py"]
         assert any("'study_waves'" in w and "does not import here: ModuleNotFoundError" in w for w in warned)
     finally:
@@ -2100,7 +2119,7 @@ def test_a_helper_reached_through_a_runtime_sys_path_insert_travels_with_the_kit
     """A recipe module that puts its helper's folder on `sys.path` when imported, as Koller2024's wave detection reaches `wave_detection_methods`, gets that helper into `code/` beside it."""
     import sys
 
-    from tvbo.cli.workflow import _bundle_modules
+    from tvbo.run.workflow.kit.code import bundle_modules
 
     code, elsewhere = tmp_path / "code", tmp_path / "original_study"
     code.mkdir()
@@ -2112,7 +2131,7 @@ def test_a_helper_reached_through_a_runtime_sys_path_insert_travels_with_the_kit
     try:
         kit = tmp_path / "kit"
         kit.mkdir()
-        assert sorted(_bundle_modules({"study_far"}, kit)) == ["far_helper.py", "study_far.py"]
+        assert sorted(bundle_modules({"study_far"}, kit)) == ["far_helper.py", "study_far.py"]
     finally:
         for m in ("study_far", "far_helper"):
             sys.modules.pop(m, None)
@@ -2120,20 +2139,19 @@ def test_a_helper_reached_through_a_runtime_sys_path_insert_travels_with_the_kit
 
 def test_a_stdlib_name_in_a_module_slot_is_not_bundled(tmp_path):
     """`module: json` names the stdlib, which every node has, so nothing of it is copied into `code/`."""
-    from tvbo.cli.workflow import _bundle_modules
+    from tvbo.run.workflow.kit.code import bundle_modules
 
-    assert _bundle_modules({"json", "os"}, tmp_path) == []
+    assert bundle_modules({"json", "os"}, tmp_path) == []
     assert not (tmp_path / "code").exists()
 
 
 def test_a_module_no_file_answers_to_is_reported(tmp_path, monkeypatch):
     """A `module:` the recipe names that is neither on its code path nor installed is reported by name, since the kit's run would fail on it."""
-    from tvbo.cli import _common
-    from tvbo.cli.workflow import _bundle_modules
+    from tvbo.run.workflow.kit.code import bundle_modules
 
     warned = []
-    monkeypatch.setattr(_common, "warn", warned.append)
-    assert _bundle_modules({"no_such_study_module"}, tmp_path) == []
+    monkeypatch.setattr("tvbo.run.workflow.kit.code.logger.warning", warned.append)
+    assert bundle_modules({"no_such_study_module"}, tmp_path) == []
     assert any("'no_such_study_module'" in w for w in warned)
 
 
@@ -2142,7 +2160,7 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
 
     Both are run modifiers carried on the exp_plan, never in the frozen workflow block.
     """
-    from tvbo.cli.workflow import _render_template
+    from tvbo.run.workflow.kit.written import render_kit_template
 
     ep = {
         "key": "34",
@@ -2160,14 +2178,16 @@ def test_benchmark_and_smoke_reach_the_snakemake_rule():
         "benchmark": True,
         "max_iterations": 1,
     }
-    smk = _render_template("snakemake/study.smk.mako", block={}, bundled_code=False, exp_plans=[ep])
+    smk = render_kit_template("study.smk.mako", study_spec="spec/study.yaml", block={}, bundled_code=False, exp_plans=[ep])
     assert "benchmark:" in smk
     assert "result.benchmark.tsv" in smk
     assert "--max-iterations 1" in smk
 
     # Off by default: no benchmark directive, no cap flag.
     ep_off = {**ep, "benchmark": False, "max_iterations": None}
-    smk_off = _render_template("snakemake/study.smk.mako", block={}, bundled_code=False, exp_plans=[ep_off])
+    smk_off = render_kit_template(
+        "study.smk.mako", study_spec="spec/study.yaml", block={}, bundled_code=False, exp_plans=[ep_off]
+    )
     assert "benchmark:" not in smk_off
     assert "--max-iterations" not in smk_off
 
@@ -2180,7 +2200,7 @@ def test_experiment_targets_returns_the_validated_rules(tmp_path):
 
     The list was built, checked, then thrown away and derived a second time in the ``return`` — so the validation and the value could drift apart silently.
     """
-    from tvbo.cli.workflow import _experiment_targets
+    from tvbo.run.workflow.kit.launch import _experiment_targets
 
     (tmp_path / "Snakefile").write_text("rule exp_41:\n    shell: 'true'\nrule exp_50:\n    shell: 'true'\n")
     assert _experiment_targets(tmp_path, "41,50") == ["exp_41", "exp_50"]
@@ -2188,7 +2208,7 @@ def test_experiment_targets_returns_the_validated_rules(tmp_path):
 
 def test_experiment_targets_matches_study_prefixed_rule_names(tmp_path):
     """A study pack emits ``<study>_exp_<key>`` rules; a selector matches by the ``exp_<key>`` suffix, else ``--experiment <subset>`` on a multi-experiment pack finds no rules and aborts."""
-    from tvbo.cli.workflow import _experiment_targets
+    from tvbo.run.workflow.kit.launch import _experiment_targets
 
     (tmp_path / "Snakefile").write_text(
         "rule all:\n    input: []\n"
@@ -2201,7 +2221,7 @@ def test_experiment_targets_matches_study_prefixed_rule_names(tmp_path):
 
 def test_experiment_targets_names_the_gather_rule_of_a_fanned_experiment(tmp_path):
     """A fanned experiment's own rule carries the fan's wildcards, which Snakemake refuses as a target; its gather rule is the one that stands for the experiment."""
-    from tvbo.cli.workflow import _experiment_targets
+    from tvbo.run.workflow.kit.launch import _experiment_targets
 
     (tmp_path / "Snakefile").write_text(
         "rule all:\n    input: []\n"
@@ -2217,11 +2237,9 @@ def test_experiment_selector_without_a_snakefile_is_an_error(tmp_path):
 
     Reporting "its experiments are []" blames the selector for the kit's shape.
     """
-    import typer
+    from tvbo.run.workflow.kit.launch import _experiment_targets
 
-    from tvbo.cli.workflow import _experiment_targets
-
-    with pytest.raises((SystemExit, typer.Exit, typer.BadParameter)):
+    with pytest.raises(StudyRunError):
         _experiment_targets(tmp_path, "41")
 
 
@@ -2230,14 +2248,12 @@ def test_experiment_on_a_slurm_kit_is_refused_before_submission(tmp_path, monkey
 
     The guard lived in the branch a non-dry-run slurm kit never reaches, so the selector was dropped and the study's full allocation went to the scheduler.
     """
-    import typer
-
-    from tvbo.cli import workflow as wf
+    from tvbo.run.workflow.kit.launch import execute_emitted
 
     submitted: list = []
-    monkeypatch.setattr(wf, "_submit_slurm_chain", lambda *a, **k: submitted.append(a))
-    with pytest.raises((SystemExit, typer.Exit, typer.BadParameter)):
-        wf._execute_emitted("slurm", tmp_path, dry_run=False, experiment="41")
+    monkeypatch.setattr("tvbo.run.workflow.kit.launch._submit_slurm_chain", lambda *a, **k: submitted.append(a))
+    with pytest.raises(StudyRunError):
+        execute_emitted("slurm", tmp_path, dry_run=False, experiment="41")
     assert not submitted, "the array was submitted despite an unhonourable selector"
 
 
@@ -2246,40 +2262,38 @@ def test_two_constants_sharing_a_basename_is_an_error(tmp_path):
 
     Silently copying the second over the first produces a run that completes and reports numbers derived from the wrong empirical target.
     """
-    import typer
-
-    from tvbo.cli.workflow import _bundle_script_artifacts
+    from tvbo.run.workflow.kit.files import bundle_script_artifacts
 
     for sub in ("fc", "other"):
         (tmp_path / sub).mkdir()
         (tmp_path / sub / "target.h5").write_text(sub)
     code = f'_load_constant("{tmp_path / "fc" / "target.h5"}")\n_load_constant("{tmp_path / "other" / "target.h5"}")\n'
-    with pytest.raises((SystemExit, typer.Exit, typer.BadParameter)):
-        _bundle_script_artifacts(code, tmp_path / "kit")
+    with pytest.raises(StudyRunError):
+        bundle_script_artifacts(code, tmp_path / "kit")
 
 
 def test_the_same_constant_referenced_twice_is_staged_once(tmp_path):
-    from tvbo.cli.workflow import _bundle_script_artifacts
+    from tvbo.run.workflow.kit.files import bundle_script_artifacts
 
     (tmp_path / "target.h5").write_text("x")
     code = f'_load_constant("{tmp_path / "target.h5"}")\n_load_constant("{tmp_path / "target.h5"}")\n'
-    assert _bundle_script_artifacts(code, tmp_path / "kit") == 1
+    assert bundle_script_artifacts(code, tmp_path / "kit") == 1
 
 
 def test_a_constant_missing_on_this_machine_is_reported_not_dropped(tmp_path, caplog):
     """It cannot be staged, so the kit ships without it — that must be said out loud."""
-    from tvbo.cli.workflow import _bundle_script_artifacts
+    from tvbo.run.workflow.kit.files import bundle_script_artifacts
 
     with caplog.at_level("WARNING", logger="tvbo.cli"):
-        n = _bundle_script_artifacts('_load_constant("/nowhere/target.h5")\n', tmp_path / "kit")
+        n = bundle_script_artifacts('_load_constant("/nowhere/target.h5")\n', tmp_path / "kit")
     assert n == 0
     assert "target.h5" in caplog.text
 
 
 def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
     """A figure render computes on the host: under a GPU study block it keeps the run identity (venv, account) but neither the ``gres``, the GPU partition nor the options declared with them, and takes its own partition or the cluster's default. A ``gres`` the figure declares itself is emitted as the executor's native ``gres`` resource, never ``slurm_extra``."""
-    from tvbo.adapters.figure_workflow import _figure_block
-    from tvbo.run.workflow import rule_resources
+    from tvbo.run.workflow.kit.figures import _figure_block
+    from tvbo.run.workflow.resources import rule_resources
 
     study_wf = {
         "slurm": {
@@ -2308,7 +2322,7 @@ def test_a_figure_render_holds_no_gpu_it_does_not_ask_for():
 
 def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to():
     """Where only an experiment asks for a GPU, the kit profile's default partition is its GPU one; a render that names no partition takes the cluster's default instead."""
-    from tvbo.adapters.figure_workflow import _figure_block
+    from tvbo.run.workflow.kit.figures import _figure_block
 
     profile = {"partition": "gpu", "gres": "gpu:1"}
     assert _figure_block({"slurm": {"mem": "4G"}}, None, profile)[1]["partition"] == ""
@@ -2318,9 +2332,9 @@ def test_a_figure_render_stays_off_the_gpu_partition_the_kit_profile_defaults_to
 # --- shipped SLURM profile: the concurrent-jobs cap ---------------------------
 def _profile_jobs(tmp_path, block):
     """The `jobs:` line of a profile emitted for *block*."""
-    from tvbo.cli import workflow as wf
+    from tvbo.run.workflow.kit.snakemake import write_profile
 
-    wf._write_snakemake_profile(tmp_path, block, plan=None)
+    write_profile(tmp_path, block, plan=_container_plan(image=None))
     text = (tmp_path / "profile" / "config.yaml").read_text(encoding="utf-8")
     return next(line for line in text.splitlines() if line.startswith("jobs:"))
 
@@ -2344,8 +2358,8 @@ def test_the_jobs_cap_is_declarable_and_survives_the_frozen_spec():
 
     Without one a recipe cannot spell `workflow: {snakemake: {jobs: 250}}` at all, and the `--set` route reaches the emitter through the raw merged dict but is dropped when the frozen spec is rebuilt — so the kit re-emits at 100 and the spec no longer re-emits identically without the flags, which is the whole promise of freezing it.
     """
-    from tvbo import datamodel as dm
-    from tvbo.run.workflow import _engine_config_from_dict
+    from tvbo.run.workflow.config import _engine_config_from_dict
+    from tvbo.specify import datamodel as dm
 
     assert dm.WorkflowEngineConfig(jobs=250).jobs == 250
     assert _engine_config_from_dict({"jobs": 250, "partition": "gpu"}).jobs == 250

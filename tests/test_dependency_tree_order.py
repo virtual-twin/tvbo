@@ -2,7 +2,7 @@
 
 import sympy as sp
 
-from tvbo.classes.equation import dependency_tree
+from tvbo.specify.equations.dependencies import dependency_tree
 
 
 def test_the_symbols_of_an_equation_enter_the_graph_by_name():

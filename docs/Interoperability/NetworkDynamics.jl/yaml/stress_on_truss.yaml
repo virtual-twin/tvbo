@@ -37,8 +37,10 @@ dynamics:
     coupling_inputs:
         c_Fx:
             description: "Sum of horizontal beam forces"
+            state: Fx
         c_Fy:
             description: "Sum of vertical beam forces"
+            state: Fy
     state_variables:
         vx:
             label: "Horizontal velocity"

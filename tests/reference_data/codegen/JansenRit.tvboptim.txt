@@ -30,10 +30,7 @@ class JansenRit(AbstractDynamics):
         v0=5.52,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -63,7 +60,6 @@ class JansenRit(AbstractDynamics):
         y3 = state[3]
         y4 = state[4]
         y5 = state[5]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -88,9 +84,7 @@ class JansenRit(AbstractDynamics):
         )
         dy5_dt = B * J * a_4 * b * sigma_y0_3 - b**2 * y2 - 2.0 * b * y5
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dy0_dt).shape
 
         derivatives = jnp.stack(

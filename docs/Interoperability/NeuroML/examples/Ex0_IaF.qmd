@@ -68,7 +68,8 @@ print(xml[:2000])
 ## 3. Run Reference (NeuroML2 via jNeuroML)
 
 ```{python}
-from tvbo.adapters.neuroml import run_lems_example, LEMS_EXAMPLES
+from tvbo.run.runtimes.lems_examples import run_lems_example
+from tvbo.run.runtimes.lems_examples import lems_examples_dir
 
 ref_outputs = run_lems_example("LEMS_NML2_Ex0_IaF.xml")
 print(f"Reference output files: {list(ref_outputs.keys())}")
@@ -87,6 +88,6 @@ print(f"TVBO: {da.dims}, shape={da.shape}")
 ## 5. Compare & Plot
 
 ```{python}
-from tvbo.adapters.neuroml import plot_lems_comparison
-plot_lems_comparison("LEMS_NML2_Ex0_IaF.xml", ref_outputs, result.integration.data, title_prefix="Ex0")
+from tvbo.report.plot.lems import plot_lems_comparison
+plot_lems_comparison("LEMS_NML2_Ex0_IaF.xml", ref_outputs, result, title_prefix="Ex0")
 ```

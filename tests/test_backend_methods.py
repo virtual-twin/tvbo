@@ -1,23 +1,16 @@
-"""What a backend performs, provides and steps by is stated once in the ontology and once in the table a run reads, and a run by a method the backend does not offer stops."""
+"""A backend's record states the methods it steps by, and a run by a method it does not offer stops."""
 
 from __future__ import annotations
 
-import pathlib
-
 import numpy as np
 import pytest
-from rdflib import Graph, Namespace
-from rdflib.namespace import RDF, RDFS
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.tvboptim import SOLVER_MAP
-from tvbo.datamodel import Exploration
-from tvbo.run.backends import BACKENDS, refuse_unoffered_method, refuse_unrun_explorations, refuse_unrun_optimizations
-from tvbo.run.workflow import plan
-from tvbo.utils import INTEGRATION_METHODS
-
-TVBO = Namespace("https://w3id.org/tvbo/")
-AXIOMS_PATH = pathlib.Path(__file__).resolve().parents[1] / "ontology" / "tvb-o-axioms.ttl"
+from tvbo.generate.backends.tvboptim.adapter import SOLVER_MAP
+from tvbo.run.workflow.planner import plan
+from tvbo.specify.datamodel import Backend, Exploration
+from tvbo.specify.elaboration.features import refuse_unoffered_method
+from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
 
 def _decay(method=None, **scheme) -> SimulationExperiment:
@@ -27,26 +20,12 @@ def _decay(method=None, **scheme) -> SimulationExperiment:
     return SimulationExperiment(dynamics=model, integration=integration)
 
 
-@pytest.mark.parametrize(
-    "predicate, field", [("supportsTask", "tasks"), ("providesCapability", "capabilities"), ("integratesBy", "methods")]
-)
-def test_the_table_states_what_the_ontology_does(predicate, field):
-    axioms = Graph().parse(AXIOMS_PATH, format="turtle")
-    stated = {
-        str(axioms.value(backend, RDFS.label)): {
-            str(value).rsplit("/", 1)[1] for value in axioms.objects(backend, TVBO[predicate])
-        }
-        for backend in axioms.subjects(RDF.type, TVBO.Backend)
-    }
-    assert stated == {spec.label: set(getattr(spec, field)) for spec in BACKENDS.values()}
-
-
 def test_every_stated_method_is_one_tvbo_knows():
-    assert set().union(*(spec.methods for spec in BACKENDS.values())) == set(INTEGRATION_METHODS)
+    assert set().union(*(backend.integrates_by for backend in Backend.every())) == set(INTEGRATION_METHODS)
 
 
 def test_tvboptim_has_a_solver_for_every_method_it_states():
-    assert set(SOLVER_MAP) == BACKENDS["tvboptim"].methods
+    assert set(SOLVER_MAP) == set(Backend.of("tvboptim").integrates_by)
 
 
 @pytest.mark.parametrize("backend", ["jax", "tvb", "python", "pyrates", "brian2", "neuroml"])
@@ -77,7 +56,7 @@ def test_a_scheme_the_experiment_writes_out_stops_where_it_is_not_read(backend):
 
 def test_an_expression_the_ontology_fills_in_is_no_scheme_of_the_experiment():
     experiment = _decay("Identity")
-    experiment.configure()
+    experiment = experiment.elaborate()
     assert experiment.integration.update_expression is not None
     with pytest.raises(NotImplementedError, match="and not by Identity"):
         refuse_unoffered_method(experiment, "python")
@@ -90,6 +69,14 @@ def test_a_method_set_after_the_experiment_was_built_is_the_one_that_runs(backen
     np.testing.assert_allclose(
         np.asarray(changed.run(backend).integration.data).ravel()[-10:], 0.95 ** np.arange(1, 11), rtol=1e-6
     )
+
+
+@pytest.mark.parametrize("backend", ["jax", "tvb", "python"])
+def test_a_run_goes_by_the_solver_it_asks_for_and_leaves_the_experiment_as_declared(backend):
+    declared = _decay("Heun")
+    ran = declared.run(backend, solver="Euler")
+    np.testing.assert_allclose(np.asarray(ran.integration.data).ravel()[-10:], 0.95 ** np.arange(1, 11), rtol=1e-6)
+    assert (declared.integration.method, ran.source.integration.method) == ("Heun", "Euler")
 
 
 def test_an_alias_runs_the_backend_it_names():
@@ -108,11 +95,13 @@ def test_pyrates_takes_its_own_solver_by_name_and_in_place_of_the_method():
 
 
 @pytest.mark.parametrize(
-    "asked, said", [({}, "the method this experiment declares"), ({"solver": "rk4"}, "the solver this run asks for")]
+    "declared, asked", [("Dopri5", {}), ("Heun", {"solver": "Dopri5"})], ids=["declared", "asked for by the run"]
 )
-def test_pyrates_steps_by_no_fourth_order_method(asked, said):
-    with pytest.raises(NotImplementedError, match=f"integrates by Euler, Heun, scipy, and not by RungeKutta4thOrder, {said}"):
-        _decay("rk4").run("pyrates", **asked)
+def test_pyrates_steps_by_no_adaptive_method_but_its_own(declared, asked):
+    with pytest.raises(
+        NotImplementedError, match="integrates by Euler, Heun, RungeKutta4thOrder, scipy, and not by Dopri5, the method"
+    ):
+        _decay(declared).run("pyrates", **asked)
 
 
 def test_a_kit_is_refused_when_it_is_planned():
@@ -159,56 +148,3 @@ def test_an_offered_method_an_open_vocabulary_and_an_unlisted_backend_pass(backe
 
 def test_a_lems_file_is_written_whatever_the_method():
     assert "<Lems" in _decay("Heun").render("lems")
-
-
-def _swept(**exploration) -> SimulationExperiment:
-    """`_decay` by Euler with one sweep of its rate."""
-    experiment = _decay("Euler")
-    experiment.explorations = {
-        "rates": Exploration(name="rates", space=[{"parameter": "Decay.k", "explored_values": [1.0, 2.0]}], **exploration)
-    }
-    return experiment
-
-
-@pytest.mark.parametrize("backend", ["jax", "python", "tvb", "nd", "mtk", "julia", "lems", "brian2", "cuda"])
-def test_a_run_that_would_leave_a_sweep_out_stops(backend):
-    with pytest.raises(NotImplementedError, match=r"runs no exploration in-process.*declares rates.*\(pyrates, tvboptim\)"):
-        _swept().run(backend)
-
-
-@pytest.mark.parametrize("backend, offered", [("jax", True), ("julia", False), ("cuda", False)])
-def test_a_refused_sweep_is_sent_to_a_kit_only_where_one_can_be_written(backend, offered):
-    with pytest.raises(NotImplementedError) as refused:
-        refuse_unrun_explorations(_swept(), backend)
-    assert (f"--backend {backend}" in str(refused.value)) is offered
-
-
-def test_a_sweep_of_whole_runs_is_sent_to_the_run_that_expands_it():
-    experiment = _decay("Euler")
-    experiment.explorations = {
-        "schemes": Exploration(
-            name="schemes", each_cell="run", space=[{"parameter": "integration.method", "explored_values": ["Euler", "Heun"]}]
-        )
-    }
-    with pytest.raises(Exception, match="tvbo run"):
-        experiment.run("jax")
-
-
-@pytest.mark.parametrize("backend", ["tvboptim", "pyrates", "bifurcation-julia", "auto-07p", "pycobi"])
-def test_a_sweep_passes_where_the_run_integrates_it(backend):
-    refuse_unrun_explorations(_swept(), backend)
-
-
-def test_a_ramp_passes_on_brian2_alone():
-    ramp = _swept(strategy="continuation")
-    refuse_unrun_explorations(ramp, "brian2")
-    with pytest.raises(NotImplementedError, match="runs no exploration in-process"):
-        refuse_unrun_explorations(ramp, "jax")
-
-
-def test_a_run_that_would_leave_a_fit_out_stops():
-    experiment = _decay("Euler")
-    experiment.optimizations = {"rate": {"name": "rate"}}
-    refuse_unrun_optimizations(experiment, "tvboptim")
-    with pytest.raises(NotImplementedError, match=r"jax backend fits no parameter.*optimization rate.*\(tvboptim\)"):
-        experiment.run("jax")

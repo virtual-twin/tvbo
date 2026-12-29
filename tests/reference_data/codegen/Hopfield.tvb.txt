@@ -53,14 +53,14 @@ class Hopfield(Model):
     state_variable_dfuns = Final(
         label="Drift functions",
         default={
-            "theta": "np.where(np.greater(dynamic, 0), (c_glob1 - theta)/tauT, (c_glob0 - x)/taux)",
-            "x": "(c_glob0 - x)/taux",
+            "theta": "np.where(np.greater(dynamic, 0), (c_theta - theta)/tauT, (c_x - x)/taux)",
+            "x": "(c_x - x)/taux",
         },
     )
 
     cvar = np.array([0, 1], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_x", "c_theta"])
 
     _R = None
     _stimulus = 0.0
@@ -77,8 +77,8 @@ class Hopfield(Model):
         dynamic = self.dynamic
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_x = coupling[1, :]
+        c_theta = coupling[0, :]
 
         # Derived Variables
 
@@ -90,11 +90,9 @@ class Hopfield(Model):
         _derivs = np.broadcast_arrays(
             np.asarray(
                 np.where(
-                    np.greater(dynamic, 0),
-                    (c_glob1 - theta) / tauT,
-                    (c_glob0 - x) / taux,
+                    np.greater(dynamic, 0), (c_theta - theta) / tauT, (c_x - x) / taux
                 )
             ),  # theta
-            np.asarray((c_glob0 - x) / taux),  # x
+            np.asarray((c_x - x) / taux),  # x
         )
         return np.array(_derivs)

@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.data import analysis_io
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.container import container_path
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.specify.datamodel import Analysis
 
 from .test_curated_statistics import _curated, _seed
 
@@ -177,10 +178,10 @@ def test_it_runs_as_a_study_analysis_and_stores_its_four_outputs_with_their_labe
         iri="tvbo:functions/HierarchicalClustering",
         arguments={"features": {"used": {"analysis": "factors", "output": "factors"}}, "dim": "component", "cut": 0.7},
     )
-    analysis_io.run_analysis(analysis, tmp_path)
+    run_analysis(analysis, tmp_path)
 
     want = _cluster(features)
-    with xr.open_dataset(analysis_io.container_path("component_clusters", tmp_path), engine="h5netcdf") as stored:
+    with xr.open_dataset(container_path("component_clusters", tmp_path), engine="h5netcdf") as stored:
         assert set(stored.data_vars) == {f"observation__{key}" for key in want}
         assert stored["observation__correlation"].dims == ("component", "component_j")
         assert stored["observation__cluster"].dims == stored["observation__leaf_order"].dims == ("component",)
@@ -205,7 +206,7 @@ def test_a_study_names_the_lead_by_another_analysis(tmp_path):
             "lead": {"used": {"analysis": "picked", "output": "picked"}},
         },
     )
-    analysis_io.run_analysis(analysis, tmp_path)
-    with xr.open_dataset(analysis_io.container_path("component_clusters", tmp_path), engine="h5netcdf") as stored:
+    run_analysis(analysis, tmp_path)
+    with xr.open_dataset(container_path("component_clusters", tmp_path), engine="h5netcdf") as stored:
         assert stored["component"].values.tolist() == ["a", "b", "c", "d"]
         assert stored["observation__cluster"].values.tolist() == [1, 1, 0, 0]

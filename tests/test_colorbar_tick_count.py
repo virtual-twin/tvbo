@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render
 
 LOW, HIGH = 0.52, 0.97
 
@@ -18,8 +18,8 @@ LOW, HIGH = 0.52, 0.97
 @pytest.fixture
 def study(tmp_path):
     """A study holding one landscape spanning 0.52 to 0.97."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     values = np.linspace(LOW, HIGH, 12).reshape(3, 4)
     ds = xr.Dataset({"loss": (("w", "G"), values)}, coords={"w": np.arange(3.0), "G": np.arange(4.0)})
@@ -39,7 +39,7 @@ def _bar(fig):
 
 
 def _drawn(study, figure):
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     bar = _bar(fig)
     return list(bar.get_yticks()), [t.get_text() for t in bar.get_yticklabels()]
 
@@ -69,4 +69,4 @@ def test_a_count_beside_declared_ticks_or_below_two_is_refused(study, bar, match
     layer = P.Layer(used=_used(), encoding={"x": "G", "y": "w"})
     panel = P.Panel(panel_key="a", kind="heatmap", colorbar=bar, layers=[layer])
     with pytest.raises(ValueError, match=match):
-        bsplot.render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))
+        render(P.Figure(name="c", layout="a", panels={"a": panel}), str(study), str(study / "out.png"))

@@ -37,4 +37,4 @@ arguments:
       `y`.
 callable:
   name: hysteresis_scan
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

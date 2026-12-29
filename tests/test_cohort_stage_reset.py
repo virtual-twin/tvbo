@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("tvboptim")
 
 from tvbo import Network, SimulationExperiment  # noqa: E402
-from tvbo.datamodel import AlgorithmStage, Parameter  # noqa: E402
+from tvbo.specify.datamodel import AlgorithmStage, Parameter  # noqa: E402
 
 pytestmark = pytest.mark.backend_tvboptim
 

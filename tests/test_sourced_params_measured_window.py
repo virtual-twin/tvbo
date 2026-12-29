@@ -10,7 +10,7 @@ import xarray as xr
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 RATE = xr.DataArray([0.5, 2.0], dims="node", coords={"node": ["r0", "r1"]})
 """The drift rate of each node, as the source run saved it."""

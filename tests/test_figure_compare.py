@@ -6,7 +6,7 @@ The verb exists so "the figure is the wrong shape" becomes a number instead of a
 import numpy as np
 import pytest
 
-from tvbo.utils.figure_compare import (
+from tvbo.report.checks.figures import (
     Box,
     Pane,
     compare,

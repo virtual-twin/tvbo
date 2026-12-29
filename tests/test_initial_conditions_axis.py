@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import initial_conditions_axis_sv
+from tvbo.generate.backends.tvboptim.keypaths import initial_conditions_axis_sv
 
 
 # --- resolver (pure string parse) -------------------------------------------
@@ -112,8 +112,8 @@ def _render(tmp_path, axis, dist=""):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 def test_domain_axis_lowers_to_slot_and_wrapper(tmp_path, unwrapped):
@@ -150,9 +150,9 @@ def test_unknown_sv_message(tmp_path):
     p = tmp_path / "bad.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     with pytest.raises((AssertionError, ValueError), match="unknown state variable"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 # --- end-to-end --------------------------------------------------------------
@@ -167,7 +167,7 @@ def test_sweep_yields_distinct_per_cell_trajectories(tmp_path):
     p = tmp_path / "spec.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration")
 
     expl = r.explorations.ic_sweep
@@ -184,6 +184,6 @@ def test_sweep_yields_distinct_per_cell_trajectories(tmp_path):
     # Distinct trajectories, one per swept IC.
     assert np.unique(np.round(flat, 8), axis=0).shape[0] == 3
     # First sample tracks the swept IC (offset by one identical omega step).
-    first = cells[:, 0, 0]
+    first = np.asarray(grid.isel(time=0, node=0, variable=0))
     assert first[0] < first[1] < first[2]
     np.testing.assert_allclose(np.diff(first), 0.5, atol=1e-6)

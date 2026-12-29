@@ -1,6 +1,6 @@
 """A streamed observable must say when each of its samples was taken.
 
-An observation that declares ``reduce: streaming`` is folded into the integrator carry, so what comes back is the reducer's value rather than a materialised ``ObservationResult`` carrying a ``ts``. The container labels it from the axis names the reduction declares, which gives it a ``time`` DIMENSION — and then nothing puts a coordinate on that dimension, so the array announces a time axis it cannot describe. The values are right, which is what makes the loss silent: moving an observable onto the streaming path for memory reasons should not cost it its clock.
+An observation that declares ``reduce: streaming`` is folded into the integrator carry and has to report the same clock as a materialised one: a time axis without a coordinate announces times it cannot state.
 
 The stamping rule is the one #110 established by perturbation rather than by reading the emitting code: a sample covers the period that ENDS at its timestamp, so sample m sits at ``(m + 1) * period`` from the measured origin, whatever settle preceded the window.
 """
@@ -95,4 +95,4 @@ def test_stamping_did_not_disturb_the_values():
     da = _streamed(duration=50.0, period=10.0)
     # x ramps at k=1 and the observer sums it after each step, so the sample at the end of step n is 1+..+n.
     steps = (np.arange(5) + 1) * 10
-    assert np.allclose(np.asarray(da)[:, 0], steps * (steps + 1) / 2.0)
+    assert np.allclose(da.sel(variable="x", node="A"), steps * (steps + 1) / 2.0)

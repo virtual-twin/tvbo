@@ -14,10 +14,22 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo import datamodel as dm
-from tvbo.adapters import bsplot
-from tvbo.plot import axis_rule, palette
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures.captions import compose_caption
+from tvbo.report.figures.script import output_format, render, render_code
+from tvbo.report.figures.theme import (
+    _BODY_SIZED,
+    _THEME_RCPARAM_VALUES,
+    _THEME_RCPARAMS,
+    THEME_CONSUMERS,
+    TYPE_SCALES,
+    adopt_theme,
+    theme_rcparams,
+    theme_spec,
+    type_scales,
+)
+from tvbo.report.plot import axis_rule, palette
+from tvbo.specify import datamodel as dm
+from tvbo.specify.sources.study_layout import study_path
 
 HOUSE = {
     "ticks": "round",
@@ -45,7 +57,7 @@ def _line(lo=0.03, hi=9.7, scale=1.0):
 
 
 def _rule(figure) -> dict:
-    return {k: v for k, v in bsplot.theme_spec(figure).items() if k in axis_rule.SLOTS}
+    return {k: v for k, v in theme_spec(figure).items() if k in axis_rule.SLOTS}
 
 
 # --------------------------------------------------------------------------- round ticks
@@ -229,7 +241,7 @@ def test_a_trimmed_spine_reaches_every_sample_drawn_inside_the_view():
 
 
 def test_a_figure_no_theme_speaks_about_follows_no_axis_rule():
-    look = bsplot.theme_spec(dm.Figure(name="f"))
+    look = theme_spec(dm.Figure(name="f"))
     assert _rule(dm.Figure(name="f")) == {}
     assert {k: v for k, v in look.items() if k not in palette.FIELDS} == palette.DEFAULT_GEOMETRY
 
@@ -237,8 +249,8 @@ def test_a_figure_no_theme_speaks_about_follows_no_axis_rule():
 def test_auto_format_true_asks_for_the_curated_house_rule_and_false_switches_every_rule_off():
     assert _rule(dm.Figure(name="f", auto_format=True)) == HOUSE
     study = dm.Theme(iri="tvbo:themes/bsplot")
-    assert _rule(bsplot.adopt_theme(dm.Figure(name="f"), study)) == HOUSE, "unset follows the study"
-    assert _rule(bsplot.adopt_theme(dm.Figure(name="f", auto_format=False, spine_offset=0.05), study)) == {}, (
+    assert _rule(adopt_theme(dm.Figure(name="f"), study)) == HOUSE, "unset follows the study"
+    assert _rule(adopt_theme(dm.Figure(name="f", auto_format=False, spine_offset=0.05), study)) == {}, (
         "and false leaves the axes as drawn, whoever stated the rule"
     )
 
@@ -248,15 +260,15 @@ def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
     import bsplot as house
     import matplotlib as mpl
 
-    look = bsplot.theme_spec(dm.Figure(name="f", theme=dm.Theme(iri="tvbo:themes/bsplot")))
+    look = theme_spec(dm.Figure(name="f", theme=dm.Theme(iri="tvbo:themes/bsplot")))
     with mpl.rc_context():
         mpl.rcdefaults()
-        mpl.rcParams.update(bsplot.theme_rcparams(look))
-        mpl.rcParams.update({param: scale * look["font_size"] for param, scale in bsplot.type_scales(look).items()})
+        mpl.rcParams.update(theme_rcparams(look))
+        mpl.rcParams.update({param: scale * look["font_size"] for param, scale in type_scales(look).items()})
         themed = dict(mpl.rcParams)
         house.style.use("tvbo")
         sheet = dict(mpl.rcParams)
-    faces = bsplot.theme_rcparams({"font_family": sheet["font.sans-serif"]})
+    faces = theme_rcparams({"font_family": sheet["font.sans-serif"]})
     sheet["font.sans-serif"] = faces["font.sans-serif"]  # with the free fonts a theme tries besides
     look_groups = ("axes", "xtick", "ytick", "font", "lines", "grid", "legend")
     default_theme_states = ("axes.prop_cycle", "legend.frameon")
@@ -265,16 +277,14 @@ def test_the_curated_house_theme_draws_what_bsplots_own_sheet_draws():
         k: (themed[k], sheet[k]) for k in [*drawn, "figure.figsize"] if themed[k] != pytest.approx(sheet[k], abs=0.01)
     }
     assert differing == {}
-    assert "font_size" not in bsplot.theme_spec(dm.Figure(name="f", auto_format=True))
+    assert "font_size" not in theme_spec(dm.Figure(name="f", auto_format=True))
 
 
 def test_a_spine_stood_off_or_trimmed_is_an_open_frame():
     """A closed box has no spine to stand off, so a theme stating either without `spines` opens the frame; a style sheet's own frame and a declared box stand."""
 
     def frame(**figure):
-        code = bsplot.render_code(
-            dm.Figure(name="f", panels={"a": dm.Panel(panel_key="a", kind="legend")}, **figure), ".", "out.png"
-        )
+        code = render_code(dm.Figure(name="f", panels={"a": dm.Panel(panel_key="a", kind="legend")}, **figure), ".", "out.png")
         return "'axes.spines.top': False" in code
 
     assert frame(theme=dm.Theme(spine_offset=0.02)) and frame(theme=dm.Theme(spine_trim=True))
@@ -292,7 +302,7 @@ def test_each_layer_states_only_what_it_changes_and_the_nearer_one_wins():
         colormaps={"diverging": "coolwarm"},
         opts={"hatch.linewidth": 0.5},
     )
-    figure = bsplot.adopt_theme(
+    figure = adopt_theme(
         dm.Figure(
             name="f",
             theme=dm.Theme(axis_ends="ticks", tick_length=2.0, opts={"lines.dashed_pattern": [2, 2]}),
@@ -301,7 +311,7 @@ def test_each_layer_states_only_what_it_changes_and_the_nearer_one_wins():
         ),
         study,
     )
-    look = bsplot.theme_spec(figure)
+    look = theme_spec(figure)
     assert look["ticks"] == "native", "the study's statement beats the curated theme it names"
     assert look["spine_offset"] == 0.02, "which still supplies everything the study left unsaid"
     assert look["axis_ends"] == "ticks" and look["tick_length"] == 2.0, "the figure's theme beats the study's"
@@ -310,20 +320,20 @@ def test_each_layer_states_only_what_it_changes_and_the_nearer_one_wins():
         "a theme adds one scale without unsetting the others"
     )
     assert look["opts"].items() >= {"hatch.linewidth": 0.5, "lines.dashed_pattern": [2, 2], "grid.alpha": 0.3}.items()
-    assert _rule(bsplot.adopt_theme(dm.Figure(name="f", auto_format=True), dm.Theme(ticks="native")))["ticks"] == "native", (
+    assert _rule(adopt_theme(dm.Figure(name="f", auto_format=True), dm.Theme(ticks="native")))["ticks"] == "native", (
         "a declared rule is never overruled by the house one"
     )
 
 
 def test_every_theme_slot_has_a_consumer():
     """A slot the schema accepts and the adapter never reads is a declaration that silently does nothing."""
-    read = bsplot.THEME_CONSUMERS | set(axis_rule.SLOTS)
+    read = THEME_CONSUMERS | set(axis_rule.SLOTS)
     assert set(palette.GEOMETRY) == read, (
         f"unread: {sorted(set(palette.GEOMETRY) - read)}, unknown: {sorted(read - set(palette.GEOMETRY))}"
     )
-    named = {p for ps in bsplot._THEME_RCPARAMS.values() for p in ps}
-    named |= {p for choices in bsplot._THEME_RCPARAM_VALUES.values() for params in choices.values() for p in params}
-    named |= {p for ps in bsplot._TYPE_SCALES.values() for p in ps} | set(bsplot._BODY_SIZED)
+    named = {p for ps in _THEME_RCPARAMS.values() for p in ps}
+    named |= {p for choices in _THEME_RCPARAM_VALUES.values() for params in choices.values() for p in params}
+    named |= {p for ps in TYPE_SCALES.values() for p in ps} | set(_BODY_SIZED)
     assert not [p for p in named if p not in matplotlib.rcParams], "every setting the table names is one the backend has"
 
 
@@ -340,7 +350,7 @@ def test_an_enum_slot_reaches_the_backend_as_its_value():
         spines="box",
         editable_text=True,
     )
-    rc = bsplot.theme_rcparams(bsplot.theme_spec(dm.Figure(name="f", theme=theme)))
+    rc = theme_rcparams(theme_spec(dm.Figure(name="f", theme=theme)))
     assert rc["xtick.direction"] == rc["ytick.direction"] == "in"
     assert rc["lines.solid_capstyle"] == "round" and rc["grid.linestyle"] == "dotted"
     assert rc["legend.loc"] == "upper right" and rc["axes.titlelocation"] == "left" and rc["mathtext.fontset"] == "stix"
@@ -354,8 +364,8 @@ def test_a_theme_and_a_figure_place_the_panels_on_the_page():
     theme = dm.Theme(
         margins={"left": 0.1, "right": 0.2, "top": 0.05}, wspace=0.3, hspace=0.4, panel_pad=[0.01, 0.02], text_hinting=False
     )
-    figure = bsplot.adopt_theme(dm.Figure(name="f", layout_engine="none", hspace=0.0), theme)
-    rc = bsplot.theme_rcparams(bsplot.theme_spec(figure))
+    figure = adopt_theme(dm.Figure(name="f", layout_engine="none", hspace=0.0), theme)
+    rc = theme_rcparams(theme_spec(figure))
     assert (rc["figure.subplot.left"], rc["figure.subplot.right"], rc["figure.subplot.top"]) == (0.1, 0.8, 0.95)
     assert "figure.subplot.bottom" not in rc, "a side left unset keeps the backend's own margin"
     assert (rc["figure.subplot.wspace"], rc["figure.subplot.hspace"]) == (0.3, 0.0)
@@ -368,8 +378,8 @@ def test_a_theme_and_a_figure_place_the_panels_on_the_page():
 
 
 def test_broken_lines_end_as_the_theme_says_and_like_solid_ones_otherwise():
-    assert bsplot.theme_rcparams({"line_cap": "round"})["lines.dash_capstyle"] == "round"
-    apart = bsplot.theme_rcparams({"dash_cap": "butt", "line_cap": "round"})
+    assert theme_rcparams({"line_cap": "round"})["lines.dash_capstyle"] == "round"
+    apart = theme_rcparams({"dash_cap": "butt", "line_cap": "round"})
     assert (apart["lines.solid_capstyle"], apart["lines.dash_capstyle"]) == ("round", "butt")
 
 
@@ -392,7 +402,7 @@ def test_a_spine_stood_off_the_plot_leaves_its_tick_labels_as_they_were_set():
 
 
 def test_type_sizes_are_multiples_of_one_body_size():
-    sized = bsplot.type_scales({"font_size": 7, "label_scale": 1.15})
+    sized = type_scales({"font_size": 7, "label_scale": 1.15})
     assert sized["font.size"] == 1.0 and sized["axes.labelsize"] == 1.15 and sized["xtick.labelsize"] == 1.0
     assert set(sized) == {
         "font.size",
@@ -403,10 +413,10 @@ def test_type_sizes_are_multiples_of_one_body_size():
         "ytick.labelsize",
         "legend.fontsize",
     }
-    assert bsplot.type_scales({"tick_label_scale": 0.9}) == {"xtick.labelsize": 0.9, "ytick.labelsize": 0.9}, (
+    assert type_scales({"tick_label_scale": 0.9}) == {"xtick.labelsize": 0.9, "ytick.labelsize": 0.9}, (
         "without a body size only what is stated applies"
     )
-    assert bsplot.type_scales({}) == {}
+    assert type_scales({}) == {}
 
 
 # --------------------------------------------------------------------------- end to end
@@ -443,7 +453,7 @@ def _study(tmp_path, theme: str = "", figure: str = ""):
 def _render(root, tmp_path):
     study = tvbo.SimulationStudy.from_file(str(root / "Tiny.yaml"))
     figure = study.figures[0]
-    drawn = bsplot.render(figure, base_dir=str(root), outfile=str(tmp_path / "fig.png"), script_path=str(tmp_path / "plot.py"))
+    drawn = render(figure, base_dir=str(root), outfile=str(tmp_path / "fig.png"), script_path=str(tmp_path / "plot.py"))
     return figure, drawn, {a.get_label(): a for a in drawn.axes}
 
 
@@ -489,8 +499,8 @@ def test_a_study_states_its_rule_once_in_a_theme_file_and_every_figure_follows_i
     assert [t.get_text() for t in axes["<colorbar>"].get_yticklabels()] == ["0.0", "0.5", "1.0"]
     letters = [t.get_text() for a in ("a", "b", "c") for t in axes[a].texts]
     assert letters == ["(A)", "(B)", "(C)"]
-    assert "**(A)**" in bsplot.compose_caption(figure), "the caption letters a panel the way the figure draws it"
-    assert bsplot.output_format(figure) == "pdf"
+    assert "**(A)**" in compose_caption(figure), "the caption letters a panel the way the figure draws it"
+    assert output_format(figure) == "pdf"
     assert axes["b"].get_legend()._loc == matplotlib.legend.Legend.codes["lower right"], (
         "a legend its panel does not place sits where the theme says"
     )
@@ -517,7 +527,7 @@ def test_a_standalone_colour_bar_is_framed_as_the_theme_says(tmp_path, outline):
         theme={"colorbar_outline": outline},
         panels={"a": dm.Panel(panel_key="a", kind="colorbar", colorbar={"colormap": "viridis", "vmin": 0.0, "vmax": 1.0})},
     )
-    (slot,) = bsplot.render(figure, str(tmp_path), str(tmp_path / "bar.png")).axes
+    (slot,) = render(figure, str(tmp_path), str(tmp_path / "bar.png")).axes
     (bar,) = slot.child_axes
     assert bar.spines["outline"].get_visible() is outline
 
@@ -584,9 +594,7 @@ def test_a_nested_study_takes_its_parents_theme_unless_it_states_its_own(tmp_pat
             {"label": "styled", "theme": {"ticks": "declared"}, "figures": [{"name": "keeps"}]},
         ],
     )
-    from tvbo.behaviour.study import hand_down_theme
-
-    hand_down_theme(parent)
+    parent.hand_down_theme()
     rule = {f.name: _rule(f).get("ticks") for s in (parent, *parent.studies) for f in s.figures}
     assert rule == {"own": "round", "inherits": "round", "keeps": "declared"}
 
@@ -618,10 +626,10 @@ def test_the_decimals_of_a_theme_are_the_most_a_colour_bar_writes(ticks, written
     ],
 )
 def test_a_proprietary_font_is_followed_by_the_free_one_of_its_widths(stated, tried):
-    rc = bsplot.theme_rcparams({"font_family": stated})
+    rc = theme_rcparams({"font_family": stated})
     assert (rc["font.family"], rc["font.sans-serif"]) == ("sans-serif", tried)
 
 
 def test_editable_text_replaces_helvetica_by_a_truetype_font():
-    rc = bsplot.theme_rcparams({"font_family": ["Helvetica"], "editable_text": True})
+    rc = theme_rcparams({"font_family": ["Helvetica"], "editable_text": True})
     assert rc["font.sans-serif"] == ["Helvetica", "Liberation Sans"]

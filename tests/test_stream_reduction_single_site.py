@@ -49,13 +49,13 @@ def _tuned_source():
     """The post-tuning fold: a curated optimisation whose settled mean is streamed rather than materialised."""
     exp = SimulationExperiment.from_file(str(database_path / "experiments" / "EI_Tuning_FIC_EIB_Optimization.yaml"))
     exp.observations["mean_S_e"].reduce = "streaming"
-    return exp.render_code("tvboptim")
+    return exp.render("tvboptim")
 
 
 SOURCES = {
-    "base window": lambda: SimulationExperiment.from_string(BASE).render_code("tvboptim"),
-    "exploration cell": lambda: SimulationExperiment.from_string(BASE + SWEPT).render_code("tvboptim"),
-    "bundled observables": lambda: SimulationExperiment.from_string(BASE + BUNDLED).render_code("tvboptim"),
+    "base window": lambda: SimulationExperiment.from_string(BASE).render("tvboptim"),
+    "exploration cell": lambda: SimulationExperiment.from_string(BASE + SWEPT).render("tvboptim"),
+    "bundled observables": lambda: SimulationExperiment.from_string(BASE + BUNDLED).render("tvboptim"),
     "post-tuning fold": _tuned_source,
 }
 

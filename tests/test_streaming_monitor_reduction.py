@@ -17,9 +17,10 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.classes.observation import Observation as CuratedObservation
-from tvbo.data.types import Bunch
-from tvbo.datamodel import (
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.generate.backends.tvboptim.stream_periods import assert_measured_window_is_stable, assert_transient_on_sample_grid
+from tvbo.specify.datamodel import (
     DerivedParameter,
     DerivedVariable,
     Dynamics,
@@ -28,16 +29,11 @@ from tvbo.datamodel import (
     Observation,
     StateVariable,
 )
-from tvbo.templates.tvboptim.utils import (
-    _assert_transient_on_sample_grid,
-    assert_measured_window_is_stable,
-    observation_dims,
-    reduction_dims,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.specify.datamodel import Observation as CuratedObservation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
+from tvbo.specify.pytree import Bunch
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory, reducer_source
 
 
 class _Exp:
@@ -84,14 +80,14 @@ def test_period_and_step_size_give_the_emission_stride():
     red = resolve_reduction(_observer(period=720.0), _Exp(step_size=1.0))
     assert red["kind"] == "monitor"
     assert red["period_steps"] == 720
-    assert reduction_dims(red) == ("time", "node")
+    assert reduction_dims(red) == ("time", "variable", "node")
 
 
 def test_an_observer_without_a_period_still_folds_to_one_value_per_node():
     red = resolve_reduction(_observer(), _Exp())
     assert red["kind"] == "recurrence"
     assert red["period_steps"] is None
-    assert reduction_dims(red) == ("node",)
+    assert reduction_dims(red) == ("variable", "node")
 
 
 def test_a_period_on_a_finer_grid_scales_with_the_step_size():
@@ -149,7 +145,7 @@ def test_post_eval_plan_aligns_the_block_to_the_emission_period():
     plan = streaming_post_eval_plan(exp)
     assert plan["names"] == ["obs"]
     assert plan["period_in_steps"] == 720
-    assert observation_dims(exp) == {"obs": ("time", "node")}
+    assert observation_dims(exp) == {"obs": ("time", "variable", "node")}
 
 
 def test_reduce_streaming_on_an_observer_keeps_the_observer_not_the_pipeline_resolver():
@@ -218,15 +214,7 @@ def _bw_reducer(period_steps, dt=1.0, n_var=1):
     exp = _Exp(step_size=dt)
     red = resolve_reduction(obs, exp)
     red["period_steps"] = period_steps
-    src = OBS_TEMPLATE.get_def("render_recurrence_reduction").render(
-        red=red,
-        name="bold",
-        s_idx=0,
-        dt=dt,
-    )
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold"]
+    return reducer_factory(red, "bold", dt=dt)
 
 
 def _tvboptim_bw(rates, period_ms, dt):
@@ -362,7 +350,7 @@ def test_derived_parameters_are_bound_once_outside_the_scan():
     assert [d["name"] for d in red["derived_constants"]] == ["dt_s", "k1", "k2", "k3"]
     assert red["derived"] == [] or all(d["name"] == "bold_signal" for d in red["derived"])
 
-    src = OBS_TEMPLATE.get_def("render_recurrence_reduction").render(red=red, name="bold", s_idx=0, dt=1.0)
+    src = reducer_source(red, "bold")
     body = src.split("def _step(")[1]
     assert "k1 = " not in body and "dt_s = " not in body
 
@@ -418,13 +406,13 @@ def test_the_refusal_names_the_consumer_that_will_emit(kind):
     Checked against the guard rather than through a resolved observation because building a partitioned one needs a produced gather table, and what is under test is which consumer the message names — telling a modeller their wave detector is misaligned as a "monitor" sends them looking through an observation they do not have.
     """
     with pytest.raises(ValueError, match=f"{kind} samples"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=110.0), "obs", 25, kind)
 
 
 def test_an_aligned_settle_passes_whatever_the_consumer():
     """The guard is silent where the settle spans whole samples, so it cannot be what refuses a valid recipe."""
     for kind in ("monitor", "wave"):
-        _assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
+        assert_transient_on_sample_grid(_settled_exp(step_size=1.0, transient_time=100.0), "obs", 25, kind)
 
 
 def test_an_optimization_that_re_times_the_scan_is_refused():

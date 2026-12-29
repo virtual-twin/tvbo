@@ -118,11 +118,9 @@ tvbo:Backend a owl:Class ;
     rdfs:comment "A code-generation or simulation backend (JAX, TVB, PyRates, tvboptim, NetworkDynamics.jl, BifurcationKit.jl)."@en .
 
 tvbo:SimulationTask a owl:Class ;
-    rdfs:label "Simulation task"@en ;
     rdfs:comment "A computational task: forward integration in some formalism, parameter exploration, gradient-based optimisation, numerical continuation, or bifurcation analysis."@en .
 
 tvbo:BackendCapability a owl:Class ;
-    rdfs:label "Backend capability"@en ;
     rdfs:comment "A feature a backend either provides or lacks (autodiff, JIT, GPU, vectorised RNG, delay buffer, stochastic solver, stiff solver, continuation solver, code generation, etc.). Used to gate task support."@en .
 
 tvbo:supportsTask a owl:ObjectProperty ;
@@ -171,6 +169,8 @@ tvbo:ParameterExploration   a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "
     rdfs:comment "A computational technique that repeats simulations over systematically varied parameter values to map how model behavior depends on them."@en .
 tvbo:GradientBasedOptimization a tvbo:SimulationTask, tvbo:Technique ; rdfs:label "Gradient-based optimisation"@en ;
     rdfs:comment "A numerical technique that minimizes or maximizes an objective by iteratively stepping parameters in the direction of steepest change."@en .
+tvbo:ParameterTuning        a tvbo:SimulationTask ; rdfs:label "Parameter tuning"@en ;
+    rdfs:comment "Repeated update of a parameter from what the running simulation records, until it holds a target, as inhibitory weights are tuned to a firing rate."@en .
 
 # Backend capabilities (instances).
 
@@ -224,13 +224,15 @@ tvbo:PyRates a tvbo:Backend ;
     tvbo:providesCapability tvbo:CodeGeneration, tvbo:NetworkXTopology,
                             tvbo:DelayHistoryBuffer ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
-                            <https://w3id.org/tvbo/integrators/Heun> .
+                            <https://w3id.org/tvbo/integrators/Heun>,
+                            <https://w3id.org/tvbo/integrators/RungeKutta4thOrder> .
 
 tvbo:tvboptim a tvbo:Backend ;
     rdfs:label "tvboptim"@en ;
     tvbo:supportsTask       tvbo:ODEIntegration, tvbo:SDEIntegration,
                             tvbo:DDEIntegration, tvbo:SDDEIntegration,
                             tvbo:ParameterExploration, tvbo:GradientBasedOptimization,
+                            tvbo:ParameterTuning, tvbo:BayesianInference,
                             tvbo:ConductionSpeedInference ;
     tvbo:providesCapability tvbo:Autodiff, tvbo:JITCompilation, tvbo:StochasticSolver,
                             tvbo:CodeGeneration, tvbo:DelayHistoryBuffer,
@@ -269,7 +271,7 @@ tvbo:Brian2 a tvbo:Backend ;
 
 tvbo:PythonBackend a tvbo:Backend ;
     rdfs:label "Python (NumPy)"@en ;
-    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration ;
+    tvbo:supportsTask       tvbo:ODEIntegration, tvbo:DDEIntegration, tvbo:ParameterExploration ;
     tvbo:providesCapability tvbo:NumPyExecution, tvbo:DelayHistoryBuffer, tvbo:DeclaredScheme ;
     tvbo:integratesBy       <https://w3id.org/tvbo/integrators/Euler>,
                             <https://w3id.org/tvbo/integrators/Heun>,
@@ -506,7 +508,7 @@ tvbo:EvolutionaryOptimization a tvbo:Technique ;
     rdfs:label "Evolutionary optimization"@en ;
     rdfs:comment "A population-based search technique that improves candidate solutions over generations through selection, recombination and mutation."@en .
 
-tvbo:BayesianInference a tvbo:Technique ;
+tvbo:BayesianInference a tvbo:SimulationTask, tvbo:Technique ;
     rdfs:label "Bayesian inference"@en ;
     rdfs:comment "A statistical technique that combines prior probability distributions of parameters with a likelihood of observed data into posterior distributions."@en .
 
@@ -788,8 +790,7 @@ tvbo:ExcitatoryInhibitorySubpopulations
     tvbo:hasAttractor                  tvbo:FixedPoint, tvbo:LimitCycle ;
     tvbo:hasStochasticityCharacter     tvbo:Deterministic ;
     tvbo:hasTimescaleSeparation        false ;
-    tvbo:hasModelFeature               tvbo:SigmoidActivation ;
-    tvbo:requiresCoupling              <https://w3id.org/tvbo/coupling_functions/SigmoidalJansenRit> .
+    tvbo:hasModelFeature               tvbo:SigmoidActivation .
 
 <https://w3id.org/tvbo/models/Epileptor>
     skos:prefLabel "Epileptor"@en ;

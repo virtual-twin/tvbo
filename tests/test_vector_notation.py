@@ -6,8 +6,10 @@ import numpy as np
 import pytest
 from sympy import latex
 
-from tvbo.codegen.code import parse_eq, render_expression
-from tvbo.parse.expression import array_syntax
+from tvbo.generate.printing.code import render_expression
+from tvbo.specify.equations.array_functions import ARRAY_FUNCTIONS
+from tvbo.specify.equations.expression import parse_eq
+from tvbo.specify.equations.python_syntax import array_syntax
 
 RNG = np.random.default_rng(0)
 VALUES = {
@@ -167,8 +169,8 @@ def test_a_quantity_named_like_a_function_is_a_quantity_where_it_is_only_read(na
 
 def test_a_declared_function_reads_the_notation():
     """The body of a ``functions:`` entry is printed as every other equation is."""
-    from tvbo.codegen.functions import generate_function
-    from tvbo.datamodel import Argument, Equation, Function
+    from tvbo.generate.printing.functions import generate_function
+    from tvbo.specify.datamodel import Argument, Equation, Function
 
     function = Function(name="tail", equation=Equation(rhs="norm(x[1:3])"), arguments={"x": Argument(name="x")})
     space = {"jnp": jnp}
@@ -177,10 +179,13 @@ def test_a_declared_function_reads_the_notation():
 
 
 def test_the_backend_check_reads_a_choice():
-    """A model written with ``where`` is compared as the one written with ``Piecewise`` is."""
-    from tvbo.analysis.backend_check import _stand_in
+    """A choice is one ``Piecewise`` however it is written, and the ``where`` a condition's reduction keeps is compared as one."""
+    from tvbo.generate.backend_check import _stand_in
 
-    assert _stand_in(parse_eq("where(x > 0, x, a)")) == parse_eq("Piecewise((x, x > 0), (a, True))")
+    choice = parse_eq("Piecewise((x, x > 0), (a, True))")
+    assert parse_eq("where(x > 0, x, a)") == choice
+    (value, condition), (other, _) = choice.args
+    assert _stand_in(ARRAY_FUNCTIONS["where"](condition, value, other)) == choice
 
 
 def test_an_index_symbol_is_no_mask():

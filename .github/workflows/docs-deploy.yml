@@ -110,10 +110,10 @@ jobs:
                           fi
                           "${UV_BIN}" pip install --system -e . --no-deps
                           # Fail loudly if the install did not regenerate the untracked datamodel; without it every `import tvbo` dies opaquely.
-                          if ! python -c "import tvbo.datamodel.pydantic"; then
-                              echo "FATAL: tvbo.datamodel.pydantic did not import after the editable install."
-                              echo "The hatch build hook (hatch_build.py) should have regenerated it under /work/tvbo/datamodel/. Contents:"
-                              ls -la /work/tvbo/datamodel/ || true
+                          if ! python -c "import tvbo.specify.datamodel.pydantic"; then
+                              echo "FATAL: tvbo.specify.datamodel.pydantic did not import after the editable install."
+                              echo "The hatch build hook (hatch_build.py) should have regenerated it under /work/tvbo/specify/datamodel/. Contents:"
+                              ls -la /work/tvbo/specify/datamodel/ || true
                               echo "Verify build isolation installed linkml (see [build-system].requires in pyproject.toml) so the generator can run."
                               exit 1
                           fi

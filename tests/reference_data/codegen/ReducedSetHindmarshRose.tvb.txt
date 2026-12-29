@@ -179,10 +179,10 @@ class ReducedSetHindmarshRose(Model):
     state_variable_dfuns = Final(
         label="Drift functions",
         default={
-            "xi": "IE_i + eta - tau + K11*(-xi + np.dot(xi, A_ik)) + b_i*xi**2 + local_coupling*xi - K12*(-xi + np.dot(alpha, B_ik)) - a_i*xi**3 + np.sum(c_glob0, axis=-1, keepdims=True)",
+            "xi": "IE_i + eta - tau + K11*(-xi + np.dot(xi, A_ik)) + b_i*xi**2 + local_coupling*xi - K12*(-xi + np.dot(alpha, B_ik)) - a_i*xi**3 + np.sum(c_xi, axis=-1, keepdims=True)",
             "eta": "c_i - eta - d_i*xi**2",
             "tau": "-m_i - r*tau + r*s*xi",
-            "alpha": "II_i + beta - gamma + K21*(-alpha + np.dot(xi, C_ik)) + f_i*alpha**2 + local_coupling*xi - e_i*alpha**3 + np.sum(c_glob0, axis=-1, keepdims=True)",
+            "alpha": "II_i + beta - gamma + K21*(-alpha + np.dot(xi, C_ik)) + f_i*alpha**2 + local_coupling*xi - e_i*alpha**3 + np.sum(c_xi, axis=-1, keepdims=True)",
             "beta": "h_i - beta - p_i*alpha**2",
             "gamma": "-n_i - gamma*r + alpha*r*s",
         },
@@ -190,7 +190,7 @@ class ReducedSetHindmarshRose(Model):
 
     cvar = np.array([0, 3], dtype=np.int32)
 
-    coupling_terms = Final(label="Coupling terms", default=["c_glob0", "c_glob1"])
+    coupling_terms = Final(label="Coupling terms", default=["c_xi", "c_alpha"])
 
     _R = None
     _stimulus = 0.0
@@ -198,18 +198,38 @@ class ReducedSetHindmarshRose(Model):
 
     def update_derived_parameters(self):
 
-        a = self.a
-        b = self.b
-        c = self.c
-        d = self.d
-        r = self.r
-        s = self.s
-        xo = self.xo
-        K11 = self.K11
-        K12 = self.K12
-        K21 = self.K21
-        mu = self.mu
-        sigma = self.sigma
+        a = self.a.reshape(self.spatial_param_reshape) if self.a.size > 1 else self.a
+        b = self.b.reshape(self.spatial_param_reshape) if self.b.size > 1 else self.b
+        c = self.c.reshape(self.spatial_param_reshape) if self.c.size > 1 else self.c
+        d = self.d.reshape(self.spatial_param_reshape) if self.d.size > 1 else self.d
+        r = self.r.reshape(self.spatial_param_reshape) if self.r.size > 1 else self.r
+        s = self.s.reshape(self.spatial_param_reshape) if self.s.size > 1 else self.s
+        xo = (
+            self.xo.reshape(self.spatial_param_reshape) if self.xo.size > 1 else self.xo
+        )
+        K11 = (
+            self.K11.reshape(self.spatial_param_reshape)
+            if self.K11.size > 1
+            else self.K11
+        )
+        K12 = (
+            self.K12.reshape(self.spatial_param_reshape)
+            if self.K12.size > 1
+            else self.K12
+        )
+        K21 = (
+            self.K21.reshape(self.spatial_param_reshape)
+            if self.K21.size > 1
+            else self.K21
+        )
+        mu = (
+            self.mu.reshape(self.spatial_param_reshape) if self.mu.size > 1 else self.mu
+        )
+        sigma = (
+            self.sigma.reshape(self.spatial_param_reshape)
+            if self.sigma.size > 1
+            else self.sigma
+        )
         A_ik = self.A_ik
         B_ik = self.B_ik
         C_ik = self.C_ik
@@ -283,8 +303,8 @@ class ReducedSetHindmarshRose(Model):
         p_i = self.p_i
 
         # Coupling Terms (from coupling array)
-        c_glob0 = coupling[0, :]
-        c_glob1 = coupling[1, :]
+        c_xi = coupling[0, :]
+        c_alpha = coupling[1, :]
 
         # Derived Variables
 
@@ -303,7 +323,7 @@ class ReducedSetHindmarshRose(Model):
                 + local_coupling * xi
                 - K12 * (-xi + np.dot(alpha, B_ik))
                 - a_i * xi**3
-                + np.sum(c_glob0, axis=-1, keepdims=True)
+                + np.sum(c_xi, axis=-1, keepdims=True)
             ),  # xi
             np.asarray(c_i - eta - d_i * xi**2),  # eta
             np.asarray(-m_i - r * tau + r * s * xi),  # tau
@@ -315,7 +335,7 @@ class ReducedSetHindmarshRose(Model):
                 + f_i * alpha**2
                 + local_coupling * xi
                 - e_i * alpha**3
-                + np.sum(c_glob0, axis=-1, keepdims=True)
+                + np.sum(c_xi, axis=-1, keepdims=True)
             ),  # alpha
             np.asarray(h_i - beta - p_i * alpha**2),  # beta
             np.asarray(-n_i - gamma * r + alpha * r * s),  # gamma

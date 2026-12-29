@@ -31,7 +31,7 @@ def _experiment(step):
 
 @pytest.mark.parametrize("step", STEPS)
 def test_the_step_is_called_with_the_value_the_other_observations_monitor_computes(step):
-    code = _experiment(step).render_code("tvboptim")
+    code = _experiment(step).render("tvboptim")
     assert "_doubled_result = self._doubled_monitor(result)" in code
     assert "a=_obs_data(_doubled_result)" in code
 
@@ -56,4 +56,4 @@ def test_observations_whose_steps_read_one_another_in_a_ring_are_refused_by_name
     }
     ring = " -> ".join(repr(name) for name in [*reads, next(iter(reads))])
     with pytest.raises(ValueError, match=re.escape(ring)):
-        hold_experiment(FUNCTIONS, observations).render_code("tvboptim")
+        hold_experiment(FUNCTIONS, observations).render("tvboptim")

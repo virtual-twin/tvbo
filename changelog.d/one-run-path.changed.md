@@ -1,0 +1,9 @@
+- **One way from an experiment to its result.** `tvbo.generate` writes the experiment as a program of the tool asked for, `tvbo.run` executes it in the runtime of its language (Python, Julia, or a LEMS simulator) and `tvbo.run.results.build` makes the result of every tool from what the program recorded. The results of two tools have the same axes, node labels, units, settle and name, and differ in their numbers alone; `tests/test_one_result_per_tool.py` holds ten backends to it.
+- A rendered Python program defines `run_experiment`, whose parameters say what it is handed, on brian2, pde and tvb as on jax and tvboptim. A rendered Julia script leaves what it recorded in `recorded`. Run on its own, a program reports the numbers `run` reports.
+- `run("neuroml")` reports its course over time, variable and node, on the experiment's clock and in the units its variables declare, instead of over one `quantity` axis in seconds and SI units.
+- The settle on `.transient` is `(-transient_time, 0]` on every tool: the state a run opens on is no sample of it. jax reports its settle as well.
+- What the connections of a NetworkDynamics.jl network carried (`edge_data`) names the source and the target node of each connection.
+- An option a program does not take is refused by name. `run("jax", dt=...)` and `run("tvboptim", benchmark=True)` were ignored or timed a run a second way; the step is `integration.step_size` and `execution.timing` times a run.
+- `render("pyrates")` writes a standalone script, the circuit, the models on its nodes and the window, and `run("pyrates")` executes that script; `pyrates-yaml` stays the circuit alone.
+- `run(..., solver="Euler")` runs by that method in place of the declared one on every backend, and the result's `source` states it. PyRates alone took it.
+- A cell of an exploration on python, PyRates or beside a continuation keeps every variable, or the one its `observable` names; an observable the run does not record is refused.

@@ -9,26 +9,14 @@
 import owlready2 as owl
 from sympy import latex, symbols
 
-import tvbo.data.db as db
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.ontology import graph, query
-from tvbo.ontology import owl as ontology
+from tvbo.explore.ontology import graph, query
+from tvbo.explore.ontology import owl as ontology
+from tvbo.explore.ontology.loading import onto as loading_onto
+from tvbo.explore.ontology.model_parts import replace_suffix
+from tvbo.specify.datamodel import SimulationExperiment
 
 G = graph.onto2graph(storid=True)
-onto = ontology.onto
-db_studies = db.SimulationStudies()
-
-
-def uid2int(uid):
-    """The first value of a UID annotation as an integer, or 0 when it carries none.
-
-    Args:
-        uid: The UID annotation to read.
-
-    Returns:
-        The integer value, or 0 for an empty annotation.
-    """
-    return int(uid.first()) if uid else 0
+onto = loading_onto
 
 
 def label2symbol(node, delimiter=""):
@@ -46,7 +34,7 @@ def label2symbol(node, delimiter=""):
     return (
         rf"{delimiter}{latex(symbols(node.symbol.first()))}{delimiter}"
         if hasattr(node, "symbol") and node.symbol.first()
-        else ontology.replace_suffix(node)
+        else replace_suffix(node)
     )
 
 
@@ -64,7 +52,7 @@ def ontoclass2dict(ontoclass):
     class_dict = {
         "id": ontoclass.storid,
         "iri": ontoclass.iri,
-        "label": ontology.replace_suffix(ontoclass),
+        "label": replace_suffix(ontoclass),
         "symbol": label2symbol(ontoclass),
         "type": ontology.get_type(ontoclass).label.first(),
         "definition": ontoclass.definition.first(),
@@ -136,18 +124,6 @@ class OntologyAPI:
 
         self.update_graph()
 
-    def print_triplets(self):
-        """Print each accumulated edge as a subject-predicate-object triplet.
-
-        Resolves the source and target storids of every edge in `self.edges` back to their ontology entities and prints them alongside the edge type. Intended for interactive debugging.
-        """
-        for e in self.edges:
-            print(
-                ontology.onto.world._get_by_storid(e["source"]),
-                e["type"],
-                ontology.onto.world._get_by_storid(e["target"]),
-            )
-
     def update_interrelationships(self):
         """Merge every ontology edge that runs between two nodes already held.
 
@@ -212,12 +188,7 @@ class OntologyAPI:
         node_id = int(node_id)
         self.add_children(node_id)
 
-        child_nodes = [self.nodes[s] for s in G.successors(node_id)]
-        child_links = [
-            {"source": src, "target": tgt, "type": type_val}
-            for src, tgt, type_val in {(node_id, s, G[node_id][s][0]["type"]) for s in G.successors(node_id)}
-        ]
-        return {"nodes": child_nodes, "links": child_links}
+        return self._reached([(node_id, child) for child in G.successors(node_id)], 1)
 
     def get_parent_connections(self, node_id):
         """A node's direct parents and the edges reaching them, adding both to the held graph.
@@ -231,13 +202,12 @@ class OntologyAPI:
         node_id = int(node_id)
         self.add_parents(node_id)
 
-        parent_nodes = [self.nodes[s] for s in G.predecessors(node_id)]
-        parent_links = [
-            {"source": src, "target": tgt, "type": type_val}
-            for src, tgt, type_val in {(s, node_id, G[s][node_id][0]["type"]) for s in G.predecessors(node_id)}
-        ]
+        return self._reached([(parent, node_id) for parent in G.predecessors(node_id)], 0)
 
-        return {"nodes": parent_nodes, "links": parent_links}
+    def _reached(self, edges: list[tuple], end: int) -> dict:
+        """The nodes at the *end* of each of *edges*, 0 its source and 1 its target, and the edges as links."""
+        links = [{"source": source, "target": target, "type": G[source][target][0]["type"]} for source, target in edges]
+        return {"nodes": [self.nodes[edge[end]] for edge in edges], "links": links}
 
     def configure_simulation_experiment(self, metadata):
         """Build `self.experiment` from a front-end metadata dictionary.
@@ -259,8 +229,7 @@ class OntologyAPI:
                 }
                 ```
         """
-        from tvbo.classes.coupling import Coupling
-        from tvbo.classes.dynamics import Dynamics
+        from tvbo.specify.datamodel import Coupling, Dynamics
 
         md = dict(metadata)  # a shallow copy, so the caller's dict is not mutated
 
@@ -296,7 +265,7 @@ class OntologyAPI:
 
     def get_export_formats(self) -> list:
         """Return supported export format descriptors for UI dropdowns."""
-        from tvbo import export as _export
+        from tvbo.generate import formats as _export
 
         return _export.list_format_dicts()
 
@@ -309,7 +278,7 @@ class OntologyAPI:
     ) -> dict:
         """Render the configured experiment into *directory*.
 
-        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.export.registry`.
+        A thin wrapper around `SimulationExperiment.save`; format resolution — canonical key, aliases and extension — lives in `tvbo.generate.formats`.
 
         Args:
             format: Export format name or alias.
@@ -322,7 +291,7 @@ class OntologyAPI:
         """
         from pathlib import Path
 
-        from tvbo import export as _export
+        from tvbo.generate import formats as _export
 
         fmt = _export.resolve(format)
         out_dir = Path(directory)

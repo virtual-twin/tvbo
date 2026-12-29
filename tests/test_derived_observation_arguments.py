@@ -115,7 +115,7 @@ observations:
 """
     )
     with pytest.raises(ValueError, match=r"\bq\b"):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_an_array_function_in_an_equation_stage_is_no_unbound_name(observation_values):
@@ -149,7 +149,7 @@ def test_a_per_node_mapping_on_a_callable_stage_is_refused_by_name():
         ValueError,
         match=r"Observation 'magnitude': the stage calling 'jax.numpy.abs' declares `apply_on_dimension: node`, and only an equation stage of a derived observation maps per node",
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_an_unnamed_equation_step_is_named_by_its_position(observation_values):
@@ -162,7 +162,7 @@ observations:
     pipeline: [{{equation: {{rhs: "rfftfreq({_NFFT}, {1.0 / _FS})"}}}}]
 """
     )
-    code = SimulationExperiment.from_string(spec).render_code("tvboptim")
+    code = SimulationExperiment.from_string(spec).render("tvboptim")
     assert "Pipeline: step0" in code
     freqs = SimulationExperiment.from_string(spec).run("tvboptim", quiet=True).observations.freqs
     np.testing.assert_allclose(observation_values(freqs), np.fft.rfftfreq(_NFFT, 1.0 / _FS), rtol=1e-12)

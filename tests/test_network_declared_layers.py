@@ -14,8 +14,8 @@ import sys
 import numpy as np
 import pytest
 
-from tvbo.classes.network import Network
-from tvbo.data import param_io
+from tvbo.specify.datamodel import Network
+from tvbo.specify.sources import param_io
 
 LABELS = ["L.A1", "R.A1", "L.V1", "R.V1"]
 SOURCE_WEIGHTS = np.ones((4, 4)) - np.eye(4)
@@ -32,7 +32,7 @@ def motif():
     return {"weights": np.ones((4, 4)) - np.eye(4), "lengths": np.full((4, 4), 10.0), "node_labels": ["L.A1", "R.A1", "L.V1", "R.V1"]}
 
 def motif_network():
-    from tvbo.classes.network import Network
+    from tvbo.specify.datamodel import Network
 
     return Network.from_matrix(weights=np.ones((4, 4)) - np.eye(4), lengths=np.full((4, 4), 10.0), labels=["L.A1", "R.A1", "L.V1", "R.V1"])
 '''
@@ -248,7 +248,7 @@ def test_a_parcellation_named_as_text_beside_a_listed_graph_names_its_atlas():
 
 def test_a_node_template_applies_through_the_datamodel_route_too():
     """A template's node parameters reach every node whether the network is built from a mapping or from its datamodel record."""
-    from tvbo import datamodel
+    from tvbo.specify import datamodel
 
     spec = {"number_of_nodes": 2, "node_template": {"parameters": {"g": {"value": 0.5}}}}
     for net in (Network(**spec), Network.from_datamodel(datamodel.Network(**spec))):

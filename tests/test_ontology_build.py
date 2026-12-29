@@ -414,7 +414,7 @@ def test_a_module_header_becomes_the_description_of_a_part_of_the_merged_ontolog
 
 
 def test_the_merged_ontology_holds_no_term_the_owl_api_minted_for_a_parse_error():
-    for path in ("ontology/tvbo.owl", "tvbo/data/ontology/tvbo.owl"):
+    for path in ("ontology/tvbo.owl", "tvbo/explore/ontology/data/tvbo.owl"):
         assert "org.semanticweb.owlapi/error" not in (REPO / path).read_text(encoding="utf-8")
 
 
@@ -424,7 +424,7 @@ def test_the_merged_ontology_states_the_version_of_the_package_it_ships_in(merge
 
     assert str(merged.value(ontology, OWL.versionInfo)) == tvbo.__version__
     assert str(merged.value(ontology, OWL.versionIRI)) == f"https://w3id.org/tvbo/{tvbo.__version__}/tvbo.owl"
-    assert (REPO / "tvbo/data/ontology/tvbo.owl").read_bytes() == (REPO / "ontology/tvbo.owl").read_bytes()
+    assert (REPO / "tvbo/explore/ontology/data/tvbo.owl").read_bytes() == (REPO / "ontology/tvbo.owl").read_bytes()
 
 
 def test_the_merged_ontology_describes_every_iri_of_its_namespace_that_it_mentions(merged):

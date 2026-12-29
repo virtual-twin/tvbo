@@ -1,0 +1,1 @@
+- **`tvbo[all]` installs a numba that works with the NumPy beside it.** Since NumPy 2.6.0 the resolver took numba 0.63.0b1, a beta that states no NumPy bound, and every TVB run stopped with `module 'numpy' has no attribute 'row_stack'`. The `tvb` and `audio` extras now need numba 0.63.1 or later, whose releases state the NumPy they support.

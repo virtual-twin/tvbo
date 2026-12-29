@@ -15,8 +15,9 @@ import pytest
 import xarray as xr
 from typer.testing import CliRunner
 
-from tvbo.adapters import bsplot
 from tvbo.cli import app
+from tvbo.run import inputs
+from tvbo.specify.sources.array_transforms import TRANSFORMS
 
 TRANSFORM = "_kit_code_module_endpoint"
 
@@ -86,10 +87,10 @@ figures:
 
 FIGS = f'''"""The figure code of the kit study, registering the transform its experiment reads."""
 
-from tvbo.adapters import bsplot
+from tvbo.report.figures import register_transform
 
 
-@bsplot.register_transform("{TRANSFORM}")
+@register_transform("{TRANSFORM}")
 def endpoint(da):
     return da.isel({{da.dims[0]: -1}})
 '''
@@ -155,7 +156,7 @@ def _forget_study_code():
     sys.path[:] = path
     for name in STUDY_MODULES:
         sys.modules.pop(name, None)
-    bsplot.TRANSFORMS.pop(TRANSFORM, None)
+    TRANSFORMS.pop(TRANSFORM, None)
 
 
 def _rule(snakefile: str, rule: str) -> str:
@@ -187,7 +188,7 @@ def _run_args(snakefile: str, rule: str, rendered: str = "") -> list[str]:
 
 def _as_on_a_node(kit: Path, monkeypatch) -> None:
     """Run from *kit* with its ``code/`` importable, as each rule's ``PYTHONPATH`` makes it, and with neither the figure module nor its transform loaded yet."""
-    monkeypatch.setattr(bsplot, "TRANSFORMS", {k: v for k, v in bsplot.TRANSFORMS.items() if k != TRANSFORM})
+    monkeypatch.delitem(TRANSFORMS, TRANSFORM, raising=False)
     monkeypatch.delitem(sys.modules, "kit_figs", raising=False)
     monkeypatch.syspath_prepend(str(kit / "code"))
     monkeypatch.chdir(kit)
@@ -196,12 +197,12 @@ def _as_on_a_node(kit: Path, monkeypatch) -> None:
 @pytest.mark.parametrize("mode", ["spec", "frozen"])
 def test_a_kit_experiment_run_resolves_a_transform_its_study_figure_code_registers(kit, monkeypatch, mode):
     """In both of the rule's code sources: the frozen script replaces only the generated backend code, and the bindings resolve on the Python side either way."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     resolved = []
 
     def resolve_then_stop(self, format=None, results_root=None, rendered_code=None, **kwargs):
-        resolved.append((rendered_code is not None, self._resolve_builder_datarefs(results_root)))
+        resolved.append((rendered_code is not None, inputs.sourced_axes(self, results_root)))
         raise _Resolved
 
     monkeypatch.setattr(SimulationExperiment, "run", resolve_then_stop)
@@ -258,7 +259,7 @@ def test_the_gather_of_a_fanned_experiment_that_reads_a_transform_imports_the_fi
 
 def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers(tmp_path, monkeypatch):
     """A hand-run re-gather names the module by its bare name; it resolves from the ``code/`` beside the spec, which only loading the spec puts on the path."""
-    import tvbo.data.types as types
+    from tvbo.run.results import io, shards
 
     marker = tmp_path / "imported"
     (tmp_path / "code").mkdir()
@@ -272,8 +273,8 @@ def test_finalize_imports_a_code_module_from_the_code_dir_of_the_spec_it_gathers
         axes()  # the gather reads the declared axes, which loads the spec
         return [str(tmp_path / "out" / "result.h5")]
 
-    monkeypatch.setattr(types, "reassemble_experiment_results", gather)
-    monkeypatch.setattr(types, "write_dataset_description", lambda *a, **k: [])
+    monkeypatch.setattr(shards, "reassemble_experiment_results", gather)
+    monkeypatch.setattr(io, "write_dataset_description", lambda *a, **k: [])
 
     made = CliRunner().invoke(
         app,
@@ -374,14 +375,12 @@ EXPERIMENT = "id: 1\ndynamics:\n  name: Decay\n  state_variables:\n    x: {equat
 
 def test_a_code_module_that_does_not_import_is_warned_about_by_name_and_the_run_goes_on(tmp_path, monkeypatch):
     """A miss that matters surfaces where it matters, as the registry's "is not registered" error naming the transform."""
-    from tvbo.run import study as study_run
-
     (tmp_path / "_kit_raises_on_import.py").write_text("raise RuntimeError('boom')\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(tmp_path))
     spec = tmp_path / "experiment.yaml"
     spec.write_text(EXPERIMENT, encoding="utf-8")
     ran_with = []
-    monkeypatch.setattr(study_run, "run_experiment", lambda experiment, *a, **k: ran_with.append(experiment))
+    monkeypatch.setattr("tvbo.cli.run.run_experiment", lambda experiment, *a, **k: ran_with.append(experiment))
 
     ran = CliRunner().invoke(
         app, ["run", str(spec), "--code-module", "_kit_no_such_module", "--code-module", "_kit_raises_on_import"]
@@ -396,7 +395,7 @@ def test_a_code_module_that_does_not_import_is_warned_about_by_name_and_the_run_
 
 def test_a_module_beside_the_interpreter_root_is_not_taken_for_an_installed_one(tmp_path, monkeypatch):
     """A root is a directory, so a sibling whose name merely starts with it is not inside it."""
-    from tvbo.cli.workflow import _installed_module
+    from tvbo.run.workflow.kit.code import _installed_module
 
     (tmp_path / "py").mkdir()
     study = tmp_path / "py-study" / "figs.py"
@@ -410,22 +409,22 @@ def test_a_module_beside_the_interpreter_root_is_not_taken_for_an_installed_one(
 
 def test_a_binding_frozen_beside_the_experiment_spec_counts_as_read(tmp_path):
     """A kit freezes an experiment's network, and its `used:` layers with it, into its own file beside experiment.yaml, so a transform read there is read by the experiment's run."""
-    from tvbo.cli.workflow import _spec_reads_transform
+    from tvbo.run.workflow.kit.frozen import spec_reads_transform
 
     (tmp_path / "experiment.yaml").write_text("id: 2\nnetwork: {data_file: network.h5}\n", encoding="utf-8")
-    assert not _spec_reads_transform(tmp_path)
+    assert not spec_reads_transform(tmp_path)
     (tmp_path / "network.yaml").write_text(
         f"layers:\n  weight: {{used: {{experiment: 1, output: xi, transform: {TRANSFORM}}}}}\n", encoding="utf-8"
     )
-    assert _spec_reads_transform(tmp_path)
+    assert spec_reads_transform(tmp_path)
 
 
 def test_a_frozen_file_that_reads_as_no_single_yaml_document_is_passed_over(tmp_path):
-    from tvbo.cli.workflow import _spec_reads_transform
+    from tvbo.run.workflow.kit.frozen import spec_reads_transform
 
     (tmp_path / "experiment.yaml").write_text("id: 2\n", encoding="utf-8")
     (tmp_path / "several.yaml").write_text("a: 1\n---\nb: 2\n", encoding="utf-8")
-    assert not _spec_reads_transform(tmp_path)
+    assert not spec_reads_transform(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -440,12 +439,12 @@ def test_a_frozen_file_that_reads_as_no_single_yaml_document_is_passed_over(tmp_
 )
 def test_an_analysis_may_read_a_transform_through_a_network_it_names(tmp_path, used, reads):
     """A network an analysis names resolves its layers with their transforms applied, which the analysis record does not show; a result container it names by ``iri`` is no network."""
-    from tvbo.cli.workflow import _reads_transform
+    from tvbo.run.workflow.kit.frozen import reads_transform
 
     for name in ("networks/sc.yaml", "derivatives/tvbo/sub-01_result.h5"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text("", encoding="utf-8")
-    assert _reads_transform({"name": "a", "arguments": {"w": {"used": used}}}, source_dir=tmp_path) is reads
+    assert reads_transform({"name": "a", "arguments": {"w": {"used": used}}}, source_dir=tmp_path) is reads
 
 
 @pytest.mark.parametrize("branch", ["experiment", "analysis"])
