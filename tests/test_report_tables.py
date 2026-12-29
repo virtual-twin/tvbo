@@ -562,3 +562,16 @@ def test_a_component_and_a_model_that_share_states_are_two_systems():
     synapse, rate = experiment("Synapse", "extends:baseSynapse"), experiment("Rate")
     assert [f.label for f in report.model_families([synapse, rate])] == ["Synapse", "Rate"]
     assert [f.label for f in report.model_families([experiment("First"), rate])] == ["First"]
+
+
+def test_a_spatial_model_is_described_by_the_solver_that_steps_it():
+    """The run of a spatial model reads the solver of `field_dynamics` alone, so the default method and step of `integration` are not told of it."""
+    from tvbo import SimulationExperiment
+    from tvbo.report.document.experiments import experiment_facts, settings_sentence
+
+    solver = {"method": "crank-nicolson", "step_size": 0.0001}
+    exp = SimulationExperiment.from_dict(
+        {"id": 1, "field_dynamics": {"solver": solver}, "integration": {"duration": 0.1, "time_scale": "s"}}
+    )
+    assert "crank-nicolson" in settings_sentence(exp) and "Heun" not in settings_sentence(exp)
+    assert experiment_facts(exp)["Method"] == "crank-nicolson"

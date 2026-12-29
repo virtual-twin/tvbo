@@ -285,7 +285,7 @@ classes:
           The number as the paper prints it. Mutually exclusive with ``used``.
       runs:
         range: integer
-        description: "How many runs the printed number averages, 1 for a single run. Unset for a number without chance."
+        description: "How many runs the printed number averages, or how many participants where it is a mean over those; 1 for a single run. Unset for a number without chance."
       uncertainty:
         range: float
         description: "How far the printed number may lie from the one its authors computed: the reading error of a number read off a figure. Unset, half a unit of the last digit of a printed `value`."

@@ -208,7 +208,7 @@ def rangeless(r, printed) -> list[tuple[str, str]]:
                 if not np.isfinite(p["published"])
                 else "ours is not stored run by run, which would show how far it varies"
                 if counted
-                else "over how many runs the original took it is not recorded"
+                else "over how many runs or participants the original took it is not recorded"
             )
             reasons.setdefault(reason, []).append(r.quantity_name(p["quantity"]))
     return [(listed(names), reason) for reason, names in reasons.items()]

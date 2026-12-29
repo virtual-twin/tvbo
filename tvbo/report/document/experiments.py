@@ -150,6 +150,13 @@ def _run_frame(experiment):
     return net, integ, _integration_unit(integ), nodes
 
 
+def _stepping(experiment) -> tuple:
+    """``(method, step size)`` the run of an experiment steps by, None for one it does not state: those of the solver of its spatial model (``field_dynamics``), whose run reads no other, else those of its ``integration``."""
+    field = slot_of(experiment, "field_dynamics", None)
+    solver = slot_of(experiment, "integration") if field is None else slot_of(field, "solver")
+    return slot_of(solver, "method", None), slot_of(solver, "step_size", None)
+
+
 def experiment_facts(experiment, shared_parameters=(), told=None):
     """Ordered ``{column: cell}`` of everything an experiment can differ from its siblings in.
 
@@ -165,9 +172,15 @@ def experiment_facts(experiment, shared_parameters=(), told=None):
     facts["Nodes"] = "" if nodes is None else str(nodes)
     facts["Delays"] = _delay_text(net, unit)
     continued = bool(as_list(slot_of(experiment, "continuations", None)))
-    facts["Method"] = "continuation" if continued else str(slot_of(integ, "method", "") or "")
-    for column, name in (("$\\Delta t$", "step_size"), ("Duration", "duration"), ("Transient", "transient_time")):
-        facts[column] = "" if continued else time_text(slot_of(integ, name, None), unit)
+    method, step = _stepping(experiment)
+    facts["Method"] = "continuation" if continued else str(method or "")
+    times = {
+        "$\\Delta t$": step,
+        "Duration": slot_of(integ, "duration", None),
+        "Transient": slot_of(integ, "transient_time", None),
+    }
+    for column, time in times.items():
+        facts[column] = "" if continued else time_text(time, unit)
 
     params = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", {})))
     for name in sorted(shared_parameters):
@@ -510,9 +523,10 @@ def _setting_clauses(experiment) -> dict[str, str]:
             f" with {program}" if program else ""
         )
         return clauses
-    if slot_of(integ, "method", None):
-        step = time_text(slot_of(integ, "step_size", None), unit)
-        clauses["solver"] = f"{slot_of(integ, 'method')} at $\\Delta t$ = {step}" if step else str(slot_of(integ, "method"))
+    method, step = _stepping(experiment)
+    if method:
+        at = time_text(step, unit)
+        clauses["solver"] = f"{method} at $\\Delta t$ = {at}" if at else str(method)
     if noise := _noise_clause(experiment, slot_of(integ, "noise", None)):
         clauses["noise"] = noise
     if slot_of(integ, "duration", None) is not None:
