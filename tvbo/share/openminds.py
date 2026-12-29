@@ -5,7 +5,7 @@
 
 openMINDS describes what was done. Each recorded run becomes a ``Simulation`` (a run of an experiment) or a ``DataAnalysis`` (a run of an analysis), with the ``Environment`` it ran in, the files it read and the files it wrote, and a run that read the container of one other run is ``wasInformedBy`` it; a study's runs are the stages of one ``WorkflowExecution`` configured by the study document. All of it is read off the provenance record a run leaves in the sidecar of the container it wrote (:mod:`tvbo.run.provenance`), so nothing in the graph is invented, and a study or experiment that was never run has no graph. Files are ``LocalFile`` nodes whose paths are relative to the directory the graph is written to.
 
-What openMINDS has no place for, the model, network, integrator and everything else a run needs to be repeated, stays in the TVB-O document the graph names: the study or experiment file a run followed, its YAML input, which carries its checksum. A graph is written only while each run's document still declares what that run ran, by the digest its record holds, and importing loads the study, or the experiment as that document declares it, only while the document is the file the graph was written from and the experiment the one its runs ran, so the round trip loses nothing.
+What openMINDS has no place for, the model, network, integrator and everything else a run needs to be repeated, stays in the TVB-O document the graph names: the study or experiment file a run followed, its YAML input, which carries its checksum unless it states details of its subjects. A graph is written only while each run's document still declares what that run ran, by the digest its record holds, and importing loads the study, or the experiment as that document declares it, only while the document is the one the graph was written from, those details apart, and the experiment the one its runs ran, so the round trip loses nothing.
 
 Who the data a run read are of is stated where openMINDS holds it, on the subject and not on the run: the files of one subject, or of a whole cohort, are a ``FileBundle`` grouped by that ``Subject`` or ``SubjectGroup``, and the bundle is an input of the run (:class:`_Participants`). A subject or cohort that names its own openMINDS record by ``iri`` is referred to by it; any other is described from what the study document states.
 
@@ -14,6 +14,7 @@ The graph is built and validated with openMINDS' own library, ``openminds`` (the
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -113,24 +114,33 @@ def to_openminds(
 
 
 def _configuration(spec: Path, subject_details: bool) -> str:
-    """What the ``Configuration`` of a study's graph holds of the document *spec*: its text, or, where that states details of its subjects the graph is not to hold, its checksum as YAML, with a warning that says so."""
+    """What the ``Configuration`` of a study's graph holds of the document *spec*: its text, or, where that states details of its subjects the graph is not to hold, :func:`_without_details`, with a warning that says so."""
+    if subject_details or not _states_details(spec):
+        return spec.read_text(encoding="utf-8")
+    logger.warning(
+        f"the openMINDS graph names {spec.name} and does not quote it, since it states details of its subjects, which a graph holds only with `subject_details`."
+    )
+    return _without_details(spec)
+
+
+def _states_details(document: Path) -> bool:
+    """Whether the TVB-O file *document* states details of its subjects, which a checksum of the whole file would let a reader find by trying values."""
     from tvbo.specify.sources.cohort import states_subject_details
     from tvbo.specify.sources.yaml_loader import load_as_dict
 
-    if subject_details or not states_subject_details(load_as_dict(str(spec))):
-        return spec.read_text(encoding="utf-8")
-    logger.warning(
-        f"the openMINDS graph names {spec.name} by its checksum and does not quote it, since it states details of its subjects, which a graph holds only with `subject_details`."
-    )
-    return _checksum(spec)
+    return states_subject_details(load_as_dict(str(document)))
 
 
-def _checksum(document: Path) -> str:
-    """The checksum of *document* as a YAML mapping."""
-    from tvbo.run.provenance import digest_of
+def _without_details(document: Path) -> str:
+    """The checksum of what the TVB-O file *document* declares, every include expanded, without the details of its subjects, as a YAML mapping. The files a curated entry names count relative to the database, so the checksum is the same wherever ``tvbo`` is installed."""
+    from tvbo.explore.database import DATABASE_ROOT
+    from tvbo.specify.sources.cohort import without_subject_details
+    from tvbo.specify.sources.yaml_loader import load_as_dict
 
-    digest = digest_of(document)
-    return f"{digest.algorithm}: {digest.value}\n"
+    declared = json.dumps(without_subject_details(load_as_dict(str(document))), default=str)
+    installed = json.dumps(f"{DATABASE_ROOT.resolve()}{os.sep}")[1:-1]
+    declared = declared.replace(installed, "")
+    return f"without_subject_details: {{sha256: {hashlib.sha256(declared.encode()).hexdigest()}}}\n"
 
 
 @dataclass(frozen=True)
@@ -676,7 +686,7 @@ def _computations(
 ) -> list:
     """One ``Simulation`` or ``DataAnalysis`` per run of *runs*, its inputs the TVB-O document it followed, always the first (:func:`_followed`), the containers it read, and what it read of the datasets its declaration in *declared* names (:func:`_subject_inputs`), every file named relative to *frame*.
 
-    Each is identified by the IRI of its run, the run's container stem appended where one run wrote several. A file several runs read or write is one ``LocalFile``, so the container one run wrote is the very node the next run read, and a document carries its checksum, so an importer can tell it is still the file the graph describes. openMINDS lets a computation be ``wasInformedBy`` one other, so a run that read the container of exactly one other run names it there; a run that read several is linked to them through those shared input files alone.
+    Each is identified by the IRI of its run, the run's container stem appended where one run wrote several. A file several runs read or write is one ``LocalFile``, so the container one run wrote is the very node the next run read, and a document carries its checksum, so an importer can tell it is still the file the graph describes, unless it states details of its subjects (:func:`_states_details`). openMINDS lets a computation be ``wasInformedBy`` one other, so a run that read the container of exactly one other run names it there; a run that read several is linked to them through those shared input files alone.
 
     Raises:
         ValueError: Two runs have one IRI, as those of two studies of a tree that go by the same name do, so the graph would hold only one of them.
@@ -694,13 +704,13 @@ def _computations(
         return files[path]
 
     subject_inputs = _subject_inputs(runs, declared, file, what, subject_details)
+    for document in {run.plan for run in runs}:
+        if subject_details or not _states_details(document):
+            checksum = digest_of(document)
+            file(document).hash = _hash(checksum.algorithm, checksum.value)
     made: dict[Path, Any] = {}
     for run in sorted(runs, key=lambda run: (run.label, str(run.container))):
         act, ent = run.record["act"], run.record["ent"]
-        document = file(run.plan)
-        if document.hash is None:
-            checksum = digest_of(run.plan)
-            document.hash = _hash(checksum.algorithm, checksum.value)
         result = file(run.container)
         result.hash = _hash(*next(iter(ent["digest"].items()))) if ent.get("digest") else None
         kind = computation.DataAnalysis if iri_scope(act.get("iri"))[0] == "ana" else computation.Simulation
@@ -711,7 +721,7 @@ def _computations(
             start_time=_instant(act.get("started_at")),
             end_time=_instant(act.get("ended_at")),
             environment=_environment(run.record["env"], run.record["soft"], environments),
-            inputs=[document, *map(file, run.used), *subject_inputs[run.container]],
+            inputs=[file(run.plan), *map(file, run.used), *subject_inputs[run.container]],
             outputs=[result, file(run.sidecar)],
         )
     identified: dict[str, Path] = {}
@@ -851,7 +861,7 @@ def _changed(found: Path) -> ValueError:
 
 
 def _document(file, root: Path | str | None) -> Path:
-    """The TVB-O document the ``LocalFile`` *file* names, once its checksum shows it is the file the graph was written from."""
+    """The TVB-O document the ``LocalFile`` *file* names, once its checksum, where the graph holds one, shows it is the file the graph was written from."""
     from tvbo.run.provenance import digest_of
 
     found = _found(file.path, root)
@@ -893,7 +903,7 @@ def _study(nodes: list, root):
         _document(file, root)
     configuration = executions[0].configuration
     found = _found(configuration.lookup_label, root)
-    if configuration.configuration not in (found.read_text(encoding="utf-8"), _checksum(found)):
+    if configuration.configuration not in (found.read_text(encoding="utf-8"), _without_details(found)):
         raise _changed(found)
     return SimulationStudy.from_file(str(found))
 
