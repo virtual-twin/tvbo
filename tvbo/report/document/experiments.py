@@ -498,9 +498,11 @@ def _coupling_clause(experiment, swept) -> str:
 
 
 def _delay_clause(network, unit) -> str:
-    """The delays of the connections of *network*, or the conduction speed that gives them; empty where its coupling is not delayed or it carries none (`Network.delay_source`)."""
+    """The delays of the connections of *network*, or the conduction speed that gives them; empty where its coupling is not delayed or it neither carries any (`Network.delay_source`) nor reads them through a reference (`Network.delays_read_references`)."""
     source = getattr(network, "delay_source", None)
-    if not callable(source) or source() is None or not connections_delayed(network):
+    if not callable(source) or not connections_delayed(network):
+        return ""
+    if source() is None and not network.delays_read_references():
         return ""
     delays = _delay_text(network, unit)
     if network.delay_declaration() is not None:
