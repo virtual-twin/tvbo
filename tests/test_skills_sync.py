@@ -17,8 +17,7 @@ from tvbo.cli.skills import (
     _references,
     _sync_check,
 )
-from tvbo.skills import load_canonical
-from tvbo.skills._render import render_agents_md, render_claude_code, render_copilot, render_cursor
+from tvbo.skills import load_canonical, render_agents_md, render_claude_code, render_copilot, render_cursor
 
 
 def _canonical(

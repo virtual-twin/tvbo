@@ -41,7 +41,8 @@ DRIFT = {
 }
 """x reaches 1 at t = ln 3 and, unclamped, about 3.2 at t = 2."""
 
-SWEEP_AXIS = [{"parameter": "Drift.a", "domain": {"lo": 0.5, "hi": 1.0, "n": 2}}]
+SWEPT = [0.5, 1.0]
+SWEEP_AXIS = [{"parameter": "Drift.a", "domain": {"lo": SWEPT[0], "hi": SWEPT[1], "n": len(SWEPT)}}]
 
 ADIABATIC = {
     "envelope": {
@@ -79,7 +80,7 @@ def _experiment(explorations=None):
 @pytest.mark.parametrize("explorations", [ADIABATIC, WARMSTART], ids=["adiabatic", "warmstart"])
 def test_no_solve_builds_a_bare_solver(explorations):
     """Every scan and analysis solve the render emits takes `get_solver`, the solver the run integrates with."""
-    code = _experiment(explorations).render_code("tvboptim")
+    code = _experiment(explorations).render("tvboptim")
     assert not re.search(r"(?:prepare\(_?network|_network),\s*Heun\(", code)
     assert "get_solver(solver_kwargs=" in code
 
@@ -100,6 +101,22 @@ def test_the_warmstart_lyapunov_pass_holds_the_clamp():
     """Seeded from a state pinned at the clamp, the per-value Lyapunov solve has no tangent to grow, where the unclamped drift has exponent 1."""
     branch = _experiment(WARMSTART).run("tvboptim").explorations["branch"]
     assert not np.any(np.asarray(branch.observations["lam"]) > 0.5)
+
+
+def test_a_restart_over_a_recorded_branch_finds_the_exponents_of_the_sweep_that_recorded_it():
+    """Each point of the branch is analysed again from the state it settled in, here at the clamp, whole or in the share of one task."""
+    branch = _experiment(WARMSTART).run("tvboptim").explorations["branch"]
+    exponents = np.asarray(branch.observations["lam"])
+    spec = copy.deepcopy(DRIFT)
+    spec["initial_state"] = {"method": "from_experiment", "source_experiment": 7, "source_point": "branch"}
+    spec["explorations"] = {"restart": {"name": "restart", "record": ["lam"], "space": [{"parameter": "Drift.a"}]}}
+    seed = {"axis_values": np.asarray(SWEPT), "seeds": {"x": np.full((len(SWEPT), 1), HI)}}
+    whole, share = (
+        SimulationExperiment(**spec).run("tvboptim", branch_seed=seed, **task).explorations["restart"]
+        for task in ({}, {"shard": (1, 2)})
+    )
+    np.testing.assert_allclose(np.asarray(whole.observations["lam"]), exponents, rtol=1e-6)
+    np.testing.assert_array_equal(np.asarray(share.observations["lam"]), np.asarray(whole.observations["lam"])[1::2])
 
 
 def test_the_analysis_lyapunov_holds_the_clamp():

@@ -14,8 +14,10 @@ pytest.importorskip("tvboptim")
 xr = pytest.importorskip("xarray")
 
 from tvbo import SimulationExperiment  # noqa: E402
-from tvbo.data.types import AlgorithmResult, ExperimentResult, SimulationResult  # noqa: E402
-from tvbo.utils import Bunch  # noqa: E402
+from tvbo.run.results.experiment import ExperimentResult  # noqa: E402
+from tvbo.run.results.simulation import SimulationResult  # noqa: E402
+from tvbo.run.results.tuning import AlgorithmResult  # noqa: E402
+from tvbo.specify.pytree import Bunch  # noqa: E402
 
 SPEC = """
 id: 1
@@ -146,14 +148,14 @@ def test_under_a_selection_the_stored_window_names_the_iteration_the_tuned_value
 
 def test_an_algorithm_without_a_windowed_observation_writes_nothing_new(tmp_path):
     experiment = SimulationExperiment.from_string(_spec(windowed=False))
-    assert "last_window" not in experiment.render_code("tvboptim")
+    assert "last_window" not in experiment.render("tvboptim")
     result = experiment.run("tvboptim", quiet=True)
     assert result.algorithms["tune"].get("last_window") is None
     assert not [key for key in _written(result, tmp_path) if "last_window" in key]
 
 
 def test_an_experiment_without_algorithms_renders_no_last_window():
-    assert "last_window" not in SimulationExperiment.from_string(_spec(algorithm=False)).render_code("tvboptim")
+    assert "last_window" not in SimulationExperiment.from_string(_spec(algorithm=False)).render("tvboptim")
 
 
 MATRIX = np.array([[0.0, 0.4], [0.4, 0.0]])

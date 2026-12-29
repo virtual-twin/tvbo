@@ -1,11 +1,11 @@
 """``tvbo study`` — scaffold and inspect a study dataset.
 
-Two subcommands read the one layout record (``schema/study_layout.yaml``, see :mod:`tvbo.utils.study_layout`):
+Two subcommands read the one layout record (``tvbo/explore/database/study_layouts/study.yaml``, see :mod:`tvbo.specify.sources.study_layout`):
 
 * ``tvbo study init <Name>`` creates a BIDS study dataset: the directories, the two ignore files derived from the record, ``dataset_description.json`` for the study and its derivative, and a seed for every file the record gives a template. ``-t <variant>`` adds the entries that variant declares, and swaps in any seed it names in place of the general one, so a replication gets a report about reproducing a paper and every other study does not.
 * ``tvbo study layout`` prints the tree or either ignore file, and ``--sync`` rewrites the layout region of a document in place so no document retypes the tree.
 
-A third, ``tvbo study bep034``, writes finished results as a BIDS dataset in the layout the revised BEP034 proposes (:mod:`tvbo.adapters.bep034`), and ``tvbo study prov`` prints the runs a study recorded as one W3C PROV-O graph (:func:`tvbo.data.provenance.provenance_rdf`).
+A third, ``tvbo study bep034``, writes finished results as a BIDS dataset in the layout the revised BEP034 proposes (:mod:`tvbo.share.bep034`), and ``tvbo study prov`` prints the runs a study recorded as one W3C PROV-O graph (:func:`tvbo.run.provenance.provenance_rdf`).
 """
 
 from __future__ import annotations
@@ -19,10 +19,11 @@ from pathlib import Path
 import typer
 
 import tvbo
+from tvbo.cli import _common
 
 app = typer.Typer(name="study", no_args_is_help=True)
 
-TEMPLATE_DIR = Path(tvbo.__file__).resolve().parent / "templates" / "study"
+TEMPLATE_DIR = Path(__file__).with_name("study_template")
 """Seeds for the files the record gives a ``template``."""
 
 _KEEP = ".gitkeep"
@@ -30,7 +31,7 @@ _KEEP = ".gitkeep"
 SLIM_ROLES = ("recipe", "gitignore", "dataset_description")
 """What ``--slim`` writes, at the study root only: the one specification a run is given, the rules that keep the run's products out of version control, and the file that makes the directory identifiable as a study.
 
-That last one is not documentation and cannot be dropped: :func:`~tvbo.utils.study_layout.study_root` finds a study by walking up for it, so without it nothing inside can resolve a layout role. What ``--slim`` does leave out is a study of record's documentation — the README, the sourcedata provenance note, the citation file, the report — which a demonstration has no use for. ``tvbo validate study`` reports those as missing, correctly: a slim study is a working recipe, not a complete BIDS dataset."""
+That last one is not documentation and cannot be dropped: :func:`~tvbo.specify.sources.study_layout.study_root` finds a study by walking up for it, so without it nothing inside can resolve a layout role. What ``--slim`` does leave out is a study of record's documentation — the README, the sourcedata provenance note, the citation file, the report — which a demonstration has no use for. ``tvbo validate study`` reports those as missing, correctly: a slim study is a working recipe, not a complete BIDS dataset."""
 
 
 def _dataset_description(name: str, dataset_type: str, bids_version: str, sources: list[dict] | None = None) -> dict:
@@ -51,11 +52,11 @@ LICENSE_TEXTS = TEMPLATE_DIR / "LICENSES"
 
 
 def _seeded(template: str, study: str, license: str = "CC-BY-4.0") -> str:
-    """The text of ``template``, with the study's own name, its licence, the tvbo version, the tvbo image its CI runs in (:func:`~tvbo.run.workflow.default_container_image`) and today's date substituted.
+    """The text of ``template``, with the study's own name, its licence, the tvbo version, the tvbo image its CI runs in (:func:`~tvbo.run.workflow.containers.default_container_image`) and today's date substituted.
 
     The name has three spellings, because the templates predate the scaffolder and use the angle-bracket placeholders an author filled in by hand: ``{study}`` and ``<Study>`` take the name as given, ``<study>`` its lowercase form (the one that appears inside identifiers and filenames).
     """
-    from tvbo.run.workflow import default_container_image
+    from tvbo.run.workflow.containers import default_container_image
 
     source = TEMPLATE_DIR / template
     if not source.is_file():
@@ -90,7 +91,7 @@ def _version_control(root: Path, git: bool, datalad: bool) -> None:
     if datalad and (root / ".datalad").is_dir():
         typer.echo("  datalad  already a dataset; none made")
     elif datalad:
-        from tvbo.cli.workflow import datalad_launcher
+        from tvbo.run.workflow.kit.launch import datalad_launcher
 
         subprocess.run([datalad_launcher(), "create", "--force", "-c", "text2git", str(root)], check=True, capture_output=True)
         typer.echo("  datalad  dataset created (its configuration is DataLad's one commit; nothing of the scaffold is saved)")
@@ -104,12 +105,12 @@ def _version_control(root: Path, git: bool, datalad: bool) -> None:
             typer.echo("  git      repository made; nothing committed")
 
 
-def _checked_templates(template, record) -> tuple[str, ...]:
+def checked_templates(template, record) -> tuple[str, ...]:
     """*template* as the record's own kinds, or a usage error naming the ones it declares.
 
     A name is matched against the record, never registered by being typed, so an undeclared one selects no entry and would otherwise scaffold, render or validate the general study and report success.
     """
-    from tvbo.utils import study_layout as _layout
+    from tvbo.specify.sources import study_layout as _layout
 
     try:
         return _layout.check_templates(template, record)
@@ -118,6 +119,7 @@ def _checked_templates(template, record) -> tuple[str, ...]:
 
 
 @app.command("init")
+@_common.fatal()
 def init(
     name: str = typer.Argument(..., help="Study name; also the dataset name and the entry recipe's stem."),
     parent: Path = typer.Option(Path(), "--in", "-C", help="Directory to create the study in."),
@@ -160,10 +162,10 @@ def init(
 
     ``--slim`` writes only what a human authors (:data:`SLIM_ROLES`), for a study that demonstrates something rather than being archived.
     """
-    from tvbo.utils import study_layout as layout_rules
+    from tvbo.specify.sources import study_layout as layout_rules
 
     record = layout_rules.load_layout()
-    templates = _checked_templates(template, record)
+    templates = checked_templates(template, record)
     if slim and (git or datalad or ci is not None):
         raise typer.BadParameter(
             "--slim writes no version control and no CI; leave out --git, --datalad and --ci, or scaffold with --full."
@@ -260,10 +262,10 @@ def show_layout(
 
     ``--sync`` is how documentation stops restating the layout: a file carrying the layout markers gets the current tree written into them, so a tree in prose can no longer fall behind the record.
     """
-    from tvbo.utils import study_layout as layout_rules
+    from tvbo.specify.sources import study_layout as layout_rules
 
     record = layout_rules.load_layout()
-    templates = _checked_templates(template, record)
+    templates = checked_templates(template, record)
     if sync:
         for dest in sync:
             if not dest.is_file():
@@ -300,7 +302,7 @@ def bep034(
 
     Each result becomes `sim-<id>_result.h5` with a JSON sidecar that describes its arrays, its frozen recipe becomes `spec/sim-<id>_experiment.json`, and its dynamics and its network are described once for the experiments that share them, in `spec/desc-<name>_dynamics.json` and `spec/desc-<label>_network.json`. Nothing in ``source`` is changed.
     """
-    from tvbo.adapters.bep034 import export_results
+    from tvbo.share.bep034 import export_results
 
     try:
         export = export_results(source, out, connectome=connectome, code=code)
@@ -333,8 +335,8 @@ def prov(
     from rdflib import Graph
 
     from tvbo.cli import _common
-    from tvbo.data.provenance import provenance_rdf
-    from tvbo.utils.study_layout import study_path
+    from tvbo.run.provenance import provenance_rdf
+    from tvbo.specify.sources.study_layout import study_path
 
     try:
         Graph().serialize(format=fmt)

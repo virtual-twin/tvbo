@@ -28,8 +28,8 @@ def dfun(current_state, t, cX, _p):
     n_i = a * iU0 * jnp.sqrt(sigma)
 
     # Coupling
-    c_glob0 = cX[0]
-    c_glob1 = cX[1]
+    c_xi = cX[0]
+    c_alpha = cX[1]
     local_coupling = 0
 
     # State variables
@@ -41,14 +41,14 @@ def dfun(current_state, t, cX, _p):
     # Derivatives
     dxi_dt = (
         K11 * (-xi + jnp.dot(xi, Aik))
-        + tau * (IE_i + local_coupling * xi + jnp.sum(c_glob0, axis=-1, keepdims=True))
+        + tau * (IE_i + local_coupling * xi + jnp.sum(c_xi, axis=-1, keepdims=True))
         + tau * (xi - eta - 1 / 3 * e_i * xi**3)
         - K12 * (-xi + jnp.dot(alpha, Bik))
     )
     deta_dt = (m_i + xi - b * eta) / tau
     dalpha_dt = (
         K21 * (-alpha + jnp.dot(xi, Cik))
-        + tau * (II_i + local_coupling * xi + jnp.sum(c_glob0, axis=-1, keepdims=True))
+        + tau * (II_i + local_coupling * xi + jnp.sum(c_xi, axis=-1, keepdims=True))
         + tau * (alpha - beta - 1 / 3 * f_i * alpha**3)
     )
     dbeta_dt = (alpha + n_i - b * beta) / tau

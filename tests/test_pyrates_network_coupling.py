@@ -60,11 +60,16 @@ def _exact(delay):
     return x[lag + 10 :: 10]
 
 
-@pytest.mark.parametrize("delay", [0.0, 1.0])
-@pytest.mark.parametrize(("solver", "tolerance"), [("heun", 1e-5), ("euler", 1e-2)])
-def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(delay, solver, tolerance):
+@pytest.mark.parametrize(
+    ("method", "delay", "tolerance"),
+    [("Heun", 0.0, 1e-5), ("Heun", 1.0, 2e-4), ("RungeKutta4thOrder", 0.0, 1e-7), ("Euler", 0.0, 1e-2), ("Euler", 1.0, 1e-2)],
+)
+def test_a_network_is_integrated_with_its_coupling_function_its_delays_and_their_history(method, delay, tolerance):
+    """A delayed coupling is held for the step, so it is of first order under every method."""
     pytest.importorskip("pyrates")
-    assert np.abs(_run(_experiment(delay), solver) - _exact(delay)).max() < tolerance
+    experiment = _experiment(delay)
+    experiment.integration.coupling_evaluation = "per_stage"
+    assert np.abs(_run(experiment, method) - _exact(delay)).max() < tolerance
 
 
 def test_an_undelayed_coupling_reads_no_tract_length():
@@ -97,7 +102,7 @@ def test_an_undelayed_coupling_reads_no_tract_length():
 )
 def test_a_coupling_an_edge_cannot_carry_is_refused(coupling, named):
     with pytest.raises(NotImplementedError, match=named):
-        _experiment(coupling=coupling).to_yaml(format="pyrates")
+        _experiment(coupling=coupling).render("pyrates-yaml")
 
 
 @pytest.mark.parametrize("delay", [0.0, 1.0])
@@ -115,6 +120,25 @@ def test_a_coupling_an_edge_cannot_carry_is_refused(coupling, named):
 def test_every_global_input_receives_the_sum_of_the_first_transmitted_state(model, delay):
     pytest.importorskip("pyrates")
     np.testing.assert_allclose(_run(_experiment(delay, model=model)), _run(_experiment(delay)), atol=1e-12)
+
+
+@pytest.mark.parametrize("delay", [0.0, 1.0])
+@pytest.mark.parametrize("unreached", [False, True])
+def test_inputs_that_read_different_states_each_receive_their_own(delay, unreached, monkeypatch):
+    """Two uncoupled states, each driven by its own row of one coupling, run as the two models of one state do, also where a node receives no connection."""
+    pytest.importorskip("pyrates")
+    if unreached:
+        monkeypatch.setattr(f"{__name__}.WEIGHTS", WEIGHTS * [[0.0], [1.0], [1.0]])
+    alone = [_leaky(), _leaky("y", rhs="-0.5*{x} + c")]
+    both = _leaky(inputs=())
+    both["state_variables"] |= {"y": {**alone[1]["state_variables"]["y"], "equation": {"rhs": "-0.5*y + c_y"}}}
+    both["state_variables"]["x"]["equation"] = {"rhs": "-x + c_x"}
+    both["coupling_inputs"] = {"c_x": {"state": "x"}, "c_y": {"state": "y"}}
+    ran = _experiment(delay, model=both).run("pyrates", solver="heun").integration.data
+    for state, model in zip(("x", "y"), alone, strict=True):
+        np.testing.assert_allclose(
+            np.asarray(ran.sel(variable=state)).squeeze(), _run(_experiment(delay, model=model)), atol=1e-12
+        )
 
 
 def test_a_coupling_without_a_pre_expression_sends_the_state():
@@ -161,9 +185,7 @@ def test_an_export_writes_the_edges_a_network_holds_as_matrices():
 
     def edges(experiment):
         return sorted(
-            line.split("null")[0]
-            for line in experiment.to_yaml(format="pyrates").splitlines()
-            if line.lstrip().startswith("- [")
+            line.split("null")[0] for line in experiment.render("pyrates-yaml").splitlines() if line.lstrip().startswith("- [")
         )
 
     assert len(edges(stored)) == np.count_nonzero(WEIGHTS)
@@ -171,7 +193,7 @@ def test_an_export_writes_the_edges_a_network_holds_as_matrices():
 
 
 def test_a_graph_runner_exports_with_its_one_coupling():
-    from tvbo.codegen.pyrates import network_operator
+    from tvbo.generate.backends.pyrates.circuit import network_operator
 
     experiment = _experiment()
     coupling = next(iter(experiment.network.coupling.values()))
@@ -210,16 +232,15 @@ def test_an_export_of_matrices_writes_no_delay_where_no_tract_is_stated(lengths,
     from tvbo import Network
 
     network = Network.from_matrix(np.array([[0.0, 1.0], [1.0, 0.0]]), None if lengths is None else np.array(lengths))
-    exported = SimulationExperiment(dynamics=_leaky(), network=network).to_yaml(format="pyrates")
+    exported = SimulationExperiment(dynamics=_leaky(), network=network).render("pyrates-yaml")
     assert {line.split("delay: ")[1].rstrip("}]") for line in exported.splitlines() if "delay: " in line} == delays
 
 
 def test_an_export_before_a_run_carries_the_coupling_the_run_applies():
     experiment = _experiment()
     experiment.network.coupling = {}
-    before = experiment.to_yaml(format="pyrates")
-    experiment.configure()
-    assert "coupling_sent" in before and before == experiment.to_yaml(format="pyrates")
+    before = experiment.render("pyrates-yaml")
+    assert "coupling_sent" in before and before == experiment.elaborate().render("pyrates-yaml")
 
 
 @pytest.mark.parametrize("named", ["I", "I_"])
@@ -260,6 +281,12 @@ def test_a_coupling_named_for_one_input_feeds_that_input_alone():
     np.testing.assert_allclose(
         _run(_experiment(model=two, coupling={"c": linear})), _run(_experiment(coupling={"c": linear})), atol=1e-12
     )
+
+
+@pytest.mark.parametrize("name", ["summed", "coupling_sent", "c_driven"])
+def test_a_model_that_declares_a_name_the_coupling_takes_is_refused(name):
+    with pytest.raises(ValueError, match=f"'Leaky' declares '{name}'"):
+        _experiment(model=_leaky(rhs="-{x} + c + " + name, parameters={name: {"value": 5.0}})).render("pyrates-yaml")
 
 
 def _split_names_run(network):
@@ -332,13 +359,18 @@ def test_an_output_that_reads_the_coupling_is_computed_from_what_the_nodes_send(
     np.testing.assert_allclose(seen, x + GAIN * np.tanh(2.0 * x) @ WEIGHTS.T + OFFSET, rtol=1e-12)
 
 
-@pytest.mark.parametrize(
-    "delay, inputs", [(1.0, None), (0.0, {"node_0/Leaky_op/c": np.full(STEPS, 0.3)})], ids=["delayed", "driven"]
-)
-def test_an_output_of_a_value_the_run_does_not_record_is_nan_with_a_warning(delay, inputs):
+def test_an_output_that_reads_a_driven_input_is_computed_with_the_signal():
+    pytest.importorskip("pyrates")
+    signal = {"node_0/Leaky_op/c": np.full(STEPS, 0.3)}
+    data = _experiment(model=_leaky(**SEEN)).run("pyrates", inputs=signal).integration.data
+    x, seen = (data.sel(variable=name).values for name in ("x", "seen"))
+    np.testing.assert_allclose(seen, x + GAIN * np.tanh(2.0 * x) @ WEIGHTS.T + OFFSET + [0.3, 0.0, 0.0], rtol=1e-12)
+
+
+def test_an_output_of_what_a_delayed_edge_brings_between_two_samples_is_nan_with_a_warning():
     pytest.importorskip("pyrates")
     with pytest.warns(UserWarning, match="output 'seen' of node 'node_0' is NaN"):
-        data = _experiment(delay, model=_leaky(**SEEN)).run("pyrates", inputs=inputs).integration.data
+        data = _experiment(1.0, model=_leaky(**SEEN)).run("pyrates", sampling_step_size=3 * STEP).integration.data
     assert np.isnan(data.sel(variable="seen", node="node_0")).all()
     assert np.isfinite(data.sel(variable="x")).all()
 
@@ -353,15 +385,16 @@ def test_an_output_receives_over_the_edges_the_circuit_holds(directed):
         "edges": [{"source": 0, "target": 1, "parameters": {"weight": 2.0}, **directed}],
         "dynamics": {"Leaky": received},
     }
-    data = SimulationExperiment(network=network, integration=_experiment().integration).run("pyrates").integration.data
+    integration = {"method": "Heun", "step_size": STEP, "duration": STEP * STEPS, "coupling_evaluation": "per_stage"}
+    data = SimulationExperiment(network=network, integration=integration).run("pyrates").integration.data
     x, seen = (data.sel(variable=name).values for name in ("x", "seen"))
     slope = (x[2:] - x[:-2]) / (2 * STEP)
     np.testing.assert_allclose(seen[1:-1], slope + x[1:-1], atol=1e-3)
     assert seen[:, 1].min() > 0.01
 
 
-def test_an_output_that_reads_a_sent_value_a_signal_drives_is_nan():
-    """Over a network of two models that declares no coupling, a node sends its first output, here ``r = x + I_ext``; once a signal drives ``I_ext``, the value it is declared at is not what was sent."""
+def test_an_output_that_reads_a_sent_value_a_signal_drives_is_computed_with_the_signal():
+    """Over a network of two models that declares no coupling, a node sends its first output, here ``r = x + I_ext``; a signal that drives ``I_ext`` is part of what it sends."""
     pytest.importorskip("pyrates")
     sender = _leaky(
         inputs=(),
@@ -379,16 +412,18 @@ def test_an_output_that_reads_a_sent_value_a_signal_drives_is_nan():
     data = experiment.run("pyrates").integration.data
     x, sent = data.sel(variable="x", node="node_1"), data.sel(variable="r", node="node_0")
     np.testing.assert_allclose(data.sel(variable="seen", node="node_1"), x + sent, rtol=1e-12)
-    with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads c"):
-        driven = experiment.run("pyrates", inputs={"node_0/Sender_op/I_ext": np.full(STEPS, 5.0)}).integration.data
-    assert np.isnan(driven.sel(variable="seen", node="node_1")).all()
+    driven = experiment.run("pyrates", inputs={"node_0/Sender_op/I_ext": np.full(STEPS, 5.0)}).integration.data
+    x, sent = driven.sel(variable="x", node="node_1"), driven.sel(variable="r", node="node_0")
+    np.testing.assert_allclose(driven.sel(variable="seen", node="node_1"), x + sent, rtol=1e-12)
+    assert float(abs(sent - data.sel(variable="r", node="node_0")).max()) > 1.0
 
 
 @pytest.mark.parametrize("outputs", [{"first": "node_0/Leaky_op/x"}, ["node_0/Leaky_op/x"]], ids=["named", "paths"])
 def test_a_caller_chooses_which_states_are_recorded(outputs):
     """The declared outputs of a node whose states the caller left out are NaN, and those of a recorded one are computed."""
     pytest.importorskip("pyrates")
-    own = {"derived_variables": {"seen": {"equation": {"rhs": "2 * x"}}}, "output": ["x", "seen"]}
+    derived = {"seen": {"equation": {"rhs": "2 * x"}}, "side": {"equation": {"rhs": "where(x > 0, 1, -1)"}}}
+    own = {"derived_variables": derived, "output": ["x", *derived]}
     with pytest.warns(UserWarning, match="output 'seen' of node 'node_1' is NaN: it reads x"):
         data = _experiment(model=_leaky(**own)).run("pyrates", outputs=outputs).integration.data
     full = _experiment(model=_leaky(**own)).run("pyrates").integration.data

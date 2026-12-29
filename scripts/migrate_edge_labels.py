@@ -9,7 +9,7 @@ Uses Network load/save round-trip: loads each network, renames internal arrays a
 from pathlib import Path
 
 from tvbo import database_path
-from tvbo.data.network_io import load_network, save_network
+from tvbo.specify.sources.network_io import load_network, save_network
 
 NETWORK_DIR = database_path / "networks"
 

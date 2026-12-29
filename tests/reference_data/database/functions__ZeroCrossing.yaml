@@ -24,4 +24,4 @@ arguments:
     value: linear
 callable:
   name: zero_crossing
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

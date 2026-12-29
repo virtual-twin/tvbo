@@ -18,8 +18,9 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.containers import load_layer
+from tvbo.report.figures.script import render, render_code
 
 K = np.array([0.001, 0.002, 0.003])
 """The coupling as simulated, shown at 1000 times as 1 to 3."""
@@ -48,8 +49,8 @@ def _close_figures():
 @pytest.fixture
 def container(tmp_path):
     """A container over coupling and speed, and over time in ms, written where the layout record says an analysis result lives."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"v": (("K", "speed"), V), "trace": ("time", TRACE)}, coords={"K": K, "speed": SPEED, "time": TIME})
     results = study_path("results", root=tmp_path)
@@ -70,7 +71,7 @@ def _figure(kind, output, encoding, sel=None, theme=None, xlabel=None):
 
 def _render(figure, root):
     """Render *figure* in the study at *root*; return the figure and its panel's axes."""
-    fig = bsplot.render(figure, str(root), str(root / "out.png"))
+    fig = render(figure, str(root), str(root / "out.png"))
     return fig, fig.axes[0]
 
 
@@ -131,8 +132,8 @@ def test_a_colour_bar_keying_a_converted_field_prints_the_converted_numbers(tmp_
 
 def test_a_variable_recorded_beside_the_values_is_converted_like_a_coordinate(tmp_path):
     """Pille2026 Fig. 4a: each repetition's loss against its own wall time, stored in seconds as a variable of the same container and drawn in minutes, one line per repetition, also where `sel` keeps some of them."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     wall = np.array([[60.0, 120.0, 180.0], [90.0, 150.0, 240.0], [30.0, 300.0, 600.0]])
     loss = np.array([[3.0, 2.0, 1.0], [6.0, 5.0, 4.0], [9.0, 8.0, 7.0]])
@@ -152,7 +153,7 @@ def test_a_variable_whose_axis_the_container_prefixes_is_converted_on_the_declar
     stored = {"loss": ("loss__step", [3.0, 2.0]), "wall": ("wall__step", [60.0, 120.0]), "rate": ("rate__step", [1.0] * 5)}
     xr.Dataset(stored).to_netcdf(path, engine="h5netcdf")
     display = {"x": {"name": "wall", "factor": 1.0 / 60.0, "values": False}}
-    da = bsplot.load_layer({"container": str(path), "output": "loss", "display": display})
+    da = load_layer({"container": str(path), "output": "loss", "display": display})
     assert da["wall"].dims == da.dims == ("step",)
     np.testing.assert_allclose(da["wall"].values, [1.0, 2.0])
 
@@ -161,7 +162,7 @@ def test_a_name_no_variable_of_the_container_settles_is_refused(container):
     """The refusal names the channel and lists what the container holds."""
     display = {"x": {"name": "wall", "factor": 2.0, "values": False}}
     with pytest.raises(ValueError, match=r"`display\.x`: 'wall' is not a coordinate .* no one variable beside it"):
-        bsplot.load_layer({"container": str(container), "output": "trace", "display": display})
+        load_layer({"container": str(container), "output": "trace", "display": display})
 
 
 @pytest.mark.parametrize("factor", [0.0, -1000.0])
@@ -169,7 +170,7 @@ def test_a_factor_that_is_not_positive_is_refused_by_name(tmp_path, container, f
     figure = _figure("cartesian", "v", {"x": "K", "display": {"x": {"factor": factor}}}, sel={"speed": 2.0})
     refusal = r"`display\.x` on the layer reading the reference to analysis 'sweep'.*is not positive"
     with pytest.raises(ValueError, match=refusal):
-        bsplot.render_code(figure, tmp_path, "fig.png")
+        render_code(figure, tmp_path, "fig.png")
 
 
 @pytest.mark.parametrize(
@@ -186,12 +187,12 @@ def test_a_factor_that_is_not_positive_is_refused_by_name(tmp_path, container, f
 def test_a_display_on_no_channel_or_twice_on_one_coordinate_is_refused_by_name(tmp_path, container, encoding, refusal):
     figure = _figure("cartesian", "v", encoding, sel={"speed": 2.0})
     with pytest.raises(ValueError, match=refusal):
-        bsplot.render_code(figure, tmp_path, "fig.png")
+        render_code(figure, tmp_path, "fig.png")
 
 
 def test_a_panels_load_layer_converts_after_selecting_in_the_stored_values(container):
     """A custom or built-in panel reads the layer as the grammar draws it."""
     display = {"x": {"name": "K", "factor": 1000.0, "values": False}}
-    da = bsplot.load_layer({"container": str(container), "output": "v", "sel": SEL, "display": display})
+    da = load_layer({"container": str(container), "output": "v", "sel": SEL, "display": display})
     np.testing.assert_allclose(da["K"].values, [1.0, 3.0])
     np.testing.assert_allclose(da.values, V[[0, 2], 1])

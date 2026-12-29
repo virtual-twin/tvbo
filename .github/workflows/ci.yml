@@ -193,7 +193,7 @@ jobs:
                   tvbo run smoke.yaml --backend jax -o smoke-out
                   test -s smoke-out/exp-1_model-Generic2dOscillator_result.h5
 
-    # The schema and every tvbo/database/ YAML as the newest LinkML's own tools read them, the release the build generates with; no `needs: lint`, so a lint failure cannot hide it — see "CI notes" in CONTRIBUTING.md.
+    # The schema and every tvbo/explore/database/ YAML as the newest LinkML's own tools read them, the release the build generates with; no `needs: lint`, so a lint failure cannot hide it — see "CI notes" in CONTRIBUTING.md.
     schema-validate:
         name: Schema validation (native LinkML)
         runs-on: ubuntu-latest
@@ -297,13 +297,10 @@ jobs:
                   distribution: temurin
                   java-version: "17"
             - name: Install ROBOT
-              env:
-                  GH_TOKEN: ${{ github.token }}
               run: |
                   mkdir -p $HOME/.local/bin
-                  gh release download v1.9.6 --repo ontodev/robot --pattern robot.jar --dir $HOME/.local/bin
-                  curl -fsSL -o $HOME/.local/bin/robot \
-                      https://raw.githubusercontent.com/ontodev/robot/v1.9.6/bin/robot
+                  curl -fsSL --retry 5 --retry-all-errors -o $HOME/.local/bin/robot https://raw.githubusercontent.com/ontodev/robot/v1.9.6/bin/robot
+                  curl -fsSL --retry 5 --retry-all-errors -o $HOME/.local/bin/robot.jar https://github.com/ontodev/robot/releases/download/v1.9.6/robot.jar
                   chmod +x $HOME/.local/bin/robot
                   echo "$HOME/.local/bin" >> $GITHUB_PATH
             - name: Reason with ELK (OWL-EL profile, fast)
@@ -374,7 +371,7 @@ jobs:
               run: |
                   pytest -v --tb=short -n auto --dist=loadscope \
                       --timeout=600 --timeout-method=thread \
-                      tests/test_model_loading.py tests/test_graph.py \
+                      tests/test_model_loading.py \
                       tests/functional/test_dynamics_basic.py
 
     # Sharded so one heavy backend cannot OOM or outlive the runner watchdog; pytest-timeout turns hangs into tracebacks.
@@ -394,7 +391,6 @@ jobs:
                     - shard: core
                       paths: >-
                           tests/test_model_loading.py
-                          tests/test_graph.py
                           tests/test_package_structure.py
                           tests/test_network_io.py
                           tests/functional/test_dynamics_basic.py
@@ -413,12 +409,10 @@ jobs:
                       paths: >-
                           tests/test_tvboptim_experiments.py
                           tests/functional/test_simulation_backends_tvboptim.py
-                          tests/test_full_workflow_comparison.py
                           tests/test_tvboptim_byte_identity.py
                           tests/functional/test_observation_backend_consistency.py
                     - shard: tvb
                       paths: >-
-                          tests/test_tvb_comparison.py
                           tests/test_tvb_interop.py
                           tests/test_stimulus_rendering.py
                           tests/functional/test_simulation_backends_tvb.py
@@ -455,7 +449,6 @@ jobs:
                           --ignore=tests/test_behaviour_mixin_discovery.py
                           --ignore=tests/test_spec_gaps.py
                           --ignore=tests/test_model_loading.py
-                          --ignore=tests/test_graph.py
                           --ignore=tests/test_package_structure.py
                           --ignore=tests/test_network_io.py
                           --ignore=tests/functional/test_dynamics_basic.py
@@ -472,10 +465,8 @@ jobs:
                           --ignore=tests/test_branches_only_equations.py
                           --ignore=tests/test_tvboptim_experiments.py
                           --ignore=tests/functional/test_simulation_backends_tvboptim.py
-                          --ignore=tests/test_full_workflow_comparison.py
                           --ignore=tests/test_tvboptim_byte_identity.py
                           --ignore=tests/functional/test_observation_backend_consistency.py
-                          --ignore=tests/test_tvb_comparison.py
                           --ignore=tests/test_tvb_interop.py
                           --ignore=tests/test_stimulus_rendering.py
                           --ignore=tests/functional/test_simulation_backends_tvb.py

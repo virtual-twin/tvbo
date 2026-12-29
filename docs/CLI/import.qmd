@@ -24,7 +24,7 @@ tvbo import PATH
 
 1. Resolves the format either from `--format` or by file extension (`.yaml` → `yaml`, `.jsonld` → `openminds`, …).
 2. If the format has no registered importer, errors out with `Format 'X' has no importer.`
-3. Calls `tvbo.export.load(format_key, path)` to produce a Python object.
+3. Calls `tvbo.generate.formats.load(format_key, path)` to produce a Python object.
 4. If `--output` is given, writes the object as YAML to `--output`; an object with no YAML writer, such as a `SimulationStudy`, is refused.
 
 ## Which formats can be imported?

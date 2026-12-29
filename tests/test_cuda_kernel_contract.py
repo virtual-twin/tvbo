@@ -10,9 +10,9 @@ import re
 
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
-RECIPE = "tvbo/database/experiments/RateML_ReducedWongWang.yaml"
+RECIPE = "tvbo/explore/database/experiments/RateML_ReducedWongWang.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +29,7 @@ def test_the_driver_asks_for_a_kernel_the_source_defines(experiment):
     """The name `compile_cuda` resolves must be one the template actually emitted."""
     wanted = experiment.dynamics.name.replace(" ", "").replace("-", "")
 
-    assert wanted in _kernel_names(experiment.render_code("cuda"))
+    assert wanted in _kernel_names(experiment.render("cuda"))
 
 
 def test_the_kernel_is_named_for_the_integrated_model_not_the_library(experiment):
@@ -54,7 +54,7 @@ def test_every_emitted_kernel_declares_c_linkage(experiment):
 
     It has to, because the kernel includes `<curand_kernel.h>`, whose templates may not carry the C linkage `SourceModule` otherwise wraps a whole source in.
     """
-    source = experiment.render_code("cuda")
+    source = experiment.render("cuda")
 
     assert _kernel_names(source), 'no extern "C" kernel was emitted'
     assert "__global__" in source

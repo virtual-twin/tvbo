@@ -10,8 +10,8 @@ The numeric contract, asserted below:
 import numpy as np
 import pytest
 
-from tvbo.codegen.code import JaxPrinter, NumPyPrinter
-from tvbo.parse.expression import parse_eq
+from tvbo.generate.printing.python import JaxPrinter, NumPyPrinter
+from tvbo.specify.equations.expression import parse_eq
 
 
 @pytest.fixture(scope="module")

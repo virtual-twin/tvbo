@@ -8,7 +8,7 @@ import pytest
 import xarray as xr
 
 from tvbo import Function
-from tvbo.datamodel import Analysis
+from tvbo.specify.datamodel import Analysis
 
 
 def _threshold():
@@ -55,7 +55,7 @@ def _koller_cell_12(ws, ls, p):
 
 def test_the_record_names_the_function_and_an_analysis_states_only_its_arguments():
     analysis = Analysis(name="group_sc", iri="tvbo:functions/ConsistencyThreshold", arguments={"density": 0.15})
-    assert (analysis.callable.module, analysis.callable.name) == ("tvbo.analysis.connectome", "consistency_threshold")
+    assert (analysis.callable.module, analysis.callable.name) == ("tvbo.run.analysis.connectome", "consistency_threshold")
     assert analysis.arguments["density"].value == 0.15
     assert analysis.arguments["weight"].description and analysis.arguments["length"].description
 

@@ -12,11 +12,11 @@ import xarray as xr
 from typer.testing import CliRunner
 
 import tvbo
-from tvbo.adapters import bsplot
 from tvbo.cli import app
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.report import figure_caption
-from tvbo.utils.study_layout import study_path
+from tvbo.report.document.figures import figure_caption
+from tvbo.report.figures.captions import compose_caption, panel_annotations
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Caption test
 citekey: captiontest
@@ -55,23 +55,23 @@ def _write_groups(root: Path, n_subjects: float, **scalars: float) -> None:
 def test_the_caption_states_the_number_its_annotation_reads_and_the_panel_draws_only_the_other(tmp_path):
     figure = _figure(tmp_path)
     _write_groups(tmp_path, 663.0)
-    caption = bsplot.compose_caption(figure, tmp_path)
+    caption = compose_caption(figure, tmp_path)
     assert caption.endswith("**(a)** Accuracy. one point per group. N = 663 subjects.")
-    panel = dict(bsplot._items(figure.panels))["a"]
-    assert [a["text"] for a in bsplot._annotations(panel, tmp_path)] == ["r = {:.2f}"]
+    panel = figure.panels["a"]
+    assert [a["text"] for a in panel_annotations(panel, tmp_path)] == ["r = {:.2f}"]
 
 
 def test_a_placeholder_panel_states_no_number_and_a_panel_without_one_refuses_a_missing_container(tmp_path):
-    assert "N =" not in bsplot.compose_caption(_figure(tmp_path, placeholder=True), tmp_path)
+    assert "N =" not in compose_caption(_figure(tmp_path, placeholder=True), tmp_path)
     with pytest.raises(FileNotFoundError, match="declares no placeholder"):
-        bsplot.compose_caption(_figure(tmp_path), tmp_path)
+        compose_caption(_figure(tmp_path), tmp_path)
 
 
 def test_a_caption_opens_with_the_published_item_the_figure_follows(tmp_path):
     figure = _figure(tmp_path, placeholder=True)
-    assert not bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After")
-    figure.published_item = tvbo.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
-    assert bsplot.compose_caption(figure, tmp_path, titled=False).startswith("After Fig. 1a of @Toy2000. Group means.")
+    assert not compose_caption(figure, tmp_path, titled=False).startswith("After")
+    figure.published_item = tvbo.specify.datamodel.PublishedItem(reference="Toy2000", item="Fig. 1a")
+    assert compose_caption(figure, tmp_path, titled=False).startswith("After Fig. 1a of @Toy2000. Group means.")
 
 
 def test_the_command_prints_the_caption_of_every_figure_and_writes_nothing(tmp_path):
@@ -80,7 +80,7 @@ def test_the_command_prints_the_caption_of_every_figure_and_writes_nothing(tmp_p
     before = set(tmp_path.rglob("*"))
     result = CliRunner().invoke(app, ["figure", "caption", str(tmp_path / "study.yaml")])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {figure.name: bsplot.compose_caption(figure, tmp_path)}
+    assert json.loads(result.stdout) == {figure.name: compose_caption(figure, tmp_path)}
     assert set(tmp_path.rglob("*")) == before
 
 
@@ -88,16 +88,17 @@ def test_a_report_reads_the_composed_caption_without_its_bold_title(tmp_path):
     figure = _figure(tmp_path)
     _write_groups(tmp_path, 663.0)
     study = tvbo.SimulationStudy.from_file(str(tmp_path / "study.yaml"))
-    assert figure_caption(figure.name, study) == bsplot.compose_caption(figure, tmp_path, titled=False)
+    assert figure_caption(figure.name, study) == compose_caption(figure, tmp_path, titled=False)
     assert "N = 663 subjects." in figure_caption(figure.name, study)
 
 
 def test_a_study_result_keeps_a_figure_whose_caption_number_has_no_container(tmp_path):
     """The figure was drawn, so a run's result holds it; only the caption that cannot state its number is left out."""
-    from tvbo.run.study import figure_outputs, study_path_for
+    from tvbo.report.figures.render import figure_outputs
+    from tvbo.specify.sources.study_layout import study_path
 
     figure = _figure(tmp_path)
-    _, image, _ = figure_outputs(figure, study_path_for("figures", tmp_path))
+    _, image, _ = figure_outputs(figure, study_path("figures", tmp_path))
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(b"")
     result = tvbo.SimulationStudy.from_file(str(tmp_path / "study.yaml"))._collect(tmp_path)
@@ -106,10 +107,11 @@ def test_a_study_result_keeps_a_figure_whose_caption_number_has_no_container(tmp
 
 def test_a_study_result_refuses_a_caption_number_bound_to_several_values(tmp_path):
     """A binding that names several values is an error of the spec, which rendering the figure raises; collecting the run raises it as well, where a missing container only leaves the caption out."""
-    from tvbo.run.study import figure_outputs, study_path_for
+    from tvbo.report.figures.render import figure_outputs
+    from tvbo.specify.sources.study_layout import study_path
 
     figure = _figure(tmp_path)
-    _, image, _ = figure_outputs(figure, study_path_for("figures", tmp_path))
+    _, image, _ = figure_outputs(figure, study_path("figures", tmp_path))
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(b"")
     _write_groups(tmp_path, [663.0, 640.0])
@@ -128,7 +130,7 @@ def test_an_inset_or_grid_cells_caption_annotation_joins_its_panels_clause(tmp_p
     )
     spec.write_text(_SPEC.replace("PLACEHOLDER", "") + owner, encoding="utf-8")
     _write_groups(tmp_path, 663.0, n_groups=20.0)
-    caption = bsplot.compose_caption(tvbo.SimulationStudy.from_file(str(spec)).figures[0], tmp_path)
+    caption = compose_caption(tvbo.SimulationStudy.from_file(str(spec)).figures[0], tmp_path)
     assert caption.endswith("N = 663 subjects. 20 groups.")
 
 
@@ -165,14 +167,14 @@ def test_sibling_panels_reading_different_outputs_each_state_theirs(tmp_path, n_
     """Two cells of one lettered panel that read two outputs make two statements, whether or not the numbers coincide."""
     figure = _siblings(tmp_path)
     _write_groups(tmp_path, 0.0, n_left=n_left, n_right=n_right)
-    caption = bsplot.compose_caption(figure, tmp_path)
+    caption = compose_caption(figure, tmp_path)
     assert caption.count(f"N = {n_left:.0f}.") + caption.count(f"N = {n_right:.0f}.") == 2 * (1 + (n_left == n_right))
 
 
 def test_sibling_panels_reading_one_output_state_it_once(tmp_path):
     figure = _siblings(tmp_path, right="n_left")
     _write_groups(tmp_path, 0.0, n_left=5.0)
-    caption = bsplot.compose_caption(figure, tmp_path)
+    caption = compose_caption(figure, tmp_path)
     assert caption.count("N = 5.") == 1
 
 
@@ -181,4 +183,4 @@ def test_a_caption_number_bound_to_several_values_is_refused(tmp_path):
     figure = _siblings(tmp_path, left="mean")
     _write_groups(tmp_path, 0.0, n_right=6.0)
     with pytest.raises(ValueError, match="'mean' .* holds 3 values where an annotation prints one"):
-        bsplot.compose_caption(figure, tmp_path)
+        compose_caption(figure, tmp_path)

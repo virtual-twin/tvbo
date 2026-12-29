@@ -8,11 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import pytest
 
-from tvbo.templates.tvboptim.utils import (
-    collect_network_node_arrays,
-    node_const,
-    node_label,
-)
+from tvbo.generate.backends.tvboptim.graph import collect_network_node_arrays, node_const, node_label
 
 
 @pytest.mark.parametrize("ref", ["network.positions", "positions", "network.instrength", "instrength"])
@@ -115,6 +111,6 @@ def test_host_pipeline_callable_invocation_uses_the_node_constant_not_the_litera
             }
         },
     )
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert "positions=_network_node_positions" in code
     assert "positions='network.positions'" not in code and 'positions="network.positions"' not in code

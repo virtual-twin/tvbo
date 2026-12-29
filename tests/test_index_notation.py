@@ -6,9 +6,9 @@ import itertools
 import numpy as np
 import pytest
 
-from tvbo.codegen.code import render_expression
-from tvbo.codegen.indices import axes_of
-from tvbo.parse.expression import parse_eq
+from tvbo.generate.printing.code import render_expression
+from tvbo.generate.printing.indices import axes_of
+from tvbo.specify.equations.expression import parse_eq
 
 jnp = pytest.importorskip("jax.numpy")
 

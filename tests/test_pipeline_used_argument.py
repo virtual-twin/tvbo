@@ -1,6 +1,6 @@
 """A pipeline-step argument bound with `used:` to a network's array reads that array, embedded in the generated tvboptim code as a module constant.
 
-The reference is resolved when the code is generated, through the one DataRef resolver (:func:`tvbo.data.dataref.resolve_dataref`), and written into the script as the network's edge matrices are, so a run and a kit's frozen script need neither the network file nor the tvbo database. The curated `tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat` declares the empirical FCD histogram `fcd_hist` as a network array; the tests compare what the code embeds and computes with the array its companion file stores.
+The reference is resolved when the code is generated, through the one DataRef resolver (:func:`tvbo.specify.sources.dataref.resolve_dataref`), and written into the script as the network's edge matrices are, so a run and a kit's frozen script need neither the network file nor the tvbo database. The curated `tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat` declares the empirical FCD histogram `fcd_hist` as a network array; the tests compare what the code embeds and computes with the array its companion file stores.
 """
 
 import ast
@@ -85,7 +85,7 @@ def observed():
 
 
 def test_the_code_embeds_the_stored_array_once():
-    embedded = _embedded(SimulationExperiment.from_string(_SPEC).render_code("tvboptim"))
+    embedded = _embedded(SimulationExperiment.from_string(_SPEC).render("tvboptim"))
     assert len(embedded) == 1
     np.testing.assert_array_equal(next(iter(embedded.values())), _stored())
 
@@ -123,13 +123,13 @@ observations:
 
 
 def test_a_kit_freezes_the_embedded_array(tmp_path):
-    from tvbo.cli.workflow import _freeze_backend_script, _freeze_experiment_spec
+    from tvbo.run.workflow.kit.frozen import freeze_backend_script, freeze_experiment_spec
 
     exp, spec = SimulationExperiment.from_string(_SPEC), tmp_path / "spec" / "exp-1.yaml"
     spec.parent.mkdir()
-    _freeze_experiment_spec(exp, spec, tmp_path, workflow_spec={}, bundle_root=None, written=set())
-    frozen = (tmp_path / _freeze_backend_script(spec, None, tmp_path, "tvboptim", "exp-1")).read_text()
-    assert _embedded(frozen).keys() == _embedded(exp.render_code("tvboptim")).keys()
+    freeze_experiment_spec(exp, spec, tmp_path, workflow_spec={}, bundle_root=None, written=set())
+    frozen = (tmp_path / freeze_backend_script(spec, None, tmp_path, "tvboptim", "exp-1")).read_text()
+    assert _embedded(frozen).keys() == _embedded(exp.render("tvboptim")).keys()
     np.testing.assert_array_equal(next(iter(_embedded(frozen).values())), _stored())
     assert not (tmp_path / "constants").exists()
 
@@ -151,4 +151,4 @@ observations:
         ValueError,
         match=r"'distance', pipeline step 'cdf_distance': argument 'q' reads data with `used:` that is not a network's array",
     ):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")

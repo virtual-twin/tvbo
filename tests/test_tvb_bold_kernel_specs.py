@@ -31,7 +31,7 @@ def _emitted_kernel(spec):
         integration={"method": "Heun", "duration": 1000.0, "step_size": 0.1},
         observations=[observation],
     )
-    tree = ast.parse(experiment.render_code("tvb"))
+    tree = ast.parse(experiment.render("tvb"))
     compute_hrf = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "_compute_hrf")
     statements = [ast.unparse(st) for st in compute_hrf.body if ast.unparse(st).startswith(("hrf_kernel =", "hrf_kernel."))]
     scope = {"equations": equations}

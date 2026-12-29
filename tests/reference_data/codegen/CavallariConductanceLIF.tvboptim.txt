@@ -43,12 +43,7 @@ class CavallariConductanceLIF(AbstractDynamics):
         thresh=-52.0,
     )
 
-    COUPLING_INPUTS = {
-        "S_AMPA_rec": 1,
-        "S_AMPA_tha": 1,
-        "S_AMPA_cort": 1,
-        "S_GABA": 1,
-    }
+    COUPLING_INPUTS = {"S_AMPA_rec": 1, "S_AMPA_tha": 1, "S_AMPA_cort": 1, "S_GABA": 1}
 
     def dynamics(
         self,
@@ -78,7 +73,6 @@ class CavallariConductanceLIF(AbstractDynamics):
         x_GABA = state[3]
         geff_GABA = state[4]
         t_ref = state[5]
-
         S_AMPA_rec = (
             jnp.atleast_1d(coupling.S_AMPA_rec)[0]
             if hasattr(coupling, "S_AMPA_rec")
@@ -117,9 +111,7 @@ class CavallariConductanceLIF(AbstractDynamics):
         dgeff_GABA_dt = (-geff_GABA + x_GABA) / tau_d_GABA
         dt_ref_dt = -1 + integrating
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dv_dt).shape
 
         derivatives = jnp.stack(

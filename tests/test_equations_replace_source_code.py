@@ -1,6 +1,6 @@
 """Every Python indexing idiom the curated workflows and a study wrote as `source_code` has an equation of the expression vocabulary that computes the same numbers.
 
-Each case pairs a `source_code` body, executed as the generated script executes it (the body returned by a function of its arguments, `jnp` and `jax` in scope), with the equation that replaces it, rendered by the route a `functions:` entry takes (:func:`tvbo.codegen.functions.generate_function`) for jax and for numpy. The jax rendering must give the body's numbers bit for bit where the body is exact indexing or the same operations in the same order, and within a stated tolerance where the two reduce in a different order or call a different FFT. Selecting regions by label is not arithmetic: there the equation reads the rows a DataRef `sel` delivers, which the case emulates with xarray, as the resolver selects.
+Each case pairs a `source_code` body, executed as the generated script executes it (the body returned by a function of its arguments, `jnp` and `jax` in scope), with the equation that replaces it, rendered by the route a `functions:` entry takes (:func:`tvbo.generate.printing.functions.generate_function`) for jax and for numpy. The jax rendering must give the body's numbers bit for bit where the body is exact indexing or the same operations in the same order, and within a stated tolerance where the two reduce in a different order or call a different FFT. Selecting regions by label is not arithmetic: there the equation reads the rows a DataRef `sel` delivers, which the case emulates with xarray, as the resolver selects.
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ import scipy.signal
 import xarray as xr
 import yaml
 
-from tvbo.codegen.functions import generate_function
-from tvbo.datamodel import Function
-from tvbo.utils import yaml_loader
+from tvbo.generate.printing.functions import generate_function
+from tvbo.specify.datamodel import Function
+from tvbo.specify.sources import yaml_loader
 
 jax = pytest.importorskip("jax")
 jax.config.update("jax_enable_x64", True)

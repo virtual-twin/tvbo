@@ -6,10 +6,9 @@ A grid exploration in `depends_on` supplies its best cells as starts and is refu
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.datamodel import DataRef, OptimizationStarts, Range
+from tvbo.specify.datamodel import DataRef, OptimizationStarts, Range, SimulationExperiment
 
-_EXP = "tvbo/database/experiments/RWW_BOLD_FC_Optimization.yaml"
+_EXP = "tvbo/explore/database/experiments/RWW_BOLD_FC_Optimization.yaml"
 
 
 def _rww(starts=None, depends_on=None, max_iterations=2, grid_n=None):
@@ -49,53 +48,53 @@ def _with_domains(exp):
 )
 def test_a_starts_declaration_that_cannot_be_honoured_is_refused_at_load(starts, depends_on, message):
     with pytest.raises(ValueError, match=message):
-        _rww(starts, depends_on).configure()
+        _rww(starts, depends_on).elaborate()
 
 
 def test_starts_on_a_fit_in_stages_are_refused_at_load():
     exp = SimulationExperiment.from_file(_EXP)
     exp.optimizations["fc_fitting"].starts = OptimizationStarts(repetitions=2)
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting'.*starts.*single-stage"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_starts_beside_a_second_optimization_are_refused_at_load():
     exp = _rww({"repetitions": 2})
     exp.optimizations["second"] = exp.optimizations["fc_fitting"].model_copy(update={"name": "second", "starts": None})
     with pytest.raises(ValueError, match=r"optimization 'fc_fitting' declares starts.*runs 2 optimizations"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_starts_with_trajectory_observations_are_refused_at_load():
     exp = _rww({"repetitions": 2})
     exp.optimizations["fc_fitting"].trajectory_observations = ["fc"]
     with pytest.raises(ValueError, match=r"trajectory_observations.*starts"):
-        exp.configure()
+        exp = exp.elaborate()
 
 
 def test_a_draw_needs_the_domain_of_every_free_parameter():
     exp = _rww({"n": 2})
     exp.dynamics.parameters["w"].domain = None
     with pytest.raises(ValueError, match=r"free parameter 'w'.*domain"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_an_exploration_axis_that_is_no_free_parameter_is_refused():
     exp = _rww({"n": 2, "criterion": "rmse"}, "parameter_landscape")
     exp.optimizations["fc_fitting"].stages[0].free_parameters = exp.optimizations["fc_fitting"].stages[0].free_parameters[:1]
     with pytest.raises(ValueError, match=r"axis 'FastLinearCoupling.G'.*does not sweep a whole free parameter"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_repetitions_without_noise_are_refused():
     exp = _rww({"repetitions": 3})
     exp.dynamics.state_variables["S"].noise = None
     with pytest.raises(ValueError, match=r"repetitions.*noise"):
-        exp.render_code("tvboptim")
+        exp.render("tvboptim")
 
 
 def test_absent_starts_the_fit_renders_no_multi_start_path():
-    code = _rww().render_code("tvboptim")
+    code = _rww().render("tvboptim")
     assert "fit_lanes" not in code and "best_cells" not in code
 
 

@@ -25,4 +25,4 @@ arguments:
     description: The kind counted, such as `fold` or `hopf`.
 callable:
   name: special_points
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

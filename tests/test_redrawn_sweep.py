@@ -109,7 +109,7 @@ def test_a_shard_draws_what_the_whole_sweep_draws_at_its_points(shard):
 
 
 def test_jobs_fanned_over_an_axis_are_refused_where_shards_are_not():
-    from tvbo.run.workflow import plan
+    from tvbo.run.workflow.planner import plan
 
     def planned(**distribute):
         experiment = SimulationExperiment.from_string(_spec(REDRAWN + AXES))
@@ -127,7 +127,8 @@ def test_jobs_fanned_over_an_axis_are_refused_where_shards_are_not():
 
 
 def test_a_pin_on_an_axis_of_the_sweep_is_refused():
-    from tvbo.run.study import StudyRunError, apply_axis_pins
+    from tvbo.run.study.errors import StudyRunError
+    from tvbo.run.study.pins import apply_axis_pins
 
     with pytest.raises(StudyRunError, match="Decay.k.*redrawn"):
         apply_axis_pins(SimulationExperiment.from_string(_spec(REDRAWN + AXES)), [("Decay.k", 0.1)])
@@ -142,18 +143,53 @@ def test_a_pin_on_an_axis_of_the_sweep_is_refused():
 )
 def test_a_sweep_with_nothing_to_redraw_is_refused(sweep, x, said):
     with pytest.raises(ValueError, match=f"redrawn.*{said}"):
-        SimulationExperiment.from_string(_spec(sweep, x=x)).render_code("tvboptim")
+        SimulationExperiment.from_string(_spec(sweep, x=x)).render("tvboptim")
 
 
 def test_a_sweep_that_opens_from_another_experiments_state_is_refused():
     spec = _spec(REDRAWN + AXES) + "initial_state: {method: from_experiment, source_experiment: 2}\n"
     with pytest.raises(ValueError, match="redrawn.*from_experiment"):
-        SimulationExperiment.from_string(spec).render_code("tvboptim")
+        SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_pyrates_refuses_to_redraw():
-    from tvbo.adapters.pyrates import PyRatesAdapter
-
     pytest.importorskip("pyrates")
+    one_node = _spec(REDRAWN + AXES).replace("number_of_nodes: 5", "number_of_nodes: 1")
+    experiment = SimulationExperiment.from_string(one_node)
+    experiment.observations = {}
     with pytest.raises(NotImplementedError, match="redrawn.*tvboptim"):
-        PyRatesAdapter(SimulationExperiment.from_string(_spec(REDRAWN + AXES)))._run_explorations(None, {}, "euler", "p")
+        experiment.run("pyrates")
+
+
+@pytest.mark.parametrize("sweep", ["    n_trials: 3\n", REDRAWN + "    n_trials: 3\n" + AXES], ids=["ensemble", "redrawn"])
+def test_the_nodes_own_states_stand_in_every_trial(sweep):
+    """A node that states its opening value opens there in every trial, and every other node from the draw it has without it."""
+
+    def ends(spec):
+        outputs = SimulationExperiment.from_string(spec).run("tvboptim", quiet=True).explorations["sweep"].observations
+        return outputs["x_last"].drop_vars("node").squeeze("variable")
+
+    drawn = _spec(sweep)
+    stated = drawn.replace("nodes: 5\n", "nodes: 5\n  nodes: [{id: 0, state: {x: 5.0}}, {id: 1}, {id: 2}, {id: 3}, {id: 4}]\n")
+    fixed = ends(_spec(sweep, x="distribution: {name: Uniform, domain: {lo: 5.0, hi: 5.0}}"))
+    np.testing.assert_allclose(ends(stated).isel(node=0), fixed.isel(node=0))
+    np.testing.assert_array_equal(ends(stated).isel(node=slice(1, None)), ends(drawn).isel(node=slice(1, None)))
+
+
+def test_an_algorithm_tunes_a_point_from_the_start_of_its_first_trial():
+    """The trials of point ``p`` are the draws ``p * n_trials + i``, so its tuning opens from the draw ``p * n_trials``, never from a trial of another point."""
+    tuned = """  x_mean: {label: Mean x, source: [x], aggregation: mean}
+algorithms:
+  tune:
+    observations: [x_mean]
+    update_rules: [{name: hold, target_parameter: {name: k}, equation: {rhs: "k + 0*x_mean"}}]
+    n_iterations: 1
+    simulation_period: 1.0
+explorations:
+  sweep:
+    algorithms: [tune]
+"""
+    spec = _spec(REDRAWN + "    n_trials: 3\n    space: {Decay.c: {explored_values: [0.0, 0.5]}}\n")
+    spec = spec.replace("explorations:\n  sweep:\n", tuned)
+    code = "".join(SimulationExperiment.from_string(spec).render("tvboptim").split()).replace('"', "'")
+    assert "_sample_initial_conditions(s,kwargs.get('random_seed'),s.dynamics._cell*3)" in code

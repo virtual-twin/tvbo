@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from tvbo.graph_generators.procedural import (
+from tvbo.specify.elaboration.generators.procedural import (
     ProceduralError,
     materialize,
     partition,
@@ -133,7 +133,7 @@ def test_the_fixture_still_represents_the_shipped_generator():
 
     Without this the two can diverge silently: every assertion above keeps passing against a spec no user gets, and only the separate curated-golden test notices — which is the wrong place to find out that this file stopped describing anything real.
     """
-    from tvbo.graph_generators import random_reservoir
+    from tvbo.specify.elaboration.generators import random_reservoir
 
     np.testing.assert_array_equal(
         _weights(seed=11),

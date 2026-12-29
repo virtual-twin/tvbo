@@ -1,6 +1,6 @@
 """What the shared adapter layer hands the Julia and continuation templates: the connectome's orientation, the dynamics a continuation renders on, and the solver an integration method lowers to.
 
-`BaseAdapter.build_weight_matrix` emitted an explicit-edge network source-by-target but a matrix-only one as `Network.matrix` stores it, target-by-source, so a directed asymmetric connectome ran transposed on NetworkDynamics.jl. `ContinuationAdapter.render_code` rendered the experiment's dynamics while `run` continued the one the continuation names. A canonical integration method reached the Julia templates under its tvbo name, which is not a DifferentialEquations.jl solver, and a fixed-step method was integrated adaptively. An integration slot written ``None`` failed on ``float(None)``, and an absent integration fell back to a step and method the schema does not declare. NumCont read a branch as two-parameter only when its nested continuation listed two parameters, while BifurcationKit and PyRates read any nested parameter as the second, so one spec ran as a periodic-orbit branch on one backend and a codim-2 curve on the others.
+`BaseAdapter.build_weight_matrix` emitted an explicit-edge network source-by-target but a matrix-only one as `Network.matrix` stores it, target-by-source, so a directed asymmetric connectome ran transposed on NetworkDynamics.jl. `ContinuationAdapter.render` rendered the experiment's dynamics while `run` continued the one the continuation names. A canonical integration method reached the Julia templates under its tvbo name, which is not a DifferentialEquations.jl solver, and a fixed-step method was integrated adaptively. An integration slot written ``None`` failed on ``float(None)``, and an absent integration fell back to a step and method the schema does not declare. NumCont read a branch as two-parameter only when its nested continuation listed two parameters, while BifurcationKit and PyRates read any nested parameter as the second, so one spec ran as a periodic-orbit branch on one backend and a codim-2 curve on the others.
 """
 
 from __future__ import annotations
@@ -12,8 +12,16 @@ import numpy as np
 import pytest
 
 from tvbo import SimulationExperiment
-from tvbo.adapters.base import BaseAdapter, ContinuationAdapter
-from tvbo.adapters.networkdynamics import NetworkDynamicsAdapter
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.continuation import ContinuationAdapter
+from tvbo.generate.backends.networkdynamics.adapter import NetworkDynamicsAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+from tvbo.specify.elaboration.integration import (
+    FIXED_STEP_METHODS,
+    canonical_integration_method,
+    integration_window,
+    is_fixed_step,
+)
 
 DYNAMICS = {"name": "Generic2dOscillator", "iri": "tvbo:Generic2dOscillator"}
 COUPLING = {"Linear": {"name": "Linear", "iri": "tvbo:Linear"}}
@@ -27,7 +35,7 @@ def _experiment(network, method="Heun"):
 
 def _emitted_weights(experiment) -> np.ndarray:
     """The ``W = [...]`` literal the NetworkDynamics.jl source carries, as rows."""
-    line = next(line for line in experiment.render_code(format="networkdynamics").splitlines() if line.startswith("W = ["))
+    line = next(line for line in experiment.render(format="networkdynamics").splitlines() if line.startswith("W = ["))
     rows = line.removeprefix("W = [").removesuffix("]").split("; ")
     return np.array([[float(v) for v in row.split()] for row in rows])
 
@@ -93,7 +101,7 @@ def test_listed_edges_address_rows_not_node_ids():
         "edges": [{"source": 5, "target": 7, "directed": True}, {"source": 9, "target": 5, "directed": True}],
         "coupling": COUPLING,
     }
-    code = _experiment(network).render_code(format="networkdynamics")
+    code = _experiment(network).render(format="networkdynamics")
     assert re.findall(r"add_edge!\(g, (\d+), (\d+)\)", code) == [("1", "2"), ("3", "1")]
 
 
@@ -106,25 +114,24 @@ def test_a_template_edge_is_not_listed_as_a_connection():
 
     assert NetworkDynamicsAdapter(experiment).listed_edges() == []
     np.testing.assert_array_equal(_emitted_weights(experiment), stored.T)
-    assert "add_edge!" not in experiment.render_code(format="networkdynamics")
+    assert "add_edge!" not in experiment.render(format="networkdynamics")
 
 
 # ── Continuation dynamics ─────────────────────────────────────────────────
 
 
 class _Recorder(ContinuationAdapter):
-    """A continuation backend that records the pair it is handed instead of rendering or running it."""
+    """A continuation backend whose plan of a continuation is the model it was handed."""
 
-    def render_continuation(self, model, continuation, **kwargs):
-        return model
-
-    def run_one(self, model, continuation, name, **kwargs):
+    def plan(self, model, continuation):
         return model
 
 
 def _dynamics(name):
     """A dynamics stand-in declaring the one parameter ``x`` a `_continuation` frees."""
-    return SimpleNamespace(name=name, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))})
+    return SimpleNamespace(
+        name=name, state_variables={}, parameters={"x": SimpleNamespace(domain=SimpleNamespace(lo=0.0, hi=1.0))}
+    )
 
 
 def _continuation(dynamics=None):
@@ -132,48 +139,40 @@ def _continuation(dynamics=None):
     return SimpleNamespace(dynamics=dynamics, free_parameters=[SimpleNamespace(name="x", domain=None)])
 
 
-def test_render_code_renders_the_dynamics_run_continues():
-    experiment_dynamics, named = _dynamics("A"), _dynamics("B")
+def test_a_continuation_runs_on_the_dynamics_it_names():
+    named = _dynamics("B")
     experiment = SimpleNamespace(
-        dynamics=experiment_dynamics,
+        dynamics=_dynamics("A"),
         network=SimpleNamespace(dynamics={"B": named}),
-        continuations={"c": _continuation("B")},
+        continuations={"c": _continuation("B"), "d": _continuation()},
     )
-    adapter = _Recorder(experiment)
-    assert adapter.render_code() is named
-    assert adapter.run() is named
-
-
-def test_an_explicit_model_still_wins():
-    experiment = SimpleNamespace(dynamics=_dynamics("A"), network=None, continuations={"c": _continuation()})
-    explicit = _dynamics("X")
-    assert _Recorder(experiment).render_code(model=explicit) is explicit
+    assert _Recorder(experiment).prepare_context()["continuations"] == {"c": named, "d": experiment.dynamics}
 
 
 # ── Integration method → Julia solver ─────────────────────────────────────
 
 
 def test_the_adapter_canonicalises_through_the_one_table(monkeypatch):
-    """No registry scan: `tvbo.utils.integration_method` is the one canonicaliser."""
-    import tvbo.data.registry
+    """No registry scan: `tvbo.specify.elaboration.integration.integration_method` is the one canonicaliser."""
+    import tvbo.explore.database
 
-    monkeypatch.setattr(tvbo.data.registry, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
-    assert BaseAdapter.canonical_integration_method("rk4") == "RungeKutta4thOrder"
-    assert BaseAdapter.canonical_integration_method("tsit5") == "Tsit5"
-    assert BaseAdapter.canonical_integration_method("AutoTsit5") == "AutoTsit5"
+    monkeypatch.setattr(tvbo.explore.database, "list_entries", lambda *a, **k: pytest.fail("scanned the registry"))
+    assert canonical_integration_method("rk4") == "RungeKutta4thOrder"
+    assert canonical_integration_method("tsit5") == "Tsit5"
+    assert canonical_integration_method("AutoTsit5") == "AutoTsit5"
 
 
 def test_the_fixed_step_methods_are_canonical_names():
-    from tvbo.utils import INTEGRATION_METHODS
+    from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
-    assert BaseAdapter.FIXED_STEP_METHODS <= set(INTEGRATION_METHODS)
-    assert BaseAdapter.is_fixed_step("rk4") and BaseAdapter.is_fixed_step("euler")
-    assert not BaseAdapter.is_fixed_step("Dopri5")
+    assert FIXED_STEP_METHODS <= set(INTEGRATION_METHODS)
+    assert is_fixed_step("rk4") and is_fixed_step("euler")
+    assert not is_fixed_step("Dopri5")
 
 
 def test_every_canonical_method_has_a_julia_solver_and_its_package():
-    from tvbo.adapters.julia_model import JULIA_SOLVER_PACKAGES, JULIA_SOLVERS
-    from tvbo.utils import INTEGRATION_METHODS
+    from tvbo.generate.backends.julia.model import JULIA_SOLVER_PACKAGES, JULIA_SOLVERS
+    from tvbo.specify.elaboration.integration import INTEGRATION_METHODS
 
     assert set(JULIA_SOLVERS) == set(INTEGRATION_METHODS)
     assert set(JULIA_SOLVERS.values()) <= set(JULIA_SOLVER_PACKAGES)
@@ -205,7 +204,7 @@ def test_the_julia_solve_call_names_a_differentialequations_solver(declared, sol
     experiment = SimulationExperiment(
         dynamics=DYNAMICS, network=network, integration={"method": declared, "step_size": 0.1, "duration": 1.0}
     )
-    solve = next(line for line in experiment.render_code(format=fmt).splitlines() if line.startswith("sol = solve("))
+    solve = next(line for line in experiment.render(format=fmt).splitlines() if line.startswith("sol = solve("))
     assert re.search(rf"\b{solver}\(", solve), solve
     assert ("dt=0.1, adaptive=false" in solve) == fixed, solve
 
@@ -215,29 +214,29 @@ def test_the_julia_solve_call_names_a_differentialequations_solver(declared, sol
 
 def _schema_window():
     """The window the schema's `Integrator` defaults (`ifabsent`) describe."""
-    from tvbo.datamodel import Integrator
+    from tvbo.specify.datamodel import Integrator
 
     schema = Integrator()
-    return schema.step_size, schema.duration, schema.transient_time, BaseAdapter.canonical_integration_method(schema.method)
+    return schema.step_size, schema.duration, schema.transient_time, canonical_integration_method(schema.method)
 
 
 def test_an_integration_slot_written_none_reads_as_the_schema_default():
     experiment = _experiment({"number_of_nodes": 2, "coupling": COUPLING})
     for slot in ("step_size", "duration", "transient_time", "method"):
         setattr(experiment.integration, slot, None)
-    window = BaseAdapter(experiment).get_integration_info()
+    window = integration_window(experiment)
     assert (window["dt"], window["duration"], window["transient_time"], window["method"]) == _schema_window()
 
 
 def test_an_experiment_without_an_integration_integrates_the_schema_default():
-    window = BaseAdapter(SimpleNamespace(integration=None)).get_integration_info()
+    window = integration_window(SimpleNamespace(integration=None))
     dt, duration, transient, method = _schema_window()
     assert (window["dt"], window["duration"], window["transient_time"], window["method"]) == (dt, duration, transient, method)
     assert window["total_duration"] == transient + duration
 
 
 def test_an_undeclared_method_is_the_schema_default():
-    assert BaseAdapter.canonical_integration_method(None) == _schema_window()[3] == "Heun"
+    assert canonical_integration_method(None) == _schema_window()[3] == "Heun"
 
 
 # ── One codim-2 rule ──────────────────────────────────────────────────────
@@ -286,145 +285,59 @@ def _codim2_experiment(nested, source_point="hopf:all"):
 
 
 def test_bifurcationkit_renders_both_spellings_of_a_codim2_branch_alike():
-    from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
+    from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
 
-    alone, after_primary = (BifurcationKitAdapter(_codim2_experiment(n)).render_code() for n in (["b"], ["I", "b"]))
+    alone, after_primary = (BifurcationKitAdapter(_codim2_experiment(n)).render() for n in (["b"], ["I", "b"]))
     assert alone == after_primary
     assert "# Codim-2 branch: hopf_curve_in_b (hopf → b)" in alone
-    assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render_code()
+    assert "Codim-2 branch" not in BifurcationKitAdapter(_codim2_experiment(["I"])).render()
 
 
-class _Bundle(list):
-    """An AUTO result bundle stand-in: its branches' special-point labels, and a label lookup that returns the label."""
+def _auto_plan(backend, experiment) -> dict:
+    """What *backend* hands AUTO-07p for the one continuation of *experiment*."""
+    (plan,) = backend(experiment).prepare_context()["continuations"].values()
+    return plan
 
-    def __call__(self, label):
-        return label
+
+AUTO_BACKENDS = (NumContAdapter, PyRatesBifurcationAdapter)
 
 
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
 @pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
-def test_auto_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.adapters import numcont
-
+def test_auto_continues_both_spellings_in_the_primary_and_the_second(backend, nested):
+    """AUTO bounds the principal parameter by RL0 and RL1 and the second by UZSTOP."""
     experiment = _codim2_experiment(nested)
-    cont = experiment.continuations["eq_in_I"]
-    assert numcont._po_branches(cont) == {"po_from_hopf": cont.branches["po_from_hopf"]}
-
-    started = []
-    auto = SimpleNamespace(run=lambda **kw: started.append(kw) or ["R"], sv=lambda *a: None, merge=lambda r: r)
-    bundle = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
-    kwargs_eq = {
-        "EPSL": 1e-7,
-        "EPSU": 1e-7,
-        "ITNW": 5,
-        "ITMX": 9,
-        "EPSS": 1e-5,
-        "RL0": -10.0,
-        "RL1": 20.0,
-        "DSMAX": 0.1,
-        "DSMIN": 1e-6,
-        "IADS": 1,
-    }
-    out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=bundle, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
+    names = backend(experiment).names(experiment.dynamics)
+    orbit, curve = _auto_plan(backend, experiment)["branches"]
+    assert "second" not in orbit and orbit["constants"]["IPS"] == 2
+    assert (curve["start"], curve["source"], curve["second"], curve["both"]) == (
+        {"kind": "HB", "index": None},
+        "hopf",
+        "b",
+        True,
     )
-    # AUTO bounds the principal parameter by RL0/RL1 and the second by UZSTOP; the branch's `bothside` runs both directions.
-    assert [(kw["data"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"], kw["DS"]) for kw in started] == [
-        ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, 0.01),
-        ("HB1", ["I", "b"], -10.0, 20.0, {"b": [-20.0, 0.0]}, -0.01),
-    ]
-    assert [entry[:4] for entry in out] == [("hopf_curve_in_b_HB1", "hopf", "I", "b")]
+    told = [curve["constants"][key] for key in ("ISW", "ICP", "RL0", "RL1", "UZSTOP", "DS")]
+    assert told == [2, [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]}, 0.01]
 
 
-@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
-def test_auto_names_a_codim2_curve_after_its_branch(source_point, stored):
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
+@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB3")])
+def test_auto_names_a_codim2_curve_after_its_branch(backend, source_point, stored):
     """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.adapters import numcont
-
-    experiment = _codim2_experiment(["b"], source_point)
-    cont = experiment.continuations["eq_in_I"]
-    auto = SimpleNamespace(run=lambda **kw: ["R"], sv=lambda *a: None, merge=lambda r: r)
-    bundle = _Bundle([SimpleNamespace(labels=SimpleNamespace(by_label={"HB": {3: None}}))])
-    kwargs_eq = {"RL0": -10.0, "RL1": 20.0}
-    out = numcont.NumContAdapter(experiment)._run_codim2_branches(
-        auto=auto, R_eq=bundle, cont=cont, fp_name="I", kwargs_eq=kwargs_eq, model=experiment.dynamics
-    )
-    assert [entry[0] for entry in out] == [stored]
+    _, curve = _auto_plan(backend, _codim2_experiment(["b"], source_point))["branches"]
+    assert curve["name"].format(point="HB3") == stored
 
 
-def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits():
-    from tvbo.adapters import numcont
-
-    cont = _codim2_experiment(["I"]).continuations["eq_in_I"]
-    auto = SimpleNamespace(run=lambda **kw: pytest.fail("restarted a one-parameter branch as codim-2"))
-    numcont.NumContAdapter(SimpleNamespace())._run_codim2_branches(
-        auto=auto, R_eq=_Bundle(), cont=cont, fp_name="I", kwargs_eq={}, model=None
-    )
+@pytest.mark.parametrize("backend", AUTO_BACKENDS)
+def test_auto_leaves_a_branch_freeing_only_the_primary_to_the_periodic_orbits(backend):
+    branches = _auto_plan(backend, _codim2_experiment(["I"]))["branches"]
+    assert [branch["constants"]["IPS"] for branch in branches] == [2, 2]
+    assert not any("second" in branch for branch in branches)
 
 
-@pytest.mark.parametrize("nested", [["b"], ["I", "b"]])
-def test_pyrates_continues_both_spellings_in_the_primary_and_the_second(nested):
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-    from tvbo.codegen.pyrates import pyrates_names
-
-    experiment = _codim2_experiment(nested)
-    cont = experiment.continuations["eq_in_I"]
-    branch = cont.branches["hopf_curve_in_b"]
-    assert PyRatesBifurcationAdapter.is_codim2(branch, cont)
-    assert not PyRatesBifurcationAdapter.is_codim2(cont.branches["po_from_hopf"], cont)
-
-    started = []
-    adapter = PyRatesBifurcationAdapter(experiment)
-    adapter._find_special_points = lambda ode, name, kind: [f"{kind}1"]
-    ode = SimpleNamespace(run=lambda **kw: started.append(kw) or (None, None))
-    names = pyrates_names(experiment.dynamics, fortran=True)
-    adapter._run_codim2_branch(
-        ode,
-        "param",
-        branch,
-        cont,
-        names["I"],
-        -10.0,
-        20.0,
-        names=names,
-        model=experiment.dynamics,
-        param_idx={names["b"]: 3},
-    )
-    assert [(kw["starting_point"], kw["ICP"], kw["RL0"], kw["RL1"], kw["UZSTOP"]) for kw in started] == [
-        ("HB1", [names["I"], names["b"]], -10.0, 20.0, {names["b"]: [-20.0, 0.0]})
-    ]
-
-
-@pytest.mark.parametrize(("source_point", "stored"), [("hopf:1", "hopf_curve_in_b"), ("hopf:all", "hopf_curve_in_b_HB1")])
-def test_pyrates_names_a_codim2_curve_after_its_branch(monkeypatch, source_point, stored):
-    """The branch's own name where its `source_point` selects one point, else suffixed with the point the curve starts from (`ContinuationAdapter.codim2_curve_name`)."""
-    from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-    from tvbo.analysis.bifurcation import BifurcationResult
-    from tvbo.codegen.pyrates import pyrates_names
-
-    experiment = _codim2_experiment(["b"], source_point)
-    cont = experiment.continuations["eq_in_I"]
-    monkeypatch.setattr(BifurcationResult, "from_pycobi", classmethod(lambda cls, **kw: cls(branch=None)))
-    adapter = PyRatesBifurcationAdapter(experiment)
-    adapter._find_special_points = lambda ode, name, kind: [f"{kind}1"]
-    names = pyrates_names(experiment.dynamics, fortran=True)
-    curves = adapter._run_codim2_branch(
-        SimpleNamespace(run=lambda **kw: (None, None)),
-        "param",
-        cont.branches["hopf_curve_in_b"],
-        cont,
-        names["I"],
-        -10.0,
-        20.0,
-        names=names,
-        model=experiment.dynamics,
-        param_idx={names["b"]: 3},
-    )
-    assert [curve.name for curve in curves] == [stored]
-
-
-@pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation"])
+@pytest.mark.parametrize("backend", ["bifurcationkit", "pyrates-bifurcation", "numcont"])
 def test_a_continuation_backend_refuses_an_experiment_without_a_continuation(backend):
     """Rendering continuation source for an experiment that declares no continuation says so, where it used to fail inside the adapter on the missing continuation."""
     experiment = SimulationExperiment(dynamics=DYNAMICS, integration={"method": "Heun", "step_size": 0.1, "duration": 1.0})
     with pytest.raises(ValueError, match="the experiment declares none"):
-        experiment.render_code(format=backend)
+        experiment.render(format=backend)

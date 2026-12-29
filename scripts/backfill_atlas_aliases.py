@@ -6,7 +6,7 @@ A model network labels its regions with an atlas's canonical names; empirical pe
 This tool derives each region's empirical alias from its canonical label via a documented, per-atlas deterministic rule and records it in that region's SANDS ``alternateName`` list (appending, never clobbering existing aliases). The rule runs ONCE here; the atlas YAML is the source of truth thereafter and the resolver does a pure alias-aware string match — no normalization in the hot path. Each atlas is
 **bijection- and hemisphere-parity-checked against a real subject sidecar** (when the data volume is reachable), so a rule error surfaces immediately as a non-bijection or a hemisphere swap rather than a silent mis-map.
 
-Atlases live under ``tvbo/database/atlases`` (resolved via ``ATLAS_DIR``).
+Atlases live under ``tvbo/explore/database/atlases`` (resolved via ``DATABASE_ROOT``).
 
 Usage:
     python scripts/backfill_atlas_aliases.py [--check] [--atlas NAME ...]
@@ -20,9 +20,9 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from tvbo.data.tvbo_data import ATLAS_DIR
+from tvbo.explore.database import DATABASE_ROOT
 
-ATLAS_ROOT = Path(ATLAS_DIR)
+ATLAS_ROOT = DATABASE_ROOT / "atlases"
 # HCP-YA functional-connectome tree used to cross-check the derived aliases.
 _FC_ROOT = Path("/Volumes/bronkodata/hcp/derivatives/hcp_ya/functional_connectomes")
 

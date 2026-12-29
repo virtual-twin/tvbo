@@ -36,7 +36,7 @@ Networks have two unit attributes that define the coordinate system:
 ```{python}
 import numpy as np
 from tvbo import Network
-from tvbo.datamodel import Parameter
+from tvbo.specify.datamodel import Parameter
 
 # Simple 3-node network
 W = np.array([[0, 0.5, 0.3],
@@ -133,7 +133,7 @@ print(f"Delays in microseconds:\n{np.round(delays_us, 2)}")
 Individual edges can have parameters with units via the `parameters` slot:
 
 ```{python}
-from tvbo.datamodel import Edge, Node
+from tvbo.specify.datamodel import Edge, Node
 
 # Create network with explicit edges
 nodes = [
@@ -180,8 +180,8 @@ The integrator sets its time unit with `time_unit` — the same spelling the net
 Leaving it unset means *undeclared*, not `ms`: the slot stays `None` so that an integrator can inherit the unit declared one scope out. `time_unit_of` is the single reader that resolves a scope's declaration, falling back to `ms` only when nothing anywhere declared one.
 
 ```{python}
-from tvbo.datamodel import Integrator
-from tvbo.utils.units import time_unit_of
+from tvbo.specify.datamodel import Integrator
+from tvbo.specify.units import time_unit_of
 
 # Undeclared: the slot is None, and the resolver supplies the ms fallback
 integ_ms = Integrator(method="heun", step_size=0.1, duration=1000.0)
@@ -213,27 +213,10 @@ Time constants and frequencies in dynamics models will be unit-aware:
 
 ```python
 # Future API example
-from tvbo.datamodel import Parameter
+from tvbo.specify.datamodel import Parameter
 
 tau = Parameter(name="tau", value=10.0, unit="ms")  # time constant
 omega = Parameter(name="omega", value=10.0, unit="Hz")  # frequency
-```
-
----
-
-## 4. Monitor Units (Coming Soon)
-
-Sampling periods and frequencies will support units:
-
-```python
-# Future API example
-from tvbo.datamodel import Monitor
-
-monitor = Monitor(
-    name="BOLD",
-    period=2.0,
-    period_unit="s",  # TR in seconds
-)
 ```
 
 ---

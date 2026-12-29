@@ -8,7 +8,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.adapters.bsplot import CUSTOM_PANELS, _resolve_drawable, surface_panel
+from tvbo.report.figures.drawers import CUSTOM_PANELS
+from tvbo.report.figures.panels import resolve_drawable
+from tvbo.report.figures.surfaces import surface_panel
 
 
 class _Layer:
@@ -63,9 +65,9 @@ def stub_load_layer(monkeypatch):
     """Layer resolution is tested elsewhere; here the layer is its values."""
     import xarray as xr
 
-    from tvbo.adapters import bsplot as adapter
+    from tvbo.report.figures import surfaces
 
-    monkeypatch.setattr(adapter, "load_layer", lambda layer: xr.DataArray(layer["values"], dims=["vertex"]))
+    monkeypatch.setattr(surfaces, "load_layer", lambda layer: xr.DataArray(layer["values"], dims=["vertex"]))
 
 
 def test_registered_as_a_builtin_so_no_code_modules_are_needed():
@@ -74,14 +76,14 @@ def test_registered_as_a_builtin_so_no_code_modules_are_needed():
 
 def test_a_surface_panel_gets_a_ctx_and_the_builtin_render_name():
     """`kind: surface` resolves like `custom` — opts and base_dir reach the callable."""
-    entry = _resolve_drawable(_Panel(surface={"view": "medial"}), "a", ".")
+    entry = resolve_drawable(_Panel(surface={"view": "medial"}), "a", ".")
     assert entry["render"] == "surface"
     assert entry["ctx"]["opts"]["view"] == "medial"
 
 
 def test_an_explicit_render_still_wins():
     """A study may keep a bespoke interior on the same kind."""
-    entry = _resolve_drawable(_Panel(render="my_surface"), "a", ".")
+    entry = resolve_drawable(_Panel(render="my_surface"), "a", ".")
     assert entry["render"] == "my_surface"
 
 
@@ -134,7 +136,7 @@ def test_an_out_of_range_vertex_index_names_the_mismatch():
     """A kept-index sidecar that does not match the mesh must be named, not raise a bare IndexError from the scatter."""
     import xarray as xr
 
-    from tvbo.adapters.bsplot import _vertex_values
+    from tvbo.report.figures.surfaces import _vertex_values
 
     da = xr.DataArray([1.0, 2.0], dims=["vertex"], coords={"vertex": [0, 99]})
     with pytest.raises(ValueError, match="reaches vertex 99"):
@@ -154,9 +156,9 @@ def test_an_npz_without_the_named_arrays_is_refused(tmp_path):
 
 def test_a_network_without_a_mesh_says_so(tmp_path, monkeypatch):
     """The common miss: a network built from edges alone has no geometry to paint on."""
-    import tvbo.classes.network as network_mod
+    from tvbo import Network
 
-    monkeypatch.setattr(network_mod.Network, "from_file", classmethod(lambda cls, path, **kw: object()))
+    monkeypatch.setattr(Network, "from_file", classmethod(lambda cls, path, **kw: object()))
     (tmp_path / "net.yaml").write_text("name: n\n")
     with pytest.raises(ValueError, match="carries no mesh"):
         surface_panel(None, _Ax(), _ctx(tmp_path, [1.0], network="net.yaml"))

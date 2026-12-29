@@ -1,0 +1,3 @@
+- `render(format)` writes any record, an experiment, a network, a model, a coupling, a stimulus, an observation or a function, as YAML, as a report or as the code of a tool, and `report(format)` its report. A model or a network asked for in the format of an experiment is written as the experiment that declares it and nothing else.
+- `Function.render` and `LossFunction.render` write YAML where no format is given, as every record does; name `jax` for the code they wrote by default.
+- `Network.list_platform_networks`, `Dynamics.list_platform_models` and `SimulationExperiment.list_platform_experiments` are one `list_platform`.

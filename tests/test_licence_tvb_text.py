@@ -48,7 +48,7 @@ def test_files_quoting_tvb_carry_its_licence():
     tvb = pytest.importorskip("tvb")
     source = " ".join(" ".join(p.read_text(errors="ignore").split()) for p in Path(tvb.__file__).parent.rglob("*.py"))
     quoted = set()
-    for record in (REPO / "tvbo" / "database").rglob("*.yaml"):
+    for record in (REPO / "tvbo" / "explore" / "database").rglob("*.yaml"):
         quoted |= {s[:60] for s in _strings(yaml.safe_load(record.read_text(encoding="utf-8"))) if s[:60] in source}
     assert quoted, "no record quotes TVB, so the scan is not looking where the records are"
 

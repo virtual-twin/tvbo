@@ -9,7 +9,7 @@ These pin the contract: a builder returning a dict may supply ``node_labels``, o
 import pytest
 import yaml
 
-from tvbo.classes.network import Network
+from tvbo.specify.datamodel import Network
 
 _BUILDER_MODULE = """
 import numpy as np

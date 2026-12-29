@@ -11,8 +11,9 @@ import xarray as xr
 
 pytest.importorskip("tvboptim")
 
-from tvbo.classes.experiment import SimulationExperiment
 from tvbo.run import lanes
+from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.sources.yaml_loader import load_as_dict
 
 _SPEC = """
 id: 1
@@ -149,6 +150,17 @@ def test_lanes_must_name_event_parameters(tmp_path):
         lanes.lane_parameters(_experiment(tmp_path), bogus)
 
 
+def test_lanes_under_an_observation_that_reads_a_linear_response_are_refused(tmp_path):
+    """The linear response reads no event parameter, so every lane would hold the value of the undriven network."""
+    path = _container(tmp_path / "drive.h5")
+    spec = load_as_dict(_SPEC.replace("USED", f"used: {{iri: {path}, output: amplitude, reconcile: by_label}}"))
+    spec["functions"]["widest"] = {"source_code": "jnp.max(cov, axis=0)", "arguments": {"cov": {}}}
+    spec["observations"]["spread"] = {"analysis": {"type": "covariance"}}
+    spec["observations"]["reach"] = {"source": ["spread"], "dims": ["node"], "pipeline": [{"function": "widest"}]}
+    with pytest.raises(ValueError, match=r"a lane run varies \['x.amplitude'\].*\['spread'\]"):
+        lanes.run_lanes(SimulationExperiment(**spec), observations=["reach"])
+
+
 def test_a_node_axis_out_of_model_order_is_refused(tmp_path):
     shuffled = xr.Dataset({"x.amplitude": (("programme", "node"), GAINS)}, coords={"node": ["r2", "r0", "r1"]})
     with pytest.raises(ValueError, match="model order"):
@@ -181,7 +193,7 @@ def test_lanes_compute_at_the_experiment_s_precision_inside_a_context_setting_an
     """The lanes start from the state settled where they are run, so the setting read there is the one they compute at."""
     import jax
 
-    from tvbo.datamodel import ExecutionConfig
+    from tvbo.specify.datamodel import ExecutionConfig
 
     path = _container(tmp_path / "drive.h5")
     experiment = _experiment(tmp_path, used=f"{{iri: {path}, output: amplitude, reconcile: by_label}}")

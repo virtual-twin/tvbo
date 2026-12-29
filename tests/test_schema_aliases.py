@@ -1,13 +1,13 @@
 """Schema-declared ``aliases:`` work at load time, and only where they apply.
 
-LinkML ``aliases:`` are metadata — its generators key on the canonical slot name — so a declared alias is inert and the strict models refuse it unless something resolves it. Resolution happens in each generated class's ``mode="before"`` validator (``tvbo.datamodel.dialect``), where the keys are known to belong to that class: no document traversal, and a free-form key can never be mistaken for a slot.
+LinkML ``aliases:`` are metadata — its generators key on the canonical slot name — so a declared alias is inert and the strict models refuse it unless something resolves it. Resolution happens in each generated class's ``mode="before"`` validator (``tvbo.specify.datamodel.dialect``), where the keys are known to belong to that class: no document traversal, and a free-form key can never be mistaken for a slot.
 """
 
 import pytest
 from pydantic import ValidationError
 
 from tvbo import Dynamics, Network, SimulationExperiment
-from tvbo.datamodel.dialect import SCALAR_SHORTCUTS, SLOT_ALIASES
+from tvbo.specify.datamodel.dialect_tables import SCALAR_SHORTCUTS, SLOT_ALIASES
 
 _BASE = "id: 1\nlabel: t\ndynamics: {name: Generic2dOscillator}\n"
 
@@ -18,7 +18,7 @@ def _declared_aliases():
 
     from pydantic import BaseModel
 
-    from tvbo.datamodel import pydantic as dm
+    from tvbo.specify import datamodel as dm
 
     out = []
     for obj in vars(dm).values():
@@ -106,7 +106,7 @@ def test_number_of_regions_is_accepted():
 
 def test_scalar_shortcut_lifts_an_array_literal():
     """``sel: {time: [0.006, 0.016]}`` is a coordinate LIST, and the slot it lifts into holds arrays as well as scalars. Lifting only scalars left the list to be built as an Argument positionally, where it landed in ``description`` and the selection silently vanished — a sourced argument then arrived unsliced."""
-    from tvbo.datamodel import DataRef
+    from tvbo.specify.datamodel import DataRef
 
     ref = DataRef(experiment="1", output="integration", sel={"variable": "phi", "time": [0.006, 0.016]})
     assert ref.sel["variable"].value == "phi"
@@ -116,7 +116,7 @@ def test_scalar_shortcut_lifts_an_array_literal():
 
 def test_scalar_shortcut_leaves_a_collection_list_alone():
     """A list of MAPPINGS is the list spelling of a keyed collection, not a literal."""
-    from tvbo.datamodel.dialect import lift_scalar
+    from tvbo.specify.datamodel.dialect import lift_scalar
 
     members = [{"name": "a", "value": 1}, {"name": "b", "value": 2}]
     assert lift_scalar(members, "value", True) == members
@@ -125,8 +125,8 @@ def test_scalar_shortcut_leaves_a_collection_list_alone():
 
 def test_scalar_shortcut_keeps_keyed_list_scalars_as_identifiers():
     """``arguments: [v]`` is the list spelling of a NAME-KEYED collection, so ``v`` is the argument's name — not a value to wrap. Lifting it to ``{value: v}`` mislabelled ``v`` as ``value`` and stranded the real name in ``description``, generating ``def Sigm(value)`` with a body that still referenced ``v`` (``NameError: name 'v' is not defined``). A non-keyed list (``additional_equations``) still lifts each element."""
-    from tvbo.datamodel import Function
-    from tvbo.datamodel.dialect import lift_scalar
+    from tvbo.specify.datamodel import Function
+    from tvbo.specify.datamodel.dialect import lift_scalar
 
     fn = Function(name="Sigm", arguments=["v"])
     assert list(fn.arguments) == ["v"]
@@ -158,7 +158,7 @@ def test_edge_source_and_target_variable_fold_to_the_edge_slots():
 
 def test_boundaries_still_implies_clamp_and_domain_still_does_not():
     """Clamping is never a default: only ``enforce: clamp`` and the legacy ``boundaries`` spelling (a hard clamp in TVB) constrain a trajectory."""
-    from tvbo.utils import domain_enforcement
+    from tvbo.specify.elaboration.values import domain_enforcement
 
     def enforce(spec):
         d = Dynamics.from_string("name: M\nstate_variables:\n  x: {equation: {rhs: '-x'}, initial_value: 0.1, " + spec + "}\n")
@@ -175,7 +175,7 @@ def test_boundaries_still_implies_clamp_and_domain_still_does_not():
 
 def test_pde_solver_is_a_solver_and_spells_its_step_the_same_way():
     """``PDESolver.dt`` used to be its own slot, so ``dt`` named two different things."""
-    from tvbo.datamodel import PDESolver, Solver
+    from tvbo.specify.datamodel import PDESolver, Solver
 
     assert issubclass(PDESolver, Solver)
     fields = set(PDESolver.model_fields)
@@ -195,8 +195,8 @@ def test_conflicting_alias_and_canonical_keeps_the_canonical():
 
 def _pyd(yaml_text, target="SimulationExperiment"):
     """Load *yaml_text* as the class *target* names."""
-    from tvbo import datamodel
-    from tvbo.utils import yaml_loader
+    from tvbo.specify import datamodel
+    from tvbo.specify.sources import yaml_loader
 
     return yaml_loader.loads(yaml_text, target_class=getattr(datamodel, target))
 
@@ -226,7 +226,7 @@ def test_a_conflict_keeps_the_canonical():
 
 def test_the_dialect_folds_every_declared_alias():
     """Every ``SLOT_ALIASES`` entry folds, so the validator never rejects a declared alias."""
-    from tvbo.datamodel.dialect import normalize
+    from tvbo.specify.datamodel.dialect import normalize
 
     for cls, amap in SLOT_ALIASES.items():
         for alias, canonical in amap.items():
@@ -236,8 +236,8 @@ def test_the_dialect_folds_every_declared_alias():
 
 def test_the_dialect_lifts_every_scalar_shortcut():
     """The other half of the dialect: ``omega: 0.0628`` is a Parameter of that value, for every slot the schema marks."""
-    from tvbo import datamodel as dm
-    from tvbo.datamodel.dialect import normalize
+    from tvbo.specify import datamodel as dm
+    from tvbo.specify.datamodel.dialect import normalize
 
     for cls, lifts in SCALAR_SHORTCUTS.items():
         if getattr(dm, cls, None) is None:
@@ -258,7 +258,7 @@ def test_the_model_validator_folds_the_dialect_without_the_loader():
 
     This is what lets the platform hand a raw dict straight to a generated model.
     """
-    from tvbo.datamodel import Equation, Solver
+    from tvbo.specify.datamodel import Equation, Solver
 
     assert Solver.model_validate({"dt": 0.01}).step_size == 0.01
     equation = Equation.model_validate({"lefthandside": "x", "righthandside": "y"})

@@ -5,7 +5,8 @@ import pytest
 from tvboptim.types.parameter import Parameter
 from tvboptim.types.stateutils import collect_parameters, partition_state
 
-from tvbo.data.types import Bunch, OptimizationResult
+from tvbo.run.results.optimization import OptimizationResult
+from tvbo.specify.pytree import Bunch
 
 
 def _state(a):
@@ -74,14 +75,14 @@ def test_a_multi_stage_fit_refuses_trajectory_observations_before_any_backend_re
     experiment = _curated("RWW_BOLD_FC_Optimization")
     experiment.optimizations["fc_fitting"].trajectory_observations = ["fc"]
     with pytest.raises(ValueError, match="single-stage fit"):
-        experiment.configure()
+        experiment = experiment.elaborate()
 
 
 def test_a_fit_refining_an_exploration_front_refuses_trajectory_observations():
     experiment = _curated("Hopf_Pareto_ParallelOpt")
     experiment.optimizations["refine"].trajectory_observations = list(experiment.observations)[:1]
     with pytest.raises(ValueError, match="refines the front of exploration 'ga_presearch'"):
-        experiment.configure()
+        experiment = experiment.elaborate()
 
 
 def test_a_trajectory_observation_the_experiment_does_not_declare_is_refused():
@@ -89,13 +90,13 @@ def test_a_trajectory_observation_the_experiment_does_not_declare_is_refused():
     experiment.explorations = None
     experiment.optimizations["spectral_gradient_fit"].trajectory_observations = ["peak_period"]
     with pytest.raises(ValueError, match="'peak_period', which the experiment does not declare"):
-        experiment.configure()
+        experiment = experiment.elaborate()
 
 
 @pytest.mark.backend_tvboptim
 def test_an_iterate_traces_only_what_its_observations_read_and_refuses_a_host_callable():
-    from tvbo.adapters.tvboptim import TvboptimAdapter
-    from tvbo.datamodel import Callable
+    from tvbo.generate.backends.tvboptim.adapter import TvboptimAdapter
+    from tvbo.specify.datamodel import Callable
 
     experiment = _curated("JR_MEG_FrequencyGradient_Optimization")
     experiment.explorations = None

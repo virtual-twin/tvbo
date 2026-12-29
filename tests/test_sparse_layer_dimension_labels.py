@@ -11,7 +11,7 @@ import pytest
 from scipy import sparse
 
 from tvbo import Network
-from tvbo.data import network_io
+from tvbo.specify.sources import network_arrays
 
 FORMATS = ["h5", "zarr", "csv"]
 ROUTE = np.array([[0.0, 1.5], [0.0, 0.0], [2.5, 0.0]])
@@ -54,14 +54,14 @@ def test_a_save_that_fails_while_writing_a_sparse_layer_leaves_the_folder_as_it_
     """A save that fails once the sparse layer is written, at its edge parameter, leaves the files of the save before it as they were and nothing beside them."""
     _network("csr").save(tmp_path / "n.yaml", binary_format=binary_format)
     before = {p.relative_to(tmp_path): p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()}
-    write_matrix = network_io.write_matrix
+    write_matrix = network_arrays.write_matrix
 
     def failing(grp, matrix, **kwargs):
         if "edge_parameters" in grp.name:
             raise RuntimeError("the edge parameter could not be written")
         return write_matrix(grp, matrix, **kwargs)
 
-    monkeypatch.setattr(network_io, "write_matrix", failing)
+    monkeypatch.setattr(network_arrays, "write_matrix", failing)
     with pytest.raises(RuntimeError, match="the edge parameter could not be written"):
         _network("csr").save(tmp_path / "n.yaml", binary_format=binary_format)
     assert {p.relative_to(tmp_path): p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()} == before

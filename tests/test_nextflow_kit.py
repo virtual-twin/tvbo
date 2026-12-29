@@ -1,6 +1,6 @@
 """A Nextflow kit runs the study the Snakemake kit runs, process for rule, and Nextflow can read what it holds.
 
-Each experiment, the gather of its cells, each analysis the kit runs, the gather of an analysis's cells and each figure whose inputs the kit produces is a process. Its tasks run from the kit's root the command the Snakemake rule runs, one task per cell with one flag per fanned axis (``--pin`` for an exploration axis, ``--subject`` for the dataset fan-out), and write into the kit's results tree at the path the Snakemake kit writes (``tvbo.run.workflow.cell_out_relpath``). A task leaves a ``done`` marker, and a process waits for the markers of every task of the processes whose results it reads. Configuration (images, runtime, executor, process directives) is in ``nextflow.config`` beside the pipeline, the only place Nextflow reads it from.
+Each experiment, the gather of its cells, each analysis the kit runs, the gather of an analysis's cells and each figure whose inputs the kit produces is a process. Its tasks run from the kit's root the command the Snakemake rule runs, one task per cell with one flag per fanned axis (``--pin`` for an exploration axis, ``--subject`` for the dataset fan-out), and write into the kit's results tree at the path the Snakemake kit writes (``tvbo.run.workflow.outputs.cell_out_relpath``). A task leaves a ``done`` marker, and a process waits for the markers of every task of the processes whose results it reads. Configuration (images, runtime, executor, process directives) is in ``nextflow.config`` beside the pipeline, the only place Nextflow reads it from.
 
 The emitted text is pinned here on every run. The last test runs a kit through Nextflow itself and is skipped where the launcher is not installed.
 """
@@ -18,7 +18,7 @@ import typer
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.run.nextflow import processes
+from tvbo.run.workflow.kit.processes import processes
 
 from . import test_study_kit_analyses as kit_study
 
@@ -211,7 +211,7 @@ def test_the_code_source_a_nextflow_kit_defaults_to_is_chosen_when_it_is_emitted
 
 
 def _rule(key: str, *axes: dict, **rule) -> dict:
-    """The study kit's rule of experiment *key* fanned over *axes*, as :func:`tvbo.cli.workflow._study_kit` resolves it."""
+    """The study kit's rule of experiment *key* fanned over *axes*, as :func:`tvbo.run.workflow.kit.study.StudyKit` resolves it."""
     return {
         "key": key,
         "rule_name": f"s_exp_{key}",

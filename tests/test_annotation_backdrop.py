@@ -10,9 +10,9 @@ import pytest
 import xarray as xr
 
 import tvbo
-from tvbo.adapters import bsplot
-from tvbo.data.dataref import analysis_container_path
-from tvbo.utils.study_layout import study_path
+from tvbo.report.figures.script import render
+from tvbo.specify.sources.containers import analysis_container_path
+from tvbo.specify.sources.study_layout import study_path
 
 _SPEC = """title: Backdrop test
 citekey: backdroptest
@@ -57,6 +57,6 @@ def test_a_bound_label_has_its_backdrop_unless_it_declares_none(tmp_path, monkey
         return savefig(self, *args, **kwargs)
 
     monkeypatch.setattr(matplotlib.figure.Figure, "savefig", recording_savefig)
-    bsplot.render(figure, str(tmp_path), str(tmp_path / "fig.png"))
+    render(figure, str(tmp_path), str(tmp_path / "fig.png"))
     (box,) = [patch for label, patch in drawn[-1] if label == "r=0.50"]
     assert (box is not None) == boxed

@@ -1,6 +1,6 @@
 """Gillespie SSA backend — finite-size stochastic realization of a mean-field rate model.
 
-The backend (``tvbo/adapters/gillespie.py``) runs any relaxation rate model ``tau*X' = -X + F`` as a finite birth-death process: it derives the birth/death split (birth ``Omega*F/tau``, death ``n/tau``) and the between-event ODEs from the model's *own* equations — nothing model-specific.
+The backend (``tvbo/generate/backends/gillespie/adapter.py``) runs any relaxation rate model ``tau*X' = -X + F`` as a finite birth-death process: it derives the birth/death split (birth ``Omega*F/tau``, death ``n/tau``) and the between-event ODEs from the model's *own* equations — nothing model-specific.
 These tests pin: (1) the generic decomposition is correct on a Tsodyks-Markram rate model; (2) the mean-field limit — large system size ``Omega`` concentrates the activity on the deterministic fixed point (which only holds if the split is right); (3) noise scales as ``1/sqrt(Omega)``; (4) the backend requires ``execution.system_size``.
 
 The model is declared inline (no external recipe) so the test is self-contained.
@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 # A single-node Tsodyks-Markram rate model in a deep, non-bursting down-state (I0 = -2.0), so the deterministic mean field has one low stable fixed point to converge to.
 TM_YAML = """
@@ -81,10 +81,10 @@ def _run_E(exp):
 
 def test_generic_decomposition(tmp_path):
     """The adapter derives (tau, birth flux, slow RHS) from the equations, not from hardcoded TM."""
-    from tvbo.adapters.gillespie import GillespieAdapter
+    from tvbo.generate.backends.gillespie.adapter import GillespieAdapter
 
     exp = _experiment(tmp_path)
-    exp.configure()
+    exp = exp.elaborate()
     activity, sv_names, tau, birth_fn, slow_fns = GillespieAdapter(exp)._compile(exp.dynamics)
     assert activity == "E"  # first output = activity variable
     assert set(slow_fns) == {"x", "u"}  # the rest integrate deterministically
@@ -167,12 +167,10 @@ def death(tmp_path):
 
 def test_a_sample_before_the_event_sees_the_state_before_it(death):
     """A sample reads the process at its own time, so across realisations the share still alive at ``t`` is the exponential survival ``exp(-t/tau)``, and a sample taken after the jump it precedes would make every realisation read 0 from the first sample."""
-    from tvbo.adapters.gillespie import GillespieAdapter
-
     alive = []
     for seed in range(400):
         death.execution.random_seed = seed
-        alive.append(GillespieAdapter(death).run().integration.data.sel(variable="X"))
+        alive.append(death.run("gillespie").integration.data.sel(variable="X").isel(node=0))
     alive = xr.concat(alive, dim="seed").mean("seed")
 
     np.testing.assert_allclose(alive.values, np.exp(-alive["time"].values), atol=0.1)
@@ -180,6 +178,6 @@ def test_a_sample_before_the_event_sees_the_state_before_it(death):
 
 def test_a_slow_variable_is_sampled_at_the_sample_time(death):
     """``y' = 1`` from 0 is the clock itself, whatever the events: every sample reads its own time, not the time of the next event."""
-    y = death.run(format="gillespie").integration.data.sel(variable="y")
+    y = death.run(format="gillespie").integration.data.sel(variable="y").isel(node=0)
 
     np.testing.assert_allclose(y.values, y["time"].values, rtol=0, atol=1e-12)

@@ -55,6 +55,10 @@ def test_a_generated_network_is_integrated_coupled(delayed):
 def test_nodes_that_nothing_connects_make_a_graph_without_a_matrix(monkeypatch):
     """A mesh lists its nodes and no connection, and a matrix of all their pairs would not fit in memory."""
     network = Network(nodes=[{"id": 0, "label": "a"}, {"id": 1, "label": "b"}])
-    monkeypatch.setattr(type(network), "_weights_matrix", lambda self: pytest.fail("the graph allocated a matrix"))
+    monkeypatch.setattr(
+        type(network),
+        "matrix",
+        lambda _, name, **__: pytest.fail("the graph allocated a matrix") if name == "weight" else None,
+    )
     graph = network.create_graph()
     assert dict(graph.nodes(data="label")) == {0: "a", 1: "b"} and not graph.edges

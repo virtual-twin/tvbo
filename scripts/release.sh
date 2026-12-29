@@ -5,7 +5,7 @@ set -eu
 
 INIT="tvbo/__init__.py"
 SCHEMA="schema/tvbo_datamodel.yaml"
-ONTOLOGY="ontology/tvbo.owl tvbo/data/ontology/tvbo.owl"
+ONTOLOGY="ontology/tvbo.owl tvbo/explore/ontology/data/tvbo.owl"
 VERSION="${VERSION:-}"
 BUMP="${BUMP:-}"
 CONFIRM="${CONFIRM:-}"

@@ -1,0 +1,1 @@
+- **Joining labelled arrays keeps the labels.** The axis `concatenate` joins takes the labels of its parts one after the other where every part has them and none repeats, so the regions of two hemispheres joined in an analysis are still named in the result. Labels that repeat or differ in type, or that a part lacks, are left out as before.

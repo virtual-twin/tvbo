@@ -1,0 +1,299 @@
+# -*- coding: utf-8 -*-
+<%
+    from tvbo.generate.printing.code import render_expression
+    jaxcode = lambda expr: render_expression(expr, format='jax')
+    # For rendering model objects (DerivedParameter, DerivedVariable, etc.)
+    jaxcode_obj = lambda obj: experiment.dynamics.render_equation(obj, format='jax')
+    import numpy as np
+
+    integration = experiment.integration if hasattr(experiment, 'integration') else None
+    # Per-state sigma from experiment as a fallback; runtime can override via state.noise.sigma_vec
+    sw = np.asarray(experiment.noise_sigma_array).reshape((-1,))
+    # Always run the stochastic path; when sigma is zero, noise will be zero.
+    # This enables vmapping over sigma by passing it through SimulationState.noise.sigma_vec.
+    stochastic = True
+    is_delayed = experiment.horizon > 1
+    length_factor = experiment.derived_delay_clock_factor()
+    model = experiment.dynamics
+    coupling = context['coupling']
+    integration = experiment.integration
+
+    dt = integration.step_size if integration is not None else 0.1
+    n_transient = settle['n_transient']
+    settling = f' + {n_transient}' if n_transient else ''
+    from tvbo.specify.elaboration.coupling import gathered_state_indices
+    from tvbo.specify.elaboration.connections import coupling_parameters_path
+    cvar = gathered_state_indices(model, coupling)
+    vois = [sv.name for sv in experiment.dynamics.state_variables.values() if getattr(sv, 'record', True)]
+
+    svars = list(model.state_variables.keys())
+    svars_is_vois = svars == vois
+
+    derived_param_names = list(model.in_dependency_order('derived_parameters').keys())
+    param_names = [p.name for p in model.parameters.values()]
+    output_vars = list(model.output) if model.output else svars
+    has_output = len(output_vars) > 0
+%>
+
+import logging
+
+import jax
+from tvbo.run.results.timeseries import TimeSeries
+from tvbo.specify.pytree import Bunch
+## Usefull shorthands
+import jax.numpy as jnp
+
+logger = logging.getLogger("tvbo.run")
+
+<%include file="/tvbo-jax-coupling.py.mako" />
+<%include file="/tvbo-jax-dfuns.py.mako" />
+<%include file="/tvbo-jax-integrate.py.mako" />
+<%include file="/jax-noise.py.mako" />
+<%namespace name="utils" file="/jax-utils.py.mako"/>
+<%namespace name="obs" file="/jax-observation.py.mako"/>
+<%namespace name="fn" file="/function-def.mako"/>
+
+def monitor_raw(time_steps, trace, params, t_offset = 0):
+    dt = ${dt}
+    return TimeSeries(time=(time_steps + t_offset) * dt, data=trace, title = "Raw")
+
+## Observations
+% if hasattr(experiment, 'observations') and experiment.observations:
+${obs.create_all_observations(experiment, obs_sampling=context.get('obs_sampling'))}
+% endif
+
+## Transformation for derived parameters
+<%
+    import textwrap
+
+    from tvbo.specify.equations.inlining import called_functions, referenced_parameters
+    derived_params = list(experiment.dynamics.in_dependency_order('derived_parameters').values())
+    ## Unpack only what the derived expressions read; the rest would be dead bindings.
+    unpacked_params = referenced_parameters(
+        experiment.dynamics, within=experiment.dynamics.derived_parameters or {}
+    )
+%>
+def transform_parameters(_p):
+% if unpacked_params:
+    ${", ".join(unpacked_params)} = _p.${", _p.".join(unpacked_params)}
+
+% endif
+% for f in called_functions(experiment.dynamics, experiment.dynamics.derived_parameters or {}):
+${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip(), '    ')}
+
+% endfor
+% for par in derived_params:
+    ${par.name} = ${jaxcode_obj(par)}
+% endfor
+% if derived_params:
+    _p.${", _p.".join([p.name for p in derived_params])} = ${", ".join([p.name for p in derived_params])}
+% endif
+    return _p
+c_vars = ${utils.array_input(np.array(cvar))}.astype(jnp.int32)
+
+## Main Function
+## TODO: provide def kernel_n(state, noise) for explicitly providing noise, ...
+def ${"integrated" if n_transient else "kernel"}(state):
+    # problem dimensions
+    n_nodes = ${experiment.network.number_of_nodes}
+    n_svar = ${len(experiment.dynamics.state_variables)}
+    n_modes = ${experiment.dynamics.number_of_modes}
+## nh slices the delay history; emitted elsewhere it would be a binding nothing reads.
+% if is_delayed:
+    nh = ${experiment.horizon}
+% endif
+
+    %if is_delayed:
+    %if len(cvar) > 0:
+    current_state, history = (state.initial_conditions.data[-1], state.initial_conditions.data[-nh:, c_vars].transpose(1, 0, 2, 3))
+    %else:
+    ## When no coupling variables are defined, use all state variables for history
+    current_state, history = (state.initial_conditions.data[-1], state.initial_conditions.data[-nh:, :].transpose(1, 0, 2, 3))
+    %endif
+    %else:
+    current_state, history = (state.initial_conditions.data[-1], None) ## history = current_state
+    %endif
+
+    ics = (history, current_state)
+    weights = state.network.matrix("weight", format="dense")
+
+    dn = jnp.arange(int(n_nodes)) * jnp.ones((int(n_nodes), int(n_nodes))).astype(jnp.int32)
+% if experiment.network.delay_source() == 'edges':
+    idelays = ${utils.array_input(np.rint(np.nan_to_num(experiment.network_delays()) / dt).astype(int))}
+% else:
+    idelays = jnp.round(state.network.lengths_matrix${'' if length_factor == 1.0 else f' * {length_factor!r}'} / state.network.conduction_speed.value / state.dt).astype(jnp.int32) if state.network.lengths_matrix is not None and state.network.conduction_speed.value > 0 else jnp.zeros((int(n_nodes), int(n_nodes)), dtype=jnp.int32)
+% endif
+    di = -1 * idelays - 1
+    delay_indices = (di, dn)
+
+    dt = state.dt
+    nt = state.nt${settling}
+    time_steps = jnp.arange(0, nt)
+
+    # Generate batch noise using xi with per-state sigma_vec.
+    # Prefer state-provided sigma_vec (supports vmapped sweeps); fallback to experiment-level constants.
+    seed = getattr(state.noise, 'seed', 0)
+    sigma_vec_runtime = getattr(state.noise, 'sigma_vec', None)
+    sigma_vec = sigma_vec_runtime if sigma_vec_runtime is not None else ${utils.array_input(sw)}
+    noise = g(dt, nt, n_svar, n_nodes, n_modes, seed=seed, sigma_vec=sigma_vec)
+
+    ## initial conditions go through the carry of scan
+
+% if experiment.dynamics.parameters or experiment.dynamics.derived_parameters:
+    p = transform_parameters(state.parameters.dynamics)
+% else:
+    p = Bunch()  # No parameters for this model
+% endif
+    params_integrate = (p, ${'state.parameters.' + coupling_parameters_path(experiment.network, coupling) if coupling and coupling.parameters else 'Bunch()'}, state.stimulus)
+
+    op = lambda ics, external_input: integrate(ics, weights, dt, params_integrate, delay_indices, external_input)
+    latest_carry, res = jax.lax.scan(op, ics, (time_steps, noise))
+
+    ## Extract trace and derived vars from scan output
+    % if step_outputs:
+    ## Integrate returned (next_state, _output_derived)
+    trace, output_derived = res
+    % else:
+    trace = res
+    % endif
+
+    ## Apply output transformations - output is the declarative specification
+    % if has_output:
+    % if (trace_outputs or step_outputs) and (param_names + derived_param_names):
+    ## Need parameters for derived variable computations; an empty unpack does not parse.
+    ${", ".join(param_names + derived_param_names)} = p.${", p.".join(param_names + derived_param_names)}
+    % endif
+
+    % if trace_outputs:
+    ## Extract state variables from trace for computing derived vars that don't need coupling
+    % for i, svar in enumerate(svars):
+    ${svar} = trace[:, [${i}], :]
+    % endfor
+    ## Emit model function definitions needed by derived variables
+    % for f in (model.functions or {}).values():
+${textwrap.indent(capture(fn.function_def, f, format='jax', render_func=jaxcode_obj).strip(), '    ')}
+    % endfor
+
+    ## Compute derived vars that only depend on state vars (can be done from trace)
+    % for dv_name in trace_derived:
+    <%
+        dv = experiment.dynamics.derived_variables[dv_name]
+        rendered_eq = jaxcode_obj(dv)
+    %>
+    ${dv_name} = ${rendered_eq}
+    % endfor
+    % endif
+
+    % if step_outputs:
+    ## Extract output derived vars computed in integrate (from scan output)
+    % for i, var_name in enumerate(step_outputs):
+    ${var_name} = output_derived[:, ${i}:${i+1}, :]
+    % endfor
+    % endif
+
+    ## Build final output trace
+    trace = jnp.hstack((
+        % for var_name in output_vars:
+            % if var_name in svars:
+        trace[:, [${svars.index(var_name)}], :],
+            % else:
+        ${var_name},
+            % endif
+        % endfor
+        ))
+    % endif
+
+    t_offset = ${experiment.integration.current_step}
+    time_steps = jnp.arange(1${f' - {n_transient}' if n_transient else ''}, state.nt + 1)
+
+    ## Build labels for TimeSeries so indexing and plotting work robustly
+    <%
+    # Use output if specified, otherwise fall back to all state variables
+    output_labels = list(experiment.dynamics.output) if experiment.dynamics.output else [sv.name for sv in experiment.dynamics.state_variables.values()]
+    %>
+    labels_dimensions = {
+        "Time": None,
+        "State Variable": ${output_labels},
+        "Space": ${node_labels},
+        "Mode": ${[f"m{i}" for i in range(experiment.dynamics.number_of_modes)]},
+    }
+    return TimeSeries(time=(time_steps + t_offset) * dt, data=trace, title = "Raw", sample_period=dt, labels_dimensions=labels_dimensions)
+
+
+% if n_transient:
+def measured(series):
+    """The measured window of *series*, which follows its settle of ${n_transient} steps."""
+    return TimeSeries(time=series.time[${n_transient}:], data=series.data[${n_transient}:], title=series.title, sample_period=series.sample_period, labels_dimensions=series.labels_dimensions)
+
+
+def kernel(state):
+    """Integrate from *state* and give the measured window."""
+    return measured(integrated(state))
+
+
+% endif
+def run_experiment(simulation_state):
+    """Integrate from *simulation_state* and report the trajectory with the observations computed from its measured window."""
+
+    def recording(series):
+        labels = series.labels_dimensions if isinstance(series.labels_dimensions, dict) else {}
+        return {
+            "time": series.time,
+            "data": series.data,
+            "variables": labels.get("State Variable"),
+            "nodes": list(series.space_labels),
+            "modes": ${experiment.dynamics.number_of_modes},
+        }
+
+    % if n_transient:
+    series = integrated(simulation_state)
+    window = measured(series)
+    return recording(series) | {
+    % else:
+    window = kernel(simulation_state)
+    return recording(window) | {
+    % endif
+        "observations": {
+% for obs_name in experiment.observations or {}:
+            '${obs_name}': recording(${obs_name}(window)),
+% endfor
+        }
+    }
+
+
+# ---------------------------------------------------------------------------
+# Standalone entry point (executed when this script is run directly).
+# Reconstructs the experiment from the frozen YAML spec and invokes kernel().
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path as _Path
+    from tvbo.common.log import configure_logging
+
+    # Standalone run: progress on stderr, controlled by TVBO_LOG_LEVEL (default INFO).
+    configure_logging()
+
+    _parser = argparse.ArgumentParser(description="Run JAX-generated TVBO simulation")
+    _parser.add_argument("--spec", type=_Path, default=None,
+                         help="YAML experiment spec (default: ../spec/*.yaml next to this script)")
+    _parser.add_argument("-o", "--output", type=_Path, default=None,
+                         help="Output directory for the result")
+    _args = _parser.parse_args()
+
+    _spec = _args.spec
+    if _spec is None:
+        _candidates = sorted((_Path(__file__).resolve().parent.parent / "spec").glob("*.yaml"))
+        if not _candidates:
+            raise SystemExit("No spec found; pass --spec PATH")
+        _spec = _candidates[0]
+
+    from tvbo import SimulationExperiment
+    _experiment = SimulationExperiment.from_yaml(str(_spec))
+    from tvbo.run.results.build import experiment_result
+
+    _result = experiment_result(run_experiment(_experiment.collect_state()), _experiment)
+    logger.info("Done: %s", _result)
+
+    if _args.output is not None:
+        _result.save(str(_args.output))
+        logger.info("Wrote results to %s", _args.output)

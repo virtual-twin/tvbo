@@ -201,7 +201,6 @@ dynamics:
   coupling_inputs:
     c_sigmJR:
       name: c_sigmJR
-      dimension: 1
       local: false
   state_variables:
     y0:

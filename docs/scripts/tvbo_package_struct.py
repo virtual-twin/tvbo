@@ -11,34 +11,57 @@ SIDEBAR_AUTO_PATH = os.path.join("api", "_sidebar.auto.yml")
 
 SECTION_TITLES: dict[str, str] = {
     "tvbo": "tvbo",
-    "tvbo.adapters": "Adapters",
-    "tvbo.analysis": "Analysis",
     "tvbo.api": "API",
-    "tvbo.bids": "BIDS",
-    "tvbo.classes": "Classes",
     "tvbo.cli": "CLI",
-    "tvbo.codegen": "TVB-O Code Generation",
-    "tvbo.data": "Data",
-    "tvbo.data.db": "DB",
-    "tvbo.data.tvbo_data": "TVB-O Data",
-    "tvbo.data.tvbo_data.atlas": "Atlas",
-    "tvbo.data.tvbo_data.connectome": "Connectome",
-    "tvbo.datamodel": "Data Model",
-    "tvbo.export": "Export",
-    "tvbo.graph_generators": "Graph Generators",
-    "tvbo.jax": "JAX",
-    "tvbo.ontology": "TVB-O Ontology",
-    "tvbo.ontology.atlas": "Atlas",
-    "tvbo.ontology.semanticweb": "Semantic Web",
-    "tvbo.parse": "Parse",
-    "tvbo.plot": "Plot",
+    "tvbo.common": "Shared helpers",
+    "tvbo.explore": "Explore",
+    "tvbo.explore.database": "Database",
+    "tvbo.explore.ontology": "Ontology",
+    "tvbo.generate": "Generate",
+    "tvbo.generate.backends": "Backends",
+    "tvbo.generate.backends.auto7p": "AUTO-07p",
+    "tvbo.generate.backends.bifurcationkit": "BifurcationKit",
+    "tvbo.generate.backends.brian2": "Brian2",
+    "tvbo.generate.backends.gillespie": "Gillespie",
+    "tvbo.generate.backends.jax": "JAX",
+    "tvbo.generate.backends.julia": "DifferentialEquations.jl",
+    "tvbo.generate.backends.modelingtoolkit": "ModelingToolkit",
+    "tvbo.generate.backends.networkdynamics": "NetworkDynamics",
+    "tvbo.generate.backends.neuroml": "NeuroML and LEMS",
+    "tvbo.generate.backends.pde": "PDE",
+    "tvbo.generate.backends.pyrates": "PyRates",
+    "tvbo.generate.backends.rateml": "RateML",
+    "tvbo.generate.backends.tvb": "TVB",
+    "tvbo.generate.backends.tvboptim": "tvboptim",
+    "tvbo.generate.formats": "Formats",
+    "tvbo.generate.printing": "Printing",
+    "tvbo.generate.readers": "Readers",
     "tvbo.report": "Report",
+    "tvbo.report.checks": "Checks",
+    "tvbo.report.document": "Study report",
+    "tvbo.report.figures": "Figures",
+    "tvbo.report.plot": "Plot",
     "tvbo.run": "Run",
+    "tvbo.run.analysis": "Analysis",
+    "tvbo.run.analysis.statistics": "Statistics",
+    "tvbo.run.results": "Results",
+    "tvbo.run.runtimes": "Runtimes",
+    "tvbo.run.study": "Study run",
+    "tvbo.run.workflow": "Workflow",
+    "tvbo.run.workflow.kit": "Kit",
+    "tvbo.share": "Share",
     "tvbo.skills": "Skills",
-    "tvbo.templates": "Templates",
-    "tvbo.templates.rateml": "RateML",
-    "tvbo.templates.tvboptim": "tvboptim",
-    "tvbo.utils": "Utilities",
+    "tvbo.specify": "Specify",
+    "tvbo.specify.datamodel": "Data Model",
+    "tvbo.specify.elaboration": "Elaboration",
+    "tvbo.specify.equations": "Equations",
+    "tvbo.specify.methods": "Methods",
+    "tvbo.specify.methods.dynamics": "Dynamics",
+    "tvbo.specify.methods.experiment": "Experiment",
+    "tvbo.specify.methods.network": "Network",
+    "tvbo.specify.elaboration.generators": "Graph Generators",
+    "tvbo.specify.sources": "Sources",
+    "tvbo.specify.units": "Units",
 }
 """Section heading for each full package name — used instead of the module docstring's first line, and as the sidebar label by ``update_toc_api.py``. A sub-package gets its SHORT name, since the nesting already supplies the context."""
 
@@ -120,7 +143,7 @@ def collect_packages_and_modules(package_name: str, package_path: str) -> dict[s
 
 
 def pkg_to_subpath(full_pkg: str, package_name: str) -> str:
-    """Return the sub-path used for output files, e.g. 'adapters' for 'tvbo.adapters'.
+    """Return the sub-path used for output files, e.g. 'adapters' for 'tvbo.generate.backends'.
 
     The root package itself maps to '' (files go directly into the api/ dir).
     """
@@ -133,7 +156,7 @@ def pkg_to_subpath(full_pkg: str, package_name: str) -> str:
 def build_sections(package_name: str, package_path: str):
     """Build quartodoc sections where every module gets a Page with an explicit path.
 
-    Using ``kind: page`` + ``path: <subpath>/<module>`` means quartodoc writes output files to ``api/<subpath>/<module>.qmd``.  Because the path is fully qualified, modules with the same basename in different packages never collide (e.g. ``api/adapters/julia.qmd`` vs ``api/run/julia.qmd``).
+    Using ``kind: page`` + ``path: <subpath>/<module>`` means quartodoc writes output files to ``api/<subpath>/<module>.qmd``.  Because the path is fully qualified, modules with the same basename in different packages never collide (e.g. ``api/run/runtimes/juliacall.qmd`` vs ``api/run/runtimes/julia.qmd``).
 
     Each non-root sub-package also gets an ``index`` page that documents the package's ``__init__.py``.
     """

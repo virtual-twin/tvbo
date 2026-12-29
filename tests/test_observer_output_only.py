@@ -9,10 +9,11 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tvbo.datamodel import DerivedVariable, Dynamics, Equation, Observation
-from tvbo.templates.tvboptim.utils import resolve_reduction
+from tvbo.common.templates import lookup
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction
+from tvbo.specify.datamodel import DerivedVariable, Dynamics, Equation, Observation
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory
 
 
 def _observer(output_rhs: str, **slots) -> Observation:
@@ -38,12 +39,7 @@ def _trajectory(seed: int):
 
 def _run(red, trajectory, blocks):
     """The value the rendered reducer returns after folding *trajectory* in *blocks* equal blocks."""
-    namespace = reducer_namespace()
-    exec(
-        compile(OBS_TEMPLATE.get_def("render_reduction").render(red=red, name="obs", s_idx=0, dt=1.0), "<reducer>", "exec"),
-        namespace,
-    )
-    init, update, finalize = namespace["_reduction_obs"]()
+    init, update, finalize = reducer_factory(red)()
     carry = init(trajectory[0], trajectory.shape[0])
     for block in jnp.split(trajectory, blocks):
         carry = update(carry, block)
@@ -109,18 +105,48 @@ def bundle(tmp_path):
 
 def test_a_partition_over_a_bundle_leaves_its_text_outputs_out(bundle):
     """Only arrays are mapped over groups; the labels a bundle carries beside them are not."""
-    from tvbo.templates.tvboptim.utils import _is_text
+    from tvbo.generate.backends.tvboptim.reductions import holds_text
 
-    assert _is_text({"lazy": (bundle, "group")})
-    assert not _is_text({"lazy": (bundle, "area")})
-    assert not _is_text({"value": 1.0})
+    assert holds_text({"lazy": (bundle, "group")})
+    assert not holds_text({"lazy": (bundle, "area")})
+    assert not holds_text({"value": 1.0})
 
 
 def test_a_text_constant_stays_text(bundle):
     """A bundle's group labels load as the strings they are, where a numeric operator loads as a JAX array."""
-    source = Path(OBS_TEMPLATE.filename).read_text()
+    source = Path(lookup.get_template("tvbo-tvboptim-observation.py.mako").filename).read_text()
     namespace = {"jnp": jnp}
-    exec(source[source.index("def _load_constant") : source.index("${render_clock_helpers()}")], namespace)
+    exec(source[source.index("def _load_constant") : source.index("${reducers.clock_helpers()}")], namespace)
     load = namespace["_load_constant"]
     assert [str(label) for label in np.asarray(load(bundle, "group")).astype(str)] == ["left", "right"]
     assert isinstance(load(bundle, "area"), jnp.ndarray)
+
+
+@pytest.mark.parametrize("period, dims, last", [(None, (), 1274.0), (10.0, ("time",), 1275.0)])
+def test_an_observer_that_reads_out_one_number_over_all_nodes_has_no_node_axis(period, dims, last):
+    """The sum of 1 to 50, less the first step where the observer folds the whole run."""
+    pytest.importorskip("tvboptim")
+    from tvbo import SimulationExperiment
+
+    spec = {
+        "dynamics": {"name": "Ramp", "state_variables": {"x": {"equation": {"rhs": "1.0"}, "initial_value": 0.0}}},
+        "network": {"number_of_nodes": 2},
+        "integration": {"method": "euler", "step_size": 1.0, "duration": 50.0},
+        "observations": {
+            "total": {
+                "source": ["x"],
+                "reduce": "streaming",
+                "dynamics": {
+                    "name": "Sum",
+                    "system_type": "discrete",
+                    "state_variables": {"acc": {"equation": {"rhs": "acc + x"}, "initial_value": 0.0}},
+                    "derived_variables": {"out": {"record": True, "equation": {"rhs": "mean(acc)"}}},
+                },
+            }
+        },
+    }
+    if period:
+        spec["observations"]["total"]["period"] = period
+    total = SimulationExperiment.from_dict(spec).run("tvboptim").observations["total"]
+    assert tuple(getattr(total, "dims", ())) == dims
+    assert float(np.ravel(total)[-1]) == pytest.approx(last)

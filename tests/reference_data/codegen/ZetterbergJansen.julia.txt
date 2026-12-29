@@ -56,3 +56,11 @@ prob = ODEProblem(ZetterbergJansen!, u0, tspan, p)
 
 # Solve
 sol = solve(prob, Tsit5(); saveat=0.01)
+
+
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), 1, 12, 1, :), (4, 2, 3, 1)),
+    "variables" => ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "y1", "y2", "y3", "y4", "y5"],
+    "sol" => sol,
+)

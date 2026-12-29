@@ -1,0 +1,1 @@
+- **NeuroML documents of extended cells and networks run as declared.** The reset of a single cell that extends a base type, the weights of the inputs of a network, and standard cell types beside custom ones in one network are written; the units LEMS lacks are defined in the document, and a missing unit is refused by name.

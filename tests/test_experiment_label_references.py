@@ -10,12 +10,12 @@ import yaml
 from pydantic import BaseModel
 from typer.testing import CliRunner
 
-import tvbo.datamodel.pydantic as datamodel
+import tvbo.specify.datamodel.pydantic as datamodel
 from tvbo import SimulationStudy
 from tvbo.cli import app
-from tvbo.cli.workflow import STUDY_SPEC
-from tvbo.data.dataref import locate_analysis_container
-from tvbo.utils import yaml_loader
+from tvbo.run.workflow.kit.names import STUDY_SPEC
+from tvbo.specify.sources import yaml_loader
+from tvbo.specify.sources.containers import locate_analysis_container
 
 STUDY = """tvbo_class: tvbo:SimulationStudy
 key: Labels

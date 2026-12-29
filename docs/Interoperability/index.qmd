@@ -107,7 +107,7 @@ from tvbo import Dynamics
 
 # Export TVBO model to PyRates
 model = Dynamics.from_file("JansenRit.yaml")
-model.to_yaml(format="pyrates")
+model.render("pyrates-yaml")
 ```
 
 ### Export to BIDS

@@ -24,7 +24,7 @@ def _sweep(mode="product", **axes):
 
 
 def _coordinates(state, mode, labels, cells=slice(None)):
-    from tvbo.templates.tvboptim.callbacks import cell_coordinates
+    from tvbo.generate.backends.tvboptim.callbacks import cell_coordinates
 
     return cell_coordinates(state, mode, cells, labels)
 
@@ -117,7 +117,8 @@ def _run(tmp_path, monkeypatch, **options) -> list[Path]:
     pytest.importorskip("jax")
     pytest.importorskip("tvboptim")
     from tvbo import SimulationExperiment
-    from tvbo.run import study as study_run
+    from tvbo.run.study.experiment import run_experiment
+    from tvbo.run.study.options import RunOptions, results_root
 
     (tmp_path / "mask_builder.py").write_text(
         "import numpy as np\n\ndef masks():\n    return np.array(" + repr((0.5 * POINTS).tolist()) + ")\n", encoding="utf-8"
@@ -126,9 +127,9 @@ def _run(tmp_path, monkeypatch, **options) -> list[Path]:
     monkeypatch.delitem(sys.modules, "mask_builder", raising=False)
     recipe = tmp_path / "recipe.yaml"
     recipe.write_text(SPEC, encoding="utf-8")
-    run_options = study_run.RunOptions(backend="tvboptim", **options)
-    study_run.run_experiment(SimulationExperiment.from_string(SPEC), str(recipe), tmp_path / "results", options=run_options)
-    return sorted(Path(study_run.results_root(str(recipe), tmp_path / "results")).glob("*_result.h5"))
+    run_options = RunOptions(backend="tvboptim", **options)
+    run_experiment(SimulationExperiment.from_string(SPEC), str(recipe), tmp_path / "results", options=run_options)
+    return sorted(Path(results_root(str(recipe), tmp_path / "results")).glob("*_result.h5"))
 
 
 @pytest.mark.backend_tvboptim

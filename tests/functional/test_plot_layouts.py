@@ -3,11 +3,12 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from tvbo.classes.dynamics import Dynamics
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.data.types import ExperimentResult, ExplorationResult, SimulationResult
-from tvbo.plot.experiment_layout import _auto_experiment_panels
-from tvbo.utils import Bunch
+from tvbo.report.plot.experiment_layout import _auto_experiment_panels
+from tvbo.run.results.experiment import ExperimentResult
+from tvbo.run.results.exploration import ExplorationResult
+from tvbo.run.results.simulation import SimulationResult
+from tvbo.specify.datamodel import Dynamics, SimulationExperiment
+from tvbo.specify.pytree import Bunch
 
 LINEAR = """
 name: LinearScalar
@@ -65,7 +66,7 @@ def test_simulation_experiment_plot_layout_runs_integration_panels():
 
     fig = exp.plot(
         layout="ab",
-        run_kwargs={"format": "jax", "duration": 20, "dt": 0.5},
+        run_kwargs={"format": "jax", "duration": 20},
         panels={
             "a": {
                 "kind": "integration",
@@ -132,6 +133,7 @@ def test_auto_experiment_panels_overlay_timeseries_exploration():
         ),
         dt=1.0,
         output_names=["x"],
+        dims=("time", "variable"),
     )
     result = ExperimentResult(integration=sim, explorations={"sweep_a": expl}, name="demo")
 
@@ -155,6 +157,7 @@ def test_auto_experiment_panels_put_continuation_before_timeseries_exploration()
         ),
         dt=1.0,
         output_names=["x"],
+        dims=("time", "variable"),
     )
     result = ExperimentResult(continuations={"cont_a": object()}, explorations={"sweep_a": expl})
 
@@ -179,7 +182,8 @@ def test_simulation_experiment_runs_declared_timeseries_exploration():
         ],
     )
 
-    explorations = exp._run_python_explorations(duration=20, dt=0.5)
+    exp.integration.step_size = 0.5
+    explorations = exp.run("python", duration=20).explorations
 
     assert set(explorations) == {"sweep_a"}
     assert explorations["sweep_a"].is_timeseries
@@ -192,7 +196,7 @@ def test_simulation_experiment_plot_auto_into_existing_figure():
     exp = SimulationExperiment(dynamics=dyn)
     fig = plt.figure(figsize=(6, 3))
 
-    out = exp.plot(fig=fig, run_kwargs={"format": "jax", "duration": 20, "dt": 0.5})
+    out = exp.plot(fig=fig, run_kwargs={"format": "jax", "duration": 20})
 
     assert out is fig
     assert fig.axes

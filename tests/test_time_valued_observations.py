@@ -48,7 +48,7 @@ observations:
 
 
 def render(step):
-    return SimulationExperiment.from_string(SPEC % {"step": step}).render_code("tvboptim")
+    return SimulationExperiment.from_string(SPEC % {"step": step}).render("tvboptim")
 
 
 @pytest.mark.parametrize(
@@ -65,18 +65,18 @@ def test_dt_and_tail_duration_track_the_step(step, factor, samples):
 def test_tail_samples_still_states_a_raw_count():
     """The sample-count form is unchanged — it is correct when the window really is N samples."""
     spec = SPEC.replace("tail_duration: 20.0", "tail_samples: 7") % {"step": 0.5}
-    assert "_data = _data[-7:]" in SimulationExperiment.from_string(spec).render_code("tvboptim")
+    assert "_data = _data[-7:]" in SimulationExperiment.from_string(spec).render("tvboptim")
 
 
 def test_declaring_both_window_forms_is_refused():
     """They disagree the moment the step changes, so the render fails instead of picking one."""
     spec = SPEC.replace("tail_duration: 20.0", "tail_duration: 20.0\n    tail_samples: 7")
     with pytest.raises(ValueError, match="tail_samples"):
-        SimulationExperiment.from_string(spec % {"step": 0.5}).render_code("tvboptim")
+        SimulationExperiment.from_string(spec % {"step": 0.5}).render("tvboptim")
 
 
 def test_a_window_shorter_than_one_sample_is_refused():
     """Rounding it to zero samples would hand the aggregation an empty slice."""
     spec = SPEC.replace("tail_duration: 20.0", "tail_duration: 0.2")
     with pytest.raises(ValueError, match="no samples"):
-        SimulationExperiment.from_string(spec % {"step": 1.0}).render_code("tvboptim")
+        SimulationExperiment.from_string(spec % {"step": 1.0}).render("tvboptim")
