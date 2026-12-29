@@ -58,7 +58,7 @@ def test_an_equation_reads_a_network_observation_by_its_name():
             "state_variables": {"x": {"equation": {"rhs": "-x"}, "initial_value": 1.0, "coupling_variable": True}},
         },
         network={
-            "iri": "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat",
+            "iri": "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat",
             "observational_measures": ["fc"],
         },
         integration={"method": "Heun", "step_size": 0.1, "duration": 1.0},
