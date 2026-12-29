@@ -289,11 +289,7 @@ def get_solver(block_size=None, solver_kwargs=None, solver_class=${solver_class}
 
 <%include file="/tvbo-tvboptim-dfun.py.mako" />
 
-## Bind the dynamics class to an alias now, before the coupling classes are
-## defined: a coupling may share the model's name (e.g. TVB's ``Linear`` model
-## and ``Linear`` coupling), and the later ``class Linear(...Coupling)`` would
-## otherwise shadow the model class so ``dynamics = Linear(**model_params)``
-## would wrongly instantiate the coupling.
+## A coupling may share the model's name, as TVB's ``Linear`` model and ``Linear`` coupling do, so the model class takes an alias before the coupling classes are defined.
 _TVBO_DYNAMICS_CLS = ${dfun.name}
 
 <%include file="tvbo-tvboptim-cfun.py.mako" />
@@ -532,12 +528,7 @@ def _sample_initial_conditions(state, seed=None, draw=None):
 % endif
 
 % if network_observation_names:
-# ── Network observations (empirical targets carried by the Network) ──────────
-# Declared in YAML via `source: [network.observations.<measure>]`. The name->
-# measure mapping is resolved in Python (SimulationExperiment.
-# network_observation_measures) and passed in as `network_obs_measures`;
-# values are materialized at run_experiment() time from the network (or a
-# `network_observations` override).
+# Network observations: what the network carries, declared as `source: [network.observations.<measure>]` and filled at run_experiment() from the network or a `network_observations` override.
 _NETWORK_OBS_MEASURES = ${dict(network_obs_measures)}
 % for _on in measured:
 ${_on} = None  # network observation <- ${network_obs_measures[_on]}
@@ -1525,8 +1516,7 @@ def run_experiment(
         if not _quiet:
             logger.info("[+%.0fs] %s" % (time.perf_counter() - _run_t0, msg))
 % if network_observation_names:
-    # Materialize network-observation constants (empirical targets) from the
-    # supplied matrices, keyed by observation name (e.g. {'fc_target': FC}).
+    # The network observations are bound from the supplied matrices by observation name, such as {'fc_target': FC}.
     _bind_network_observations(network_observations)
 % endif
 
@@ -1574,9 +1564,7 @@ def run_experiment(
 
     # Use custom state if provided (e.g., from previous optimization)
     if state is not None:
-        # Merge custom state parameters into the default state structure
-        # This preserves internal state (_internal, coupling history, etc.)
-        # while using the custom dynamics/coupling parameters
+        # The custom dynamics and coupling parameters are merged into the default state, which keeps its internal state such as the coupling history.
         use_state = copy.deepcopy(default_state)
 
         # `getattr(...) is not None` rather than `hasattr`, which a Bunch always answers True, so a partial custom state does not reach `None.keys()` below.
@@ -1667,8 +1655,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
         state=state,
         network=network,
 
-        # Integration result (mirrors integration section in YAML)
-        # Access: results.integration.get_state(...), .data (measured) / .transient (settle) / .full
+        # results.integration: .data is the measured window, .transient the settle, .full both, and .get_state(...) one state.
         integration=main_result,
 
     )
@@ -1748,8 +1735,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 
 % for algo in tunings:
             if algorithm_name == '${algo.name}':
-                # Create algorithm-specific model_fn with simulation_period
-                # Use get_solver() to ensure consistent solver config (with BoundedSolver if needed)
+                # The algorithm's own model_fn and state, over its simulation_period.
                 algo_model_fn, algo_state = prepare(network, get_solver(), t1=${algo.simulation_period}, dt=${dt})
 
 % if stream_plan['names'] and has_transient:
@@ -1765,8 +1751,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     reduce=_stream_reduction(${repr(stream_plan['names'])}, ${dt}, settle=_settle_rows(result_transient), progress=True),
                 )
 % else:
-                # Create post-tuning model_fn/state using experiment-level integration duration
-                # (needed for full-length BOLD simulation for FC computation)
+                # The evaluation runs over the experiment's own duration, which a full-length BOLD signal and its FC need.
                 post_model_fn, post_state = prepare(network, get_solver(block_size=${solver_block}), t0=${scan_t0}, t1=${t1_default}, dt=${dt})
 % if has_transient:
                 # The evaluation runs the declared settle under the tuned values before its measured window.
@@ -1779,8 +1764,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 
                 # Determine source state: depends_on result or initial_state
 % if algo.depends_on:
-                # This algorithm depends on: ${algo.depends_on}
-                # Copy from last dependency's result state (or initial if not yet run)
+                # Starts from the state the last of ${algo.depends_on} left, or from the initial state where that one has not run.
                 _dep_name = '${algo.depends_on[-1]}'  # Use last dependency
                 if _dep_name in algorithms_results and hasattr(algorithms_results[_dep_name], 'state'):
                     _source_state = algorithms_results[_dep_name].state
@@ -1808,8 +1792,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                 # A dependency's last TR left its delay lines filled, so the next algorithm continues them rather than restarting from the prepare-time buffer.
                 algo_state.initial_state.coupling = jax.tree_util.tree_map(lambda _own, _src: _src if jnp.shape(_own) == jnp.shape(_src) else _own, algo_state.initial_state.coupling, _source_state.initial_state.coupling)
 
-                # NOTE: Do NOT copy noise_samples - let prepare() create fresh noise.
-                # The algorithm loop will update noise with key=jax.random.key(seed) anyway.
+                # The noise samples are not copied: prepare() draws its own, and the algorithm loop renews them from jax.random.key(seed).
 
 % for inp_name in algo.required:
                 # Validate required input: ${inp_name}
@@ -1858,11 +1841,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                     subject_ids=${repr(cohort_subject_ids)},
                 )
 % elif algo.stages:
-                # ── Multi-stage schedule ──────────────────────────────────────
-                # Run the algorithm body once per stage, IN ORDER, carrying
-                # trajectory state + FC window buffer + monitors forward so the
-                # stages form ONE continuous online tuning run. Per-stage eta /
-                # window_size from YAML (Schirner 2023: eta halves, window doubles).
+                # The stages run in order as one continuous tuning run: each takes over the trajectory, the FC window and the monitors of the one before, at its own eta and window_size.
                 _stage_defs = [
 % for sd in algo.stages:
                     ${repr(sd)},
@@ -2106,8 +2085,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
 % if opt_depends_on:
             # Use existing network (with history updated from algorithms)
             opt_model_fn, opt_state = prepare(network, ${opt_solver}, t0=${scan_t0}, t1=${opt_t1}, dt=${opt_dt})
-            # Copy parameter values from initial_state (result of algorithms or simulation)
-            # optimization.depends_on: ${opt_depends_on}
+            # The parameter values come from initial_state, the result of optimization.depends_on: ${opt_depends_on}.
             current_state = copy.deepcopy(opt_state)
             for key in initial_state.dynamics.keys():
                 if not key.startswith('_'):
@@ -2158,9 +2136,7 @@ ${forward_observations(observation_names, network_observation_names, derived_obs
                 _recording(${'network' if opt_depends_on else 'opt_network'}, ${loss_variable_names}), ${opt_solver}, t0=${scan_t0}, t1=${opt_t1}, dt=${opt_dt})
 % endif
 % endif
-            # Loss via the declarative observation pipeline. The objective is built from the
-            # SAME compute_all_observations path as the diagnostics, so it is byte-identical to
-            # the `loss` observation and stays backend-independent (no monitor-class references).
+            # The loss reads compute_all_observations, as the diagnostics do, so it equals the `loss` observation to the bit.
             def loss_fn(state):
                 _obs = compute_all_observations(_loss_model_fn(state), state, only=${set_literal(loss_observations)}, settle=result_transient)
 % if loss_over:
@@ -2447,11 +2423,9 @@ if __name__ == "__main__":
     region_labels = globals().get("region_labels")
 % endif
 
-    # Run the experiment
-    # Order: 1) Simulation → 2) Explorations → 3) Algorithms → 4) Optimization
+    # Order: simulation, explorations, algorithms, optimization.
 % if network_observation_names:
-    # Network observations (empirical targets) keyed by observation name,
-    # resolved from the loaded network via the obs->measure mapping.
+    # The network observations by observation name, read from the loaded network.
     _net_obs = {}
 ## `_network` is bound by the bids_dir branch alone, so whether the lookup can run is decided here rather than probed at runtime.
 % if bids_dir:
