@@ -17,7 +17,7 @@ from pathlib import Path
 
 import typer
 
-from . import _common
+from tvbo.cli import _common
 
 app = typer.Typer(name="install", no_args_is_help=True)
 

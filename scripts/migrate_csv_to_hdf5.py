@@ -38,7 +38,7 @@ def migrate_one(base_name: str, csv_paths: dict, out_dir: Path, dry_run: bool = 
     """Convert one CSV pair to HDF5+YAML."""
     import h5py
 
-    from tvbo.data.matrix_io import auto_format, write_matrix
+    from tvbo.specify.sources.matrix_io import auto_format, write_matrix
 
     weights_csv = csv_paths["weights"]
     lengths_csv = csv_paths.get("lengths")

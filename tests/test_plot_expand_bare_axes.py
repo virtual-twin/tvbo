@@ -8,7 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from tvbo.adapters.bsplot import _trim_to_content, expand_bare_axes
+from tvbo.report.figures.panels import _trim_to_content, expand_bare_axes
 
 
 def _figure():

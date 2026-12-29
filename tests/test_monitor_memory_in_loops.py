@@ -8,12 +8,12 @@ import re
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
-from tvbo.utils.source import loading_from
+from tvbo.specify.datamodel import SimulationExperiment
+from tvbo.specify.sources.origin import loading_from
 
 pytestmark = pytest.mark.backend_tvboptim
 
-_FIC_EIB = "tvbo/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
+_FIC_EIB = "tvbo/explore/database/experiments/EI_Tuning_FIC_EIB_Optimization.yaml"
 
 
 def _render(kernel_duration=None, bold=None):
@@ -27,7 +27,7 @@ def _render(kernel_duration=None, bold=None):
     with loading_from(_FIC_EIB) as source:
         experiment = SimulationExperiment.from_dict(data)
         experiment._source_file = source
-    return experiment.render_code("tvboptim")
+    return experiment.render("tvboptim")
 
 
 def _guards(code):

@@ -130,7 +130,7 @@ print(f"Parameters: {tvb_model.parameter_names}")
 You can inspect the generated TVB model code:
 
 ```{python}
-code = dyn.render_code(format="tvb")
+code = dyn.render(format="tvb")
 # Show first 40 lines
 for line in code.splitlines()[:40]:
     print(line)

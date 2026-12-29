@@ -22,7 +22,7 @@ Code(filename="yaml/cascading_failure.yaml", language="yaml")
 #| output: asis
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/cascading_failure.yaml")
-Markdown(exp.generate_report())
+Markdown(exp.report())
 ```
 
 ## Generated Julia Code
@@ -30,7 +30,7 @@ Markdown(exp.generate_report())
 ```{python}
 from tvbo import SimulationExperiment
 exp = SimulationExperiment.from_file("yaml/cascading_failure.yaml")
-Code(exp.render_code("networkdynamics"), language='julia')
+Code(exp.render("networkdynamics"), language='julia')
 ```
 
 ## Run & Plot

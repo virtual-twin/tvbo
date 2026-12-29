@@ -100,7 +100,7 @@ classes:
         description: "Heading depth."
       stage:
         range: string
-        description: "The lifecycle stage the section walks through, by its key in `tvbo/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
+        description: "The lifecycle stage the section walks through, by its key in `tvbo/report/plot/lifecycle.yaml` (`explore` … `share`); its heading then opens with the stage's icon in the stage's colour."
       collapsed:
         range: boolean
         description: "Render the body folded under its heading (an HTML `<details>`), so a long document reads short above the fold."

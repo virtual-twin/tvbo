@@ -7,7 +7,7 @@ The canonical form is `network.edges.<label>`; `network.weight` and `network.len
 
 import pytest
 
-from tvbo.templates.tvboptim.utils import network_axis_leaf
+from tvbo.generate.backends.tvboptim.keypaths import network_axis_leaf
 
 from .tvboptim_capabilities import needs_axis_wrap
 
@@ -157,8 +157,8 @@ def _render_delay_sweep(tmp_path, parameter, axis):
     p = tmp_path / "delay.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
-    return exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    return exp.render("tvboptim")
 
 
 def test_a_swept_speed_rebuilds_the_base_graph(tmp_path):
@@ -230,7 +230,7 @@ def _run_two_network_axes(tmp_path, monkeypatch):
     p = tmp_path / "two_axes.yaml"
     p.write_text(spec)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     return exp.run("tvboptim", mode="exploration")
 
 

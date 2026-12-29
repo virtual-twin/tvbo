@@ -86,13 +86,10 @@ The result is indexed by the swept parameter. `as_grid()` returns a labelled arr
 
 ```{python}
 #| label: grid
-# The exploration grid leaves the state axis unlabelled; attach the model's own
-# state-variable names so selection stays keyed rather than positional.
-names = list(exp.dynamics.state_variables)
-grid = res.as_grid().assign_coords(variable=names)
+grid = res.as_grid()
 V = grid.sel(variable="V")
-print("dims:", dict(zip(V.dims, V.shape)))
-print("state order:", names)
+print("dims:", dict(V.sizes))
+print("variables:", grid["variable"].values)
 ```
 
 ## Reading the sweep

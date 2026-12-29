@@ -11,8 +11,8 @@ import xarray as xr
 from matplotlib.collections import LineCollection
 from matplotlib.patches import Polygon
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render, render_code
 
 N = 4
 
@@ -20,8 +20,8 @@ N = 4
 @pytest.fixture
 def study(tmp_path):
     """A study holding one square matrix."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"m": (("i", "j"), np.arange(float(N * N)).reshape(N, N))}, coords={"i": np.arange(N), "j": np.arange(N)})
     results = study_path("results", root=tmp_path)
@@ -36,7 +36,7 @@ def _layer(**slots):
 
 def _axes(study, layers, gap=0):
     panel = P.Panel(panel_key="a", kind="heatmap", triangle_gap=gap, layers=layers)
-    return bsplot.render(P.Figure(name="o", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
+    return render(P.Figure(name="o", layout="a", panels={"a": panel}), str(study), str(study / "out.png")).axes[0]
 
 
 def _corners(polygon):
@@ -64,7 +64,7 @@ def test_the_straight_edge_follows_the_gap_between_the_halves(study):
 def test_a_straight_edge_on_a_whole_matrix_is_refused(study):
     """A matrix drawn whole has no diagonal edge to straighten."""
     with pytest.raises(ValueError, match="`edge: straight`"):
-        bsplot.render_code(
+        render_code(
             P.Figure(
                 name="o",
                 layout="a",

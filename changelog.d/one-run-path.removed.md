@@ -1,0 +1,3 @@
+- `run()` of the adapters whose program a runtime executes (NetworkDynamics.jl, DifferentialEquations.jl, ModelingToolkit.jl, NeuroML, Brian2). Use `experiment.run("<backend>")`.
+- Methods of `Dynamics` that nothing used: `find_periodic_orbits`, `plot_bifurcation_timeseries`, `save_model_metadata`, `save_python_class`, `get_run_filename`, `display_markdown`, the `sympy2c` output format and the bifurcation formats of `execute`.
+- `tvbo.run.graph` and `tvbo.run.compgraph`; their integrator is `tvbo.run.integrate`.

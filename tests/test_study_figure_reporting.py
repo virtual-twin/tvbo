@@ -11,13 +11,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo.classes.study import StudyResult
+from tvbo import SimulationStudy
+from tvbo.report.figures import comparisons as figure_comparisons
+from tvbo.report.figures.render import render_study_figures
 from tvbo.run import study as study_run
+from tvbo.run.results.study import StudyResult
 
 
 def _study(*names):
-    """A stand-in study declaring figures by name and nothing else."""
-    return SimpleNamespace(figures=[SimpleNamespace(name=n) for n in names])
+    """A study declaring figures by name and nothing else."""
+    return SimulationStudy(figures=[{"name": n} for n in names])
 
 
 def test_a_declared_figure_that_never_drew_is_named(tmp_path):
@@ -50,9 +53,9 @@ def test_a_render_failure_is_reported_above_the_default_level(tmp_path, monkeypa
     def _boom(*args, **kwargs):
         raise RuntimeError("the mesh had no vertices")
 
-    monkeypatch.setattr(study_run, "render_figures", _boom)
+    monkeypatch.setattr(figure_comparisons, "render_figures", _boom)
     with caplog.at_level(logging.WARNING, logger=study_run.__name__):
-        study_run.render_study_figures(_study("gradient"), str(tmp_path / "study.yaml"), base=Path(tmp_path))
+        render_study_figures(_study("gradient"), str(tmp_path / "study.yaml"), base=Path(tmp_path))
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING]
     assert warnings, "a failed render logged nothing at WARNING or above"
     assert "the mesh had no vertices" in warnings[0].getMessage()

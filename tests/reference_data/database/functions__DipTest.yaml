@@ -37,4 +37,4 @@ arguments:
     value: 0
 callable:
   name: dip_test
-  module: tvbo.analysis.statistics
+  module: tvbo.run.analysis.statistics.distributions

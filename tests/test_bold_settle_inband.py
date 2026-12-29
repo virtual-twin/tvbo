@@ -25,7 +25,6 @@ import jax.numpy as jnp
 import numpy as np
 
 from tvbo import Observation, SimulationExperiment, database_path
-from tvbo.export.formats import _render_tvboptim
 
 DT = 4.0
 TR_MS = 1000.0
@@ -56,7 +55,7 @@ def _bold_monitor(transient_ms, duration_ms, history_join="per_segment", spec=No
     exp.integration.transient_time = transient_ms
     exp.integration.duration = duration_ms
     module = types.ModuleType("generated")
-    exec(compile(_render_tvboptim(exp), "<generated>", "exec"), module.__dict__)
+    exec(compile(exp.elaborate().render("tvboptim"), "<generated>", "exec"), module.__dict__)
     return module.Bold(voi=0, dt=DT)
 
 

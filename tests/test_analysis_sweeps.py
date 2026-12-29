@@ -17,9 +17,13 @@ import yaml
 from typer.testing import CliRunner
 
 from tvbo.cli import app
-from tvbo.data import analysis_io, dataref
-from tvbo.datamodel import Analysis, DataRef
-from tvbo.run.study import StudyRunError, pin_analysis_cell
+from tvbo.run.analysis.execute import run_analysis
+from tvbo.run.analysis.sweeps import evaluated_sweep, swept_axes
+from tvbo.run.study.errors import StudyRunError
+from tvbo.run.study.pins import pin_analysis_cell
+from tvbo.specify.datamodel import Analysis, DataRef
+from tvbo.specify.sources import dataref
+from tvbo.specify.sources.result_records import sidecar_path
 
 pytestmark = pytest.mark.backend_core
 
@@ -66,7 +70,7 @@ def _read(path: Path) -> xr.Dataset:
 
 def test_a_product_sweep_writes_one_container_keyed_by_value(tmp_path, calls):
     """Every cell lands at the coordinates it was computed at, in the declared order of each axis, whatever order the values were listed in."""
-    ds = _read(analysis_io.run_analysis(_swept(scale=[2.0, 0.5], offset=[0.0, 10.0]), tmp_path))
+    ds = _read(run_analysis(_swept(scale=[2.0, 0.5], offset=[0.0, 10.0]), tmp_path))
 
     y = ds["observation__y"]
     assert set(y.dims) == {"scale", "offset", "y_d0"}
@@ -77,14 +81,14 @@ def test_a_product_sweep_writes_one_container_keyed_by_value(tmp_path, calls):
 
 
 def test_an_axis_of_one_value_is_a_dim_of_one_value(tmp_path, calls):
-    y = _read(analysis_io.run_analysis(_swept(scale=[2.0], offset=[0.0, 10.0]), tmp_path))["observation__y"]
+    y = _read(run_analysis(_swept(scale=[2.0], offset=[0.0, 10.0]), tmp_path))["observation__y"]
 
     assert list(y.coords["scale"].values) == [2.0]
     np.testing.assert_allclose(y.sel(scale=2.0, offset=10.0), [12.0, 14.0, 16.0])
 
 
 def test_a_zip_sweep_pairs_the_axes_on_one_point_dim(tmp_path, calls):
-    ds = _read(analysis_io.run_analysis(_swept(mode="zip", scale=[1.0, 3.0], offset=[5.0, 0.0]), tmp_path))
+    ds = _read(run_analysis(_swept(mode="zip", scale=[1.0, 3.0], offset=[5.0, 0.0]), tmp_path))
 
     y = ds["observation__y"]
     assert y.dims == ("point", "y_d0")
@@ -95,7 +99,7 @@ def test_a_zip_sweep_pairs_the_axes_on_one_point_dim(tmp_path, calls):
 
 def test_a_zip_sweep_finds_the_cell_that_never_wrote_an_output_by_all_its_values_at_one_point(tmp_path, calls):
     """A zip sweep names a cell by the values of all its axes at one entry of `point`, so the cell (2, 20), which never wrote `z`, is reached only where both lie at one entry: a read of (1, 20) and (2, 10), which hold 2 and 20 at different entries, is served, and a read of (2, 20) is refused."""
-    analysis_io.run_analysis(_swept(mode="zip", call="partial", scale=[1.0, 2.0, 2.0], offset=[20.0, 10.0, 20.0]), tmp_path)
+    run_analysis(_swept(mode="zip", call="partial", scale=[1.0, 2.0, 2.0], offset=[20.0, 10.0, 20.0]), tmp_path)
 
     def z(point):
         return dataref.resolve_dataref(DataRef(analysis="lines", output="z", sel={"point": point}), results_root=tmp_path)
@@ -109,7 +113,7 @@ def test_a_pinned_cell_runs_at_its_value_and_sweeps_the_rest(tmp_path, calls):
     """The pin a workflow rule passes holds one axis at the cell's value, as it does for an experiment, and the other axes still sweep."""
     analysis = _swept(scale=[2.0, 0.5], offset=[0.0, 10.0])
     pin_analysis_cell(analysis, [("arguments.scale", 0.5)])
-    y = _read(analysis_io.run_analysis(analysis, tmp_path))["observation__y"]
+    y = _read(run_analysis(analysis, tmp_path))["observation__y"]
 
     assert set(y.dims) == {"offset", "y_d0"}
     np.testing.assert_allclose(y.sel(offset=10.0), [10.5, 11.0, 11.5])
@@ -126,14 +130,14 @@ def test_an_axis_must_sweep_a_declared_argument(tmp_path, calls, parameter, refu
     analysis = _swept(scale=[1.0])
     analysis.explorations["grid"].space = {parameter: {"parameter": parameter, "explored_values": [1.0, 2.0]}}
     with pytest.raises(ValueError, match=refusal):
-        analysis_io.run_analysis(analysis, tmp_path)
+        run_analysis(analysis, tmp_path)
 
 
 def test_an_axis_cannot_sweep_an_argument_read_from_a_container(tmp_path, calls):
     analysis = _swept(scale=[1.0, 2.0])
     analysis.arguments["scale"] = {"used": {"analysis": "other"}}
     with pytest.raises(ValueError, match=r"'arguments\.scale'.*reads its value through `used:`"):
-        analysis_io.run_analysis(analysis, tmp_path)
+        run_analysis(analysis, tmp_path)
 
 
 STUDY = """tvbo_class: tvbo:SimulationStudy
@@ -271,18 +275,18 @@ def test_a_pin_holds_an_axis_the_analysis_sweeps(calls):
         pin_analysis_cell(analysis, [("arguments.offset", 3.0)])
 
 
-def _gathered(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path:
+def gathered_cells(tmp_path: Path, analysis, fanned: list[str], values: dict) -> Path:
     """The container a gather writes from the cells of *analysis* (a factory) pinned on each axis in *fanned*, every cell written into its own directory, as the rules of a kit fanning those axes write them."""
     parts = []
     for point in itertools.product(*(values[a] for a in fanned)):
         cell = analysis()
         pin_analysis_cell(cell, [(f"arguments.{a}", v) for a, v in zip(fanned, point, strict=True)])
-        parts.append(analysis_io.run_analysis(cell, tmp_path, write_root=tmp_path / "cells" / "-".join(map(str, point))))
-    return analysis_io.run_analysis(analysis(), tmp_path, write_root=tmp_path / "gathered", parts=parts)
+        parts.append(run_analysis(cell, tmp_path, write_root=tmp_path / "cells" / "-".join(map(str, point))))
+    return run_analysis(analysis(), tmp_path, write_root=tmp_path / "gathered", parts=parts)
 
 
 def _digest(path: Path) -> str:
-    return yaml.safe_load(dataref.sidecar_path(path).read_text())["declaration_digest"]
+    return yaml.safe_load(sidecar_path(path).read_text())["declaration_digest"]
 
 
 @pytest.mark.parametrize("fanned", [["scale"], ["offset"], ["scale", "offset"]], ids=["scale", "offset", "both"])
@@ -290,8 +294,8 @@ def _digest(path: Path) -> str:
 def test_a_gather_of_the_cells_writes_the_container_of_the_whole_sweep(tmp_path, calls, fanned, offsets, kind):
     """A kit that fans some axes of a sweep runs one cell per rule and gathers them: the gathered container is the one a run of the whole sweep writes, an axis over integers laid out on integer coordinates in both, whichever axes were fanned and whichever swept inside each cell, and its sidecar digests the same declaration, so neither reads as stale."""
     values = {"scale": [2.0, 0.5], "offset": offsets}
-    whole = analysis_io.run_analysis(_swept(**values), tmp_path / "whole")
-    gathered = _gathered(tmp_path, lambda: _swept(**values), fanned, values)
+    whole = run_analysis(_swept(**values), tmp_path / "whole")
+    gathered = gathered_cells(tmp_path, lambda: _swept(**values), fanned, values)
 
     xr.testing.assert_identical(_read(gathered), _read(whole))
     assert _read(whole)["offset"].dtype.kind == _read(gathered)["offset"].dtype.kind == kind
@@ -323,9 +327,9 @@ def test_a_gather_lays_out_cells_of_differing_labels_and_lengths_as_the_whole_sw
             },
         )
 
-    whole = _read(analysis_io.run_analysis(analysis(), tmp_path / "whole"))
+    whole = _read(run_analysis(analysis(), tmp_path / "whole"))
     assert "freq_index" in whole.dims
-    xr.testing.assert_identical(_read(_gathered(tmp_path, analysis, ["width"], values)), whole)
+    xr.testing.assert_identical(_read(gathered_cells(tmp_path, analysis, ["width"], values)), whole)
 
 
 def test_a_gather_from_the_command_line_writes_the_sweep_its_readers_open(tmp_path):
@@ -365,12 +369,12 @@ def test_a_gather_refuses_parts_that_are_not_one_whole_sweep(tmp_path, calls):
     values = {"scale": [2.0, 0.5]}
     cell = _swept(**values)
     pin_analysis_cell(cell, [("arguments.scale", 2.0)])
-    pinned = analysis_io.run_analysis(cell, tmp_path, write_root=tmp_path / "cell")
-    unpinned = analysis_io.run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "whole")
+    pinned = run_analysis(cell, tmp_path, write_root=tmp_path / "cell")
+    unpinned = run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "whole")
 
     for parts, refusal in (([pinned], r"1 of 2 cells are missing"), ([unpinned], r"is pinned on none of the swept axes")):
         with pytest.raises(ValueError, match=refusal):
-            analysis_io.run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "gathered", parts=parts)
+            run_analysis(_swept(**values), tmp_path, write_root=tmp_path / "gathered", parts=parts)
 
 
 @pytest.mark.parametrize(
@@ -483,7 +487,7 @@ def test_an_axis_is_integer_where_every_value_is_and_its_cells_take_an_int_where
 ):
     """An axis listing integers only, a bool not counting as one, keeps them as integer coordinates, and any other axis is a float one; each cell hands an argument declared as an integer an int where every value is whole, one declared as a float a float, and one declaring no number an int on an integer axis and a float otherwise."""
     analysis = _kinds(declared, values)
-    kind = analysis_io._sweep(analysis, analysis_io.swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
+    kind = evaluated_sweep(analysis, swept_axes(analysis), lambda _: ({"scale": declared.get("value")}, {}))
 
     assert kind["scale"].dtype.kind == coordinate
     assert set(kind["observation__kind"].values) == {cells}

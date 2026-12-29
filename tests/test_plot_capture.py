@@ -7,8 +7,7 @@ import os
 
 import pytest
 
-from tvbo.adapters.bsplot import _recipe_dict
-from tvbo.plot.capture import PROGRAMS, _recipe, _url, capture, is_stale
+from tvbo.report.plot.capture import PROGRAMS, _url, capture, is_stale, stated_options
 
 
 class _Spec:
@@ -17,16 +16,9 @@ class _Spec:
 
 
 def test_recipe_keeps_only_the_options_a_spec_sets():
-    assert _recipe(_Spec(width=800, height=None, warmup=1.5)) == {"width": 800, "warmup": 1.5}
-    assert _recipe({"device_scale_factor": 4.0, "clip": None}) == {"device_scale_factor": 4.0}
-    assert _recipe(None) == {}
-
-
-def test_recipe_dict_reports_an_unset_recipe_as_none():
-    """The panel context carries None rather than an empty dict, so a spec without a recipe cannot look like one with an empty one."""
-    assert _recipe_dict(None) is None
-    assert _recipe_dict(_Spec(width=None)) is None
-    assert _recipe_dict({"width": 800}) == {"width": 800}
+    assert stated_options(_Spec(width=800, height=None, warmup=1.5)) == {"width": 800, "warmup": 1.5}
+    assert stated_options({"device_scale_factor": 4.0, "clip": None}) == {"device_scale_factor": 4.0}
+    assert stated_options(None) == {}
 
 
 def test_a_local_source_resolves_against_the_spec_directory(tmp_path):
@@ -61,7 +53,7 @@ def test_staleness_follows_the_source(tmp_path):
 
 def test_capture_skips_a_fresh_output_without_needing_a_browser(tmp_path):
     """The staleness check runs before playwright is imported, so a build over unchanged pages launches nothing."""
-    from tvbo.plot.capture import recipe_sidecar
+    from tvbo.report.plot.capture import recipe_sidecar
 
     source, out = tmp_path / "page.html", tmp_path / "shot.png"
     source.write_text("<p>hi</p>")
@@ -143,8 +135,8 @@ def test_svg_is_refused_rather_than_silently_rasterised(tmp_path):
 
 def test_an_authored_description_replaces_the_image_panels_filename():
     """A caption says what the panel shows; the file it was rendered from is provenance and only stands in when nothing was written."""
-    from tvbo.adapters.bsplot import compose_caption
-    from tvbo.datamodel import Figure
+    from tvbo.report.figures.captions import compose_caption
+    from tvbo.specify.datamodel import Figure
 
     def caption(**said):
         return compose_caption(
@@ -157,7 +149,7 @@ def test_an_authored_description_replaces_the_image_panels_filename():
 
 def test_changing_the_recipe_restales_an_untouched_page(tmp_path):
     """The recipe decides what the file is: a new device_scale_factor or viewport must re-render, or the spec and the committed raster disagree."""
-    from tvbo.plot.capture import recipe_sidecar
+    from tvbo.report.plot.capture import recipe_sidecar
 
     source, out = tmp_path / "page.html", tmp_path / "shot.png"
     source.write_text("<p>hi</p>")

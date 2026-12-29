@@ -21,6 +21,39 @@ These workflows run on the tvboptim JAX backend, which is JIT-compiled, differen
 | [Algorithms (FIC, EIB)](Algorithms.qmd) | Iterative tuning that reaches a regime without a loss. | fa-solid fa-sliders |
 :::
 
+## Drawing a posterior
+
+An `Inference` gives every parameter a prior and names the sampler that turns the priors into a posterior. Which sampler fits depends on what the model lets you write down:
+
+| `sampler` | Needs | Use it when |
+|---|---|---|
+| `nuts` | a `likelihood` and a differentiable model | the data are a recording and its noise is known |
+| `population_monte_carlo` | a `distance`, the name of a scalar observation that is lower the closer the model is | the data are a summary such as a functional connectivity matrix, whose likelihood nobody can write down, or the model has no usable gradient |
+
+Population Monte Carlo keeps a parameter set when its distance lies below a threshold, and moves a population of `num_samples` such sets through generations in which the threshold falls ([Beaumont et al. 2009](https://doi.org/10.1093/biomet/asp052)):
+
+```yaml
+observations:
+  fc_rmse:
+    source: [fc, fc_empirical]
+    pipeline:
+      - equation: {rhs: "sqrt(mean((fc - fc_empirical)**2))"}
+
+inferences:
+  coupling:
+    sampler: population_monte_carlo
+    distance: fc_rmse
+    priors:
+      ReducedWongWang.G: {distribution: {name: Uniform, domain: {lo: 0.0, hi: 5.0}}}
+    num_samples: 1000
+    parameters:
+      threshold_quantile: {value: 0.5}
+      max_generations: {value: 20}
+      min_acceptance_rate: {value: 0.01}
+```
+
+The draws carry weights, so read a posterior mean as `result.inferences["coupling"].mean()` and not as the plain average of the draws. The history beside them (`threshold`, `acceptance_rate`, `evaluations`, `effective_sample_size` per generation) says whether the run was still improving when it ended: thresholds that are still falling at `max_generations` mean the posterior is wider than the data support.
+
 ## Worked examples
 
 Each of these is a complete study rather than a snippet, and they live in [Examples & Use-Cases](../../examples/index.qmd):

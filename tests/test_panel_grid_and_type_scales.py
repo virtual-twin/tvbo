@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 import xarray as xr
 
-import tvbo.datamodel.pydantic as P
-from tvbo.adapters import bsplot
+import tvbo.specify.datamodel.pydantic as P
+from tvbo.report.figures.script import render, render_code
 
 BODY = 8.0
 
@@ -20,8 +20,8 @@ BODY = 8.0
 @pytest.fixture
 def study(tmp_path):
     """A study holding two series in one analysis container."""
-    from tvbo.data.dataref import analysis_container_path
-    from tvbo.utils.study_layout import study_path
+    from tvbo.specify.sources.containers import analysis_container_path
+    from tvbo.specify.sources.study_layout import study_path
 
     ds = xr.Dataset({"s": (("k", "t"), np.arange(10.0).reshape(2, 5))}, coords={"k": [0, 1], "t": np.arange(5)})
     results = study_path("results", root=tmp_path)
@@ -62,7 +62,7 @@ def _gridded(ax):
 
 def _render(study, figure):
     """Render *figure* and return its two panel axes."""
-    fig = bsplot.render(figure, str(study), str(study / "out.png"))
+    fig = render(figure, str(study), str(study / "out.png"))
     return fig.axes[0], fig.axes[1]
 
 
@@ -84,7 +84,7 @@ def test_a_panel_clears_the_grid_the_theme_draws_everywhere(study):
 def test_grid_lines_on_a_panel_without_data_axes_are_refused(study):
     """A colour bar has no ticks of its own to stand grid lines at."""
     with pytest.raises(ValueError, match="`grid_lines` stands lines"):
-        bsplot.render_code(_figure(b={"grid_lines": "both"}, kind_b="colorbar"), str(study))
+        render_code(_figure(b={"grid_lines": "both"}, kind_b="colorbar"), str(study))
 
 
 def test_a_panels_own_type_scales_size_its_title_and_legend_alone(study):
@@ -99,6 +99,6 @@ def test_a_panels_own_type_scales_size_its_title_and_legend_alone(study):
 def test_a_scale_for_text_the_panel_does_not_print_is_refused(study):
     """A title scale on an untitled panel and a legend scale on a panel without a key would size nothing."""
     with pytest.raises(ValueError, match="`title_scale` sizes text this panel does not print"):
-        bsplot.render_code(_figure(a={"title": None, "title_scale": 1.5}), str(study))
+        render_code(_figure(a={"title": None, "title_scale": 1.5}), str(study))
     with pytest.raises(ValueError, match="`legend_scale` sizes text this panel does not print"):
-        bsplot.render_code(_figure(a={"legend": None, "legend_scale": 0.75}), str(study))
+        render_code(_figure(a={"legend": None, "legend_scale": 0.75}), str(study))

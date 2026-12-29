@@ -38,6 +38,22 @@ keywords:
 - dynamical systems
 issue_tracker: https://github.com/bifurcationkit/BifurcationKit.jl/issues
 is_accessible_for_free: true
+backends:
+  bifurcationkit:
+    key: bifurcationkit
+    label: BifurcationKit.jl
+    aliases:
+    - bifurcationkit.jl
+    - bifurcation
+    - bifurcation-julia
+    performs:
+    - NumericalContinuation
+    - BifurcationAnalysis
+    supports:
+    - ContinuationSolver
+    - JuliaJIT
+    vectorizes:
+    - parameters
 modules:
 - BifurcationKit
 interfaces:

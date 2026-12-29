@@ -57,3 +57,11 @@ prob = ODEProblem(Wendling!, u0, tspan, p)
 
 # Solve
 sol = solve(prob, Tsit5(); saveat=0.01)
+
+
+recorded = Dict{String,Any}(
+    "time" => collect(sol.t),
+    "data" => permutedims(reshape(Array(sol), 1, 10, 1, :), (4, 2, 3, 1)),
+    "variables" => ["y0", "y1", "y2", "y3", "y4", "y5", "y6", "y7", "y8", "y9"],
+    "sol" => sol,
+)

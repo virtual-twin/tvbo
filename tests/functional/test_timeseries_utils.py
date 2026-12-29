@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from tvbo.data.types import TimeSeries
+from tvbo.run.results.timeseries import TimeSeries
 
 
 def test_timeseries_get_state_variable_and_frequency():

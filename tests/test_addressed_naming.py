@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 EVENT_RECIPE = """
 id: 1
@@ -94,9 +94,9 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
 
     The local is bound from ``external`` by attribute, and that attribute exists only because the ``external_input`` dict was keyed with the same string. A disagreement between them is not a syntax error but a ``hasattr`` that fails, which substitutes 0.0 — a simulation that runs to completion having applied no stimulus at all.
     """
-    code = _event_experiment("flash_burst").render_code(format="tvboptim")
+    code = _event_experiment("flash_burst").render(format="tvboptim")
 
-    assert '"flash_burst": 1,' in code  # EXTERNAL_INPUTS
+    assert '"flash_burst": 1' in code  # EXTERNAL_INPUTS
     assert 'hasattr(external, "flash_burst")' in code  # the binding
     assert "class flash_burstInput(" in code  # the input class
     assert '"flash_burst": flash_burstInput()' in code  # the wiring
@@ -106,7 +106,7 @@ def test_an_event_name_reaches_every_position_it_is_emitted_in():
 @pytest.mark.parametrize("fmt", ["tvboptim", "jax"])
 def test_observation_and_function_names_are_emitted_as_definitions(fmt: str):
     """Which is why they are held to the same rule as an event name."""
-    code = _member_experiment().render_code(format=fmt)
+    code = _member_experiment().render(format=fmt)
 
     assert "subsample" in code and "recorded_ts" in code
     compile(code, "<generated>", "exec")
@@ -137,7 +137,7 @@ def test_every_addressed_slot_is_held_to_the_same_rule(slot: str):
 def test_a_target_variable_is_a_name_too():
     """It becomes the event's name, so checking only the key it is filed under misses it.
 
-    `_resolve_events` replaces the name with `target_variable` when one is given, and that happens after construction — so a recipe keyed acceptably could still reach codegen carrying an unusable one.
+    `resolve_events` replaces the name with `target_variable` when one is given, and that happens after construction — so a recipe keyed acceptably could still reach codegen carrying an unusable one.
     """
     raw = yaml.safe_load(EVENT_RECIPE.format(name="drive"))
     raw["events"]["drive"]["target_variable"] = "flash burst"
@@ -156,12 +156,9 @@ def test_a_models_own_functions_are_held_to_it_as_well():
         SimulationExperiment(**raw)
 
 
-def test_the_loader_that_skips_init_checks_too():
-    """`from_datamodel` builds through `cls.__new__`, so `__init__`'s checks never run.
-
-    Every `from_file` / `from_string` load takes that path. Without its own call the suite stays green while the entry point users actually use accepts the name.
-    """
-    from tvbo import datamodel as tvbo_schema
+def test_a_conversion_from_the_datamodel_checks_too():
+    """`from_datamodel` holds the converted record to the names a built one is held to, also where the source took the name after its own construction."""
+    from tvbo.specify import datamodel as tvbo_schema
 
     dm = tvbo_schema.SimulationExperiment(id=1, label="loader probe")
     dm.observations = {"recorded ts": tvbo_schema.Observation(name="recorded ts", source=["V"])}

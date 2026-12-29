@@ -46,7 +46,7 @@ so a loosened bound stays attached to the reason for it rather than spreading to
 
 def _run(spec: Path):
     """Run a spec and return its integration output as a labelled DataArray."""
-    from tvbo.classes.experiment import SimulationExperiment
+    from tvbo.specify.datamodel import SimulationExperiment
 
     return SimulationExperiment.from_file(str(spec)).run().integration.data
 

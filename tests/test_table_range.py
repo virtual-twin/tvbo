@@ -10,10 +10,10 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from tvbo.data import analysis_io
-from tvbo.data.array_formats import import_table
-from tvbo.data.study_manifest import _analysis_fingerprint
-from tvbo.datamodel import Analysis
+from tvbo.run.analysis.table_import import convert_table
+from tvbo.run.study.manifest import analysis_fingerprint
+from tvbo.specify.datamodel import Analysis
+from tvbo.specify.sources.table_files import import_table
 
 PANEL_B = {"C": ["scale", 0.0, 0.5, 1.5], "D": ["median", -0.9, 0.1, 0.9], "E": ["lower", -0.95, 0.0, 0.85]}
 PANEL_C = {"D": ["scale = 0", 1.0, 2.0], "E": ["scale = 1.5", 3.0, "n.s."]}
@@ -182,6 +182,6 @@ def test_the_range_is_part_of_the_declaration_and_reaches_the_importer(stacked, 
         return Analysis(name="published", table={"source": stacked.name, "variables": [variable]})
 
     assert analysis("C3:E6").table.variables[0].range == "C3:E6"
-    assert _analysis_fingerprint(analysis("C3:E6")) != _analysis_fingerprint(analysis("C3:E5"))
-    ds = analysis_io.convert_table(analysis("C3:E5"), stacked.parent)
+    assert analysis_fingerprint(analysis("C3:E6")) != analysis_fingerprint(analysis("C3:E5"))
+    ds = convert_table(analysis("C3:E5"), stacked.parent)
     np.testing.assert_array_equal(ds["rho"].values, [-0.9, 0.1])

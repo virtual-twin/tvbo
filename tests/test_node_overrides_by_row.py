@@ -3,8 +3,8 @@
 A node's ``id`` is an identifier, not an index (`Network.node_index_map`): a network may number its nodes 10 and 20, and its edges then address them by those ids while the arrays are indexed by position. Indexing by id raised `IndexError` for initial states and silently dropped per-node parameters.
 """
 
-from tvbo.classes.network import Network
-from tvbo.templates.tvboptim.utils import get_node_param_overrides, get_node_state_overrides
+from tvbo.specify.datamodel import Network
+from tvbo.specify.elaboration.nodes import get_node_param_overrides, get_node_state_overrides
 
 
 def _network():
@@ -18,7 +18,7 @@ def _network():
 
 
 def test_an_initial_state_lands_on_the_row_of_its_node():
-    assert get_node_state_overrides(_network(), 2, ["x"], [0.0]) == {"x": [0.8, 0.0]}
+    assert get_node_state_overrides(_network(), 2, ["x", "y"]) == {"x": {0: 0.8}}
 
 
 def test_a_parameter_lands_on_the_row_of_its_node():

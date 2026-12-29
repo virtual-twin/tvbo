@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.specify.datamodel import SimulationExperiment
 
 H, SETTLE, DURATION = 0.1, 0.5, 1.0
 GROWTH = {"Euler": 1 - H, "RungeKutta4thOrder": 1 - H + H**2 / 2 - H**3 / 6 + H**4 / 24}
@@ -38,5 +38,5 @@ def test_the_declared_method_steps_the_declared_window(tmp_path, method):
 
     steps = np.arange(1, round(DURATION / H) + 1) + round(SETTLE / H)
     np.testing.assert_allclose(measured["time"].values, np.arange(1, len(steps) + 1) * H)
-    assert settle[0] == pytest.approx(-SETTLE) and settle[-1] == pytest.approx(0.0)
+    assert settle[0] == pytest.approx(H - SETTLE) and settle[-1] == pytest.approx(0.0)
     np.testing.assert_allclose(measured.values, GROWTH[method] ** steps, rtol=1e-12, atol=0)

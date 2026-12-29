@@ -3,12 +3,12 @@
 Focus: ensure ontology-backed model populates parameters, state variables, and equations; no heavy simulation run.
 """
 
-from tvbo.classes.dynamics import Dynamics
-from tvbo.ontology import owl as ontology
+from tvbo.explore.ontology.model_parts import get_model
+from tvbo.specify.datamodel import Dynamics
 
 
 def test_dynamics_jansenrit_populates():
-    oc = ontology.get_model("JansenRit")
+    oc = get_model("JansenRit")
     model = Dynamics.from_ontology(oc)
 
     # Core metadata populated

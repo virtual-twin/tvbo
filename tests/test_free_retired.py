@@ -8,13 +8,17 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from tvbo import SimulationExperiment, datamodel
-from tvbo.adapters.bifurcationkit import BifurcationKitAdapter
-from tvbo.adapters.numcont import NumContAdapter
-from tvbo.adapters.pyrates_bifurcation import PyRatesBifurcationAdapter
-from tvbo.classes.optimization import fitted_parameters
-from tvbo.data import dataref, provenance
-from tvbo.utils import keyed_items, parameters_acted_on, report
+from tvbo import SimulationExperiment
+from tvbo.generate.backends.auto7p.adapter import NumContAdapter
+from tvbo.generate.backends.bifurcationkit.adapter import BifurcationKitAdapter
+from tvbo.generate.backends.pyrates.bifurcation import PyRatesBifurcationAdapter
+from tvbo.report.document.recorded import result_sidecar, sidecar_value
+from tvbo.run import provenance
+from tvbo.specify import datamodel
+from tvbo.specify.elaboration.optimization import fitted_parameters
+from tvbo.specify.elaboration.values import parameters_acted_on
+from tvbo.specify.records import keyed_items
+from tvbo.specify.sources.result_records import sidecar_path, source_producers
 
 SPEC = """
 id: 1
@@ -113,12 +117,12 @@ def test_an_entry_that_restates_its_parameters_layout_is_refused_naming_it(entry
 def test_a_restatement_is_refused_when_the_fit_is_rendered():
     pytest.importorskip("tvboptim")
     with pytest.raises(ValueError, match="the entry for 'g' writes the layout"):
-        _experiment("{parameter: Leak.g, heterogeneous: true}").render_code("tvboptim")
+        _experiment("{parameter: Leak.g, heterogeneous: true}").render("tvboptim")
 
 
 def test_a_held_parameter_is_held_to_the_target_of_its_algorithms_objective():
     experiment = _experiment()
-    assert BifurcationKitAdapter(experiment)._derive_constraints(_continuation(experiment)) == [
+    assert BifurcationKitAdapter(experiment)._held(_continuation(experiment)) == [
         {"parameter": "g", "target_variable": "x", "target_value": 0.5}
     ]
 
@@ -147,7 +151,7 @@ def test_a_held_parameter_is_held_to_the_target_of_its_algorithms_objective():
 def test_a_held_parameter_its_algorithm_does_not_hold_is_refused(held, spec, message):
     experiment = _experiment(held=held, spec=spec)
     with pytest.raises(ValueError, match=message):
-        BifurcationKitAdapter(experiment)._derive_constraints(_continuation(experiment))
+        BifurcationKitAdapter(experiment)._held(_continuation(experiment))
 
 
 @pytest.mark.parametrize("adapter", [NumContAdapter, PyRatesBifurcationAdapter], ids=["numcont", "pyrates-bifurcation"])
@@ -198,7 +202,7 @@ def test_free_is_refused_on_every_load_path(tmp_path, cls, spec):
 def test_a_stored_sidecar_that_carries_free_is_read_as_data(tmp_path, monkeypatch):
     container = tmp_path / "exp-1_result.h5"
     container.write_bytes(b"")
-    sidecar = dataref.sidecar_path(container)
+    sidecar = sidecar_path(container)
     sidecar.write_text(
         yaml.safe_dump(
             {
@@ -208,9 +212,9 @@ def test_a_stored_sidecar_that_carries_free_is_read_as_data(tmp_path, monkeypatc
             }
         )
     )
-    assert dataref.source_producers(container) == ["tune"]
-    monkeypatch.setattr(dataref, "locate_exp_container", lambda out_dir, experiment: container)
-    assert report.sidecar_value(report.result_sidecar(tmp_path, 1), "dynamics", "parameters", "k", "free") is True
+    assert source_producers(container) == ["tune"]
+    monkeypatch.setattr("tvbo.specify.sources.containers.locate_exp_container", lambda out_dir, experiment: container)
+    assert sidecar_value(result_sidecar(tmp_path, 1), "dynamics", "parameters", "k", "free") is True
     provenance.emit(container=container, produced_by="tvbo:experiment/1")
     written = yaml.safe_load(sidecar.read_text())
     assert written["dynamics"]["parameters"]["k"]["free"] is True and "provenance" in written

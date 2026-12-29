@@ -1,4 +1,4 @@
-"""End-to-end for `Experiment._resolve_from_experiment_params` — the consumer side of the from_experiment parameter warm-start.
+"""End-to-end for `tvbo.run.inputs.sourced_parameters` — the consumer side of the from_experiment parameter warm-start.
 
 Covers, against a source result `.h5`:
   * a dynamics VECTOR sourced from a tuned estimate (``estimate__J_i``), reconciled by node label;
@@ -11,7 +11,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from tvbo.classes.experiment import SimulationExperiment
+from tvbo.run import inputs
+from tvbo.specify.datamodel import SimulationExperiment
 
 # A 2-node consumer with initial_state.from_experiment and three measure-sourced params.
 _CONSUMER = """
@@ -88,7 +89,7 @@ def _consumer(tmp_path):
 def test_resolve_estimate_vector_matrix_and_legacy_observation(tmp_path):
     _write_source_h5(tmp_path)
     exp = _consumer(tmp_path)
-    out = exp._resolve_from_experiment_params(results_root=str(tmp_path))
+    out = inputs.sourced_parameters(exp, results_root=str(tmp_path))
     assert out is not None
     assert set(out) == {"J_i", "g", "wLRE"}
 
@@ -109,7 +110,7 @@ def test_reconcile_by_label_permuted_source(tmp_path):
     """
     _write_source_h5(tmp_path, labels=("r1", "r0"))  # swapped source order
     exp = _consumer(tmp_path)
-    out = exp._resolve_from_experiment_params(results_root=str(tmp_path))
+    out = inputs.sourced_parameters(exp, results_root=str(tmp_path))
     np.testing.assert_allclose(np.asarray(out["J_i"]).ravel(), [2.0, 1.0])
     # wLRE authored in [r1,r0]x[r1,r0]; realigned to [r0,r1]x[r0,r1] => reverse both axes
     np.testing.assert_allclose(np.asarray(out["wLRE"]), _WLRE[::-1, :][:, ::-1])
@@ -123,4 +124,4 @@ def test_no_measure_params_returns_none(tmp_path):
         _CONSUMER.replace(", measure: J_i", "").replace(", measure: control_mask", "").replace(", measure: wLRE", "")
     )
     exp = SimulationExperiment.from_file(str(spec))
-    assert exp._resolve_from_experiment_params(results_root=str(tmp_path)) is None
+    assert inputs.sourced_parameters(exp, results_root=str(tmp_path)) is None

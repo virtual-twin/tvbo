@@ -14,15 +14,12 @@ import pytest
 
 jax.config.update("jax_enable_x64", True)
 
-from tvbo.datamodel import Argument, FunctionCall, Integrator, Observation
-from tvbo.templates.tvboptim.utils import (
-    observation_dims,
-    reduction_dims,
-    resolve_reduction,
-    streaming_post_eval_plan,
-)
+from tvbo.generate.backends.tvboptim.axes import observation_dims
+from tvbo.generate.backends.tvboptim.reductions import resolve_reduction, streaming_post_eval_plan
+from tvbo.specify.datamodel import Argument, FunctionCall, Integrator, Observation
+from tvbo.specify.elaboration.observation_axes import reduction_dims
 
-from .reducer_harness import OBS_TEMPLATE, reducer_namespace
+from .reducer_harness import reducer_factory
 
 
 class _Exp:
@@ -130,7 +127,7 @@ def test_an_observation_named_after_the_state_it_records_stays_a_fold():
         plans.append(streaming_post_eval_plan(exp))
         dims.append(observation_dims(exp)[name])
     assert plans[0] == {**plans[1], "names": ["BOLD"]}
-    assert dims[0] == dims[1] == ("time", "node")
+    assert dims[0] == dims[1] == ("time", "variable", "node")
 
 
 @pytest.mark.parametrize("name", ["fc", "x_e_pre"])
@@ -160,10 +157,10 @@ def test_a_raw_source_comoment_observation_stays_a_fold():
 @pytest.mark.parametrize(
     "kind,dims",
     [
-        ("convolution", ("time", "node")),  # HRF-Volterra BOLD: one kept sample per TR, per node
-        ("stride", ("time", "node")),  # decimation: every k-th sample, per node
+        ("convolution", ("time", "variable", "node")),  # HRF-Volterra BOLD: one kept sample per TR
+        ("stride", ("time", "variable", "node")),  # decimation: every k-th sample
         ("comoment", ("node_i", "node_j")),  # cumulative co-moment FC: a node-by-node matrix
-        ("recurrence", ("node",)),  # a folded statistic: one value per node
+        ("recurrence", ("variable", "node")),  # a folded statistic: one value per node
     ],
 )
 def test_each_reduction_kind_declares_its_axes(kind, dims):
@@ -190,7 +187,7 @@ def test_the_declared_dims_are_asked_of_the_experiment_not_of_the_streaming_plan
     """
     obs, exp = _stride_observation(period=0.72)
     exp.observations = {"bold_frames": obs}
-    assert observation_dims(exp) == {"bold_frames": ("time", "node")}
+    assert observation_dims(exp) == {"bold_frames": ("time", "variable", "node")}
     assert "dims" not in streaming_post_eval_plan(exp)
 
 
@@ -205,15 +202,7 @@ def test_an_experiment_declaring_no_observations_has_no_dims():
 
 
 def _emit_reducer(ds_steps):
-    src = OBS_TEMPLATE.get_def("render_stride_reduction").render(
-        red={"kind": "stride", "source": "BOLD", "ds_steps": ds_steps},
-        name="bold_frames",
-        s_idx=0,
-        dt=1.0,
-    )
-    ns = reducer_namespace()
-    exec(compile(src, "<reducer>", "exec"), ns)
-    return ns["_reduction_bold_frames"]
+    return reducer_factory({"kind": "stride", "source": "BOLD", "ds_steps": ds_steps}, "bold_frames")
 
 
 @pytest.mark.parametrize("ds", [1, 4, 25])

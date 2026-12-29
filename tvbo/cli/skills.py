@@ -8,7 +8,7 @@ Three subcommands:
 * ``tvbo skills uninstall``  — user-side: remove files previously written by
   ``install`` (detected via the ``managed-by: tvbo`` frontmatter marker).
 
-See :mod:`tvbo.skills._render` for the canonical schema.
+See :mod:`tvbo.skills` for the canonical schema.
 """
 
 from __future__ import annotations

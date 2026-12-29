@@ -87,7 +87,7 @@ def test_the_data_licence_is_chosen_and_an_unknown_one_refused(tmp_path):
 @pytest.mark.parametrize("ci,path", [("github", ".github/workflows/study.yml"), ("gitlab", ".gitlab-ci.yml")])
 def test_ci_validates_the_study_in_the_pinned_image(tmp_path, ci, path, monkeypatch):
     import tvbo
-    from tvbo.run.workflow import container_tag
+    from tvbo.run.workflow.containers import container_tag
 
     monkeypatch.delenv("TVBO_CONTAINER_IMAGE", raising=False)
     monkeypatch.delenv("TVBO_CONTAINER_TAG", raising=False)
@@ -115,12 +115,12 @@ def test_ci_runs_in_the_image_the_environment_names(tmp_path, monkeypatch):
     ],
 )
 def test_the_ci_image_is_the_tag_the_docker_workflow_publishes(version, tag, monkeypatch):
-    from tvbo.run import workflow
+    from tvbo.run.workflow.containers import container_tag, default_container_tag
 
     monkeypatch.delenv("TVBO_CONTAINER_TAG", raising=False)
     monkeypatch.setattr("tvbo.__version__", version)
-    assert workflow.container_tag(version) == tag
-    assert workflow.default_container_tag() == tag
+    assert container_tag(version) == tag
+    assert default_container_tag() == tag
 
 
 def test_a_rerun_keeps_an_edited_ci_configuration(tmp_path):
@@ -183,7 +183,7 @@ def test_the_network_a_new_study_is_seeded_with_ships_in_the_wheel():
     shipped = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text())["tool"]["hatch"]["build"][
         "force-include"
     ]
-    templates = (Path(__file__).resolve().parent.parent / "tvbo" / "templates" / "study").glob("*.tmpl")
+    templates = (Path(__file__).resolve().parent.parent / "tvbo" / "cli" / "study_template").glob("*.tmpl")
     seeded = {name for t in templates for name in re.findall(r"tvbo:networks/(\S+)", t.read_text())}
     assert seeded, "the study template seeds a network"
-    assert {f"tvbo/database/networks/{name}.h5" for name in seeded} <= set(shipped)
+    assert {f"tvbo/explore/database/networks/{name}.h5" for name in seeded} <= set(shipped)

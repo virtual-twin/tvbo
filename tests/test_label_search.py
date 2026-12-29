@@ -7,7 +7,7 @@ import types
 import owlready2
 import pytest
 
-from tvbo.ontology import query
+from tvbo.explore.ontology import query
 
 TITLES = [
     "The Genesis of Chua's Circuit",

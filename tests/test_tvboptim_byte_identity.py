@@ -21,7 +21,7 @@ jax.config.update("jax_enable_x64", True)
 import numpy as np
 
 from tvbo import SimulationExperiment, database_path
-from tvbo.utils import as_list
+from tvbo.specify.records import as_list
 
 EXPERIMENTS_DIR = database_path / "experiments"
 
@@ -71,18 +71,19 @@ def _emitted_bold(exp, voi=0, settle=None):
     *settle* warms the kernel from the settle scan, which the two-scan design makes the caller's job: the measured window no longer contains the support the convolution opens on.
     """
     module = types.ModuleType("generated_observables")
-    exec(compile(exp.render_code("tvboptim"), "<generated>", "exec"), module.__dict__)
+    exec(compile(exp.render("tvboptim"), "<generated>", "exec"), module.__dict__)
     return module._warmed(module.Bold(voi=voi, dt=exp.integration.step_size), settle)
 
 
 def _load_sim(name, t1, transient):
     """Load an experiment, shrink durations, drop target-only observations.
 
-    Target and empirical observations are only needed for the optimization loss, so any that source network observational data are dropped and simulation mode then runs without a companion BIDS measure. Observations that depend on a dropped one are dropped transitively.
+    Target and empirical observations are only needed for the optimization loss, so any that source network observational data are dropped and simulation mode then runs without a companion BIDS measure. Observations that depend on a dropped one are dropped transitively. The algorithms, whose tuning reads those targets, are dropped as well.
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / f"{name}.yaml"))
     exp.integration.duration = t1
     exp.integration.transient_time = transient
+    exp.algorithms = {}
     if exp.observations:
         state_vars = set(exp.dynamics.state_variables or {})
 
@@ -102,7 +103,7 @@ def _load_sim(name, t1, transient):
                 if _unsatisfiable(o):
                     del exp.observations[n]
                     changed = True
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -210,7 +211,7 @@ def _load_landscape(t1, transient):
 
 def test_rww_exploration_runs():
     exp = _load_landscape(2000.0, 500.0)
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration", n_w=2, n_G=2)
     grid = np.asarray(r.explorations.parameter_landscape.results)
     assert grid.size == 4, f"expected 2x2 grid, got {grid.shape}"
@@ -285,7 +286,7 @@ def test_experiment_result_roundtrips_via_sidecar(tmp_path):
     spec.write_text(_MINI_EXPERIMENT)
 
     exp = SimulationExperiment.from_file(str(spec))
-    exp.configure()
+    exp = exp.elaborate()
     written = exp.run("tvboptim").save(str(tmp_path / "A"))
     h5_a = next(p for p in written if p.endswith(".h5"))
     yaml_a = next(p for p in written if p.endswith(".yaml"))
@@ -298,7 +299,7 @@ def test_experiment_result_roundtrips_via_sidecar(tmp_path):
 
     # Reload the sidecar spec alone (connectome frozen alongside), replicate, re-save.
     exp2 = SimulationExperiment.from_file(yaml_a)
-    exp2.configure()
+    exp2 = exp2.elaborate()
     written2 = exp2.run("tvboptim").save(str(tmp_path / "B"))
     h5_b = next(p for p in written2 if p.endswith(".h5"))
     yaml_b = next(p for p in written2 if p.endswith(".yaml"))
@@ -389,7 +390,7 @@ def test_network_conduction_speed_axis_sweeps(tmp_path):
         p = tmp_path / f"delayed_{len(vals)}_{vals[0]}.yaml"
         p.write_text(yaml.safe_dump(d))
         exp = SimulationExperiment.from_file(str(p))
-        exp.configure()
+        exp = exp.elaborate()
         return np.asarray(exp.run("tvboptim").explorations.sweep.results)
 
     grid = run([2.0, 4.0])
@@ -408,7 +409,7 @@ def test_rww_optimization_runs():
         for stage in getattr(opt, "stages", None) or []:
             if getattr(stage, "max_iterations", None):
                 stage.max_iterations = 2
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="optimization")
     assert getattr(r, "optimizations", None) is not None, "no optimization results"
 
@@ -425,7 +426,7 @@ def test_tbptt_differentiation(eager):
     from tvboptim.experimental.network_dynamics.noise import AdditiveNoise
     from tvboptim.experimental.network_dynamics.solvers import Heun
 
-    from tvbo.datamodel import Differentiation
+    from tvbo.specify.datamodel import Differentiation
 
     T1, TRANSIENT, DT = 300.0, 600.0, 1.0
     WINDOW_MS = 100.0
@@ -433,9 +434,9 @@ def test_tbptt_differentiation(eager):
 
     exp = _load_sim("JR_MEG_FrequencyGradient_Optimization", T1, TRANSIENT)
     exp.integration.differentiation = Differentiation(truncation_window=WINDOW_MS, mode="reverse")
-    exp.configure()
+    exp = exp.elaborate()
 
-    code = exp.render_code("tvboptim")
+    code = exp.render("tvboptim")
     assert f"grad_horizon={W}" in code, "differentiation did not lower to grad_horizon"
 
     Wm = np.asarray(exp.network.weights)
@@ -498,7 +499,7 @@ def test_tbptt_lyapunov():
     exp.integration.transient_time = TRANSIENT
     exp.observations["lyapunov"].analysis.parameters["segment_time"].value = SEG
     _only_observation(exp, "lyapunov")
-    exp.configure()
+    exp = exp.elaborate()
 
     W = np.asarray(exp.network.weights)
     labels = [n.label for n in exp.network.nodes]
@@ -526,7 +527,7 @@ def test_tbptt_ad_gradient():
     exp.integration.transient_time = TRANSIENT
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = SKIP  # shrink BOLD skip
     del exp.observations["lyapunov"]  # isolate the gradient diagnostic
-    exp.configure()
+    exp = exp.elaborate()
 
     W = np.asarray(exp.network.weights)
     labels = [n.label for n in exp.network.nodes]
@@ -565,7 +566,7 @@ def test_tbptt_fd_gradient():
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = SKIP
     del exp.observations["lyapunov"]
     del exp.observations["ad_gradient"]
-    exp.configure()
+    exp = exp.elaborate()
 
     W = np.asarray(exp.network.weights)
     labels = [n.label for n in exp.network.nodes]
@@ -607,7 +608,7 @@ def test_tbptt_optimization():
     from tvboptim.optim.optax import OptaxOptimizer
     from tvboptim.types import Parameter
 
-    from tvbo.datamodel import Differentiation
+    from tvbo.specify.datamodel import Differentiation
 
     T1, TRANSIENT, DT, SKIP = 7200.0, 300.0, 1.0, 2
     LR, MAX_STEPS, G0, W = 1.0, 4, 5.0, 100
@@ -621,7 +622,7 @@ def test_tbptt_optimization():
         exp.optimizations["fit_G"].stages[0].max_iterations = MAX_STEPS
         for k in ("lyapunov", "ad_gradient", "fd_gradient"):
             del exp.observations[k]
-        exp.configure()
+        exp = exp.elaborate()
 
         Wm = np.asarray(exp.network.weights)
         labels = [n.label for n in exp.network.nodes]
@@ -654,7 +655,7 @@ def test_tbptt_gsweep_runs():
     exp.integration.duration = 7200.0
     exp.integration.transient_time = 300.0
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = 2
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration", n_G=3)
     grid = np.asarray(r.explorations.G_sweep.results)
     assert grid.size == 3, f"expected 3-point G sweep, got {grid.shape}"
@@ -670,7 +671,7 @@ def test_tbptt_motivation_sweep_records_diagnostics():
     exp.integration.duration = 3600.0
     exp.integration.transient_time = 300.0
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = 2
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="exploration", n_G=5)
     obs = r.explorations.motivation_sweep.observations
     diag = {k: np.asarray(obs[k]).ravel() for k in ("loss", "ad_gradient", "fd_gradient", "lyapunov")}
@@ -809,7 +810,7 @@ def test_bayesian_forward_byte_identity(eager):
     Byte-identity of the forward model is what makes the posterior comparable: the observed data, likelihood, priors and NUTS setup all match, so an identical forward pass implies an identical posterior and the inference test only has to smoke-check recovery and steering.
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Stimulation_Bayesian_Inference.yaml"))
-    exp.configure()
+    exp = exp.elaborate()
     rec_tvbo = np.asarray(exp.run("tvboptim", mode="simulation").observations.recorded_ts.data).ravel()
     rec_ref = _bayesian_reference_forward()
     n = min(len(rec_tvbo), len(rec_ref))
@@ -824,7 +825,7 @@ def test_bayesian_observed_recording_byte_identity(eager):
     import jax
 
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Stimulation_Bayesian_Inference.yaml"))
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="simulation")
     rec = np.asarray(r.observations.recorded_ts.data).ravel()
     observed = np.asarray(r.observations.observed_ts).ravel()
@@ -838,12 +839,12 @@ def test_bayesian_likelihood_scores_noisy_data_against_a_noiseless_prediction():
     A measurement-noise step is a deterministic draw at a fixed seed. Score the noisy observation against itself and that draw lands on both sides and subtracts away, so the run fits noiseless data while the recipe says otherwise — accepted, emitted, and wrong in a way no output reveals. The emitted `obs=` and prediction therefore have to name `observed_ts` and `recorded_ts` respectively.
     """
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Stimulation_Bayesian_Inference.yaml"))
-    exp.configure()
-    code = exp.render_code("tvboptim")
+    exp = exp.elaborate()
+    code = exp.render("tvboptim")
 
-    assert "_pred = _oa_pred.data" in code, "prediction no longer hoisted; update the assertions below"
     pred_sources = re.findall(
-        r"_oa_pred = compute_all_observations\(\s*model_fn\(_cfg\), _cfg, settle=result_transient\s*\)\.(\w+)", code
+        r"_pred = _obs_data\(\s*compute_all_observations\(\s*model_fn\(_cfg\), _cfg, settle=result_transient\s*\)\.(\w+)",
+        code,
     )
     obs_sources = re.findall(
         r"_v_obs_\w+ = compute_all_observations\(\s*model_fn\(state\), state, settle=result_transient\s*\)\.(\w+)", code
@@ -857,7 +858,7 @@ def test_bayesian_inference_recovers_and_steers():
     exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Stimulation_Bayesian_Inference.yaml"))
     for inf in exp.inferences.values():
         inf.num_warmup, inf.num_samples = 200, 400
-    exp.configure()
+    exp = exp.elaborate()
     r = exp.run("tvboptim", mode="inference")
 
     post = {
@@ -887,7 +888,7 @@ def _load_hopf(t1, num_gen=2, pop=4, refine_iter=2):
     _ga_params["num_generations"].value = num_gen
     _ga_params["population_size"].value = pop
     exp.optimizations["refine"].max_iterations = refine_iter
-    exp.configure()
+    exp = exp.elaborate()
     return exp
 
 
@@ -1076,7 +1077,7 @@ def test_ei_optimization_runs():
             _o.max_iterations = 2
         for _st in getattr(_o, "stages", None) or []:
             _st.max_iterations = 2
-    exp.configure()
+    exp = exp.elaborate()
 
     # The crash was an exception at loss evaluation, so completing is the guard.
     r = exp.run("tvboptim", mode="optimization")
@@ -1159,7 +1160,7 @@ def test_delay_speed_sweep_runs():
     exp.integration.duration = 200.0
     exp.integration.transient_time = 0.0
     exp.explorations["speed_sweep"].space["network.conduction_speed"].domain.n = 4
-    exp.configure()
+    exp = exp.elaborate()
     grid = np.asarray(exp.run("tvboptim", mode="exploration").explorations.speed_sweep.results)
     assert np.all(np.isfinite(grid)), "order-parameter sweep produced non-finite values"
     assert not np.allclose(grid.ravel(), grid.ravel()[0]), "conduction_speed sweep is inert"
@@ -1209,7 +1210,7 @@ def test_delay_only_graph_trajectory(eager, tmp_path):
     p = tmp_path / "delay_only.yaml"
     p.write_text(_DELAY_ONLY_EXPERIMENT)
     exp = SimulationExperiment.from_file(str(p))
-    exp.configure()
+    exp = exp.elaborate()
     assert float(np.asarray(exp.network.lengths_matrix).max()) == 0.0, "fixture must have no lengths"
     theta_tvbo = np.asarray(exp.run("tvboptim", mode="simulation").integration.data)[:, 0, :]
 

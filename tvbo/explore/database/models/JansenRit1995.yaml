@@ -1,0 +1,174 @@
+# =============================================================================
+# JansenRit1995 — Base Jansen-Rit Neural Mass Model
+# =============================================================================
+
+name: JansenRit1995
+iri: tvbo:models/JansenRit1995
+model_type: neural_mass
+references:
+- Jansen1995
+label: "Jansen-Rit Neural Mass Model (1995)"
+description: >-
+  Lumped-parameter cortical column model with three neural populations: pyramidal cells, excitatory interneurons, and inhibitory interneurons. Each population is modeled by a PSP block (2nd-order linear filter) and a sigmoidal potential-to-firing-rate transformation. The model produces EEG-like output as the pyramidal PSP difference v_pyr = y1 - y2. Based on Lopes da Silva et al. (1974, 1976) and Jansen et al. (1993).
+
+  This is the single-column model of Jansen & Rit (1995), Biol. Cybern. 73, 357-366: Eq. 3 (sigmoid), Eq. 6 (6 state ODEs), derived Eq. 16 (C→C1-C4). For coupled-column experiments, the coupling input c_intercolumn evaluates to zero when no network is active. For delayed experiments, use JansenRit1995_Delayed (derived model in study YAML).
+
+# ---------------------------------------------------------------------------
+# Parameters — the paper's original notation and s⁻¹ convention; standard values from Eq. 17 and surrounding text (md:L181-188)
+# ---------------------------------------------------------------------------
+parameters:
+  A:
+    value: 3.25
+    unit: mV
+    description: "Maximum amplitude of excitatory PSP (EPSP)"
+    # md:L181 — "A = 3.25 mV (van Rotterdam et al. 1982)"
+  B:
+    value: 22
+    unit: mV
+    description: "Maximum amplitude of inhibitory PSP (IPSP)"
+    # md:L181 — "B = 22 mV (van Rotterdam et al. 1982)"
+  C:
+    value: 135
+    description: "Lumped connectivity constant (C = C1)"
+    # md:L194 — "alpha-like activity at C = 135"
+  a:
+    value: 100
+    unit: per_s
+    description: "Reciprocal of EPSP time constant"
+    # md:L183 — "a = 100 s⁻¹"
+  b:
+    value: 50
+    unit: per_s
+    description: "Reciprocal of IPSP time constant"
+    # md:L183 — "b = 50 s⁻¹"
+  v0:
+    value: 6
+    unit: mV
+    description: "PSP for 50% firing rate (sigmoid midpoint)"
+    # md:L185 — "v0 = 6 mV (Freeman 1987)"
+  e0:
+    value: 2.5
+    unit: per_s
+    description: "Half of maximum firing rate (2*e0 = max rate)"
+    # md:L186 — "e0 = 2.5 s⁻¹"
+  r:
+    value: 0.56
+    unit: per_mV
+    description: "Steepness of sigmoid transformation"
+    # md:L186 — "r = 0.56 mV⁻¹"
+  p:
+    value: 220
+    unit: per_s
+    description: "Mean external input (afferent pulse density)"
+    # md:L187 — "p(t) between 120 and 320 pulses per second"
+    # Mean = (120 + 320) / 2 = 220
+
+# ---------------------------------------------------------------------------
+# Derived parameters — Eq. 16 (md:L172-174)
+# ---------------------------------------------------------------------------
+derived_parameters:
+  C1:
+    equation:
+      rhs: C
+    description: "Pyramidal → excitatory interneuron connectivity"
+  C2:
+    equation:
+      rhs: 0.8*C
+    description: "Excitatory interneuron → pyramidal connectivity (Eq. 14)"
+  C3:
+    equation:
+      rhs: 0.25*C
+    description: "Pyramidal → inhibitory interneuron connectivity (Eq. 16)"
+  C4:
+    equation:
+      rhs: 0.25*C
+    description: "Inhibitory interneuron → pyramidal connectivity (Eq. 15)"
+
+# ---------------------------------------------------------------------------
+# Derived variables — model output
+# ---------------------------------------------------------------------------
+derived_variables:
+  v_pyr:
+    description: "Aggregate pyramidal PSP (EEG-like output)"
+    equation:
+      rhs: y1 - y2
+    unit: mV
+
+# ---------------------------------------------------------------------------
+# Reusable functions — Eq. 3 (md:L73-75)
+# ---------------------------------------------------------------------------
+    record: true
+functions:
+  Sigm:
+    definition: "Sigmoid potential-to-firing-rate transformation (Eq. 3)"
+    arguments:
+      v: {}
+    equation:
+      rhs: 2*e0 / (1 + exp(r*(v0 - v)))
+
+requires_coupling:
+  name: SigmoidalJansenRit
+  iri: tvbo:coupling_functions/SigmoidalJansenRit
+  description: "The firing rate the source column sends, Sigm[y1 - y2] of Eq. 3 with 2*e0 = 5 per second (Sect. 2.2). The paper passes it through a further filter h_d with a_d = 30 per second (Eq. 7), which this coupling leaves out."
+  parameters:
+    cmax: 5.0
+
+# ---------------------------------------------------------------------------
+# Coupling input port — unified for all experiments
+# ---------------------------------------------------------------------------
+coupling_inputs:
+  c_intercolumn:
+    description: >-
+      Inter-column coupling input to the excitatory (pyramidal) population.
+      Evaluates to zero for single-column experiments (no network active).
+      For non-delayed coupling: receives linear v_pyr signal.
+      For delayed coupling: receives z0 (delayed EPSP filter output).
+
+# ---------------------------------------------------------------------------
+# State variables — Eq. 6 (md:L93-103)
+# ---------------------------------------------------------------------------
+state_variables:
+  y0:
+    label: "EPSP from the pyramidal cells"
+    description: "Acts on the excitatory and the inhibitory interneurons."
+    equation:
+      rhs: y3
+    unit: mV
+    # md:L96 — ẏ₀ = y₃
+  y3:
+    label: "Pyramidal EPSP drive (velocity)"
+    equation:
+      rhs: A*a*Sigm(y1 - y2) - 2*a*y3 - a**2*y0
+    unit: mV_per_s
+    # md:L97 — ẏ₃ = Aa·Sigm[y₁-y₂] - 2a·y₃ - a²·y₀
+  y1:
+    label: "EPSP from the excitatory interneurons and external input"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
+    equation:
+      rhs: y4
+    unit: mV
+    # md:L98 — ẏ₁ = y₄
+  y4:
+    label: "Excitatory EPSP drive (velocity) with coupling input"
+    equation:
+      rhs: A*a*(p + C2*Sigm(C1*y0) + c_intercolumn) - 2*a*y4 - a**2*y1
+    unit: mV_per_s
+    coupling_variable: true
+    # md:L99-100 — ẏ₄ = Aa{p(t) + C₂·Sigm[C₁·y₀(t)] + coupling} - 2a·y₄ - a²·y₁
+  y2:
+    label: "IPSP from the inhibitory interneurons"
+    description: "Acts on the pyramidal cells, whose membrane potential is y1 - y2."
+    equation:
+      rhs: y5
+    unit: mV
+    # md:L101 — ẏ₂ = y₅
+  y5:
+    label: "Inhibitory IPSP drive (velocity)"
+    equation:
+      rhs: B*b*(C4*Sigm(C3*y0)) - 2*b*y5 - b**2*y2
+    unit: mV_per_s
+    # md:L102 — ẏ₅ = Bb{C₄·Sigm[C₃·y₀(t)]} - 2b·y₅ - b²·y₂
+
+# ---------------------------------------------------------------------------
+# Output — what is plotted/observed
+# ---------------------------------------------------------------------------

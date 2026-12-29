@@ -11,10 +11,10 @@ import pytest
 import yaml
 
 from tvbo import Dynamics, Network, SimulationExperiment
-from tvbo.cli.workflow import _freeze_spec_yaml
-from tvbo.data.provenance import _as_mapping, build_provenance
-from tvbo.run.study import apply_overrides
-from tvbo.utils import to_yaml
+from tvbo.run.provenance import _as_mapping, build_provenance
+from tvbo.run.study.overrides import apply_overrides
+from tvbo.run.workflow.kit.frozen import _freeze_spec_yaml
+from tvbo.specify.records import to_yaml
 
 FIT = """
 id: 1
@@ -71,7 +71,7 @@ integration: {method: euler, step_size: 0.1, duration: 4.0, unit: ms}
 
 def _marked(experiment: SimulationExperiment) -> str:
     """The line of the rendered tvboptim script that marks ``w`` as fitted."""
-    code = experiment.render_code("tvboptim")
+    code = experiment.render("tvboptim")
     return next(line.strip() for line in code.splitlines() if line.strip().startswith("init_state.dynamics.w ="))
 
 
@@ -110,7 +110,7 @@ def test_a_parameter_that_leaves_its_domain_out_keeps_the_curated_bound(tmp_path
     experiment = SimulationExperiment.from_string(FIT.replace("DOMAIN", ""))
     if read_back:
         experiment = _read_back(experiment, tmp_path)
-    assert _marked(experiment) == "init_state.dynamics.w = BoundedParameter("
+    assert _marked(experiment) == "init_state.dynamics.w = BoundedParameter(init_state.dynamics.w, low=0.0, high=1.0)"
 
 
 def test_a_kit_s_frozen_spec_states_the_nulls_and_reads_back_unbounded(tmp_path):
@@ -155,9 +155,9 @@ def test_a_provenance_sidecar_holds_no_empty_slot(tmp_path):
 
 
 def test_an_experiment_written_after_its_arguments_were_bound_states_no_value_beside_the_reference(tmp_path, monkeypatch):
-    from tvbo.data import analysis_io
+    from tvbo.specify.sources import arguments
 
-    monkeypatch.setattr(analysis_io, "argument_value", lambda *args, **kwargs: 2.0)
+    monkeypatch.setattr(arguments, "argument_value", lambda *args, **kwargs: 2.0)
     experiment = SimulationExperiment.from_string(FIT.replace("DOMAIN", "").replace("functions:", "functions:" + SCALED, 1))
     with experiment.arguments_bound(tmp_path):
         assert experiment.functions["scaled"].arguments["s"].value == 2.0
@@ -201,7 +201,7 @@ def test_a_document_cannot_state_a_null_by_the_loader_s_key(written):
     ],
 )
 def test_the_record_class_a_slot_holds_is_read_through_a_union_of_member_types(cls_name, slot, held):
-    from tvbo.datamodel.dialect import slot_record
+    from tvbo.specify.datamodel.dialect import slot_record
 
     record, keyed = slot_record(cls_name, slot)
     assert (getattr(record, "__name__", None), keyed) == held
@@ -209,7 +209,7 @@ def test_the_record_class_a_slot_holds_is_read_through_a_union_of_member_types(c
 
 def test_the_pytree_printer_shows_a_network_s_arrays_and_not_its_stated_nulls():
     jnp = pytest.importorskip("jax.numpy")
-    from tvbo.utils import format_pytree_as_string
+    from tvbo.specify.pytree import format_pytree_as_string
 
     network = SimulationExperiment.from_string(NETWORK).network
     G = network.coupling["c_glob"].parameters["G"]
@@ -251,30 +251,10 @@ def test_an_observation_settled_from_its_curated_model_keeps_the_null_its_recipe
 
 def test_a_network_that_states_a_null_of_its_own_is_rebuilt_from_its_pytree():
     jax = pytest.importorskip("jax")
-    from tvbo.datamodel.dialect import stated_nulls
+    from tvbo.specify.datamodel.dialect import stated_nulls
 
     experiment = SimulationExperiment.from_string(NETWORK.replace("network:\n", "network:\n  description: hello\n", 1))
     apply_overrides(experiment, [("network.description", None)])
     leaves, tree = jax.tree_util.tree_flatten(experiment.network)
     rebuilt = jax.tree_util.tree_unflatten(tree, leaves)
     assert stated_nulls(rebuilt) == {"description"} and jax.tree_util.tree_flatten(rebuilt)[1] == tree
-
-
-def test_a_connectome_is_rebuilt_from_its_pytree_stating_the_nulls_of_its_schema_class():
-    jax = pytest.importorskip("jax")
-    from tvbo.classes.network import Connectome
-    from tvbo.datamodel.dialect import state_nulls, stated_nulls
-
-    coupling = {"c": {"pre_expression": {"rhs": "x_j"}, "parameters": {"G": {"value": 0.5, "domain": {"lo": 0.0, "hi": 3.0}}}}}
-    connectome = Connectome(
-        number_of_nodes=2,
-        nodes=[{"id": 0, "label": "a"}, {"id": 1, "label": "b"}],
-        edges=[{"source": 0, "target": 1, "parameters": {"weight": {"value": 1.0}}}],
-        coupling=coupling,
-    )
-    G = connectome.coupling["c"].parameters["G"]
-    G.domain = None
-    state_nulls(G, {"domain"})
-    leaves, tree = jax.tree_util.tree_flatten(connectome)
-    rebuilt = jax.tree_util.tree_unflatten(tree, leaves)
-    assert stated_nulls(rebuilt.coupling["c"].parameters["G"]) == {"domain"} and jax.tree_util.tree_flatten(rebuilt)[1] == tree

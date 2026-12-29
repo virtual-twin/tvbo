@@ -15,7 +15,7 @@ import h5py
 import numpy as np
 import pytest
 
-from tvbo.data.matrix_io import write_matrix
+from tvbo.specify.sources.matrix_io import write_matrix
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "rebuild_leaddbs_cohort_networks.py"
 COHORTS = ("MghUscHcp32", "PPMI85")

@@ -21,4 +21,4 @@ arguments:
       NaN for neither.'
 callable:
   name: branch_by_stability
-  module: tvbo.analysis.curves
+  module: tvbo.run.analysis.curves

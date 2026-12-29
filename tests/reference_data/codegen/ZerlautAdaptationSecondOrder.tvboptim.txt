@@ -88,10 +88,7 @@ class ZerlautAdaptationSecondOrder(AbstractDynamics):
         weight_noise=10.5,
     )
 
-    COUPLING_INPUTS = {
-        "c_glob": 1,
-        "local_coupling": 1,
-    }
+    COUPLING_INPUTS = {"c_glob": 1, "local_coupling": 1}
 
     def dynamics(
         self,
@@ -463,7 +460,6 @@ class ZerlautAdaptationSecondOrder(AbstractDynamics):
         W_e = state[5]
         W_i = state[6]
         ou_drift = state[7]
-
         c_glob = (
             jnp.atleast_1d(coupling.c_glob)[0] if hasattr(coupling, "c_glob") else 0.0
         )
@@ -666,9 +662,7 @@ class ZerlautAdaptationSecondOrder(AbstractDynamics):
         dW_i_dt = (-W_i) / tau_w_i + b_i * I + a_i * (muV_i - E_L_i) / tau_w_i
         dou_drift_dt = (-ou_drift) / tau_OU
 
-        # Determine per-node shape from the first state variable; broadcast
-        # any scalar derivatives or auxiliaries so jnp.stack sees uniform
-        # rank-1 arrays.
+        # A scalar derivative or auxiliary is broadcast to the nodes of the first state variable, so jnp.stack sees arrays of one rank.
         _per_node_shape = jnp.atleast_1d(dE_dt).shape
 
         derivatives = jnp.stack(

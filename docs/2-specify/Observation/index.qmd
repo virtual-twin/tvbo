@@ -87,7 +87,7 @@ observations:
 """
 
 exp = SimulationExperiment.from_string(exp_yaml)
-print(exp.render_code('jax')[-1500:])
+print(exp.render('jax')[-1500:])
 ```
 
 The generated code shows each function definition followed by the pipeline composition. No Python functions are hardcoded: everything is generated from the YAML specification.
@@ -108,7 +108,7 @@ An equation step, its own or a curated function's named by `iri`, binds by name 
 
 ## Available Observation Models
 
-Pre-defined observation models in `tvbo/database/observation_models/`:
+Pre-defined observation models in `tvbo/explore/database/observation_models/`:
 
 | Model | File | Description |
 |-------|------|-------------|
