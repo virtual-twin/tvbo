@@ -18,6 +18,7 @@ from tvbo.generate.formats.registry import (
     keys,
     list_format_dicts,
     list_formats,
+    refuse_other_record,
     register,
     resolve,
     resolve_by_extension,
@@ -32,6 +33,7 @@ __all__ = [
     "list_formats",
     "load",
     "refuse_code_in_record",
+    "refuse_other_record",
     "register",
     "render",
     "resolve",
@@ -59,6 +61,7 @@ def render(experiment, fmt_key: str, **kwargs) -> str:
     fmt = resolve(fmt_key)
     if fmt.renderer is None:
         raise ValueError(f"Export format {fmt.key!r} is import-only; it has no renderer.")
+    refuse_other_record(fmt, type(experiment).__name__)
     experiment = experiment.elaborate()
     declared_observation_coords(experiment)
     if fmt.integrates:

@@ -103,17 +103,55 @@ def _read_present(held: set, readers: dict) -> dict:
     return values
 
 
+def _reading_context(study, results_root: Path) -> dict:
+    """What the references of *study* are read against (:func:`tvbo.run.analysis.arguments.reference_context`), its results held in *results_root*."""
+    from tvbo.run.analysis.arguments import reference_context
+
+    source = getattr(study, "_source_file", None)
+    return reference_context(
+        results_root,
+        getattr(study, "datasets", None),
+        Path(source).parent if source else None,
+        getattr(study, "targets", None),
+    )
+
+
+def _locator(study, context: dict):
+    """The function that says of a reference *study* reads against *context* why it cannot be located, None where it can, and whether it waits for a file that is not on disk: ``(problem, waits)``. Each file is looked for once."""
+    from tvbo.specify.sources.quantities import quantity_readings
+    from tvbo.specify.sources.selection import with_label_references
+
+    declared = declared_sources(study)
+    absent: dict[str, bool] = {}
+
+    def not_on_disk(ref) -> bool:
+        """Whether a file *ref* reads is located and is not on disk (:func:`_not_on_disk`)."""
+        key = ref.model_dump_json()
+        if key not in absent:
+            absent[key] = _not_on_disk(ref, context, not_on_disk)
+        return absent[key]
+
+    def located(used) -> tuple[str | None, bool]:
+        refs = with_label_references(quantity_readings([used], context["targets"]))
+        undeclared = next(filter(None, (undeclared_source(study, ref, declared) for ref in refs)), None)
+        if undeclared is not None:
+            return undeclared, False
+        try:
+            return None, any(not_on_disk(ref) for ref in refs)
+        except Exception as error:  # noqa: BLE001 — whatever stops a reference from being located is the check's finding for it
+            return str(error), False
+
+    return located
+
+
 def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
     """Every reference an analysis argument reads, located, every argument read as its run reads it, with the transforms the figures' ``code_modules`` register, and the run's calls prepared and none made (:func:`tvbo.run.analysis.sweeps.prepare_calls`, which states what is not checked).
 
     The references of an argument are its own (:func:`tvbo.specify.elaboration.analyses.argument_refs`), those the published side of a target quantity it reads reads (:func:`tvbo.specify.sources.quantities.quantity_readings`) and those a ``sel`` takes a label from (:func:`tvbo.specify.sources.selection.with_label_references`). One naming an experiment or an analysis the study does not declare is listed (:func:`undeclared_source`), as is whatever stops one from being located; the argument waits where a file one of them reads is not on disk (:func:`_not_on_disk`). Every other argument is read, each failure listed for it whatever the other arguments do, and any later refusal, a study module that calls ``sys.exit`` as it is imported included, is listed for the analysis, or for the module where a figure declares it. Returns ``(problems, checked, waiting)``: *checked* counts the references to a run located on disk, and *waiting* the references whose files are not.
     """
-    from tvbo.run.analysis.arguments import reference_context
     from tvbo.run.analysis.sweeps import prepare_calls
     from tvbo.run.study.selection import figure_code_modules, import_code_modules
     from tvbo.specify.elaboration.analyses import analysis_name, arg_items, argument_refs, study_analyses
-    from tvbo.specify.sources.quantities import quantity_readings
-    from tvbo.specify.sources.selection import with_label_references
 
     problems, checked, waiting = [], 0, 0
     for module in figure_code_modules(getattr(study, "figures", None)):
@@ -121,39 +159,17 @@ def binding_problems(study, results_root: Path) -> tuple[list[str], int, int]:
             import_code_modules([module])
         except SystemExit as error:
             problems.append(f"code module {module}: cannot be imported as its run imports it (SystemExit: {error})")
-    source = getattr(study, "_source_file", None)
-    context = reference_context(
-        results_root,
-        getattr(study, "datasets", None),
-        Path(source).parent if source else None,
-        getattr(study, "targets", None),
-    )
-    declared = declared_sources(study)
-    absent: dict[str, bool] = {}
-
-    def not_on_disk(ref) -> bool:
-        """Whether a file *ref* reads is located and is not on disk (:func:`_not_on_disk`), found once per reference."""
-        key = ref.model_dump_json()
-        if key not in absent:
-            absent[key] = _not_on_disk(ref, context, not_on_disk)
-        return absent[key]
-
+    context = _reading_context(study, results_root)
+    located = _locator(study, context)
     for analysis in study_analyses(study):
         name = analysis_name(analysis)
         held = set()
         for argument, value in arg_items(analysis.arguments):
             label = f"analysis {name}, argument {argument}"
             for used in filter(None, argument_refs(value)):
-                refs = with_label_references(quantity_readings([used], context["targets"]))
-                undeclared = next(filter(None, (undeclared_source(study, r, declared) for r in refs)), None)
-                if undeclared is not None:
-                    problems.append(f"{label}: {undeclared}")
-                    held.add(argument)
-                    continue
-                try:
-                    waits = any(not_on_disk(ref) for ref in refs)
-                except Exception as error:  # noqa: BLE001 — whatever stops a reference from being located is this check's finding for its argument
-                    problems.append(f"{label}: {error}")
+                problem, waits = located(used)
+                if problem is not None:
+                    problems.append(f"{label}: {problem}")
                     held.add(argument)
                     continue
                 if waits:
@@ -215,7 +231,7 @@ def locus_problems(locus) -> list[str]:
 
 
 def citation_problems(study, root: Path) -> list[str]:
-    """Each publication a claim or a finding of *study* is cited from without an entry in the bibliography of the study at *root*, where the report would print a question mark."""
+    """Each publication a claim, a finding or the argument of *study* is cited from without an entry in the bibliography of the study at *root*, where the report would print a question mark."""
     from tvbo.report.document.replication import source_key
 
     bibliography = study_path("docs", root) / "references.bib"
@@ -223,8 +239,10 @@ def citation_problems(study, root: Path) -> list[str]:
     cited = {
         source_key(study, entry) for entry in (*(t.claim for t in as_list(study.targets)), *as_list(study.original_findings))
     }
+    argued = study.argument.entries() if study.argument else []
+    cited |= {source.citekey for entry in argued for source in as_list(getattr(entry, "cites", None))}
     return [
-        f"{bibliography.relative_to(root)}: no entry {key!r}, which claims or findings are cited from"
+        f"{bibliography.relative_to(root)}: no entry {key!r}, which a claim, a finding or the argument is cited from"
         for key in sorted(cited - {*entries})
     ]
 
@@ -270,6 +288,43 @@ def claim_problems(study) -> list[str]:
         if not (provenance and provenance.derived_from)
     ]
     return problems
+
+
+def study_argument_problems(study, results_root: Path) -> list[str]:
+    """What the study's own argument breaks of its rules (:func:`tvbo.report.checks.argument.argument_problems`), and what its evidence names that the study does not declare or that the container on disk in *results_root* does not give; a container that has not been produced is waited for. Empty for a study that states no argument."""
+    from tvbo.report.checks.argument import argument_problems
+    from tvbo.specify.sources.dataref import resolve_dataref
+
+    if not study.argument:
+        return []
+    context = _reading_context(study, results_root)
+    located = _locator(study, context)
+    targets = {target.id for target in as_list(study.targets)}
+
+    read: dict[str, str | None] = {}
+
+    def unread(ref) -> str | None:
+        """Why the reference *ref* gives no array, None where it gives one or waits for a file."""
+        problem, waits = located(ref)
+        if problem is None and not waits:
+            try:
+                resolve_dataref(ref, **context)
+            except Exception as error:  # noqa: BLE001 — whatever stops the reference from being read is this check's finding for its evidence
+                problem = f"cannot be read ({type(error).__name__}: {error})"
+        return problem
+
+    problems = argument_problems(study.argument)
+    for evidence in as_list(study.argument.evidence_items):
+        target = evidence.replication_target
+        if target and target not in targets:
+            problems.append(f"{evidence.id}: names the replication target {target}, which the study does not declare")
+        for ref in as_list(evidence.used):
+            key = ref.model_dump_json()
+            if key not in read:
+                read[key] = unread(ref)
+            if read[key] is not None:
+                problems.append(f"{evidence.id}: {read[key]}")
+    return [f"argument: {problem}" for problem in problems]
 
 
 def _buildable(study) -> list:

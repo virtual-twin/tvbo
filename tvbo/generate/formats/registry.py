@@ -49,6 +49,8 @@ class ExportFormat:
     integrates: bool = True
     # Whether the file it writes says by which method to integrate (`tvbo.specify.elaboration.features.refuse_unoffered_method`).
     states_method: bool = True
+    # The class of record it writes, for a format that writes neither an experiment nor a part of one.
+    record: str = ""
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialisable view (without the renderer callable)."""
@@ -86,6 +88,12 @@ def resolve(key: str) -> ExportFormat:
     return fmt
 
 
+def refuse_other_record(fmt: ExportFormat, kind: str) -> None:
+    """Raise a ``ValueError`` where *fmt* writes one class of record (`ExportFormat.record`) and a record of class *kind* is not of it."""
+    if fmt.record and fmt.record != kind:
+        raise ValueError(f"the {fmt.key!r} format writes a {fmt.record}, and not a {kind}.")
+
+
 def list_formats() -> list[ExportFormat]:
     """Return all registered formats (deduplicated, ordered by canonical key)."""
     seen: dict[str, ExportFormat] = {}
@@ -94,9 +102,9 @@ def list_formats() -> list[ExportFormat]:
     return list(seen.values())
 
 
-def list_format_dicts() -> list[dict[str, Any]]:
-    """Public dict view of all formats — for API/UI dropdowns."""
-    return [f.to_public_dict() for f in list_formats()]
+def list_format_dicts(of_experiments: bool = False) -> list[dict[str, Any]]:
+    """Public dict view of all formats — for API/UI dropdowns — or only of those an experiment or a part of one is written in or read from (*of_experiments*), which leaves out those of another class of record (`ExportFormat.record`)."""
+    return [f.to_public_dict() for f in list_formats() if not (of_experiments and f.record)]
 
 
 def has(key: str) -> bool:

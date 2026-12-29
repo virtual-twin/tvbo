@@ -40,12 +40,17 @@ prefixes:
     tvbo_study: https://w3id.org/tvbo/study/
     tvbo_dbs: https://w3id.org/tvbo/dbs/
     tvbo_units: https://w3id.org/tvbo/units/
+    mp: http://purl.org/mp/
+    aif: http://www.arg.dundee.ac.uk/aif#
+    amo: http://purl.org/spar/amo/
+    cito: http://purl.org/spar/cito/
 imports:
     - linkml:types
     - common
     - units
     - SANDS
     - tvbo_study
+    - tvbo_argument
     - tvbo_replication
     - tvb_dbs
     - software
@@ -5118,6 +5123,11 @@ classes:
                 inlined_as_list: true
                 description: >-
                     Other studies this one aggregates, each a ``SimulationStudy`` in its own right — so a study-of-studies is the same class as the studies it holds, and nesting recurses to any depth without a wrapper class standing between a study and the studies it holds. A whole manuscript is then one runnable specification whose sub-studies are runnable specifications. Written as ``!include <path>`` so each sub-study keeps its own recipe file and therefore its own directory: its ``code_source``, its results root and its relative references all resolve against where it lives, not against whoever included it. ``tvbo run`` walks the nested studies depth first, then runs the owning study's own experiments, analyses and figures — the paper-native content belonging to no sub-study. Legitimized by COMBINE/OMEX, SED-ML and the ISA ``Investigation`` top-level container it parallels.
+            argument:
+                range: ScientificArgument
+                inlined: true
+                description: >-
+                    What this study argues: its thesis, premises, claims, evidence and objections as entries that name each other, usually a ``tvbo:ScientificArgument`` file under ``spec/`` named with ``!include``. Its evidence names the study's results and replication targets, so ``tvbo validate study`` checks that each exists.
             targets:
                 range: ReplicationTarget
                 multivalued: true
