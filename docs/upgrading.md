@@ -34,7 +34,7 @@ To find where a name is now, search the [reference](reference.qmd).
 
 ## Methods
 
-A record is written in every format by `render`, described by `report` and stored by `save`. The other names for these are gone:
+`render` writes a record in a format, `report` describes it, and `save` stores an experiment. The other names for these are gone:
 
 | Until 0.11 | From 0.12 |
 |---|---|
