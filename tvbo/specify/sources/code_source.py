@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 from tvbo.specify.records import as_list
-from tvbo.specify.sources.yaml_loader import INCLUDE_TAG
+from tvbo.specify.sources.yaml_loader import INCLUDE_TAG, SAFE_LOADER
 
 
 def register_recipe_code_paths(source_file, code_source=None) -> list:
@@ -110,7 +110,7 @@ def environment_requirements(node) -> list:
 
 def composed_nodes(path: Path):
     """Every node of the YAML file at *path*, its ``!include`` directives included as tagged scalars, composed without constructing anything."""
-    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    root = yaml.compose(path.read_text(encoding="utf-8"), Loader=SAFE_LOADER)
     stack, seen = [root], set()
     while stack:
         node = stack.pop()
