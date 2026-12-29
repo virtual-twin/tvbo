@@ -253,7 +253,7 @@ u0 = []
 % endif
 
 ## ── Problem + solve ─────────────────────────────────────────────────────────
-tspan = (0.0, ${duration})
+tspan = (${-transient_time or 0.0}, ${duration})
 <%
     tstops_str = ""
     if tstops:

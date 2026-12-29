@@ -1565,7 +1565,7 @@ class DynamicsRuntime(Catalogued, Copyable):
             step = integration_step(integration)
             states = [np.asarray(u_0, dtype=float).ravel()]
             for time in t[:-1]:
-                states.append(step(lambda u, time=time: model_dfun(u, time, **run_kwargs), states[-1], dt))
+                states.append(step(lambda u, s: model_dfun(u, s, **run_kwargs), states[-1], time, dt))
             solution = np.stack(states)
 
             return data_types.TimeSeries(

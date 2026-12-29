@@ -12,6 +12,7 @@ import numpy as np
 from tvbo.adapters.base import (
     BaseAdapter,
     dense_matrix,
+    on_the_measurement_clock,
     parameter_starts,
     refuse_second_definition,
     start_draw,
@@ -881,7 +882,8 @@ class NetworkDynamicsAdapter(BaseAdapter):
         os.chdir(original_cwd)
 
         # 10. Build SimulationResult (store graph so TimeSeries.animate() can access it)
-        sim = SimulationResult(data=da, graph=graph_data)
+        da, n_settle = on_the_measurement_clock(da, 0.0, ctx["dt"])
+        sim = SimulationResult(data=da, graph=graph_data, n_transient=n_settle)
 
         # Collect extra metadata
         extras = dict(sol=sol, graph=graph_data, edge_data=edge_data, vertex_data=vertex_data)

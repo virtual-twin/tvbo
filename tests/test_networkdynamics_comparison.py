@@ -622,14 +622,15 @@ def _reference_layout(ts, ref, names):
 
 
 def _assert_matches(experiment, ref, atol, names=None):
-    """Run *experiment* on NetworkDynamics.jl and compare its trajectory with the reference's, sample by sample: the times, where an event adds a sample at the instant root-finding locates, and the states, the reference's state names read through `TUTORIAL_STATE_NAMES` and *names*."""
+    """Run *experiment* on NetworkDynamics.jl and compare its trajectory with the reference's after the state it opens on, which a run does not count as a sample, one by one: the times, where an event adds a sample at the instant root-finding locates, and the states, the reference's state names read through `TUTORIAL_STATE_NAMES` and *names*."""
     ts = experiment.run(format="networkdynamics")
     tvbo = _reference_layout(ts, ref, {**TUTORIAL_STATE_NAMES, **(names or {})})
     time = np.asarray(ts.time, dtype=float)
-    assert time.shape == ref["t"].shape, f"{time.shape[0]} samples, the reference {ref['t'].shape[0]}"
-    assert np.max(np.abs(time - ref["t"])) < atol, f"max |t - t_reference| = {np.max(np.abs(time - ref['t'])):.3e}"
-    assert tvbo.shape == ref["u"].shape
-    gap = float(np.max(np.abs(tvbo - ref["u"])))
+    t, u = ref["t"][1:], ref["u"][1:]
+    assert time.shape == t.shape, f"{time.shape[0]} samples, the reference {t.shape[0]}"
+    assert np.max(np.abs(time - t)) < atol, f"max |t - t_reference| = {np.max(np.abs(time - t)):.3e}"
+    assert tvbo.shape == u.shape
+    gap = float(np.max(np.abs(tvbo - u)))
     assert gap < atol, f"max |TVBO - reference| = {gap:.3e}"
     return gap
 

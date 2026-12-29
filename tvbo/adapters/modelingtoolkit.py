@@ -12,7 +12,7 @@ import re
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
-from tvbo.adapters.base import BaseAdapter
+from tvbo.adapters.base import BaseAdapter, on_the_measurement_clock
 
 if TYPE_CHECKING:
     from tvbo.data.types import ExperimentResult
@@ -138,7 +138,8 @@ class ModelingToolkitAdapter(BaseAdapter):
         # 7. Restore working directory
         os.chdir(original_cwd)
 
-        sim = SimulationResult(data=da)
+        da, n_settle = on_the_measurement_clock(da, 0.0, ctx["dt"])
+        sim = SimulationResult(data=da, n_transient=n_settle)
         return ExperimentResult(
             integration=sim,
             source=exp,

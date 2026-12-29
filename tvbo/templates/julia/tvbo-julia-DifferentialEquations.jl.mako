@@ -24,10 +24,10 @@ using Random
 rng = MersenneTwister(${seed})
 % endif
 % if solve['stochastic']:
-<%include file="/tvbo-julia-SDEProblem.jl.mako" args="model=model, mc=mc, duration=duration, sigmas=sigmas" />
+<%include file="/tvbo-julia-SDEProblem.jl.mako" args="model=model, mc=mc, duration=duration, sigmas=sigmas, transient_time=context.get('transient_time', 0.0)" />
 % else:
 <%include file="/tvbo-julia-model.jl.mako" args="mc=mc" />
-<%include file="/tvbo-julia-ODEProblem.jl.mako" args="mc=mc, duration=duration, package=solve['package']" />
+<%include file="/tvbo-julia-ODEProblem.jl.mako" args="mc=mc, duration=duration, transient_time=context.get('transient_time', 0.0), package=solve['package']" />
 % endif
 
 # Solve

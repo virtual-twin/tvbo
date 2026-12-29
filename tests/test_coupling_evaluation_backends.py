@@ -83,7 +83,8 @@ def test_jax_reevaluates_the_coupling_at_each_stage_under_per_stage(evaluation, 
     code = _experiment("RungeKutta4thOrder", evaluation).render_code(format="jax")
 
     assert all((f"cX{k} = jax.vmap(cfun" in code) is restaged for k in (1, 2, 3))
-    assert all((f"dX{k} = dfun(X{k}, t, cX{k}, params_dfun)" in code) is restaged for k in (1, 2, 3))
+    stages = {1: "t + 0.5 * dt", 2: "t + 0.5 * dt", 3: "t + 1.0 * dt"}
+    assert all((f"dX{k} = dfun(X{k}, {time}, cX{k}, params_dfun)" in code) is restaged for k, time in stages.items())
 
 
 def test_jax_refuses_per_stage_over_a_delayed_coupling():
