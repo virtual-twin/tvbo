@@ -16,7 +16,11 @@ def dims_and_values(value):
 
 
 EXPRESSION_NAMESPACES = {
-    "jax": lambda: {"jnp": __import__("jax.numpy", fromlist=["numpy"]), "jsp": __import__("jax.scipy", fromlist=["scipy"])},
+    "jax": lambda: {
+        "jax": __import__("jax"),
+        "jnp": __import__("jax.numpy", fromlist=["numpy"]),
+        "jsp": __import__("jax.scipy", fromlist=["scipy"]),
+    },
     "numpy": lambda: {"np": __import__("numpy"), "numpy": __import__("numpy")},
 }
 """Backend name -> the module bindings its printer's output expects at call time.

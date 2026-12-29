@@ -206,51 +206,80 @@ def test_an_integer_axis_counts_the_operands_own_axes():
     np.testing.assert_allclose(out.transpose("model", "step").values, (GRID - PER_STEP.mean()).values)
 
 
+TURNED = GRID.T * 0
+"""An argument on the axes of `GRID` the other way round, which adds nothing."""
+
+
 @pytest.mark.parametrize(
-    "read",
+    "rhs",
     [
+        "mean(x, 0)",
+        "argmax(ravel(x))",
         "take(ravel(x), 1)",
         "take(x, 1)",
-        "argmax(x)",
-        "sum(take(x, 1))",
-        "max(ravel(take(x, 1)))",
         "take(cumsum(x), 1)",
-        "max(mean(x, 0))",
-        "max(sort(x, last))",
+        "sort(x, 1)",
+        "corrcoef(x)",
+        "matmul(transpose(x), x)",
+        "matmul(x, per_step)",
+        "subsample(x, 2)",
+        "convolve(x, pair)",
+        "zero_diagonal(corrcoef(x))",
+        "argmax(max(x, step))",
+        "x * w + x",
     ],
 )
-def test_an_array_numbered_in_another_axis_order_than_its_own_is_refused(read):
-    """The arguments' order decides how operands are laid, so the same equation read entry 1 or entry 3 of `x` by which argument stood first."""
-    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
-    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
-    analysis = SimpleNamespace(name="entry", equation={"rhs": f"{read} + mean(mean(w, a), b)"})
-    render_tvboptim(analysis, {"x": x, "w": w, "last": 1})
-    with pytest.raises(ValueError, match="reads `x` by position"):
-        render_tvboptim(analysis, {"w": w, "x": x, "last": 1})
+def test_an_argument_means_the_same_whatever_stands_before_it(rhs):
+    """An argument keeps its own axes: declaring another one before it that names them the other way round changes neither an entry nor a name, also where the expression reads `x` by position."""
+    pair = xr.DataArray([0.5, 0.5], dims=("lag",))
+    alone = {"x": GRID, "per_step": PER_STEP, "pair": pair}
+    first, last = (_evaluated(f"{rhs} + sum(w)", **kwargs) for kwargs in ({"w": TURNED} | alone, alone | {"w": TURNED}))
+    assert set(first.dims) == set(last.dims)
+    if len(set(first.dims)) == first.ndim:
+        first = first.transpose(*last.dims)
+    np.testing.assert_allclose(first.values, last.values)
+    if "w" not in rhs:
+        np.testing.assert_allclose(last.values, _evaluated(rhs, **{k: v for k, v in alone.items() if k in rhs}).values)
 
 
-@pytest.mark.parametrize(
-    ("rhs", "expected"),
-    [("argmax(max(x, kept))", 1), ("argmax(max(x, a))", 2), ("max(cumsum(x, b))", 12), ("max(median(x))", 2.5)],
-)
-def test_an_operand_left_with_one_axis_or_read_by_name_does_not_depend_on_the_order(rhs, expected):
-    """A reduction over a named axis, given in the equation or as a text argument, leaves the same axes in either order."""
-    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
-    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
-    analysis = SimpleNamespace(name="entry", equation={"rhs": f"{rhs} + mean(mean(w, a), b)"})
-    assert float(render_tvboptim(analysis, {"w": w, "x": x, "kept": "b"}).item()) == expected
+def test_a_mapped_axis_leads_wherever_an_argument_carries_it():
+    analysis = SimpleNamespace(name="mapped", equation={"rhs": "x - mean(x)"}, apply_on_dimension="step")
+    out = render_tvboptim(analysis, {"w": TURNED, "x": GRID})
+    np.testing.assert_allclose(out.transpose(*GRID.dims).values, (GRID - GRID.mean("model")).values)
 
 
-def test_numbering_that_goes_into_an_order_free_function_is_allowed():
-    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
-    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
-    analysis = SimpleNamespace(name="largest", equation={"rhs": "max(ravel(x)) + mean(mean(w, a), b)"})
-    assert float(render_tvboptim(analysis, {"w": w, "x": x}).item()) == 5.0
+def test_declared_dims_lay_a_result_whose_axes_are_told():
+    """The names are the same, so the declared order is the one the result is stored in; another name is refused."""
+    out = _evaluated("2 * x", ["step", "model"], x=GRID)
+    assert out.dims == ("step", "model")
+    np.testing.assert_allclose(out.transpose(*GRID.dims).values, 2 * GRID.values)
+    with pytest.raises(ValueError, match="never renames"):
+        _evaluated("2 * x", ["step", "node"], x=GRID)
 
 
-def test_an_operand_whose_own_arguments_decide_its_order_is_numbered_in_it():
-    """`0 * w` inside the flattened operand is how a recipe states the order it wants."""
-    x = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("a", "b"))
-    w = xr.DataArray(np.zeros((3, 2)), dims=("b", "a"))
-    analysis = SimpleNamespace(name="entry", equation={"rhs": "take(ravel(x + 0 * w), 1)"})
-    assert float(render_tvboptim(analysis, {"w": w, "x": x}).item()) == 3.0
+def test_a_result_whose_axes_are_not_told_needs_dims_where_the_arguments_differ_in_order():
+    rhs = "upper_triangle(corrcoef(x), 1) + sum(w)"
+    with pytest.raises(ValueError, match="different orders"):
+        _evaluated(rhs, x=GRID, w=TURNED)
+    assert _evaluated(rhs, ["pair"], x=GRID, w=TURNED).dims == ("pair",)
+
+
+@pytest.mark.parametrize("weights", [("trial", "resample"), ("resample", "trial")])
+@pytest.mark.parametrize("series", [("trial", "lag"), ("lag", "trial"), ("point", "trial", "lag")])
+def test_a_matrix_product_sums_over_the_axis_both_operands_name(weights, series):
+    """The product is xarray's over the shared name, whichever way either operand is stored."""
+    sizes = {"trial": 3, "resample": 4, "lag": 5, "point": 2}
+    a = xr.DataArray(np.arange(12.0).reshape([sizes[d] for d in weights]), dims=weights)
+    b = xr.DataArray(np.arange(float(np.prod([sizes[d] for d in series]))).reshape([sizes[d] for d in series]), dims=series)
+    out = _evaluated("matmul(a, b)", a=a, b=b)
+    assert out.dims == (*series[:-2], "resample", "lag")
+    np.testing.assert_allclose(out.values, xr.dot(a, b, dim="trial").transpose(*out.dims).values)
+
+
+def test_a_matrix_between_two_ends_of_an_axis_meets_a_vector_on_its_source():
+    """`k (time, time_j)` sums over `time_j` though `x` names `time` too, as a network's weights (`node_i`, `node_j`) sum over the source."""
+    k = xr.DataArray(np.arange(9.0).reshape(3, 3), dims=("time", "time_j"))
+    x = xr.DataArray(np.arange(6.0).reshape(3, 2), dims=("time", "cell"))
+    out = _evaluated("matmul(k, x)", k=k, x=x)
+    assert out.dims == ("time", "cell")
+    np.testing.assert_allclose(out.values, k.values @ x.values)

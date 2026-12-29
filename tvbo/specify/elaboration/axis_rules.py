@@ -175,11 +175,26 @@ def _reversed(d, args):
     return None if operand is None else tuple(reversed(operand))
 
 
+def product_order(a: Dims, b: Dims) -> tuple[Dims, Dims]:
+    """The axes *a* and *b* of the operands of ``matmul(a, b)`` in the order the product reads them: the one axis both name last in *a* and on the rows of *b*, so it is summed over however either is stored. They stay as they are where the last of *a* and the rows of *b* are one axis already, or the two of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), as a matrix from node to node meets a vector over the nodes, and where the operands share no axis or several."""
+
+    def base(name):
+        return name.removesuffix("_i").removesuffix("_j")
+
+    shared = [name for name in a if name in b]
+    if len(shared) != 1 or base(a[-1]) == base(b[-2:][0]):
+        return a, b
+    rest_a, rest_b = (tuple(name for name in x if name not in shared) for x in (a, b))
+    return (*rest_a, *shared), (*rest_b[:-1], *shared, *rest_b[-1:])
+
+
 def _matmul(d, args):
-    """``matmul(a, b)`` lies on the rows of ``a`` and the columns of ``b``, behind the axes a stack of matrices is stacked along. It sums over the last axis of ``a`` and the rows of ``b``; two that differ in length are refused by name. Two stacks along one axis are labelled as an elementwise combination labels it (:func:`merge`); two along different axes are unknown: they pair by position."""
+    """``matmul(a, b)`` lies on the rows of ``a`` and the columns of ``b``, behind the axes a stack of matrices is stacked along. It sums over the axis both name, or else over the last axis of ``a`` and the rows of ``b`` (:func:`product_order`); two that differ in length are refused by name. Two stacks along one axis are labelled as an elementwise combination labels it (:func:`merge`); two along different axes are unknown: they pair by position."""
     a, b = d(args[0]), d(args[1])
     if not a or not b:
         return None
+    to_a, to_b = product_order(axis_names(a), axis_names(b))
+    a, b = (x if axis_names(x) == to else tuple((name, dict(x)[name]) for name in to) for x, to in ((a, to_a), (b, to_b)))
     (left, along_a), (right, along_b) = a[-1], b[-2] if len(b) > 1 else b[0]
     n, m = axis_size(along_a), axis_size(along_b)
     if None not in (n, m) and n != m:
@@ -419,26 +434,6 @@ ELEMENTWISE = frozenset({"clip", "round", "isclose", "where", "take_where"}) | {
     if isinstance(function, np.ufunc) and function.signature is None and function.nout == 1
 }
 """The functions that act entry by entry, NumPy's own of one result among them, so their axes are those of an elementwise combination of their operands."""
-
-
-FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1, "cumsum": 1}
-"""The functions that number the entries of an array along all its axes in turn, with the number of arguments they do so at where one more names an axis."""
-
-ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin", "amax", "quantile", "percentile"}
-"""The functions whose value does not depend on the order in which an array's entries are numbered."""
-
-
-def by_position(call, dims_of: Callable) -> bool:
-    """Whether *call* reads its operand by position, so that its value depends on the order the operand's axes are laid in: it numbers the entries in turn (:data:`FLATTENED`), or it takes an axis (:data:`AXIS_ARGUMENTS`) that is given as a number, or left out where axes remain in its value, read by *dims_of* (:func:`dims_reader`)."""
-    name = getattr(call.func, "__name__", "")
-    if name not in FLATTENED and name not in AXIS_ARGUMENTS:
-        return False
-    at = FLATTENED.get(name, AXIS_ARGUMENTS.get(name))
-    if at is None:
-        return True
-    if len(call.args) <= at:
-        return name in FLATTENED or dims_of(call) != ()
-    return bool(call.args[at].is_Integer)
 
 
 MOVING = frozenset(

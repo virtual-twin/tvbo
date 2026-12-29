@@ -8,7 +8,7 @@ import sympy as sp
 
 from tvbo.specify.elaboration.axis_calls import Calls
 from tvbo.specify.elaboration.axis_labels import Dims, axis_names, broadcast
-from tvbo.specify.elaboration.axis_rules import axes_reader, combines
+from tvbo.specify.elaboration.axis_rules import axes_reader, combines, product_order
 from tvbo.specify.equations.text import sympify
 
 
@@ -91,6 +91,8 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
         args = [rewrite(arg) for arg in node.args]
         if combines(node, calls):
             args = laid(args, _truth_operands(node))
+        elif node.func.__name__ == "matmul" and all(held := [axis_names(axes_of(arg) or ()) for arg in args]):
+            args = [lay(arg, axes, to, False) for arg, axes, to in zip(args, held, product_order(*held), strict=True)]
         return node if _same_parts(args, node.args) else built(node.func, args)
 
     return rewrite(sympify(expr))
