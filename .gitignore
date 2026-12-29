@@ -157,8 +157,6 @@ tvbo/datamodel/pydantic.py
 tvbo/datamodel/tvbo_datamodel.schema.json
 tvbo/datamodel/dialect_tables.py
 tvbo/datamodel/_stamp.py
-# Copy of schema/study_layout.yaml, materialized by the same hook so a wheel can read it.
-tvbo/rules/
 
 # Derived ontology, rebuilt by `make gen-owl` / `gen-shacl` / `gen-abox` / `gen-merged`; untracked so it cannot lag its sources, and so a new linkml changes the output without changing the index.
 ontology/tvb-o-struct.owl

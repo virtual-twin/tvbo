@@ -30,6 +30,7 @@ TARGETS = {
     "coordinate_spaces": "CommonCoordinateSpace",
     "reducers": "Reducer",
     "themes": "Theme",
+    "study_layouts": "StudyLayout",
 }
 
 

@@ -125,9 +125,9 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "EUPL-1.2 AND CC0-1.0 AND LicenseRef-HCP-WU-Minn-Open-Access AND LicenseRef-MNI-ICBM152 AND LicenseRef-FreeSurfer"
 
-# Copies of the LinkML schema the package ships, and its table of renamed record stems
+# Table of renamed record stems
 [[annotations]]
-path = ["tvbo/rules/study_layout.yaml", "tvbo/data/renamed_stems.yaml"]
+path = "tvbo/data/renamed_stems.yaml"
 SPDX-FileCopyrightText = "Charité Universitätsmedizin Berlin"
 SPDX-License-Identifier = "CC-BY-4.0"
 

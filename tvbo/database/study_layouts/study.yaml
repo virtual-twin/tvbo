@@ -1,4 +1,3 @@
-tvbo_class: tvbo:StudyLayout
 name: study
 description: >-
   Directory layout of a TVBO simulation study, as a BIDS study dataset. This record is the

@@ -1,6 +1,6 @@
 """``tvbo study`` — scaffold and inspect a study dataset.
 
-Two subcommands read the one layout record (``schema/study_layout.yaml``, see :mod:`tvbo.utils.study_layout`):
+Two subcommands read the one layout record (``tvbo/database/study_layouts/study.yaml``, see :mod:`tvbo.utils.study_layout`):
 
 * ``tvbo study init <Name>`` creates a BIDS study dataset: the directories, the two ignore files derived from the record, ``dataset_description.json`` for the study and its derivative, and a seed for every file the record gives a template. ``-t <variant>`` adds the entries that variant declares, and swaps in any seed it names in place of the general one, so a replication gets a report about reproducing a paper and every other study does not.
 * ``tvbo study layout`` prints the tree or either ignore file, and ``--sync`` rewrites the layout region of a document in place so no document retypes the tree.

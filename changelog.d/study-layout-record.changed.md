@@ -1,0 +1,1 @@
+- The layout of a study folder is the curated record `tvbo/database/study_layouts/study.yaml`, tracked and shipped as it is. It was authored in `schema/` and copied into the package by the build.
