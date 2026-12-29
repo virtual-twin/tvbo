@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -132,7 +133,7 @@ def _run_one(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | No
 def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | None, shared) -> None:
     """Run each cell of *experiment*'s explorations whose every cell is a whole run as its own run of the experiment pinned at the cell and at the *shared* pins every cell takes (:func:`tvbo.run.cells.built_cells`, :func:`pin_run`), one after another, every cell built once before the first runs and again as it runs, so no two are held at once, and gather the cells' containers into the experiment's one container in *out_dir* by the gather a kit runs (:func:`tvbo.run.results.shards.reassemble_experiment_results`), beside the recipe of the whole experiment and the ``dataset_description.json`` a run writes.
 
-    The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads.
+    The cells' own containers are written to a temporary directory and removed once gathered, so the results directory holds the one container a reference to the experiment reads. What a cell reads of other experiments it reads from the results directory of the study.
 
     Each cell runs on the backend it resolves once pinned (:func:`tvbo.specify.elaboration.features.effective_backend`), so an ``execution.backend`` axis runs each of its cells on its own backend.
 
@@ -166,6 +167,7 @@ def _run_cells(experiment, out_dir: Path, options: RunOptions, prov_ctx: dict | 
             f"experiment {getattr(experiment, 'id', None)!r} sweeps `execution.accelerator` over whole runs on its axis {accelerator!r}, and `tvbo run` runs every cell in one process on the accelerator it started with; fan the cells out with `tvbo workflow snakemake`, whose jobs each start on their own."
         )
     points = [pins for pins, _ in built_cells(experiment, lambda run: None, shared)]
+    options = replace(options, results_root=_source_root(options, out_dir))
     stem = experiment.get_result_stem()
     with tempfile.TemporaryDirectory(prefix="tvbo-cells-") as tmp:
         parts = []

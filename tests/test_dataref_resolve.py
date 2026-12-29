@@ -5,6 +5,7 @@ Light — synthetic xarray datasets written to a temp HDF5, no JAX, no big grids
 
 from __future__ import annotations
 
+import shutil
 from types import SimpleNamespace
 
 import numpy as np
@@ -615,6 +616,25 @@ def test_an_ambiguous_study_name_raises_rather_than_picking(two_studies):
     sibling_study_root.cache_clear()
     with pytest.raises(FileNotFoundError, match="more than one member"):
         sibling_study_root("Alpha", str(_results(two_studies / "members" / "Beta")))
+
+
+def test_a_copy_of_a_study_in_a_hidden_folder_is_no_second_member(two_studies):
+    """A working copy under a dot folder leaves the name with its one member."""
+    from tvbo.specify.sources.study_layout import sibling_study_root
+
+    alpha = two_studies / "members" / "Alpha"
+    shutil.copytree(alpha, two_studies / ".staging" / "Alpha")
+    sibling_study_root.cache_clear()
+    assert sibling_study_root("Alpha", _results(two_studies / "members" / "Beta")) == alpha.resolve()
+
+
+def test_a_copy_of_a_tree_in_a_hidden_folder_reads_its_own_members(two_studies):
+    """A worktree under a dot folder resolves a name among its own members, never in the tree around it."""
+    from tvbo.specify.sources.study_layout import sibling_study_root
+
+    copy = shutil.copytree(two_studies, two_studies / ".staging" / "tree")
+    sibling_study_root.cache_clear()
+    assert sibling_study_root("Alpha", _results(copy / "members" / "Beta")) == (copy / "members" / "Alpha").resolve()
 
 
 def test_a_study_is_named_by_the_citekey_it_declares(tmp_path):

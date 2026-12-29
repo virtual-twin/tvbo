@@ -1,0 +1,1 @@
+- **A report describes a model in space by the solver that steps it.** For an experiment with `field_dynamics` it named the default method and step of `integration`, such as Heun, which its run does not use; it now names those of `field_dynamics.solver`.

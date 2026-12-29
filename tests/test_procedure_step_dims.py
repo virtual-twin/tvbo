@@ -77,17 +77,16 @@ def test_a_result_of_another_rank_than_its_declared_dims_is_refused():
         render(analysis, {"pairs": PAIRS})
 
 
-@pytest.mark.parametrize(
-    ("rhs", "dims", "leaves"),
-    [("x + 0", ["b", "a"], ["a", "b"]), ("sum_axis(x, a)", ["node"], ["b"])],
-    ids=["transposed", "renamed"],
-)
-def test_declared_dims_that_name_the_axes_the_expression_tells_otherwise_are_refused(rhs, dims, leaves):
-    analysis = _procedure({}, {"o": {"equation": {"rhs": rhs}, "dims": dims}})
-    with pytest.raises(
-        ValueError, match=rf"declares the axes {dims} where its expression leaves {leaves}".replace("[", r"\[")
-    ):
+def test_declared_dims_that_rename_the_axes_the_expression_tells_are_refused():
+    analysis = _procedure({}, {"o": {"equation": {"rhs": "sum_axis(x, a)"}, "dims": ["node"]}})
+    with pytest.raises(ValueError, match=r"declares the axes \['node'\] where its expression leaves \['b'\]"):
         render(analysis, {"x": X})
+
+
+def test_declared_dims_give_the_order_a_result_is_stored_in():
+    out = render(_procedure({}, {"o": {"equation": {"rhs": "x + 0"}, "dims": ["b", "a"]}}), {"x": X})["o"]
+    assert out.dims == ("b", "a")
+    xr.testing.assert_equal(out.transpose("a", "b"), X.rename(None))
 
 
 def test_declared_dims_that_name_the_axes_the_expression_tells_are_honoured():
@@ -120,12 +119,13 @@ def test_a_step_that_reduces_one_named_axis_keeps_the_others_without_declaring_d
     np.testing.assert_allclose(out["o"].values, [2.0, 5.0])
 
 
-def test_a_step_lays_its_operands_in_the_order_the_analysis_declares_them():
-    """`ravel` reads the axes by position, so their order is the same in every process, whatever order Python hashes the names in."""
-    names = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
-    arrays = {name: xr.DataArray(np.arange(2.0) + 3 * k, dims=[f"axis_{name}"]) for k, name in enumerate(names)}
-    pairs = list(zip(names[::2], names[1::2], strict=True)) + list(zip(names[:4], names[4:], strict=True))
-    steps = {f"{a}_{b}": {"equation": {"rhs": f"ravel({b} * {a})"}, "dims": ["entry"]} for a, b in pairs}
-    out = render(_procedure({}, steps), arrays)
-    for a, b in pairs:
-        np.testing.assert_array_equal(out[f"{a}_{b}"].values, np.outer(arrays[a], arrays[b]).ravel())
+def test_a_step_that_states_the_order_of_its_axes_is_read_by_position_after_it():
+    """`second * first` tells no order, so `ravel` of it is refused, and `dims` of a step of its own tells it."""
+    arrays = {"first": xr.DataArray([1.0, 2.0], dims="row"), "second": xr.DataArray([3.0, 4.0, 5.0], dims="column")}
+    flat = {"o": {"equation": {"rhs": "ravel(both)"}, "dims": ["entry"]}}
+    with pytest.raises(ValueError, match="states its axes with `dims:`"):
+        render(_procedure({}, {"o": {"equation": {"rhs": "ravel(second * first)"}, "dims": ["entry"]}}), arrays)
+    for order in (["row", "column"], ["column", "row"]):
+        out = render(_procedure({"both": {"equation": {"rhs": "second * first"}, "dims": order}}, flat), arrays)
+        product = arrays["first"] * arrays["second"]
+        np.testing.assert_array_equal(out["o"].values, product.transpose(*order).values.ravel())

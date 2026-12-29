@@ -16,6 +16,7 @@ One record covers every kind of study: an entry carrying ``in_templates`` belong
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterable, Iterator
 from functools import cache, lru_cache
@@ -192,9 +193,13 @@ def study_root(inside: Path | str, layout: StudyLayout | None = None) -> Path:
 def outermost_study_root(inside: Path | str, layout: StudyLayout | None = None) -> Path:
     """The outermost study dataset *inside* belongs to — the holder of a study-of-studies, not the member.
 
-    :func:`study_root` answers "which study is this file in", which is what a member's own paths resolve against. This answers "which tree is it part of", which is what a reference from one member to another has to be resolved within: searching wider than the shared root is how a binding silently finds a same-named study in an unrelated checkout.
+    :func:`study_root` answers "which study is this file in", which is what a member's own paths resolve against. This answers "which tree is it part of", which is what a reference from one member to another has to be resolved within: searching wider than the shared root is how a binding silently finds a same-named study in an unrelated checkout. A hidden folder ends the tree on both sides: what stands in one, such as a worktree or a tool's working copy, is no part of the study around it.
     """
-    *_, outermost = study_roots(inside, layout)
+    outermost, *above = study_roots(inside, layout)
+    for outer in above:
+        if any(part.startswith(".") for part in outermost.relative_to(outer).parts):
+            break
+        outermost = outer
     return outermost
 
 
@@ -235,17 +240,22 @@ def sibling_study_root(name: str, inside: Path | str) -> Path | None:
     return _sibling_study_root(name, own)
 
 
+def _member_roots(outer: Path) -> Iterator[Path]:
+    """Every study dataset in the tree under *outer*, itself included, never entering a hidden folder (:func:`outermost_study_root`)."""
+    marker = file_relpath("dataset_description")
+    for folder, below, files in os.walk(outer):
+        below[:] = [name for name in below if not name.startswith(".")]
+        if marker in files:
+            yield Path(folder)
+
+
 @cache
 def _sibling_study_root(name: str, own: Path) -> Path:
     """The study called *name* within the tree holding *own*, which is the whole of the resolution that depends on the filesystem."""
     if name in study_names(own):
         return own
     outer = outermost_study_root(own)
-    marker = file_relpath("dataset_description")
-    matches = sorted(
-        {d.parent for d in outer.rglob(marker) if name in study_names(d.parent)},
-        key=lambda p: str(p),
-    )
+    matches = sorted(root for root in _member_roots(outer) if name in study_names(root))
     if not matches:
         raise FileNotFoundError(
             f"cross-study reference names study {name!r}, which is not in the tree under {outer}. "

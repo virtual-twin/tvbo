@@ -230,7 +230,7 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
 
     The sidecar is the network's own record (`to_dict`), so it is schema-valid without any manual field unpacking.
 
-    The generic keys `weight` and `length` that `from_matrix` and a parcellation produce are two of arbitrarily many edge attributes a sidecar may bundle (`weight_NMF_*`, `fc`, `local_connectivity`), so each is saved under the edge the network declares for it. The resident `weight` is saved under the edge `primary_weight` names, unless the network holds that edge already, and stays `weight` without one. The resident `length` is saved under the sidecar's tract-length edge (`tractLength`), unless a template edge is named `length`, so a directly-named `length` edge is never renamed away; with neither it stays `length`, which the loader resolves directly.
+    The generic keys `weight` and `length` that `from_matrix` and a parcellation produce are two of arbitrarily many edge attributes a sidecar may bundle (`weight_NMF_*`, `fc`, `local_connectivity`), so each is saved under the edge the network declares for it. The resident `weight` is saved under the edge `primary_weight` names, unless the network holds that edge already, and stays `weight` without one. The resident `length` is saved under the edge `primary_length` names by the same rule, and without one under the sidecar's tract-length edge (`tractLength`), unless a template edge is named `length`, so a directly-named `length` edge is never renamed away; with neither it stays `length`, which the loader resolves directly.
 
     With ``binary_format="csv"`` every array an HDF5 companion would hold is written to a CSV of its own (:func:`write_csv_arrays`), which the sidecar names on the record of what it holds (:func:`_place_links`); the network's ``data_file`` names the first of them. ``binary_format="pconn"`` does the same and writes each dense node-by-node layer as a CIFTI-2 parcellated connectivity file (``.pconn.nii``) instead, the format the HCP pipelines exchange a parcellated connectome in.
 
@@ -277,11 +277,12 @@ def save_network(network, yaml_path, binary_format: str = "h5", sidecar_format: 
 
         names = [edge_name(te) for te in template_edges(meta.get("edges", []))]
         nameset = set(names)
-        if "weight" in arrays and primary not in arrays:
-            arrays[primary] = arrays.pop("weight")
-        if "length" in arrays and "length" not in nameset:
+        for layer, declared in (("weight", primary), ("length", network.primary_length)):
+            if declared and layer in arrays and str(declared) not in arrays:
+                arrays[str(declared)] = arrays.pop(layer)
+        if "length" in arrays and "length" not in nameset and not network.primary_length:
             l_name = next((nm for nm in names if nm.lower() in LENGTH_MEASURES), None)
-            if l_name and l_name != "length":
+            if l_name:
                 arrays[l_name] = arrays.pop("length")
 
     if unheld:

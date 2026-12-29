@@ -1196,8 +1196,6 @@ website:
                             href: api/report/document/recorded.qmd
                           - text: "Records"
                             href: api/report/document/records.qmd
-                          - text: "Scorecard"
-                            href: api/report/document/scorecard.qmd
                           - text: "Study Document"
                             href: api/report/document/study_document.qmd
                           - text: "Tables"

@@ -20,7 +20,7 @@ from tvbo.specify.equations.latex import latex
     ("name", "typeset"),
     [
         ("local_coupling", "c_{local}"),
-        ("empirical_fc", "empirical_{fc}"),
+        ("empirical_fc", r"\mathrm{empirical}_{fc}"),
         ("c_electrical", "c_{electrical}"),
         ("w_local", "w_{local}"),
         ("xbar", r"\bar{x}"),

@@ -37,7 +37,7 @@ analyses:
 targets:
   - id: S6
     label: The speedups Table S6 prints
-    tier: core
+    claim: {statement: the number is printed}
     quantities:
       - {name: speedup_rate_100, unit: x, published: {value: 12.5, provenance: printed, locus: Table S6}}
       - {name: speedup_bold_100, unit: x, published: {value: 8.0, provenance: printed, locus: Table S6}}
@@ -100,7 +100,7 @@ analyses:
 targets:
   - id: T
     label: The one number the reader reads
-    tier: core
+    claim: {statement: the number is printed}
     quantities:
       - {name: q, published: {used: READING, provenance: released_array, locus: Source Data}}
 """
@@ -138,7 +138,10 @@ def test_a_literal_quantity_of_a_target_with_a_declared_status_loads_orders_noth
     """S6 is out of scope and every quantity `printed` stacks prints its number, so the study loads, `printed` runs after nothing, and the literals still read."""
     study, _ = _study(
         tmp_path,
-        STUDY.replace("    tier: core\n", "    tier: core\n    status: out\n    reason: not attempted\n").replace(
+        STUDY.replace(
+            "    claim: {statement: the number is printed}\n",
+            "    claim: {statement: the number is printed}\n    status: out\n    reason: not attempted\n",
+        ).replace(
             "published: {used: {analysis: measured, output: measured}, provenance: released_array,",
             "published: {value: 6.0, provenance: printed,",
         ),
@@ -173,8 +176,8 @@ def test_a_reader_not_handed_the_targets_refuses_a_quantity_by_name():
         ("{quantity: speedup_rate_200}", "{quantity: speedup_rate_200, output: speedup}", "declares `output`"),
         ("published: {value: 8.0,", "published: {used: {quantity: speedup_rate_100}, value: 8.0,", "a target's reading"),
         (
-            "    tier: core\n",
-            "    tier: core\n    status: out\n    reason: not attempted\n",
+            "    claim: {statement: the number is printed}\n",
+            "    claim: {statement: the number is printed}\n    status: out\n    reason: not attempted\n",
             "'speedup_released' of target S6, which declares status 'out'",
         ),
     ],

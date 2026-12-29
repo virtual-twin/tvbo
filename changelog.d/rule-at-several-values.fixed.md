@@ -1,0 +1,1 @@
+- A figure rule that lists several values in `at` is drawn at each of them; before, only the first was drawn, without a message.

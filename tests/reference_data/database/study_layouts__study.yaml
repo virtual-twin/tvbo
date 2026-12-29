@@ -98,7 +98,9 @@ subdirs:
   tracked: all
   files:
   - name: report.qmd
-    description: The report, every number computed from the run.
+    description: The report, every number computed from the run. A replication's starts
+      as the outline in tvbo gives it, and is then the author's to edit.
+    role: report
     level: recommended
     bids: sanctioned
     tracked: all
@@ -106,10 +108,6 @@ subdirs:
     generated: false
     not_in_templates:
     - collection
-    template_variants:
-      replication:
-        variant: replication
-        template: report.replication.qmd.tmpl
   - name: _quarto.yml
     level: optional
     bids: sanctioned
@@ -208,9 +206,8 @@ subdirs:
   - name: analysis
     description: 'What the study commits to and how it is checked, written down before
       the run rather than read off it: a preregistration for a study proposing something
-      of its own, and for a reproduction the figure inventory, the divergence register
-      and the backend comparison the files below carry, its targets and the values
-      the paper publishes being declared in the recipe''s `targets:`.'
+      of its own, and for a reproduction the figure inventory and the backend comparison
+      the files below carry, its claims and divergences being declared in the recipe.'
     role: analysis
     level: optional
     opaque: false
@@ -224,16 +221,6 @@ subdirs:
       bids: sanctioned
       tracked: all
       template: analysis/figures.md.tmpl
-      generated: false
-      in_templates:
-      - replication
-    - name: methods-vs-code.md
-      description: The divergence register, one table of the places where the paper's
-        Methods and its published code differ, read by `divergence_register`.
-      level: optional
-      bids: sanctioned
-      tracked: all
-      template: analysis/methods-vs-code.md.tmpl
       generated: false
       in_templates:
       - replication

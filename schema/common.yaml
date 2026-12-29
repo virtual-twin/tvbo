@@ -49,7 +49,7 @@ slots:
             the supplementary material. Placement only: every experiment runs and
             every figure renders regardless, so demoting one never changes what is
             computed. It answers a different question from a replication's target
-            tier (how central a claim is) and from the source paper's own Fig/EDF
+            claim (whether it stands in the title or the abstract) and from the source paper's own Fig/EDF
             numbering (where *they* printed it), because our document may carry a
             headline result's parameter dump in the SI, or relegate a figure the
             paper printed up front. Defaults to ``main``, so a recipe that says

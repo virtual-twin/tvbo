@@ -31,9 +31,6 @@ OPTIONAL_FIELDS = ("units", "published_source", "reproduced_from")
 
 _DERIVED_FIELDS = ("deviation", "abs_deviation")
 
-VARIES_WITH = ("nothing", "draws", "machine")
-"""What a second run of the same recipe changes in a reproduced number: nothing, its random draws, or the time and memory the machine takes."""
-
 
 def _rel_deviation(published: float, reproduced: float) -> float:
     """Reproduced minus published, relative to the published magnitude.
@@ -46,7 +43,7 @@ def _rel_deviation(published: float, reproduced: float) -> float:
 def pairs_payload(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     """The container payload for one study's replication pairs.
 
-    Emits one parallel array per field, ordered as ``rows`` is, with ``deviation`` and ``abs_deviation`` computed here so no study can compute them differently, with ``spread``, NaN where a row states none, and with ``varies_with``, a term of :data:`VARIES_WITH` or empty where it is not told; no rows give empty arrays, as for a study none of whose reproduced containers exist yet. Raises ``ValueError`` on a missing required field or a term outside its vocabulary.
+    Emits one parallel array per field, ordered as ``rows`` is, with ``deviation`` and ``abs_deviation`` computed here so no study can compute them differently, with ``spread``, NaN where a row states none, and with ``varies_with``, a term of :class:`tvbo.specify.datamodel.RunVariation` or empty where it is not told; no rows give empty arrays, as for a study none of whose reproduced containers exist yet. Raises ``ValueError`` on a missing required field or a term outside its vocabulary.
     """
     rows = list(rows)
     for i, r in enumerate(rows):

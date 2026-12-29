@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import re
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -202,6 +203,82 @@ def published_item_problems(study) -> list[str]:
         for figure in as_list(study.figures)
         if figure.published_item is not None and figure_label(figure) != item_label(str(figure.published_item.item))
     ]
+
+
+def locus_problems(locus) -> list[str]:
+    """What keeps *locus* from standing in a citation, ``[@key, locus]``: a semicolon starts another citation there, and a bracket ends it."""
+    return [
+        f"the locus {locus!r} holds a {c!r}; a citation takes pages and figures separated by commas"
+        for c in ";[]"
+        if c in str(locus or "")
+    ]
+
+
+def citation_problems(study, root: Path) -> list[str]:
+    """Each publication a claim or a finding of *study* is cited from without an entry in the bibliography of the study at *root*, where the report would print a question mark."""
+    from tvbo.report.document.replication import source_key
+
+    bibliography = study_path("docs", root) / "references.bib"
+    entries = re.findall(r"@\w+\s*\{\s*([^,\s]+)", bibliography.read_text(encoding="utf-8")) if bibliography.is_file() else []
+    cited = {
+        source_key(study, entry) for entry in (*(t.claim for t in as_list(study.targets)), *as_list(study.original_findings))
+    }
+    return [
+        f"{bibliography.relative_to(root)}: no entry {key!r}, which claims or findings are cited from"
+        for key in sorted(cited - {*entries})
+    ]
+
+
+def claim_problems(study) -> list[str]:
+    """What the argument of a replication lacks: a claim without the quote or its place, a place a citation cannot hold, a claim that is not tested without the reason, a test without the reason it decides the claim, a criterion that does not say where its bound comes from, a divergence without its evidence or its outcome, what is malformed in the block itself (:func:`tvbo.run.analysis.targets.problems`), a text the outline of the report has no place for, and a study or an input whose origin is not recorded, but for the network of an experiment that cannot be built here, as where its data are not on disk. Empty for a study that declares no targets."""
+    from tvbo.report.document.replication import inputs, texts
+    from tvbo.run.analysis.targets import problems as malformed
+
+    targets = as_list(study.targets)
+    if not targets:
+        return []
+    problems = malformed(study)
+    for t in targets:
+        where = f"target {t.id}"
+        problems += [f"{where}: its claim has no {slot}" for slot in ("quote", "locus") if not getattr(t.claim, slot)]
+        problems += [f"{where}: {p}" for p in locus_problems(t.claim.locus)]
+        if not as_list(t.tests) and not t.reason:
+            problems.append(f"{where}: it is not tested and gives no reason")
+        for n, test in enumerate(as_list(t.tests), start=1):
+            if not test.rationale:
+                problems.append(f"{where}, test {n}: no rationale says why it decides the claim")
+            problems += [
+                f"{where}, test {n}: the criterion {c.bound} has no basis" for c in as_list(test.criteria) if not c.basis
+            ]
+    problems += [f"finding {f.id}: {p}" for f in as_list(study.original_findings) for p in locus_problems(f.locus)]
+    problems += [
+        f"divergence {d.id}: no {slot}"
+        for d in as_list(study.divergences)
+        for slot in ("evidence", "outcome")
+        if not getattr(d, slot)
+    ]
+    problems += [
+        f"report_texts: the report has no text {t.name!r}; it has {', '.join(texts())}"
+        for t in as_list(study.report_texts)
+        if str(t.name) not in texts()
+    ]
+    if not (study.provenance and study.provenance.derived_from):
+        problems.append("the study's provenance does not say what the specification is derived from")
+    problems += [
+        f"input {name!r}: no provenance says where it comes from"
+        for name, provenance in inputs(study, _buildable(study))
+        if not (provenance and provenance.derived_from)
+    ]
+    return problems
+
+
+def _buildable(study) -> list:
+    """The experiments of *study*, built, without those whose build fails, such as one that reads a network a checkout does not hold."""
+    built = []
+    for i in study.experiment_ids():
+        with suppress(OSError, ValueError):
+            built.append(study.get_experiment(i))
+    return built
 
 
 def reader_documents(root: Path, recipe: Path) -> list[Path]:

@@ -156,9 +156,9 @@ def test_a_study_declares_its_kind_even_when_it_keeps_its_own_rules(source):
 
 def test_a_variant_supersedes_the_default_seed_only_for_itself(record):
     """The whole point of a variant seed: the same entry, a different starting text."""
-    entry = dict(layout_rules.iter_files(record, REPLICATION))["docs/report.qmd"]
-    assert layout_rules.template_for(entry, ()) == "report.qmd.tmpl"
-    assert layout_rules.template_for(entry, REPLICATION) == "report.replication.qmd.tmpl"
+    entry = dict(layout_rules.iter_files(record, REPLICATION))["docs/_quarto.yml"]
+    assert layout_rules.template_for(entry, ()) == "_quarto.yml.tmpl"
+    assert layout_rules.template_for(entry, REPLICATION) == "_quarto.replication.yml.tmpl"
 
 
 def test_a_general_study_is_never_seeded_with_replication_prose(tmp_path):
@@ -354,10 +354,15 @@ def test_init_splices_the_layout_into_the_readme(scaffold):
 
 
 def _add_target(scaffold, envelope="tvbo:ReplicationTarget"):
-    """*scaffold* with one target in `spec/tgt-T1_target.yaml`, its envelope declaring *envelope*, included under the recipe's `targets:`."""
-    (scaffold / "spec" / "tgt-T1_target.yaml").write_text(f"tvbo_class: {envelope}\nid: T1\nlabel: A target\ntier: core\n")
-    with (scaffold / "Demo1999.yaml").open("a") as recipe:
-        recipe.write("\ntargets:\n  - !include spec/tgt-T1_target.yaml\n")
+    """*scaffold* with one untested target in `spec/tgt-T1_target.yaml`, its envelope declaring *envelope*, included under the recipe's `targets:`, and the origin of the recipe and of its network stated."""
+    (scaffold / "spec" / "tgt-T1_target.yaml").write_text(
+        f"tvbo_class: {envelope}\nid: T1\nlabel: A target\nclaim: {{statement: It holds, quote: It holds., locus: p. 1}}\nreason: No data.\n"
+    )
+    recipe = scaffold / "Demo1999.yaml"
+    text = recipe.read_text()
+    assert text.count("      network:\n") == 1
+    text = text.replace("      network:\n", "      network:\n          provenance: {derived_from: a connectome}\n")
+    recipe.write_text(f"{text}\nprovenance: {{derived_from: the paper}}\ntargets:\n  - !include spec/tgt-T1_target.yaml\n")
 
 
 def test_a_target_fragment_validates_and_loads_as_one_target(scaffold):
@@ -365,6 +370,7 @@ def test_a_target_fragment_validates_and_loads_as_one_target(scaffold):
     from tvbo import SimulationStudy
 
     _add_target(scaffold)
+    (scaffold / "docs" / "references.bib").write_text("@article{Demo1999,\n  title = {Demo}\n}\n")
     result = CliRunner().invoke(app, ["validate", "study", str(scaffold)])
     assert result.exit_code == 0, result.output
     study = SimulationStudy.from_file(str(scaffold / "Demo1999.yaml"))

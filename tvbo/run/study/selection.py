@@ -109,19 +109,19 @@ def import_figure_code_modules(study) -> None:
     import_code_modules(figure_code_modules(getattr(study, "figures", None)))
 
 
-def transient_reads(study, before, records, source_dir) -> list:
-    """The transient analyses (``persist: false``) of the *before* stage that the experiments of *records* read, with the transient ones those read in turn, in schedule order.
+def analyses_to_run(study, before, records, source_dir, held) -> list:
+    """The analyses of the *before* stage that the experiments of *records* read and that no earlier run left behind, with the ones those read in turn, in schedule order.
 
-    No earlier run keeps a transient analysis, so a run of some of a study's experiments (``--experiment``, a fan-out cell, a shard) computes these itself before them.
+    A run of some of a study's experiments (``--experiment``, a fan-out cell, a shard) computes these itself before them. An analysis is left alone where *held*, a predicate over its name, says that its container can be read; a transient one (``persist: false``) never has one.
     """
     from tvbo.run.analysis.order import analysis_closure
     from tvbo.specify.elaboration.analyses import analysis_name, is_persisted
 
-    transient = {analysis_name(a) for a in before if not is_persisted(a)}
-    if not transient:
+    missing = {analysis_name(a) for a in before if not (is_persisted(a) and held(analysis_name(a)))}
+    if not missing:
         return []
-    read = {n for record in records for n in runtime_experiment(study, record).referenced_analyses() if n in transient}
-    needed = analysis_closure(before, read, exists=lambda n: n not in transient, source_dir=source_dir, targets=study.targets)
+    read = {n for record in records for n in runtime_experiment(study, record).referenced_analyses() if n in missing}
+    needed = analysis_closure(before, read, exists=lambda n: n not in missing, source_dir=source_dir, targets=study.targets)
     return [a for a in before if analysis_name(a) in needed]
 
 

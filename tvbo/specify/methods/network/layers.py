@@ -8,12 +8,10 @@ import numpy as np
 from jax import Array as JaxArray
 
 from tvbo.specify.elaboration.connections import (
-    FORMER_WEIGHT_NAMES,
+    UNDECLARED_NAMES,
     alias_group,
     edge_param,
     is_delay_name,
-    is_length_name,
-    is_weight_name,
 )
 from tvbo.specify.methods.network.edges import declares_its_matrix, is_route, is_template_edge
 from tvbo.specify.methods.network.sources import reading
@@ -302,7 +300,7 @@ class Layers:
     ) -> None:
         """Set a named edge matrix.
 
-        Accepts dense NumPy arrays, scipy sparse matrices (CSR, COO, etc.), or any array-like that can be converted. The matrix is stored internally and a template edge is created/updated automatically so that ``save()`` writes it to the HDF5 companion. ``weight`` sets the edge ``primary_weight`` names when the network declares one, the edge `matrix("weight")` serves.
+        Accepts dense NumPy arrays, scipy sparse matrices (CSR, COO, etc.), or any array-like that can be converted. The matrix is stored internally and a template edge is created/updated automatically so that ``save()`` writes it to the HDF5 companion. ``weight`` sets the edge ``primary_weight`` names and ``length`` the edge ``primary_length`` names when the network declares one, the edge `matrix` serves for it.
 
         Parameters
         ----------
@@ -316,8 +314,8 @@ class Layers:
         >>> net.set_matrix("weight", W_dense)
         >>> net.set_matrix("local_connectivity", LC_sparse_csr)
         """
-        if is_weight_name(name) and self.primary_weight:
-            name = self.primary_weight
+        declared = {"weight": self.primary_weight, "length": self.primary_length}.get(alias_group(name)[0])
+        name = declared or name
         self._get_arrays()
         self.set_array(name, data)
         self._ensure_template_edge(name)
@@ -350,7 +348,7 @@ class Layers:
             return bool(placed) or bool(self.nodes) or (self.number_of_nodes or 0) >= 1
         if not placed:
             return False
-        if is_length_name(name):
+        if "length" in spellings:
             if any(edge_param(e, "length") or edge_param(e, "distance") for e in placed):
                 return True
             return any(self._compute_euclidean_distance(e.source, e.target) is not None for e in placed)
@@ -399,12 +397,13 @@ class Layers:
     def layer_names(self, name) -> tuple:
         """The names the layer *name* goes by on this network, most specific first.
 
-        The weights are the edge ``primary_weight`` names, then ``weight``, and that edge answers to ``weight`` as well, so one sidecar can carry several connectivity variants (band-specific reweightings, shuffled controls) and present one of them as the weights. Any other layer is spelled as :func:`alias_group` spells it. Every lookup of a layer goes through this: a matrix and its transforms (:meth:`_matrix_names`), a layer an edge declares or sources (:meth:`_declares_layer`, :meth:`sources_layer`) and a source's entry of a layer (:meth:`_answers_to`).
+        The weights are the edge ``primary_weight`` names, then ``weight``, and that edge answers to ``weight`` as well, so one sidecar can carry several connectivity variants (band-specific reweightings, shuffled controls) and present one of them as the weights. The tract lengths are the edge ``primary_length`` names, then ``length`` in any spelling, by the same rule. Any other layer is spelled as :func:`alias_group` spells it. Every lookup of a layer goes through this: a matrix and its transforms (:meth:`_matrix_names`), a layer an edge declares or sources (:meth:`_declares_layer`, :meth:`sources_layer`) and a source's entry of a layer (:meth:`_answers_to`).
         """
-        primary = str(self.primary_weight or "").lower()
-        if str(name).lower() not in {"weight", primary} - {""}:
-            return alias_group(name)
-        return tuple(dict.fromkeys((primary or "weight", "weight")))
+        for layer, declared in (("weight", self.primary_weight), ("length", self.primary_length)):
+            names = tuple(dict.fromkeys((str(declared or layer).lower(), *alias_group(layer))))
+            if str(name).lower() in names:
+                return names
+        return alias_group(name)
 
     def _answers_to(self, mine, theirs) -> bool:
         """Whether the layer entry *mine* this network wrote and the entry *theirs* its source loaded are one layer: both template edges, both routes or neither, and one layer under any name it goes by (:meth:`layer_names`)."""
@@ -428,20 +427,24 @@ class Layers:
         return any(declares_its_matrix(e) and str(getattr(e, "label", "") or "").lower() in names for e in edges or [])
 
     def _matrix_names(self, name: str) -> tuple:
-        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`layer_names`). Without a ``primary_weight`` the weights are ``weight``, and a network that holds no ``weight`` and an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`) is refused naming it."""
-        if is_weight_name(name) and not self.primary_weight:
-            self._refuse_undeclared_weights()
+        """Spellings to try for a named edge matrix, most specific first: the names its layer goes by (:meth:`layer_names`). A network that holds the weights or the lengths under a name it does not declare is refused (:meth:`_refuse_undeclared`)."""
+        layer = alias_group(name)[0]
+        if layer in UNDECLARED_NAMES:
+            self._refuse_undeclared(layer)
         return self.layer_names(name)
 
-    def _refuse_undeclared_weights(self) -> None:
-        """Refuse a network that holds no ``weight`` edge, declares no ``primary_weight`` and holds an edge of a name a weight is often given (:data:`FORMER_WEIGHT_NAMES`), which nothing would read as its weights."""
+    def _refuse_undeclared(self, layer: str) -> None:
+        """Refuse a network that holds no *layer* (``weight`` or ``length``), does not declare which edge it is (``primary_weight``, ``primary_length``) and holds an edge of a name the layer is often given (:data:`UNDECLARED_NAMES`), which nothing would read as that layer."""
+        slot = f"primary_{layer}"
+        if getattr(self, slot):
+            return
         held = {str(n).lower(): str(n) for n in self.matrix_names}
-        spelled = next((held[n] for n in FORMER_WEIGHT_NAMES if n in held), None)
-        if spelled is not None and "weight" not in held:
+        spelled = next((held[n] for n in UNDECLARED_NAMES[layer] if n in held), None)
+        if spelled is not None and held.keys().isdisjoint(alias_group(layer)):
             raise ValueError(
-                f"This network holds the edge {spelled!r} and no 'weight', and declares no `primary_weight`: tvbo reads a network's weights "
-                f"from its 'weight' edge, or from the edge `primary_weight` names. Declare `primary_weight: {spelled}` if {spelled!r} is its weights, "
-                "or name the edge 'weight'."
+                f"This network holds the edge {spelled!r} and no {layer!r}, and declares no `{slot}`: tvbo reads a network's {layer}s "
+                f"from its {layer!r} edge, or from the edge `{slot}` names. Declare `{slot}: {spelled}` if {spelled!r} is its {layer}s, "
+                f"or name the edge {layer!r}."
             )
 
     def matrix(
@@ -464,7 +467,7 @@ class Layers:
         Parameters
         ----------
         name : str
-            Matrix name (e.g. ``"weight"``, ``"length"``, ``"delay"``). ``weight`` and the edge ``primary_weight`` names are the weights; the spellings of a length (``lengths``, ``tractLength``) and of a delay (``delays``) resolve to the same matrix.
+            Matrix name (e.g. ``"weight"``, ``"length"``, ``"delay"``). ``weight`` and the edge ``primary_weight`` names are the weights; the edge ``primary_length`` names and the spellings of a length (``lengths``, ``tractLength``) are the lengths, and the spellings of a delay (``delays``) resolve to the same matrix.
         format : str, optional
             Return format: ``"dense"``, ``"csr"``, ``"coo"``, ``"lil"``.
             If ``None``, returns the matrix in whatever format it is currently stored in.
@@ -494,7 +497,7 @@ class Layers:
         if mat is None:
             if weights:
                 mat = self._weights_from_edges()
-            elif is_length_name(name):
+            elif "length" in self.layer_names(name):
                 mat = self._lengths_from_edges()
 
         # No edges is zero weights, not absent ones: a single-node model and an uncoupled ensemble are both legitimate, and every consumer builds an (n, n) array from this.

@@ -17,7 +17,7 @@ from tvbo.specify.records import as_list
 from tvbo.specify.sources.references import iri_scope
 from tvbo.specify.sources.selection import with_label_references
 
-_SWEPT_DRAWS = re.compile(r"random_seed$|(^|\.)noise\.|(^|\.)nsig$")
+_SWEPT_DRAWS = re.compile(r"seed$|(^|\.)noise(\.|$)|(^|\.)nsig$")
 """The parameter of an exploration axis whose sweep makes the runs random, whatever the base declares."""
 
 _SAMPLERS = frozenset(name for name in ARRAY_FUNCTIONS if name.startswith("sample_"))
@@ -45,31 +45,69 @@ def _draws(node) -> bool:
 
 
 def varies_with(study, ref) -> str:
-    """What a second run of the study's recipe changes in the number *ref* reads (:data:`tvbo.run.analysis.replication.VARIES_WITH`), followed through the analyses and experiments it comes from, whose declared parameters (``dynamics.<name>``) are settings: ``machine`` where a recorded computing time is among them, else ``draws`` where one of them draws random numbers, else ``nothing``; empty where that cannot be told, because a source is of another study."""
+    """What a second run of the study's recipe changes in the number *ref* reads (:class:`tvbo.specify.datamodel.RunVariation`), followed through the analyses and experiments it comes from, whose declared parameters (``dynamics.<name>``) are settings: ``machine`` where a recorded computing time is among them, else ``draws`` where one of them draws random numbers, else ``nothing``; empty where that cannot be told, because a source is of another study."""
+    drawn = untold = False
+    for kind, _, parts in traced(study, [ref]):
+        if kind == "time":
+            return "machine"
+        untold = untold or kind == "foreign"
+        drawn = drawn or (kind in ("analysis", "experiment") and _draws(parts))
+    return "draws" if drawn else "" if untold else "nothing"
+
+
+def _solved(experiment, output: str) -> bool:
+    """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.specify.elaboration.linear_response.LINEAR_RESPONSE_TYPES`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
+    from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
+    from tvbo.specify.elaboration.observation_axes import observation_closure
+
+    observations = {str(o.name): o for o in as_list(experiment.observations)}
+    linearised = {name for name, o in observations.items() if o.analysis and str(o.analysis.type) in LINEAR_RESPONSE_TYPES}
+
+    def settled(name: str) -> bool:
+        if name in linearised:
+            return True
+        observation = observations[name]
+        sources = [str(s) for s in as_list(observation.source)]
+        simulated = name in sources or any(s not in observations and not s.startswith("network.") for s in sources)
+        return observation.analysis is None and bool(sources) and not simulated and not _draws(observation)
+
+    root, model = output.removeprefix("observation__"), experiment.dynamics
+    if root not in observations:
+        return root.startswith("network.") and not _draws([experiment.network])
+    return all(map(settled, observation_closure(experiment, [root], stop_at=linearised))) and not _draws(
+        [experiment.network, experiment.coupling, experiment.functions, getattr(model, "parameters", None)]
+    )
+
+
+def traced(study, refs):
+    """What the numbers *refs* read are computed from, followed through the study's analyses and experiments: ``(kind, name, parts)`` for each source once, with *kind* ``time`` for a recorded computing time, ``foreign`` for a reference to another study, which is not followed, ``solved`` for an experiment whose output is no simulation (:func:`_solved`), and ``analysis`` or ``experiment`` with the parts of the recipe that compute it."""
     analyses = {analysis_name(a): a for a in study_analyses(study)}
     experiments = {str(e.id): e for e in as_list(study.experiments)}
     source_file = getattr(study, "_source_file", None)
-    pending, read, drawn, untold = with_label_references([ref]), set(), False, False
+    pending, read = with_label_references(list(refs)), set()
     while pending:
         ref = pending.pop()
         if of_another_study(ref, source_file):
-            untold = True
+            yield "foreign", "", []
             continue
         kind, _, scoped = iri_scope(ref.iri)
         name = str(ref.analysis or (scoped if kind == "ana" else ""))
         output, experiment = str(ref.output or ""), reference_experiment(ref, source_file)
         if output.startswith("timing__") or output.endswith("__wall_time"):
-            return "machine"
-        if output.startswith("dynamics.") or (name, output, experiment) in read:
+            yield "time", output, []
+        if (name, output, experiment) in read:
             continue
         read.add((name, output, experiment))
         if name in analyses:
-            parts, refs = output_sources(analyses[name], output, study.targets)
+            parts, followed = output_sources(analyses[name], output, study.targets)
+            yield "analysis", name, parts
         elif experiment in experiments:
             parts = [experiments[experiment]]
-            refs = parts[0].declared_references()
+            followed = parts[0].declared_references()
+            kind = "setting" if output.startswith("dynamics.") else "solved" if _solved(parts[0], output) else "experiment"
+            yield kind, experiment, parts
+            if output.startswith("dynamics."):
+                continue
         else:
             continue
-        pending += refs
-        drawn = drawn or _draws(parts)
-    return "draws" if drawn else "" if untold else "nothing"
+        pending += followed
