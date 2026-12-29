@@ -6,6 +6,7 @@ import logging
 import re
 from pathlib import Path
 
+from tvbo.run.axes import pairs_axes
 from tvbo.run.workflow.outputs import SHARD_AXIS, shard_label
 from tvbo.specify.records import slot_of
 from tvbo.specify.sources.study_layout import spec_base
@@ -96,7 +97,7 @@ def unsplittable(experiment) -> str | None:
     explorations = keyed_items(getattr(experiment, "explorations", None), "explorations")
     if len(explorations) > 1:
         return "it has several explorations, and each job would run every one of them"
-    if any(str(getattr(e, "mode", None) or "product") != "product" for _, e in explorations):
+    if pairs_axes(experiment):
         return "its exploration pairs its axes (mode: zip), so a job would not hold the points paired with its share"
     if any(str(getattr(e, "strategy", None) or "grid") != "grid" for _, e in explorations):
         return "its exploration is an adaptive search, so each job would run a search of its own"

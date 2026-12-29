@@ -1099,6 +1099,53 @@ def test_a_chunked_paired_sweep_runs_as_one_job(tmp_path):
     assert "_gather:" not in smk and "SHARD" not in smk
 
 
+def _paired_shards(tmp_path, count: int, omegas: str = "[0.05, 0.06, 0.07]", gains: str = "[0.5, 1.0, 1.5]") -> Path:
+    """The recipe of a paired sweep of three points beside its whole run and its *count* shards, each recording the share it took as a run from the shell does."""
+    recipe = tmp_path / "paired.yaml"
+    recipe.write_text(_zipped("chunk: 8").replace("[0.05, 0.06, 0.07]", omegas).replace("[0.5, 1.0, 1.5]", gains))
+    _tvbo("run", recipe, "-o", tmp_path / "whole")
+    for shard in range(count):
+        out = tmp_path / "shards" / f"job{count - shard}"
+        _tvbo("run", recipe, f"--shard={shard}/{count}", "-o", out)
+        _record_command(next(out.glob("*_result.h5")), f"tvbo run paired.yaml --shard {shard}/{count}")
+    return recipe
+
+
+def _finalize(tmp_path, recipe):
+    parts, out = str(tmp_path / "shards"), str(tmp_path / "out")
+    return runner.invoke(app, ["workflow", "finalize", parts, "-o", out, "--stem", STEM, "--spec", str(recipe)])
+
+
+@pytest.mark.parametrize("count", [2, 3])
+@pytest.mark.parametrize(
+    ("omegas", "gains"),
+    [("[0.07, 0.05, 0.06]", "[1.5, 0.5, 1.0]"), ("[0.06, 0.05, 0.06]", "[1.0, 0.5, 1.0]")],
+    ids=["unsorted", "a-point-twice"],
+)
+def test_the_shards_of_a_paired_sweep_gather_into_the_points_the_whole_sweep_writes(tmp_path, count, omegas, gains):
+    """Its points are a list and no grid: pivoted by value they would leave most of the grid empty."""
+    result = _finalize(tmp_path, _paired_shards(tmp_path, count, omegas, gains))
+    assert result.exit_code == 0, result.output
+    whole, gathered = (xr.load_dataset(tmp_path / d / f"{STEM}.h5", engine="h5netcdf") for d in ("whole", "out"))
+    xr.testing.assert_allclose(gathered, whole)
+    assert gathered["results"].dims == whole["results"].dims and gathered.sizes["point"] == 3
+
+
+@pytest.mark.parametrize("lost", [0, 2], ids=["first", "last"])
+def test_a_paired_sweep_that_lost_a_shard_is_refused_with_its_point(tmp_path, lost):
+    recipe = _paired_shards(tmp_path, 3)
+    shutil.rmtree(tmp_path / "shards" / f"job{3 - lost}")
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and f"without the points [{lost}]" in _said(result)
+
+
+def test_a_shard_of_a_paired_sweep_without_its_share_is_refused_by_name(tmp_path):
+    recipe = _paired_shards(tmp_path, 3)
+    _record_command(next((tmp_path / "shards" / "job1").glob("*_result.h5")), None)
+    result = _finalize(tmp_path, recipe)
+    assert result.exit_code == 1 and "records no --shard i/N" in _said(result)
+
+
 def test_a_chunked_warm_started_sweep_runs_as_one_job(tmp_path):
     """Each point starts from the state the one before it settled in, so a strided share of the points cannot be integrated apart."""
     smk = _snakefile(tmp_path, CHUNKED.replace("mode: product", "mode: product\n    sweep_seeding: from_previous"))
