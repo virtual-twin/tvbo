@@ -278,6 +278,10 @@ NODE_TIME = xr.DataArray(np.arange(1.0, 7.0).reshape(3, 2) ** 3, dims=["node", "
         "take(a * b, 4)",
         "max(cumsum(a * b))",
         "mean(a * b, 0)",
+        "corrcoef(a * b)",
+        "subsample(a * b, 2)",
+        "matmul(a * b, a)",
+        "matmul(a, a * b)",
     ],
 )
 def test_a_combination_that_leaves_its_order_open_is_not_read_by_position(rhs):
@@ -293,6 +297,8 @@ def test_a_combination_that_leaves_its_order_open_is_not_read_by_position(rhs):
         ("max(ravel(a * b))", lambda a, b: (a * b).max()),
         ("percentile(ravel(a - b), 25)", lambda a, b: (a - b).quantile(0.25)),
         ("argmax(a * b, time)", lambda a, b: (a * b).argmax("time")),
+        ("argmax(mean(a + b, time))", lambda a, b: (a + b).mean("time").argmax()),
+        ("cumsum(mean(a + b, time), 0)", lambda a, b: (a + b).mean("time").cumsum("node")),
         ("mean(a + b, node)", lambda a, b: (a + b).mean("node")),
         ("ravel(a * mean(b, time))", lambda a, b: (a * b.mean("time")).transpose("time", "node").values.ravel()),
         ("max(take(ravel(a), round(0 * b * a) + 1))", lambda a, b: a.values.ravel()[1]),
@@ -324,3 +330,14 @@ def test_a_matrix_between_two_ends_of_an_axis_meets_a_vector_on_its_source():
     out = _evaluated("matmul(k, x)", k=k, x=x)
     assert out.dims == ("time", "cell")
     np.testing.assert_allclose(out.values, k.values @ x.values)
+
+
+@pytest.mark.filterwarnings("ignore:Duplicate dimension names")
+def test_a_matrix_that_names_one_axis_twice_keeps_both():
+    """A matrix on (`node`, `node`) has one order, so a function may read a multiple of it by position, and a product with a series sums over its rows."""
+    weights = xr.DataArray(np.arange(9.0).reshape(3, 3), dims=("node", "node"))
+    series = xr.DataArray(np.arange(6.0).reshape(3, 2), dims=("node", "time"))
+    np.testing.assert_allclose(_evaluated("max(mean(w * 2, 0))", w=weights), (weights.values * 2).mean(0).max())
+    out = _evaluated("matmul(x, w)", x=series, w=weights)
+    assert out.dims == ("time", "node")
+    np.testing.assert_allclose(out.values, series.values.T @ weights.values)

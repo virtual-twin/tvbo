@@ -206,7 +206,7 @@ def rangeless(r, printed) -> list[tuple[str, str]]:
                 if not np.isfinite(p["reproduced"])
                 else "that of the original is not a number"
                 if not np.isfinite(p["published"])
-                else "ours is not stored run by run, which would show how far it varies"
+                else "the single runs or participants behind ours, which would show how far it varies, are not read"
                 if counted
                 else "over how many runs or participants the original took it is not recorded"
             )

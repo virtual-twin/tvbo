@@ -395,6 +395,7 @@ def test_a_latex_label_passes_and_only_quantity_fields_are_filled(tmp_path):
             lambda s: setattr(s.targets[0].quantities[0].published, "used", s.targets[1].quantities[0].published.used),
             "states either a `value` or a `used` reading",
         ),
+        (lambda s: setattr(s.targets[0].quantities[0].published, "runs", 0), "`runs` is 0"),
         (lambda s: setattr(s.targets[4], "reason", None), "a declared status needs a `reason`"),
         (
             lambda s: setattr(s.targets[3].tests[0], "value", "unsourced_time"),
@@ -750,6 +751,12 @@ experiments:
       fit: {source: [solved, network.observations.fc], pipeline: [{equation: {rhs: "pearson(solved, fc)"}}]}
       mixed: {source: [solved, x], pipeline: [{equation: {rhs: "pearson(solved, x)"}}]}
       x: {source: [x]}
+  - id: 7
+    dynamics: *model
+    functions: {jitter: {arguments: {c: {}}, equation: {rhs: "c + sample_normal(key, 0, 1)"}}}
+    observations:
+      solved: {source: [x], analysis: {type: covariance}}
+      jittered: {source: [solved], pipeline: [{function: jitter}]}
 analyses:
   - name: pick
     equation: {rhs: "argmax(noisy, node)"}
@@ -778,6 +785,7 @@ analyses:
         ({"experiment": 6, "output": "solved"}, "nothing"),
         ({"experiment": 6, "output": "observation__fit"}, "nothing"),
         ({"experiment": 6, "output": "mixed"}, "draws"),
+        ({"experiment": 7, "output": "jittered"}, "draws"),
         ({"experiment": 6, "output": "x"}, "draws"),
         ({"iri": "tvbo:exp/Draws2026/exp-4", "output": "x"}, "draws"),
         ({"iri": "tvbo:ana/Draws2026/pick"}, "draws"),
@@ -795,6 +803,7 @@ analyses:
         "solved from the linearised model",
         "computed from what is solved",
         "computed from what is solved and simulated",
+        "solved and passed to a function that draws",
         "simulated beside what is solved",
         "own experiment by iri",
         "own analysis by iri",

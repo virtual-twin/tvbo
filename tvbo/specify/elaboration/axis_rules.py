@@ -175,17 +175,28 @@ def _reversed(d, args):
     return None if operand is None else tuple(reversed(operand))
 
 
+def _pair_base(name: str) -> str:
+    """The axis *name* is an end of, where it is one of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), else *name*."""
+    return name.removesuffix("_i").removesuffix("_j")
+
+
+def sums_by_name(a: Dims, b: Dims) -> bool:
+    """Whether ``matmul(a, b)`` sums over one axis both operands name in whatever order the axes *a* and *b* lie: they share one, and neither operand carries it twice or with the other end of its pair."""
+    shared = {_pair_base(name) for name in a if name in b}
+    return len(shared) == 1 and sum(_pair_base(name) in shared for name in (*a, *b)) == 2
+
+
 def product_order(a: Dims, b: Dims) -> tuple[Dims, Dims]:
-    """The axes *a* and *b* of the operands of ``matmul(a, b)`` in the order the product reads them: the one axis both name last in *a* and on the rows of *b*, so it is summed over however either is stored. They stay as they are where the last of *a* and the rows of *b* are one axis already, or the two of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), as a matrix from node to node meets a vector over the nodes, and where the operands share no axis or several."""
-
-    def base(name):
-        return name.removesuffix("_i").removesuffix("_j")
-
-    shared = [name for name in a if name in b]
-    if len(shared) != 1 or base(a[-1]) == base(b[-2:][0]):
+    """The axes *a* and *b* of the operands of ``matmul(a, b)`` in the order the product reads them: the one axis both name last in *a* and on the rows of *b*, so it is summed over however either is stored. They stay as they are where the last of *a* and the rows of *b* are one axis already, or the two of a pair (:func:`tvbo.specify.elaboration.shapes.pair_dims`), as a matrix from node to node meets a vector over the nodes, and where the operands share no axis or several; an operand that names the shared axis more than once, as a matrix on ``(node, node)`` does, stays as it is too."""
+    shared = {name for name in a if name in b}
+    if len(shared) != 1 or _pair_base(a[-1]) == _pair_base(b[-2:][0]):
         return a, b
-    rest_a, rest_b = (tuple(name for name in x if name not in shared) for x in (a, b))
-    return (*rest_a, *shared), (*rest_b[:-1], *shared, *rest_b[-1:])
+    (along,) = shared
+    rest_a, rest_b = (tuple(name for name in x if name != along) for x in (a, b))
+    return (
+        a if a.count(along) > 1 else (*rest_a, along),
+        b if b.count(along) > 1 else (*rest_b[:-1], along, *rest_b[-1:]),
+    )
 
 
 def _matmul(d, args):
@@ -443,9 +454,34 @@ ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin
 """The functions whose value does not depend on the order in which the entries of a flattened array are numbered."""
 
 
+FIXED_AXIS = frozenset(
+    {
+        "window_mean",
+        "complete_window_mean",
+        "global_mean",
+        "node_mean",
+        "mode_sum",
+        "mode_dot",
+        "subsample",
+        "convolve",
+        "sampled_convolve",
+        "strided_convolve",
+        "concatenate",
+        "corrcoef",
+        "upper_triangle",
+        "off_diagonal",
+    }
+)
+"""The functions that act on axes of their operand fixed by position, which no argument names."""
+
+
 def by_position(call, axes_of: Callable) -> bool:
-    """Whether *call* reads its operand by position, so that its value depends on the order the operand's axes lie in: it numbers the entries in turn (:data:`FLATTENED`), or it takes an axis (:data:`AXIS_ARGUMENTS`) that is given as a number, or left out where axes remain in its value, read by *axes_of* (:func:`axes_reader`)."""
+    """Whether *call* reads its operand by position, so that its value depends on the order the operand's axes lie in: it acts on an axis fixed by position (:data:`FIXED_AXIS`), or is a spectrum of an operand without a ``time`` axis (:func:`time_position`), it numbers the entries in turn (:data:`FLATTENED`), or it takes an axis (:data:`AXIS_ARGUMENTS`) that is given as a number, or left out where axes remain in its value, read by *axes_of* (:func:`axes_reader`)."""
     name = call.func.__name__
+    if name in FIXED_AXIS:
+        return True
+    if name in ("welch", "spectrogram"):
+        return "time" not in axis_names(axes_of(call.args[0]) or ())
     if name not in FLATTENED and name not in AXIS_ARGUMENTS:
         return False
     at = FLATTENED.get(name, AXIS_ARGUMENTS.get(name))

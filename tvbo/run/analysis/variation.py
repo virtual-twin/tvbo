@@ -75,7 +75,7 @@ def _solved(experiment, output: str) -> bool:
     if root not in observations:
         return root.startswith("network.") and not _draws([experiment.network])
     return all(map(settled, observation_closure(experiment, [root], stop_at=linearised))) and not _draws(
-        [experiment.network, experiment.coupling, getattr(model, "parameters", None)]
+        [experiment.network, experiment.coupling, experiment.functions, getattr(model, "parameters", None)]
     )
 
 

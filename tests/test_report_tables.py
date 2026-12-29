@@ -575,3 +575,16 @@ def test_a_spatial_model_is_described_by_the_solver_that_steps_it():
     )
     assert "crank-nicolson" in settings_sentence(exp) and "Heun" not in settings_sentence(exp)
     assert experiment_facts(exp)["Method"] == "crank-nicolson"
+
+
+def test_couplings_that_give_one_parameter_different_values_are_each_told():
+    """Two couplings may each declare a gain `G`; the settings of the experiment state both, by coupling."""
+    from types import SimpleNamespace
+
+    from tvbo.report.document.experiments import _coupling_clause
+
+    coupling = {
+        name: {"name": name, "parameters": {"G": {"name": "G", "value": g}}} for name, g in (("near", 1.0), ("far", 5.0))
+    }
+    experiment = SimpleNamespace(dynamics=None, network=None, coupling=coupling)
+    assert _coupling_clause(experiment, {}) == "$G$ = 1 in the coupling `near`, $G$ = 5 in the coupling `far`"

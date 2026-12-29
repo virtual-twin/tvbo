@@ -679,13 +679,15 @@ def _paired(ident, delay, strength):
     "path", ["c_glob.a", "coupling.a", "network.coupling.c_glob.parameters.a", "network.coupling.c_glob.parameters.a.value"]
 )
 def test_a_swept_coupling_parameter_is_told_by_its_range_alone(path):
-    from tvbo.report.document.experiments import settings_sentence
+    from tvbo.report.document.experiments import settings_sentence, shared_settings
     from tvbo.specify.datamodel import Exploration
 
     paired = _paired(1, 0.0, 0.05)
     paired.explorations = {"e": Exploration(name="e", space={path: {"domain": {"lo": 0, "hi": 1, "n": 3}}})}
     sentence = settings_sentence(paired)
     assert "sweeping $a$ over [0, 1]" in sentence and "= 0.05" not in sentence
+    shared = shared_settings([_paired(2, 0.0, 0.05), _paired(3, 0.0, 0.05), paired])
+    assert "coupling" in shared and "no coupling" not in settings_sentence(paired, shared)
 
 
 def test_a_connection_states_its_weight_and_delay_however_they_are_declared():

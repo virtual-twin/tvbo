@@ -8,7 +8,7 @@ import sympy as sp
 
 from tvbo.specify.elaboration.axis_calls import Calls
 from tvbo.specify.elaboration.axis_labels import Dims, axis_names, broadcast
-from tvbo.specify.elaboration.axis_rules import ORDER_FREE, axes_reader, by_position, combines, product_order
+from tvbo.specify.elaboration.axis_rules import ORDER_FREE, axes_reader, by_position, combines, product_order, sums_by_name
 from tvbo.specify.equations.text import sympify
 
 
@@ -85,15 +85,15 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
         """Whether the operands *parts* of a combination do not tell the order of its axes: none carries them all, or those that do differ in their order or leave it open themselves."""
         held = [axis_names(axes_of(part) or ()) for part in parts]
         every = {name for axes in held for name in axes}
-        widest = [(part, axes) for part, axes in zip(parts, held, strict=True) if len(axes) == len(every)]
+        widest = [(part, axes) for part, axes in zip(parts, held, strict=True) if set(axes) == every]
         return len({axes for _, axes in widest}) != 1 or any(part in open_orders for part, _ in widest)
 
     def refuse_position(node, args):
-        """Refuse *node* where it reads by position an operand whose order is open: its first, or either of a matrix product whose two share no axis name."""
-        names = [set(axis_names(axes_of(arg) or ())) for arg in args]
-        apart = node.func.__name__ == "matmul" and names[0].isdisjoint(names[1])
+        """Refuse *node* where it reads by position an operand whose order is open: its first, or either of a matrix product that does not sum over an axis by its name (:func:`sums_by_name`)."""
+        names = [axis_names(axes_of(arg) or ()) for arg in args]
+        apart = node.func.__name__ == "matmul" and not sums_by_name(*names)
         read = next((at for at in range(2 if apart else 1) if args[at] in open_orders), None)
-        if read is not None and (apart or by_position(node, axes_of)):
+        if read is not None and (apart or by_position(built(node.func, args), axes_of)):
             raise ValueError(
                 f"`{node}` reads `{node.args[read]}` by position, but the arrays combined there do not tell the order of its axes {sorted(names[read])}. Name the axis the function acts on where it takes one, or give the combination a step of its own that states its axes with `dims:`."
             )
@@ -118,7 +118,7 @@ def broadcast_by_name(expr, env: Mapping[str, Dims | None], calls: Calls | None 
             out = node
         else:
             out = built(node.func, zip(args[::2], args[1::2], strict=True) if piecewise else args)
-        if is_open:
+        if is_open and ((axes := axes_of(out)) is None or len(axes) > 1):
             open_orders.add(out)
         return out
 

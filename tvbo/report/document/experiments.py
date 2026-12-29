@@ -235,11 +235,12 @@ def experiment_title(experiment):
 def settings_sentence(experiment, shared=None):
     """The factual half of an experiment's paragraph, composed from what it declares, less what *shared* (:func:`shared_settings`) already states for it.
 
-    Solver, step, duration, transient, network size and swept range are stated here so a recipe's authored ``description:`` never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about *why* an experiment exists is left untouched.
+    Solver, step, duration, transient, network size and swept range are stated here so a recipe's authored ``description:`` never has to restate them — the numbers a description repeats are the numbers that go stale when the recipe changes. What the description says about *why* an experiment exists is left untouched. A shared setting the experiment lacks is told as absent, but for a count of nodes it does not declare and a coupling whose parameters its sweep moves or its model repeats.
     """
     shared = shared or {}
     own = _setting_clauses(experiment)
-    missing = [f"no {key}" for key in shared if key not in own]
+    untold = {"nodes"} | ({"coupling"} if _run_frame(experiment)[3] != 1 and coupling_of([experiment]) else set())
+    missing = [f"no {key}" for key in shared if key not in own and key not in untold]
     return sentence(", ".join([told for key, told in own.items() if shared.get(key) != told] + missing))
 
 
@@ -471,7 +472,7 @@ def _noise_reaching(noise, states):
 
 
 def _coupling_clause(experiment, swept) -> str:
-    """The parameters of the couplings of *experiment* that no sweep moves, less those that repeat one of the model; one that shares only its name with the model's is told as the coupling's."""
+    """The parameters of the couplings of *experiment* that no sweep moves, less those that repeat one of the model; one that shares only its name with the model's is told as the coupling's, and one that several couplings give different values with the coupling of each."""
     from tvbo.run.cells import slots_written
 
     own = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", None)))
@@ -481,14 +482,19 @@ def _coupling_clause(experiment, swept) -> str:
         for path in paths
         if path[0] != "dynamics"
     }
-    stated = {}
+    stated: dict[str, dict[str, str]] = {}
     for coupling in coupling_of([experiment]):
         for name, p in name_items(slot_of(coupling, "parameters", None)):
             if name in moved or (name in own and value_text(own[name]) == value_text(p)):
                 continue
             setting = setting_text(p, name)
-            stated[name] = f"coupling {setting}" if name in own else setting
-    return ", ".join(stated.values())
+            told = f"coupling {setting}" if name in own else setting
+            stated.setdefault(name, {}).setdefault(told, str(slot_of(coupling, "label") or slot_of(coupling, "name")))
+    return ", ".join(
+        f"{told} in the coupling `{coupling}`" if len(settings) > 1 else told
+        for settings in stated.values()
+        for told, coupling in settings.items()
+    )
 
 
 def _delay_clause(network, unit) -> str:
