@@ -194,15 +194,15 @@ class BidsFiles:
         ```python
         from tvbo import Network
 
-        # dk_average's weights are its streamline counts, so it names them
+        # The weights are the folder's streamline counts, so it names them
         network = Network.from_bids(
-            "tvbo/explore/database/networks/bids/dk_average",
+            "derivatives/connectome",
             structural_measures=["streamlineCount", "tractLength"],
             observational_measures=["BoldCorrelation"],
         )
 
         # Access structural connectivity
-        print(network.matrix("weight").shape)  # (84, 84)
+        print(network.matrix("weight").shape)  # (n_regions, n_regions)
         ```
         """
         bids_dir = Path(bids_dir)
@@ -273,7 +273,7 @@ class BidsFiles:
         -------
         >>> network = Network()
         >>> network.load_from_bids(
-        ...     "tvbo/explore/database/networks/bids/dk_average",
+        ...     "derivatives/connectome",
         ...     structural_measures=["streamlineCount", "tractLength"],
         ...     observational_measures=["BoldCorrelation"],
         ... )

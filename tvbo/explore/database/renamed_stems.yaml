@@ -49,17 +49,17 @@ renamed:
     tpl-FSLMNI152_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-7Networks_scale-900_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-7Networks_scale-900_desc-SC_relmat
     tpl-FSLMNI152_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SC_relmat
     tpl-FSLMNI152_cohort-PPMI85_rec-PPMI85_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-PPMI85_rec-PPMI85_atlas-Schaefer2018_seg-17Networks_scale-1000_desc-SC_relmat
-    tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_desc-SCFC_relmat: tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat
-    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat
-    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_hemi-L_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat
-    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_hemi-R_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_hemi-L_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_atlas-Lobar8_hemi-R_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat
     tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Lobar_desc-surf_relmat: tpl-fsLR_cohort-HCPYA_rec-dTOR_atlas-Lobar_den-32k_desc-surf_relmat
     tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-Yeo17_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Yeo17_desc-SC_relmat
     tpl-MNI152NLin2009cAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-Yeo17_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-Yeo17_desc-SC_relmat
     tpl-MNI152NLin2009cAsym_cohort-PPMI85_rec-PPMI85_atlas-Yeo17_desc-SC_relmat: tpl-MNI152NLin6Asym_cohort-PPMI85_rec-PPMI85_atlas-Yeo17_desc-SC_relmat
-    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat
-    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat
     tpl-MNI152NLin2009c_atlas-DesikanKilliany_desc-MEGAlpha_dscalar: tpl-fsaverage_atlas-DesikanKilliany_desc-MEGAlpha_dscalar
+    tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_den-164k_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_den-164k_desc-surf_relmat
+    tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-L_atlas-Lobar8_den-164k_desc-surf_relmat
+    tpl-fsaverage_cohort-HCPYA_rec-avgMatrix_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat: tpl-fsaverage_cohort-HCPYA_rec-SIFT2_hemi-R_atlas-Lobar8_den-164k_desc-surf_relmat
   coordinate_spaces:
     FSLMNI152: MNI152NLin6Asym
     MNI152NLin2009b: MNI152NLin2009bSym
@@ -73,6 +73,18 @@ archived:
     tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_seg-ordered_desc-SC_relmat: tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-dTOR_atlas-HCPMMP1_desc-SC_relmat
     tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_seg-ordered_desc-SC_relmat: tpl-MNI152NLin2009bAsym_cohort-MghUscHcp32_rec-MghUscHcp32_atlas-HCPMMP1_desc-SC_relmat
     tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_seg-ordered_desc-SC_relmat: tpl-MNI152NLin2009bAsym_cohort-PPMI85_rec-PPMI85_atlas-HCPMMP1_desc-SC_relmat
+    tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_desc-SCFC_relmat: tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat
+    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat
+    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat: tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-Lobar8_desc-SCFC_relmat
+    tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat: tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-HCPMMP1_desc-SCFC_relmat
 differs:
   networks:
     tpl-FSLMNI152_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_scale-1000_desc-SC_relmat: another build, counted on the 1 mm parcellation where the archived network was counted on the 2 mm one, so its weights and lengths differ (Pearson r 0.991 and 0.857 over the node pairs)
+    tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_desc-SCFC_relmat: the average of 1,063 people on 379 regions, with streamline weights that are not normalised and with tract lengths
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat: the average of 1,063 people on 87 regions, with streamline weights that are not normalised, where the archived network held an average of the S900 release on 84 regions and a histogram of FCD values, both as TVB-Optim ships them (`tvboptim.data`, `dk_average`)
+    tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat: the lobes of another average connectome, with streamline weights that are not normalised
+    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat: the average of 1,063 people on 87 regions, with streamline weights that are not normalised, where the archived network held an average of the S900 release on 84 regions and a histogram of FCD values, both as TVB-Optim ships them (`tvboptim.data`, `dk_average`)
+    tpl-MNI152NLin2009cAsym_rec-avgMatrix_atlas-Lobar8_desc-SCFC_relmat: the lobes of another average connectome, with streamline weights that are not normalised
+    tpl-fsLR_cohort-HCPYA_rec-avgMatrix_atlas-HCPMMP1_den-32k_desc-SCFC_relmat: the average of 1,063 people on 379 regions, with streamline weights that are not normalised and with tract lengths

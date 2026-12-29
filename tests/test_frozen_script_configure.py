@@ -10,14 +10,13 @@ The script is rendered from the kit's frozen spec, as spec mode renders it on th
 from __future__ import annotations
 
 import copy
-import shutil
 
 import numpy as np
 import pytest
 import yaml
 from typer.testing import CliRunner
 
-from tvbo import SimulationExperiment, database_path
+from tvbo import SimulationExperiment
 from tvbo.cli import app
 from tvbo.run.study.errors import StudyRunError
 from tvbo.run.workflow.kit.frozen import freeze_backend_script, freeze_experiment_spec
@@ -178,7 +177,7 @@ def _rotor(w, **slots) -> str:
 BIDS = _rotor(
     {"value": 0.0628},
     network={
-        "bids_dir": "bids/dk_average",
+        "bids_dir": "bids/connectome",
         "structural_measures": ["streamlineCount", "tractLength"],
         "observational_measures": ["BoldCorrelation"],
     },
@@ -190,7 +189,11 @@ BIDS = _rotor(
 def test_a_kit_freezes_the_script_its_frozen_spec_renders(tmp_path):
     """The kit freezes the BIDS network as `network.h5` beside the frozen spec, and the frozen script is the one that spec renders, so it names neither the BIDS folder nor any other path of the authoring machine."""
     study = tmp_path / "study"
-    shutil.copytree(database_path / "networks" / "bids" / "dk_average", study / "bids" / "dk_average")
+    folder = study / "bids" / "connectome"
+    folder.mkdir(parents=True)
+    weights = np.array([[0.0, 1.0], [1.0, 0.0]])
+    for measure, matrix in (("streamlineCount", weights), ("tractLength", 20 * weights), ("BoldCorrelation", 0.5 * weights)):
+        np.savetxt(folder / f"atlas-Probe_meas-{measure}_relmat.dense.tsv", matrix, delimiter="\t")
     (study / "exp.yaml").write_text(BIDS, encoding="utf-8")
     kit = tmp_path / "kit"
     _emit(study / "exp.yaml", kit)

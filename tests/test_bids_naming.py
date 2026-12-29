@@ -1,6 +1,6 @@
 """The curated atlases and networks are named by BIDS (register I11i): each stem parses, spells its entities in one order, names its template by its TemplateFlow identifier, and agrees with the files it ships and with the record's own ``bids:`` block; a surface spells its parent network's ``cohort-`` and ``rec-``. Each coordinate space a record states is the template its name spells and a curated coordinate-space record, named by its TemplateFlow identifier.
 
-Only the files at the top of ``atlases/`` and ``networks/`` are records; ``networks/bids/dk_average/`` is a BEP017 dataset of its own, read as a directory, and is not named here. A stem with no ``-`` in it (``SmileyNetwork``) names no BIDS entity and is not held to these rules.
+Only the files at the top of ``atlases/`` and ``networks/`` are records. A stem with no ``-`` in it (``SmileyNetwork``) names no BIDS entity and is not held to these rules.
 """
 
 from __future__ import annotations

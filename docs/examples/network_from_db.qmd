@@ -8,7 +8,7 @@ description: "Load and visualize normative brain networks from the TVBO database
 ```{python}
 from tvbo import Network
 
-Network.from_db(rec="avgMatrix", atlas="DesikanKilliany").plot_overview(
+Network.from_db(rec="SIFT2", atlas="DesikanKilliany").plot_overview(
     plot_brain=True, log_weights=True
 )
 ```

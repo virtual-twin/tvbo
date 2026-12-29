@@ -1,0 +1,2110 @@
+label: Schaefer200 (HCP Young Adult, SC and FC of 1063 people)
+description: 'Average connectome of 1063 people of the HCP Young Adult release on
+  219 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`)
+  from diffusion MRI, and resting-state functional connectivity (`fc`), every layer
+  over the same people. The averages are hcpython''s, stored here at single precision;
+  the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin6Asym_cohort-HCPYA_rec-dTOR_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SC_relmat`,
+  `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`.
+  The subcortical regions are placed at their centres in the HCP segmentation of TemplateFlow.
+  Functional average: Group-average resting-state functional connectivity over N=1063
+  subjects (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged
+  FC and mapped back to Pearson r. atlas=Schaefer200.'
+parameters:
+  conduction_speed:
+    name: conduction_speed
+    label: v
+    value: 3.0
+    unit: mm_per_ms
+  functional_network_labels:
+    name: functional_network_labels
+    description: The names of the functional networks the parcels belong to, one entry
+      for each network in each hemisphere, as the parcel labels spell them (LH_VisCent
+      in 17Networks_LH_VisCent_ExStr_1). Regions outside the cortex have the entry
+      Subcortical.
+    measure: nodes/functional_network_labels
+provenance:
+  derived_from: https://www.humanconnectome.org/study/hcp-young-adult
+  references:
+  - https://doi.org/10.1016/j.neuroimage.2013.05.041
+  - https://doi.org/10.1016/j.neuroimage.2015.06.092
+  - https://git.bihealth.org/martinl/hcpython
+  how_to_acknowledge:
+  - 'Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium
+    (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded
+    by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience
+    Research; and by the McDonnell Center for Systems Neuroscience at Washington University.'
+  generated_by: tvbo scripts/import_hcpya_averages.py
+time_unit: ms
+nodes:
+- id: 0
+  label: 17Networks_LH_VisCent_ExStr_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -26.0
+    y: -77.0
+    z: -14.0
+- id: 1
+  label: 17Networks_LH_VisCent_ExStr_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -27.0
+    y: -95.0
+    z: -12.0
+- id: 2
+  label: 17Networks_LH_VisCent_Striate_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -5.0
+    y: -93.0
+    z: -4.0
+- id: 3
+  label: 17Networks_LH_VisCent_ExStr_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -23.0
+    y: -97.0
+    z: 6.0
+- id: 4
+  label: 17Networks_LH_VisCent_ExStr_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -40.0
+    y: -85.0
+    z: 11.0
+- id: 5
+  label: 17Networks_LH_VisCent_ExStr_5
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -23.0
+    y: -87.0
+    z: 23.0
+- id: 6
+  label: 17Networks_LH_VisPeri_ExStrInf_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -24.0
+    y: -53.0
+    z: -9.0
+- id: 7
+  label: 17Networks_LH_VisPeri_ExStrInf_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -10.0
+    y: -67.0
+    z: -4.0
+- id: 8
+  label: 17Networks_LH_VisPeri_ExStrInf_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -14.0
+    y: -44.0
+    z: -3.0
+- id: 9
+  label: 17Networks_LH_VisPeri_StriCal_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -11.0
+    y: -70.0
+    z: 7.0
+- id: 10
+  label: 17Networks_LH_VisPeri_ExStrSup_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -12.0
+    y: -73.0
+    z: 22.0
+- id: 11
+  label: 17Networks_LH_VisPeri_ExStrSup_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -7.0
+    y: -87.0
+    z: 28.0
+- id: 12
+  label: 17Networks_LH_SomMotA_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -7.0
+    y: -12.0
+    z: 46.0
+- id: 13
+  label: 17Networks_LH_SomMotA_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -49.0
+    y: -28.0
+    z: 57.0
+- id: 14
+  label: 17Networks_LH_SomMotA_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -40.0
+    y: -25.0
+    z: 57.0
+- id: 15
+  label: 17Networks_LH_SomMotA_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -32.0
+    y: -22.0
+    z: 64.0
+- id: 16
+  label: 17Networks_LH_SomMotA_5
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -26.0
+    y: -38.0
+    z: 68.0
+- id: 17
+  label: 17Networks_LH_SomMotA_6
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -20.0
+    y: -11.0
+    z: 68.0
+- id: 18
+  label: 17Networks_LH_SomMotA_7
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -5.0
+    y: -29.0
+    z: 67.0
+- id: 19
+  label: 17Networks_LH_SomMotA_8
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -19.0
+    y: -31.0
+    z: 68.0
+- id: 20
+  label: 17Networks_LH_SomMotB_Aud_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -51.0
+    y: -4.0
+    z: -2.0
+- id: 21
+  label: 17Networks_LH_SomMotB_Aud_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -53.0
+    y: -24.0
+    z: 9.0
+- id: 22
+  label: 17Networks_LH_SomMotB_S2_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -37.0
+    y: -21.0
+    z: 16.0
+- id: 23
+  label: 17Networks_LH_SomMotB_S2_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -55.0
+    y: -4.0
+    z: 10.0
+- id: 24
+  label: 17Networks_LH_SomMotB_Aud_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -56.0
+    y: -40.0
+    z: 20.0
+- id: 25
+  label: 17Networks_LH_SomMotB_S2_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -53.0
+    y: -22.0
+    z: 18.0
+- id: 26
+  label: 17Networks_LH_SomMotB_Cent_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -56.0
+    y: -8.0
+    z: 31.0
+- id: 27
+  label: 17Networks_LH_SomMotB_Cent_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -47.0
+    y: -9.0
+    z: 46.0
+- id: 28
+  label: 17Networks_LH_DorsAttnA_TempOcc_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -43.0
+    y: -48.0
+    z: -19.0
+- id: 29
+  label: 17Networks_LH_DorsAttnA_TempOcc_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -45.0
+    y: -69.0
+    z: -8.0
+- id: 30
+  label: 17Networks_LH_DorsAttnA_ParOcc_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -47.0
+    y: -70.0
+    z: 10.0
+- id: 31
+  label: 17Networks_LH_DorsAttnA_SPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -26.0
+    y: -70.0
+    z: 38.0
+- id: 32
+  label: 17Networks_LH_DorsAttnA_SPL_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -17.0
+    y: -73.0
+    z: 54.0
+- id: 33
+  label: 17Networks_LH_DorsAttnA_SPL_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -29.0
+    y: -60.0
+    z: 59.0
+- id: 34
+  label: 17Networks_LH_DorsAttnB_PostC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -54.0
+    y: -27.0
+    z: 42.0
+- id: 35
+  label: 17Networks_LH_DorsAttnB_PostC_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -41.0
+    y: -35.0
+    z: 47.0
+- id: 36
+  label: 17Networks_LH_DorsAttnB_PostC_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -31.0
+    y: -46.0
+    z: 63.0
+- id: 37
+  label: 17Networks_LH_DorsAttnB_PostC_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -17.0
+    y: -53.0
+    z: 68.0
+- id: 38
+  label: 17Networks_LH_DorsAttnB_FEF_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -31.0
+    y: -4.0
+    z: 53.0
+- id: 39
+  label: 17Networks_LH_SalVentAttnA_ParOper_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -61.0
+    y: -26.0
+    z: 28.0
+- id: 40
+  label: 17Networks_LH_SalVentAttnA_Ins_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -39.0
+    y: -4.0
+    z: -4.0
+- id: 41
+  label: 17Networks_LH_SalVentAttnA_FrOper_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -39.0
+    y: 1.0
+    z: 11.0
+- id: 42
+  label: 17Networks_LH_SalVentAttnA_FrOper_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -51.0
+    y: 9.0
+    z: 11.0
+- id: 43
+  label: 17Networks_LH_SalVentAttnA_ParMed_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -11.0
+    y: -35.0
+    z: 46.0
+- id: 44
+  label: 17Networks_LH_SalVentAttnA_FrMed_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: 9.0
+    z: 41.0
+- id: 45
+  label: 17Networks_LH_SalVentAttnA_FrMed_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: -3.0
+    z: 65.0
+- id: 46
+  label: 17Networks_LH_SalVentAttnB_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -60.0
+    y: -39.0
+    z: 36.0
+- id: 47
+  label: 17Networks_LH_SalVentAttnB_PFCl_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -28.0
+    y: 43.0
+    z: 31.0
+- id: 48
+  label: 17Networks_LH_SalVentAttnB_Ins_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -33.0
+    y: 20.0
+    z: 5.0
+- id: 49
+  label: 17Networks_LH_SalVentAttnB_PFCmp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: 30.0
+    z: 25.0
+- id: 50
+  label: 17Networks_LH_LimbicB_OFC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -24.0
+    y: 22.0
+    z: -20.0
+- id: 51
+  label: 17Networks_LH_LimbicB_OFC_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -10.0
+    y: 35.0
+    z: -21.0
+- id: 52
+  label: 17Networks_LH_LimbicA_TempPole_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -29.0
+    y: -6.0
+    z: -39.0
+- id: 53
+  label: 17Networks_LH_LimbicA_TempPole_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -45.0
+    y: -20.0
+    z: -30.0
+- id: 54
+  label: 17Networks_LH_LimbicA_TempPole_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -28.0
+    y: 10.0
+    z: -34.0
+- id: 55
+  label: 17Networks_LH_LimbicA_TempPole_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -43.0
+    y: 8.0
+    z: -19.0
+- id: 56
+  label: 17Networks_LH_ContA_Temp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -57.0
+    y: -60.0
+    z: -1.0
+- id: 57
+  label: 17Networks_LH_ContA_IPS_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -35.0
+    y: -62.0
+    z: 48.0
+- id: 58
+  label: 17Networks_LH_ContA_IPS_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -45.0
+    y: -42.0
+    z: 46.0
+- id: 59
+  label: 17Networks_LH_ContA_IPS_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -33.0
+    y: -49.0
+    z: 47.0
+- id: 60
+  label: 17Networks_LH_ContA_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -22.0
+    y: 6.0
+    z: 62.0
+- id: 61
+  label: 17Networks_LH_ContA_PFClv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -42.0
+    y: 40.0
+    z: 16.0
+- id: 62
+  label: 17Networks_LH_ContA_PFCl_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -44.0
+    y: 20.0
+    z: 27.0
+- id: 63
+  label: 17Networks_LH_ContA_PFCl_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -48.0
+    y: 6.0
+    z: 29.0
+- id: 64
+  label: 17Networks_LH_ContA_PFCl_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -43.0
+    y: 6.0
+    z: 43.0
+- id: 65
+  label: 17Networks_LH_ContA_Cingm_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -3.0
+    y: 4.0
+    z: 30.0
+- id: 66
+  label: 17Networks_LH_ContB_Temp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -61.0
+    y: -43.0
+    z: -13.0
+- id: 67
+  label: 17Networks_LH_ContB_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -53.0
+    y: -51.0
+    z: 46.0
+- id: 68
+  label: 17Networks_LH_ContB_PFCl_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -40.0
+    y: 19.0
+    z: 49.0
+- id: 69
+  label: 17Networks_LH_ContB_PFClv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -42.0
+    y: 49.0
+    z: -6.0
+- id: 70
+  label: 17Networks_LH_ContB_PFClv_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -28.0
+    y: 58.0
+    z: 8.0
+- id: 71
+  label: 17Networks_LH_ContC_pCun_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -9.0
+    y: -73.0
+    z: 38.0
+- id: 72
+  label: 17Networks_LH_ContC_pCun_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: -60.0
+    z: 57.0
+- id: 73
+  label: 17Networks_LH_ContC_Cingp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -5.0
+    y: -29.0
+    z: 28.0
+- id: 74
+  label: 17Networks_LH_DefaultA_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -46.0
+    y: -66.0
+    z: 38.0
+- id: 75
+  label: 17Networks_LH_DefaultA_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -24.0
+    y: 25.0
+    z: 49.0
+- id: 76
+  label: 17Networks_LH_DefaultA_pCunPCC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -5.0
+    y: -55.0
+    z: 27.0
+- id: 77
+  label: 17Networks_LH_DefaultA_pCunPCC_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -4.0
+    y: -31.0
+    z: 36.0
+- id: 78
+  label: 17Networks_LH_DefaultA_pCunPCC_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: -54.0
+    z: 42.0
+- id: 79
+  label: 17Networks_LH_DefaultA_PFCm_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: 36.0
+    z: -10.0
+- id: 80
+  label: 17Networks_LH_DefaultA_PFCm_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -12.0
+    y: 63.0
+    z: -6.0
+- id: 81
+  label: 17Networks_LH_DefaultA_PFCm_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -6.0
+    y: 44.0
+    z: 7.0
+- id: 82
+  label: 17Networks_LH_DefaultB_Temp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -47.0
+    y: 8.0
+    z: -33.0
+- id: 83
+  label: 17Networks_LH_DefaultB_Temp_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -60.0
+    y: -19.0
+    z: -22.0
+- id: 84
+  label: 17Networks_LH_DefaultB_Temp_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -56.0
+    y: -6.0
+    z: -12.0
+- id: 85
+  label: 17Networks_LH_DefaultB_Temp_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -58.0
+    y: -30.0
+    z: -4.0
+- id: 86
+  label: 17Networks_LH_DefaultB_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -57.0
+    y: -54.0
+    z: 28.0
+- id: 87
+  label: 17Networks_LH_DefaultB_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -8.0
+    y: 59.0
+    z: 21.0
+- id: 88
+  label: 17Networks_LH_DefaultB_PFCd_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -11.0
+    y: 47.0
+    z: 45.0
+- id: 89
+  label: 17Networks_LH_DefaultB_PFCd_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -3.0
+    y: 33.0
+    z: 43.0
+- id: 90
+  label: 17Networks_LH_DefaultB_PFCd_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -9.0
+    y: 17.0
+    z: 63.0
+- id: 91
+  label: 17Networks_LH_DefaultB_PFCv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -35.0
+    y: 20.0
+    z: -13.0
+- id: 92
+  label: 17Networks_LH_DefaultB_PFCv_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -32.0
+    y: 42.0
+    z: -13.0
+- id: 93
+  label: 17Networks_LH_DefaultB_PFCv_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -46.0
+    y: 31.0
+    z: -7.0
+- id: 94
+  label: 17Networks_LH_DefaultB_PFCv_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -52.0
+    y: 22.0
+    z: 8.0
+- id: 95
+  label: 17Networks_LH_DefaultC_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -39.0
+    y: -80.0
+    z: 31.0
+- id: 96
+  label: 17Networks_LH_DefaultC_Rsp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -11.0
+    y: -56.0
+    z: 13.0
+- id: 97
+  label: 17Networks_LH_DefaultC_PHC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -26.0
+    y: -32.0
+    z: -18.0
+- id: 98
+  label: 17Networks_LH_TempPar_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -58.0
+    y: -43.0
+    z: 7.0
+- id: 99
+  label: 17Networks_LH_TempPar_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -48.0
+    y: -57.0
+    z: 18.0
+- id: 100
+  label: 17Networks_RH_VisCent_ExStr_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 29.0
+    y: -69.0
+    z: -12.0
+- id: 101
+  label: 17Networks_RH_VisCent_ExStr_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 48.0
+    y: -71.0
+    z: -6.0
+- id: 102
+  label: 17Networks_RH_VisCent_Striate_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 11.0
+    y: -92.0
+    z: -5.0
+- id: 103
+  label: 17Networks_RH_VisCent_ExStr_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 31.0
+    y: -94.0
+    z: -4.0
+- id: 104
+  label: 17Networks_RH_VisCent_ExStr_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 42.0
+    y: -80.0
+    z: 10.0
+- id: 105
+  label: 17Networks_RH_VisCent_ExStr_5
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 20.0
+    y: -90.0
+    z: 22.0
+- id: 106
+  label: 17Networks_RH_VisPeri_ExStrInf_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 12.0
+    y: -65.0
+    z: -5.0
+- id: 107
+  label: 17Networks_RH_VisPeri_ExStrInf_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 16.0
+    y: -46.0
+    z: -1.0
+- id: 108
+  label: 17Networks_RH_VisPeri_StriCal_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 9.0
+    y: -75.0
+    z: 9.0
+- id: 109
+  label: 17Networks_RH_VisPeri_ExStrSup_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 22.0
+    y: -60.0
+    z: 7.0
+- id: 110
+  label: 17Networks_RH_VisPeri_ExStrSup_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 11.0
+    y: -74.0
+    z: 26.0
+- id: 111
+  label: 17Networks_RH_VisPeri_ExStrSup_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 16.0
+    y: -85.0
+    z: 39.0
+- id: 112
+  label: 17Networks_RH_SomMotA_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 51.0
+    y: -22.0
+    z: 52.0
+- id: 113
+  label: 17Networks_RH_SomMotA_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 47.0
+    y: -11.0
+    z: 48.0
+- id: 114
+  label: 17Networks_RH_SomMotA_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 7.0
+    y: -11.0
+    z: 51.0
+- id: 115
+  label: 17Networks_RH_SomMotA_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 40.0
+    y: -24.0
+    z: 57.0
+- id: 116
+  label: 17Networks_RH_SomMotA_5
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 32.0
+    y: -40.0
+    z: 64.0
+- id: 117
+  label: 17Networks_RH_SomMotA_6
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 33.0
+    y: -21.0
+    z: 65.0
+- id: 118
+  label: 17Networks_RH_SomMotA_7
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 29.0
+    y: -34.0
+    z: 65.0
+- id: 119
+  label: 17Networks_RH_SomMotA_8
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 22.0
+    y: -9.0
+    z: 67.0
+- id: 120
+  label: 17Networks_RH_SomMotA_9
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 10.0
+    y: -39.0
+    z: 69.0
+- id: 121
+  label: 17Networks_RH_SomMotA_10
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 6.0
+    y: -23.0
+    z: 69.0
+- id: 122
+  label: 17Networks_RH_SomMotA_11
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 20.0
+    y: -29.0
+    z: 70.0
+- id: 123
+  label: 17Networks_RH_SomMotB_Aud_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 51.0
+    y: -15.0
+    z: 5.0
+- id: 124
+  label: 17Networks_RH_SomMotB_Aud_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 64.0
+    y: -23.0
+    z: 8.0
+- id: 125
+  label: 17Networks_RH_SomMotB_S2_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 38.0
+    y: -13.0
+    z: 15.0
+- id: 126
+  label: 17Networks_RH_SomMotB_S2_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 44.0
+    y: -27.0
+    z: 18.0
+- id: 127
+  label: 17Networks_RH_SomMotB_S2_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 59.0
+    y: 0.0
+    z: 10.0
+- id: 128
+  label: 17Networks_RH_SomMotB_S2_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 56.0
+    y: -11.0
+    z: 14.0
+- id: 129
+  label: 17Networks_RH_SomMotB_Cent_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 58.0
+    y: -5.0
+    z: 31.0
+- id: 130
+  label: 17Networks_RH_DorsAttnA_TempOcc_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 50.0
+    y: -53.0
+    z: -15.0
+- id: 131
+  label: 17Networks_RH_DorsAttnA_ParOcc_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 52.0
+    y: -60.0
+    z: 9.0
+- id: 132
+  label: 17Networks_RH_DorsAttnA_SPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 33.0
+    y: -75.0
+    z: 32.0
+- id: 133
+  label: 17Networks_RH_DorsAttnA_SPL_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 15.0
+    y: -73.0
+    z: 53.0
+- id: 134
+  label: 17Networks_RH_DorsAttnA_SPL_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 34.0
+    y: -48.0
+    z: 51.0
+- id: 135
+  label: 17Networks_RH_DorsAttnA_SPL_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 26.0
+    y: -61.0
+    z: 58.0
+- id: 136
+  label: 17Networks_RH_DorsAttnB_PostC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 59.0
+    y: -16.0
+    z: 34.0
+- id: 137
+  label: 17Networks_RH_DorsAttnB_PostC_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 41.0
+    y: -31.0
+    z: 46.0
+- id: 138
+  label: 17Networks_RH_DorsAttnB_PostC_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 8.0
+    y: -56.0
+    z: 61.0
+- id: 139
+  label: 17Networks_RH_DorsAttnB_PostC_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 21.0
+    y: -48.0
+    z: 70.0
+- id: 140
+  label: 17Networks_RH_DorsAttnB_FEF_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 34.0
+    y: -4.0
+    z: 52.0
+- id: 141
+  label: 17Networks_RH_SalVentAttnA_ParOper_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 60.0
+    y: -26.0
+    z: 27.0
+- id: 142
+  label: 17Networks_RH_SalVentAttnA_PrC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 51.0
+    y: 4.0
+    z: 40.0
+- id: 143
+  label: 17Networks_RH_SalVentAttnA_Ins_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 41.0
+    y: 6.0
+    z: -15.0
+- id: 144
+  label: 17Networks_RH_SalVentAttnA_Ins_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 46.0
+    y: -4.0
+    z: -4.0
+- id: 145
+  label: 17Networks_RH_SalVentAttnA_FrOper_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 43.0
+    y: 7.0
+    z: 4.0
+- id: 146
+  label: 17Networks_RH_SalVentAttnA_FrMed_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 7.0
+    y: 9.0
+    z: 41.0
+- id: 147
+  label: 17Networks_RH_SalVentAttnA_ParMed_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 10.0
+    y: -15.0
+    z: 41.0
+- id: 148
+  label: 17Networks_RH_SalVentAttnA_ParMed_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 11.0
+    y: -36.0
+    z: 47.0
+- id: 149
+  label: 17Networks_RH_SalVentAttnA_FrMed_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 8.0
+    y: 3.0
+    z: 66.0
+- id: 150
+  label: 17Networks_RH_SalVentAttnB_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 62.0
+    y: -37.0
+    z: 37.0
+- id: 151
+  label: 17Networks_RH_SalVentAttnB_PFClv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 43.0
+    y: 45.0
+    z: 10.0
+- id: 152
+  label: 17Networks_RH_SalVentAttnB_PFCl_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 30.0
+    y: 48.0
+    z: 27.0
+- id: 153
+  label: 17Networks_RH_SalVentAttnB_Ins_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 34.0
+    y: 21.0
+    z: -8.0
+- id: 154
+  label: 17Networks_RH_SalVentAttnB_Ins_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 36.0
+    y: 24.0
+    z: 5.0
+- id: 155
+  label: 17Networks_RH_SalVentAttnB_PFCmp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 7.0
+    y: 31.0
+    z: 28.0
+- id: 156
+  label: 17Networks_RH_LimbicB_OFC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 12.0
+    y: 39.0
+    z: -22.0
+- id: 157
+  label: 17Networks_RH_LimbicB_OFC_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 28.0
+    y: 22.0
+    z: -19.0
+- id: 158
+  label: 17Networks_RH_LimbicB_OFC_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 5.0
+    y: 37.0
+    z: -14.0
+- id: 159
+  label: 17Networks_RH_LimbicB_OFC_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 15.0
+    y: 64.0
+    z: -8.0
+- id: 160
+  label: 17Networks_RH_LimbicA_TempPole_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 30.0
+    y: 9.0
+    z: -38.0
+- id: 161
+  label: 17Networks_RH_LimbicA_TempPole_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 47.0
+    y: -12.0
+    z: -35.0
+- id: 162
+  label: 17Networks_RH_LimbicA_TempPole_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 25.0
+    y: -11.0
+    z: -32.0
+- id: 163
+  label: 17Networks_RH_LimbicA_TempPole_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 39.0
+    y: -35.0
+    z: -23.0
+- id: 164
+  label: 17Networks_RH_ContA_IPS_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 37.0
+    y: -63.0
+    z: 47.0
+- id: 165
+  label: 17Networks_RH_ContA_IPS_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 46.0
+    y: -38.0
+    z: 49.0
+- id: 166
+  label: 17Networks_RH_ContA_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 26.0
+    y: 7.0
+    z: 58.0
+- id: 167
+  label: 17Networks_RH_ContA_PFCl_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 52.0
+    y: 11.0
+    z: 21.0
+- id: 168
+  label: 17Networks_RH_ContA_PFCl_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 46.0
+    y: 24.0
+    z: 26.0
+- id: 169
+  label: 17Networks_RH_ContA_Cingm_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 5.0
+    y: 3.0
+    z: 30.0
+- id: 170
+  label: 17Networks_RH_ContB_Temp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 61.0
+    y: -13.0
+    z: -21.0
+- id: 171
+  label: 17Networks_RH_ContB_Temp_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 63.0
+    y: -41.0
+    z: -12.0
+- id: 172
+  label: 17Networks_RH_ContB_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 51.0
+    y: -59.0
+    z: 44.0
+- id: 173
+  label: 17Networks_RH_ContB_IPL_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 53.0
+    y: -42.0
+    z: 48.0
+- id: 174
+  label: 17Networks_RH_ContB_PFCld_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 41.0
+    y: 33.0
+    z: 37.0
+- id: 175
+  label: 17Networks_RH_ContB_PFCld_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 42.0
+    y: 14.0
+    z: 49.0
+- id: 176
+  label: 17Networks_RH_ContB_PFClv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 36.0
+    y: 46.0
+    z: -13.0
+- id: 177
+  label: 17Networks_RH_ContB_PFClv_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 29.0
+    y: 58.0
+    z: 5.0
+- id: 178
+  label: 17Networks_RH_ContB_PFCmp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 7.0
+    y: 25.0
+    z: 55.0
+- id: 179
+  label: 17Networks_RH_ContB_PFCld_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 23.0
+    y: 24.0
+    z: 53.0
+- id: 180
+  label: 17Networks_RH_ContC_pCun_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 14.0
+    y: -70.0
+    z: 37.0
+- id: 181
+  label: 17Networks_RH_ContC_pCun_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 6.0
+    y: -58.0
+    z: 44.0
+- id: 182
+  label: 17Networks_RH_ContC_Cingp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 5.0
+    y: -24.0
+    z: 31.0
+- id: 183
+  label: 17Networks_RH_DefaultA_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 54.0
+    y: -50.0
+    z: 28.0
+- id: 184
+  label: 17Networks_RH_DefaultA_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 29.0
+    y: 30.0
+    z: 42.0
+- id: 185
+  label: 17Networks_RH_DefaultA_pCunPCC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 7.0
+    y: -49.0
+    z: 31.0
+- id: 186
+  label: 17Networks_RH_DefaultA_PFCm_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 8.0
+    y: 42.0
+    z: 4.0
+- id: 187
+  label: 17Networks_RH_DefaultA_PFCm_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 6.0
+    y: 29.0
+    z: 15.0
+- id: 188
+  label: 17Networks_RH_DefaultA_PFCm_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 8.0
+    y: 58.0
+    z: 18.0
+- id: 189
+  label: 17Networks_RH_DefaultB_Temp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 63.0
+    y: -27.0
+    z: -6.0
+- id: 190
+  label: 17Networks_RH_DefaultB_AntTemp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 47.0
+    y: 13.0
+    z: -30.0
+- id: 191
+  label: 17Networks_RH_DefaultB_PFCd_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 15.0
+    y: 46.0
+    z: 44.0
+- id: 192
+  label: 17Networks_RH_DefaultB_PFCv_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 51.0
+    y: 28.0
+    z: 0.0
+- id: 193
+  label: 17Networks_RH_DefaultC_IPL_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 47.0
+    y: -69.0
+    z: 27.0
+- id: 194
+  label: 17Networks_RH_DefaultC_Rsp_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 12.0
+    y: -55.0
+    z: 15.0
+- id: 195
+  label: 17Networks_RH_DefaultC_PHC_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 28.0
+    y: -36.0
+    z: -14.0
+- id: 196
+  label: 17Networks_RH_TempPar_1
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 55.0
+    y: -6.0
+    z: -10.0
+- id: 197
+  label: 17Networks_RH_TempPar_2
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 52.0
+    y: -31.0
+    z: 2.0
+- id: 198
+  label: 17Networks_RH_TempPar_3
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 57.0
+    y: -45.0
+    z: 9.0
+- id: 199
+  label: 17Networks_RH_TempPar_4
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 60.0
+    y: -39.0
+    z: 17.0
+- id: 200
+  label: left-cerebellum-cortex
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -23.137
+    y: -61.7598
+    z: -36.5521
+  hemisphere: left
+  homologue: right-cerebellum-cortex
+- id: 201
+  label: left-thalamus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -10.5994
+    y: -19.1289
+    z: 5.9969
+  hemisphere: left
+  homologue: right-thalamus
+- id: 202
+  label: left-caudate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -12.6401
+    y: 7.8187
+    z: 10.0824
+  hemisphere: left
+  homologue: right-caudate
+- id: 203
+  label: left-putamen
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -26.017
+    y: -0.0453
+    z: -0.9679
+  hemisphere: left
+  homologue: right-putamen
+- id: 204
+  label: left-pallidum
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -19.2862
+    y: -4.404
+    z: -2.0673
+  hemisphere: left
+  homologue: right-pallidum
+- id: 205
+  label: brain-stem
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 0.4159
+    y: -30.2471
+    z: -32.799
+- id: 206
+  label: left-hippocampus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -24.6806
+    y: -22.6309
+    z: -14.0864
+  hemisphere: left
+  homologue: right-hippocampus
+- id: 207
+  label: left-amygdala
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -23.0476
+    y: -4.5778
+    z: -20.0254
+  hemisphere: left
+  homologue: right-amygdala
+- id: 208
+  label: left-accumbens-area
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -7.2889
+    y: 9.4815
+    z: -8.4148
+  hemisphere: left
+  homologue: right-accumbens-area
+- id: 209
+  label: left-ventraldc
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: -10.0595
+    y: -15.051
+    z: -10.4476
+  hemisphere: left
+  homologue: right-ventraldc
+- id: 210
+  label: right-cerebellum-cortex
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 23.643
+    y: -61.5431
+    z: -36.5849
+  hemisphere: right
+  homologue: left-cerebellum-cortex
+- id: 211
+  label: right-thalamus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 11.5128
+    y: -18.0401
+    z: 6.3077
+  hemisphere: right
+  homologue: left-thalamus
+- id: 212
+  label: right-caudate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 13.4358
+    y: 8.8848
+    z: 10.3285
+  hemisphere: right
+  homologue: left-caudate
+- id: 213
+  label: right-putamen
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 26.297
+    y: 1.7703
+    z: -1.0317
+  hemisphere: right
+  homologue: left-putamen
+- id: 214
+  label: right-pallidum
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 20.0692
+    y: -3.5231
+    z: -1.7077
+  hemisphere: right
+  homologue: left-pallidum
+- id: 215
+  label: right-hippocampus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 26.3069
+    y: -21.4868
+    z: -13.9069
+  hemisphere: right
+  homologue: left-hippocampus
+- id: 216
+  label: right-amygdala
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 23.8795
+    y: -3.5663
+    z: -20.0
+  hemisphere: right
+  homologue: left-amygdala
+- id: 217
+  label: right-accumbens-area
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 8.0857
+    y: 10.5429
+    z: -8.0571
+  hemisphere: right
+  homologue: left-accumbens-area
+- id: 218
+  label: right-ventraldc
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin6Asym
+    x: 11.177
+    y: -14.4185
+    z: -10.1236
+  hemisphere: right
+  homologue: left-ventraldc
+edges:
+- label: weight
+  description: Sum of the SIFT2 weights of the streamlines between two regions, averaged
+    over the 1063 people, one without a streamline between them counting as zero and
+    one without one of the regions left out
+  unit: dimensionless
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: true
+  directed: false
+  allow_self_connections: true
+- label: length
+  description: Mean streamline length weighted by the SIFT2 weights, averaged over
+    the people with a streamline between the two regions
+  unit: mm
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: true
+  directed: false
+  allow_self_connections: true
+- label: fc
+  description: Pearson correlation of the resting-state BOLD signals of two regions,
+    the Fisher-z mean over the 1063 people, one without one of the regions left out;
+    the diagonal is zero
+  unit: dimensionless
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: false
+  directed: false
+  allow_self_connections: true
+graph_representation: auto
+node_template:
+  parameters:
+    functional_network:
+      name: functional_network
+      description: The functional network the parcel belongs to, as a code into functional_network_labels.
+      measure: nodes/parent_index
+      levels: functional_network_labels
+  record: true
+  size: 1
+number_of_nodes: 219
+parcellation:
+  atlas:
+    name: Schaefer2018
+    coordinateSpace: MNI152NLin6Asym
+data_file: tpl-MNI152NLin6Asym_cohort-HCPYA_rec-SIFT2_atlas-Schaefer2018_seg-17Networks_scale-200_desc-SCFC_relmat.h5
+descriptor: SCFC
+bids:
+  template: MNI152NLin6Asym
+  cohort: HCPYA
+  reconstruction: SIFT2
+  segmentation: 17Networks
+  scale: '200'
+  atlas: Schaefer2018
+  desc: SCFC
+  suffix: relmat
+structural_measures:
+- weight
+- length
+observational_measures:
+- fc
+distance_unit: mm

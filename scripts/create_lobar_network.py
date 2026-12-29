@@ -1,16 +1,7 @@
 #!/usr/bin/env python3
-r"""Create lobar brain-network datasets from dTOR tractogram and avgMatrix.
+r"""Create the lobar brain network and its surface from the dTOR tractogram.
 
-This script creates two brain-lobe–level networks:
-
-**Lobar SC (17 nodes, rec-dTOR)**
-    SC-only network with weights and tract lengths from the dTOR tractogram.
-
-**Lobar8 SCFC (16 nodes, rec-avgMatrix)**
-    SC+FC network where both structural (weight, length) and functional connectivity are aggregated from the DesikanKilliany 84-node avgMatrix (tvboptim dk_average).  BrainStem is excluded (no DK parcellation) giving 8 lobes × 2 hemispheres = 16 nodes.
-
-Pipeline:
-1. Building a lobar atlas NIfTI from the DesikanKilliany (DKT31) segmentation in MNI152NLin2009cAsym space (from TemplateFlow) 2. Running MRtrix ``tck2connectome`` to compute streamline counts (weights) and mean tract lengths between lobes → Lobar SC 3. Aggregating the DK 84-node avgMatrix SC+FC to lobar level → Lobar8 SCFC 4. Writing tvbo-compliant HDF5+YAML networks into ``tvbo/explore/database/networks/``
+The Lobar network has 17 nodes, with weights and tract lengths counted from the dTOR tractogram: a lobar atlas is built from the DKT31 segmentation of TemplateFlow in MNI152NLin2009cAsym, MRtrix ``tck2connectome`` counts streamlines and mean tract lengths between lobes, and the networks are written into ``tvbo/explore/database/networks/``. The Lobar8 network, with functional connectivity, is ``create_lobar8_network.py``'s, which takes the lobes from here.
 
 The resulting network has anatomical brain lobes as nodes:
 
@@ -55,7 +46,6 @@ if TYPE_CHECKING:
 
 import nibabel as nib
 import numpy as np
-import yaml
 
 # ── Region → Lobe mapping ─────────────────────────────────────────
 
@@ -158,178 +148,7 @@ LOBE_ORDER = [
 
 
 LOBE_ORDER_8 = [lbl for lbl in LOBE_ORDER if lbl != "BrainStem"]
-"""Lobar8 node ordering: 8 lobes per hemisphere, restricted to the lobes that carry both SC and FC data (BrainStem has neither)."""
-
-
-DK_ABBREV_TO_LOBE = {
-    # Frontal
-    "CMFG": "Frontal",
-    "LOFG": "Frontal",
-    "MOFG": "Frontal",
-    "PaCG": "Frontal",
-    "POP": "Frontal",
-    "POR": "Frontal",
-    "PTR": "Frontal",
-    "PrCG": "Frontal",
-    "RMFG": "Frontal",
-    "SFG": "Frontal",
-    "FP": "Frontal",
-    # Parietal
-    "IPG": "Parietal",
-    "PoCG": "Parietal",
-    "PCU": "Parietal",
-    "SPG": "Parietal",
-    "SMG": "Parietal",
-    # Temporal
-    "BSTS": "Temporal",
-    "EC": "Temporal",
-    "FG": "Temporal",
-    "ITG": "Temporal",
-    "MTG": "Temporal",
-    "PHIG": "Temporal",
-    "STG": "Temporal",
-    "TTG": "Temporal",
-    "TP": "Temporal",
-    # Occipital
-    "CU": "Occipital",
-    "LOG": "Occipital",
-    "LG": "Occipital",
-    "PCAL": "Occipital",
-    # Cingulate
-    "CACG": "Cingulate",
-    "ICG": "Cingulate",
-    "PCG": "Cingulate",
-    "RACG": "Cingulate",
-    # Insular
-    "IN": "Insular",
-    # Subcortical
-    "TH": "Subcortical",
-    "CA": "Subcortical",
-    "PU": "Subcortical",
-    "PA": "Subcortical",
-    "HI": "Subcortical",
-    "AM": "Subcortical",
-    "AC": "Subcortical",
-    # Cerebellum
-    "CER": "Cerebellum",
-}
-"""DK 84-node abbreviation (e.g. ``BSTS``, ``CMFG``) → lobe name, used to aggregate the DK FC matrix to the 17-node lobar FC.
-
-The cortical entries follow the same grouping that :data:`DK_REGION_TO_LOBE` spells out in full region names.
-"""
-
-LOBAR8_DESCRIPTION = "The Desikan-Killiany avgMatrix network `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat`, and so the HCP Young Adult S900 group average, aggregated to 8 lobes per hemisphere by `compute_lobar_avgmatrix` and `build_lobar8_network` in `scripts/create_lobar_network.py` (commit 25b293c40). Each of a hemisphere's 42 regions joins one lobe by the script's `DK_ABBREV_TO_LOBE`: 11 cortical regions Frontal, 5 Parietal, 9 Temporal, 4 Occipital, 4 Cingulate and the insula Insular; the thalamus, caudate, putamen, pallidum, hippocampus, amygdala and accumbens Subcortical; the cerebellar cortex Cerebellum. For each pair of lobes, over every pair of their regions, a region paired with itself included, `weight` is the mean weight, `length` the mean tract length weighted by the weights (the sum of weight times length over the sum of weights) and `fc` the mean correlation; the Desikan-Killiany diagonal is zero in all three."
-"""The Lobar8 network's description: its parent, how regions join lobes and how each matrix aggregates."""
-
-LOBAR8_PROVENANCE = {
-    "derived_from": "tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat",
-    "references": [
-        "https://www.humanconnectome.org/study/hcp-young-adult/document/900-subjects-data-release",
-        "https://doi.org/10.1016/j.neuroimage.2013.05.041",
-        "https://doi.org/10.1038/s41467-023-38626-y",
-        "https://github.com/virtual-twin/tvboptim",
-    ],
-    "how_to_acknowledge": [
-        "Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience Research; and by the McDonnell Center for Systems Neuroscience at Washington University."
-    ],
-    "generated_by": "tvbo scripts/create_lobar_network.py",
-}
-"""Where the Lobar8 network comes from: the Desikan-Killiany avgMatrix network it aggregates, with that network's references and acknowledgement."""
-
-
-def compute_lobar_avgmatrix(dk_network_dir: Path) -> dict[str, np.ndarray]:
-    """Aggregate the DK 84-node avgMatrix SC+FC to lobar level.
-
-    Loads the DesikanKilliany avgMatrix weight, length, and FC matrices and aggregates them to 17×17 lobar matrices.  BrainStem has no DK regions, so its row/column will be zero.
-
-    Aggregation:
-    - weight: mean of region-pair weights per lobe pair
-    - length: weight-averaged mean tract length per lobe pair
-    - fc: mean Pearson correlation per lobe pair
-
-    All three are means rather than sums so that lobe size does not dominate: a summed weight scales with n_regions², which destroys the SC-FC relationship.
-
-    Parameters
-    ----------
-    dk_network_dir : Path
-        Directory containing the DK avgMatrix network HDF5 and YAML files.
-
-    Returns:
-    -------
-    matrices : dict
-        Keys ``weight``, ``length``, ``fc`` — each a float32 (17, 17) array.
-    """
-    import h5py
-
-    dk_yaml = dk_network_dir / (
-        "tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.yaml"
-    )
-    dk_h5 = dk_yaml.with_suffix(".h5")
-
-    # Load DK labels
-    with open(dk_yaml) as f:
-        dk_data = yaml.safe_load(f)
-    dk_labels = [n["label"] for n in dk_data["nodes"]]
-
-    # Load all matrices
-    with h5py.File(dk_h5, "r") as f:
-        w_84 = np.array(f["edges/weight/data"])
-        l_84 = np.array(f["edges/length/data"])
-        fc_84 = np.array(f["edges/fc/data"])
-
-    n_dk = len(dk_labels)
-    n_lobes = len(LOBE_ORDER)
-
-    # Map each DK region → lobe index
-    dk_to_lobe = np.full(n_dk, -1, dtype=np.int32)
-    for i, label in enumerate(dk_labels):
-        hemi_prefix, abbrev = label.split(".", 1)
-        hemi = "LH" if hemi_prefix == "L" else "RH"
-        lobe = DK_ABBREV_TO_LOBE.get(abbrev)
-        if lobe is None:
-            continue
-        lobe_label = f"{hemi}_{lobe}"
-        if lobe_label in LOBE_ORDER:
-            dk_to_lobe[i] = LOBE_ORDER.index(lobe_label)
-
-    # Aggregate to lobar level
-    lobar_w = np.zeros((n_lobes, n_lobes), dtype=np.float64)
-    lobar_wl = np.zeros((n_lobes, n_lobes), dtype=np.float64)  # weight × length
-    lobar_fc = np.zeros((n_lobes, n_lobes), dtype=np.float64)
-    counts = np.zeros((n_lobes, n_lobes), dtype=np.int32)
-
-    for i in range(n_dk):
-        li = dk_to_lobe[i]
-        if li < 0:
-            continue
-        for j in range(n_dk):
-            lj = dk_to_lobe[j]
-            if lj < 0:
-                continue
-            lobar_w[li, lj] += w_84[i, j]
-            lobar_wl[li, lj] += w_84[i, j] * l_84[i, j]
-            lobar_fc[li, lj] += fc_84[i, j]
-            counts[li, lj] += 1
-
-    mask = counts > 0
-    lobar_fc[mask] /= counts[mask]
-    lobar_w[mask] /= counts[mask]
-
-    lobar_l = np.zeros((n_lobes, n_lobes), dtype=np.float64)
-    w_mask = lobar_w > 0
-    lobar_l[w_mask] = lobar_wl[w_mask] / (lobar_w[w_mask] * counts[w_mask])
-
-    n_mapped = np.count_nonzero(dk_to_lobe >= 0)
-    print(f"[avg ] Aggregated DK avgMatrix ({n_dk} regions, {n_mapped} mapped) → {n_lobes}×{n_lobes} lobar SC+FC")
-    print(f"[avg ] weight range: [{lobar_w.min():.4f}, {lobar_w.max():.4f}]")
-    print(f"[avg ] length range: [{lobar_l[lobar_l > 0].min():.1f}, {lobar_l.max():.1f}] mm")
-    print(f"[avg ] FC range: [{lobar_fc.min():.4f}, {lobar_fc.max():.4f}]")
-
-    return {
-        "weight": lobar_w.astype(np.float32),
-        "length": lobar_l.astype(np.float32),
-        "fc": lobar_fc.astype(np.float32),
-    }
+"""Lobar8 node ordering: 8 lobes per hemisphere, without the brainstem."""
 
 
 # ── Build lobar atlas NIfTI ─────────────────────────────────────────
@@ -545,89 +364,6 @@ def build_network(
     network.set_node_mapping(np.array(mapping, dtype=np.int32))
 
     return network
-
-
-def build_lobar8_network(
-    lobar_matrices: dict[str, np.ndarray],
-    centroids: dict[str, tuple[float, float, float]],
-) -> Network:
-    """Build a 16-node (8 per hemisphere) SC+FC network from avgMatrix.
-
-    Both SC (weight, length) and FC come from the same source — the DesikanKilliany 84-node avgMatrix, aggregated to lobar level.
-    BrainStem is excluded (no DK parcellation for it).
-
-    Parameters
-    ----------
-    lobar_matrices : dict
-        Keys ``weight``, ``length``, ``fc`` — each (17, 17) from
-        :func:`compute_lobar_avgmatrix`.  BrainStem row/col is dropped.
-    centroids : dict
-        Lobe label → (x, y, z) MNI coordinates for node positions.
-    """
-    from tvbo.specify.datamodel import Network
-
-    n_full = len(LOBE_ORDER)
-    bs_idx = LOBE_ORDER.index("BrainStem")
-    keep = [i for i in range(n_full) if i != bs_idx]
-
-    # Subset 17×17 → 16×16 (drop BrainStem)
-    W = lobar_matrices["weight"][np.ix_(keep, keep)]
-    L = lobar_matrices["length"][np.ix_(keep, keep)]
-    FC = lobar_matrices["fc"][np.ix_(keep, keep)]
-
-    net8 = Network.from_matrix(
-        weights=W,
-        lengths=L,
-        labels=LOBE_ORDER_8,
-    )
-    net8.set_matrix("fc", FC)
-
-    # Set node positions from centroids, and give each node its side and its homologue
-    for node in net8.nodes:
-        side, other = ("left", "RH_") if node.label.startswith("LH_") else ("right", "LH_")
-        node.hemisphere, node.homologue = side, other + node.label[3:]
-        c = centroids.get(node.label)
-        if c:
-            node.position = {"x": float(round(c[0], 4)), "y": float(round(c[1], 4)), "z": float(round(c[2], 4))}
-
-    # Metadata
-    net8.label = "Lobar8 (avgMatrix)"
-    net8.description = LOBAR8_DESCRIPTION
-    net8.descriptor = "SCFC"
-    net8.distance_unit = "mm"
-    net8.time_unit = "ms"
-    net8.number_of_nodes = len(LOBE_ORDER_8)
-
-    net8.parcellation = {
-        "atlas": {
-            "name": "Lobar8",
-            "coordinateSpace": "MNI152NLin2009cAsym",
-        }
-    }
-    net8.bids = {
-        "template": "MNI152NLin2009cAsym",
-        "cohort": "HCPYA",
-        "reconstruction": "avgMatrix",
-        "atlas": "Lobar8",
-        "desc": "SCFC",
-        "suffix": "relmat",
-    }
-    net8.provenance = LOBAR8_PROVENANCE
-
-    # Subgroup mapping
-    group_names = []
-    mapping = []
-    for label in LOBE_ORDER_8:
-        if "_" in label and label.startswith(("LH_", "RH_")):
-            group = label.split("_", 1)[1]
-        else:
-            group = label
-        if group not in group_names:
-            group_names.append(group)
-        mapping.append(group_names.index(group))
-    net8.set_node_mapping(np.array(mapping, dtype=np.int32))
-
-    return net8
 
 
 # ── Build surface network ─────────────────────────────────────────
@@ -943,17 +679,6 @@ def main() -> None:
         print(f"[data] weights: shape={weights.shape}, nnz={np.count_nonzero(weights)}, sum={weights.sum():.0f}")
         print(f"[data] lengths: shape={lengths.shape}, mean={lengths[lengths > 0].mean():.1f} mm")
 
-        # Step 2b: Aggregate DK avgMatrix SC+FC to lobar level
-        dk_network_dir = args.output_dir
-        dk_h5 = dk_network_dir / (
-            "tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-avgMatrix_atlas-DesikanKilliany_desc-SCFC_relmat.h5"
-        )
-        lobar_avgmatrix = None
-        if dk_h5.exists():
-            lobar_avgmatrix = compute_lobar_avgmatrix(dk_network_dir)
-        else:
-            print(f"[warn] DK avgMatrix not found at {dk_h5}, skipping Lobar8")
-
         # Step 3: Build tvbo Network (SC only for 17-node Lobar)
         network = build_network(weights, lengths, centroids)
 
@@ -985,19 +710,6 @@ def main() -> None:
             surface_net.save(surf_sidecar)
             print(f"[ok  ] {surf_sidecar.name}")
             print(f"[ok  ] {surf_sidecar.with_suffix('.h5').name}")
-
-        # Step 6: Build Lobar8 (16-node SC+FC from avgMatrix, no BrainStem); its surfaces are create_lobar8_surface.py's
-        if lobar_avgmatrix is not None:
-            net8 = build_lobar8_network(lobar_avgmatrix, centroids)
-            net8_name = net8.bids_filename
-            net8_sidecar = (args.output_dir / net8_name).with_suffix(".yaml")
-
-            if net8_sidecar.exists() and not args.overwrite:
-                print(f"[skip] {net8_sidecar.name} already exists (use --overwrite)")
-            else:
-                net8.save(net8_sidecar)
-                print(f"[ok  ] {net8_sidecar.name}")
-                print(f"[ok  ] {net8_sidecar.with_suffix('.h5').name}")
 
     print(f"[done] {n_lobes}-node lobar network from dTOR tractogram")
 

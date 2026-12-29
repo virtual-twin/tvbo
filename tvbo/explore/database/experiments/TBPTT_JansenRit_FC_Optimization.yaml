@@ -75,10 +75,8 @@ dynamics:
 
 network:
   label: "Desikan-Killiany"
-  description: "Structural connectivity from dk_average dataset"
-  bids_dir: "../networks/bids/dk_average"
-  structural_measures: [streamlineCount, tractLength]
-  observational_measures: [BoldCorrelation]
+  description: "Average connectome of 1,063 people of the HCP Young Adult release"
+  data_file: "../networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml"
   transforms:
     - name: weight
       equation:
@@ -159,7 +157,7 @@ functions:
 observations:
   empirical_fc:
     label: "Empirical Functional Connectivity"
-    source: [network.observations.BoldCorrelation]
+    source: [network.edges.fc]
 
   bold:
     label: "Simulated BOLD Signal"

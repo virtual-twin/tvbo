@@ -592,7 +592,7 @@ def test_an_experiment_loads_from_the_dataset_with_its_connectome(tmp_path):
 
     loaded = SimulationExperiment.from_bids(tmp_path / "bids", str(experiment.id))
     assert loaded.dynamics.name == "Kuramoto" and list(loaded.explorations) == ["speed_sweep"]
-    for layer in ("weight", "length"):
+    for layer in ("weight", "length", "fc"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
 
 
@@ -604,12 +604,12 @@ def test_a_connectome_written_as_cifti_loads_with_the_same_matrices(tmp_path):
 
     uri = json.loads((out / "spec" / f"sim-{experiment.id}_experiment.json").read_text())["network"]["iri"]
     name = uri.removeprefix("bids::spec/").removesuffix("_network.json")
-    layers = {f"sourcedata/networks/{name}_meas-{layer}_network.pconn.nii" for layer in ("weight", "length")}
+    layers = {f"sourcedata/networks/{name}_meas-{layer}_network.pconn.nii" for layer in ("weight", "length", "fc")}
     assert layers <= _files(out) and not any(file.endswith(".h5") and "network" in file for file in _files(out))
     described = json.loads((out / "spec" / f"{name}_network.json").read_text())
     assert {edge["data_file"] for edge in described["edges"]} == {f"bids::{layer}" for layer in layers}
     loaded = SimulationExperiment.from_bids(out, str(experiment.id))
-    for layer in ("weight", "length"):
+    for layer in ("weight", "length", "fc"):
         np.testing.assert_array_equal(np.asarray(loaded.network.matrix(layer)), np.asarray(experiment.network.matrix(layer)))
 
 

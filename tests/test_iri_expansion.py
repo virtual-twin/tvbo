@@ -144,15 +144,24 @@ def test_a_network_iri_scoped_to_another_folder_resolves_no_network():
 @pytest.mark.backend_core
 def test_a_relative_path_in_a_curated_record_resolves_against_the_record_wherever_it_is_inherited(tmp_path, monkeypatch):
     """A curated experiment writes its ``bids_dir`` relative to its own file, so a recipe in any other folder that names it by ``iri`` reads the network the record names."""
-    from tvbo import SimulationExperiment
-    from tvbo.explore.database import resolve
+    from tvbo import SimulationExperiment, database_path
+    from tvbo.explore import database
 
-    record = resolve("SimulationExperiment", "JR_MEG_FrequencyGradient_Optimization")
-    named = (record.parent / "../networks/bids/dk_average").resolve()
+    curated = tmp_path / "database"
+    (curated / "experiments").mkdir(parents=True)
+    record = curated / "experiments" / "InAFolder.yaml"
+    record.write_text("id: 1\nlabel: InAFolder\nnetwork: {bids_dir: ../connectome}\n")
+    for held in database_path.iterdir():
+        if held.is_dir() and held.name != "experiments":
+            (curated / held.name).symlink_to(held)
+    monkeypatch.setattr(database, "DATABASE_ROOT", curated)
+    named = curated.resolve() / "connectome"
+    named.mkdir()
+    (named / "atlas-Probe_meas-weight_relmat.dense.tsv").write_text("0\t1\n1\t0\n")
     (tmp_path / "spec").mkdir()
     spec = tmp_path / "spec" / "exp-2.yaml"
-    spec.write_text("iri: tvbo:experiments/JR_MEG_FrequencyGradient_Optimization\n")
+    spec.write_text("iri: tvbo:experiments/InAFolder\n")
     monkeypatch.chdir(tmp_path)
 
-    assert dm.SimulationExperiment(iri="tvbo:experiments/JR_MEG_FrequencyGradient_Optimization").network.bids_dir == str(named)
+    assert dm.SimulationExperiment(iri="tvbo:experiments/InAFolder").network.bids_dir == str(named)
     assert SimulationExperiment.from_file(spec).network.bids_dir == str(named)

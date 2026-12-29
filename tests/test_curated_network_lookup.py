@@ -297,7 +297,10 @@ def test_every_curated_network_resolves_through_its_one_line_form(sidecar):
 
 @pytest.mark.parametrize(
     ("atlas", "nearest"),
-    [("DesikanKiliany", "; the closest curated atlases are: DesikanKilliany"), ("NoSuchAtlas", "")],
+    [
+        ("DesikanKiliany", "; the closest curated atlases are: DesikanKilliany, DesikanKillianyThalamicNuclei"),
+        ("NoSuchAtlas", ""),
+    ],
     ids=["misspelt", "unknown"],
 )
 def test_an_atlas_no_curated_network_is_of_is_refused_naming_it_and_the_closest_curated_atlases(atlas, nearest):
@@ -311,7 +314,7 @@ def test_an_atlas_no_curated_network_is_of_is_refused_naming_it_and_the_closest_
 def test_an_atlas_with_no_curated_network_of_the_tractogram_is_refused_naming_the_tractograms_it_has():
     with pytest.raises(
         FileNotFoundError,
-        match=r"the atlas 'Schaefer2018' has curated networks of the tractograms Hansen2022, MghUscHcp32, PPMI85, dTOR only\.",
+        match=r"the atlas 'Schaefer2018' has curated networks of the tractograms Hansen2022, MghUscHcp32, PPMI85, SIFT2, dTOR only\.",
     ):
         Network(parcellation={"atlas": {"name": "Schaefer2018"}}, tractogram={"name": "nosuch"})
 

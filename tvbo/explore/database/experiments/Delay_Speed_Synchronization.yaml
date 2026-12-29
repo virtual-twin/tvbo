@@ -32,9 +32,8 @@ dynamics:
 # Desikan-Killiany connectome, carrying weights and tract lengths.
 network:
   label: "Desikan-Killiany"
-  description: "Structural connectivity from the dk_average dataset."
-  bids_dir: "../networks/bids/dk_average"
-  structural_measures: [streamlineCount, tractLength]
+  description: "Average connectome of 1,063 people of the HCP Young Adult release"
+  data_file: "../networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml"
   parameters:
     conduction_speed:
       name: conduction_speed
@@ -54,7 +53,7 @@ network:
       delayed: true
       parameters:
         G:
-          value: 0.0011904761904761906   # 0.1 / 84 nodes
+          value: 0.0011494252873563218   # 0.1 / 87 nodes
           description: "Global coupling strength (scaled by network size)."
       incoming_states: [theta]
       local_states: [theta]

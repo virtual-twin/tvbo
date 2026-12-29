@@ -75,8 +75,8 @@ def test_experiment_id_from_iri():
     assert experiment_id("curated-result") is None
     assert experiment_id(None) is None
     # A curated/dataset iri whose last segment merely contains digits is NOT an experiment.
-    assert experiment_id("tvbo:net/rec-avgMatrix_atlas-HCPMMP1") is None
-    assert experiment_id("rec-avgMatrix_atlas-HCPMMP1") is None
+    assert experiment_id("tvbo:net/rec-SIFT2_atlas-HCPMMP1") is None
+    assert experiment_id("rec-SIFT2_atlas-HCPMMP1") is None
     assert experiment_id("exp-32_desc-Foo") is None
 
 

@@ -12,7 +12,6 @@ import pytest
 
 from tvbo.specify.datamodel import Network
 
-SHIPPED = "tvbo/explore/database/networks/bids/dk_average"
 MEASURES = ["streamlineCount", "tractLength"]
 
 
@@ -78,22 +77,3 @@ def test_a_sidecar_without_the_field_changes_nothing(bids_dir):
 
     assert str(network.distance_unit) == "mm"
     assert network._bids_measure_units == {}
-
-
-def test_the_shipped_connectome_declares_what_it_always_assumed():
-    """`dk_average` says `mm`, which is the default — so nothing moves today.
-
-    Worth asserting: it is the reason this change is provably inert on the shipped database while being live for any dataset that says something else.
-    """
-    network = Network.from_bids(
-        SHIPPED,
-        structural_measures=["streamlineCount", "tractLength"],
-        observational_measures=["BoldCorrelation"],
-    )
-
-    assert str(network.distance_unit) == "mm"
-    assert network._bids_measure_units == {
-        "streamlineCount": "arbitrary_unit",
-        "tractLength": "mm",
-        "BoldCorrelation": "dimensionless",
-    }

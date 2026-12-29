@@ -75,12 +75,20 @@ def _emitted_bold(exp, voi=0, settle=None):
     return module._warmed(module.Bold(voi=voi, dt=exp.integration.step_size), settle)
 
 
+def _curated(name):
+    """The curated experiment *name* with its connectome and its measured functional connectivity in double precision, the precision a run computes in: a companion may store single precision, and a declared transform computes at the precision of the matrix it is given."""
+    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / f"{name}.yaml"))
+    for layer in ("weight", "length", "fc"):
+        exp.network.set_array(layer, np.asarray(exp.network.matrix(layer, apply_transforms=False), dtype=float))
+    return exp
+
+
 def _load_sim(name, t1, transient):
     """Load an experiment, shrink durations, drop target-only observations.
 
     Target and empirical observations are only needed for the optimization loss, so any that source network observational data are dropped and simulation mode then runs without a companion BIDS measure. Observations that depend on a dropped one are dropped transitively. The algorithms, whose tuning reads those targets, are dropped as well.
     """
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / f"{name}.yaml"))
+    exp = _curated(name)
     exp.integration.duration = t1
     exp.integration.transient_time = transient
     exp.algorithms = {}
@@ -494,7 +502,7 @@ def test_tbptt_lyapunov():
 
     T1, TRANSIENT, DT, SEG = 300.0, 300.0, 1.0, 200.0
 
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+    exp = _curated("TBPTT_JansenRit_FC_Optimization")
     exp.integration.duration = T1
     exp.integration.transient_time = TRANSIENT
     exp.observations["lyapunov"].analysis.parameters["segment_time"].value = SEG
@@ -522,7 +530,7 @@ def test_tbptt_ad_gradient():
     # Long enough for a non-degenerate FC (>= a few BOLD samples after skip); the workflow's skip_t=25 is scaled down like duration for a fast interop check.
     T1, TRANSIENT, DT, SKIP = 7200.0, 300.0, 1.0, 2
 
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+    exp = _curated("TBPTT_JansenRit_FC_Optimization")
     exp.integration.duration = T1
     exp.integration.transient_time = TRANSIENT
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = SKIP  # shrink BOLD skip
@@ -560,7 +568,7 @@ def test_tbptt_fd_gradient():
     T1, TRANSIENT, DT, SKIP = 7200.0, 300.0, 1.0, 2
     DELTA, SEEDS, SEED_BASE, G0 = 0.3, 8, 0, 8.0
 
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+    exp = _curated("TBPTT_JansenRit_FC_Optimization")
     exp.integration.duration = T1
     exp.integration.transient_time = TRANSIENT
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = SKIP
@@ -614,7 +622,7 @@ def test_tbptt_optimization():
     LR, MAX_STEPS, G0, W = 1.0, 4, 5.0, 100
 
     def _leg(diff, ref_solver, mode):
-        exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+        exp = _curated("TBPTT_JansenRit_FC_Optimization")
         exp.integration.duration = T1
         exp.integration.transient_time = TRANSIENT
         exp.integration.differentiation = diff
@@ -651,7 +659,7 @@ def test_tbptt_optimization():
 
 def test_tbptt_gsweep_runs():
     """G-sweep exploration smoke test: the sweep runs and every grid point stays finite."""
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+    exp = _curated("TBPTT_JansenRit_FC_Optimization")
     exp.integration.duration = 7200.0
     exp.integration.transient_time = 300.0
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = 2
@@ -667,7 +675,7 @@ def test_tbptt_motivation_sweep_records_diagnostics():
 
     Smoke test: each recorded diagnostic comes back as a finite length-n_G array, and the two signature phenomena hold (the exact AD gradient blows up somewhere the FD ground truth stays bounded; the Lyapunov exponent crosses zero into chaos).
     """
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "TBPTT_JansenRit_FC_Optimization.yaml"))
+    exp = _curated("TBPTT_JansenRit_FC_Optimization")
     exp.integration.duration = 3600.0
     exp.integration.transient_time = 300.0
     exp.observations["fc"].pipeline[0].arguments["skip_t"].value = 2
@@ -881,7 +889,7 @@ import copy as _copy
 
 
 def _load_hopf(t1, num_gen=2, pop=4, refine_iter=2):
-    exp = SimulationExperiment.from_file(str(EXPERIMENTS_DIR / "Hopf_Pareto_ParallelOpt.yaml"))
+    exp = _curated("Hopf_Pareto_ParallelOpt")
     exp.integration.duration = float(t1)
     exp.integration.transient_time = float(t1)
     _ga_params = exp.explorations["ga_presearch"].parameters

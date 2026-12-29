@@ -303,7 +303,7 @@ integration:
   coupling_evaluation: per_step
 network:
   label: Desikan-Killiany
-  description: Structural connectivity from dk_average dataset
+  description: Average connectome of 1,063 people of the HCP Young Adult release
   coupling:
     c_sigmJR:
       name: c_sigmJR
@@ -346,19 +346,14 @@ network:
     equation:
       rhs: weight / max(weight)
       latex: false
-  bids_dir: ../networks/bids/dk_average
-  structural_measures:
-  - streamlineCount
-  - tractLength
-  observational_measures:
-  - BoldCorrelation
+  data_file: ../networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKilliany_desc-SCFC_relmat.yaml
   distance_unit: mm
 observations:
   empirical_fc:
     name: empirical_fc
     label: Empirical Functional Connectivity
     source:
-    - network.observations.BoldCorrelation
+    - network.edges.fc
     history_join: per_segment
     reconcile: by_label
   bold:

@@ -1,0 +1,1346 @@
+label: DesikanKillianyThalamicNuclei (HCP Young Adult, SC and FC of 1063 people)
+description: 'Average connectome of 1063 people of the HCP Young Adult release on
+  114 regions: SIFT2 streamline weights (`weight`) and mean tract lengths (`length`)
+  from diffusion MRI, and resting-state functional connectivity (`fc`), every layer
+  over the same people. The averages are hcpython''s, stored here at single precision;
+  the regions are named and placed as in `tvbo:networks/tpl-MNI152NLin2009cAsym_cohort-HCPYA_rec-dTOR_atlas-DesikanKilliany_desc-SC_relmat`.
+  The thalamic nuclei keep the names and positions of hcpython''s atlas. Functional
+  average: Group-average resting-state functional connectivity over N=1063 subjects
+  (cohort HCPYA), computed as the Fisher-z mean of per-subject session-averaged FC
+  and mapped back to Pearson r. atlas=DKThalamicNuclei. Nodes follow atlas DKThalamicNuclei,
+  defined in MNI152NLin2009bAsym: cortex nodes are the mean over the vertices of each
+  region of the subject''s own FreeSurfer aparc labels on fsLR-32k (aparc.32k_fs_LR.label.gii);
+  volume nodes (labels 69-114) are overlap-weighted means over HCP''s 2 mm subcortical
+  grayordinates in MNI152NLin6Asym, each voxel weighted by the share of it the node
+  covers once the atlas is carried from MNI152NLin2009bAsym by the deformation field
+  of the normative tractogram, with no thalamus mask; each volume node''s description
+  gives its effective voxels and purity.'
+parameters:
+  conduction_speed:
+    name: conduction_speed
+    label: v
+    value: 3.0
+    unit: mm_per_ms
+provenance:
+  derived_from: https://www.humanconnectome.org/study/hcp-young-adult
+  references:
+  - https://doi.org/10.1016/j.neuroimage.2013.05.041
+  - https://doi.org/10.1016/j.neuroimage.2015.06.092
+  - https://git.bihealth.org/martinl/hcpython
+  - https://doi.org/10.1016/j.neuroimage.2018.08.012
+  how_to_acknowledge:
+  - 'Data were provided [in part] by the Human Connectome Project, WU-Minn Consortium
+    (Principal Investigators: David Van Essen and Kamil Ugurbil; 1U54MH091657) funded
+    by the 16 NIH Institutes and Centers that support the NIH Blueprint for Neuroscience
+    Research; and by the McDonnell Center for Systems Neuroscience at Washington University.'
+  generated_by: tvbo scripts/import_hcpya_averages.py
+time_unit: ms
+nodes:
+- id: 0
+  label: ctx-lh-bankssts
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -53.3976
+    y: -45.7942
+    z: 8.5151
+  hemisphere: left
+  homologue: ctx-rh-bankssts
+- id: 1
+  label: ctx-lh-caudalanteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.9731
+    y: 21.236
+    z: 27.0319
+  hemisphere: left
+  homologue: ctx-rh-caudalanteriorcingulate
+- id: 2
+  label: ctx-lh-caudalmiddlefrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -36.744
+    y: 11.223
+    z: 49.34
+  hemisphere: left
+  homologue: ctx-rh-caudalmiddlefrontal
+- id: 3
+  label: ctx-lh-cuneus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.8467
+    y: -78.2874
+    z: 21.7138
+  hemisphere: left
+  homologue: ctx-rh-cuneus
+- id: 4
+  label: ctx-lh-entorhinal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -24.2013
+    y: -4.7792
+    z: -32.8247
+  hemisphere: left
+  homologue: ctx-rh-entorhinal
+- id: 5
+  label: ctx-lh-fusiform
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -34.9055
+    y: -44.1335
+    z: -20.642
+  hemisphere: left
+  homologue: ctx-rh-fusiform
+- id: 6
+  label: ctx-lh-inferiorparietal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -40.6055
+    y: -70.5623
+    z: 33.0363
+  hemisphere: left
+  homologue: ctx-rh-inferiorparietal
+- id: 7
+  label: ctx-lh-inferiortemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -50.5649
+    y: -31.5391
+    z: -24.8692
+  hemisphere: left
+  homologue: ctx-rh-inferiortemporal
+- id: 8
+  label: ctx-lh-isthmuscingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.5292
+    y: -45.3841
+    z: 19.7732
+  hemisphere: left
+  homologue: ctx-rh-isthmuscingulate
+- id: 9
+  label: ctx-lh-lateraloccipital
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -30.9615
+    y: -88.6305
+    z: 1.6724
+  hemisphere: left
+  homologue: ctx-rh-lateraloccipital
+- id: 10
+  label: ctx-lh-lateralorbitofrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -24.3595
+    y: 31.9715
+    z: -18.0296
+  hemisphere: left
+  homologue: ctx-rh-lateralorbitofrontal
+- id: 11
+  label: ctx-lh-lingual
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -14.1542
+    y: -67.35
+    z: -4.7485
+  hemisphere: left
+  homologue: ctx-rh-lingual
+- id: 12
+  label: ctx-lh-medialorbitofrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -5.9356
+    y: 34.5393
+    z: -17.1274
+  hemisphere: left
+  homologue: ctx-rh-medialorbitofrontal
+- id: 13
+  label: ctx-lh-middletemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -57.9583
+    y: -21.8374
+    z: -14.9323
+  hemisphere: left
+  homologue: ctx-rh-middletemporal
+- id: 14
+  label: ctx-lh-parahippocampal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -23.9457
+    y: -30.4017
+    z: -18.6359
+  hemisphere: left
+  homologue: ctx-rh-parahippocampal
+- id: 15
+  label: ctx-lh-paracentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.3653
+    y: -28.3585
+    z: 58.7593
+  hemisphere: left
+  homologue: ctx-rh-paracentral
+- id: 16
+  label: ctx-lh-parsopercularis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -47.7282
+    y: 15.5084
+    z: 14.4266
+  hemisphere: left
+  homologue: ctx-rh-parsopercularis
+- id: 17
+  label: ctx-lh-parsorbitalis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -43.2052
+    y: 41.3991
+    z: -12.9799
+  hemisphere: left
+  homologue: ctx-rh-parsorbitalis
+- id: 18
+  label: ctx-lh-parstriangularis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -47.2455
+    y: 31.7149
+    z: 3.1207
+  hemisphere: left
+  homologue: ctx-rh-parstriangularis
+- id: 19
+  label: ctx-lh-pericalcarine
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -12.0913
+    y: -80.1167
+    z: 6.467
+  hemisphere: left
+  homologue: ctx-rh-pericalcarine
+- id: 20
+  label: ctx-lh-postcentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -46.6283
+    y: -22.267
+    z: 44.2489
+  hemisphere: left
+  homologue: ctx-rh-postcentral
+- id: 21
+  label: ctx-lh-posteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -5.3964
+    y: -18.0922
+    z: 39.0261
+  hemisphere: left
+  homologue: ctx-rh-posteriorcingulate
+- id: 22
+  label: ctx-lh-precentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -43.054
+    y: -6.9651
+    z: 42.5493
+  hemisphere: left
+  homologue: ctx-rh-precentral
+- id: 23
+  label: ctx-lh-precuneus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -8.4673
+    y: -59.0119
+    z: 38.9913
+  hemisphere: left
+  homologue: ctx-rh-precuneus
+- id: 24
+  label: ctx-lh-rostralanteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.6127
+    y: 36.2858
+    z: -0.7904
+  hemisphere: left
+  homologue: ctx-rh-rostralanteriorcingulate
+- id: 25
+  label: ctx-lh-rostralmiddlefrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -33.5028
+    y: 46.3926
+    z: 17.8395
+  hemisphere: left
+  homologue: ctx-rh-rostralmiddlefrontal
+- id: 26
+  label: ctx-lh-superiorfrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -11.2887
+    y: 30.4652
+    z: 43.9548
+  hemisphere: left
+  homologue: ctx-rh-superiorfrontal
+- id: 27
+  label: ctx-lh-superiorparietal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -23.4716
+    y: -64.1303
+    z: 51.9987
+  hemisphere: left
+  homologue: ctx-rh-superiorparietal
+- id: 28
+  label: ctx-lh-superiortemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -53.7298
+    y: -11.5455
+    z: -3.7002
+  hemisphere: left
+  homologue: ctx-rh-superiortemporal
+- id: 29
+  label: ctx-lh-supramarginal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -55.0221
+    y: -39.3578
+    z: 35.1147
+  hemisphere: left
+  homologue: ctx-rh-supramarginal
+- id: 30
+  label: ctx-lh-frontalpole
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -7.6003
+    y: 67.4761
+    z: -10.2032
+  hemisphere: left
+  homologue: ctx-rh-frontalpole
+- id: 31
+  label: ctx-lh-temporalpole
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -28.4672
+    y: 13.6612
+    z: -37.0388
+  hemisphere: left
+  homologue: ctx-rh-temporalpole
+- id: 32
+  label: ctx-lh-transversetemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -44.8061
+    y: -21.555
+    z: 9.3891
+  hemisphere: left
+  homologue: ctx-rh-transversetemporal
+- id: 33
+  label: ctx-lh-insula
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -36.0443
+    y: 0.8968
+    z: -0.4175
+  hemisphere: left
+  homologue: ctx-rh-insula
+- id: 34
+  label: ctx-rh-bankssts
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 54.3559
+    y: -40.3169
+    z: 9.9074
+  hemisphere: right
+  homologue: ctx-lh-bankssts
+- id: 35
+  label: ctx-rh-caudalanteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 5.1196
+    y: 22.4728
+    z: 27.4146
+  hemisphere: right
+  homologue: ctx-lh-caudalanteriorcingulate
+- id: 36
+  label: ctx-rh-caudalmiddlefrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 36.8488
+    y: 14.0197
+    z: 49.3889
+  hemisphere: right
+  homologue: ctx-lh-caudalmiddlefrontal
+- id: 37
+  label: ctx-rh-cuneus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 8.294
+    y: -78.2692
+    z: 22.7618
+  hemisphere: right
+  homologue: ctx-lh-cuneus
+- id: 38
+  label: ctx-rh-entorhinal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 23.8225
+    y: -4.8235
+    z: -33.728
+  hemisphere: right
+  homologue: ctx-lh-entorhinal
+- id: 39
+  label: ctx-rh-fusiform
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 33.9921
+    y: -37.6616
+    z: -22.8656
+  hemisphere: right
+  homologue: ctx-lh-fusiform
+- id: 40
+  label: ctx-rh-inferiorparietal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 46.3382
+    y: -63.0738
+    z: 32.6917
+  hemisphere: right
+  homologue: ctx-lh-inferiorparietal
+- id: 41
+  label: ctx-rh-inferiortemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 50.5196
+    y: -27.1179
+    z: -27.1838
+  hemisphere: right
+  homologue: ctx-lh-inferiortemporal
+- id: 42
+  label: ctx-rh-isthmuscingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 7.6885
+    y: -43.6831
+    z: 20.1113
+  hemisphere: right
+  homologue: ctx-lh-isthmuscingulate
+- id: 43
+  label: ctx-rh-lateraloccipital
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 35.0922
+    y: -83.9116
+    z: 0.8458
+  hemisphere: right
+  homologue: ctx-lh-lateraloccipital
+- id: 44
+  label: ctx-rh-lateralorbitofrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 23.5878
+    y: 32.1558
+    z: -18.2904
+  hemisphere: right
+  homologue: ctx-lh-lateralorbitofrontal
+- id: 45
+  label: ctx-rh-lingual
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 14.4806
+    y: -65.4811
+    z: -3.4636
+  hemisphere: right
+  homologue: ctx-lh-lingual
+- id: 46
+  label: ctx-rh-medialorbitofrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -1.0
+    y: 27.0
+    z: -17.0
+  hemisphere: right
+  homologue: ctx-lh-medialorbitofrontal
+- id: 47
+  label: ctx-rh-middletemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 57.9961
+    y: -19.825
+    z: -15.6952
+  hemisphere: right
+  homologue: ctx-lh-middletemporal
+- id: 48
+  label: ctx-rh-parahippocampal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 25.0776
+    y: -28.9856
+    z: -18.8843
+  hemisphere: right
+  homologue: ctx-lh-parahippocampal
+- id: 49
+  label: ctx-rh-paracentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 7.2402
+    y: -26.0961
+    z: 58.7403
+  hemisphere: right
+  homologue: ctx-lh-paracentral
+- id: 50
+  label: ctx-rh-parsopercularis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 48.4566
+    y: 16.0601
+    z: 13.3438
+  hemisphere: right
+  homologue: ctx-lh-parsopercularis
+- id: 51
+  label: ctx-rh-parsorbitalis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 43.1135
+    y: 42.5175
+    z: -13.3768
+  hemisphere: right
+  homologue: ctx-lh-parsorbitalis
+- id: 52
+  label: ctx-rh-parstriangularis
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 49.0725
+    y: 32.3705
+    z: 4.812
+  hemisphere: right
+  homologue: ctx-lh-parstriangularis
+- id: 53
+  label: ctx-rh-pericalcarine
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 13.2706
+    y: -78.056
+    z: 8.1234
+  hemisphere: right
+  homologue: ctx-lh-pericalcarine
+- id: 54
+  label: ctx-rh-postcentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 47.4325
+    y: -18.7825
+    z: 43.8269
+  hemisphere: right
+  homologue: ctx-lh-postcentral
+- id: 55
+  label: ctx-rh-posteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 5.8462
+    y: -16.4543
+    z: 39.1514
+  hemisphere: right
+  homologue: ctx-lh-posteriorcingulate
+- id: 56
+  label: ctx-rh-precentral
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 44.2892
+    y: -4.544
+    z: 42.765
+  hemisphere: right
+  homologue: ctx-lh-precentral
+- id: 57
+  label: ctx-rh-precuneus
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 10.295
+    y: -57.7096
+    z: 38.6811
+  hemisphere: right
+  homologue: ctx-lh-precuneus
+- id: 58
+  label: ctx-rh-rostralanteriorcingulate
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 4.9514
+    y: 37.2003
+    z: 1.941
+  hemisphere: right
+  homologue: ctx-lh-rostralanteriorcingulate
+- id: 59
+  label: ctx-rh-rostralmiddlefrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 34.4679
+    y: 47.876
+    z: 16.5323
+  hemisphere: right
+  homologue: ctx-lh-rostralmiddlefrontal
+- id: 60
+  label: ctx-rh-superiorfrontal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 11.91
+    y: 31.7403
+    z: 43.4741
+  hemisphere: right
+  homologue: ctx-lh-superiorfrontal
+- id: 61
+  label: ctx-rh-superiorparietal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 25.1605
+    y: -63.0393
+    z: 53.2944
+  hemisphere: right
+  homologue: ctx-lh-superiorparietal
+- id: 62
+  label: ctx-rh-superiortemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 54.6697
+    y: -6.9466
+    z: -5.237
+  hemisphere: right
+  homologue: ctx-lh-superiortemporal
+- id: 63
+  label: ctx-rh-supramarginal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 55.9183
+    y: -30.9668
+    z: 35.9768
+  hemisphere: right
+  homologue: ctx-lh-supramarginal
+- id: 64
+  label: ctx-rh-frontalpole
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 8.368
+    y: 67.1573
+    z: -13.1551
+  hemisphere: right
+  homologue: ctx-lh-frontalpole
+- id: 65
+  label: ctx-rh-temporalpole
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 28.2896
+    y: 15.05
+    z: -35.0567
+  hemisphere: right
+  homologue: ctx-lh-temporalpole
+- id: 66
+  label: ctx-rh-transversetemporal
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 45.6819
+    y: -17.8535
+    z: 8.7486
+  hemisphere: right
+  homologue: ctx-lh-transversetemporal
+- id: 67
+  label: ctx-rh-insula
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 34.8554
+    y: 3.4149
+    z: -2.5363
+  hemisphere: right
+  homologue: ctx-lh-insula
+- id: 68
+  label: Left-AV
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.368093385213897
+    y: -5.352918287937693
+    z: 8.033463035019597
+  hemisphere: left
+  homologue: Right-AV
+- id: 69
+  label: Left-CeM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.743767313019449
+    y: -9.116343490304654
+    z: -0.5173130193905957
+  hemisphere: left
+  homologue: Right-CeM
+- id: 70
+  label: Left-CL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.169291338582698
+    y: -13.448818897637572
+    z: 9.425196850393885
+  hemisphere: left
+  homologue: Right-CL
+- id: 71
+  label: Left-CM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -9.773088569265528
+    y: -21.472369417108048
+    z: 0.5514761544284408
+  hemisphere: left
+  homologue: Right-CM
+- id: 72
+  label: Left-LD
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -5.073863636363686
+    y: -12.8125
+    z: 15.386363636363875
+  hemisphere: left
+  homologue: Right-LD
+- id: 73
+  label: Left-LGN
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -22.40953846153903
+    y: -27.685692307692097
+    z: -4.194923076923161
+  hemisphere: left
+  homologue: Right-LGN
+- id: 74
+  label: Left-LP
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -9.128453038674081
+    y: -17.209944751381258
+    z: 16.305939226519108
+  hemisphere: left
+  homologue: Right-LP
+- id: 75
+  label: Left-L-Sg
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -14.111538461538627
+    y: -29.33076923076882
+    z: 2.4000000000000483
+  hemisphere: left
+  homologue: Right-L-Sg
+- id: 76
+  label: Left-MDl
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.477616963985317
+    y: -14.932682598451718
+    z: 6.399865365196985
+  hemisphere: left
+  homologue: Right-MDl
+- id: 77
+  label: Left-MDm
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -3.6687177233270702
+    y: -15.837490385671538
+    z: 5.141577848588006
+  hemisphere: left
+  homologue: Right-MDm
+- id: 78
+  label: Left-MGN
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -15.95997286295815
+    y: -27.682496607870192
+    z: -4.177069199457142
+  hemisphere: left
+  homologue: Right-MGN
+- id: 79
+  label: Left-MV(Re)
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -4.137931034482788
+    y: -10.252873563218557
+    z: -4.310344827586132
+  hemisphere: left
+  homologue: Right-MV(Re)
+- id: 80
+  label: Left-Pf
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.13916500994037
+    y: -22.83399602385659
+    z: -2.019880715705767
+  hemisphere: left
+  homologue: Right-Pf
+- id: 81
+  label: Left-PuA
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -11.406262961426812
+    y: -23.77996681874722
+    z: 7.968892575694607
+  hemisphere: left
+  homologue: Right-PuA
+- id: 82
+  label: Left-PuI
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -17.440186915887953
+    y: -31.477570093458482
+    z: 0.17686915887850319
+  hemisphere: left
+  homologue: Right-PuI
+- id: 83
+  label: Left-PuL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -17.092146596858765
+    y: -25.838481675393048
+    z: 12.493193717277329
+  hemisphere: left
+  homologue: Right-PuL
+- id: 84
+  label: Left-PuM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -12.382787666878393
+    y: -29.539534329306523
+    z: 7.229100445009665
+  hemisphere: left
+  homologue: Right-PuM
+- id: 85
+  label: Left-VA
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -8.554534746760794
+    y: -5.538987043580762
+    z: 4.1989399293287395
+  hemisphere: left
+  homologue: Right-VA
+- id: 86
+  label: Left-VAmc
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -6.49285714285723
+    y: -10.514285714285549
+    z: -2.685714285714309
+  hemisphere: left
+  homologue: Right-VAmc
+- id: 87
+  label: Left-VLa
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -11.432705772522231
+    y: -10.80729733934988
+    z: 6.572973393496099
+  hemisphere: left
+  homologue: Right-VLa
+- id: 88
+  label: Left-VLp
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -12.040915464743662
+    y: -14.619941907051174
+    z: 8.338942307692298
+  hemisphere: left
+  homologue: Right-VLp
+- id: 89
+  label: Left-VM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -23.0
+    y: -25.0
+    z: 5.25
+  hemisphere: left
+  homologue: Right-VM
+- id: 90
+  label: Left-VPL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: -16.836750711272384
+    y: -22.593495536151984
+    z: 7.134111645246771
+  hemisphere: left
+  homologue: Right-VPL
+- id: 91
+  label: Right-AV
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 3.9901880621423103
+    y: -3.4309076042518427
+    z: 7.673344235486369
+  hemisphere: right
+  homologue: Left-AV
+- id: 92
+  label: Right-CeM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 4.910416666666612
+    y: -8.245138888888766
+    z: -0.7201388888888711
+  hemisphere: right
+  homologue: Left-CeM
+- id: 93
+  label: Right-CL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 3.75333333333322
+    y: -15.66666666666645
+    z: 8.319999999999872
+  hemisphere: right
+  homologue: Left-CL
+- id: 94
+  label: Right-CM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 9.374862988673893
+    y: -20.597004018999154
+    z: 0.5843989769821174
+  hemisphere: right
+  homologue: Left-CM
+- id: 95
+  label: Right-LD
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 4.93888888888887
+    y: -11.547222222222103
+    z: 15.547222222221976
+  hemisphere: right
+  homologue: Left-LD
+- id: 96
+  label: Right-LGN
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 21.644500846023988
+    y: -26.61793570220008
+    z: -3.922504230118537
+  hemisphere: right
+  homologue: Left-LGN
+- id: 97
+  label: Right-LP
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 8.96816479400755
+    y: -15.257677902622047
+    z: 16.164419475655446
+  hemisphere: right
+  homologue: Left-LP
+- id: 98
+  label: Right-L-Sg
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 15.265486725663886
+    y: -27.221238938053727
+    z: 5.526548672566525
+  hemisphere: right
+  homologue: Left-L-Sg
+- id: 99
+  label: Right-MDl
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 6.283627608346881
+    y: -13.141412520064375
+    z: 6.469823434991887
+  hemisphere: right
+  homologue: Left-MDl
+- id: 100
+  label: Right-MDm
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 3.5416281221091594
+    y: -14.321256038647336
+    z: 5.228851886113592
+  hemisphere: right
+  homologue: Left-MDm
+- id: 101
+  label: Right-MGN
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 15.174999999999708
+    y: -26.996590909090546
+    z: -3.797727272727209
+  hemisphere: right
+  homologue: Left-MGN
+- id: 102
+  label: Right-MV(Re)
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 4.342857142857104
+    y: -9.690476190476335
+    z: -4.238095238095314
+  hemisphere: right
+  homologue: Left-MV(Re)
+- id: 103
+  label: Right-Pf
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 5.626689189189166
+    y: -22.3217905405402
+    z: -1.841216216216239
+  hemisphere: right
+  homologue: Left-Pf
+- id: 104
+  label: Right-PuA
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 10.872321428571173
+    y: -22.29598214285681
+    z: 8.422767857143015
+  hemisphere: right
+  homologue: Left-PuA
+- id: 105
+  label: Right-PuI
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 16.870724637681167
+    y: -30.106086956522397
+    z: 0.7698550724637698
+  hemisphere: right
+  homologue: Left-PuI
+- id: 106
+  label: Right-PuL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 15.957461174881658
+    y: -23.970965563808008
+    z: 12.670492910196005
+  hemisphere: right
+  homologue: Left-PuL
+- id: 107
+  label: Right-PuM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 11.794475090501374
+    y: -27.91109291501486
+    z: 7.9576366143767325
+  hemisphere: right
+  homologue: Left-PuM
+- id: 108
+  label: Right-VA
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 8.644974929147743
+    y: -3.627098321342963
+    z: 4.1329845214737
+  hemisphere: right
+  homologue: Left-VA
+- id: 109
+  label: Right-VAmc
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 6.713483146067327
+    y: -9.191011235954836
+    z: -2.2752808988763817
+  hemisphere: right
+  homologue: Left-VAmc
+- id: 110
+  label: Right-VLa
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 11.511632796075563
+    y: -8.935038542396756
+    z: 6.492291520672615
+  hemisphere: right
+  homologue: Left-VLa
+- id: 111
+  label: Right-VLp
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 11.933590657165189
+    y: -12.944972288202363
+    z: 8.20828384798102
+  hemisphere: right
+  homologue: Left-VLp
+- id: 112
+  label: Right-VM
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 22.092592592592275
+    y: -22.79629629629587
+    z: 6.72222222222237
+  hemisphere: right
+  homologue: Left-VM
+- id: 113
+  label: Right-VPL
+  record: true
+  size: 1
+  position:
+    coordinateSpace: MNI152NLin2009bAsym
+    x: 15.892083721893954
+    y: -20.94124961143926
+    z: 7.0378199150346115
+  hemisphere: right
+  homologue: Left-VPL
+edges:
+- label: weight
+  description: Sum of the SIFT2 weights of the streamlines between two regions, averaged
+    over the 1063 people, one without a streamline between them counting as zero and
+    one without one of the regions left out
+  unit: dimensionless
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: true
+  directed: false
+  allow_self_connections: true
+- label: length
+  description: Mean streamline length weighted by the SIFT2 weights, averaged over
+    the people with a streamline between the two regions
+  unit: mm
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: true
+  directed: false
+  allow_self_connections: true
+- label: fc
+  description: Pearson correlation of the resting-state BOLD signals of two regions,
+    the Fisher-z mean over the 1063 people, one without one of the regions left out;
+    the diagonal is zero
+  unit: dimensionless
+  format: dense
+  weighted: true
+  valid_diagonal: false
+  non_negative: false
+  directed: false
+  allow_self_connections: true
+graph_representation: auto
+number_of_nodes: 114
+parcellation:
+  atlas:
+    name: DesikanKillianyThalamicNuclei
+    coordinateSpace: MNI152NLin2009bAsym
+data_file: tpl-MNI152NLin2009bAsym_cohort-HCPYA_rec-SIFT2_atlas-DesikanKillianyThalamicNuclei_desc-SCFC_relmat.h5
+descriptor: SCFC
+bids:
+  template: MNI152NLin2009bAsym
+  cohort: HCPYA
+  reconstruction: SIFT2
+  atlas: DesikanKillianyThalamicNuclei
+  desc: SCFC
+  suffix: relmat
+structural_measures:
+- weight
+- length
+observational_measures:
+- fc
+distance_unit: mm

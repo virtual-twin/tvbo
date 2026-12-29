@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from tvbo import SimulationExperiment, database_path
+from tvbo import SimulationExperiment
 
 pytest.importorskip("tvboptim")
 
@@ -91,33 +91,32 @@ def study_module(tmp_path, monkeypatch):
 
 def test_the_merged_arguments_of_a_curated_loss_and_an_own_loss_are_refused():
     """The recipe that found it: the curated experiment's four loss arguments merged under the four of the recipe's own loss function."""
-    spec = f"""
+    spec = """
 id: 1
 iri: tvbo:experiments/EI_Tuning_FIC_EIB_Optimization
-network: {{bids_dir: "{database_path / "networks" / "bids" / "dk_average"}"}}
 functions:
   loss_ei_fcd:
-    equation: {{rhs: "sqrt(mean((fc_pred - fc_target)**2)) + lam1 * mean((mean_rate - target_rate)**2) + lam2 * l_fcd"}}
+    equation: {rhs: "sqrt(mean((fc_pred - fc_target)**2)) + lam1 * mean((mean_rate - target_rate)**2) + lam2 * l_fcd"}
     arguments:
-      fc_pred: {{}}
-      fc_target: {{}}
-      mean_rate: {{}}
-      l_fcd: {{}}
-      target_rate: {{value: 4.0}}
-      lam1: {{value: 1.0}}
-      lam2: {{value: 1.0}}
+      fc_pred: {}
+      fc_target: {}
+      mean_rate: {}
+      l_fcd: {}
+      target_rate: {value: 4.0}
+      lam1: {value: 1.0}
+      lam2: {value: 1.0}
 observations:
-  mean_H_e: {{source: [S_e], aggregation: mean}}
-  l_fcd: {{source: [S_e], aggregation: mean}}
+  mean_H_e: {source: [S_e], aggregation: mean}
+  l_fcd: {source: [S_e], aggregation: mean}
 optimizations:
   gradient_eib:
     loss:
       function: loss_ei_fcd
       arguments:
-        fc_pred: {{value: observations.fc_gradient.data}}
-        fc_target: {{value: observations.fc_target.data}}
-        mean_rate: {{value: observations.mean_H_e.data}}
-        l_fcd: {{value: observations.l_fcd.data}}
+        fc_pred: {value: observations.fc_gradient.data}
+        fc_target: {value: observations.fc_target.data}
+        mean_rate: {value: observations.mean_H_e.data}
+        l_fcd: {value: observations.l_fcd.data}
 """
     experiment = SimulationExperiment.from_string(spec)
     assert list(experiment.optimizations["gradient_eib"].loss.arguments) == [
