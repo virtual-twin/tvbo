@@ -165,6 +165,9 @@ class ExperimentResult:
             src._active_subject = _saved_active
         return written
 
+    share: tuple[int, int, int] | None = None
+    """The share of its sweep a run took under ``--shard i/N`` and the number of cells of the whole sweep, ``(i, N, cells)``, by which a gather places its cells; None for any other run."""
+
     @property
     def is_shard(self) -> bool:
         """Whether this is one part of a sweep, which a gather joins with the others."""

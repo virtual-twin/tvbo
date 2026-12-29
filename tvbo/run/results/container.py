@@ -53,6 +53,10 @@ class ContainerVariables(dict):
         super().__setitem__(name, value)
 
 
+SHARE = ("shard_index", "shard_count", "sweep_cells")
+"""The attributes that say which share of its sweep a shard's container holds (:attr:`tvbo.run.results.experiment.ExperimentResult.share`)."""
+
+
 class ResultContainer:
     """The dataset one :class:`~tvbo.run.results.experiment.ExperimentResult` is saved as.
 
@@ -479,10 +483,11 @@ class ResultContainer:
                 self.variables.relabel(name, da.assign_coords(time=base.coords["time"].values))
 
     def _attributes(self) -> dict:
-        """The attributes of the container: its class, whether it is one part of a sweep, and what a spiking run states of its raster."""
+        """The attributes of the container: its class, whether it is one part of a sweep and which (:data:`SHARE`), and what a spiking run states of its raster."""
         attrs = {"tvbo_class": "tvbo:ExperimentResult"}
         if self._result.is_shard:
             attrs["is_shard"] = 1
+            attrs |= zip(SHARE, self._result.share or (), strict=False)
         return attrs | spiking_attributes(self._result._extras)
 
     def _warn_of_placeholders(self):

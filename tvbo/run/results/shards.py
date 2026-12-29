@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
+from tvbo.run.results.container import SHARE
 from tvbo.run.results.grid import nearest_index
 from tvbo.run.results.io import write_container
 from tvbo.run.results.padding import cell_extents, recorded_extents
@@ -115,30 +116,39 @@ def _recorded_pins(container: str) -> dict[str, float]:
         raise ValueError(f"the command recorded for {container!r} gives no readable --pin: {exc}") from exc
 
 
-def _sweep_positions(paths: list[str], sizes: list[int], n_declared: int) -> list[int]:
-    """The position in the whole sweep of every cell of the shards at *paths*, *sizes* cells each, in the order the shards hold them: share ``i/N`` of a sweep holds its cells ``i``, ``i + N``, … (:func:`tvbo.generate.backends.tvboptim.callbacks.sweep_slice`), and each shard's record names its share.
-
-    *n_declared* is the number of cells the sweep declares, 0 for one sized at run time, whose last shares can be missing unnoticed.
+def _share(path: str, ds) -> tuple[int, int, int]:
+    """The share of its sweep the shard *ds* at *path* took and the number of cells of the whole sweep (:data:`tvbo.run.results.container.SHARE`). A shard written before its container stated them is read by the ``--shard i/N`` of its recorded command, which gives no number of cells: 0.
 
     Raises:
-        ValueError: A shard records no share, or the shares are not those of one whole sweep.
+        ValueError: Neither the container nor its record names a share.
     """
     from tvbo.run.provenance import SHARD
 
-    shares = []
-    for path in paths:
-        found = next(filter(None, map(SHARD.search, _recorded_commands(path))), None)
-        if found is None:
-            raise ValueError(
-                f"the shard {path!r} records no --shard i/N, which places its cells in a sweep that pairs its axes (mode: zip)."
-            )
-        shares.append(tuple(map(int, found.groups())))
-    positions = [i + n * k for (i, n), size in zip(shares, sizes, strict=True) for k in range(size)]
-    n_cells = n_declared or len(positions)
-    if len({n for _, n in shares}) > 1 or sorted(positions) != list(range(n_cells)):
+    if all(name in ds.attrs for name in SHARE):
+        return tuple(int(ds.attrs[name]) for name in SHARE)
+    found = next(filter(None, map(SHARD.search, _recorded_commands(path))), None)
+    if found is None:
+        raise ValueError(
+            f"the shard {path!r} names no share of its sweep, neither in its container nor as --shard i/N in its record; a sweep that pairs its axes (mode: zip) is gathered by the shares."
+        )
+    return int(found[1]), int(found[2]), 0
+
+
+def _sweep_positions(paths: list[str], datasets: list, point_dim: str, n_declared: int) -> list[int]:
+    """The position in the whole sweep of every cell of the shards *datasets* at *paths*, in the order they hold them: share ``i/N`` of a sweep holds its cells ``i``, ``i + N``, … (:func:`tvbo.generate.backends.tvboptim.callbacks.sweep_slice`).
+
+    The number of cells of the whole sweep is the one the shards state (:func:`_share`), else *n_declared*, the one its axes declare, 0 where they are sized at run time. Where neither tells, a lost last share goes unnoticed.
+
+    Raises:
+        ValueError: A shard names no share, or the shares are not those of one whole sweep.
+    """
+    shares = [_share(path, ds) for path, ds in zip(paths, datasets, strict=True)]
+    positions = [i + n * k for (i, n, _), ds in zip(shares, datasets, strict=True) for k in range(ds.sizes[point_dim])]
+    n_cells = max(cells for _, _, cells in shares) or n_declared or len(positions)
+    if len({n for _, n, _ in shares}) > 1 or sorted(positions) != list(range(n_cells)):
         missing = sorted(set(range(n_cells)) - set(positions))
         raise ValueError(
-            f"the shards under {os.path.dirname(paths[0])!r} are not one whole sweep of {n_cells} points: they hold {len(positions)}, as the shares {sorted({f'{i}/{n}' for i, n in shares})}, without the points {missing}."
+            f"the shards under {os.path.dirname(paths[0])!r} are not one whole sweep of {n_cells} points: they hold {len(positions)}, as the shares {sorted({f'{i}/{n}' for i, n, _ in shares})}, without the points {missing}."
         )
     return positions
 
@@ -464,8 +474,7 @@ def _gather_shards(paths: list[str], point_dim: str, axes: dict[str, tuple], pai
         {c: combined[c].copy(data=_one_value_per_point(combined[c].values, axes.get(c, ()))) for c in coord_names}
     )
     if paired and len(coord_names) > 1:
-        sizes = [ds.sizes[point_dim] for ds in datasets]
-        positions = _sweep_positions(paths, sizes, max(map(len, axes.values()), default=0))
+        positions = _sweep_positions(paths, datasets, point_dim, max(map(len, axes.values()), default=0))
         return combined.isel({point_dim: np.argsort(positions)}).assign(tables)
     points = list(zip(*(combined[c].values.tolist() for c in coord_names), strict=True))
     repeated = sorted(point for point, held in Counter(points).items() if held > 1)
@@ -564,7 +573,8 @@ def reassemble_experiment_results(
         if all(sharded)
         else _stack_pinned_cells(paths, axes(), whole_run, names)
     )
-    grid.attrs.pop("is_shard", None)
+    for of_one_part in ("is_shard", *SHARE):
+        grid.attrs.pop(of_one_part, None)
     grid.attrs["tvbo_class"] = "tvbo:ExperimentResult"
     grid.attrs["gathered_parts"] = len(paths)  # marks the containers below as its inputs
     os.makedirs(out_dir, exist_ok=True)
