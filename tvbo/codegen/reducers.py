@@ -12,8 +12,7 @@ from typing import Any
 import sympy as sp
 
 from tvbo.codegen.code import get_printer
-from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
-from tvbo.parse.text import sympify
+from tvbo.parse.expression import parse_eq
 
 
 def resolve_streaming_reducer(spec: Any, fmt: str = "jax") -> dict:
@@ -23,13 +22,12 @@ def resolve_streaming_reducer(spec: Any, fmt: str = "jax") -> dict:
     """
     printer = get_printer(fmt).doprint
     vocab = {
-        **ARRAY_FUNCTIONS,
         "pi": sp.pi,
         **{name: sp.Symbol(name) for name in (*spec.state, "v", "x", "m", "L")},
     }
 
     def _print(rhs: str) -> str:
-        return printer(sympify(array_syntax(str(rhs)), locals=vocab))
+        return printer(parse_eq(str(rhs), local_dict=vocab))
 
     def _block(assignments) -> list:
         out = []

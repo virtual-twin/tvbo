@@ -1004,12 +1004,9 @@ def _parse(rhs: str, symbols, literals=None):
     """The expression *rhs* parsed against tvbo's array functions, ``pi`` and one symbol per name of *symbols*, each name of *literals* standing for its value."""
     import sympy as sp
 
-    from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
-    from tvbo.parse.text import sympify
+    from tvbo.parse.expression import parse_eq
 
-    return sympify(
-        array_syntax(rhs), locals={**ARRAY_FUNCTIONS, "pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})}
-    )
+    return parse_eq(rhs, local_dict={"pi": sp.pi, **{n: sp.Symbol(n) for n in symbols}, **(literals or {})})
 
 
 @functools.lru_cache(maxsize=256)

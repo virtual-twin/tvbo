@@ -17,6 +17,7 @@ import re
 
 import numpy as np
 import pytest
+import sympy
 
 from tvbo import datamodel as tvbo_schema
 
@@ -104,19 +105,16 @@ def test_an_authored_pycode_wins_over_an_equation_tvbo_cannot_parse():
     assert 'default="where(var > 5, 1.0, 0.0)"' in stimulus.render_code(format="tvb")
 
 
-def test_an_equation_may_not_state_a_branch_as_a_where_call():
-    """The ontology's `where(...)` spelling is rejected, not silently reinterpreted.
-
-    It used to be rewritten into a `Piecewise` by a hand-written string splitter — a third producer, and one that no equation in the shipped ontology or database actually needs.
-    """
+def test_an_ontology_equation_states_a_branch_as_a_where_call():
+    """The one parser reads it, so an equation of the ontology is read like one of a record."""
     from tvbo.classes.equation import sympify_value
 
     class _OntologyEquation:
         has_function = has_parameter = has_state_variable = []
         value = label = type("_First", (), {"first": staticmethod(lambda: "where(t > 1, 1, 0)")})()
 
-    with pytest.raises(ValueError, match="conditionals"):
-        sympify_value(_OntologyEquation())
+    t = sympy.Symbol("t")
+    assert sympify_value(_OntologyEquation()) == sympy.Piecewise((1, t > 1), (0, True))
 
 
 # ── the emitted name is a Python identifier, whatever the label says ──────────

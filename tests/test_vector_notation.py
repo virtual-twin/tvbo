@@ -7,7 +7,7 @@ import pytest
 from sympy import latex
 
 from tvbo.codegen.code import parse_eq, render_expression
-from tvbo.parse.expression import array_syntax
+from tvbo.parse.expression import ARRAY_FUNCTIONS, array_syntax
 
 RNG = np.random.default_rng(0)
 VALUES = {
@@ -177,10 +177,13 @@ def test_a_declared_function_reads_the_notation():
 
 
 def test_the_backend_check_reads_a_choice():
-    """A model written with ``where`` is compared as the one written with ``Piecewise`` is."""
+    """A choice is one ``Piecewise`` however it is written, and the ``where`` a condition's reduction keeps is compared as one."""
     from tvbo.analysis.backend_check import _stand_in
 
-    assert _stand_in(parse_eq("where(x > 0, x, a)")) == parse_eq("Piecewise((x, x > 0), (a, True))")
+    choice = parse_eq("Piecewise((x, x > 0), (a, True))")
+    assert parse_eq("where(x > 0, x, a)") == choice
+    (value, condition), (other, _) = choice.args
+    assert _stand_in(ARRAY_FUNCTIONS["where"](condition, value, other)) == choice
 
 
 def test_an_index_symbol_is_no_mask():

@@ -186,8 +186,7 @@ def class2metadata(ontoclass: Any, metadata: Any):
 
     from sympy import Symbol
 
-    from tvbo.parse.expression import array_syntax
-    from tvbo.parse.text import sympify
+    from tvbo.parse.expression import parse_eq
 
     # First pass: collect all known symbol names to build local_dict
     known_names = (
@@ -207,7 +206,7 @@ def class2metadata(ontoclass: Any, metadata: Any):
     for sv in metadata.state_variables.values():
         if sv.equation and sv.equation.rhs:
             try:
-                eq = sympify(array_syntax(str(sv.equation.rhs)), locals=local_dict)
+                eq = parse_eq(sv.equation, local_dict=local_dict)
                 required_symbols.update(str(s) for s in eq.free_symbols)
             except Exception:
                 pass
@@ -290,7 +289,7 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
     # Collect all symbols used in equations if only_used=True
     used_symbols = set()
     if only_used:
-        from tvbo.parse.text import parse_expr
+        from tvbo.parse.expression import parse_eq
 
         all_names: set[str] = set()
         eq_dicts = [
@@ -311,7 +310,7 @@ def update_parameters(metadata, ontoclass, verbose=0, only_used=True, **kwargs):
         for eq_dict in eq_dicts:
             for item in eq_dict.values():
                 if hasattr(item, "equation") and item.equation and hasattr(item.equation, "rhs"):
-                    expr = parse_expr(str(item.equation.rhs), local_dict=local_dict)
+                    expr = parse_eq(item.equation, local_dict=local_dict)
                     used_symbols.update(str(s) for s in expr.free_symbols)
 
     for k, v in ontology.get_default_values(ontoclass, class_as_key=True).items():
