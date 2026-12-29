@@ -177,14 +177,14 @@ def fitted_delays(optimization_stages, inference_priors, parameter_keypath, buil
 
 
 def moves_the_linear_response_follows(
-    optimization_stages, tunings, parameter_keypath, all_observations, derived_observation_names
+    optimization_stages, tunings, parameter_keypath, experiment, derived_observation_names
 ) -> dict[str, Any]:
     """Adds no name: it only checks that every parameter a fit or an algorithm moves is one the linear response behind a derived observation follows, since what they end on is where that observation is reported.
 
     Raises:
         ValueError: One is not, such as a parameter of the coupling function.
     """
-    analyses = linear_responses(all_observations, derived_observation_names)
+    analyses = linear_responses(experiment, derived_observation_names)
     for stage in optimization_stages:
         references = map(free_parameter_ref, stage["free_parameters"])
         moved = {reference: parameter_keypath(reference) for reference in references}
