@@ -310,6 +310,20 @@ enums:
                 description: >-
                     Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.
                     
+    BufferStrategy:
+        description: >-
+            How a delayed coupling stores the history it reads its delayed states from. The values integrate the same system to the same numbers and differ in cost only.
+        permissible_values:
+            roll:
+                description: >-
+                    The whole history is shifted by one step at every integration step, so the cost of a step grows with the number of steps the longest delay spans: with the step size falling at fixed delays, a run slows down.
+            circular:
+                description: >-
+                    The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.
+            preallocated:
+                description: >-
+                    The whole trajectory is allocated before the run and the delayed states are read from it, which makes a forward run fastest and lets memory grow with the length of the run, in a gradient more than in a forward run.
+
     WorkflowDistributeBy:
         description: >-
             Default tier a sweep axis is placed on when it is not named explicitly in a DistributionConfig. Vectorized axes are packed into one batched backend call; workflow axes are fanned out into independent scheduler tasks.
@@ -3802,11 +3816,16 @@ classes:
     Inference:
         class_uri: tvbo:Inference
         description: >-
-            Bayesian inference of model parameters from an observation, via MCMC. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a likelihood + a sampler instead of a loss + optimizer. It runs the SAME differentiable forward model, wrapped in a probabilistic model (sample priors -> forward -> likelihood).
+            Bayesian inference of model parameters from an observation. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a sampler instead of a loss + optimizer, and runs the SAME forward model. `sampler: nuts` needs a `likelihood` and a differentiable forward model; `sampler: population_monte_carlo` is likelihood-free and needs a `distance` instead.
         slots:
             - name
             - label
             - description
+            - parameters
+        slot_usage:
+            parameters:
+                description: >-
+                    Settings of the sampler by name. `population_monte_carlo` reads `initial_threshold` (threshold of the first generation, a number or the name of a scalar observation evaluated at the declared configuration; every finite distance is kept where it is absent), `threshold_quantile` (0.5: the quantile of a generation's distances that becomes the next threshold), `kernel_scale` (2: factor on the weighted covariance of the proposal step), `max_generations` (20) and `min_acceptance_rate` (0.01: a generation that would keep a smaller share of its proposals is dropped and the run ends with the one before it). `nuts` reads none, and a name the sampler does not read is refused.
         attributes:
             priors:
                 multivalued: true
@@ -3817,24 +3836,28 @@ classes:
             likelihood:
                 range: Likelihood
                 inlined: true
-                required: true
-                description: "Observation model p(data | sim(theta))."
+                description: "Observation model p(data | sim(theta)). Required by `sampler: nuts`."
+            distance:
+                range: string
+                description: >-
+                    Name of the scalar observation that measures how far the model lies from the data, lower is better, as in `Exploration.objectives` (e.g. `one_minus_fc`). Required by `sampler: population_monte_carlo`, which evaluates it once per proposed parameter set.
             sampler:
                 range: string
                 ifabsent: string(nuts)
-                description: "MCMC sampler ('nuts'). Each backend maps its own way."
+                description: >-
+                    How the posterior is drawn. 'nuts' (default): gradient-based MCMC under the `likelihood`. 'population_monte_carlo': approximate Bayesian computation, a population of `num_samples` parameter sets moved through generations of falling thresholds on the `distance`; the result holds the last generation with its `weights`, the `distance` of each draw and a `history` over the generations.
             num_samples:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Posterior samples to draw."
+                description: "Posterior samples to draw; for `population_monte_carlo` the size of every generation."
             num_warmup:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Warmup/adaptation steps before sampling."
+                description: "Warmup/adaptation steps before sampling (`nuts`)."
             num_chains:
                 range: integer
                 ifabsent: integer(1)
-                description: "Independent MCMC chains."
+                description: "Independent MCMC chains (`nuts`)."
             seed:
                 range: integer
                 ifabsent: integer(0)
@@ -3842,7 +3865,7 @@ classes:
             execution:
                 range: ExecutionConfig
                 inlined: true
-                description: "Per-inference execution config (overrides experiment defaults)."
+                description: "Per-inference execution config (overrides experiment defaults). `population_monte_carlo` evaluates `batch_size` proposals at once, and as many as the memory budget holds where it is absent; the result does not depend on it."
             integration:
                 range: Integrator
                 inlined: true
@@ -4152,11 +4175,11 @@ classes:
                 range: integer
                 minimum_value: 1
                 description: >-
-                    Number of iterations between the records of the algorithm's history. The tracked observations, the tuned parameters and the track `wall_time` (stored as `algorithm__<name>__history__wall_time`) are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within each stage as `stopped_at` is. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. `wall_time` holds the wall-clock seconds the algorithm has run since its first stage began, read on the host, one round trip per recorded iteration, once the iteration's simulation, update targets and recorded values have been computed: the tracing and compilation of its tuning loop, the tracing of its per-period simulation, the simulation periods that fill a sliding window and the work between stages are counted, and the compilation and run of the simulation of each stage's starting point, kept as the result's `pre_tuning`, are not. The history keeps the names `wall_time` and `stage` (see `history`) for its own tracks, so an observation, function or update target of the algorithm named either is refused at load. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Number of iterations between the records of the algorithm's history. The tracked observations, the tuned parameters and the track `wall_time` (stored as `algorithm__<name>__history__wall_time`) are stored at the first iteration and at every save_every-th one (iterations 0, save_every - 1, 2 × save_every - 1, ...); 1 stores every iteration. Every stage of a schedule in `stages` records at this interval, and the history holds the records of the stages `history` names, the last one the run reached unless it names every stage. The `iteration` coordinate of the stored history holds the iteration numbers, counted within the stage as `stopped_at` is where the history holds one stage, and on across the stages where `history` keeps them all. Absent, the interval follows the number of iterations the run or the stage takes (1 up to 99 iterations, 10 up to 999, 100 up to 9,999 and so on) and the `iteration` coordinate counts the records. `wall_time` holds the wall-clock seconds the algorithm has run since its first stage began, read on the host, one round trip per recorded iteration, once the iteration's simulation, update targets and recorded values have been computed: the tracing and compilation of its tuning loop, the tracing of its per-period simulation, the simulation periods that fill a sliding window and the work between stages are counted, and the compilation and run of the simulation of each stage's starting point, kept as the result's `pre_tuning`, are not. The history keeps the names `wall_time` and `stage` (see `history`) for its own tracks, so an observation, function or update target of the algorithm named either is refused at load. Refused where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
             history:
                 range: StageHistory
                 description: >-
-                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, so `wall_time` counts on across them as `save_every` states, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count within each stage, as `stopped_at` does, so a record is named by its stage and its iteration; `selected_iteration` counts on across stages, as the iterations of the stages before plus the iteration within its own. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
+                    Which stages of the schedule in `stages` the algorithm's history holds. Absent or `last_stage`, the records of the last stage the run reached. `all_stages` keeps the records of every stage the run reached, joined along the `iteration` axis in stage order, so `wall_time` counts on across them as `save_every` states, and adds the history track `stage` (stored as `algorithm__<name>__history__stage`), which names each record's stage, counted from 0 in the declared order as the `stage` axis of a per-stage `selection` is. The iteration numbers count on across the stages, as the iterations of the stages before plus the iteration within its own, which is how `selected_iteration` counts, so every record has a label of its own along `iteration`; `stopped_at` counts within its stage. The result's `n_iterations` is then the sum over the stages the run reached, and the convergence deltas span them all. Refused on an algorithm without `stages`, and where no history is kept: on an algorithm that runs inside an exploration's cells, over a cohort on device, or as another algorithm's nested include.
 
     # Continuation & bifurcation analysis: toolkit-agnostic; toolkit-specific options go in the `options` slot.
 
@@ -4626,6 +4649,10 @@ classes:
                 range: boolean
                 ifabsent: "true"
                 description: "Whether coupling includes transmission delays"
+            buffer_strategy:
+                range: BufferStrategy
+                description: >-
+                    For delayed coupling: how the history buffer is stored (BufferStrategy). It changes what a step costs and no number the run computes, so it is declared where the cost is what a run measures. Left out, a backend stores the history its own way. The tvboptim backend builds the coupling with it; the other backends keep their own history and compute the same run.
             interpolate_delays:
                 range: boolean
                 ifabsent: "false"

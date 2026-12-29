@@ -460,10 +460,9 @@ def declaration_digest(study) -> str:
 
 def container_problems(study, results_root, *, missing: bool = True) -> dict[str, str | None]:
     """The target containers by name, each with what is wrong with it or ``None``: that it was written from another ``targets:`` declaration than the study holds now, by the digest its sidecar records, or, with *missing*, that it was not written; empty for a study that declares no targets."""
-    import yaml
-
     from tvbo.specify.sources.containers import analysis_container_path
     from tvbo.specify.sources.result_records import sidecar_path
+    from tvbo.specify.sources.yaml_loader import read_recorded
 
     if not as_list(getattr(study, "targets", None)):
         return {}
@@ -476,7 +475,7 @@ def container_problems(study, results_root, *, missing: bool = True) -> dict[str
                 problems[name] = f"target container missing (not scored, or its last scoring failed): {path}"
             continue
         sidecar = sidecar_path(path)
-        recorded = (yaml.safe_load(sidecar.read_text()) or {}).get("declaration_digest") if sidecar.is_file() else None
+        recorded = (read_recorded(sidecar) or {}).get("declaration_digest") if sidecar.is_file() else None
         if recorded and recorded != digest:
             problems[name] = "`targets:` changed since its container was written (edited but not re-scored)"
     return problems
