@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.12 or later
+- Python 3.11 or later
 - pip (Python package manager)
 
 ## Install via pip
@@ -12,6 +12,8 @@ Install the latest release from PyPI:
 ```bash
 pip install tvbo
 ```
+
+Code written for 0.11 or earlier may need new import paths, see [Upgrading to 0.12](upgrading.md).
 
 ## Install from GitHub
 
