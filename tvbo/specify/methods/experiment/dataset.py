@@ -340,37 +340,6 @@ class Dataset:
         self._subject_ids_from_query = (found_under, found)
         return found
 
-    @staticmethod
-    def _sidecar_companions(sidecar: Path) -> list:
-        """Data files a network sidecar references, resolved next to the sidecar.
-
-        A per-subject FC file is a YAML sidecar plus its payload (``data_file``, an HDF5 matrix); some networks instead reference ``nodes``/``edges`` tables or an ``edge_matrix_files`` map, and a network saved with CSV companions names a CSV per array on the records of what they hold (:func:`~tvbo.specify.sources.csv_arrays.csv_links`). Return every companion the sidecar points at, once, so a bundle copies the sidecar together with the bytes it needs — nothing more.
-        """
-        from tvbo.specify.sources.csv_arrays import csv_links
-        from tvbo.specify.sources.yaml_loader import read_recorded
-
-        try:
-            meta = read_recorded(sidecar) or {}
-        except Exception:
-            return []
-        if not isinstance(meta, dict):  # a malformed (non-mapping) sidecar has no companions
-            return []
-        refs: list = []
-        for key in ("data_file", "nodes", "edges"):
-            v = meta.get(key)
-            if isinstance(v, str):
-                refs.append(v)
-        emf = meta.get("edge_matrix_files")
-        if isinstance(emf, dict):
-            refs += [v for v in emf.values() if isinstance(v, str)]
-        elif isinstance(emf, list):
-            for v in emf:
-                path = v.get("path") if isinstance(v, dict) else v
-                if isinstance(path, str) and path:
-                    refs.append(path)
-        refs += [link["file"] for link in csv_links(meta).values()]
-        return [sidecar.parent / r for r in dict.fromkeys(refs)]
-
     def dataset_bundle_files(self, entity_overrides: dict | None = None) -> dict:
         """Per subject, the source file(s) a self-contained kit must carry.
 
@@ -394,10 +363,10 @@ class Dataset:
                 if suffix_override is not None:
                     suffix = suffix_override
                 sidecar = self._find_subject_file_by_entities(root, subject, ents, suffix)
-                picked[subject] += [sidecar, *self._sidecar_companions(sidecar)]
+                picked[subject] += [sidecar, *_cohort.sidecar_companions(sidecar)]
             for member, sidecars in self.reference_cohort_files(subject).items():
                 for sidecar in sidecars:
-                    picked.setdefault(member, []).extend([sidecar, *self._sidecar_companions(sidecar)])
+                    picked.setdefault(member, []).extend([sidecar, *_cohort.sidecar_companions(sidecar)])
         outside = [f"sub-{m}" for m in picked if m not in fan_out] if fan_out else []
         if outside:
             raise ValueError(
@@ -438,7 +407,7 @@ class Dataset:
     def bundled_cohorts(self) -> list:
         """The cohorts the experiment's references name, as the experiment's own dataset declares them in a kit that bundles their members' files.
 
-        A kit carries no study, so each cohort moves into the dataset the frozen experiment keeps, holding only the members the kit's runs read (:func:`tvbo.specify.sources.cohort.members_read`, over the fan-out's subjects or the one run that has none), since only their files travel, in the order they are first read. Its description records how the study's cohort admits its members, when it does not type them (:func:`tvbo.specify.sources.cohort.admission`), and how many it has. The members are typed on the returned record whichever way the study states them; a kit writes those the study keeps in a file or admits by a rule to a file of its own (:func:`tvbo.specify.sources.cohort.lists_from_file`). Empty for an experiment that reads no cohort.
+        A kit carries no study, so each cohort moves into the dataset the frozen experiment keeps, holding only the members the kit's runs read (:func:`tvbo.specify.sources.cohort.members_read`, over the fan-out's subjects or the one run that has none), since only their files travel, in the order they are first read. Its description, which a kit keeps only with ``--subject-details``, records how the study's cohort admits its members, when it does not type them (:func:`tvbo.specify.sources.cohort.admission`), and how many it has. The members are typed on the returned record whichever way the study states them; a kit writes those the study keeps in a file or admits by a rule to a file of its own (:func:`tvbo.specify.sources.cohort.lists_from_file`). Empty for an experiment that reads no cohort.
         """
         context = self.reference_context()
         datasets, source_dir = context["datasets"], context["source_dir"]
@@ -464,6 +433,8 @@ class Dataset:
                     cohort_id=cohort_id,
                     label=getattr(declared, "label", None),
                     description=f"{description} {note}" if description else note,
+                    iri=declared.iri,
+                    diagnosis=declared.diagnosis,
                     members=list(members),
                 )
             )

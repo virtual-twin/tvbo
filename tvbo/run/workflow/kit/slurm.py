@@ -55,14 +55,20 @@ def _refuse_fanned_axes(plan) -> None:
         )
 
 
-def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
+def _freeze(experiment, plan, out_dir: Path, bundle_select, networks, subject_details: bool) -> dict:
     """Freeze *experiment* into ``spec/<key>.yaml`` with the files and the modules it reads, and the script that spec renders. A spec that cannot be written leaves the kit running the authoring one, which is refused where a parameter reads one of *networks*, held by the frozen spec alone."""
     spec, written = out_dir / "spec" / f"{plan.experiment_key}.yaml", set()
     bundle_root = bundle_dataset(experiment, out_dir, spec.parent, bundle_select, written)
     frozen = dict(NOTHING_FROZEN)
     try:
         frozen["bundled_code"] = freeze_experiment_spec(
-            experiment, spec, out_dir, workflow_spec=plan.workflow_spec, bundle_root=bundle_root, written=written
+            experiment,
+            spec,
+            out_dir,
+            workflow_spec=plan.workflow_spec,
+            bundle_root=bundle_root,
+            written=written,
+            subject_details=subject_details,
         )
         frozen["spec_relpath"] = str(spec.relative_to(out_dir))
     except StudyRunError:
@@ -73,7 +79,9 @@ def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
                 f"experiment {plan.experiment_key!r}: its spec did not freeze ({exc}), and a parameter of it reads a network that only the frozen spec carries, so the authoring spec the kit would run in its place fails on every node."
             ) from exc
         logger.info(f"(could not snapshot YAML spec: {exc}, so the kit runs the authoring spec and freezes no script)")
-    stage_reference_containers(experiment, out_dir / plan.out_dir, plan.depends_on, written=written)
+    stage_reference_containers(
+        experiment, out_dir / plan.out_dir, plan.depends_on, written=written, subject_details=subject_details
+    )
     if frozen["spec_relpath"]:
         results = authoring_results(experiment)
         frozen["script_relpath"] = freeze_backend_script(
@@ -82,7 +90,7 @@ def _freeze(experiment, plan, out_dir: Path, bundle_select, networks) -> dict:
     return frozen
 
 
-def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None = None) -> Path:
+def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None = None, subject_details: bool = False) -> Path:
     """Write the kit of *experiment* for Slurm under *out_dir*, complete to be moved and run elsewhere.
 
     Layout::
@@ -101,7 +109,7 @@ def write_slurm_kit(plan, experiment, out_dir: Path, bundle_select: dict | None 
     for folder in ("scripts", "spec"):
         (out_dir / folder).mkdir(parents=True, exist_ok=True)
     write_study_name(out_dir, experiment, plan.source_spec)
-    frozen = _freeze(experiment, plan, out_dir, bundle_select, networks)
+    frozen = _freeze(experiment, plan, out_dir, bundle_select, networks, subject_details)
     for file in [ENGINES["slurm"].artefact, *(["finalize.sbatch"] if plan.n_array_tasks > 1 else [])]:
         text = slurm_script(plan, f"{file}.mako", **frozen, result_stem=result_stem_of(experiment))
         (out_dir / file).write_text(text, encoding="utf-8")

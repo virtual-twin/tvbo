@@ -4876,14 +4876,14 @@ wheels = [
 
 [[package]]
 name = "openminds"
-version = "0.6.1"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "rfc3987" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e0/23/ff6a7f3e5803dc831c494cfe4d38cb7f62c2982cdbc9a28e1f08b6c8e257/openminds-0.6.1.tar.gz", hash = "sha256:60388817d066568a4500ed503eb12efcecf1cb0e1a8d7e6de7579d3a09326a06", size = 4935302, upload-time = "2026-09-11T09:11:36.199Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e1/39/bf0635aad69d98f1828d02fb54af9e1de6e152cdbff691db742c490a04d1/openminds-0.7.0.tar.gz", hash = "sha256:08351a00bbb015faa570a1e7162fbe11a32397506dc2eee083360a9a26f73576", size = 4945871, upload-time = "2026-12-21T14:33:47.582Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/d4/1c5cd10f4c6510806d0c2a415f93ecb404695b7518d51810b2d2cbfa95d2/openminds-0.6.1-py3-none-any.whl", hash = "sha256:41cfb6ee610b9cf109767ec9acba653fdc5549249c287d1002f7813fc91d85b3", size = 6825389, upload-time = "2026-09-11T09:11:32.989Z" },
+    { url = "https://files.pythonhosted.org/packages/50/09/91e53edc0d19ab19fafe1cf9ab1a685efd7e74f118386eb902758df75793/openminds-0.7.0-py3-none-any.whl", hash = "sha256:c65f98c4366e61429d39f720d565f93a7fb747f5abfa683ecee5ab4753546fc1", size = 6808164, upload-time = "2026-12-21T14:33:45.722Z" },
 ]
 
 [[package]]
@@ -8489,8 +8489,8 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "numpyro", marker = "extra == 'all'" },
     { name = "numpyro", marker = "extra == 'tvboptim'" },
-    { name = "openminds", marker = "extra == 'all'", specifier = ">=0.6.1" },
-    { name = "openminds", marker = "extra == 'openminds'", specifier = ">=0.6.1" },
+    { name = "openminds", marker = "extra == 'all'", specifier = ">=0.7.0" },
+    { name = "openminds", marker = "extra == 'openminds'", specifier = ">=0.7.0" },
     { name = "openpyxl", specifier = ">=3.1.0" },
     { name = "optax", marker = "extra == 'all'" },
     { name = "optax", marker = "extra == 'tvboptim'" },
