@@ -1,6 +1,6 @@
 """What an optimization stage fits and what its loss calls, resolved once for every reader.
 
-A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read. :func:`optax_optimizer` builds the optax transformation a stage declares, at code generation to refuse what optax cannot build and in the generated script to run it, :func:`refuse_unhonoured_fit_controls` refuses at load a gradient clip, wall-time budget, history interval or multi-start declaration the fit would not honour, :func:`refuse_nonpositive_budget` a wall-time budget of no seconds, on a stage or an algorithm, :func:`refuse_budget_under_a_trace` a budget on an algorithm its caller traces, :func:`refuse_unkept_history` a history interval or a stage history where the algorithm keeps no such history, and :func:`refuse_reserved_tracks` a tracked quantity named as a track the history keeps for itself. :func:`seed_name` is the one reading of the name an optimization's ``depends_on`` points at.
+A stage names the parameters it fits in ``free_parameters``. Each entry fits its parameter at the parameter's own layout, its declared ``shape`` or, with ``heterogeneous: true``, one value per node, and writes ``shape`` or ``heterogeneous`` only to change that layout; ``heterogeneous: false`` or ``shape: "()"`` narrows it to one scalar. An entry that writes the layout its parameter already declares is a restatement and is refused, so the layout has one home. :func:`fitted_parameters` resolves every entry of a stage to the parameter, its owner and the layout it is fitted at; the tvboptim stage marking reads it. :func:`loss_callee` names what an optimization's loss calls and the module it is imported from, which the generated loss and the check refusing a loss nothing defines both read. :func:`parse_loss_function` reads the whole call, with the observations its arguments name, :func:`fit_losses` that of every fit, and :func:`loss_observations` the observations the fit's loss reads, by itself or through one it reads. :func:`optax_optimizer` builds the optax transformation a stage declares, at code generation to refuse what optax cannot build and in the generated script to run it, :func:`refuse_unhonoured_fit_controls` refuses at load a gradient clip, wall-time budget, history interval or multi-start declaration the fit would not honour, :func:`refuse_nonpositive_budget` a wall-time budget of no seconds, on a stage or an algorithm, :func:`refuse_budget_under_a_trace` a budget on an algorithm its caller traces, :func:`refuse_unkept_history` a history interval or a stage history where the algorithm keeps no such history, and :func:`refuse_reserved_tracks` a tracked quantity named as a track the history keeps for itself. :func:`seed_name` is the one reading of the name an optimization's ``depends_on`` points at.
 """
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from collections.abc import Iterator
 from typing import Any
 
 from tvbo.specify.elaboration.connections import network_couplings
+from tvbo.specify.elaboration.observation_axes import observation_closure
+from tvbo.specify.elaboration.pipeline import observations_by_name, spells_literal
 from tvbo.specify.records import as_list, keyed_items
 
 
@@ -228,6 +230,129 @@ def loss_callee(loss: Any) -> tuple[str, str | None]:
     if call:
         return getattr(call, "name", None) or getattr(call, "qualname", None) or "loss", getattr(call, "module", None) or None
     return "loss", None
+
+
+def parse_loss_arguments(loss_call: Any) -> tuple[list[dict], set[str]]:
+    """Parse loss function call arguments.
+
+    Returns:
+        (parsed_args, obs_refs) where:
+        - parsed_args: list of dicts with 'name', 'type', and type-specific keys
+        - obs_refs: set of observation names referenced
+    """
+    loss_args = getattr(loss_call, "arguments", None) or {}  # keyed by name
+    parsed_args = []
+    obs_refs = set()
+
+    for arg_name, arg in loss_args.items():
+        arg_value = getattr(arg, "value", None)
+
+        if not arg_name:
+            continue
+
+        if arg_value is not None:
+            if spells_literal(arg_value):
+                parsed_args.append({"name": arg_name, "type": "constant", "value": arg_value})
+                continue
+            val_str = str(arg_value)
+
+            # Parse observation references
+            if val_str.startswith("observations."):
+                parts = val_str.split(".", 2)
+                obs_name = parts[1] if len(parts) > 1 else None
+                output_key = parts[2] if len(parts) > 2 else None
+                if obs_name:
+                    obs_refs.add(obs_name)
+                    parsed_args.append(
+                        {
+                            "name": arg_name,
+                            "type": "observation",
+                            "obs_name": obs_name,
+                            "output_key": output_key,
+                        }
+                    )
+            elif "." in val_str:
+                # Old-style obs_name.key
+                obs_name, output_key = val_str.split(".", 1)
+                obs_refs.add(obs_name)
+                parsed_args.append(
+                    {
+                        "name": arg_name,
+                        "type": "observation",
+                        "obs_name": obs_name,
+                        "output_key": output_key,
+                    }
+                )
+            else:
+                # Just observation name
+                obs_refs.add(val_str)
+                parsed_args.append(
+                    {
+                        "name": arg_name,
+                        "type": "observation",
+                        "obs_name": val_str,
+                        "output_key": None,
+                    }
+                )
+        else:
+            # No value = runtime input
+            parsed_args.append(
+                {
+                    "name": arg_name,
+                    "type": "runtime",
+                    "kwarg_name": arg_name,
+                }
+            )
+
+    return parsed_args, obs_refs
+
+
+def parse_loss_function(opt: Any) -> dict | None:
+    """Parse optimization loss function specification.
+
+    Returns dict with: opt_name, func_name, module (the module ``func_name`` is imported from, ``None`` for a declared function), args, obs_refs, agg_over, agg_type or None if no loss defined.
+    """
+    loss_call = getattr(opt, "loss", None)
+    if not loss_call:
+        return None
+
+    func_name, module = loss_callee(loss_call)
+
+    # Parse aggregate specification
+    aggregate = getattr(loss_call, "aggregate", None)
+    agg_over = None
+    agg_type = None
+    if aggregate:
+        agg_over = str(getattr(aggregate, "over", "")).split(".")[-1] or None
+        agg_type = str(getattr(aggregate, "type", "mean")).split(".")[-1]
+
+    # Parse arguments
+    parsed_args, obs_refs = parse_loss_arguments(loss_call)
+
+    return {
+        "opt_name": getattr(opt, "name", None) or "loss",
+        "func_name": func_name,
+        "module": module,
+        "args": parsed_args,
+        "obs_refs": obs_refs,
+        "agg_over": agg_over,
+        "agg_type": agg_type,
+    }
+
+
+def fit_losses(experiment: Any) -> list[dict]:
+    """The parsed loss (:func:`parse_loss_function`) of every fit of *experiment* that declares one, in declared order; the first is the loss the generated fit minimises."""
+    fits = keyed_items(getattr(experiment, "optimizations", None), "optimizations")
+    return [loss for _, fit in fits if (loss := parse_loss_function(fit))]
+
+
+def loss_observations(experiment: Any) -> set[str]:
+    """The observations the loss of *experiment*'s fit reads, by itself or through one it reads (:func:`tvbo.specify.elaboration.observation_axes.observation_closure`); none where no fit declares a loss."""
+    losses = fit_losses(experiment)
+    if not losses:
+        return set()
+    observations = observations_by_name(experiment)
+    return observation_closure(experiment, losses[0]["obs_refs"]) & set(observations)
 
 
 def fitted_dims(entry: dict) -> tuple:

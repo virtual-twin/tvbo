@@ -1011,8 +1011,8 @@ def test_a_pinned_reference_narrows_no_fan_out(root, tmp_path, declare):
     assert axis.values == tuple(LISTED) and built.subject_selection == {}
 
 
-def _frozen_kit(experiment, out):
-    """Bundle and freeze *experiment* into a kit under *out* as the emitters do; returns the bundle's root as the frozen spec records it, the frozen spec as plain data and its path."""
+def _frozen_kit(experiment, out, **options):
+    """Bundle and freeze *experiment* into a kit under *out* as the emitters do, with *options* of the freeze; returns the bundle's root as the frozen spec records it, the frozen spec as plain data and its path."""
     from tvbo.run.workflow.kit.files import bundle_dataset
     from tvbo.run.workflow.kit.frozen import (
         _freeze_spec_yaml,
@@ -1022,7 +1022,7 @@ def _frozen_kit(experiment, out):
     spec_dir.mkdir(parents=True)
     bundle = bundle_dataset(experiment, out, spec_dir, {})
     path = spec_dir / "experiment.yaml"
-    path.write_text(_freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle))
+    path.write_text(_freeze_spec_yaml(experiment, spec_dir, dataset_bids_root=bundle, **options))
     return bundle, yaml.safe_load(path.read_text()), path
 
 

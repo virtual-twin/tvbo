@@ -30,6 +30,11 @@ def export(
         "--results",
         help="openminds: the directory the runs wrote into when `tvbo run -o` redirected them.",
     ),
+    subject_details: bool = typer.Option(
+        False,
+        "--subject-details",
+        help="openminds: state the sex, age and diagnosis of subjects, which are left out by default.",
+    ),
 ) -> None:
     """Render *spec* into *format* without executing it.
 
@@ -39,9 +44,11 @@ def export(
 
     fmt = _export.resolve(format)
     options = {} if results is None else {"results": results}
+    if subject_details:
+        options["subject_details"] = True
     for name in options.keys() - set(fmt.options):
         readers = ", ".join(f"`{f.key}`" for f in _export.list_formats() if name in f.options)
-        _common.die(f"the {fmt.key!r} format reads no --{name}; {readers} does.")
+        _common.die(f"the {fmt.key!r} format reads no --{name.replace('_', '-')}; {readers} does.")
 
     try:
         _write(obj, fmt, output, metadata_only, options)

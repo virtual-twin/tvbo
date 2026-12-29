@@ -1,6 +1,7 @@
 name: JansenRit
 iri: tvbo:models/JansenRit
 model_type: neural_mass
+time_unit: ms
 parameters:
   A:
     definition: Maximum amplitude of EPSP [mV]. Also called average synaptic gain.

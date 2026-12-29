@@ -94,7 +94,7 @@ def _write_study(root: Path, key: str, study: str, stats: str) -> Path:
 
 def _emit(recipe: Path, out: Path, engine: str = "snakemake"):
     """The emission of the *engine* kit of the study *recipe* into *out*."""
-    return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "jax", "-o", str(out)])
+    return CliRunner().invoke(app, ["workflow", engine, str(recipe), "--backend", "tvboptim", "-o", str(out)])
 
 
 def _run_on_node(kit: Path, node: Path, monkeypatch, analysis: str, results: str = "derivatives/tvbo") -> Path:
@@ -169,7 +169,7 @@ QUANTITY_READER = """  - name: scored
 targets:
   - id: T
     label: The number the kit's analysis reads
-    tier: core
+    claim: {statement: the number is read}
     quantities:
       - {name: q, published: {used: {experiment: 1, output: integration__trajectory}, provenance: released_array, locus: Source Data}}
 """
@@ -182,7 +182,7 @@ def test_an_analysis_reading_a_quantity_waits_for_what_its_published_side_reads(
 
 
 def test_the_frozen_study_holds_the_targets_its_analyses_read_and_no_other(tmp_path):
-    unread = "  - {id: U, tier: core, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
+    unread = "  - {id: U, claim: {statement: nothing reads it}, quantities: [{name: u, published: {value: 1.0, provenance: printed, locus: Methods}}]}\n"
     frozen = _emit_kit(tmp_path, "KitLines", STUDY + QUANTITY_READER + unread, STATS) / STUDY_SPEC
     assert [t.id for t in SimulationStudy.from_file(str(frozen)).targets] == ["T"]
 
@@ -201,7 +201,7 @@ def test_an_experiment_waits_for_the_kit_analysis_it_reads():
         "spec_relpath": "spec/2/experiment.yaml",
         "inputs": [],
         "analyses": ["ana-mean_result.h5"],
-        "backend": "jax",
+        "backend": "tvboptim",
         "out_dir": "derivatives/tvbo",
         "reference_root": "derivatives/tvbo",
         "result_stem": "exp-2_result",

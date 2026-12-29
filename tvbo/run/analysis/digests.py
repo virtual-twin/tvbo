@@ -10,8 +10,8 @@ from pathlib import Path
 
 from tvbo.common.memo import memo_scope, read_once
 from tvbo.specify.elaboration.analyses import analysis_name, analysis_refs, arg_items, argument_refs
-from tvbo.specify.records import as_list, slot_of
-from tvbo.specify.sources.files import file_iri, file_path, names_a_network
+from tvbo.specify.records import as_list, keyed_items, slot_of
+from tvbo.specify.sources.files import fetch, file_iri, file_path, names_a_network
 from tvbo.specify.sources.files import located as files_located
 
 _NETWORKS: ContextVar[dict | None] = ContextVar("tvbo_networks_read", default=None)
@@ -27,10 +27,15 @@ def networks_read(analysis, source_dir=None, targets=None) -> dict:
 
     What such a network reads is what the analysis reads, so its dependencies, its cohorts and its staleness digest all go through here. *source_dir* is the study a relative ``iri`` is written against.
     """
+    return networks_named(analysis_refs(analysis, targets), source_dir)
+
+
+def networks_named(refs, source_dir=None) -> dict:
+    """The networks *refs* name by ``iri``, each loaded once, as :func:`networks_read` gives them."""
     from tvbo.specify.sources.network_io import load_declared_network
 
     out: dict = {}
-    for used in analysis_refs(analysis, targets):
+    for used in refs:
         iri = slot_of(used, "iri")
         if iri is None or str(iri) in out:
             continue
@@ -68,10 +73,40 @@ def _update_with_file(digest, path):
     return digest
 
 
-def table_path(table, source_dir=None) -> Path:
-    """The file a ``TableImport`` converts: its ``source`` as written when absolute, else under *source_dir*, the directory of the recipe that declares it."""
+def _declared_path(table, source_dir=None) -> Path:
+    """Where the file a ``TableImport`` converts belongs: its ``source`` as written when absolute, else under *source_dir*, the directory of the recipe that declares it."""
     source = Path(str(slot_of(table, "source")))
     return source if source.is_absolute() or source_dir is None else Path(source_dir) / source
+
+
+def _declared_sha256(table) -> str | None:
+    """The ``SHA-256`` the ``digest`` of a ``TableImport`` declares, in lower case, or ``None``."""
+    declared = dict(keyed_items(slot_of(table, "digest"), "digest")).get("SHA-256")
+    return None if declared is None else str(getattr(declared, "value", declared)).lower()
+
+
+def table_path(table, source_dir=None) -> Path:
+    """The file a ``TableImport`` converts (:func:`_declared_path`), fetched from its ``url`` first where it is not there (:func:`tvbo.specify.sources.files.fetch`). A link to a file this machine does not hold is left as it is: git-annex keeps the file such a link stands for.
+
+    Refused, naming the source: a ``member`` without a ``url``, a ``url`` without a ``SHA-256`` to check the fetched file by, and a file to fetch to a place outside *source_dir*, where a recipe from elsewhere would write over the machine it runs on.
+    """
+    path, url, member = _declared_path(table, source_dir), slot_of(table, "url"), slot_of(table, "member")
+    if member and not url:
+        raise ValueError(
+            f"table {slot_of(table, 'source')!r}: `member` names a file in the archive at `url`, and it declares no `url`."
+        )
+    if url and not os.path.lexists(path):
+        if not path.resolve().is_relative_to(Path(source_dir or ".").resolve()):
+            raise ValueError(
+                f"table {slot_of(table, 'source')!r}: a file is fetched only to a `source` inside the study, {Path(source_dir or '.').resolve()}."
+            )
+        sha256 = _declared_sha256(table)
+        if sha256 is None:
+            raise ValueError(
+                f"table {slot_of(table, 'source')!r}: a file fetched from its `url` needs a `digest` by `SHA-256`."
+            )
+        fetch(str(url), path, sha256, member)
+    return path
 
 
 def table_digest(table, source_dir=None, algorithm: str = "SHA-256") -> str:
@@ -272,7 +307,7 @@ def foreign_files(analysis) -> list[str]:
 
 
 def source_digests(analysis, source_dir=None, sha256: str | None = None, targets=None) -> dict:
-    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.specify.sources.quantities.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
+    """What the analysis reads from outside the study's containers, each by a digest that changes when it does: the networks it reads a layer of (:func:`network_digests`), each target quantity it reads among *targets*, the study's, by the declaration of its published side under ``quantity <name>`` (:func:`tvbo.specify.sources.quantities.published_quantity`), the file its ``table`` converts, by its bytes, *sha256* when the caller has hashed it already and the checksum it declares when it is still to be fetched, and each file or folder its command takes as a path (:func:`command_paths`), by what it holds (:func:`_update_with_path`), or for the interpreter of a venv or conda environment by what that environment runs (:func:`_update_with_prefix`), under the ``iri`` that names it, and under ``environment`` the environment it runs in (:func:`_environment_digest`), ``None`` for an image named by a tag alone. An analysis that reads none of them has none."""
     import hashlib
 
     from tvbo.run.study.manifest import analysis_fingerprint
@@ -284,6 +319,8 @@ def source_digests(analysis, source_dir=None, sha256: str | None = None, targets
         if slot_of(ref, "quantity") is not None:
             out[f"quantity {ref.quantity}"] = analysis_fingerprint(published_quantity(ref, targets).published)
     if table is not None:
+        if sha256 is None and slot_of(table, "url") and not _declared_path(table, source_dir).exists():
+            sha256 = _declared_sha256(table)
         out[str(slot_of(table, "source"))] = (sha256 or table_digest(table, source_dir))[:16]
     arguments = dict(arg_items(slot_of(analysis, "arguments")))
     for key, path in command_paths(analysis, source_dir).items():

@@ -1,5 +1,6 @@
 name: FitzHughNagumo
 model_type: spiking
+time_unit: dimensionless
 references:
 - FitzHughNagumo
 source: https://github.com/JuliaDynamics/PredefinedDynamicalSystems.jl/blob/main/src/continuous_famous_systems.jl

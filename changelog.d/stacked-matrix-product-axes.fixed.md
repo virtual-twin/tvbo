@@ -1,0 +1,1 @@
+- **A product with a stack of matrices names its axes.** `matmul` in an equation step took the stacking axis of its first operand for the rows and dropped or doubled the others, so a step that averaged several channels at once was labelled with the wrong axes; two stacks along different axes stay undeclared, for the author to say `dims:`.

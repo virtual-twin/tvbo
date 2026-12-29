@@ -48,6 +48,7 @@ parameters:
   cm:
     name: cm
     value: 3.0
+time_unit: ms
 source: 'NeuroML2 example: Ex22_PinskyRinzel'
 derived_variables:
   alpha_ms:

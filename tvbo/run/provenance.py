@@ -18,7 +18,9 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tvbo.common.addresses import without_credentials
 from tvbo.specify import datamodel
+from tvbo.specify.sources.files import placed
 
 RUN_AUTHORED = (
     "date_created",
@@ -66,11 +68,23 @@ def digest_of(path: Path) -> datamodel.Digest | None:
     return datamodel.Digest(algorithm=_DIGEST, value=h.hexdigest())
 
 
-def experiment_digest(experiment) -> str:
-    """The digest of *experiment* as it stands, over its normalised dump (``hash_yaml``): what ``experiment_yaml_hash`` records for a run, and what the experiment a document declares is compared against to tell whether that document still declares what ran."""
+def _dump_digest(experiment) -> str:
+    """The digest of all that *experiment* states, over its normalised dump."""
     from tvbo.run.results.io import hash_yaml
 
     return hash_yaml(experiment.model_dump(mode="json", exclude_none=True))
+
+
+def experiment_digest(experiment) -> str:
+    """The digest of *experiment* as it stands, over what a result states of it (:func:`tvbo.specify.sources.cohort.publishable_experiment`): what ``experiment_yaml_hash`` records for a run. No run computes from a detail of a person, and a digest that covered one would let it be found by trying values."""
+    from tvbo.specify.sources.cohort import publishable_experiment
+
+    return _dump_digest(publishable_experiment(experiment))
+
+
+def digests_of_a_run(experiment) -> set[str]:
+    """The digests by which a run's record says that it ran *experiment*: its :func:`experiment_digest`, and the one that covers the details of its subjects too, which records of tvbo 0.11.0 to 0.11.3 hold."""
+    return {experiment_digest(experiment), _dump_digest(experiment)}
 
 
 def _requirements(declared=()) -> list[datamodel.SoftwareRequirement]:
@@ -235,27 +249,12 @@ def build_provenance(
     )
 
 
-_WEB_ADDRESS = re.compile(r"(https?://)(?:[^/\s@]*@)?([^\s?#]*)\S*")
-"""A web address in a command line: its scheme, then its host and path, without the user, query and fragment around them."""
-
-
-def without_credentials(text: str) -> str:
-    """*text* with every web address in it cut to its host and path, since the user or the query of one can hold a password or an access token."""
-    return _WEB_ADDRESS.sub(r"\1\2", text)
-
-
 def _invocation() -> str:
     """The command line, with the executable named rather than located and its web addresses `without_credentials`, as the record is published with the results.
 
     Two runs of the same study are compared through these records, so a machine-specific interpreter path would differ between them while saying nothing about what was run.
     """
     return without_credentials(" ".join([Path(sys.argv[0]).name, *sys.argv[1:]]))
-
-
-def placed(path) -> Path:
-    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
-    path = Path(path)
-    return path.parent.resolve() / path.name
 
 
 def entity_name(path, root) -> str:
@@ -306,13 +305,13 @@ def emit(container: Path, **run) -> Path:
 _ALTERED_RUN = re.compile(r"--(?:limit|max-iterations|smoke|rendered|set|duration)\b")
 """The options of ``tvbo run`` under which the parts of a sweep are together no run of the experiment as its spec declares it: those that run less of it or other code (:attr:`tvbo.run.study.options.RunOptions.as_declared`), and those that change it."""
 
-_SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
+SHARD = re.compile(r"--(?:shard|slurm-chunk)[= ](\d+)/(\d+)")
 """The share ``i/N`` of a sweep a recorded ``tvbo run`` command took."""
 
 
 def _whole_as_declared(commands: list[str]) -> bool:
     """Whether the runs *commands* started are together a run of the experiment as its spec declares it: none altered it (``_ALTERED_RUN``), and every share ``i/N`` of a sharded sweep is among them. A share past the last cell of a sweep writes no container, so a sweep of fewer cells than shares counts as not whole: nothing recorded tells it from one that lost a share."""
-    shares = {tuple(map(int, found.groups())) for found in map(_SHARD.search, commands) if found}
+    shares = {tuple(map(int, found.groups())) for found in map(SHARD.search, commands) if found}
     return not any(map(_ALTERED_RUN.search, commands)) and all(
         (i, count) in shares for count in {count for _, count in shares} for i in range(count)
     )

@@ -1,0 +1,1 @@
+- A `covariance` on the noise of the `integration` is applied. It was read on the noise of a state variable only, so a run that declared it for the whole integration drew independent noise and said nothing.

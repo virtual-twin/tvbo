@@ -16,6 +16,7 @@ parameters:
     name: m1
     value: -0.7142857142857143
     description: Outer slope of Chua's piecewise-linear element.
+time_unit: dimensionless
 description: 'This is a 3D continuous system that exhibits chaos.
 
 

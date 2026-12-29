@@ -10,10 +10,10 @@ from tvbo.specify.elaboration.connections import LENGTH_MEASURES
 from tvbo.specify.methods._runtime import datamodel_module
 
 
-def _discover_bids_measures(bids_dir, primary_weight: str | None = None) -> list[str]:
-    """The structural measures of a BEP017 folder that states none, from the ``meas-<name>`` of its relmat files: the weights, then a tract length (:data:`LENGTH_MEASURES`) when the folder holds one.
+def _discover_bids_measures(bids_dir, primary_weight: str | None = None, primary_length: str | None = None) -> list[str]:
+    """The structural measures of a BEP017 folder that states none, from the ``meas-<name>`` of its relmat files: the weights, then the tract length: the measure *primary_length* names, else one of :data:`LENGTH_MEASURES` when the folder holds one.
 
-    The weights are the measure *primary_weight* names, else ``meas-weight``, matched without regard to case and taken in the folder's spelling, so a folder with measures and none of them the weights is refused, naming its measures and the declarations that name the weights.
+    The weights are the measure *primary_weight* names, else ``meas-weight``, matched without regard to case and taken in the folder's spelling, so a folder with measures and none of them the weights is refused, naming its measures and the declarations that name the weights, and so is one without the measure *primary_length* names.
     """
     import re
 
@@ -43,7 +43,12 @@ def _discover_bids_measures(bids_dir, primary_weight: str | None = None) -> list
             f"{bids_dir} holds the measures {', '.join(sorted(measures))} and no {wanted!r}, {declared}: "
             "tvbo reads a network's weights from 'weight' unless `primary_weight` names the measure that holds them, or `structural_measures` names them, weights first and the tract length second."
         )
-    length_names = [m for m in measures if m.lower() in LENGTH_MEASURES]
+    spellings = {primary_length.lower()} if primary_length else LENGTH_MEASURES
+    length_names = [m for m in measures if m.lower() in spellings]
+    if primary_length and not length_names:
+        raise ValueError(
+            f"{bids_dir} holds the measures {', '.join(sorted(measures))} and no {primary_length!r}, the measure its `primary_length` names."
+        )
     return [weights, *length_names[:1]]
 
 
@@ -84,15 +89,19 @@ class _BidsRead(NamedTuple):
     measure_units: dict
 
 
-def _read_bids(bids_dir: Path, atlas, structural_measures, observational_measures, primary_weight=None) -> _BidsRead:
-    """The atlas a BEP017 directory's filenames name, its node labels, the first structural measure as weights and the second as lengths (the folder's own when none are named, the weights being the measure *primary_weight* names, :func:`_discover_bids_measures`), and every observational measure, each relmat read through `tvbo.specify.sources.array_formats.read_array`.
+def _read_bids(
+    bids_dir: Path, atlas, structural_measures, observational_measures, primary_weight=None, primary_length=None
+) -> _BidsRead:
+    """The atlas a BEP017 directory's filenames name, its node labels, the first structural measure as weights and the second as lengths (the folder's own when none are named, the weights being the measure *primary_weight* names and the lengths the one *primary_length* names, :func:`_discover_bids_measures`), and every observational measure, each relmat read through `tvbo.specify.sources.array_formats.read_array`.
 
     A relmat states no orientation, so each matrix is read undeclared and is accepted only when symmetric.
     """
     from tvbo.specify.sources.array_formats import read_array
 
     structural = (
-        list(structural_measures) if structural_measures is not None else _discover_bids_measures(bids_dir, primary_weight)
+        list(structural_measures)
+        if structural_measures is not None
+        else _discover_bids_measures(bids_dir, primary_weight, primary_length)
     )
     observational = list(observational_measures or [])
     relmat_files = list(bids_dir.glob("*_relmat.dense.tsv")) + list(bids_dir.glob("*_relmat.tsv"))
@@ -168,7 +177,7 @@ class BidsFiles:
         structural_measures : list of str, optional
             Measures to use for structural network.
             First is used as weights, second (if present) as lengths.
-            If None, the weights (the measure ``primary_weight`` names, else ``weight``) and a tract length from the folder's ``meas-*`` relmat files (:func:`_discover_bids_measures`), which refuses a folder whose measures do not include the weights.
+            If None, the weights (the measure ``primary_weight`` names, else ``weight``) and a tract length (the measure ``primary_length`` names, else a spelling of ``tractLength``) from the folder's ``meas-*`` relmat files (:func:`_discover_bids_measures`), which refuses a folder whose measures do not include the weights.
         observational_measures : list of str, optional
             Measures to load as observational targets for optimization (e.g., ["correlation"] for FC). Stored in network._observations.
         **kwargs : Any
@@ -197,7 +206,14 @@ class BidsFiles:
         ```
         """
         bids_dir = Path(bids_dir)
-        read = _read_bids(bids_dir, atlas, structural_measures, observational_measures, kwargs.get("primary_weight"))
+        read = _read_bids(
+            bids_dir,
+            atlas,
+            structural_measures,
+            observational_measures,
+            kwargs.get("primary_weight"),
+            kwargs.get("primary_length"),
+        )
         if read.weights is None:
             raise ValueError(f"Could not load structural weights from {bids_dir}. Looked for measures: {read.structural}")
         n_nodes = read.weights.shape[0]
@@ -241,7 +257,7 @@ class BidsFiles:
             Path to BEP017-compliant BIDS directory.
         structural_measures : list of str, optional
             Measures for structural connectivity, weights first and the tract length second.
-            If None, the weights (the measure ``primary_weight`` names, else ``weight``) and a tract length from the folder's ``meas-*`` relmat files (:func:`_discover_bids_measures`), which refuses a folder whose measures do not include the weights.
+            If None, the weights (the measure ``primary_weight`` names, else ``weight``) and a tract length (the measure ``primary_length`` names, else a spelling of ``tractLength``) from the folder's ``meas-*`` relmat files (:func:`_discover_bids_measures`), which refuses a folder whose measures do not include the weights.
         observational_measures : list of str, optional
             Measures for observational targets (e.g., ["BoldCorrelation"]).
             If None, does not load observational data.
@@ -263,7 +279,9 @@ class BidsFiles:
         ... )
         """
         bids_dir = Path(bids_dir)
-        read = _read_bids(bids_dir, atlas, structural_measures, observational_measures, self.primary_weight)
+        read = _read_bids(
+            bids_dir, atlas, structural_measures, observational_measures, self.primary_weight, self.primary_length
+        )
         if read.weights is not None:
             n_nodes = read.weights.shape[0]
             self.set_array("edges/weight", read.weights)

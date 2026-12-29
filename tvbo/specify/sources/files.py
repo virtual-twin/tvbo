@@ -1,15 +1,71 @@
-"""Finds a file a record names, a network among them."""
+"""Finds a file a record names, a network among them, and fetches one it names by its web address."""
 
 from __future__ import annotations
 
+import functools
+import hashlib
+import logging
 import os
+import shutil
+import tempfile
+import zipfile
 from pathlib import Path
 
+from tvbo.common.addresses import without_credentials
+from tvbo.common.files import written_whole
 from tvbo.specify.sources.node_order import reconcile_mode
 from tvbo.specify.sources.references import names_a_container, reference_text
 
+logger = logging.getLogger(__name__)
+
 NETWORK_SIDECARS = (".yaml", ".yml", ".json")
 """The file types a network's sidecar is written in. A result container is HDF5, so one of these under ``iri`` names a network."""
+
+
+@functools.cache
+def _downloaded(url: str):
+    """The file at the web address *url*, in a temporary file kept for this process, so several members of one archive come from one download."""
+    import requests
+
+    download = tempfile.TemporaryFile()
+    with requests.get(url, timeout=60, stream=True) as response:
+        response.raise_for_status()
+        for block in response.iter_content(1 << 20):
+            download.write(block)
+    return download
+
+
+def fetch(url: str, target: Path, sha256: str, member: str | None = None) -> None:
+    """Write the file at the web address *url*, or the file *member* of the zip archive there, to *target*, checked by its checksum *sha256*.
+
+    Refused, naming the address: one that gives no file, no archive to read *member* from or an archive without it, and a file with another checksum. *target* is not written then.
+    """
+    import requests
+
+    address = without_credentials(url)
+    try:
+        content = download = _downloaded(url)
+    except requests.RequestException as error:
+        answer = error.response  # the error's own text repeats the whole address
+        reason = type(error).__name__ if answer is None else f"{answer.status_code} {answer.reason}"
+        raise FileNotFoundError(f"{target} is not on this machine, and fetching it from {address} failed: {reason}.") from None
+    download.seek(0)
+    if member:
+        if not zipfile.is_zipfile(download):
+            raise FileNotFoundError(f"{address} gives no zip archive to read {member!r} from.")
+        archive = zipfile.ZipFile(download)
+        if member not in archive.namelist():
+            raise FileNotFoundError(f"The archive at {address} holds no {member!r}; it holds {archive.namelist()}.")
+        content = archive.open(member)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with written_whole(target) as part:
+        with part.open("w+b") as written:
+            shutil.copyfileobj(content, written)
+            written.seek(0)
+            found = hashlib.file_digest(written, "sha256").hexdigest()
+        if found != sha256:
+            raise ValueError(f"The file at {address} has SHA-256 {found}, and {target.name} is declared with {sha256}.")
+    logger.info("fetched %s from %s", target, address)
 
 
 def curated_network_sidecar(iri: str) -> str | None:
@@ -106,3 +162,9 @@ def reference_from(folder: Path, target: Path) -> str:
     except ValueError:
         return str(target)
     return str(target) if shared == target.anchor else os.path.relpath(target, folder)
+
+
+def placed(path) -> Path:
+    """The file *path* as an absolute path, its directory resolved and its own name kept, so a container git-annex replaced by a link into its store is still the file of that name in the dataset."""
+    path = Path(path)
+    return path.parent.resolve() / path.name

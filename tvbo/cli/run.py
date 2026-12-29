@@ -33,7 +33,7 @@ from tvbo.specify.sources.study_layout import spec_base
 
 def _reexec_in_datalad(spec: str, out_dir: Path | None, argv: list[str], address: str | None = None) -> None:
     """Re-run the ``tvbo`` command line *argv* (``run SPEC …``), less ``--datalad``, under ``datalad run`` in the dataset holding *spec*: one commit records the command and the results under *out_dir*, else the study's ``derivatives/tvbo``, and ``datalad rerun`` repeats it. ``datalad run -d`` runs the command in the dataset root, so a spec file is named relative to that root, and so is the output, which DataLad would leave locked under the resolved path of a linked directory. A spec fetched from the web *address* is saved first, by itself and into git, since ``datalad run`` starts only in a dataset without unsaved files. Exits with the run's code."""
-    from tvbo.run.provenance import without_credentials
+    from tvbo.common.addresses import without_credentials
     from tvbo.run.workflow.kit.launch import datalad_launcher
 
     datalad = datalad_launcher()
@@ -88,7 +88,7 @@ def run(
     targets: bool = typer.Option(
         False,
         "--targets",
-        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the scorecard; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
+        help="When SPEC is a Study, score its `targets:` from the containers already on disk and write the replication pairs and the verdicts; runs no experiment or analysis. A whole-study run and an --analysis run without --results-root score them on their own.",
     ),
     duration: float = typer.Option(None, "--duration", help="Override integration.duration (ms)."),
     engine: str = typer.Option(
@@ -173,6 +173,11 @@ def run(
         "recorded outputs are saved (leaves + `record: true`); this keeps the "
         "scaffolding (e.g. a raw BOLD feeding an FC) for debugging.",
     ),
+    subject_details: bool = typer.Option(
+        False,
+        "--subject-details",
+        help="Keep the sex, age, diagnosis and other details of subjects in the experiment saved beside each result, which leaves them out by default. Local engine only.",
+    ),
     max_iterations: int = typer.Option(
         None,
         "--max-iterations",
@@ -246,6 +251,10 @@ def run(
             _common.die(
                 f"--session is a local-only flag: a workflow kit fans out one task per subject and none per session, so --engine {engine} would drop it. Run the session locally with `tvbo run {spec} --subject <id> --session {session}`."
             )
+        if subject_details:
+            _common.die(
+                f"--subject-details is a local-only flag: a kit's jobs save their results without these details, so --engine {engine} would drop it. `tvbo workflow {engine} --subject-details` lets the kit itself carry them."
+            )
         _dispatch_to_engine(engine, spec=spec, backend=backend, experiment=experiment, container=container, out_dir=out_dir)
         return
 
@@ -310,6 +319,7 @@ def run(
                 ("--pin", pin or None),
                 ("--save-all", save_all or None),
                 ("--no-compress", None if compress else True),
+                ("--subject-details", subject_details or None),
                 ("--results-root", results_root),
                 ("--no-analyses", None if analyses else True),
                 ("--code-module", code_module or None),
@@ -370,6 +380,7 @@ def run(
         shard=shard,
         compress=compress,
         save_all=save_all,
+        subject_details=subject_details,
     )
     import_code_modules(code_module)
     if kind == "study":
@@ -401,6 +412,7 @@ def _run_options(
     shard: str | None,
     compress: bool,
     save_all: bool,
+    subject_details: bool,
 ) -> RunOptions:
     """The flags that shape each experiment's run, as the library's :class:`~tvbo.run.study.options.RunOptions`.
 
@@ -430,6 +442,7 @@ def _run_options(
         shard=chunk,
         compress=compress,
         record_only=not save_all,
+        subject_details=subject_details,
     )
 
 

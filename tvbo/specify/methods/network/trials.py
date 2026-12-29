@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from tvbo.specify.elaboration.connections import is_length_name, transform_target
+from tvbo.specify.elaboration.connections import transform_target
 from tvbo.specify.elaboration.trials import realised_per_trial, realising
 from tvbo.specify.methods.network.nodes import same_node_data
 from tvbo.specify.records import keyed_items, normalize_params
@@ -58,7 +58,7 @@ class Trials:
         if not realised_per_trial(self):
             return False
         label = str(name).removeprefix("edges.")
-        return label == "instrength" or label.lower() in self._matrix_names("weight") or is_length_name(label)
+        return label == "instrength" or label.lower() in self._matrix_names("weight") + self._matrix_names("length")
 
     def _trial_seeded_parts(self) -> list[str]:
         """What a realisation per trial builds again, by name: the graph generator when it declares a seed, and each callable transform with a ``seed`` argument."""

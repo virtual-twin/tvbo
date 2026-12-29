@@ -64,6 +64,7 @@ parameters:
       hi: 1.0
       log_scale: false
     description: Baseline release probability
+time_unit: s
 description: Tsodyks-Markram mean-field model of short-term synaptic plasticity. A
   three-variable neural mass model with firing rate E, synaptic depression variable
   x, and facilitation variable u. The transfer function uses a softplus nonlinearity

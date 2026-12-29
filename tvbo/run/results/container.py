@@ -53,6 +53,10 @@ class ContainerVariables(dict):
         super().__setitem__(name, value)
 
 
+SHARE = ("shard_index", "shard_count", "sweep_cells")
+"""The attributes that say which share of its sweep a shard's container holds (:attr:`tvbo.run.results.experiment.ExperimentResult.share`)."""
+
+
 class ResultContainer:
     """The dataset one :class:`~tvbo.run.results.experiment.ExperimentResult` is saved as.
 
@@ -257,12 +261,15 @@ class ResultContainer:
                 if da is not None and hasattr(da, "dims"):
                     by_output[(container_name(expl_name), container_name(obs_name))] = self._observed(obs_name, da)
             # An array-valued axis's materialised points ride along as ``axis_points__<axis>``, aligned with the grid dim of the same name and labelled on their node axes. Written for every run, shards included — the gather pass recognises the reserved prefix and carries the sidecar past its point-concat — so the reassembled artifact is as self-describing as a local one.
-            shard = is_partial_shard(expl)
+            swept = [da for da in (getattr(expl, "observations", None) or {}).values() if hasattr(da, "dims")]
+            if getattr(expl, "results", None) is not None:
+                swept.append(expl.as_grid())
+            flat = is_partial_shard(expl) or any("point" in da.dims for da in swept)
             for ax_label, da in (getattr(expl, "axis_points", None) or {}).items():
                 if da is not None and hasattr(da, "dims"):
                     da = self._with_node_labels(da)
-                    if shard:
-                        # On the flat shard form the axis name is a per-point COORDINATE, and a same-named sidecar dim would silently displace it — the very coordinate reassembly pivots on. The reserved suffix keeps them apart; the gather pass renames it back once the axis is a real dimension.
+                    if flat:
+                        # On flat points, a shard's or a paired sweep's, the axis name is a per-point COORDINATE, which a same-named dimension would silently displace. The reserved suffix keeps them apart; the gather pass renames it back where the axis becomes a real dimension.
                         da = da.rename({da.dims[0]: f"{da.dims[0]}__point"})
                     by_output[(container_name(expl_name), f"axis_points__{container_name(ax_label)}")] = da
             if getattr(expl, "results", None) is not None:
@@ -476,10 +483,11 @@ class ResultContainer:
                 self.variables.relabel(name, da.assign_coords(time=base.coords["time"].values))
 
     def _attributes(self) -> dict:
-        """The attributes of the container: its class, whether it is one part of a sweep, and what a spiking run states of its raster."""
+        """The attributes of the container: its class, whether it is one part of a sweep and which (:data:`SHARE`), and what a spiking run states of its raster."""
         attrs = {"tvbo_class": "tvbo:ExperimentResult"}
         if self._result.is_shard:
             attrs["is_shard"] = 1
+            attrs |= zip(SHARE, self._result.share or (), strict=False)
         return attrs | spiking_attributes(self._result._extras)
 
     def _warn_of_placeholders(self):

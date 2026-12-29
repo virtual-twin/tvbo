@@ -1,6 +1,7 @@
 name: Epileptor2D
 iri: tvbo:models/Epileptor2D
 model_type: phenomenological
+time_unit: dimensionless
 parameters:
   Iext:
     definition: External input current to the first state-variable x_E2D, in Epileptor2D (Proix et al.,2014).

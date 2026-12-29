@@ -142,11 +142,11 @@ def check_quantity_references(study) -> None:
 
 
 def references(study) -> list:
-    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides and spreads alike, in declaration order."""
+    """Every DataRef the study's scored targets read (:func:`scored`), published and reproduced sides alike, in declaration order."""
     return [
         side.used
         for _, q in quantities(scored(study.targets)).values()
-        for side in (q.published, q.reproduced, q.spread)
+        for side in (q.published, q.reproduced)
         if side is not None and side.used is not None
     ]
 
@@ -170,6 +170,35 @@ def read(reading, results_root, source_dir=None) -> float | None:
     Raises:
         ValueError: The container lacks what the reading names, or the reading selects no value, holds text, or holds several values and declares no ``reduce``.
     """
+    loaded = loaded_reading(reading, results_root, source_dir)
+    if loaded is None:
+        return None
+    da, where = loaded
+    values = np.asarray(getattr(da, "values", da))
+    if reading.over is not None:
+        return float(np.mean(run_values(da, reading, where)))
+    reduce = as_text(reading.reduce)
+    if reduce is not None:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            return float(REDUCTIONS[reduce](values.astype(float)))
+    if values.size != 1:
+        raise ValueError(f"{where} holds {values.size} values; declare a `reduce`, or `over` where they are runs")
+    return float(values.reshape(()))
+
+
+def side_value(side, results_root, source_dir=None) -> float | None:
+    """The number a quantity's *side* states: a published side's literal ``value``, else what its reading reads (:func:`read`), None where the container it reads has not been produced."""
+    value = getattr(side, "value", None)
+    return float(value) if value is not None else read(side, results_root, source_dir)
+
+
+def loaded_reading(reading, results_root, source_dir=None):
+    """``(array, where)`` of what *reading* reads, *where* naming it in a message; None where the container it reads has not been produced.
+
+    Raises:
+        ValueError: The container lacks what the reading names, or the reading selects no value or holds text.
+    """
     from tvbo.specify.sources.dataref import resolve_dataref
 
     where = f"{source_name(reading.used)}:{reading.used.output}"
@@ -184,17 +213,19 @@ def read(reading, results_root, source_dir=None) -> float | None:
         raise ValueError(f"{where} selects no value")
     if values.dtype.kind in "OSUV":
         raise ValueError(f"{where} holds text ({values.dtype}); a target reads numbers")
-    reduce = as_text(reading.reduce)
-    if reduce is not None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            return float(REDUCTIONS[reduce](values.astype(float)))
-    if values.size != 1:
-        raise ValueError(f"{where} holds {values.size} values; declare a `reduce`")
-    return float(values.reshape(()))
+    return da, where
 
 
-def side_value(side, results_root, source_dir=None) -> float | None:
-    """The number a quantity's *side* states: a published side's literal ``value``, else what its reading reads (:func:`read`), None where the container it reads has not been produced."""
-    value = getattr(side, "value", None)
-    return float(value) if value is not None else read(side, results_root, source_dir)
+def run_values(da, reading, where: str) -> np.ndarray:
+    """The value of each run in *da*, whose only dimension of more than one entry must be the one *reading* names in ``over``.
+
+    Raises:
+        ValueError: *da* has no such dimension, varies along another one too, or a run has no finite value.
+    """
+    dims = [d for d, n in zip(getattr(da, "dims", ()), da.shape, strict=True) if n > 1]
+    if str(reading.over) not in getattr(da, "dims", ()) or set(dims) - {str(reading.over)}:
+        raise ValueError(f"{where} varies along {dims}, not along the runs {str(reading.over)!r} alone")
+    values = np.asarray(da.values, dtype=float).ravel()
+    if not np.isfinite(values).all():
+        raise ValueError(f"{where} has a run without a finite value")
+    return values

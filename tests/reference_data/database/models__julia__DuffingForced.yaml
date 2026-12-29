@@ -16,6 +16,7 @@ parameters:
     name: beta
     value: 1.0
     description: Linear stiffness parameter β.
+time_unit: dimensionless
 description: Forced Duffing oscillator with linear damping and periodic forcing. Exhibits
   rich nonlinear dynamics including bifurcations, quasiperiodicity, and chaos depending
   on forcing amplitude and frequency.

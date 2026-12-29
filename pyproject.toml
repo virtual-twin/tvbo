@@ -167,7 +167,7 @@ workflow = ["snakemake>=8.0.0", "snakemake-executor-plugin-slurm>=0.11.0"]
 zarr = ["zarr>=3"]
 
 # openMINDS export and import of recorded runs: openMINDS' own library builds and validates the graph.
-openminds = ["openminds>=0.6.1"]
+openminds = ["openminds>=0.7.0"]
 
 # Minor pinned so a local run and the CI ruff-action agree on the rule set.
 lint = ["ruff>=0.16.1,<0.17"]

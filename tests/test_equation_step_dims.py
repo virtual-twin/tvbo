@@ -43,6 +43,9 @@ def _expr(rhs, *names):
         ("sum_axis(x, time)", ("variable", "node")),
         ("transpose(sum_axis(x, time))", ("node", "variable")),
         ("matmul(transpose(sum_axis(x, variable)), sum_axis(x, variable))", ("node", "node")),
+        ("matmul(x, transpose(sum_axis(x, time)))", ("time", "variable", "variable")),
+        ("matmul(transpose(sum_axis(x, time)), x)", ("time", "node", "node")),
+        ("matmul(x, x[0, 0])", ("time", "variable")),
         ("outer(sum_axis(sum_axis(x, time), variable), sum_axis(sum_axis(x, time), variable))", ("node", "node")),
         ("rankdata(x, node)", TVN),
         ("slice_axis(x, variable, 0, 1)", TVN),
@@ -137,6 +140,19 @@ def test_two_spectra_on_different_frequencies_are_refused_rather_than_paired_by_
     """Bin k of a spectrum at 100 Hz and bin k of one at 50 Hz lie at different frequencies, so their difference is refused, naming both, rather than taken bin by bin."""
     with pytest.raises(ValueError, match=r"the operands label `frequency` differently"):
         _frequencies(f"{WELCH} - welch(x, hann(128), 50.0, 64, 256, 1)", fs=100.0)
+
+
+def test_two_stacks_of_matrices_multiply_only_along_the_same_labels():
+    def stacked(*cuts):
+        return (("cut", np.array(cuts)), ("row", None), ("column", None))
+
+    def product(a, b):
+        return expression_axes(_expr("matmul(a, b)", "a", "b"), {"a": a, "b": b})
+
+    (name, labels), *matrix = product(stacked(0.04, 0.05), stacked(0.04, 0.05))
+    assert (name, labels.tolist(), matrix) == ("cut", [0.04, 0.05], [("row", None), ("column", None)])
+    with pytest.raises(ValueError, match=r"the operands label `cut` differently"):
+        product(stacked(0.04, 0.05), stacked(0.05, 0.04))
 
 
 def test_concatenate_keeps_the_labels_of_the_axes_it_does_not_join():

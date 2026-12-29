@@ -98,5 +98,5 @@ def test_a_backend_takes_every_name_its_export_format_takes():
 
 
 def test_a_backend_states_the_axes_it_batches():
-    assert Backend.of("jax").can_vectorize("noise_seed")
+    assert Backend.of("tvboptim").can_vectorize("noise_seed")
     assert not Backend.of("tvb").can_vectorize("parameters")

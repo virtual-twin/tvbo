@@ -18,13 +18,16 @@ Context variables:
   - coupling: tvbo.specify.datamodel.Coupling instance
   - parameters: emit the parameter table (False where the host report already
     lists these symbols, e.g. a study's own glossary)
+  - decomposition: print the pre- and post-synaptic terms and the states they read
+    even where the whole equation is known
   - equations: a report.Equations to number and anchor the coupling equation with,
     or None to emit it bare (standalone rendering, which has nothing to number into)
   - inputs: the model inputs the coupling feeds, which name its equation
   - reorder: print the terms in SymPy's canonical order rather than as written
 </%doc>
 <%
-from sympy import latex, Symbol
+from sympy import Symbol
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.equations.expression import parse_eq
 from tvbo.report import document as report
 
@@ -142,6 +145,7 @@ ${equations.block(full_latex, cpl, "c") if equations else "$$" + full_latex + "$
 ${'; '.join(coupling_meta)}.
 
 % endif
+% if decomposition or not full_latex:
 % if pre_is_identity:
 Each source node contributes its own state unmodified; there is no pre-synaptic transformation.
 
@@ -177,6 +181,7 @@ if sym_val:
 % if meta_lines:
 ${"; ".join(meta_lines)}.
 
+% endif
 % endif
 % if cpl_items and parameters:
 **Coupling parameters**

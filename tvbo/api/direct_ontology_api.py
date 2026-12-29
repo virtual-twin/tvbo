@@ -9,9 +9,10 @@ No fallbacks - fails fast on unexpected data.
 from typing import Any
 
 import owlready2 as owl
-from sympy import latex, symbols
+from sympy import symbols
 
 from tvbo.explore.ontology import ONTO_DIR, query
+from tvbo.specify.equations.latex import latex
 
 _GENERATED_ONTO_PATH = str(ONTO_DIR / "tvbo.owl")
 

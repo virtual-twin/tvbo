@@ -1,0 +1,1 @@
+- **A number solved from the linearised model is no random number.** The covariance, the power spectrum, the Fisher information or the stability of a model with noise is computed without a simulation, so a replication target that reads one is no longer reported as an average over random runs without bounds.

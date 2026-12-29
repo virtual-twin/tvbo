@@ -46,6 +46,12 @@ _RULE = 3
 """The characters of the shortest rule pandoc reads as one, aligned to both sides."""
 
 
+_BREAK_RE = re.compile(r"\s*\n\s*")
+
+
+_LINK_RE = re.compile(r"(?<!!)\[([^\[\]]*)\]\([^()\s]*\)")
+
+
 def _visual_width(cell: Any) -> int:
     r"""Approximate the *rendered* character width of a markdown/LaTeX cell.
 
@@ -76,8 +82,9 @@ def _longest_word(cell: Any, cap: int) -> int:
 def _column_widths(columns: Sequence[Sequence[str]], cap: int, floor: int) -> list[int]:
     """The characters of each column's rule, from which pandoc takes its share of the PDF's line, less the gaps between the columns.
 
-    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for.
+    A column asks for its widest cell, clamped to ``[floor, cap]``, and for no less than its longest word, below which its cells run into the next column. Where the columns together ask for more than the line holds, each keeps its longest word, and what is left goes to them in proportion to what they still ask for. A link is as wide as its text.
     """
+    columns = [[_LINK_RE.sub(r"\1", str(cell)) for cell in column] for column in columns]
     line = _LINE - math.ceil(_GAP * (len(columns) - 1))
     kept = [max(_RULE, *(_longest_word(cell, cap) for cell in column)) for column in columns]
     asked = [max(floor, keep, min(max(map(_visual_width, column)), cap)) for column, keep in zip(columns, kept, strict=True)]
@@ -133,7 +140,7 @@ def md_table(
         The markdown table — header, rule, and body rows — or the surviving column's values as a list when fewer than two columns carry data.
     """
     n = len(headers)
-    norm = [[_bars_kept("" if c is None else str(c)).strip() for c in row] for row in rows]
+    norm = [[_bars_kept(_BREAK_RE.sub(" ", "" if c is None else str(c))).strip() for c in row] for row in rows]
 
     def _blank(cell: str) -> bool:
         return cell in _EMPTY_MARKERS

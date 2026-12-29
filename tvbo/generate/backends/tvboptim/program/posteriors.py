@@ -9,7 +9,8 @@ from tvbo.generate.backends.tvboptim.analyses import linear_responses, refuse_un
 from tvbo.generate.backends.tvboptim.keypaths import network_leaf_is_matrix
 from tvbo.generate.backends.tvboptim.literals import literal_code, observed_code, set_literal, times
 from tvbo.generate.backends.tvboptim.program.sweep_axes import refuse_noise_without_one_amplitude
-from tvbo.specify.elaboration.pipeline import observation_closure
+from tvbo.specify.elaboration.observation_axes import observation_closure
+from tvbo.specify.elaboration.pipeline import observations_by_name
 from tvbo.specify.elaboration.values import iter_parameter_values
 
 
@@ -47,13 +48,11 @@ def inference_priors(known) -> dict[str, Any]:
     }
 
 
-def population_monte_carlo(inference_list, inference_priors, all_observations) -> dict[str, Any]:
+def population_monte_carlo(inference_list, inference_priors, experiment) -> dict[str, Any]:
     """The inferences that sample by population Monte Carlo, each by its name with what :func:`resolve_population_monte_carlo` resolves of it."""
     return {
         "population_monte_carlo": {
-            str(inference.name): resolve_population_monte_carlo(
-                inference, inference_priors[str(inference.name)], all_observations
-            )
+            str(inference.name): resolve_population_monte_carlo(inference, inference_priors[str(inference.name)], experiment)
             for inference in inference_list
             if sampler_name(inference) == "population_monte_carlo"
         }
@@ -126,7 +125,7 @@ def sampler_name(inf: Any) -> str:
     return str(getattr(inf, "sampler", None) or "nuts").lower()
 
 
-def resolve_population_monte_carlo(inf: Any, priors: list[dict], observations: Mapping) -> dict[str, Any]:
+def resolve_population_monte_carlo(inf: Any, priors: list[dict], experiment: Any) -> dict[str, Any]:
     """One `sampler: population_monte_carlo` inference over its resolved *priors*, resolved for `population_monte_carlo_body`.
 
     Raises:
@@ -146,17 +145,19 @@ def resolve_population_monte_carlo(inf: Any, priors: list[dict], observations: M
             f"{refuse} and a `likelihood`, which a likelihood-free sampler does not read; drop it, or declare `sampler: nuts`."
         )
 
+    observations = observations_by_name(experiment)
+
     def needs(observation: str) -> str:
         if observation not in observations:
             raise ValueError(
                 f"{refuse} and reads the observation {observation!r}, which the experiment does not declare (declared: {sorted(observations)})."
             )
-        return set_literal(sorted(observation_closure(observations, [observation])))
+        return set_literal(sorted(observation_closure(experiment, [observation])))
 
     refuse_unread_by_linear_response(
         f"inference {name!r}",
         {prior["name"]: prior["path"] for prior in priors},
-        linear_responses(observations, [str(distance)]),
+        linear_responses(experiment, [str(distance)]),
     )
     declared = dict(iter_parameter_values(getattr(inf, "parameters", None)))
     threshold = declared.pop("initial_threshold", None)

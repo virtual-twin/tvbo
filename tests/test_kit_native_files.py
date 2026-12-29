@@ -5,6 +5,7 @@ A foreign file, a workbook or a delimited table, is read in one place, the decla
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -172,6 +173,27 @@ def test_a_conversion_whose_file_is_not_on_this_machine_stops_the_kit(tmp_path):
     made = _emit(_write_study(tmp_path), tmp_path / "kit")
     assert made.exit_code != 0
     assert "'grid'" in made.output and "not on this machine" in made.output
+
+
+def test_a_kit_fetches_a_table_only_to_convert_it(tmp_path):
+    """The container of a workbook that is converted already serves another emission without the workbook; one that has to be converted and cannot be fetched stops the kit, by the analysis's name."""
+    workbook = tmp_path / "sourcedata" / "SourceData.xlsx"
+    source = "source: sourcedata/SourceData.xlsx"
+    assert STUDY.count(source) == 1
+    recipe = _write_study(tmp_path)
+    _write_workbook(workbook)
+    digest = hashlib.sha256(workbook.read_bytes()).hexdigest()
+    published = f"{source}\n      url: http://127.0.0.1:1/SourceData.xlsx\n      digest: {{SHA-256: {digest}}}"
+    recipe.write_text(STUDY.replace(source, published), encoding="utf-8")
+    assert _emit(recipe, tmp_path / "kit").exit_code == 0
+    workbook.unlink()
+    again = _emit(recipe, tmp_path / "kit")
+    assert again.exit_code == 0, again.output
+    made = _emit(recipe, tmp_path / "other")
+    assert made.exit_code != 0
+    assert "'grid'" in made.output and "fetching it from http://127.0.0.1:1/SourceData.xlsx failed" in " ".join(
+        made.output.split()
+    )
 
 
 def test_an_analysis_opening_the_workbook_itself_is_left_out_with_what_reads_it(emitted):

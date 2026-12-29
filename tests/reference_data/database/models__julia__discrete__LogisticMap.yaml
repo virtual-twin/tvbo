@@ -4,6 +4,7 @@ parameters:
     name: r
     value: 4.0
     description: Logistic growth rate r.
+time_unit: dimensionless
 description: 'One-dimensional logistic map x_{n+1} = r x_n (1 - x_n), archetypal model
   for routes to chaos
 

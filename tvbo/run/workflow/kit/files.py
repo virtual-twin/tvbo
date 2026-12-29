@@ -161,7 +161,7 @@ def bundle_dataset(
 def stage_table_conversions(study, spec: str, names, results_dir: Path, written: set[Path]) -> None:
     """Convert each ``table:`` analysis of *names* on this machine into the kit's *results_dir*, whose rules read its container and sidecar there under the name an analysis writes, so no rule converts it and no node opens its file.
 
-    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.analyses.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file not on this machine is fatal, as an unresolvable dataset file is; :func:`tvbo.run.workflow.kit.analyses.kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`).
+    Each is converted as ``tvbo run <spec> --analysis <name> --results-root <the study's results> -o <results_dir>`` converts it (:func:`tvbo.run.study.analyses.run_named_analyses`), a transient one then copied out of this process's own directory. One whose staged sidecar records the digest a conversion would record now (``declaration_digest``, over its declaration and the bytes of its file, :func:`tvbo.run.analysis.digests.source_digests`) is kept as it is, so an emission over an unchanged file reruns no rule and a changed file is converted again. A file neither on this machine nor fetched from its ``url`` is fatal, as an unresolvable dataset file is; :func:`tvbo.run.workflow.kit.analyses.kit_analyses` has refused a table whose axes a result labels. *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`).
     """
     from tvbo.run.analysis.container import container_path
     from tvbo.run.analysis.digests import source_digests, table_path
@@ -176,12 +176,6 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
     by_name = {analysis_name(a): a for a in study_analyses(study)}
     containers = {name: container_path(name, results_dir) for name in names}
     staged = {name: (container, sidecar_path(container)) for name, container in containers.items()}
-    for name in names:
-        source = table_path(slot_of(by_name[name], "table"), source_dir)
-        if not source.is_file():
-            raise StudyRunError(
-                f"analysis {name!r} converts the table {source}, which is not on this machine, so the kit cannot convert it."
-            )
 
     def current(name) -> bool:
         container, sidecar = staged[name]
@@ -192,7 +186,17 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
         recorded = (read_recorded(sidecar) or {}).get("declaration_digest")
         return recorded == analysis_fingerprint(analysis, cohorts, source_digests(analysis, source_dir, targets=study.targets))
 
-    stale = [name for name in names if not current(name)]
+    stale = []
+    for name in names:
+        try:
+            if current(name):
+                continue
+            source = table_path(slot_of(by_name[name], "table"), source_dir)
+            if not source.is_file():
+                raise FileNotFoundError(f"{source} is not on this machine.")
+        except (OSError, ValueError) as error:
+            raise StudyRunError(f"analysis {name!r} converts a table the kit cannot read: {error}") from error
+        stale.append(name)
     if stale:
         reads = results_root(spec, None)
         run_named_analyses(study, spec, ",".join(stale), results_dir, reads=reads)
@@ -206,6 +210,30 @@ def stage_table_conversions(study, spec: str, names, results_dir: Path, written:
     )
 
 
+def _undescribed_sidecar(sidecar: Path, folder: Path) -> Path:
+    """The *sidecar* of an experiment's result as a kit carries it: itself, or, where the dataset of the experiment it records says more of its subjects than a run computes from (:func:`tvbo.specify.sources.cohort.undescribed`), a copy in *folder* without that and without the digest of the experiment, which may cover it."""
+    import yaml
+
+    from tvbo.specify.datamodel import Dataset
+    from tvbo.specify.records import to_dict
+    from tvbo.specify.sources.cohort import undescribed
+    from tvbo.specify.sources.yaml_loader import read_recorded
+
+    record = read_recorded(sidecar)
+    declared = record.get("dataset") if isinstance(record, dict) else None
+    if not isinstance(declared, dict):
+        return sidecar
+    recorded = Dataset(**declared)
+    carried = to_dict(undescribed(recorded))
+    if carried == to_dict(recorded):
+        return sidecar
+    record["dataset"] = carried
+    (record.get("provenance") or {}).pop("experiment_yaml_hash", None)
+    copy = folder / sidecar.name
+    copy.write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return copy
+
+
 def stage_reference_containers(
     experiment,
     results_dir: Path,
@@ -214,13 +242,16 @@ def stage_reference_containers(
     written: set[Path] | None = None,
     made=(),
     placed: list | None = None,
+    subject_details: bool = False,
 ) -> list[str]:
     """Copy the results *experiment* reads that the kit does not produce into the kit's *results_dir*; return what was staged, and add the files it placed there to *placed*, which a rule takes as inputs so that a re-emission refreshing one reruns it.
 
     *written* is the emission's record of the files it has placed (:func:`copy_into_bundle`), shared by every experiment frozen into one kit; a call given none is an emission of its own. *made* names the analyses the kit runs as rules or stages as the container of a conversion it ran when it was built (:func:`tvbo.run.workflow.kit.analyses.kit_analyses`), which are not staged here.
 
-    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.specify.sources.containers.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions. A missing one is fatal, as an unresolvable bundle is.
+    A kit runs its own experiments and holds the analyses *made* names, not the other analyses nor the experiments it leaves out, so a container read from either has no rule to make it on the target host: the analysis containers its references read (:meth:`SimulationExperiment.referenced_analyses`: a cohort aggregate a network transform takes, a parameter sourced from an analysis), and the result of every experiment in *depends_on* that is not in *in_kit* (the group fit a per-subject fit warm-starts from). They travel instead, from the authoring study's results: an analysis container with its sidecar, found as a run finds it (:func:`~tvbo.specify.sources.containers.locate_analysis_container`) and staged under the name an analysis writes, so the kit's run reads it whichever layout the study holds it in; a group run whole, a per-subject cohort as the shards of the subjects this experiment fans over, each result with its companions, its sidecar without what the study states about its subjects (:func:`_undescribed_sidecar`) unless *subject_details* asks for it. A missing one is fatal, as an unresolvable bundle is.
     """
+    import tempfile
+
     from tvbo.specify.sources.containers import (
         AmbiguousContainerError,
         analysis_container_path,
@@ -246,6 +277,7 @@ def stage_reference_containers(
             f"experiment {exp_id!r} reads {', '.join([*names, *(f'experiment {s}' for s in sources)])}, and it was not loaded from a study, so their containers cannot be found."
         )
     files: list[tuple[Path, Path]] = []
+    sidecars: set[Path] = set()
     for name in names:
         try:
             container = locate_analysis_container(source_root, name)
@@ -271,9 +303,17 @@ def stage_reference_containers(
         for container in containers:
             stem = container.name.rsplit("_result", 1)[0] if "_result" in container.name else container.stem
             files += [(f, results_dir / f.name) for f in sorted(container.parent.glob(f"{stem}_*"))]
+            sidecars.add(sidecar_path(container))
     results_dir.mkdir(parents=True, exist_ok=True)
     written = set() if written is None else written
-    copied = [copy_into_bundle(src, dst, written) for src, dst in files]
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def carried(src: Path, dst: Path) -> Path:
+            """*src* as the kit carries it; the study's own file where the kit writes into the study's results."""
+            in_study = dst.exists() and dst.samefile(src)
+            return src if subject_details or in_study or src not in sidecars else _undescribed_sidecar(src, Path(tmp))
+
+        copied = [copy_into_bundle(carried(src, dst), dst, written) for src, dst in files]
     n_files, n_bytes, n_refreshed = (sum(c[i] for c in copied) for i in range(3))
     staged = [*names, *(f"exp-{s}" for s in sources)]
     logger.info(

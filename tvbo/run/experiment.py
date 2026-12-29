@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 
 import jax
@@ -21,9 +22,11 @@ from tvbo.run.results.build import experiment_result
 from tvbo.run.results.experiment import ExperimentResult
 from tvbo.run.results.timeseries import TimeSeries
 from tvbo.run.runtimes import julia, lems, python
-from tvbo.specify.elaboration.features import refuse_unoffered_method
+from tvbo.specify.elaboration.features import refuse_unoffered_method, refuse_unperformed
 from tvbo.specify.elaboration.integration import as_integrated, declared_integration
 from tvbo.specify.records import keyed_items
+
+logger = logging.getLogger(__name__)
 
 
 def run(
@@ -50,7 +53,8 @@ def run(
     integrated = as_integrated(elaborated, backend)
     refuse_unoffered_method(integrated, backend)
     refuse_code_in_record(integrated, backend)
-    _refuse_unrun_explorations(integrated, backend)
+    refuse_unperformed(integrated, backend)
+    _name_unfollowed_branches(integrated, backend)
     bound = {} if backend == "tvboptim" else inputs.bound_observations(integrated)
     recorded = record(integrated, backend, code, results_root, initial_conditions, **options)
     if bound and "data" in recorded:
@@ -141,12 +145,15 @@ def run_model(model, backend: str = "python", continuation=None, integration=Non
     )
 
 
-def _refuse_unrun_explorations(experiment, backend: str) -> None:
-    """Refuse the explorations *experiment* declares on a *backend* that runs none itself (`EXPLORING`), rather than run the experiment without them."""
-    declared = [str(name) for name, _ in keyed_items(experiment.explorations, "explorations")]
-    if declared and backend not in EXPLORING:
-        raise ValueError(
-            f"Backend {backend!r} runs no exploration in-process, and {experiment.label!r} declares {', '.join(declared)}. Emit a workflow kit (`tvbo workflow snakemake|nextflow|slurm --backend {backend}`), whose tasks run each cell as a run of its own, or run the sweep on a backend that runs explorations ({', '.join(sorted(EXPLORING - CONTINUING))})."
+def _name_unfollowed_branches(experiment, backend: str) -> None:
+    """Say which continuations of *experiment* a run on *backend* leaves out: a branch is a result of the model beside the trajectory, so the two may come from different backends."""
+    declared = [str(name) for name, _ in keyed_items(experiment.continuations, "continuations")]
+    if declared and backend not in CONTINUING:
+        logger.warning(
+            "the %s backend follows no branch, so this run holds no result of the continuation %s; run the experiment on %s for it as well.",
+            backend,
+            ", ".join(declared),
+            " or ".join(sorted(CONTINUING)),
         )
 
 
@@ -172,9 +179,6 @@ WRITTEN_OUT = frozenset({"rateml", "rateml-driver"})
 
 CONTINUING = frozenset({"bifurcationkit", "pyrates-bifurcation", "numcont"})
 """Backends whose program runs the continuations of an experiment; its explorations run beside them on tvbo's own integrator."""
-
-EXPLORING = frozenset({"tvboptim", "python", "pyrates", "brian2", *CONTINUING})
-"""Backends that run the explorations of an experiment beside it; any other runs a sweep as a workflow kit does, one run per cell."""
 
 ENGINES = {
     "python": lambda experiment: {

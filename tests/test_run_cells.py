@@ -15,7 +15,7 @@ from tvbo.run.axes import gathered_axes
 from tvbo.run.cells import cell_pins, run_cell_axes
 from tvbo.run.results.shards import reassemble_experiment_results
 from tvbo.run.study.errors import StudyRunError
-from tvbo.run.study.experiment import run_experiment
+from tvbo.run.study.experiment import _source_root, run_experiment
 from tvbo.run.study.options import RunOptions
 from tvbo.run.study.overrides import apply_overrides
 from tvbo.run.study.pins import apply_axis_pins
@@ -218,6 +218,21 @@ def test_each_cell_runs_at_the_value_its_referenced_axis_reads_and_records_it(tm
     assert ran == [(0, 0.42), (3, 0.42)]
     with xr.open_dataset(tmp_path / f"{_STEM}.h5", engine="h5netcdf") as ds:
         assert ds[_SEED].values.tolist() == [0, 3] and ds[_W].ndim == 0 and float(ds[_W]) == 0.42
+
+
+@pytest.mark.parametrize("asked", [None, "elsewhere"])
+def test_each_cell_reads_other_experiments_from_the_results_of_the_study(asked, tmp_path, monkeypatch):
+    """A cell writes into a directory of its own, and what it reads by reference stands in the results directory, or in the one asked for."""
+    read_from = []
+
+    def _cell(run, backend, out_dir, options, prov_ctx, **_):
+        read_from.append(Path(_source_root(options, out_dir)))
+        _cell_container(Path(out_dir) / f"{run.get_result_stem()}.h5", 2, False, run.execution.random_seed)
+
+    monkeypatch.setattr("tvbo.run.study.experiment._exec_one", _cell)
+    options = RunOptions(results_root=asked and tmp_path / asked)
+    run_experiment(_rww(0, 3), "x.yaml", tmp_path, options=options)
+    assert read_from == [tmp_path / asked if asked else tmp_path] * 2
 
 
 def test_an_axis_whose_reference_holds_several_values_is_refused_when_its_cells_run(tmp_path):

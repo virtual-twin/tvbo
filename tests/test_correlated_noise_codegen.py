@@ -140,3 +140,14 @@ def test_covariance_without_an_axis_is_rejected(tmp_path):
 """
     with pytest.raises(ValueError, match="correlated_over"):
         _render(tmp_path, block)
+
+
+def test_a_covariance_on_the_integration_reaches_the_program(tmp_path):
+    """The noise of the integration drives the state variables that declare none, with its covariance as with its amplitude."""
+    noise = "        parameters: {sigma: {value: 0.01}}\n" + _COVARIANCE
+    spec = _SPEC.replace("      noise:\n        parameters: {sigma: {value: 0.01}}\n        # COVARIANCE\n", "")
+    assert "noise" not in spec
+    path = tmp_path / "spec.yaml"
+    path.write_text(spec + "  noise:\n" + "\n".join(line[4:] for line in noise.splitlines()) + "\n")
+    code = SimulationExperiment.from_file(str(path)).render("tvboptim")
+    assert "CorrelatedNoiseSolver(" in code and "[[1.0, 0.6], [0.6, 1.0]]" in code

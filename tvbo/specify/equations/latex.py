@@ -1,9 +1,9 @@
 # Copyright © 2026 Charité Universitätsmedizin Berlin.
 # SPDX-License-Identifier: EUPL-1.2
 
-"""LaTeX read as TVBO's own expression language.
+"""LaTeX read as TVBO's own expression language, and expressions printed as LaTeX.
 
-[`from_latex`](latex.qmd#tvbo.specify.equations.latex.from_latex) writes a formula as the text [`parse_eq`](expression.qmd#tvbo.specify.equations.expression.parse_eq) reads, so a LaTeX equation means what the same equation written out does. LaTeX alone cannot say whether ``S(x)`` applies a function or multiplies, or whether ``ab`` is one name or two; the names the caller declares decide both.
+[`from_latex`](latex.qmd#tvbo.specify.equations.latex.from_latex) writes a formula as the text [`parse_eq`](expression.qmd#tvbo.specify.equations.expression.parse_eq) reads, so a LaTeX equation means what the same equation written out does. LaTeX alone cannot say whether ``S(x)`` applies a function or multiplies, or whether ``ab`` is one name or two; the names the caller declares decide both. [`latex`](latex.qmd#tvbo.specify.equations.latex.latex) is the way back, SymPy's printer with TVBO's reading of a name.
 """
 
 from __future__ import annotations
@@ -11,7 +11,10 @@ from __future__ import annotations
 import re
 from collections.abc import Collection
 
-from sympy.printing.latex import greek_letters_set, tex_greek_dictionary
+from sympy.core.function import AppliedUndef
+from sympy.printing.conventions import split_super_sub
+from sympy.printing.latex import LatexPrinter, greek_letters_set, modifier_dict, tex_greek_dictionary, translate
+from sympy.printing.precedence import PRECEDENCE
 
 _TOKEN = re.compile(r"\\\\|\\[A-Za-z]+|\\.|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9]*|\S")
 _SPACING = {"\\,", "\\;", "\\:", "\\!", "\\ ", "~", "\\quad", "\\qquad", "\\left", "\\right", "\\displaystyle", "\\limits"}
@@ -47,6 +50,65 @@ _BRACKETS = {"(": ")", "[": "]", "{": "}", "\\{": "\\}", "|": "|", "\\lvert": "\
 _FRACTIONS = {"\\frac", "\\dfrac", "\\tfrac"}
 _FACTORS = (_BRACKETS.keys() - {"|"}) | _FRACTIONS | {"\\sqrt", "\\sum", "\\begin", "\\infty"}
 """The tokens other than names, numbers and functions that open a factor, so that one may follow another without an operator; a ``|`` there closes the bars around it."""
+
+
+_MODIFIED = re.compile(rf"(.+?)(?:{'|'.join(modifier_dict)})+", re.IGNORECASE)
+"""A name that ends as SymPy writes an accent or a typeface (``xbar``, ``alphahat``), and what stands before the ending."""
+
+
+def _typeset(part: str) -> str:
+    r"""*part* of a name as LaTeX: an ending is an accent or a typeface on one letter, numbered or not, or on a Greek one (``xbar`` is ``\bar{x}``), and belongs to the word otherwise, where SymPy reads ``local`` as a calligraphic ``lo``."""
+    modified = _MODIFIED.fullmatch(part)
+    word = modified and not re.fullmatch(r".\d*", modified[1]) and translate(modified[1]) == modified[1]
+    return part if word else translate(part)
+
+
+_SUMS = ("sum", "sum_axis")
+"""The names a recipe sums an array under."""
+
+_WORD = re.compile(r"^[A-Za-z]{3,}")
+"""A printed symbol that is a word before its index, three letters or more, which italics would show as a product of letters, unlike a short sign such as ``dt``."""
+
+
+class _Printer(LatexPrinter):
+    r"""SymPy's printer with the names typeset as :func:`latex` says, and with ``abs`` and ``sum``, which SymPy does not know in lower case, set as signs."""
+
+    def _split_super_sub(self, name):
+        if name == "local_coupling":
+            return "c", [], ["local"]
+        if name is None or "{" in name or self._settings["disable_split_super_sub"]:
+            return super()._split_super_sub(name)
+        base, supers, subs = split_super_sub(name)
+        return _typeset(base), [*map(_typeset, supers)], [*map(_typeset, subs)]
+
+    def _print_Symbol(self, expr, style="plain"):
+        tex = super()._print_Symbol(expr, style)
+        return tex if expr in self._settings["symbol_names"] else _WORD.sub(r"\\mathrm{\g<0>}", tex)
+
+    def _print_Function(self, expr, exp=None):
+        name = expr.func.__name__ if isinstance(expr, AppliedUndef) else None
+        if name == "abs" and len(expr.args) == 1:
+            return self._print_Abs(expr, exp)
+        if name in _SUMS:
+            total = self._total(*expr.args)
+            return total if exp is None else rf"\left({total}\right)^{{{exp}}}"
+        return super()._print_Function(expr, exp)
+
+    def _total(self, summand, *along) -> str:
+        """The sum of *summand*, under the sign the axes it runs along, each a name or a position."""
+        axes = ", ".join(rf"\mathrm{{{a if a.is_Symbol else f'axis {a}'}}}" for a in along)
+        under = "_{" + re.sub("[ _]", r"\\ ", axes) + "}" if axes else ""
+        return rf"\sum{under} {self.parenthesize(summand, PRECEDENCE['Add'])}"
+
+    def _needs_mul_brackets(self, expr, first=False, last=False) -> bool:
+        """A sum before another factor stands in brackets, so that the factor is not read as part of the summand."""
+        is_sum = isinstance(expr, AppliedUndef) and expr.func.__name__ in _SUMS
+        return (is_sum and not last) or super()._needs_mul_brackets(expr, first, last)
+
+
+def latex(expr, **settings) -> str:
+    r"""*expr* as LaTeX, with the settings of ``sympy.latex``: a name that is a word stands upright, ``\mathrm{samples}``, unless it is a letter with an accent or a display symbol of ``symbol_names``, and the reserved input ``local_coupling`` prints as ``c_{local}``; ``abs(x)`` prints as ``\left|x\right|``, ``sum(x)`` and ``sum(x, time)`` as ``\sum x`` and ``\sum_{\mathrm{time}} x``."""
+    return _Printer(settings).doprint(expr)
 
 
 _COMMAND = re.compile(r"\\[A-Za-z{|,;:!\\]")

@@ -6,6 +6,7 @@ project:
     - index.qmd
     - GettingStarted.qmd
     - installation.md
+    - upgrading.md
     - reference.qmd
     - 0-SimulationStudyLifecycle/*.qmd
     - 1-explore/**/*.qmd

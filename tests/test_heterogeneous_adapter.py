@@ -165,6 +165,15 @@ def test_heterogeneous_run_cuts_the_declared_settle():
     np.testing.assert_allclose(sim.full.values, reference.values, rtol=1e-6, equal_nan=True)
 
 
+@pytest.mark.parametrize("owner", ["explorations", "optimizations", "algorithms", "inferences"])
+def test_heterogeneous_run_refuses_what_it_would_leave_out(owner):
+    exp = _hetero_experiment()
+    member = {"space": [{"parameter": "Relaxation.mu", "explored_values": [1.0, 2.0]}]} if owner == "explorations" else {}
+    setattr(exp, owner, {"rates": member})
+    with pytest.raises(NotImplementedError, match=f"runs no {owner} in-process, and .* declares rates"):
+        exp.run("tvboptim")
+
+
 @pytest.mark.parametrize("method", ["Dopri5", "Tsit5"])
 def test_heterogeneous_run_integrates_by_an_adaptive_method(method):
     """A network of several models integrates by an adaptive method as by a fourth-order one, group by group, on the declared step grid."""

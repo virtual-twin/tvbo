@@ -8,6 +8,7 @@ parameters:
     name: b
     value: 0.3
     description: Linear contraction coefficient b.
+time_unit: dimensionless
 description: 'The Hénon map is a two-dimensional discrete-time dynamical system exhibiting
   a strange
 

@@ -108,3 +108,18 @@ def test_an_iterate_traces_only_what_its_observations_read_and_refuses_a_host_ca
     )
     with pytest.raises(ValueError, match="simulated_psd runs a host callable"):
         TvboptimAdapter(experiment).resolve_trajectory_observations()
+
+
+def test_the_loss_drawn_on_given_axes_leaves_their_figure_as_it_is():
+    """Only a figure the plot makes itself takes TVB-O's look, a layout and a close."""
+    import matplotlib.pyplot as plt
+
+    fit = OptimizationResult(name="fit", state=None, history={"loss": Bunch(save=jnp.asarray([2.0, 1.0]))})
+    with plt.rc_context({"font.size": 5.0}):
+        look, (figure, (axes, beside)) = dict(plt.rcParams), plt.subplots(1, 2)
+        place = beside.get_position().bounds
+        assert fit.plot("loss", ax=axes) is figure
+        assert dict(plt.rcParams) == look and beside.get_position().bounds == place and plt.fignum_exists(figure.number)
+        fit.plot(ax=axes)
+        assert dict(plt.rcParams) != look
+        plt.close(figure)

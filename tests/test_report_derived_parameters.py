@@ -57,8 +57,8 @@ def _row(text, symbol):
 
 def test_a_derived_parameter_is_a_numbered_equation_its_row_cites(study):
     text = study.report("qmd")
-    assert re.search(r"\$\$rate = rate_\{0\} - .+?\$\$ \{#eq-relaxation-rate\}", text)
-    assert _row(text, "rate")[3] == "@eq-relaxation-rate"
+    assert re.search(r"\$\$\\mathrm\{rate\} = \\mathrm\{rate\}_\{0\} - .+?\$\$ \{#eq-relaxation-rate\}", text)
+    assert _row(text, r"\mathrm{rate}")[3] == "@eq-relaxation-rate"
 
 
 def test_no_table_cell_holds_a_formula(study):
@@ -68,12 +68,12 @@ def test_no_table_cell_holds_a_formula(study):
 
 def test_markdown_cites_the_number_the_equation_carries(study):
     text = study.report("markdown")
-    number = re.search(r"\$\$rate = .+? \\tag\{(\d+)\}\$\$", text).group(1)
-    assert _row(text, "rate")[3] == f"Eq. ({number})"
+    number = re.search(r"\$\$\\mathrm\{rate\} = .+? \\tag\{(\d+)\}\$\$", text).group(1)
+    assert _row(text, r"\mathrm{rate}")[3] == f"Eq. ({number})"
 
 
 def test_an_unnumbered_report_still_says_where_the_value_comes_from(study):
-    assert _row(study.report("qmd", equations="none"), "rate")[3] == "by its equation"
+    assert _row(study.report("qmd", equations="none"), r"\mathrm{rate}")[3] == "by its equation"
 
 
 def test_the_symbol_table_alone_names_no_equation():
@@ -97,5 +97,5 @@ def test_a_function_is_defined_in_the_notation_of_its_uses(study):
     text = study.report("qmd")
     defined = next(line for line in text.splitlines() if "#eq-relaxation-sigma" in line)
     assert defined.startswith(r"$$\sigma{\left(d \right)} = ")
-    assert r"\sigma{\left(dose \right)}" in text
+    assert r"\sigma{\left(\mathrm{dose} \right)}" in text
     assert "operatorname{sigma}" not in text

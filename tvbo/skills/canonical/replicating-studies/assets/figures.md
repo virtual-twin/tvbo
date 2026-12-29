@@ -24,7 +24,7 @@ print(w, h, h / w)  # 1611 889 0.5518  -> a single landscape row, not a portrait
 
 Stage the composites with `tvbo figure ab <Study>.yaml` (one figure: `--figure <name>`), not only from the report's internal build. It composes every figure that declares a `reference_image:`, the original left and ours right, with the credit taken from the figure's `provenance.how_to_acknowledge` or else the study's `authors` and `year`.
 
-Composites land in the layout's `figures_restricted` role — `sourcedata/original_study/fig_comparisons/` — which the `sourcedata/*` ignore rule already covers, so the publisher's material never enters the repository. Run it after every `tvbo figure render` and look at the result.
+Composites land in the layout's `figures_restricted` role — `sourcedata/original_study/fig_comparisons/` — which the `sourcedata/*` ignore rule already covers, so the publisher's material never enters the repository. Run it after every `tvbo figure render` and look at the result, unless it shows one person's data (`verification.md`, "Never open a panel that shows one person's data").
 
 **Guard the binding, because its failure is silent.** `reference_image_for` falls back to a file named after our figure at the study root; no replication has one, so an undeclared binding returns `None` and every consumer reads that as "no original to show" rather than "the binding is missing". `tvbo validate study` fails on a declared reference image that is not on disk, and `tvbo figure ab` lists every figure that declares none, so read that list against the paper's figures.
 
@@ -110,13 +110,13 @@ Every figure in the study's `figures:` list is then drawn by it. A figure that d
 
 **A panel's title names a column; its axis range names the quantity.** When the two disagree, the range wins, and the disagreement is common enough to expect: Kadak's per-connection panels are titled `coupling.xx.nu_post` in three different figures and plot three different things — the absolute post-stimulation weight in one (its y range brackets the initial weight), the signed change in another (±2.5e-4 where the weight itself is 1.2e-3 and never crosses zero), and the unsigned relative magnitude in the radar. Nothing in the titles distinguishes them.
 
-So before binding anything, **read the published panel's tick labels and derive which candidate they can come from**, then bind and check that your rendered range lands on theirs. That check is cheap and decisive: ten connections agreeing to within a few percent on a quantity you chose by elimination is proof; one connection agreeing is a coincidence. Register the mismatch (class E, convention trap) — the paper's own published data usually explains it, here a differenced frame that kept the column names of the frame it was differenced from.
+So before binding anything, **read the published panel's tick labels and derive which candidate they can come from**, then bind and check that your rendered range lands on theirs. That check is cheap and decisive: ten connections agreeing to within a few percent on a quantity you chose by elimination is proof; one connection agreeing is a coincidence. Declare the mismatch as a divergence — the paper's own published data usually explains it, here a differenced frame that kept the column names of the frame it was differenced from.
 
 **Then bind the SAME analysis three times rather than sharing one.** Two panels wanting two quantities from one analysis is how a rebind silently changes the other; give each its own `sc_*` / `hm_*` analysis named for what it holds.
 
 ## A unit error hides inside a monotone quantity
 
-`pulse_rate` was `ppb x f_ibf` where the paper's axis is pulses per 2 s TRAIN, so every axis in five figures was wrong by exactly 2x — and **not one correlation, p-value or scorecard verdict moved**, because a monotone rescaling leaves Pearson and Spearman untouched. Nothing in the verification caught it; the figure's marked lines did, sitting at 20/22/30 on an axis whose data stopped at 38.
+`pulse_rate` was `ppb x f_ibf` where the paper's axis is pulses per 2 s TRAIN, so every axis in five figures was wrong by exactly 2x — and **not one correlation, p-value or verdict moved**, because a monotone rescaling leaves Pearson and Spearman untouched. Nothing in the verification caught it; the figure's marked lines did, sitting at 20/22/30 on an axis whose data stopped at 38.
 
 Two habits catch this class:
 

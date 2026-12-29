@@ -264,7 +264,6 @@ backends:
     - DDEIntegration
     - SDEIntegration
     - SDDEIntegration
-    - ParameterExploration
     supports:
     - NumPyExecution
     - BuiltinModelLibrary
@@ -305,7 +304,6 @@ backends:
     - cuda
     performs:
     - ODEIntegration
-    - ParameterExploration
     # The kernel integrates the hemodynamic model of a BOLD observation and no other; `require_observations` holds a run to the rest.
     supports:
     - CodeGeneration
@@ -319,7 +317,6 @@ backends:
     label: RateML (CUDA driver)
     performs:
     - ODEIntegration
-    - ParameterExploration
     supports:
     - CodeGeneration
     - GPUSupport

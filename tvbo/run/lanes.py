@@ -14,6 +14,7 @@ import numpy as np
 import xarray as xr
 
 from tvbo.run.inputs import handed
+from tvbo.specify.elaboration.pipeline import observations_by_name
 from tvbo.specify.elaboration.shapes import NODE_AXES
 from tvbo.specify.records import keyed_items
 
@@ -194,11 +195,11 @@ def run_lanes(
     if not names:
         raise ValueError("the experiment declares no observation to record per lane")
 
-    observed = dict(keyed_items(getattr(experiment, "observations", None), "observations"))
+    observed = observations_by_name(experiment)
     refuse_unread_by_linear_response(
         "a lane run",
         {param.key: f"external.{param.event}.{param.name}" for param in params},
-        linear_responses(observed, [name for name in names if name in observed and is_derived(observed[name], experiment)]),
+        linear_responses(experiment, [name for name in names if name in observed and is_derived(observed[name], experiment)]),
     )
 
     with computing_at(experiment.declares_x64()):

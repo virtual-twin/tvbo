@@ -1,7 +1,6 @@
 # Copyright © 2024 Charité Universitätsmedizin Berlin.
 # SPDX-License-Identifier: EUPL-1.2
 
-
 """Linear response.
 
 Symbolic linear-response machinery derived entirely from a model's declarative metadata — the network Jacobian ``A`` at an operating point, and the noise input matrix ``Q`` — from which fixed-point observables follow (stationary covariance via the Lyapunov equation, power spectra, Fisher information; Deco 2014 Figs 5/6).
@@ -25,6 +24,9 @@ from typing import Any
 
 import numpy as np
 import sympy as sp
+
+LINEAR_RESPONSE_TYPES = frozenset({"covariance", "psd", "fisher", "stability"})
+"""The types of an observation's ``analysis`` that are solved from the linearised model at one operating point found without noise, so that the amplitude of a noise is a coefficient in them and nothing is drawn."""
 
 
 def _coupling_split(model):

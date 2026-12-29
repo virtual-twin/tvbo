@@ -67,6 +67,7 @@ backends:
     - NumPyExecution
     - CodeGeneration
     - ModelEvents
+    - ParameterRamp
     - Noise
     - Observations
     - NetworkSimulation
