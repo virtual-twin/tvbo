@@ -354,7 +354,7 @@ Figures are **metadata**, rendered by codegen — not a hand-written plotting sc
 
 ## Phase 6 — Report: `docs/report.qmd`
 
-**The outline is one record, and the report is filled from the recipe.** `tvbo study init <Name> -t replication` writes `docs/report.qmd` from the outline in `tvbo/explore/database/study_documents/replication_report.yaml`, the only place where the order of the sections and their contents is fixed; do not repeat or repair it by hand. Each heading of the file is followed by a cell that either prints a part from the recipe and the results (`R.show("verdicts")`) or holds a place for a text of yours (`R.text("background")`). From then on the file is yours to edit: move a cell, write text between cells, replace a cell by text.
+**The outline is one record, and the report is filled from the recipe.** `tvbo study init <Name> -t replication` writes `docs/report.qmd` from the outline in `tvbo/explore/database/study_documents/replication_report.yaml`, the only place where the order of the sections and their contents is fixed; do not repeat or repair it by hand. Each heading of the file is followed by a cell that either prints a part from the recipe and the results (`REPORT.show("verdicts")`) or holds a place for a text of yours (`REPORT.text("background")`). From then on the file is yours to edit: move a cell, write text between cells, replace a cell by text.
 
 **Four texts are the author's**, and everything else is written from the recipe:
 
@@ -367,7 +367,7 @@ Figures are **metadata**, rendered by codegen — not a hand-written plotting sc
 
 The Summary is one piece of prose without headings or labels: read it from the first to the last sentence and check that each paragraph follows from the one before, and that "we" and "the paper" are never mixed up. The titles of targets and divergences stand inside its sentences ("that the rhythm pauses after the flash", "the time step in the convolutions"), so word a target's `label` as a clause and a divergence's as a noun phrase with its article.
 
-Write each either into the recipe under `report_texts:` or straight into `report.qmd` in place of its cell. The last cell, `R.close()`, stops the public build while a text is missing or a part of the outline is shown nowhere.
+Write each either into the recipe under `report_texts:` or straight into `report.qmd` in place of its cell. The last cell, `REPORT.close()`, stops the public build while a text is missing or a part of the outline is shown nowhere.
 
 **What the generated parts say is written in the recipe, so that is where it is corrected.** A clumsy sentence about a claim is its `statement` or its target's `description` (what the evidence shows beyond the verdict, one paragraph at most, often empty). A sentence about an experiment is the experiment's `description`: its purpose, in publishable prose, and never what the settings table already says. A caption is the figure's. An experiment that inherits its sibling's `description:` through a YAML anchor prints its sibling's sentence, so give each its own.
 

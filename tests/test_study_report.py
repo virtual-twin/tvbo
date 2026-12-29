@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tvbo import Network, SimulationStudy
+from tvbo import Network, SimulationExperiment, SimulationStudy
 from tvbo.specify.records import slot_of
 
 RECIPE = """
@@ -649,8 +649,6 @@ def test_a_small_number_keeps_three_significant_digits(value, text):
 
 def _paired(ident, delay, strength):
     """Two nodes joined by one edge with *delay*, under a linear coupling whose ``a`` shares its name with the model's."""
-    from tvbo import SimulationExperiment
-
     return SimulationExperiment.from_dict(
         {
             "id": ident,
@@ -743,3 +741,35 @@ def test_the_noise_of_a_network_with_a_model_per_node_is_stated(targets, driven)
         }
     )
     assert f"independent Gaussian noise of amplitude 0.1 in {driven}, measured" in settings_sentence(exp)
+
+
+@pytest.mark.parametrize(
+    ("declared", "told"),
+    [
+        ({}, "independent Gaussian noise of amplitude 0.1 in $x$"),
+        ({"additive": False}, "independent multiplicative Gaussian noise of amplitude 0.1 in $x$"),
+        ({"noise_type": "ou"}, "independent Ornstein-Uhlenbeck noise (correlation time 5) of amplitude 0.1 in $x$"),
+        ({"equation": {"rhs": "sigma * xi"}}, "independent noise of amplitude 0.1 in $x$"),
+    ],
+)
+def test_the_noise_of_a_run_is_told_by_the_process_it_declares(declared, told):
+    from tvbo.report.document.experiments import _noise_clause
+
+    noise = {"parameters": {"sigma": {"value": 0.1}, "ntau": {"value": 5.0 if "noise_type" in declared else 0.0}}, **declared}
+    experiment = SimulationExperiment(
+        id=1,
+        dynamics={"name": "M", "state_variables": {"x": {"equation": {"rhs": "-x"}, "noise": noise}}},
+        integration={"method": "Heun", "step_size": 0.1, "duration": 1.0},
+    )
+    assert _noise_clause(experiment, None) == told
+
+
+def test_a_parameter_that_two_explorations_sweep_is_told_by_the_range_one_of_them_gives():
+    from tvbo.report.document.experiments import _sweep_clause
+
+    explorations = {
+        "listed": {"space": {"a": {"explored_values": [1.0, 2.0]}}},
+        "unstated": {"space": {"a": {"parameter": "a"}}},
+    }
+    model = {"name": "M", "parameters": {"a": {"value": 1.0}}, "state_variables": {"x": {"equation": {"rhs": "-a * x"}}}}
+    assert _sweep_clause(SimulationExperiment(id=1, dynamics=model, explorations=explorations)) == "sweeping $a$ over {1, 2}"

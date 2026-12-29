@@ -421,6 +421,13 @@ ELEMENTWISE = frozenset({"clip", "round", "isclose", "where", "take_where"}) | {
 """The functions that act entry by entry, NumPy's own of one result among them, so their axes are those of an elementwise combination of their operands."""
 
 
+FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1}
+"""The functions that number the entries of an array along all its axes in turn, with the number of arguments they do so at where one more names an axis."""
+
+ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin", "amax", "quantile", "percentile"}
+"""The functions whose value does not depend on the order in which an array's entries are numbered."""
+
+
 MOVING = frozenset(
     {
         "slice_axis",

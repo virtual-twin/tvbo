@@ -217,7 +217,7 @@ A replication report is mostly the *same* report ten times over. Everything shar
 | Result container | `open_result`, `result_sidecar`, `sidecar_value` | globbing the results dir inline |
 | Declared analysis | `analysis_dataset`, `analysis_output`, `analysis_scalar` | recomputing what the recipe computed |
 | Recipe value | `recipe_param`, `value_of` | reaching into `.parameters` by hand |
-| Replication: the parts and the check for completeness | `open_report(root)`, then `R.show(part)`, `R.text(name)`, `R.close()` | a tally, a targets table or a verdict typed per report |
+| Replication: the parts and the check for completeness | `open_report(root)`, then `REPORT.show(part)`, `REPORT.text(name)`, `REPORT.close()` | a tally, a targets table or a verdict typed per report |
 | Captioned table | `crossref_div("tbl-…", table, caption)` | an uncaptioned printed table |
 
 What stays in the report: the study's metric functions (each reads a container and returns a number), the `M` dict, the prose, and the credit line. That is the whole of it.
@@ -293,7 +293,7 @@ The report shows A/B panels (the paper's published figure beside yours), but the
 - `INTERNAL = tvbo.report.document.figures.is_internal()` reads `QUARTO_DOCUMENT_FILE` — the input filename, the only per-build variable Quarto exposes to the kernel, which is *why* the split is two entry files rather than two formats in one file. The A/B helper draws the paper original **only when `INTERNAL`**, so the public build never opens the copyrighted file.
 - **Why `report.qmd` must have no front matter:** Quarto's `{{< include >}}` splices the included file's front matter too, and an included `output-file:` **overrides** the wrapper's — so the internal build would write `report.pdf` and clobber the public one. Keeping all front matter out of `report.qmd` (in `_quarto.yml` instead) removes the collision, and the two distinct input stems (`report`, `report_internal`) keep each build's `<stem>.pdf` intermediate from ever being the other's final. Track `report.qmd`, `report_internal.qmd`, `_quarto.yml`, and `references.bib`. The generated `.gitignore` already covers the PDFs and the whole of `sourcedata/`, composites included — never hand-edit it. Verify by rendering and confirming the public `report.pdf` embeds no © original: the internal PDF is visibly larger (it carries the paper figures) and its A/B composites are wide (~2.2+), while public figure aspect ratios stay near 1.0–1.5.
 
-**The two builds have different duties.** The internal build renders at any time and prints at its end what is missing. The public build refuses to render while a claim waits for a run, a text is not written or a part of the outline is shown nowhere, and its error lists them: what reaches a reader is complete. An inconclusive claim passes, because it is a result, and so does a claim that is not tested, if it gives a reason. The check is `R.close()` in the last cell.
+**The two builds have different duties.** The internal build renders at any time and prints at its end what is missing. The public build refuses to render while a claim waits for a run, a text is not written or a part of the outline is shown nowhere, and its error lists them: what reaches a reader is complete. An inconclusive claim passes, because it is a result, and so does a claim that is not tested, if it gives a reason. The check is `REPORT.close()` in the last cell.
 
 ### The A/B pair is composed by tvbo, not by each report
 
@@ -323,7 +323,7 @@ Embed the path `report_figure` returns through `crossref_div`, which gives the f
 
 A list of `(stem, paper_image, caption)` tuples in the report is three things that drift from the `figures:` block. Place each figure in the chapter of the result it supports and take everything about it from the metadata: its place among the chapter's figures from `figures_in_paper_order`, its original from `reference_image_for` (the declared `reference_image:`), its caption from `figure_caption`. A figure renamed or re-captioned in the recipe then changes in the report with nothing typed.
 
-`figure_targets(fig, rows)` joins on the `Fig(s)` column where a figure needs the claims it shows.
+`figure_targets(fig, study.targets)` joins on the targets' `figures` where a figure needs the claims it shows.
 
 ## Render with LaTeX, and keep long tables out of callouts
 

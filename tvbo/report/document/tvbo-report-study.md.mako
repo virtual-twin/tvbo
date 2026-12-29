@@ -135,8 +135,8 @@ ${slot_of(exp, 'description').strip()}
 
 *Model.* ${reused}
 % endif
-% for family, variant, first in report.model_changes(exp, families):
-% if first is exp:
+% for family, variant in report.model_changes(exp, families):
+% if variant.experiments[0] is exp:
 <%
 changed = variant.change.eq_svars | variant.change.dvars
 source = report.model_source(exp, family, variant, where(family))

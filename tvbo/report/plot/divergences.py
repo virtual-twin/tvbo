@@ -146,12 +146,18 @@ def wheel(ax, divergences, numbers: bool = True) -> None:
                 )
 
 
+def dot_legend(ax, handles, **options) -> None:
+    """A legend of dots, *handles*, from the upper left corner of the axes *ax*, which hold nothing else, with further *options* of ``Axes.legend``."""
+    ax.set_axis_off()
+    settings = {"frameon": False, "borderpad": 0, "borderaxespad": 0, "handlelength": 0.8, "handletextpad": 0.4}
+    ax.legend(handles=handles, loc="upper left", **settings, **options)
+
+
 def key(ax) -> None:
     """Write what the colours of the wheel mean into the axes *ax*, as a legend that starts at their upper left corner."""
     from matplotlib import rcParams
     from matplotlib.lines import Line2D
 
-    ax.set_axis_off()
     marks = [
         Line2D(
             [],
@@ -165,15 +171,4 @@ def key(ax) -> None:
         )
         for effect, colour in _colours().items()
     ]
-    ax.legend(
-        handles=marks,
-        title="It changes",
-        loc="upper left",
-        frameon=False,
-        borderpad=0,
-        borderaxespad=0,
-        handlelength=0.8,
-        handletextpad=0.4,
-        labelspacing=0.25,
-        alignment="left",
-    )
+    dot_legend(ax, marks, title="It changes", labelspacing=0.25, alignment="left")

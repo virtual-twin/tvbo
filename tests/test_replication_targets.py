@@ -467,7 +467,7 @@ def test_a_target_with_a_declared_status_reads_nothing(toy, tmp_path):
             str(q) for name in ("quantity", "pending", "unsourced", "unreadable") for q in ds[f"observation__{name}"].values
         }
     assert "fasttvb_time" not in listed and "weights_max" in listed
-    assert "fasttvb_time" not in {row["quantity"] for row in T.agreement(study, results)}
+    assert "fasttvb_time" not in {row["quantity"] for row in T.evaluate(study, results)[2]}
 
 
 def test_a_run_records_and_warns_of_nothing_for_a_reference_only_a_blocked_target_holds(toy, tmp_path, caplog):
@@ -945,7 +945,7 @@ def test_the_prediction_range_holds_the_stated_share_of_new_means():
 )
 def test_a_printed_number_is_set_beside_the_range_our_runs_predict(tmp_path, published, inside):
     study, results = _runs(tmp_path, [4.8, 5.0, 5.2, 5.0], **published)
-    row = T.agreement(study, results)[0]
+    row = T.evaluate(study, results)[2][0]
     assert row["inside"] is inside and row["reproduced"] == pytest.approx(5.0)
     if inside is not None:
         assert (row["low"], row["high"]) == pytest.approx(T.prediction_range([4.8, 5.0, 5.2, 5.0], 3))
@@ -965,14 +965,14 @@ def test_a_printed_number_is_set_beside_the_range_our_runs_predict(tmp_path, pub
 def test_a_number_without_chance_agrees_within_its_rounding(tmp_path, value, ours, inside):
     study, results = _one(tmp_path, "x", data=ours)
     study.targets[0].quantities[0].published = tvbo.specify.datamodel.PublishedValue(value=value, provenance="printed")
-    assert T.agreement(study, results)[0]["inside"] is inside
+    assert T.evaluate(study, results)[2][0]["inside"] is inside
 
 
 def test_a_number_of_another_study_is_not_taken_to_be_without_chance(tmp_path, monkeypatch):
     study, results = _one(tmp_path, "x", data=0.7)
     study.targets[0].quantities[0].published = tvbo.specify.datamodel.PublishedValue(value=0.5, provenance="printed")
     monkeypatch.setattr(T, "varies_with", lambda study, ref: "")
-    assert T.agreement(study, results)[0]["inside"] is None
+    assert T.evaluate(study, results)[2][0]["inside"] is None
 
 
 def test_an_experiment_behind_a_published_side_alone_is_not_a_tested_one(tmp_path):

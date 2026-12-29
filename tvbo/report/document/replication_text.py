@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from tvbo.report.document.replication import number
-from tvbo.report.document.values import greek_latex, listed, spelled, unit_text
+import numpy as np
+
+from tvbo.report.document.replication import members, number, source_key
+from tvbo.report.document.values import capital, clause, listed, sentence, spelled, unit_text
 from tvbo.report.plot.divergences import EFFECTS, RINGS, SECTORS
 from tvbo.run.analysis.targets import CONFIDENCE, INCONCLUSIVE, NOT_REPLICATED, NOT_TESTED, OPEN, REPLICATED, asked_for
 from tvbo.specify.records import as_list
@@ -24,26 +26,6 @@ SOURCES = {"axis_read": ", read from the axis", "rederived": ", derived"}
 RELATIONS = {"gt": ">", "ge": r"\ge", "lt": "<", "le": r"\le", "eq": "="}
 
 
-def capital(text: str) -> str:
-    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``, and its Greek letters as formulas."""
-    text = greek_latex(text)
-    return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
-
-
-def sentence(text) -> str:
-    """*text* as a sentence, with a capital first letter and a stop."""
-    text = str(text or "").strip()
-    if not text:
-        return ""
-    return capital(text) if text[-1] in ".!?" else capital(text) + "."
-
-
-def clause(title: str) -> str:
-    """A *title* as it stands inside a sentence; a first word with a capital or a digit after its first letter (EEG, N1) and an abbreviated one (Fig.) keep their capital."""
-    first = title.split(" ", 1)[0]
-    return title if first.endswith(".") or not (first[1:].islower() or first == "A") else title[:1].lower() + title[1:]
-
-
 def told(entries, r, lead: str = "") -> str:
     """The titles of *entries* as clauses of one sentence, each after *lead*."""
     return listed(f"{lead}{clause(r.titled(e))}" for e in entries)
@@ -51,7 +33,7 @@ def told(entries, r, lead: str = "") -> str:
 
 def cited(r, entry) -> str:
     """The citation of the paper with the pages and the figures *entry*, a claim or a finding, is read from."""
-    return f"[@{r.cited_as(entry)}, {entry.locus}]" if entry.locus else "(no place recorded)"
+    return f"[@{source_key(r.study, entry)}, {entry.locus}]" if entry.locus else "(no place recorded)"
 
 
 def sourced(r, claim) -> str:
@@ -92,9 +74,9 @@ def judged(r, central: bool) -> tuple[list, list, str, list[tuple[str, str, bool
 
 def why(r, t) -> str:
     """The sentence that says why the claim of *t* is not tested or inconclusive, empty for a decided one."""
-    verdict, tests = r.verdict(t), r.scores[str(t.id)]["tests"]
+    verdict, tests = r.verdict(t), [x for _, x in r.tests(t)]
     if verdict == NOT_TESTED:
-        failed = [x["detail"] for x in tests if not _finite(x["value"]) and not x.get("missing")]
+        failed = [x["detail"] for x in tests if not np.isfinite(x["value"]) and not x.get("missing")]
         unrecorded = "a run it needs is not finished" if tests else "no reason is recorded"
         return sentence(t.reason or "; ".join(failed) or unrecorded)
     if verdict != INCONCLUSIVE:
@@ -103,10 +85,6 @@ def why(r, t) -> str:
     among = f" in {spelled(wide)} of {spelled(len(tests))} tests" if len(tests) > 1 else ""
     reasons = [f"the {LEVEL} bounds include values that pass and values that fail{among}"] if wide else []
     return sentence(", and ".join([*reasons, *(_rests_on(r, d) for d in r.unsettling(t))]))
-
-
-def _finite(value) -> bool:
-    return value - value == 0
 
 
 def _rests_on(r, divergence) -> str:
@@ -144,16 +122,16 @@ def verdict_rows(r) -> list[list[str]]:
     rows = []
     for theme, claims in r.themes:
         rows += [["", f"**{theme}**", "", "", "", ""]] if theme else []
-        rows += [_verdict_row(r, t) for claim, details in claims for t in (claim, *details)]
+        rows += [_verdict_row(r, t) for t in members(claims)]
     return rows
 
 
 def _verdict_row(r, t) -> list[str]:
-    head = [f"[{t.id}](#sec-{str(t.id).lower()})", r.titled(t), capital(r.verdict(t))]
+    head = [r.linked(t), r.titled(t), capital(r.verdict(t))]
     if r.verdict(t) == NOT_TESTED:
         return [*head, why(r, t), "", _agreeing(r, t)]
     test, x = r.deciding(t)
-    bounded = _finite(x["lower"]) and x["lower"] != x["upper"]
+    bounded = np.isfinite(x["lower"]) and x["lower"] != x["upper"]
     spread = f" ({number(x['lower'], 3)} to {number(x['upper'], 3)})" if bounded else ""
     measured = f"{capital(x['label'])}: **{number(x['value'], 3)}**{spread}."
     unsettled = [sentence(_rests_on(r, d)) for d in r.unsettling(t)]
@@ -173,19 +151,19 @@ def test_rows(r, t) -> list[list[str]]:
     """Every deciding test of *t* with its value, its bounds, what it asks for and its outcome."""
 
     def bounds(x) -> str:
-        if x["lower"] == x["lower"]:
+        if np.isfinite(x["lower"]):
             return f"{number(x['lower'])} to {number(x['upper'])}"
         return "not known" if x["drawn"] else ""
 
     return [
         [
             capital(x["label"]),
-            number(x["value"]) if x["value"] == x["value"] else "",
+            number(x["value"]) if np.isfinite(x["value"]) else "",
             bounds(x),
             required(test, x["bounds"]),
             x["outcome"],
         ]
-        for test, x in zip(as_list(t.tests), r.scores[str(t.id)]["tests"], strict=False)
+        for test, x in r.tests(t)
     ]
 
 
@@ -225,9 +203,9 @@ def rangeless(r, printed) -> list[tuple[str, str]]:
             counted = r.quantities[p["quantity"]].published.runs is not None
             reason = (
                 "ours is not a number"
-                if not _finite(p["reproduced"])
+                if not np.isfinite(p["reproduced"])
                 else "that of the original is not a number"
-                if not _finite(p["published"])
+                if not np.isfinite(p["published"])
                 else "ours is not stored run by run, which would show how far it varies"
                 if counted
                 else "over how many runs the original took it is not recorded"

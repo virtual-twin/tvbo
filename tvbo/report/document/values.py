@@ -345,14 +345,37 @@ def greek_latex(text: str) -> str:
     return "$".join(part if i % 2 else part.translate(_GREEK) for i, part in enumerate(parts))
 
 
+def capital(text: str) -> str:
+    """*text* with a capital first letter, unless it starts with a symbol such as ``a_d``, and its Greek letters as formulas."""
+    text = greek_latex(text)
+    return text if set(text.partition(" ")[0]) & set("_^") else text[:1].upper() + text[1:]
+
+
+def sentence(text) -> str:
+    """*text* as a sentence, with a capital first letter and a stop."""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    return capital(text) if text[-1] in ".!?" else capital(text) + "."
+
+
+def clause(title: str) -> str:
+    """A *title* as it stands inside a sentence; a first word with a capital or a digit after its first letter (EEG, N1) and an abbreviated one (Fig.) keep their capital."""
+    first = title.split(" ", 1)[0]
+    return title if first.endswith(".") or not (first[1:].islower() or first == "A") else title[:1].lower() + title[1:]
+
+
 def listed(items) -> str:
     """*items* as an English list: ``a``, ``a and b``, ``a, b and c``."""
     items = [str(i) for i in items]
     return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
 
 
+def quantity_text(p) -> str:
+    """The value of a parameter with its unit, or where another run gives it."""
+    return sourced_text(p) or " ".join(filter(None, [value_text(p), unit_text(slot_of(p, "unit"))]))
+
+
 def setting_text(p, name) -> str:
     """A parameter as a sentence sets it: its symbol, its value and its unit, or where another run gives it."""
-    if source := sourced_text(p):
-        return f"${display_symbol(p, name)}$ {source}"
-    return " ".join(filter(None, [f"${display_symbol(p, name)}$ = {value_text(p)}", unit_text(slot_of(p, "unit"))]))
+    return f"${display_symbol(p, name)}$ {'' if sourced_text(p) else '= '}{quantity_text(p)}"

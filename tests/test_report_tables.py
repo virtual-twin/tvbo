@@ -173,22 +173,22 @@ def test_a_figure_without_a_description_captions_as_empty():
 
 
 TARGET_ROWS = [
-    {"ID": "T1", "Fig(s)": "1a, EDF1"},
-    {"ID": "T2", "Fig(s)": "1d insets, Supp Table 1"},
-    {"ID": "T3", "Fig(s)": "5a–c"},
-    {"ID": "T4", "Fig(s)": "EDF10"},
-    {"ID": "T5", "Fig(s)": "Supp Fig 11"},
+    SimpleNamespace(id="T1", figures=["1a", "EDF1"]),
+    SimpleNamespace(id="T2", figures=["1d insets", "Supp Table 1"]),
+    SimpleNamespace(id="T3", figures=["5a–c"]),
+    SimpleNamespace(id="T4", figures=["EDF10"]),
+    SimpleNamespace(id="T5", figures=["Supp Fig 11"]),
 ]
 
 
 def test_a_figure_collects_every_target_that_names_a_panel_of_it():
-    assert [r["ID"] for r in figure_targets(_fig("S_Fig1_x"), TARGET_ROWS)] == ["T1", "T2"]
+    assert [r.id for r in figure_targets(_fig("S_Fig1_x"), TARGET_ROWS)] == ["T1", "T2"]
 
 
 def test_extended_data_targets_do_not_leak_into_the_main_figure():
     """`EDF1` must not match figure 1, and `EDF10` must match only EDF 10."""
-    assert [r["ID"] for r in figure_targets(_fig("S_EDF10_x"), TARGET_ROWS)] == ["T4"]
-    assert "T5" not in [r["ID"] for r in figure_targets(_fig("S_Fig11_x"), TARGET_ROWS)]
+    assert [r.id for r in figure_targets(_fig("S_EDF10_x"), TARGET_ROWS)] == ["T4"]
+    assert "T5" not in [r.id for r in figure_targets(_fig("S_Fig11_x"), TARGET_ROWS)]
 
 
 def test_the_public_build_embeds_our_figure_where_it_was_rendered(tmp_path):
@@ -403,24 +403,24 @@ def test_a_supplementary_figure_titles_and_sorts_as_supplementary():
 
 
 _SUPP_ROWS = [
-    {"#": "T17", "Fig(s)": "Supp. 3"},
-    {"#": "T32", "Fig(s)": "S3A"},
-    {"#": "T34", "Fig(s)": "S5A,B"},
-    {"#": "T1", "Fig(s)": "3, Eq. 13-14"},
-    {"#": "T2", "Fig(s)": "6C,G,K; 9"},
-    {"#": "T29", "Fig(s)": "n/a"},
+    SimpleNamespace(id="T17", figures=["Supp. 3"]),
+    SimpleNamespace(id="T32", figures=["S3A"]),
+    SimpleNamespace(id="T34", figures=["S5A", "B"]),
+    SimpleNamespace(id="T1", figures=["3", "Eq. 13-14"]),
+    SimpleNamespace(id="T2", figures=["6C", "G", "K", "9"]),
+    SimpleNamespace(id="T29", figures=["n/a"]),
 ]
 
 
 def test_a_supplementary_figure_joins_every_spelling_the_targets_table_uses():
-    hits = [r["#"] for r in figure_targets(_fig("figS3_extremes"), _SUPP_ROWS)]
+    hits = [r.id for r in figure_targets(_fig("figS3_extremes"), _SUPP_ROWS)]
     assert hits == ["T17", "T32"]
 
 
 def test_a_main_text_figure_does_not_collect_the_supplementary_row_of_the_same_number():
-    assert [r["#"] for r in figure_targets(_fig("fig03_x"), _SUPP_ROWS)] == ["T1"]
-    assert [r["#"] for r in figure_targets(_fig("fig09_x"), _SUPP_ROWS)] == ["T2"]
-    assert [r["#"] for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
+    assert [r.id for r in figure_targets(_fig("fig03_x"), _SUPP_ROWS)] == ["T1"]
+    assert [r.id for r in figure_targets(_fig("fig09_x"), _SUPP_ROWS)] == ["T2"]
+    assert [r.id for r in figure_targets(_fig("fig05_x"), _SUPP_ROWS)] == []
 
 
 def test_a_sweep_over_a_parameter_of_two_inputs_is_told_once_and_in_words():

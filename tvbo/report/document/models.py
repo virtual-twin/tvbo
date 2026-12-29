@@ -17,6 +17,8 @@ from tvbo.report.document.values import (
     LISTED,
     PARAM_FLAGS,
     STATE_VAR_FLAGS,
+    capital,
+    clause,
     derived_unit_text,
     display_symbol,
     flag_text,
@@ -440,16 +442,15 @@ def model_families(experiments):
                     entry.experiments.append(exp)
                 break
         else:
-            family.models.append(SimpleNamespace(model=model, signature=signature, experiments=[exp], delta=None))
+            family.models.append(SimpleNamespace(model=model, signature=signature, experiments=[exp]))
 
     out = []
     for family in families:
         family.base = family.models[0]
         family.variants = family.models[1:]
         for entry in family.variants:
-            entry.delta = model_delta(entry.model, family.base.model)
             entry.reference, entry.change = _model_reference(entry, family.models[: family.models.index(entry)])
-        family.label = slot_of(family.base.model, "label", None) or slot_of(family.base.model, "name", None) or "Model"
+        family.label = model_name(family.base.model)
         shared = None
         for entry in family.models:
             names = set(dict(name_items(slot_of(entry.model, "parameters", {}) or {})))
@@ -561,13 +562,23 @@ def state_table(model):
 
 def _model_reference(entry, earlier):
     """The one of the models *earlier* that the model *entry* differs from least, by its equations and then by its parameters, with that difference (:func:`model_delta`); the first of equals."""
-    deltas = [(other, model_delta(entry.model, other.model)) for other in earlier]
-    return min(deltas, key=lambda pair: (len(pair[1].eq_svars) + len(pair[1].dvars), len(pair[1].params)))
+    equations, parameters = map(dict, entry.signature[1:])
+    states = {
+        name for slot in ("state_variables", "derived_variables") for name, _ in name_items(slot_of(entry.model, slot, {}))
+    }
+
+    def distance(other):
+        theirs, settings = map(dict, other.signature[1:])
+        redefined = sum(equations.get(name) != theirs.get(name) for name in states)
+        return redefined, sum(settings.get(name) != value for name, value in parameters.items())
+
+    closest = min(earlier, key=distance)
+    return closest, model_delta(entry.model, closest.model)
 
 
 def model_changes(experiment, families) -> list:
-    """What the models of *experiment* are, for each that is not the main one of its family (:func:`model_families`): one ``(family, variant, first)`` per variant it uses, with *first* the experiment that states the variant, the first in declaration order to use it."""
-    return [(f, v, v.experiments[0]) for f in families for v in f.variants if experiment in v.experiments]
+    """What the models of *experiment* are, for each that is not the main one of its family (:func:`model_families`): one ``(family, variant)`` per variant it uses, with *first* the experiment that states the variant, the first in declaration order to use it."""
+    return [(f, v) for f in families for v in f.variants if experiment in v.experiments]
 
 
 def model_name(model) -> str:
@@ -578,7 +589,8 @@ def model_name(model) -> str:
 def models_reused(experiment, families) -> str:
     """The models of *experiment* that an earlier experiment states, as one sentence per such experiment: ``The models A and B of Experiment 7.``, or ``That of Experiment 7.`` where *experiment* has one model; empty where it states all its own."""
     by_source = {}
-    for _, variant, first in model_changes(experiment, families):
+    for _, variant in model_changes(experiment, families):
+        first = variant.experiments[0]
         if first is not experiment:
             by_source.setdefault(slot_of(first, "id", ""), []).append(model_name(variant.model))
     if len(experiment_models(experiment)) == 1:
@@ -599,7 +611,7 @@ def model_source(experiment, family, variant, where="") -> str:
         source = f"{name} of Experiment {slot_of(variant.reference.experiments[0], 'id', '')}"
     own = model_name(variant.model)
     text = f"{own}: {source}" if several and own != model_name(variant.reference.model) else source
-    return text[:1].upper() + text[1:]
+    return capital(text)
 
 
 def changed_parameters(variant) -> str:
@@ -611,6 +623,6 @@ def changed_parameters(variant) -> str:
         p = params[name]
         explained = "" if name in known else meaning(p, name).strip().rstrip(".")
         setting = setting_text(p, name)
-        return setting + (f" ({explained[:1].lower()}{explained[1:]})" if explained else "")
+        return setting + (f" ({clause(explained)})" if explained else "")
 
     return ", ".join(stated(name) for name in sorted(variant.change.params))

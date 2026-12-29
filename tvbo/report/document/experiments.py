@@ -7,6 +7,8 @@ from tvbo.report.document.equations import coupling_of, source_text
 from tvbo.report.document.models import experiment_models
 from tvbo.report.document.tables import table_or_prose
 from tvbo.report.document.values import (
+    capital,
+    clause,
     display_symbol,
     format_number,
     id_text,
@@ -17,6 +19,7 @@ from tvbo.report.document.values import (
     present,
     range_text,
     reference_text,
+    sentence,
     setting_text,
     source_name,
     speed_text,
@@ -26,6 +29,7 @@ from tvbo.report.document.values import (
     value_text,
 )
 from tvbo.specify.elaboration.connections import connections_delayed
+from tvbo.specify.elaboration.nodes import node_dynamics_name
 from tvbo.specify.elaboration.noise import noise_processes, noise_sigmas
 from tvbo.specify.records import as_list, slot_of
 
@@ -223,7 +227,7 @@ def settings_sentence(experiment, shared=None):
     shared = shared or {}
     own = _setting_clauses(experiment)
     missing = [f"no {key}" for key in shared if key not in own]
-    return _as_sentence([clause for key, clause in own.items() if shared.get(key) != clause] + missing)
+    return sentence(", ".join([told for key, told in own.items() if shared.get(key) != told] + missing))
 
 
 _SAMPLING_SLOTS = (
@@ -320,7 +324,7 @@ def observation_table(experiments, known=()):
         if not row.description:
             return "; ".join(filter(None, [row.source, *sampling, row.steps]))
         facts = "; ".join([*([f"from {row.read}"] if row.read else []), *sampling])
-        return f"{row.description} ({facts[:1].upper()}{facts[1:]}.)" if facts else row.description
+        return f"{row.description} ({capital(facts)}.)" if facts else row.description
 
     rows: dict[tuple[str, str], list[str]] = {}
     for (row, unit), ids in declared.items():
@@ -374,7 +378,7 @@ def _swept_text(experiment, path):
             events = dict(name_items(slot_of(experiment, "events", None)))
             meant = meaning(dict(name_items(slot_of(events[event], "parameters", None)))[name])
             called = slot_of(events[event], "label", None) or event
-            return f"the {meant[:1].lower()}{meant[1:]}" if meant else f'the {name.replace("_", " ")} of the input "{called}"'
+            return f"the {clause(meant)}" if meant else f'the {name.replace("_", " ")} of the input "{called}"'
         case ("dynamics", "parameters", name, "value"):
             parameters = dict(name_items(slot_of(slot_of(experiment, "dynamics"), "parameters", None)))
             return f"${display_symbol(parameters.get(name), name)}$"
@@ -389,8 +393,7 @@ def _swept_text(experiment, path):
 
 
 def _sweep_clause(experiment) -> str:
-    """What the explorations of *experiment* sweep and over which values; axes that move together (``mode: zip``) are told as one, with their source once where they read the same."""
-    ranges = sweep_axes(experiment)
+    """What the explorations of *experiment* sweep and over which values; axes that move together (``mode: zip``) are told as one, with their source once where they read the same, and one that several explorations sweep by the ranges they give."""
 
     def over(names, extent):
         return names + (f" over {extent}" if extent else "")
@@ -398,7 +401,7 @@ def _sweep_clause(experiment) -> str:
     told = []
     for exploration in as_list(slot_of(experiment, "explorations", None)):
         axes = [(_axis_name(experiment, name, axis), axis) for name, axis in name_items(slot_of(exploration, "space", None))]
-        named = list(dict.fromkeys((_swept_text(experiment, name), ranges[name]) for name, _ in axes))
+        named = list(dict.fromkeys((_swept_text(experiment, name), _axis_range(axis)) for name, axis in axes))
         if str(slot_of(exploration, "mode", None)) != "zip" or len(named) < 2:
             told += [over(*axis) for axis in named]
             continue
@@ -407,15 +410,17 @@ def _sweep_clause(experiment) -> str:
             told.append(over(f"{listed([name for name, _ in named])} together", f"the values of {sources.pop()}"))
         else:
             told.append(f"{listed([over(*axis) for axis in named])} together")
-    return "sweeping " + ", ".join(dict.fromkeys(told)) if told else ""
+    ranged = {clause.split(" over ")[0] for clause in told if " over " in clause}
+    told = [clause for clause in dict.fromkeys(told) if clause not in ranged]
+    return "sweeping " + ", ".join(told) if told else ""
 
 
 def _noise_clause(experiment, noise) -> str:
-    """The Gaussian noise the models at the nodes of *experiment* are driven by, its own or the integration-level *noise*, empty where none is."""
+    """The noise the models at the nodes of *experiment* are driven by, its own or the integration-level *noise*, empty where none is."""
     nodes = as_list(slot_of(slot_of(experiment, "network"), "nodes", None))
-    placed = {str(slot_of(slot_of(node, "dynamics"), "name", None) or slot_of(node, "dynamics")) for node in nodes}
+    placed = {node_dynamics_name(node, None) for node in nodes}
     single = slot_of(experiment, "dynamics") is not None
-    symbols, amplitudes, correlated = [], [], False
+    symbols, amplitudes, kinds = [], [], []
     for model in experiment_models(experiment):
         if not single and str(slot_of(model, "name", "")) not in placed:
             continue
@@ -424,13 +429,23 @@ def _noise_clause(experiment, noise) -> str:
         sigmas = {name: sigma for name, sigma in noise_sigmas(model, driving).items() if sigma}
         symbols += [f"${display_symbol(states[name], name)}$" for name in sigmas]
         amplitudes += [format_number(sigma) for sigma in sigmas.values()]
-        correlated = correlated or any(
-            slot_of(process, "covariance") is not None for process in noise_processes(model, driving).values()
-        )
+        kinds += [_noise_kind(process) for name, process in noise_processes(model, driving).items() if name in sigmas]
     if not symbols:
         return ""
-    amplitude, driven = (" and ".join(dict.fromkeys(entries)) for entries in (amplitudes, symbols))
-    return f"{'correlated' if correlated else 'independent'} Gaussian noise of amplitude {amplitude} in {driven}"
+    kind, amplitude, driven = (" and ".join(dict.fromkeys(entries)) for entries in (kinds, amplitudes, symbols))
+    return f"{kind} of amplitude {amplitude} in {driven}"
+
+
+def _noise_kind(process) -> str:
+    """What sets the noise *process* apart: whether its entries are correlated, whether it grows with the state, and the process it runs, left out where it declares one of its own."""
+    declared = [slot_of(process, slot) for slot in ("distribution", "function", "pycode")]
+    own = any(declared) or slot_of(slot_of(process, "equation"), "rhs")
+    time = getattr(process, "correlation_time", None)
+    entries = "independent" if slot_of(process, "covariance") is None else "correlated"
+    growing = "multiplicative" if slot_of(process, "additive") is False else ""
+    kind = "" if own else "Ornstein-Uhlenbeck" if time else "Gaussian"
+    lasting = f"(correlation time {format_number(time)})" if time else ""
+    return " ".join(filter(None, [entries, growing, kind, "noise", lasting]))
 
 
 def _noise_reaching(noise, states):
@@ -520,11 +535,6 @@ def shared_settings(experiments) -> dict[str, str]:
         if clause is not None and len(clauses) > 1 and 2 * count > len(clauses):
             shared[key] = clause
     return shared
-
-
-def _as_sentence(clauses) -> str:
-    sentence = ", ".join(clauses)
-    return f"{sentence[:1].upper()}{sentence[1:]}." if sentence else ""
 
 
 def shared_settings_sentence(shared) -> str:

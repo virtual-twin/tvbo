@@ -6,10 +6,10 @@ One def per part of the outline (`study_documents/replication_report.yaml` of th
 </%doc>
 <%!
 from tvbo.report.document.recorded import crossref_div
-from tvbo.report.document.replication import definitions
-from tvbo.report.document.replication_text import BETWEEN, LEVEL, capital, cited, compared, described, divergence_rows, input_rows, judged, missed, numbered, origin, printed_rows, rangeless, required, sentence, software_rows, sourced, test_rows, told, verdict_rows, why
+from tvbo.report.document.replication import definitions, members
+from tvbo.report.document.replication_text import BETWEEN, LEVEL, cited, compared, described, divergence_rows, input_rows, judged, missed, numbered, origin, printed_rows, rangeless, required, software_rows, sourced, test_rows, told, verdict_rows, why
 from tvbo.report.document.tables import md_table
-from tvbo.report.document.values import greek_latex, listed, plural as plural, spelled
+from tvbo.report.document.values import capital, greek_latex, listed, plural, sentence, spelled
 from tvbo.report.plot.divergences import EFFECTS, SECTORS
 from tvbo.report.plot.replication import panels
 from tvbo.run.analysis.targets import INCONCLUSIVE, NOT_TESTED
@@ -127,13 +127,13 @@ In none of them ${"is the other choice known to" if unknown else "would the othe
 <% example, details = r.example, r.details %>\
 We follow the TVB-O framework for replications, whose terms the TVB-O ontology defines. ${" ".join(definitions())} ${f"This report has {numbered(r)}." if numbered(r) else ""}${f" {capital(plural(len(details), 'further target', words=True))} detail{'' if len(details) != 1 else 's'} or support{'' if len(details) != 1 else 's'} one of these, such as {details[0].id} for {details[0].elaborates}." if details else ""}
 % if example:
-<% test, scored = as_list(example.tests)[0], r.scores[str(example.id)]["tests"][0] %>\
+<% test, scored = r.tests(example)[0] %>\
 
 The target ${example.id}, for example, holds the claim "${greek_latex(example.claim.statement.strip().rstrip("."))}". ${"Its test" if len(as_list(example.tests)) == 1 else f"The first of its {spelled(len(as_list(example.tests)))} tests"} measures the ${greek_latex(scored["label"])}, and its criterion is ${required(test, scored["bounds"])}.
 % endif
 </%def>\
 <%def name="claim_line(r, t)">\
-- ${f"**[{t.id}](#sec-{str(t.id).lower()})**" if t.claim.central else f"[{t.id}](#sec-{str(t.id).lower()})"}: ${sourced(r, t.claim)}\
+- ${f"**{r.linked(t)}**" if t.claim.central else r.linked(t)}: ${sourced(r, t.claim)}\
 </%def>\
 <%def name="claims(r)">
 We read the claims of the paper as the following sentences${", grouped by theme" if any(theme for theme, _ in r.themes) else ""}. Each ends with the place in the paper it is read from; the specification records the paper's own words.${" A claim that details or supports another stands below it." if r.details else ""} A number in bold marks a claim of the title or the abstract; the others are results of the text that a figure or a number shows.
@@ -152,7 +152,7 @@ ${claim_line(r, claim)}
 % endfor
 </%def>\
 <%def name="terms(r)">
-**Verdict.** Each claim is judged by *deciding tests*, which measure what its sentence says. It is *replicated* if all of them pass, *not replicated* if one fails, and *not tested* if we did not run what it needs, for the reason we give. It is *inconclusive* if we ran the tests and they do not settle it, because a result is too uncertain or because an open divergence could change the verdict. A test asks for a *direction*, where the measured value has to be above or below zero, for a *threshold*, where it has to be above or below another number, or for a *range*, where it has to lie between two. Where the claim states a direction, a test passes when the one-sided ${LEVEL} confidence bound of the measured value lies beyond the claim's own bound. Bounds come from the spread between the runs, or from resampling the runs. The tables give the lower and the upper one-sided bound, so ${BETWEEN} of repetitions would fall between them. Where neither was computed, the value itself is compared, and the table gives its bounds as not known. A verdict rests on three premises: that we read the claim correctly, that the tests decide it, and that our setup agrees with the described one. It is a statement about the result of the paper, not about the brain.
+**Verdict.** Each claim is judged by *deciding tests*, which measure what its sentence says. It is *replicated* if all of them pass, *not replicated* if one fails, and *not tested* if we did not run what it needs, for the reason we give. It is *inconclusive* if we ran the tests and they do not settle it, because a result is too uncertain or because an open divergence could change the verdict. A test asks for a *direction*, where the measured value has to be above or below zero, for a *threshold*, where it has to be above or below another number, or for a *range*, where it has to lie between two; a *count* has to equal the number asked for. Where the claim states a direction, a test passes when the one-sided ${LEVEL} confidence bound of the measured value lies beyond the claim's own bound. Bounds come from the spread between the runs, or from resampling the runs. The tables give the lower and the upper one-sided bound, so ${BETWEEN} of repetitions would fall between them. Where neither was computed, the value itself is compared, and the table gives its bounds as not known. A verdict rests on three premises: that we read the claim correctly, that the tests decide it, and that our setup agrees with the described one. It is a statement about the result of the paper, not about the brain.
 
 **Values of the original.** Numbers the claim itself does not state are compared, and do not change its verdict. They are taken from the text, or read from a figure, which adds the reading error given with ±. Where a number depends on random draws, we give the range in which the average of as many runs as the paper made would fall in ${LEVEL} of all repetitions, judged from the spread of our own runs. A value of the original outside this range differs by more than chance explains, which does not mean that the difference matters. About one value in twenty lies outside by chance alone.
 
@@ -216,7 +216,7 @@ No deciding test could be made from the runs of this study for these claims, who
 
 **${r.named(t)}**
 
-% for test, scored in zip(as_list(t.tests), r.scores[str(t.id)]["tests"]):
+% for test, scored in r.tests(t):
 - ${capital(scored["label"])}: ${required(test, scored["bounds"], basis=True)}. ${sentence(test.rationale)}
 % endfor
 % endif
@@ -272,19 +272,19 @@ No divergence is recorded.
 
 ${"##"} ${theme or "The claims one by one"}
 
-% for t in (t for claim, details in claims for t in (claim, *details)):
+% for t in members(claims):
 <%
 key = str(t.id)
-tests, printed, uncompared, concerned = r.scores[key]["tests"], r.printed.get(key), r.uncompared.get(key), r.divergences_of(t)
+tests, printed, uncompared, concerned = r.tests(t), r.printed.get(key), r.uncompared.get(key), r.divergences_of(t)
 %>
-${"###"} ${r.named(t)} {#sec-${key.lower()}}
+${"###"} ${r.named(t)} {#sec-${r.anchor(t)}}
 
 ${sourced(r, t.claim)}
 
 **${capital(r.verdict(t))}.** ${why(r, t)}
 % if tests:
 
-${crossref_div(f"tbl-tests-{key.lower()}", md_table(["Deciding test", "Measured", f"{LEVEL} bounds", "Required", "Outcome"], test_rows(r, t), aligns=["l", "r", "r", "r", "l"]), f"Deciding tests of {t.id}.")}
+${crossref_div(f"tbl-tests-{r.anchor(t)}", md_table(["Deciding test", "Measured", f"{LEVEL} bounds", "Required", "Outcome"], test_rows(r, t), aligns=["l", "r", "r", "r", "l"]), f"Deciding tests of {t.id}.")}
 % endif
 % if printed:
 ${printed_values(r, t, printed)}
@@ -326,7 +326,7 @@ ${"The value of the original differs" if known == 1 else "Of the values of the o
 % endfor
 
 
-${crossref_div(f"tbl-printed-{str(t.id).lower()}", md_table(["Quantity", "Unit", "Original", "Taken from", "Ours", f"{LEVEL} range"], printed_rows(r, printed), aligns=["l", "l", "r", "l", "r", "r"]), f"Values of the original and ours for {t.id}.")}
+${crossref_div(f"tbl-printed-{r.anchor(t)}", md_table(["Quantity", "Unit", "Original", "Taken from", "Ours", f"{LEVEL} range"], printed_rows(r, printed), aligns=["l", "l", "r", "l", "r", "r"]), f"Values of the original and ours for {t.id}.")}
 </%def>\
 <%def name="limits(r)">
 % for outcome, lead in RESTRICTIONS.items():

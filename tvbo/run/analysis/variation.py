@@ -17,7 +17,7 @@ from tvbo.specify.records import as_list
 from tvbo.specify.sources.references import iri_scope
 from tvbo.specify.sources.selection import with_label_references
 
-_SWEPT_DRAWS = re.compile(r"random_seed$|(^|\.)noise\.|(^|\.)nsig$")
+_SWEPT_DRAWS = re.compile(r"seed$|(^|\.)noise(\.|$)|(^|\.)nsig$")
 """The parameter of an exploration axis whose sweep makes the runs random, whatever the base declares."""
 
 _SAMPLERS = frozenset(name for name in ARRAY_FUNCTIONS if name.startswith("sample_"))
@@ -58,20 +58,24 @@ def varies_with(study, ref) -> str:
 def _solved(experiment, output: str) -> bool:
     """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.specify.elaboration.linear_response.LINEAR_RESPONSE_TYPES`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
     from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
+    from tvbo.specify.elaboration.pipeline import observation_closure
 
     observations = {str(o.name): o for o in as_list(experiment.observations)}
+    linearised = {name for name, o in observations.items() if o.analysis and str(o.analysis.type) in LINEAR_RESPONSE_TYPES}
 
-    def solved(name: str, above: tuple = ()) -> bool:
-        observation = observations.get(name)
-        if observation is None or name in above:
-            return name.startswith("network.")
-        if observation.analysis is not None:
-            return str(observation.analysis.type) in LINEAR_RESPONSE_TYPES
-        sources = as_list(observation.source)
-        return bool(sources) and not _draws(observation) and all(solved(str(s), (*above, name)) for s in sources)
+    def settled(name: str) -> bool:
+        if name in linearised:
+            return True
+        observation = observations[name]
+        sources = [str(s) for s in as_list(observation.source)]
+        simulated = name in sources or any(s not in observations and not s.startswith("network.") for s in sources)
+        return observation.analysis is None and bool(sources) and not simulated and not _draws(observation)
 
-    model = experiment.dynamics
-    return solved(output.removeprefix("observation__")) and not _draws(
+    root, model = output.removeprefix("observation__"), experiment.dynamics
+    if root not in observations:
+        return root.startswith("network.") and not _draws([experiment.network])
+    followed = {name: None if name in linearised else o for name, o in observations.items()}
+    return all(map(settled, observation_closure(followed, [root]))) and not _draws(
         [experiment.network, experiment.coupling, getattr(model, "parameters", None)]
     )
 

@@ -1,7 +1,6 @@
 """The figures of a report: their labels, titles and captions, and what of an original may be shown."""
 
 import re
-from collections.abc import Sequence
 from pathlib import Path
 
 from tvbo.specify.records import slot_of
@@ -116,18 +115,15 @@ figures_in_paper_order = figures_ordered
 """Alias: the same ordering, under the name a replication report reads better with, where the numbers are the paper's own."""
 
 
-def figure_targets(figure, rows: Sequence[dict], column: str = "Fig(s)") -> list[dict]:
-    """Those of *rows*, one per declared target, whose *column* names *figure*."""
+def figure_targets(figure, targets) -> list:
+    """Those of *targets* whose ``figures`` name a panel of *figure*."""
     kind, number = figure_label(figure)
     if kind == "New":
         return []  # a figure the paper never printed carries none of its targets
     want = _canonical_figure(kind if kind in ("EDF", "Supp") else None, number)
-    hits = []
-    for row in rows:
-        tokens = (_TARGET_FIG_RE.match(t.strip()) for t in re.split(r"[,;]", row.get(column, "")))
-        if any(m and _canonical_figure(*m.groups()) == want for m in tokens):
-            hits.append(row)
-    return hits
+    return [
+        t for t in targets if any(_canonical_figure(*m.groups()) == want for m in map(_TARGET_FIG_RE.match, t.figures) if m)
+    ]
 
 
 def composite_path(ours, stage=None) -> Path:

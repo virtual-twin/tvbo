@@ -103,24 +103,15 @@ def claims_key(ax, report) -> None:
     """Write what the colours of :func:`claims` mean into *ax*, for the verdicts that occur in *report*."""
     from matplotlib.lines import Line2D
 
-    ax.set_axis_off()
+    from tvbo.report.plot.divergences import dot_legend
+
     verdicts = {report.verdict(t) for t in report.targets}
-    ax.legend(
-        handles=[
-            Line2D([], [], ls="", marker="o", label=verdict, ms=6, mew=0.8, **_look(state))
-            for verdict, state in VERDICTS.items()
-            if verdict in verdicts
-        ],
-        ncols=2,
-        loc="upper left",
-        frameon=False,
-        borderpad=0,
-        borderaxespad=0,
-        handlelength=0.8,
-        handletextpad=0.4,
-        labelspacing=0.25,
-        columnspacing=1.0,
-    )
+    handles = [
+        Line2D([], [], ls="", marker="o", label=verdict, ms=6, mew=0.8, **_look(state))
+        for verdict, state in VERDICTS.items()
+        if verdict in verdicts
+    ]
+    dot_legend(ax, handles, ncols=2, labelspacing=0.25, columnspacing=1.0)
 
 
 def ranged(report) -> list[tuple]:

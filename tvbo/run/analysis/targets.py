@@ -5,7 +5,7 @@ A :class:`~tvbo.specify.datamodel.ReplicationTarget` holds a claim of the publis
 * the replication pairs (:data:`tvbo.run.analysis.replication.ANALYSIS_NAME`): one row per quantity with both sides, in the portfolio contract of :mod:`tvbo.run.analysis.replication`, checked with :func:`~tvbo.run.analysis.replication.conforms` before it is written, with the quantities whose containers are missing listed as ``pending``, those with no reproduced side as ``unsourced`` and those a reading cannot be taken of as ``unreadable``, with the reason;
 * the verdicts (:data:`SCORECARD_NAME`): one row per target with its verdict, the first test's value, the number of tests and a detail line, plus the same for the published side.
 
-:func:`agreement` sets every printed number beside the reproduced one, which never changes a verdict.
+:func:`_agreement` sets every printed number beside the reproduced one, which never changes a verdict.
 
 The numbers of a test and the ``bound`` of a criterion are read in a fixed grammar (:data:`FUNCTIONS`, arithmetic, ``published(<name>)``) by walking their Python syntax tree, so no text of a declaration reaches an evaluator that could run it. A quantity whose container has not been produced reads as missing, never as an error, so a study part-way through its runs decides what exists. A reading that cannot be read as one number (a container that lacks the output it names, a selection of no value, text) leaves its target not tested with the reason as its detail, and every other target's verdict standing.
 """
@@ -84,12 +84,8 @@ MAX_DEPTH = 200
 """The deepest a criterion expression's syntax tree may nest; a deeper one is refused before its names are read, whatever recursion limit the interpreter runs under."""
 
 
-TEST_TYPES = ("direction", "threshold", "range", "count")
-"""What a test asks of its value (:func:`asked_for`)."""
-
-
 CONFIDENCE = 0.95
-"""The share of new studies whose number falls into the range :func:`agreement` gives, and the level of the bounds a test states."""
+"""The share of new studies whose number falls into the range :func:`_agreement` gives, and the level of the bounds a test states."""
 
 
 def _is_number(value) -> bool:
@@ -619,11 +615,6 @@ def _met(op: str, low: float, high: float, bound: float) -> bool | None:
     return ends.pop() if len(ends) == 1 else None
 
 
-def _drawn(readings: _Readings, name: str) -> bool:
-    """Whether the reproduced side of the quantity *name* rests on random draws (:func:`varies_with`)."""
-    return readings.has(name, "reproduced") and readings.varies(name) == "draws"
-
-
 def _outcome(test, readings: _Readings, side: str) -> dict:
     """What *test* gives on *side*: its ``outcome`` (passes, fails, not decided), ``value`` (NaN where a number of the test is not finite and leaves it open), ``lower`` and ``upper`` (NaN where it has none), its ``label`` and a ``detail`` line; ``drawn`` where the value rests on random draws and the test states no bounds for it; not decided, with the reason as its detail, while a container is missing or where a reading or a criterion cannot be evaluated."""
     out = {
@@ -658,7 +649,7 @@ def _outcome(test, readings: _Readings, side: str) -> dict:
     settled = outcome == FAILS or bool(np.isfinite([value, low, high, *bounds]).all())
     said = outcome if settled else "non-finite reading"
     detail = f"{label} = {value:.4g}{interval} [{asked}]: {said}"
-    return {
+    return out | {
         "label": label,
         "outcome": outcome,
         "value": value if settled else np.nan,
@@ -666,7 +657,10 @@ def _outcome(test, readings: _Readings, side: str) -> dict:
         "upper": upper,
         "detail": detail,
         "bounds": bounds,
-        "drawn": test.lower is None and any(_drawn(readings, name) for name in _names(_parse(test.value))[0]),
+        "drawn": test.lower is None
+        and any(
+            readings.has(name, "reproduced") and readings.varies(name) == "draws" for name in _names(_parse(test.value))[0]
+        ),
     }
 
 
@@ -680,8 +674,8 @@ def unsettling(study, target) -> list:
     ]
 
 
-def prediction_range(runs, averaged: int, confidence: float = CONFIDENCE) -> tuple[float, float]:
-    """The range in which the mean of *averaged* new runs falls with probability *confidence*, from *runs*, the values of independent runs of one setup: the two-sided prediction interval of a normal sample, which widens with the spread of the runs and with either number being small.
+def prediction_range(runs, averaged: int) -> tuple[float, float]:
+    """The range in which the mean of *averaged* new runs falls with probability :data:`CONFIDENCE`, from *runs*, the values of independent runs of one setup: the two-sided prediction interval of a normal sample, which widens with the spread of the runs and with either number being small.
 
     Raises:
         ValueError: Fewer than two runs, whose spread is unknown.
@@ -691,7 +685,7 @@ def prediction_range(runs, averaged: int, confidence: float = CONFIDENCE) -> tup
     runs = np.asarray(runs, dtype=float)
     if runs.size < 2:
         raise ValueError(f"{runs.size} run gives no spread to predict another from")
-    half = stats.t.ppf((1 + confidence) / 2, runs.size - 1) * runs.std(ddof=1) * np.sqrt(1 / runs.size + 1 / averaged)
+    half = stats.t.ppf((1 + CONFIDENCE) / 2, runs.size - 1) * runs.std(ddof=1) * np.sqrt(1 / runs.size + 1 / averaged)
     return float(runs.mean() - half), float(runs.mean() + half)
 
 
@@ -707,22 +701,18 @@ def printed_uncertainty(published) -> float:
 
 
 def evaluate(study, results_root, source_dir=None) -> tuple[list[dict], tuple, list[dict]]:
-    """What a report needs of the targets from one reading of every quantity: the verdicts (:func:`score`), the pairs (:func:`pairs`) and the printed numbers beside ours (:func:`agreement`)."""
+    """What a report needs of the targets from one reading of every quantity: the verdicts (:func:`score`), the pairs (:func:`pairs`) and the printed numbers beside ours (:func:`_agreement`)."""
     check(study)
     readings = _Readings(study, results_root, source_dir)
     paired = _pairs(readings)
     return _score(study, readings), paired, _agreement(readings, paired[0])
 
 
-def agreement(study, results_root, source_dir=None) -> list[dict]:
+def _agreement(readings: _Readings, paired: list[dict]) -> list[dict]:
     """Every printed number of a scored target beside the reproduced one, in declaration order: ``quantity``, ``target``, ``published``, ``reproduced``, ``low`` and ``high``, the range the printed number is expected in, and ``inside``, whether it lies there.
 
     The range is the :func:`prediction_range` of the reproduced runs for as many runs as the printed number averages (``over``, ``runs``), and the reproduced number itself for one without chance; either way the printed number may lie outside it by its :func:`printed_uncertainty`. ``low`` and ``high`` are NaN and ``inside`` None for a number that is random, or not known to be without chance (:func:`varies_with`), without both ``over`` and ``runs``, which has no range, and where either number is not finite. A quantity that cannot be read is left out, as :func:`pairs` lists it.
     """
-    return evaluate(study, results_root, source_dir)[2]
-
-
-def _agreement(readings: _Readings, paired: list[dict]) -> list[dict]:
     rows = []
     for row in paired:
         target, q = readings.paired[row["quantity"]]

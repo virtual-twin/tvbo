@@ -22,16 +22,11 @@ from tvbo.run.analysis.mapping import (
     pin_accelerator,
 )
 from tvbo.specify.elaboration.analyses import analysis_name
+from tvbo.specify.elaboration.axis_rules import FLATTENED, ORDER_FREE
+from tvbo.specify.equations.expression import called_names
 from tvbo.specify.records import as_list, slot_of
 from tvbo.specify.sources.cells import trim_to_cell
 from tvbo.specify.sources.machines import refuse_machines_along
-
-_FLATTENED = {"ravel": None, "take": 2, "argmin": 1, "argmax": 1}
-"""The functions that number the entries of an array along all its axes in turn, with the number of arguments they do so at where one more names an axis."""
-
-
-_ORDER_FREE = {"sort", "sum", "mean", "median", "std", "var", "min", "max", "amin", "amax", "quantile", "percentile"}
-"""The functions whose value does not depend on the order in which an array's entries are numbered."""
 
 
 def per_cell(analysis, kwargs) -> dict:
@@ -170,17 +165,20 @@ def _coordinates(kwargs, names, dims, axes, expr, mapped) -> dict:
 
 
 def _refuse_relaid(analysis, kwargs, mapped: list, lane: tuple) -> None:
-    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`_FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where a whole flattened array goes into a function that does not depend on the order (:data:`_ORDER_FREE`), it is no matter; the entries ``take`` picks do depend on it, whatever reads them."""
+    """Refuse an equation of *analysis* that numbers the entries of an operand in turn (:data:`FLATTENED`) while an argument outside that operand decides the order *lane* its axes are laid in: the numbers would then mean other entries than the ones the operand's own arguments give. Where a whole flattened array goes into a function that does not depend on the order (:data:`ORDER_FREE`), it is no matter; the entries ``take`` picks do depend on it, whatever reads them."""
     import sympy as sp
 
+    rhs = str(slot_of(slot_of(analysis, "equation"), "rhs"))
+    if FLATTENED.keys().isdisjoint(called_names(rhs)):
+        return
     symbols = tuple(sorted({*kwargs, *(str(d) for v in kwargs.values() for d in dims_and_values(v)[0])}))
-    expr = parsed(str(slot_of(slot_of(analysis, "equation"), "rhs")), symbols, evaluate=False)
+    expr = parsed(rhs, symbols, evaluate=False)
 
     def numbers(call):
-        return isinstance(call, sp.Function) and _FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
+        return isinstance(call, sp.Function) and FLATTENED.get(call.func.__name__, 0) in (None, len(call.args))
 
     def whole(e):
-        return getattr(e.func, "__name__", "") in _ORDER_FREE and getattr(e.args[0].func, "__name__", "") == "ravel"
+        return getattr(e.func, "__name__", "") in ORDER_FREE and getattr(e.args[0].func, "__name__", "") == "ravel"
 
     expr = expr.replace(whole, lambda e: e.args[0].args[0])
     numbered = {call.args[0] for call in expr.atoms(sp.Function) if numbers(call) and not numbers(call.args[0])}

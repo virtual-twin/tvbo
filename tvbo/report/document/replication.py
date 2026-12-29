@@ -17,6 +17,19 @@ import numpy as np
 
 from tvbo.common import templates
 from tvbo.explore.database import DATABASE_ROOT
+from tvbo.report.document.equations import section_slug
+from tvbo.report.document.figures import (
+    embed_path,
+    figure_caption,
+    figure_label,
+    figure_targets,
+    figure_title,
+    figures_in_paper_order,
+    is_internal,
+    may_show_original,
+    report_figure,
+)
+from tvbo.report.document.values import clause, greek_latex
 from tvbo.run.analysis import targets as T
 from tvbo.specify.records import as_list, keyed_items
 from tvbo.specify.sources.quantities import as_text
@@ -86,10 +99,7 @@ def definitions() -> list[str]:
 
     terms = {"target": ReplicationTarget, "claim": Claim, "test": ClaimTest, "criterion": Criterion, "divergence": Divergence}
     meanings = {term: sentence(cls.__doc__) for term, cls in terms.items()}
-    return [
-        f"A [{term}]({NAMESPACE}{terms[term].__name__}) is {meaning[0].lower()}{meaning[1:]}."
-        for term, meaning in meanings.items()
-    ]
+    return [f"A [{term}]({NAMESPACE}{terms[term].__name__}) is {clause(meaning)}." for term, meaning in meanings.items()]
 
 
 def number(value, digits: int = 4) -> str:
@@ -133,6 +143,11 @@ def inputs(study, experiments=None) -> list[tuple[str, Any]]:
     return list(found.items())
 
 
+def members(claims) -> list:
+    """The targets of one theme in order, each claim before those that elaborate it."""
+    return [t for claim, details in claims for t in (claim, *details)]
+
+
 class ReplicationReport:
     """The generated parts of one study's replication report, each a method named as the outline names it.
 
@@ -151,15 +166,11 @@ class ReplicationReport:
         self.root = Path(study._source_file).resolve().parent
         self.results = results_root(study._source_file, results)
         self.figures_dir = study_path("figures", root=self.root)
-        self.targets = [t for _, claims in self.themes for claim, details in claims for t in (claim, *details)]
+        self.targets = [t for _, claims in self.themes for t in members(claims)]
         self.divergences = as_list(study.divergences)
         self.findings = as_list(study.original_findings)
         self.shown: set[str] = set()
         self.unwritten: list[str] = []
-
-    def cited_as(self, entry) -> str:
-        """The citekey of the publication *entry* is read from (:func:`source_key`)."""
-        return source_key(self.study, entry)
 
     @cached_property
     def themes(self) -> list[tuple[str, list[tuple[Any, list]]]]:
@@ -224,10 +235,7 @@ class ReplicationReport:
     @cached_property
     def carried(self) -> list[tuple[Any, list[str]]]:
         """Each figure of the study, in the order of the paper, with the ids of the targets that name a panel of it."""
-        from tvbo.report.document.figures import figure_targets, figures_in_paper_order
-
-        rows = [{"ID": str(t.id), "Fig(s)": ", ".join(as_list(t.figures))} for t in self.targets]
-        return [(f, [row["ID"] for row in figure_targets(f, rows)]) for f in figures_in_paper_order(self.study.figures)]
+        return [(f, [str(t.id) for t in figure_targets(f, self.targets)]) for f in figures_in_paper_order(self.study.figures)]
 
     @cached_property
     def placed_figures(self) -> dict[str, list]:
@@ -247,7 +255,6 @@ class ReplicationReport:
     @property
     def redrawn(self) -> tuple[list[str], list[str]]:
         """The figures of the paper this replication has drawn, by number, those outside the main text by their full title: those drawn whole, and those with a panel that only says why it is not drawn. A figure of such panels alone is in neither."""
-        from tvbo.report.document.figures import figure_label, figure_title
         from tvbo.report.figures.panels import draws
 
         panels: dict[str, list[bool]] = {}
@@ -276,6 +283,18 @@ class ReplicationReport:
                 served.setdefault(i, []).append(self.named(target))
         return {i: "; ".join(names) for i, names in served.items()}
 
+    def tests(self, target) -> list[tuple[Any, dict]]:
+        """The deciding tests of *target*, each as declared and as scored."""
+        return list(zip(as_list(target.tests), self.scores[str(target.id)]["tests"], strict=False))
+
+    def anchor(self, target) -> str:
+        """The id of *target* as the anchors of its chapter and its tables end in it."""
+        return section_slug(target.id)
+
+    def linked(self, target) -> str:
+        """The id of *target* as a link to its chapter."""
+        return f"[{target.id}](#sec-{self.anchor(target)})"
+
     def verdict(self, target) -> str:
         """The verdict on *target*'s claim."""
         return self.scores[str(target.id)]["status"]
@@ -286,8 +305,6 @@ class ReplicationReport:
 
     def titled(self, entry) -> str:
         """The title of a target, divergence or finding, as the Summary names it, which carries no ids, its Greek letters as formulas (:func:`~tvbo.report.document.values.greek_latex`)."""
-        from tvbo.report.document.values import greek_latex
-
         return greek_latex(entry.label or getattr(getattr(entry, "claim", None), "statement", ""))
 
     def ids(self, entries) -> str:
@@ -312,7 +329,7 @@ class ReplicationReport:
     @property
     def unbounded(self) -> list:
         """The targets with a test of a value that depends on random numbers and has no bounds."""
-        return [t for t in self.targets if any(x["drawn"] for x in self.scores[str(t.id)]["tests"])]
+        return [t for t in self.targets if any(x["drawn"] for _, x in self.tests(t))]
 
     @property
     def example(self):
@@ -338,14 +355,10 @@ class ReplicationReport:
 
     def quantity_name(self, name: str) -> str:
         """What a table calls a quantity: its ``description``, its Greek letters as formulas, else its identifier in words."""
-        from tvbo.report.document.values import greek_latex
-
         return greek_latex(self.quantities[name].description or name.replace("_", " "))
 
     def figure_block(self, figure) -> str:
         """The figure as an embedded, captioned and numbered image, beside the original where that may be shown."""
-        from tvbo.report.document.figures import embed_path, figure_caption, report_figure
-
         theirs, credit = self.original(figure)
         shown = report_figure(self.drawn(figure), theirs, credit=credit, cleared=self.cleared)
         if shown is None:
@@ -355,23 +368,20 @@ class ReplicationReport:
 
     def figure_anchor(self, figure) -> str:
         """The cross-reference target of *figure*."""
-        from tvbo.report.document.equations import section_slug
-
         return f"fig-{section_slug(figure.name)}"
 
     def outcome_figure(self) -> str:
         """The figure of how the replication turned out (:mod:`tvbo.report.plot.replication`) as an embedded image, drawn into the study's figure directory."""
-        from tvbo.report.document.figures import embed_path
         from tvbo.report.plot.replication import draw
 
         return embed_path(draw(self, self.figures_dir / "fig-R1_desc-replication.png"))
 
     def deciding(self, target) -> tuple[Any, dict]:
         """The test that shows why *target* has its verdict, as declared and as scored: the first that fails where the claim is not replicated, the first that decides nothing, or else fails, where it is inconclusive, else the first."""
-        scored = self.scores[str(target.id)]["tests"]
+        tests = self.tests(target)
         wanted = {T.NOT_REPLICATED: (T.FAILS,), T.INCONCLUSIVE: (T.OPEN, T.FAILS)}.get(self.verdict(target), ())
-        n = next((n for outcome in wanted for n, x in enumerate(scored) if x["outcome"] == outcome), 0)
-        return as_list(target.tests)[n], scored[n]
+        n = next((n for outcome in wanted for n, (_, x) in enumerate(tests) if x["outcome"] == outcome), 0)
+        return tests[n]
 
     @cached_property
     def software(self) -> dict[str, list[tuple[str, str]]]:
@@ -444,16 +454,12 @@ class ReplicationReport:
         Raises:
             RuntimeError: Something is missing in the public build.
         """
-        from tvbo.report.document.figures import is_internal
-
         parts = [as_text(b.shows) for s in as_list(outline().sections) for b in as_list(s.blocks) if b.shows]
         missing = [f"the part {p!r} is not shown" for p in parts if p not in self.shown]
         missing += [f"the text {name!r} is not written: {texts()[name].prompt}" for name in self.unwritten]
         missing += [] if self.targets else ["the recipe declares no target"]
         missing += [
-            f"{self.named(t)} waits for a run"
-            for t in self.targets
-            if any(x.get("missing") for x in self.scores[str(t.id)]["tests"])
+            f"{self.named(t)} waits for a run" for t in self.targets if any(x.get("missing") for _, x in self.tests(t))
         ]
         missing += [f"{self.named(t)} is not tested and gives no reason" for t in self.targets if not (t.tests or t.reason)]
         if missing and not is_internal():
@@ -465,7 +471,6 @@ class ReplicationReport:
 def open_report(root, *, cleared: bool = False) -> ReplicationReport:
     """The report of the study at *root*, with the published figures beside ours where they may be shown (:func:`tvbo.report.document.figures.may_show_original`)."""
     from tvbo import SimulationStudy
-    from tvbo.report.document.figures import may_show_original
     from tvbo.report.figures.comparisons import credit, published_originals
     from tvbo.report.figures.origins import figure_origins
 
