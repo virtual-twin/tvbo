@@ -120,6 +120,7 @@ _LAZY_IMPORTS = {
     "Network": (".specify.datamodel", "Network"),
     "Noise": (".specify.datamodel", "Noise"),
     "Observation": (".specify.datamodel", "Observation"),
+    "ScientificArgument": (".specify.datamodel", "ScientificArgument"),
     "SimulationExperiment": (".specify.datamodel", "SimulationExperiment"),
     "SimulationStudy": (".specify.datamodel", "SimulationStudy"),
     "SimulationTool": (".specify.datamodel", "SimulationTool"),

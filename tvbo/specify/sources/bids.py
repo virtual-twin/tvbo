@@ -223,6 +223,7 @@ SPEC_SUFFIXES = {
     "dataset": "Dataset",
     "dataref": "DataRef",
     "theme": "Theme",
+    "argument": "ScientificArgument",
     "function": "Function",
     "target": "ReplicationTarget",
     "algorithm": "Algorithm",

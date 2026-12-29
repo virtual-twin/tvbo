@@ -268,7 +268,7 @@ class OntologyAPI:
         """Return supported export format descriptors for UI dropdowns."""
         from tvbo.generate import formats as _export
 
-        return _export.list_format_dicts()
+        return _export.list_format_dicts(of_experiments=True)
 
     def export_experiment(
         self,
