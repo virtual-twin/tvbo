@@ -207,7 +207,7 @@ result.report("pdf", outputfile="report.pdf")
 
 The Generic 2-Dimensional Oscillator (G2D) is a phenomenological, coupled, nonlinear two-dimensional (i.e., two state-variables ('V', 'W')) oscillatory, neural mass model. The G2D is a generalization of the well-known FitzHugh-Nagumo model (FitzHugh, 1961; Nagumo et. al, 1962), adapted here for reproducing a wilder class of dynamical configurations of physiological phenomena as observed in neuronal population using phase-portrait method.
 
-$$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V \mathcal{lo}_{coupling} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
+$$\dot{V} = d \tau \left(I \gamma - V^{3} f + V^{2} e + V g + V c_{local} + W \alpha + c_{glob} \gamma\right) \tag{1}$$
 $$\dot{W} = \frac{d}{\tau} \left(V^{2} c + V b - W \beta + a\right) \tag{2}$$
 
 | Symbol | Kind | Meaning | Value |

@@ -22,11 +22,12 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 from matplotlib import colormaps
-from sympy import latex, symbols
+from sympy import symbols
 
 from tvbo.explore.ontology import graph
 from tvbo.explore.ontology.model_parts import get_default_values, get_model, get_model_suffix, replace_suffix
 from tvbo.report.plot.ontology_marks import draw_custom_arrows, draw_custom_nodes, get_node_color_mapping
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.sources.ontology_text import sub_equation, symbolic_model_equations
 
 figure_params = {

@@ -35,7 +35,8 @@ Context Variables:
 </%def>\
 <%
 from pathlib import PurePath
-from sympy import latex, Eq, Symbol
+from sympy import Eq, Symbol
+from tvbo.specify.equations.latex import latex
 from tvbo.specify.records import as_list
 from tvbo.specify.elaboration.noise import noise_targets
 from tvbo.specify.elaboration.values import parameters_acted_on

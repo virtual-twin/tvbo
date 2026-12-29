@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from tvbo.report.plot.utils import use_tvbo_style
+from tvbo.report.plot.utils import styled_axes, use_tvbo_style
 from tvbo.run.results.continuation import label_tokens, of_kind
 from tvbo.specify.elaboration.continuations import special_point_code
 
@@ -53,8 +53,7 @@ def plot_diagram(result, ax=None, ICS=None, VOI=None, save=None, types=None, **l
     Returns:
         The axes drawn on.
     """
-    use_tvbo_style()
-    ax = ax or plt.subplots(figsize=(4.5, 3.5))[1]
+    ax = ax or styled_axes(figsize=(4.5, 3.5))
     variable = VOI or first_variable(result)
     _branch(ax, result, variable, **line)
     _points(ax, result, variable, SPECIAL_POINTS, types)
@@ -76,8 +75,7 @@ def plot_diagram(result, ax=None, ICS=None, VOI=None, save=None, types=None, **l
 
 def plot_curves(result, ax=None, ICS=None, ICS2=None, save=None):
     """The curves of special points *result* was continued to in two parameters, the one of its equilibria on the horizontal axis, labelled *ICS*, and the second on the vertical, labelled *ICS2*, with the special points of each. The other arguments are those of `plot_diagram`."""
-    use_tvbo_style()
-    ax = ax or plt.subplots(figsize=(4.5, 3.5))[1]
+    ax = ax or styled_axes(figsize=(4.5, 3.5))
     for curve in _drawn(result.codim2_curves):
         x, y = curve.branch["param"].values, curve.branch["param2"].values
         _once(ax, ax.plot, x, y, "-", color=CURVES.get(curve.source, "#555555"), linewidth=1.5, label=_curve_label(curve))
@@ -87,8 +85,7 @@ def plot_curves(result, ax=None, ICS=None, ICS2=None, save=None):
 
 def plot_3d(result, ax=None, ICS=None, ICS2=None, VOI=None, save=None, n_orbit_samples=40):
     """The diagram of *result* in three dimensions: the parameter, the second parameter of its curves and the variable *VOI*. The equilibria run at the model's own value of the second parameter, each periodic orbit is a loop around them, a second state variable its extent across, and the curves lie where both parameters put them. *n_orbit_samples* is how many orbits of a branch are drawn; the other arguments are those of `plot_diagram`."""
-    use_tvbo_style()
-    ax = ax or plt.figure(figsize=(7.2, 5.5)).add_subplot(111, projection="3d")
+    ax = ax or styled_axes(figsize=(7.2, 5.5), subplot_kw={"projection": "3d"})
     _plain_panes(ax)
     variable = VOI or first_variable(result)
     centre, _ = _second_axis(result)
@@ -178,6 +175,7 @@ def animate(
     variable = VOI or first_variable(result)
     plane = ([str(dim) for dim in dims] or list(dynamics.state_variables))[:2]
     model = dynamics.copy()
+    use_tvbo_style()
     figure = plt.figure(figsize=figsize)
     left, right = figure.add_subplot(1, 2, 1), figure.add_subplot(1, 2, 2, projection="3d")
     plot_3d(result, ax=right, VOI=variable)

@@ -82,6 +82,7 @@ import numpy as np
 import sympy as sp
 import matplotlib.pyplot as plt
 import bsplot
+from tvbo.specify.equations.latex import latex
 
 bsplot.style.use("tvbo")
 
@@ -103,7 +104,7 @@ for ax, (name, span) in zip(axes, SHOW.items()):
     ax.plot(xs, ys, lw=2)
     ax.axhline(0, color="0.7", lw=0.6, zorder=0)
     ax.axvline(0, color="0.7", lw=0.6, zorder=0)
-    ax.set_title(f"{name}\n$c_i = {sp.latex(sp.sympify(c.post_expression.rhs))}$", fontsize=9)
+    ax.set_title(f"{name}\n$c_i = {latex(sp.sympify(c.post_expression.rhs))}$", fontsize=9)
     ax.set_xlabel("$g_i$  (summed input)")
 axes[0].set_ylabel("$c_i$  (received)")
 plt.tight_layout()

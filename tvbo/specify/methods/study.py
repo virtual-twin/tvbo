@@ -321,7 +321,7 @@ class SimulationStudyMethods(Catalogued):
             experiments: Optional explicit ids to describe; defaults to all of them.
             outputfile: Write the render here; the extension (``.md`` / ``.qmd`` / ``.pdf``) overrides ``format``.
             derivative_notation: ``dot`` for :math:`\\dot x`, anything else for ``dx/dt``.
-            mul_symbol: Passed to ``sympy.latex``.
+            mul_symbol: Passed to the LaTeX printer.
             reorder: Print each equation's terms in SymPy's canonical order rather than as the recipe writes them (:func:`tvbo.report.document.equations.equation_latex`).
         """
         ext_format = {".md": "markdown", ".markdown": "markdown", ".qmd": "qmd", ".pdf": "pdf"}
