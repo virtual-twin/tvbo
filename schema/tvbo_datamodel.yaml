@@ -311,6 +311,20 @@ enums:
                 description: >-
                     Evaluate the coupling once per integration step and hold it across the step's stages, the TVB scheme: the coupling reduction runs once per step, at the cost of an order of accuracy in the coupling, which can move a sensitive system onto another trajectory. TVB and the Python graph runner always integrate this way, and the jax backend and tvboptim's native solvers do as their default (recompute_coupling_per_stage=False on tvboptim). NetworkDynamics.jl holds each vertex's summed input on parameters that a callback sets at the start of every step, for every multi-stage method, adaptive ones included, and refuses it together with execution.find_fixpoint. PyRates re-evaluates the coupling at every stage whatever is declared.
                     
+    BufferStrategy:
+        description: >-
+            How a delayed coupling stores the history it reads its delayed states from. The values integrate the same system to the same numbers and differ in cost only.
+        permissible_values:
+            roll:
+                description: >-
+                    The whole history is shifted by one step at every integration step, so the cost of a step grows with the number of steps the longest delay spans: with the step size falling at fixed delays, a run slows down.
+            circular:
+                description: >-
+                    The newest state overwrites the oldest at a moving index and the delayed states are read relative to it, so the cost of a step does not depend on the number of steps the longest delay spans.
+            preallocated:
+                description: >-
+                    The whole trajectory is allocated before the run and the delayed states are read from it, which makes a forward run fastest and lets memory grow with the length of the run, in a gradient more than in a forward run.
+
     WorkflowDistributeBy:
         description: >-
             Default tier a sweep axis is placed on when it is not named explicitly in a DistributionConfig. Vectorized axes are packed into one batched backend call; workflow axes are fanned out into independent scheduler tasks.
@@ -3753,11 +3767,16 @@ classes:
     Inference:
         class_uri: tvbo:Inference
         description: >-
-            Bayesian inference of model parameters from an observation, via MCMC. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a likelihood + a sampler instead of a loss + optimizer. It runs the SAME differentiable forward model, wrapped in a probabilistic model (sample priors -> forward -> likelihood).
+            Bayesian inference of model parameters from an observation. A standalone, first-class concept (NOT an Optimization): it produces a POSTERIOR, not a point estimate, using priors + a sampler instead of a loss + optimizer, and runs the SAME forward model. `sampler: nuts` needs a `likelihood` and a differentiable forward model; `sampler: population_monte_carlo` is likelihood-free and needs a `distance` instead.
         slots:
             - name
             - label
             - description
+            - parameters
+        slot_usage:
+            parameters:
+                description: >-
+                    Settings of the sampler by name. `population_monte_carlo` reads `initial_threshold` (threshold of the first generation, a number or the name of a scalar observation evaluated at the declared configuration; every finite distance is kept where it is absent), `threshold_quantile` (0.5: the quantile of a generation's distances that becomes the next threshold), `kernel_scale` (2: factor on the weighted covariance of the proposal step), `max_generations` (20) and `min_acceptance_rate` (0.01: a generation that would keep a smaller share of its proposals is dropped and the run ends with the one before it). `nuts` reads none, and a name the sampler does not read is refused.
         attributes:
             priors:
                 multivalued: true
@@ -3768,24 +3787,28 @@ classes:
             likelihood:
                 range: Likelihood
                 inlined: true
-                required: true
-                description: "Observation model p(data | sim(theta))."
+                description: "Observation model p(data | sim(theta)). Required by `sampler: nuts`."
+            distance:
+                range: string
+                description: >-
+                    Name of the scalar observation that measures how far the model lies from the data, lower is better, as in `Exploration.objectives` (e.g. `one_minus_fc`). Required by `sampler: population_monte_carlo`, which evaluates it once per proposed parameter set.
             sampler:
                 range: string
                 ifabsent: string(nuts)
-                description: "MCMC sampler ('nuts'). Each backend maps its own way."
+                description: >-
+                    How the posterior is drawn. 'nuts' (default): gradient-based MCMC under the `likelihood`. 'population_monte_carlo': approximate Bayesian computation, a population of `num_samples` parameter sets moved through generations of falling thresholds on the `distance`; the result holds the last generation with its `weights`, the `distance` of each draw and a `history` over the generations.
             num_samples:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Posterior samples to draw."
+                description: "Posterior samples to draw; for `population_monte_carlo` the size of every generation."
             num_warmup:
                 range: integer
                 ifabsent: integer(1000)
-                description: "Warmup/adaptation steps before sampling."
+                description: "Warmup/adaptation steps before sampling (`nuts`)."
             num_chains:
                 range: integer
                 ifabsent: integer(1)
-                description: "Independent MCMC chains."
+                description: "Independent MCMC chains (`nuts`)."
             seed:
                 range: integer
                 ifabsent: integer(0)
@@ -3793,7 +3816,7 @@ classes:
             execution:
                 range: ExecutionConfig
                 inlined: true
-                description: "Per-inference execution config (overrides experiment defaults)."
+                description: "Per-inference execution config (overrides experiment defaults). `population_monte_carlo` evaluates `batch_size` proposals at once, and as many as the memory budget holds where it is absent; the result does not depend on it."
             integration:
                 range: Integrator
                 inlined: true
@@ -4577,6 +4600,10 @@ classes:
                 range: boolean
                 ifabsent: "true"
                 description: "Whether coupling includes transmission delays"
+            buffer_strategy:
+                range: BufferStrategy
+                description: >-
+                    For delayed coupling: how the history buffer is stored (BufferStrategy). It changes what a step costs and no number the run computes, so it is declared where the cost is what a run measures. Left out, a backend stores the history its own way. The tvboptim backend builds the coupling with it; the other backends keep their own history and compute the same run.
             interpolate_delays:
                 range: boolean
                 ifabsent: "false"

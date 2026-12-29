@@ -56,8 +56,8 @@ def varies_with(study, ref) -> str:
 
 
 def _solved(experiment, output: str) -> bool:
-    """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.specify.elaboration.linear_response.LINEAR_RESPONSE`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
-    from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE
+    """Whether *output* of *experiment* is computed from the linearised model and the data of the network alone (:data:`tvbo.specify.elaboration.linear_response.LINEAR_RESPONSE_TYPES`), without a simulated trajectory and with nothing else drawn, so that a declared noise makes it no random number."""
+    from tvbo.specify.elaboration.linear_response import LINEAR_RESPONSE_TYPES
 
     observations = {str(o.name): o for o in as_list(experiment.observations)}
 
@@ -66,7 +66,7 @@ def _solved(experiment, output: str) -> bool:
         if observation is None or name in above:
             return name.startswith("network.")
         if observation.analysis is not None:
-            return str(observation.analysis.type) in LINEAR_RESPONSE
+            return str(observation.analysis.type) in LINEAR_RESPONSE_TYPES
         sources = as_list(observation.source)
         return bool(sources) and not _draws(observation) and all(solved(str(s), (*above, name)) for s in sources)
 

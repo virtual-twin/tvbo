@@ -227,8 +227,16 @@ def _rfftfreq(d, args):
     return ((FREQUENCY, _frequencies(_value(d, args[0]), sp.Integer(1), _value(d, args[1])) if len(args) == 2 else None),)
 
 
+def _end_to_end(labels: list):
+    """The *labels* of several parts one after the other, or ``None`` where a part has none, a label would name two entries, or the parts name theirs by different types."""
+    if not all(isinstance(part, np.ndarray) for part in labels):
+        return None
+    names = [name for part in labels for name in part.tolist()]
+    return np.concatenate(labels) if len(set(names)) == len(names) and len(set(map(type, names))) == 1 else None
+
+
 def _concatenated(d, args):
-    """``concatenate(x, y, ..., axis)``: the parts joined along *axis*, 0 where no literal gives it, each other axis labelled as an elementwise combination labels it (:func:`merge_labels`). The joined axis is not followed, since the parts' labels end to end may repeat."""
+    """``concatenate(x, y, ..., axis)``: the parts joined along *axis*, 0 where no literal gives it, each other axis labelled as an elementwise combination labels it (:func:`merge_labels`). The joined axis takes the parts' labels end to end where every part has them and none repeats, and is not followed otherwise."""
     parts = [d(a) for a in args if not getattr(a, "is_Integer", False)]
     if not parts or any(p is None for p in parts) or len({axis_names(p) for p in parts}) > 1:
         return None
@@ -236,7 +244,7 @@ def _concatenated(d, args):
         parts[0], next((a for a in args if getattr(a, "is_Integer", False)), sp.Integer(0)), "concatenate(x, ..., axis)"
     )
     return tuple(
-        (name, None if k == joined else merge_labels(name, [p[k][1] for p in parts]))
+        (name, _end_to_end([p[k][1] for p in parts]) if k == joined else merge_labels(name, [p[k][1] for p in parts]))
         for k, name in enumerate(axis_names(parts[0]))
     )
 
